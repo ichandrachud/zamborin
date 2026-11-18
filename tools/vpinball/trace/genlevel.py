@@ -61,7 +61,8 @@ print('guides',len(guides))
 L=dict(
   src='Owner drawing 2026-11-17, traced by tools/vpinball/trace (682 x 2000 px; the ball is 25 px)',
   walls=walls, guides=guides, flippers=F,
-  holes=[[165.5,1406,'A'],[228.5,1453.5,'B'],[220,1726,'B'],[169,1751,'A']],
+  # the four double rings are POP BUMPERS (owner, 2026-11-18; first read as holes)
+  bumpers=[[165.5,1406],[228.5,1453.5],[220,1726],[169,1751]], holes=[],
   start=[366.5,1898], arrow=[447,200], arrowTri=[[435.5,195.5],[456.5,191.5],[450.5,211.5]],
   mouth=[[458,156],[490,197]], drainY=1897, bounds=[21,90,654,1940])
 s=json.dumps(L,separators=(',',':'))

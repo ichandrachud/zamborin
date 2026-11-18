@@ -170,6 +170,6 @@ if (require.main === module) {
   console.log(JSON.stringify({ summary: policy, games: res.length, winRate: +(wins.length / res.length).toFixed(3),
     meanBest: +mean(res.map((g) => g.best)).toFixed(3), medianBest: res.map((g) => g.best).sort((a, b) => a - b)[Math.floor(res.length / 2)],
     meanWinTime: wins.length ? +mean(wins.map((g) => g.t)).toFixed(1) : null, meanNudges: +mean(res.map((g) => g.nudges)).toFixed(2),
-    meanHoles: +mean(res.map((g) => g.holes)).toFixed(2), pockets: res.flatMap((g) => g.pockets), timedOut: res.filter((g) => g.timedOut).length }));
+    meanHoles: +mean(res.map((g) => g.holes)).toFixed(2), meanBumps: +mean(res.map((g) => g.bumps)).toFixed(1), pockets: res.flatMap((g) => g.pockets), timedOut: res.filter((g) => g.timedOut).length }));
 }
 module.exports = { play };
