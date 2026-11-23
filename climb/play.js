@@ -651,8 +651,12 @@ const SIM = (function () {
           const e = -vn > K.REST ? el : 0;
           w.vx -= (1 + e) * vn * nx; w.vy -= (1 + e) * vn * ny;
           if (-vn > hit) hit = -vn;
-          if (kind === SLING && -vn > K.SLING_MIN) {
-            // the slingshot fires: a kick straight off its face
+          if (kind === SLING && -vn > K.SLING_MIN && t > 0.12 && t < 0.88) {
+            // the slingshot fires: a kick straight off its face. Only the face fires,
+            // as on a real machine where the kicker arm spans the middle of the rubber:
+            // a ball touching a corner post bounces. Kicks from the top corner sailed
+            // flat across the table into the far outlane, 60 of 62 left-outlane
+            // drains in 30 perfect-aimer games.
             const side = SID[i], fnx = side === 0 ? 0.894 : -0.894, fny = -0.447;
             const out = w.vx * fnx + w.vy * fny, sk = K.SLING_KICK * jit(w, 0.08);
             if (out < sk) { w.vx += (sk - out) * fnx; w.vy += (sk - out) * fny; }
@@ -1157,9 +1161,13 @@ let camTop = WY1, camReady = false, pills = [], plungerBtn = null;
 function layout() {
   const vx = SIDE_PAD(), vy = topBand();
   const vw = Math.max(60, LW - SIDE_PAD() * 2), vh = Math.max(60, LH - topBand() - botPad());
-  const s = vw / WW;
+  // Desktop shows the whole table, as Space Cadet did: you cannot aim at a ramp
+  // you cannot see. Fitting the width instead showed 420 of its 1,100 units and
+  // left every shot above the top of the frame while the ball sat on a flipper.
+  // A phone fits the width, which on most phones is the whole table anyway.
+  const s = MODE === 'mobile' ? vw / WW : Math.min(vw / WW, vh / WH);
   const scroll = WH * s > vh + 0.5;
-  view = { x: vx, y: vy, w: vw, h: vh, s, ox: vx, oy: scroll ? vy : vy + (vh - WH * s) / 2, scroll };
+  view = { x: vx, y: vy, w: vw, h: vh, s, ox: vx + (vw - WW * s) / 2, oy: scroll ? vy : vy + (vh - WH * s) / 2, scroll };
   plungerBtn = MODE === 'mobile' ? { cx: LW - SIDE_PAD() - UI.PILL.iconW / 2, cy: LH - botPad() / 2, r: UI.PILL.iconW / 2 } : null;
   buildCaches();
 }
@@ -1171,7 +1179,7 @@ let card = 'rules';          // 'rules' | 'over' | null
 let rulesScroll = 0, firstLaunchDone = false, overShown = false, soundOn = sfx ? sfx.isOn() : false;
 function restart() {
   world = SIM.create({ seed: (Date.now() >>> 0) });
-  firstLaunchDone = false; overShown = false; heldL.clear(); heldR.clear(); heldP.clear(); keyL = keyR = keyP = false; camReady = false;
+  firstLaunchDone = false; overShown = false; heldL.clear(); heldR.clear(); heldP.clear(); keyL = keyR = keyP = false; camReady = false; lvlSeen = 1;
 }
 
 // ---------- THE TABLE: static art, drawn once per layout ----------
@@ -1519,7 +1527,7 @@ function drawHud() {
   // a line that is too long drops its mission name first, then is cut
   const room2 = LW - SIDE_PAD() * 2;
   let line = ml;
-  if (ctx.measureText(line).width > room2) { const i = line.lastIndexOf(': '); if (i > 0) line = (warn ? line.slice(0, line.indexOf('·') + 1) + ' ' : '') + line.slice(i + 2); }
+  if (ctx.measureText(line).width > room2) { const i = line.lastIndexOf(': '); if (i > 0) { line = (warn ? line.slice(0, line.indexOf('·') + 1) + ' ' : '') + line.slice(i + 2); line = line.charAt(0).toUpperCase() + line.slice(1); } }
   ctx.fillText(fitText(line, room2), SIDE_PAD(), my);
   ctx.textAlign = 'left'; ctx.textBaseline = 'top';
   // a phone's plunger control, at the bottom right, while the ball waits in the tube
@@ -1589,7 +1597,7 @@ function drawCard() {
   ctx.fillStyle = C.card; UI.roundRectPath(ctx, L.px, L.py, L.pw, L.ph, 22); ctx.fill();
   ctx.strokeStyle = C.cardLine; ctx.lineWidth = 1; UI.roundRectPath(ctx, L.px + 0.5, L.py + 0.5, L.pw - 1, L.ph - 1, 22); ctx.stroke();
   const title = card === 'rules' ? 'How to play' : 'Game over';
-  const sub = card === 'rules' ? 'A pinball table on Space Cadet\'s rules. Climb by docking.' : 'Final score ' + SIM.fmt(world.g.score) + '.';
+  const sub = card === 'rules' ? 'Fly missions and dock to climb a level.' : 'Final score ' + SIM.fmt(world.g.score) + '.';
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = C.white; ctx.font = '800 40px Inter, sans-serif'; ctx.fillText(title, L.px + L.pw / 2, L.py + 34 + 32);
   ctx.fillStyle = C.ink82;
@@ -1632,7 +1640,18 @@ function render(now) {
 // ---------- INPUT ----------
 let keyL = false, keyR = false, keyP = false;
 const heldL = new Set(), heldR = new Set(), heldP = new Set();
-function applyKeys() {
+// A press lands when it happened, not at the next frame: the table is first
+// advanced to the event's own timestamp. A frame is 17 ms and the ramp's window
+// is 28, so frame-quantised input would add up to 17 ms of random error to
+// every shot.
+let simClock = performance.now();
+function syncTo(e) {
+  if (card || !e || !(e.timeStamp > 0)) return;
+  const d = e.timeStamp - simClock;
+  if (d > 0 && d < 100) { SIM.tick(world, d / 1000); simClock = e.timeStamp; }
+}
+function applyKeys(e) {
+  syncTo(e);
   const L = keyL || heldL.size > 0, R = keyR || heldR.size > 0, P = keyP || heldP.size > 0;
   if (sfx && (L || R || P)) sfx.ensureAudio();
   if (card) { SIM.setKeys(world, false, false); SIM.setPlunger(world, false); return; }
@@ -1647,14 +1666,14 @@ const PLUNGE_KEYS = new Set(['Space', 'Enter', 'NumpadEnter', 'ArrowDown']);
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (card && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); if (!e.repeat) closeCard(); return; }
-  if (LEFT_KEYS.has(e.code)) { e.preventDefault(); if (!e.repeat) { keyL = true; applyKeys(); } }
-  else if (RIGHT_KEYS.has(e.code)) { e.preventDefault(); if (!e.repeat) { keyR = true; applyKeys(); } }
-  else if (PLUNGE_KEYS.has(e.code)) { e.preventDefault(); if (!e.repeat) { keyP = true; applyKeys(); } }
+  if (LEFT_KEYS.has(e.code)) { e.preventDefault(); if (!e.repeat) { keyL = true; applyKeys(e); } }
+  else if (RIGHT_KEYS.has(e.code)) { e.preventDefault(); if (!e.repeat) { keyR = true; applyKeys(e); } }
+  else if (PLUNGE_KEYS.has(e.code)) { e.preventDefault(); if (!e.repeat) { keyP = true; applyKeys(e); } }
 });
 window.addEventListener('keyup', (e) => {
-  if (LEFT_KEYS.has(e.code)) { keyL = false; applyKeys(); }
-  else if (RIGHT_KEYS.has(e.code)) { keyR = false; applyKeys(); }
-  else if (PLUNGE_KEYS.has(e.code)) { keyP = false; applyKeys(); }
+  if (LEFT_KEYS.has(e.code)) { keyL = false; applyKeys(e); }
+  else if (RIGHT_KEYS.has(e.code)) { keyR = false; applyKeys(e); }
+  else if (PLUNGE_KEYS.has(e.code)) { keyP = false; applyKeys(e); }
 });
 function releaseAll() { keyL = keyR = keyP = false; heldL.clear(); heldR.clear(); heldP.clear(); applyKeys(); }
 window.addEventListener('blur', releaseAll);
@@ -1685,7 +1704,7 @@ canvas.addEventListener('pointerdown', (e) => {
   const onPlunger = Math.abs(x - px) < 34 && y > py - 60 * view.s;
   if (world.phase === 'ready' && (onPlungerBtn || onPlunger || x >= LW / 2)) heldP.add(e.pointerId);
   else (x < LW / 2 ? heldL : heldR).add(e.pointerId);
-  applyKeys();
+  applyKeys(e);
 });
 canvas.addEventListener('pointermove', (e) => {
   if (drag && e.pointerId === drag.id) { const [, y] = toLogical(e); rulesScroll = drag.s - (y - drag.y); }
@@ -1699,7 +1718,7 @@ function pointerEnd(e) {
     else { const p = pills.find((q) => q.id === id); if (p && inBox(p, x, y)) pressPill(id); }
   }
   const had = heldL.delete(e.pointerId) | heldR.delete(e.pointerId) | heldP.delete(e.pointerId);
-  if (had) applyKeys();
+  if (had) applyKeys(e);
 }
 canvas.addEventListener('pointerup', pointerEnd);
 canvas.addEventListener('pointercancel', pointerEnd);
@@ -1739,14 +1758,15 @@ function stepCamera(dt) {
 }
 
 // ---------- LOOP ----------
-let last = performance.now();
+let last = performance.now(), lvlSeen = 1;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const simDt = Math.min(0.05, Math.max(0, now - simClock) / 1000); simClock = Math.max(simClock, now);
   if (!card) {
-    const lvl = world.g.level;
-    SIM.tick(world, dt);
-    if (world.events.indexOf('win') >= 0) T().levelComplete(lvl);
-    if (world.g.level !== lvl) T().levelStart(world.g.level);
+    SIM.tick(world, simDt);
+    if (world.events.indexOf('win') >= 0) T().levelComplete(lvlSeen);
+    if (world.g.level !== lvlSeen) T().levelStart(world.g.level);
+    lvlSeen = world.g.level;
     if (world.phase === 'over' && !overShown) { overShown = true; card = 'over'; rulesScroll = 0; }
     playEvents(world);
   }
