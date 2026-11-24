@@ -459,7 +459,7 @@ export function create(o) {
           totalEmissiveRadiance += uPtCol[i] * uPt[i].w * (0.25 + 1.2 * diffuseColor.rgb) / (1.0 + 9.0 * d * d) * (1.0 - smoothstep(0.7, 1.0, d));
         }`);
   };
-  const deckMat = std({ color: 0x8E8E8E, roughness: 0.24, metalness: 0, emissive: 0xFFFFFF, emissiveIntensity: 0.5, envMapIntensity: 0.5 });
+  const deckMat = new MeshPhysicalMaterial({ color: 0x9A9A9A, roughness: 0.45, metalness: 0, emissive: 0xFFFFFF, emissiveIntensity: 0.78, clearcoat: 0.8, clearcoatRoughness: 0.08, envMapIntensity: 0.45 });
   { const pf = new Mesh(flat(new PlaneGeometry(600, 1100)), pfMat); pf.renderOrder = -2; scene.add(pf); }
   const shadowJobs = [];      // (g, k) => draws one soft shadow into the shadow layer
   const castShadow = (fn, h, alpha, blur) => shadowJobs.push({ fn, h, alpha, blur });
@@ -618,8 +618,12 @@ export function create(o) {
     const top = new GB(), side = new GB();
     prism(top, DECKP, DECK_H - 6, DECK_H, { uvBox: DBOX, sideGB: side, bottom: false });
     scene.add(new Mesh(top.geo(), deckMat));
-    put('deckSide', side.geo());
-    const under = new GB(); prism(under, DECKP, DECK_H - 6, DECK_H - 6, { bottom: true, top: false, sides: false }); put('deckSide', under.geo());
+    put('cab', side.geo());
+    const under = new GB(); prism(under, DECKP, DECK_H - 6, DECK_H - 6, { bottom: true, top: false, sides: false }); put('cab', under.geo());
+    // a light band round the slab's top edge, and a bright chrome rim along the front, the edge the player faces
+    { const bg = new GB(); tube3(bg, DECKP.concat([DECKP[0]]).map((q) => [q[0], q[1], DECK_H - 0.8]), 1.3, 6); put('satin', bg.geo());
+      const fi = DECKP.findIndex((q) => q[0] === 246 && q[1] === 214), front = [DECKP[fi], DECKP[(fi + 1) % DECKP.length]];
+      const cg = new GB(); tube3(cg, front.map((q) => [q[0], q[1] + 1.5, DECK_H - 2.5]), 2.6, 12, { caps: true }); put('chrome', cg.geo()); }
     // posts from the guide below to the slab
     for (const p of DECKP) { put('chrome', placed(new CylinderGeometry(3.2, 3.2, DECK_H - 6 - GUIDE_H, 12), p[0], p[1], GUIDE_H + (DECK_H - 6 - GUIDE_H) / 2)); }
     // the rim round the deck, open where the ramp comes in (a gate hangs there)
@@ -634,7 +638,7 @@ export function create(o) {
       const cg = new GB(); tube3(cg, [[a[0], a[1], DECK_H + 13], [b[0], b[1], DECK_H + 13]], 1.6, 8); put('chrome', cg.geo());
       const fg = new GB(); sweepFaces(fg, [a, b], () => boxProf(0.8, DECK_H + 2, DECK_H + 12)); put('satin', fg.geo());
     }
-    castShadow((c) => { c.beginPath(); DECKP.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, DECK_H, 0.6, 16);
+    castShadow((c) => { c.beginPath(); DECKP.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, DECK_H, 0.22, 18);
   }
 
   // ============================================================
@@ -653,11 +657,11 @@ export function create(o) {
     }
   }
   // A wire-form: two chrome rails the ball rides between, on U-shaped hoops.
-  function wireform(r, s0, s1, hoopEvery) {
+  function wireform(r, s0, s1, hoopEvery, rod) {
     const pts = railPts(r, 5, s0, s1), plan = pts.map((p) => [p[0], p[1]]), L = laterals(plan, false);
     for (const side of [1, -1]) {
       const rail = pts.map((p, i) => [p[0] + L[i][2] * 11 * side, p[1] + L[i][3] * 11 * side, p[2] + 7]);
-      const g = new GB(); tube3(g, rail, 2.2, 8, { caps: true }); put('wire', g.geo());
+      const g = new GB(); tube3(g, rail, rod || 2.2, 8, { caps: true }); put('wire', g.geo());
     }
     let acc = -1e9;
     const hoop = new TorusGeometry(13.5, 1.1, 6, 14, Math.PI);
@@ -751,8 +755,8 @@ export function create(o) {
     const g = new GB(); sweepFaces(g, plan, (i) => boxProf(15, pts[i][2] - 1.5, pts[i][2] + 0.4)); put('steel', g.geo());
     wireform(r, 24, r.L, 40);
   }
-  wireform(SIM.DOCKR, 0, SIM.DOCKR.L, 40);
-  wireform(SIM.LOOPRET, 20, SIM.LOOPRET.L, 40);
+  wireform(SIM.DOCKR, 0, SIM.DOCKR.L, 64, 2.7);
+  wireform(SIM.LOOPRET, 34, SIM.LOOPRET.L, 64, 2.7);      // its first stretch runs on the dock ramp's own rails
   wireform(SIM.CHUTE, 18, SIM.CHUTE.L, 40);
   wireform(SIM.THROW, 10, SIM.THROW.L, 26);
   // --- the launch tube: a clear tube up over the cabinet's top corner ---
@@ -1395,7 +1399,7 @@ export function create(o) {
     const d = deckTexCanvas, dg = d.getContext('2d'), k = W / 600;
     dg.clearRect(0, 0, 512, 512);
     dg.drawImage(img, DBOX[0] * k, DBOX[1] * k, DBOX[2] * k, DBOX[3] * k, 0, 0, 512, 512);
-    dg.fillStyle = 'rgba(6,10,20,0.18)'; dg.fillRect(0, 0, 512, 512);
+    { const vg = dg.createRadialGradient(256, 256, 180, 256, 256, 380); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(4,6,16,0.35)'); dg.fillStyle = vg; dg.fillRect(0, 0, 512, 512); }
     const s = 512 / DBOX[2];
     dg.save(); dg.setTransform(s, 0, 0, s, -DBOX[0] * s - 4000 * s, -DBOX[1] * s);
     dg.shadowColor = 'rgba(0,0,0,0.5)'; dg.fillStyle = '#000';
@@ -1458,6 +1462,9 @@ export function create(o) {
     const blob = (x, y, r, rgb, a) => { const gr = g.createRadialGradient(x / 2, y / 2, 0, x / 2, y / 2, r / 2); gr.addColorStop(0, 'rgba(' + rgb + ',' + a + ')'); gr.addColorStop(1, 'rgba(' + rgb + ',0)'); g.fillStyle = gr; g.fillRect(x / 2 - r / 2, y / 2 - r / 2, r, r); };
     for (const [x, y] of GI) blob(x, y, 54, '255,196,132', 0.17);
     for (const [x, y] of SIM.BUMPERS) blob(x, y + 6, 70, '255,176,112', 0.32);      // the bumpers' lit bodies, and their soft reflection
+    // warm bulbs under the deck, where the gap under its front edge looks in: it sits on light
+    for (const [x, y] of [[98, 196], [206, 186]]) blob(x, y, 110, '255,186,112', 0.85);
+    blob(152, 196, 150, '255,196,132', 0.45);
     for (const [x, y] of SIM.BUMPERS) blob(x, y + 30, 46, '255,190,130', 0.12);
     PF.base = g;
   }
