@@ -816,7 +816,7 @@ const SIM = (function () {
   // The story beat line and the room line.
   function beatText(w) {
     if (w.phase === 'won') return 'Training complete';
-    if (w.phase === 'spin' || w.phase === 'thrown') return 'The centrifuge has you';
+    // while it spins the catch is announced once, on the board's own line, not here too (no second place to look)
     if (w.phase === 'over') return 'Out of oxygen';
     return 'Ride the centrifuge';
   }
