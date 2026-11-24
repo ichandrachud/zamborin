@@ -49,6 +49,7 @@ const SIM = (function () {
     STUCK_T: 4, STUCK_D: 3,
     // oxygen (seconds of air)
     O2_MAX: 180, O2_DRAIN: 1, O2_CAN: 60, O2_FOOT: 36, CAN_HOLD: 1.0, CAN_DARK: 30,
+    O2_LOW: 30,           // the gauge turns coral, and a note says so, below this
     // the pool
     WATER_K: 0.5,         // drag toward the water's own velocity: a linear part, per second,
     WATER_Q: 0.0008,      // and a part that grows with speed (per unit): a slow ball rolls, a fast shot is braked
@@ -197,6 +198,8 @@ const SIM = (function () {
   function bank(centres, dir, half) { const L = Math.hypot(dir[0], dir[1]); return centres.map(([x, y]) => [x, y, dir[0] / L, dir[1] / L, half]); }
   const WEIGHTS = bank([[541, 2598], [541, 2632], [541, 2666]], [0, 1], 13);
   WEIGHTS.forEach((t) => t.push(-1, 0));
+  // a hood over the rack, from the plunger lane's wall: a ball cannot settle between the bank and the wall
+  wall([[560, 2552], [530, 2574]], { rad: 3, w: 4, kind: 'hood' });
   const DROPS = [].concat(WEIGHTS);
 
   // ============================================================
@@ -220,14 +223,14 @@ const SIM = (function () {
   SEG.push([300, 1296, 300, 1404, W_, -1, 17]);
   const STANDS = [];
   const stand = (x, y, dx, dy, half, fx, fy, kind, rad) => { STANDS.push([x, y, dx, dy, half, fx, fy, kind, rad || 4]); };
-  stand(300, 1700, 1, 0, 6, 0, 1, 'hatch', 9);         // 0: the capsule's hatch, rounded so nothing rests on it
+  stand(300, 1700, 0.97, 0.243, 6, 0, 1, 'hatch', 9);  // 0: the capsule's hatch, rounded and tilted so nothing rests on it
   stand(300, 1428, 1, 0, 14, 0, 1, 'suit');            // 1: the suit's boots
 
   // ============================================================
   // THE SIMULATOR HALL (room 2, y 0-1000)
   // ============================================================
   // the four console screens, standups along the console tops
-  [97, 236, 340, 397].forEach((x) => stand(x, 693, 1, 0, 5, 0, 1, 'screen', 7));     // 2-5: rounded, so nothing rests on one
+  [97, 236, 340, 397].forEach((x, i) => stand(x, 693, 0.97, i % 2 ? -0.243 : 0.243, 5, 0, 1, 'screen', 7));     // 2-5: rounded and tilted, so nothing rests on one
   // the centrifuge, centred on its painting
   // It turns clockwise on screen. The cup takes the ball at eight o'clock,
   // where it is moving up and to the left, the way the loading ramp points;
@@ -241,9 +244,9 @@ const SIM = (function () {
   // ---------- saucers: the oxygen canisters and the simulator capsule ----------
   // [x, y, capture radius, kick vx, kick vy, kind, room]
   const SAUCERS = [
-    { x: 514, y: 2442, cap: 18, kick: [-330, 60], kind: 'can', room: 0 },
-    { x: 58, y: 1470, cap: 18, kick: [320, -40], kind: 'can', room: 1 },      // over the left vent: ride the bubbles to it
-    { x: 72, y: 470, cap: 18, kick: [300, 40], kind: 'can', room: 2 },
+    { x: 514, y: 2442, cap: 18, kick: [-60, 120], kind: 'can', room: 0 },     // every canister kicks out toward its own wall,
+    { x: 58, y: 1470, cap: 18, kick: [-200, 0], kind: 'can', room: 1 },      // so the ball comes down the side into the inlane (over the left vent: ride the bubbles to it)
+    { x: 72, y: 470, cap: 18, kick: [-120, 0], kind: 'can', room: 2 },
     { x: 468, y: 606, cap: 18, kick: [-280, 80], kind: 'scoop', room: 2 },
   ];
   // Each is a cup that faces down: it takes a ball shot up into it, and the
@@ -252,8 +255,8 @@ const SIM = (function () {
     s.i = i; post(s.x, s.y - 30, 13, false);
     // by a side wall, a hood from the wall over the tank, so nothing settles between them
     const R0 = ROOMS[s.room];
-    if (s.x - R0.xl < 70) SEG.push([R0.xl, s.y - 56, s.x + 10, s.y - 40, W_, -1, 3]);
-    if (R0.xr - s.x < 70) SEG.push([R0.xr, s.y - 56, s.x - 10, s.y - 40, W_, -1, 3]);
+    if (s.x - R0.xl < 70) wall([[R0.xl, s.y - 56], [s.x + 10, s.y - 40]], { rad: 3, w: 4, kind: 'hood' });
+    if (R0.xr - s.x < 70) wall([[R0.xr, s.y - 56], [s.x - 10, s.y - 40]], { rad: 3, w: 4, kind: 'hood' });
   });
   const CANS = SAUCERS.filter((s) => s.kind === 'can');
 
@@ -591,7 +594,9 @@ const SIM = (function () {
     const i = railPos(r, w.rs_)[3];
     const slope = (r.Y[i + 1] - r.Y[i]) / (r.S[i + 1] - r.S[i] || 1);       // + when the path goes DOWN the screen
     let a = K.G * slope;
-    if (w.rv > 0) a -= K.RAIL_FRIC; else if (w.rv < 0) a += K.RAIL_FRIC;
+    // rolling loss: going up it slows the ball; rolling back it never holds the ball on a shallow
+    // stretch (it may cost at most half the pull back), so a ball on a ramp always comes home
+    if (w.rv > 0) a -= K.RAIL_FRIC; else if (w.rv < 0) a += Math.min(K.RAIL_FRIC, 0.5 * Math.abs(K.G * slope));
     const v0 = w.rv;
     w.rv += a * DT;
     // a bubble line: the pool's way up is a pipe the bubbles push the ball along
@@ -729,7 +734,7 @@ const SIM = (function () {
     stepArm(w);
     if (g.inPlay) {
       g.o2 -= K.O2_DRAIN * DT; w.stats.ballTime += DT;
-      if (g.o2 <= 30 && !g.lowWarned) { g.lowWarned = true; note(w, 'Low oxygen', 'warn'); ev(w, 'low'); }
+      if (g.o2 <= K.O2_LOW && !g.lowWarned) { g.lowWarned = true; note(w, 'Low oxygen', 'warn'); ev(w, 'low'); }
       if (g.o2 <= 0) { g.o2 = 0; w.phase = 'over'; w.stats.end = 'oxygen'; ev(w, 'over'); return; }
     }
     if (w.dropT > 0 && w.t >= w.dropT) { w.dropT = -1; w.drops.fill(1); }
@@ -1046,7 +1051,7 @@ function drawAwards(w) {
 }
 const hM = (w) => SIM.heightM(w.g.minY);
 const fmtH = (m) => m.toFixed(1) + ' m';
-const LOW_O2 = 30;
+const LOW_O2 = K.O2_LOW;
 function drawHud() {
   const w = world;
   ctx.fillStyle = 'rgba(14,23,38,0.86)'; ctx.fillRect(0, 0, LW, topBand());

@@ -523,13 +523,17 @@ export function create(o) {
     if (kind === 'hatch') {
       const hatch = new Mesh(new CylinderGeometry(rad + 3, rad + 5, 14, 24), [M.white, faceMat, M.white]); hatch.position.y = 7; g.add(hatch);
     } else if (kind === 'screen') {
-      // a glass-fronted monitor standing off the painted screen, its face toward the flippers
-      const face = new Mesh(new BoxGeometry(34, 26, 12), [M.gun, M.gun, faceMat, M.gun, M.gun, M.gun]); face.position.set(0, 14, 2); g.add(face);
+      // a pane of green glass standing off the painted screen: the painting shows through it, and it glows when struck
+      const glass = std({ color: 0x57D38C, emissive: 0x57D38C, emissiveIntensity: 0.12, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.22, depthWrite: false });
+      const face = new Mesh(new BoxGeometry(34, 18, 12), glass); face.position.set(0, 10, 2); face.renderOrder = 3; g.add(face);
+      const rim = new Mesh(new BoxGeometry(36, 2, 3), M.gun); rim.position.set(0, 19, 8); g.add(rim);
+      castShadow((c) => { c.fillRect(x - 18, y - 7, 36, 14); }, 12, 0.25, null, y);
+      return { faceMat: glass, base: 0.12, gain: 1.4 };
     } else {
       const face = new Mesh(new BoxGeometry(len, 22, rad * 1.4), [M.gun, M.gun, faceMat, M.gun, M.gun, M.gun]); face.position.set(0, 14, 0); g.add(face);
     }
     castShadow((c) => { c.save(); c.translate(x, y); c.fillRect(-len / 2 - 3, -rad - 2, len + 6, rad * 2 + 4); c.restore(); }, 24, 0.4, null, y);
-    return { faceMat, base: kind === 'screen' ? 0.55 : 0.15 };
+    return { faceMat, base: 0.15, gain: 0.6 };
   });
 
   // ============================================================
@@ -826,7 +830,7 @@ export function create(o) {
       d.body.position.y = -(1 - d.p) * d.depth; d.body.visible = d.p > 0.001;
     }
     // ---- standups: a soft pulse when struck (a fade up and down, never a blink) ----
-    for (let i = 0; i < stands.length; i++) { const a = t - w.standT[i], k = a >= 0 && a < 0.5 ? Math.sin(Math.PI * a / 0.5) : 0; stands[i].faceMat.emissiveIntensity = stands[i].base + (REDUCED ? 0 : k * 0.6); }
+    for (let i = 0; i < stands.length; i++) { const a = t - w.standT[i], k = a >= 0 && a < 0.5 ? Math.sin(Math.PI * a / 0.5) : 0; stands[i].faceMat.emissiveIntensity = stands[i].base + (REDUCED ? 0 : k * stands[i].gain); }
     // ---- dumbbells: a soft pulse when hit ----
     for (let i = 0; i < bumps.length; i++) { const a = t - w.bumpT[i], k = a >= 0 && a < 0.45 ? Math.sin(Math.PI * a / 0.45) : 0; bumps[i].bodyMat.emissiveIntensity = 0.8 + (REDUCED ? 0 : k * 1.2); bumps[i].glow.material.opacity = 0.24 + (REDUCED ? 0 : k * 0.25); }
     for (let i = 0; i < 2 * 3; i++) { const a = t - w.slingT[i], k = a >= 0 && a < 0.35 ? Math.sin(Math.PI * a / 0.35) : 0; if (slingFaces[i]) slingFaces[i].material.emissiveIntensity = REDUCED ? 0 : k * 0.45; }
