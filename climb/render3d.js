@@ -40,6 +40,7 @@ const ANCHORS = {
   rocket: [248, 330, 328, 810], gantry: [320, 420, 380, 830],
 };
 const PAINTING = './art/playfield-L1.jpg';
+const APRON_Y1 = 1290;       // the apron runs from the playfield's end (1100) to the lockdown bar: drawn, not played
 
 // ---------- the table's heights (table units; the ball is 30 across) ----------
 const WALL_H = 32;          // the cabinet wall (wood, a chrome cap on top)
@@ -250,17 +251,6 @@ function resampleClosed(P, step) {
 function ctex(c, srgb) { const t = new CanvasTexture(c); t.colorSpace = srgb === false ? '' : SRGBColorSpace; return t; }
 function star(g, x, y, r, k, n, rot) { k = k || 0.42; n = n || 5; rot = rot == null ? -Math.PI / 2 : rot; g.beginPath(); for (let i = 0; i < n * 2; i++) { const a = rot + i * Math.PI / n, rr = i % 2 ? r * k : r; if (i) g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); else g.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.closePath(); g.fill(); }
 function radialTex(stops, size) { const n = size || 128, c = cv(n, n), g = c.getContext('2d'), gr = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); for (const [o, col] of stops) gr.addColorStop(o, col); g.fillStyle = gr; g.fillRect(0, 0, n, n); return ctex(c); }
-function woodTex() {
-  const n = 512, c = cv(n, n), g = c.getContext('2d');
-  g.fillStyle = '#3B2417'; g.fillRect(0, 0, n, n);
-  let s = 11; const r = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
-  for (let y = 0; y < n; y += 1) {
-    const w = Math.sin(y * 0.09 + Math.sin(y * 0.013) * 4) * 0.5 + 0.5, k = 0.75 + w * 0.35 + (r() - 0.5) * 0.08;
-    g.fillStyle = 'rgb(' + Math.round(70 * k) + ',' + Math.round(43 * k) + ',' + Math.round(27 * k) + ')'; g.fillRect(0, y, n, 1);
-  }
-  for (let i = 0; i < 60; i++) { g.strokeStyle = 'rgba(20,10,4,' + (0.08 + r() * 0.14) + ')'; g.lineWidth = 1 + r() * 2; g.beginPath(); const y = r() * n; g.moveTo(0, y); for (let x = 0; x <= n; x += 32) g.lineTo(x, y + Math.sin(x * 0.02 + i) * 3); g.stroke(); }
-  const t = ctex(c); t.wrapS = t.wrapT = RepeatWrapping; return t;
-}
 // An insert's jewel: bright in the middle, darker at the rim (a lit insert is tinted per instance).
 const jewelTex = () => radialTex([[0, '#FFFFFF'], [0.45, '#F2F2F2'], [0.8, '#C8C8C8'], [1, '#8A8A8A']], 64);
 // The glow round a lit lamp: a thin bright core and a tight feather, never a wide wash.
@@ -375,7 +365,8 @@ export function create(o) {
     satin: std({ color: 0x8C95A2, metalness: 0.9, roughness: 0.34 }),
     gun: std({ color: 0x2C313A, metalness: 0.65, roughness: 0.38 }),
     steel: std({ color: 0x6F7884, metalness: 0.85, roughness: 0.4 }),
-    wood: std({ map: woodTex(), roughness: 0.38, metalness: 0, envMapIntensity: 0.7 }),
+    rail: std({ color: 0xD8DCE2, metalness: 1, roughness: 0.24, envMapIntensity: 0.62 }),     // the frame's chrome: polished, but it must not bloom
+    cab: std({ color: 0x15171C, roughness: 0.58, metalness: 0.4, envMapIntensity: 0.7 }),          // black powder coat
     rubber: std({ color: 0xF0ECE4, roughness: 0.5, metalness: 0 }),
     rubberRed: std({ color: 0xB0201A, roughness: 0.42, metalness: 0 }),
     white: std({ color: 0xF6F2EA, roughness: 0.22, metalness: 0 }),
@@ -395,7 +386,7 @@ export function create(o) {
   const flat = (geo) => geo.rotateX(-Math.PI / 2);
 
   // static geometry, collected per material and merged at the end
-  const BIN = { steel: [], chrome: [], satin: [], gun: [], wood: [], rubber: [], dark: [], deckSide: [], clearFloor: [], clearWall: [], clearEdge: [], tube: [], white: [] };
+  const BIN = { steel: [], chrome: [], rail: [], satin: [], gun: [], cab: [], rubber: [], dark: [], deckSide: [], clearFloor: [], clearWall: [], clearEdge: [], tube: [], white: [] };
   const put = (mat, geo) => { BIN[mat].push(geo); return geo; };
 
   // ---------- heights of everything on a rail ----------
@@ -479,8 +470,8 @@ export function create(o) {
     const g = new GB();
     // the wall itself, standing just outside the line the ball touches
     sweepFaces(g, SIM.OUTER, () => [[3.5, WALL_H], [3.5, 0], [-0.5, 0], [-0.5, WALL_H]]);
-    const boxes = [[-16, -16, 36.5, 1150], [600, -16, 626, 1150], [-16, -16, 626, 26], [-16, 1104, 626, 1150]];
-    for (const [x0, y0, x1, y1] of boxes) prism(g, [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], 0, y0 === 1104 ? 22 : WALL_H - 0.5);
+    const boxes = [[-16, -16, 36.5, APRON_Y1 + 10], [600, -16, 626, APRON_Y1 + 10], [-16, -16, 626, 26]];
+    for (const [x0, y0, x1, y1] of boxes) prism(g, [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], 0, WALL_H - 0.5);
     // the corners outside the top arcs, and the plug at the top of the plunger lane
     const O = SIM.OUTER;
     prism(g, [[36.5, 150]].concat(O.slice(1, 14), [[160, 26], [36.5, 26]]), 0, WALL_H - 0.5, { sides: false });
@@ -490,9 +481,82 @@ export function create(o) {
     // grain follows the long way of each piece: planar uv from the world position
     const P = geo.attributes.position, N = geo.attributes.normal, UV = geo.attributes.uv;
     for (let i = 0; i < P.count; i++) { const ax = Math.abs(N.getX(i)), ay = Math.abs(N.getY(i)); const u = ay > 0.5 ? P.getZ(i) / 260 : ax > 0.5 ? P.getZ(i) / 260 : P.getX(i) / 260, v = ay > 0.5 ? P.getX(i) / 90 : P.getY(i) / 90; UV.setXY(i, u, v); }
-    put('wood', geo);
+    put('cab', geo);
     const cg = new GB(); tube3(cg, SIM.OUTER.map((p) => [p[0], p[1], WALL_H + 1.2]), 2.6, 10); put('chrome', cg.geo());
     castShadow((c) => { c.lineWidth = 9; c.lineJoin = 'round'; c.beginPath(); SIM.OUTER.forEach((p, i) => (i ? c.lineTo(p[0] + 2, p[1]) : c.moveTo(p[0] + 2, p[1]))); c.stroke(); }, WALL_H, 0.55);
+  }
+
+  // ============================================================
+  // THE FRAME: chrome side rails and lockdown bar, the apron, the backboard
+  // ============================================================
+  const ART = (name) => { const im = new Image(); try { im.fetchPriority = 'low'; } catch (_) {} im.decoding = 'async'; im.src = new URL('./art/' + name, import.meta.url).href; return im; };
+  const whenLoaded = (im, fn) => { if (im.complete && im.naturalWidth) fn(); else im.addEventListener('load', fn, { once: true }); };
+  {
+    // chrome rails along both long edges, and the lockdown bar across the front
+    const cg = new GB();
+    for (const x of [-6.5, 616.5]) tube3(cg, [[x, -16, WALL_H + 2], [x, APRON_Y1 + 6, WALL_H + 2]], 5, 14, { caps: true });
+    tube3(cg, [[-16, APRON_Y1 + 4, 24], [626, APRON_Y1 + 4, 24]], 8, 16, { caps: true });
+    put('rail', cg.geo());
+    put('cab', placed(new BoxGeometry(642, 22, 16), 300, APRON_Y1 + 4, 11));                    // the cabinet's front, under the bar
+    // the drain: a dark trough under the apron's edge, where a lost ball goes
+    const trough = new Mesh(flat(new PlaneGeometry(530, 40)), M.dark); trough.position.set(WX(300), -14, WZ(1118)); scene.add(trough);
+    // the plunger's housing on the apron's right
+    put('gun', placed(new BoxGeometry(36, 20, APRON_Y1 - 1098), 580, (1098 + APRON_Y1) / 2, 10));
+    put('chrome', placed(new BoxGeometry(6, 1.5, APRON_Y1 - 1110), 580, (1110 + APRON_Y1) / 2, 20.6));
+  }
+  // The apron: a navy gunmetal plate from the flippers to the lockdown bar, its
+  // drain cut between the flippers, two instruction cards and the patrol's wings.
+  const APX0 = 36.5, APX1 = 562, APW = APX1 - APX0, APH = APRON_Y1 - 1104;
+  const apronCanvas = cv(2048, Math.round(2048 * APH / APW)), apronTex = ctex(apronCanvas);
+  const insignia = ART('insignia-L1.png');
+  function paintApron() {
+    const c = apronCanvas, g = c.getContext('2d'), k = c.width / APW, FONT = 'ClimbInter, Inter, sans-serif';
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    const bg = g.createLinearGradient(0, 0, 0, c.height); bg.addColorStop(0, '#222B3D'); bg.addColorStop(0.12, '#182032'); bg.addColorStop(1, '#0D121C');
+    g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
+    for (let y = 0; y < c.height; y += 3) { g.fillStyle = 'rgba(255,255,255,' + (0.012 + 0.012 * Math.sin(y * 1.7)) + ')'; g.fillRect(0, y, c.width, 1); }
+    const lip = g.createLinearGradient(0, 0, 0, 10 * k); lip.addColorStop(0, 'rgba(150,170,205,0.45)'); lip.addColorStop(1, 'rgba(150,170,205,0)'); g.fillStyle = lip; g.fillRect(0, 0, c.width, 10 * k);
+    g.setTransform(k, 0, 0, k, -APX0 * k, -1104 * k);
+    const fit = (t, cap, maxW) => { let s2 = cap; g.font = '800 ' + (s2 / 0.727) + 'px ' + FONT; while (s2 > 5.5 && g.measureText(t).width + t.length * s2 * 0.1 > maxW) { s2 -= 0.2; g.font = '800 ' + (s2 / 0.727) + 'px ' + FONT; } return s2; };
+    const say = (t, x, y, cap, col) => { g.font = '800 ' + (cap / 0.727) + 'px ' + FONT; g.fillStyle = col; g.textBaseline = 'alphabetic'; let w = 0; for (const ch of t) w += g.measureText(ch).width + cap * 0.1; let cx = x - w / 2; for (const ch of t) { g.fillText(ch, cx, y); cx += g.measureText(ch).width + cap * 0.1; } };
+    const CARDS = [
+      { x0: 44, title: 'MISSIONS', lines: ['FLAGS PICK A MISSION', 'THE RAMP ACCEPTS IT', 'NO FUEL CANCELS IT'] },
+      { x0: 382, title: 'CLIMB', lines: ['EACH MISSION CLIMBS', 'TWELVE LIGHT THE DOCK', 'SHOOT THE LOOP TO DOCK'] },
+    ];
+    for (const cd of CARDS) {
+      const x0 = cd.x0, y0 = 1146, w = 176, h = 128, cx = x0 + w / 2;
+      g.save(); g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 4 * k; g.shadowOffsetY = 1.5 * k; g.fillStyle = '#F3EBDC'; g.beginPath(); g.roundRect(x0, y0, w, h, 6); g.fill(); g.restore();
+      g.fillStyle = '#1A2438'; g.beginPath(); g.roundRect(x0 + 6, y0 + 6, w - 12, 24, 4); g.fill();
+      say(cd.title, cx, y0 + 6 + 12 + 5.5, fit(cd.title, 11, w - 30), '#F3EBDC');
+      const cap = Math.min(...cd.lines.map((t) => fit(t, 8.4, w - 18)));
+      cd.lines.forEach((t, i) => say(t, cx, y0 + 52 + i * 25, cap, '#1A2438'));
+    }
+    if (insignia.complete && insignia.naturalWidth) { const w = 158, h = w * insignia.naturalHeight / insignia.naturalWidth; g.drawImage(insignia, 300 - w / 2, 1176 - h / 2, w, h); }
+    apronTex.needsUpdate = true;
+  }
+  paintApron(); whenLoaded(insignia, paintApron);
+  {
+    const ap = [[APX0, 1104], [263, 1104], [270, 1126], [330, 1126], [337, 1104], [APX1, 1104], [APX1, APRON_Y1], [APX0, APRON_Y1]];
+    const top = new GB(), side = new GB(); prism(top, ap, 0, 7, { uvBox: [APX0, 1104, APW, APH], sideGB: side });
+    apronTex.anisotropy = maxAniso;
+    scene.add(new Mesh(top.geo(), new MeshPhysicalMaterial({ map: apronTex, emissiveMap: apronTex, emissive: 0xFFFFFF, emissiveIntensity: 0.45, color: 0xB0B0B0, roughness: 0.42, metalness: 0.25, clearcoat: 0.6, clearcoatRoughness: 0.15 })));
+    put('gun', side.geo());
+  }
+  // The backboard: the climb's panorama (pad, sky, station, moon) on a panel at
+  // the table's far edge, printed art behind glass.
+  const BB = { x0: -16, x1: 626, y: -14, h0: 16 }; BB.h1 = BB.h0 + (BB.x1 - BB.x0) / 4.4;
+  {
+    const bbCanvas = cv(1920, 436), bbTex = ctex(bbCanvas), g = bbCanvas.getContext('2d');
+    const gr = g.createLinearGradient(0, 0, 0, 436); gr.addColorStop(0, '#0B1026'); gr.addColorStop(1, '#1C1446'); g.fillStyle = gr; g.fillRect(0, 0, 1920, 436);
+    const im = ART('backboard-L1.jpg');
+    whenLoaded(im, () => { g.drawImage(im, 0, (im.naturalHeight - 436 * im.naturalWidth / 1920) / 2, im.naturalWidth, 436 * im.naturalWidth / 1920, 0, 0, 1920, 436); bbTex.needsUpdate = true; });
+    bbTex.anisotropy = maxAniso;
+    const w = BB.x1 - BB.x0, h = BB.h1 - BB.h0;
+    const panel = new Mesh(new PlaneGeometry(w, h), new MeshPhysicalMaterial({ map: bbTex, emissiveMap: bbTex, emissive: 0xFFFFFF, emissiveIntensity: 0.62, color: 0x8A8A8A, roughness: 0.5, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.5 }));
+    panel.position.set(WX((BB.x0 + BB.x1) / 2), (BB.h0 + BB.h1) / 2, WZ(BB.y)); scene.add(panel);
+    // its frame: powder coat round the glass, chrome along the top
+    put('cab', placed(new BoxGeometry(w + 16, h + 14, 10), 300, BB.y - 6, (BB.h0 + BB.h1) / 2));
+    const tg = new GB(); tube3(tg, [[BB.x0 - 8, BB.y - 2, BB.h1 + 7], [BB.x1 + 8, BB.y - 2, BB.h1 + 7]], 3.2, 10, { caps: true }); put('rail', tg.geo());
   }
 
   // ============================================================
@@ -839,10 +903,10 @@ export function create(o) {
   {
     const x = SIM.TUBE.X[0], y0 = SIM.TUBE.Y[0] + R + 1;
     const tip = new Mesh(new CylinderGeometry(9, 9, 6, 20).rotateX(Math.PI / 2), M.dark); tip.position.set(WX(x), R, WZ(y0 + 3)); plunger.add(tip);
-    const rod = new Mesh(new CylinderGeometry(2.6, 2.6, 70, 10).rotateX(Math.PI / 2), M.chrome); rod.position.set(WX(x), R, WZ(y0 + 41)); plunger.add(rod);
+    const rod = new Mesh(new CylinderGeometry(2.6, 2.6, APRON_Y1 + 20 - y0, 10).rotateX(Math.PI / 2), M.chrome); rod.position.set(WX(x), R, WZ((y0 + APRON_Y1 + 20) / 2)); plunger.add(rod);
     const sp = new GB(); const coil = []; for (let k = 0; k <= 120; k++) { const t = k / 120, a = t * Math.PI * 2 * 9; coil.push([x + Math.cos(a) * 6, y0 + 8 + t * 30, R + Math.sin(a) * 6]); }
     tube3(sp, coil, 1.1, 5); plunger.add(new Mesh(sp.geo(), M.chrome));
-    const knob = new Mesh(new SphereGeometry(8, 20, 14), std({ color: 0xC8301E, roughness: 0.18 })); knob.position.set(WX(x), R + 3, WZ(y0 + 70)); plunger.add(knob);
+    const knob = new Mesh(new SphereGeometry(8, 20, 14), std({ color: 0xC8301E, roughness: 0.18 })); knob.position.set(WX(x), R, WZ(APRON_Y1 + 22)); plunger.add(knob);
   }
   const posts = {};
   const risingPost = (x, y, r, hUp) => {
@@ -1365,7 +1429,7 @@ export function create(o) {
   // the playfield and its rails; the apron and the plunger's knob may run off the frame's bottom edge.
   // A phone fits the playfield as the flat table did (x 26 to 610): the wooden side rails may run off its edges.
   const FX0 = MODE === 'mobile' ? 26 : -8, FX1 = MODE === 'mobile' ? 610 : 608;
-  for (const [x, y, h] of [[FX0, -16, WALL_H], [FX1, -16, WALL_H], [FX0, 1112, WALL_H], [FX1, 1112, WALL_H], [SIM.DOCK_P[0], SIM.DOCK_P[1] - 30, DOCK_TOP + 10], [560, 100, 80]]) FIT.push(new Vector3(WX(x), h, WZ(y)));
+  for (const [x, y, h] of [[FX0, -16, WALL_H], [FX1, -16, WALL_H], [FX0, APRON_Y1 + 12, 32], [FX1, APRON_Y1 + 12, 32], [FX0, BB.y, BB.h1 + 10], [FX1, BB.y, BB.h1 + 10], [SIM.DOCK_P[0], SIM.DOCK_P[1] - 30, DOCK_TOP + 10]]) FIT.push(new Vector3(WX(x), h, WZ(y)));
   const proj = new Matrix4();
   let prWant = 1, prDrop = 0, slow = 0;          // prDrop: how far a slow device has stepped its resolution down
   function sizeBuffer() { renderer.setPixelRatio(Math.max(1, prWant - prDrop)); renderer.setSize(canvas.clientWidth || LW, canvas.clientHeight || LH, false); sizeFX(); }
