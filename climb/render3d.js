@@ -378,7 +378,7 @@ export function create(o) {
     rubberRed: std({ color: 0xB0201A, roughness: 0.42, metalness: 0 }),
     white: std({ color: 0xF6F2EA, roughness: 0.22, metalness: 0 }),
     dark: std({ color: 0x10141C, roughness: 0.5 }),
-    clearFloor: std({ color: 0xD0E2FA, roughness: 0.06, metalness: 0, transparent: true, opacity: 0.2, depthWrite: false, side: DoubleSide }),
+    clearFloor: std({ color: 0x5E9BE0, emissive: 0x15365E, emissiveIntensity: 0.35, roughness: 0.1, metalness: 0, transparent: true, opacity: 0.46, depthWrite: false, side: DoubleSide }),
     clearWall: std({ color: 0x7FB0EC, emissive: 0x1E4C86, emissiveIntensity: 0.35, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.36, depthWrite: false, side: DoubleSide }),
     clearEdge: std({ color: 0xA8CCF4, emissive: 0x4F86C8, emissiveIntensity: 0.4, roughness: 0.1, transparent: true, opacity: 0.45, depthWrite: false }),
     tube: std({ color: 0xB8D4F4, emissive: 0x24466E, emissiveIntensity: 0.4, roughness: 0.05, transparent: true, opacity: 0.24, depthWrite: false, side: DoubleSide }),
@@ -606,6 +606,10 @@ export function create(o) {
       const L = laterals(plan, false), eg = new GB();
       tube3(eg, pts.map((p, i) => [p[0] + L[i][2] * sd * (hw(p[3]) + 1.6), p[1] + L[i][3] * sd * (hw(p[3]) + 1.6), p[2] + 22.6]), 1.7, 6, { caps: true });
       put('clearEdge', eg.geo());
+      // the floor's own edge: a satin steel channel the clear sheet sits in, so the bridge has a deck you can see
+      const fe = new GB();
+      tube3(fe, pts.map((p, i) => [p[0] + L[i][2] * sd * (hw(p[3]) + 0.8), p[1] + L[i][3] * sd * (hw(p[3]) + 0.8), Math.max(1.6, p[2] - 1.6)]), 2.1, 6, { caps: true });
+      put('satin', fe.geo());
     }
     // brackets and posts down to the walls it crosses, the fuel line's among them
     const Lr = laterals(plan, false); let last = -1e9;
@@ -742,17 +746,18 @@ export function create(o) {
     const body = new Group(); g.add(body);
     if (kind === 'flag') {
       // a pennant on a short post: the panel covers the target at the ball's height
-      const L2 = len / 2;
-      const shape = [[-L2, 2], [L2, 2], [L2 - 9, 17], [L2, 32], [-L2, 32]];
+      // narrower than the 30-unit spacing, so the bank reads as three flags, not one board
+      const L2 = 10.5;
+      const shape = [[-L2, 8], [L2, 8], [L2 - 8, 19], [L2, 30], [-L2, 30]];
       const pg = new GB();
       { const I = earcut(shape);
-        for (const zz of [3, -3]) { const ids = shape.map((p) => pg.v(p[0], p[1], zz, 0, 0, Math.sign(zz), (p[0] + L2) / len, (p[1] - 2) / 30)); for (let k = 0; k < I.length; k += 3) pg.tri(ids[I[k]], ids[I[k + 1]], ids[I[k + 2]]); }
-        for (let k = 0; k < shape.length; k++) { const a = shape[k], b = shape[(k + 1) % shape.length], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); let nx = dy / L, ny = -dx / L; const mx = (a[0] + b[0]) / 2 + nx, my = (a[1] + b[1]) / 2 + ny; if (inPoly(shape, mx, my)) { nx = -nx; ny = -ny; } pg.quad(pg.v(a[0], a[1], 3, nx, ny, 0), pg.v(b[0], b[1], 3, nx, ny, 0), pg.v(b[0], b[1], -3, nx, ny, 0), pg.v(a[0], a[1], -3, nx, ny, 0)); }
+        for (const zz of [1.2, -1.2]) { const ids = shape.map((p) => pg.v(p[0], p[1], zz, 0, 0, Math.sign(zz), (p[0] + L2) / (2 * L2), (p[1] - 8) / 22)); for (let k = 0; k < I.length; k += 3) pg.tri(ids[I[k]], ids[I[k + 1]], ids[I[k + 2]]); }
+        for (let k = 0; k < shape.length; k++) { const a = shape[k], b = shape[(k + 1) % shape.length], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); let nx = dy / L, ny = -dx / L; const mx = (a[0] + b[0]) / 2 + nx, my = (a[1] + b[1]) / 2 + ny; if (inPoly(shape, mx, my)) { nx = -nx; ny = -ny; } pg.quad(pg.v(a[0], a[1], 1.2, nx, ny, 0), pg.v(b[0], b[1], 1.2, nx, ny, 0), pg.v(b[0], b[1], -1.2, nx, ny, 0), pg.v(a[0], a[1], -1.2, nx, ny, 0)); }
       }
       const geo = pg.geo(); geo.clearGroups(); const nCap = earcut(shape).length; geo.addGroup(0, nCap, 0); geo.addGroup(nCap, geo.index.count - nCap, 1);
       body.add(new Mesh(geo, [faceMat, side]));
-      const post = new Mesh(new CylinderGeometry(2.2, 2.6, 44, 12), M.chrome); post.position.set(-L2 - 1.5, 22, 0); body.add(post);
-      const fin = new Mesh(new SphereGeometry(3.8, 14, 10), std({ color: 0xE0574A, roughness: 0.2 })); fin.position.set(-L2 - 1.5, 45.5, 0); body.add(fin);
+      const post = new Mesh(new CylinderGeometry(1.8, 2.4, 40, 12), M.chrome); post.position.set(-L2 - 1.2, 20, 0); body.add(post);
+      const fin = new Mesh(new SphereGeometry(3.8, 14, 10), std({ color: 0xE0574A, roughness: 0.2 })); fin.position.set(-L2 - 1.2, 41.5, 0); body.add(fin);
     } else {
       const box = new Mesh(new BoxGeometry(len, 28, 9), [side, side, side, side, faceMat, side]); box.position.y = 15; body.add(box);
     }
