@@ -1730,6 +1730,7 @@ function scene(name, opt) {
   if (name === 'gym') cradle(0, 'L');
   // the gym's gate: one drill done long ago; all three done and the gate down; the third drill done this instant (the light runs, the gate drops)
   else if (name === 'gym1') { cradle(0, 'L'); w.t = 10; w.g.drill = [2, -1, -1]; w.g.reps = 6; w.drops[4] = 0; }
+  else if (name === 'gym2') { cradle(0, 'L'); w.t = 10; w.g.drill = [2, 3, -1]; w.g.reps = 12; }
   else if (name === 'gymOpen') { cradle(0, 'L'); w.t = 10; w.g.drill = [2, 3, 4]; w.g.gateAt = 5; w.g.gateNoted = true; }
   else if (name === 'gymOpening') { cradle(0, 'L'); w.t = 10; w.g.drill = [3, 4, -1]; w.g.reps = K.REPS_SET - 1; SIM._rules.hitBumper(w, 0); w.bumpT[0] = -9; }
   else if (name === 'pool') cradle(1, 'L');
