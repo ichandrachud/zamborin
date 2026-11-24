@@ -442,7 +442,7 @@ export function create(o) {
   // it, a 300 x 550 canvas redrawn only when a lamp changes), and up to nine
   // point flashes (the flashers and the bumpers when they fire).
   const PF = { lampTex: null, pts: new Float32Array(9 * 4), cols: new Float32Array(9 * 3), ins: null };
-  const pfMat = new MeshPhysicalMaterial({ color: 0x969696, roughness: 0.5, metalness: 0, emissive: 0xFFFFFF, emissiveIntensity: 0.6,
+  const pfMat = new MeshPhysicalMaterial({ color: 0xA2A2A2, roughness: 0.5, metalness: 0, emissive: 0xFFFFFF, emissiveIntensity: 0.72,
     clearcoat: 0.75, clearcoatRoughness: 0.09, envMapIntensity: 0.38 });
   pfMat.onBeforeCompile = (sh) => {
     sh.uniforms.uLamp = { value: PF.lampTex }; sh.uniforms.uPt = { value: PF.pts }; sh.uniforms.uPtCol = { value: PF.cols };
@@ -1204,17 +1204,22 @@ export function create(o) {
         // unlit: a seat of shadow, the coloured jewel dark, lit from up and to the left, a light band across its top
         place(gU, o);
         if (o.shape === 'word') { gU.fillStyle = rgb(o.col, 0.42); textAt(gU, o.text, -o.ww / 2 + 4, 0, o.sz); continue; }
-        gU.save(); gU.shadowColor = 'rgba(0,0,0,0.7)'; gU.shadowBlur = 2.4 * k; gU.fillStyle = 'rgba(0,0,0,0.55)'; shapePath(gU, o, 0.8); gU.fill(o.shape === 'ring' ? 'evenodd' : 'nonzero'); gU.restore();
+        gU.save(); gU.shadowColor = 'rgba(0,0,0,0.55)'; gU.shadowBlur = 2.4 * k; gU.fillStyle = 'rgba(0,0,0,0.38)'; shapePath(gU, o, 0.8); gU.fill(o.shape === 'ring' ? 'evenodd' : 'nonzero'); gU.restore();
         const R = o.r || o.sz || Math.max(o.w || 0, o.h || 0) / 2;
-        const pale = Math.max(...['r', 'g', 'b'].map((q) => new Color(o.col).convertLinearToSRGB()[q])), m = Math.min(0.5, 0.24 / pale);
-        const gr = gU.createLinearGradient(-R, -R, R, R); gr.addColorStop(0, rgb(o.col, m)); gr.addColorStop(1, rgb(o.col, m * 0.45));
+        // unlit still shows its colour, as a real insert does. 0.36 of its brightest channel keeps the cream name
+        // printed inside an arrow at 6.4:1 or better on every colour (cream is the worst; 0.5 gave it 3.9:1)
+        const pale = Math.max(...['r', 'g', 'b'].map((q) => new Color(o.col).convertLinearToSRGB()[q])), m = Math.min(0.5, 0.36 / pale);
+        const gr = gU.createLinearGradient(-R, -R, R, R); gr.addColorStop(0, rgb(o.col, m)); gr.addColorStop(1, rgb(o.col, m * 0.68));
         gU.fillStyle = gr; shapePath(gU, o); gU.fill(o.shape === 'ring' ? 'evenodd' : 'nonzero');
         // a light band along the edge that faces up the table, and a soft dark rim from the clear coat: value, not line
         { const ux = -Math.sin(o.ang || 0), uy = -Math.cos(o.ang || 0), RR = Math.max(R, (o.len || 0) / 2, (o.w || 0) / 2);
           gU.save(); shapePath(gU, o); gU.clip(o.shape === 'ring' ? 'evenodd' : 'nonzero');
           const band = gU.createLinearGradient(ux * RR, uy * RR, -ux * RR, -uy * RR); band.addColorStop(0, 'rgba(255,255,255,0.2)'); band.addColorStop(0.28, 'rgba(255,255,255,0)');
           gU.fillStyle = band; gU.fillRect(-RR * 2, -RR * 2, RR * 4, RR * 4);
-          gU.shadowColor = 'rgba(0,0,0,0.75)'; gU.shadowBlur = 2.2 * k; gU.fillStyle = '#000'; gU.beginPath(); gU.rect(-RR * 3, -RR * 3, RR * 6, RR * 6); shapePath(gU, o, 0); gU.fill('evenodd');
+          // the shape first (shapePath begins its own path), then the rect round it: evenodd fills only OUTSIDE the
+          // shape, so inside the clip all that lands is the fill's shadow, a soft dark rim. Built the other way round,
+          // beginPath threw the rect away and every unlit insert was filled solid black.
+          gU.shadowColor = 'rgba(0,0,0,0.75)'; gU.shadowBlur = 2.2 * k; gU.fillStyle = '#000'; shapePath(gU, o, 0); gU.rect(-RR * 3, -RR * 3, RR * 6, RR * 6); gU.fill('evenodd');
           gU.restore(); }
         if (o.name) arrowName(gU, o, INK, false);
       }
