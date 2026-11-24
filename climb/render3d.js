@@ -1071,33 +1071,33 @@ export function create(o) {
     const add = (o) => { o.id = list.length + 1; o.cur = 0; o.tgt = 0; o.c = new Color(o.col); o.lit = o.col; list.push(o); return o; };
     const label = (text, x, y, cap, align, o2) => labels.push(Object.assign({ text, x, y, cap, align: align || 'center' }, o2 || {}));
     const G = {};
-    // ---- the shots: three chevrons pointing at each, chasing toward it when lit ----
+    // ---- the shots: big arrow inserts pointing at each, the shot's name printed inside the lead arrow ----
+    // [key, colour, lead tip, aim, [arrow lengths], [names inside], width of the lead]
     const SHOTS = [
-      ['ramp', CRM, [177, 727], [172, 690], 'LAUNCH', [161, 764, 'right']],
-      ['wormhole', C.red, [222, 746], [214, 714], 'WORMHOLE', [246, 806, 'right']],
-      ['fuel', C.amber, [124, 802], [113, 770], 'FUEL', [111, 832, 'right']],
-      ['flags', CRM, [226, 600], [198, 562], 'MISSION', [234, 654, 'center']],
-      ['truck', C.amber, [222, 400], [208, 362], 'TRUCK', [222, 452, 'center']],
-      ['badges', C.violet, [394, 436], [372, 414], null, null],
-      ['booster', C.violet, [428, 524], [452, 474], null, null],
-      ['loop', C.green, [421, 742], [430, 706], 'LOOP', [403, 800, 'center']],
-      ['orbit', C.blue, [481, 734], [499, 694], 'ORBIT', [524, 778, 'center']],
-      ['shieldR', C.red, [516, 872], [552, 872], null, null],
+      ['ramp', CRM, [176, 714], [172, 690], [54, 34, 26], ['LAUNCH'], 25],
+      ['wormhole', C.red, [219, 744], [214, 716], [46, 30], ['WORMHOLE'], 22],
+      ['fuel', C.amber, [121, 799], [109, 774], [50, 30], ['FUEL'], 23],
+      ['flags', CRM, [212, 596], [196, 556], [48, 30], ['MISSION'], 23],
+      ['truck', C.amber, [221, 400], [207, 364], [46, 22], ['TRUCK'], 22],
+      ['badges', C.violet, [396, 433], [372, 413], [46], ['BADGES'], 22],
+      ['booster', C.violet, [432, 514], [452, 474], [46, 26], ['BOOST'], 22],
+      ['loop', C.green, [424, 728], [430, 706], [48, 36], ['LOOP', 'DOCK'], 23],
+      ['orbit', C.blue, [487, 724], [499, 698], [48, 30], ['ORBIT'], 23],
+      ['shieldR', C.red, [528, 820], [552, 846], [40], ['SHIELD'], 20],
     ];
-    for (const [key, col, tip, to, text, lp] of SHOTS) {
+    for (const [key, col, tip, to, lens, names, w0] of SHOTS) {
       const dx = to[0] - tip[0], dy = to[1] - tip[1], L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, ang = Math.atan2(uy, ux);
-      G[key] = [0, 1, 2].map((j) => add({ shape: 'chev', x: tip[0] - ux * 17 * j, y: tip[1] - uy * 17 * j, ang, sz: 15, col, light: 40, chase: j }));
-      if (text) label(text, lp[0], lp[1], 7.6, lp[2]);
+      let back = 0;
+      G[key] = lens.map((len, j) => { const w = j ? w0 * (0.62 + 0.3 * len / lens[0]) : w0, cx = tip[0] - ux * (back + len / 2), cy = tip[1] - uy * (back + len / 2); back += len + 5;
+        return add({ shape: 'arrow', x: cx, y: cy, ang, len, w, col, light: j ? 34 : 46, chase: j, name: names[j] || null }); });
     }
-    G.dockWord = add({ shape: 'word', text: 'DOCK', x: 403, y: 816, sz: 7.6, col: C.green, light: 30 });
-    G.outlanes = [64, 536].map((x) => add({ shape: 'chev', x, y: 900, ang: Math.PI / 2, sz: 14, col: C.red, light: 34 }));
+    G.outlanes = [64, 536].map((x) => add({ shape: 'arrow', x, y: 902, ang: Math.PI / 2, len: 26, w: 15, col: C.red, light: 30 }));
     // ---- the mission row: the current tier's four missions, below the rocket's foot ----
-    G.missions = [0, 1, 2, 3].map((i) => add({ shape: 'bar', x: 199 + i * 67.3, y: 858, w: 54, h: 11, col: CRM, light: 46 }));
+    G.missions = [0, 1, 2, 3].map((i) => add({ shape: 'badge', x: 213 + i * 58, y: 864, w: 50, h: 36, col: CRM, light: 44 }));
+    const STRIP = [184, 885, 232, 30];      // the printed band of mission names: x, y, w, h
     // ---- ladders beside their banks ----
     G.badgeLadder = ['10K', '50K', 'EXTRA BALL'].map((t, i) => { const o = add({ shape: 'dot', x: 395, y: 372 - i * 20, r: 6, col: C.violet, light: 30 }); label(t, 386, 372 - i * 20, 6.4, 'right'); return o; });
-    label('BADGES', 372, 313, 7, 'center');
-    label('BOOST', 472, 416, 7, 'center');
-    G.boost = [0, 1, 2, 3].map((i) => { const x = 413 + i * 12.6, y = 430 + i * 27.3; const o = add({ shape: 'dot', x, y, r: 6, col: C.violet, light: 30 }); label(String(i + 1), x - 11, y, 6.4, 'right'); return o; });
+    G.boost = [0, 1, 2, 3].map((i) => { const x = 487, y = 440 + i * 21; const o = add({ shape: 'dot', x, y, r: 6, col: C.violet, light: 30 }); label(String(i + 1), x + 12, y, 6.4, 'left'); return o; });
     // ---- protection and the rest ----
     G.save = add({ shape: 'pill', x: 300, y: 999, w: 44, h: 12, col: C.red, light: 44 }); label('SHOOT AGAIN', 300, 1017, 6.4, 'center');
     G.eb = [64, 536].map((x) => { const o = add({ shape: 'dot', x, y: 968, r: 6, col: CRM, light: 30 }); label('EXTRA', x, 945, 5.6, 'center', { lines: ['EXTRA', 'BALL'] }); return o; });
@@ -1134,7 +1134,27 @@ export function create(o) {
       else if (o.shape === 'star') { const z = o.r + d; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? z * 0.45 : z; if (i) g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); else g.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); } g.closePath(); }
       else if (o.shape === 'shield') { const z = o.r + d; g.moveTo(0, -z); g.lineTo(z * 0.9, -z * 0.6); g.lineTo(z * 0.75, z * 0.35); g.lineTo(0, z); g.lineTo(-z * 0.75, z * 0.35); g.lineTo(-z * 0.9, -z * 0.6); g.closePath(); }
       else if (o.shape === 'bar' || o.shape === 'pill') { const w = o.w + d * 2, h = o.h + d * 2; g.roundRect(-w / 2, -h / 2, w, h, o.shape === 'pill' ? h / 2 : 3.5); }
-      else if (o.shape === 'word') { const w = o.ww + d * 2, h = o.sz * 1.7 + d * 2; g.roundRect(-w / 2, -h / 2, w, h, 3); }
+      else if (o.shape === 'arrow') { roundPoly(g, arrowPts(o, d), Math.min(3.2, o.w * 0.14)); }
+      else if (o.shape === 'badge') { const w = o.w + d * 2, h = o.h + d * 2; g.moveTo(-w / 2, -h / 2 + 7); g.arcTo(-w / 2, -h / 2, -w / 2 + 7, -h / 2, 7); g.lineTo(w / 2 - 7, -h / 2); g.arcTo(w / 2, -h / 2, w / 2, -h / 2 + 7, 7); g.lineTo(w / 2, h * 0.08); g.quadraticCurveTo(w * 0.42, h * 0.36, 0, h / 2); g.quadraticCurveTo(-w * 0.42, h * 0.36, -w / 2, h * 0.08); g.closePath(); }
+    }
+    // an arrow insert: a pointed head and a notched tail, its corners rounded
+    function arrowPts(o, d) { const L = o.len / 2 + d, W = o.w / 2 + d, hd = o.w * 0.62; return [[L, 0], [L - hd, -W], [-L, -W], [-L + o.w * 0.26, 0], [-L, W], [L - hd, W]]; }
+    function roundPoly(g, P, r) {
+      const n = P.length, mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      const m0 = mid(P[n - 1], P[0]); g.moveTo(m0[0], m0[1]);
+      for (let i = 0; i < n; i++) { const p = P[i], q = mid(P[i], P[(i + 1) % n]); g.arcTo(p[0], p[1], q[0], q[1], r); }
+      g.closePath();
+    }
+    // the name inside an arrow: along it, reading from its tail to its head (turned over if that would read upside down)
+    function arrowName(g, o, col, holeOnly) {
+      const hd = o.w * 0.62, avail = o.len - hd - o.w * 0.26 - 3, mx = (-o.len / 2 + o.w * 0.26 + (o.len / 2 - hd)) / 2 + 0.5;
+      let cap = Math.min(o.w * 0.4, 9); while (cap > 3.8 && textW(g, o.name, cap) > avail) cap -= 0.2;
+      const flip = Math.cos(o.ang) < -0.2 ? Math.PI : 0;
+      const tw = textW(g, o.name, cap);
+      g.save(); g.translate(mx, 0); g.rotate(flip);
+      if (holeOnly) { g.shadowColor = 'rgba(0,255,0,0.9)'; g.shadowBlur = 0.9 * k; }
+      else { g.shadowColor = 'rgba(4,6,14,0.85)'; g.shadowBlur = 1.4 * k; }
+      g.fillStyle = col; textAt(g, o.name, -tw / 2, 0, cap); g.restore();
     }
     const place = (g, o) => { const a = o.ang || 0, c = Math.cos(a), sn = Math.sin(a); g.setTransform(k * c, k * sn, -k * sn, k * c, k * o.x, k * o.y); };
     const fontPx = (cap) => cap / 0.727;
@@ -1155,24 +1175,27 @@ export function create(o) {
       const gU = cU.getContext('2d'), gL = cL.getContext('2d'), gI = cI.getContext('2d');
       for (const g of [gU, gL, gI]) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); }
       gI.fillStyle = '#000'; gI.fillRect(0, 0, W, H);
-      // the mission row's plates: dark, under the jewels and the names
+      // the jewels take the tier's colour: cream-white, then amber, then coral-red
+      const tierCol = [CRM, '#F2A93B', C.red][tier];
+      for (const o of G.missions) { o.col = tierCol; if (o.lit !== '#') { o.lit = tierCol; o.c.set(tierCol); } }
+      // one printed strip for the names: dark, its edge made of value (a lighter rim inside, a soft shadow outside)
       gU.setTransform(k, 0, 0, k, 0, 0);
-      for (let i = 0; i < 4; i++) {
-        const o = G.missions[i]; gU.save(); gU.shadowColor = 'rgba(7,10,19,0.75)'; gU.shadowBlur = 3 * k;
-        gU.fillStyle = 'rgba(8,11,22,0.86)'; gU.beginPath(); gU.roundRect(o.x - 31, o.y - 10, 62, 50, 6); gU.fill(); gU.restore();
-      }
+      { const [x, y, w, h] = STRIP; gU.save(); gU.shadowColor = 'rgba(4,6,14,0.7)'; gU.shadowBlur = 3 * k; gU.fillStyle = 'rgba(9,12,24,0.9)'; gU.beginPath(); gU.roundRect(x, y, w, h, 5); gU.fill(); gU.restore();
+        const rim = gU.createLinearGradient(0, y, 0, y + h); rim.addColorStop(0, 'rgba(255,240,220,0.16)'); rim.addColorStop(0.12, 'rgba(255,240,220,0)'); rim.addColorStop(0.9, 'rgba(0,0,0,0)'); rim.addColorStop(1, 'rgba(0,0,0,0.35)');
+        gU.fillStyle = rim; gU.beginPath(); gU.roundRect(x, y, w, h, 5); gU.fill(); }
       for (const o of list) {
         if (o.shape === 'word') { const gg = gU; o.ww = textW(gg, o.text, o.sz) + 8; }
         // the ID map: a little larger than the shape, so every pixel of it is covered
         place(gI, o); gI.fillStyle = 'rgb(' + o.id + ',0,0)'; shapePath(gI, o, o.shape === 'glow' ? o.r * 0.4 : 2.2); gI.fill(o.shape === 'ring' ? 'evenodd' : 'nonzero');
         // lit: the light the insert gives, bright in the middle
         place(gL, o);
-        if (o.shape === 'glow') { const gr = gL.createRadialGradient(0, 0, 0, 0, 0, o.r * 1.3); gr.addColorStop(0, 'rgba(255,255,255,0.75)'); gr.addColorStop(0.55, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); gL.fillStyle = gr; gL.beginPath(); gL.arc(0, 0, o.r * 1.3, 0, Math.PI * 2); gL.fill(); continue; }
+        if (o.shape === 'glow') { const gr = gL.createRadialGradient(0, 0, 0, 0, 0, o.r * 1.3); gr.addColorStop(0, 'rgba(255,0,0,0.75)'); gr.addColorStop(0.55, 'rgba(255,0,0,0.45)'); gr.addColorStop(1, 'rgba(255,0,0,0)'); gL.fillStyle = gr; gL.beginPath(); gL.arc(0, 0, o.r * 1.3, 0, Math.PI * 2); gL.fill(); continue; }
         if (o.shape === 'word') { gL.fillStyle = '#FFFFFF'; textAt(gL, o.text, -o.ww / 2 + 4, 0, o.sz); }
         else {
           const R = o.r || o.sz || Math.max(o.w || 0, o.h || 0) / 2, gr = gL.createRadialGradient(-R * 0.2, -R * 0.25, 0, 0, 0, R * 1.2);
-          gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(225,225,225,1)'); gr.addColorStop(1, 'rgba(150,150,150,1)');
+          gr.addColorStop(0, 'rgb(255,0,0)'); gr.addColorStop(0.5, 'rgb(225,0,0)'); gr.addColorStop(1, 'rgb(150,0,0)');
           gL.fillStyle = gr; shapePath(gL, o); gL.fill(o.shape === 'ring' ? 'evenodd' : 'nonzero');
+          if (o.name) arrowName(gL, o, 'rgb(0,255,0)', true);      // the name's ink: no light, and darkened as the insert lights
         }
         // unlit: a seat of shadow, the coloured jewel dark, lit from up and to the left, a light band across its top
         place(gU, o);
@@ -1182,26 +1205,38 @@ export function create(o) {
         const pale = Math.max(...['r', 'g', 'b'].map((q) => new Color(o.col).convertLinearToSRGB()[q])), m = Math.min(0.5, 0.24 / pale);
         const gr = gU.createLinearGradient(-R, -R, R, R); gr.addColorStop(0, rgb(o.col, m)); gr.addColorStop(1, rgb(o.col, m * 0.45));
         gU.fillStyle = gr; shapePath(gU, o); gU.fill(o.shape === 'ring' ? 'evenodd' : 'nonzero');
-        gU.save(); shapePath(gU, o); gU.clip(o.shape === 'ring' ? 'evenodd' : 'nonzero'); gU.fillStyle = 'rgba(255,255,255,0.1)'; gU.fillRect(-R * 2, -R * 2, R * 4, R * 1.45); gU.restore();
+        // a light band along the edge that faces up the table, and a soft dark rim from the clear coat: value, not line
+        { const ux = -Math.sin(o.ang || 0), uy = -Math.cos(o.ang || 0), RR = Math.max(R, (o.len || 0) / 2, (o.w || 0) / 2);
+          gU.save(); shapePath(gU, o); gU.clip(o.shape === 'ring' ? 'evenodd' : 'nonzero');
+          const band = gU.createLinearGradient(ux * RR, uy * RR, -ux * RR, -uy * RR); band.addColorStop(0, 'rgba(255,255,255,0.2)'); band.addColorStop(0.28, 'rgba(255,255,255,0)');
+          gU.fillStyle = band; gU.fillRect(-RR * 2, -RR * 2, RR * 4, RR * 4);
+          gU.shadowColor = 'rgba(0,0,0,0.75)'; gU.shadowBlur = 2.2 * k; gU.fillStyle = '#000'; gU.beginPath(); gU.rect(-RR * 3, -RR * 3, RR * 6, RR * 6); shapePath(gU, o, 0); gU.fill('evenodd');
+          gU.restore(); }
+        if (o.name) arrowName(gU, o, INK, false);
       }
       // the names under the mission jewels
       missionLabels.length = 0;
       names.forEach((n, i) => { const o = G.missions[i], parts = n.split(' '), lines = parts.length > 2 ? [parts.slice(0, -1).join(' '), parts[parts.length - 1]] : parts;
-        let cap = 6.6; while (cap > 5 && Math.max(...lines.map((t) => textW(gU, t, cap))) > 56) cap -= 0.2;
-        const L = { text: n, lines, x: o.x, y: o.y + 22, cap, align: 'center', band: false }; drawLabel(gU, L); missionLabels.push(L); });
+        let cap = 5.6; while (cap > 4.4 && Math.max(...lines.map((t) => textW(gU, t, cap))) > 54) cap -= 0.2;
+        const L = { text: n, lines, x: o.x, y: STRIP[1] + STRIP[3] / 2, cap: Math.min(cap, 5.6), align: 'center', band: false }; drawLabel(gU, L); missionLabels.push(L); });
       for (const L of labels) drawLabel(gU, L);
       tU.needsUpdate = tL.needsUpdate = tI.needsUpdate = true;
     }
     PF.ins = {
       uniforms: { uInsU: { value: tU }, uInsL: { value: tL }, uInsI: { value: tI }, uInsS: { value: sTex } },
       decl: '\nuniform sampler2D uInsU;\nuniform sampler2D uInsL;\nuniform sampler2D uInsI;\nuniform sampler2D uInsS;',
-      diffuse: '\nvec4 insU = texture2D(uInsU, vMapUv);\ndiffuseColor.rgb = mix(diffuseColor.rgb, insU.rgb * diffuse, insU.a);',
-      emissive: `
-        totalEmissiveRadiance = mix(totalEmissiveRadiance, insU.rgb * emissive * 0.75, insU.a);
+      diffuse: `
+        vec4 insU = texture2D(uInsU, vMapUv);
+        diffuseColor.rgb = mix(diffuseColor.rgb, insU.rgb * diffuse, insU.a);
         float insId = floor(texture2D(uInsI, vMapUv).r * 255.0 + 0.5);
         vec4 insS = texture2D(uInsS, vec2((insId + 0.5) / 256.0, 0.5));
         vec4 insL = texture2D(uInsL, vMapUv);
-        totalEmissiveRadiance += insL.rgb * insL.a * insS.rgb * 3.4;`,
+        float insInk = insL.g * insL.a * step(0.5, insId) * max(insS.r, max(insS.g, insS.b));
+        diffuseColor.rgb *= 1.0 - 0.86 * insInk;`,
+      emissive: `
+        totalEmissiveRadiance = mix(totalEmissiveRadiance, insU.rgb * emissive * 0.75, insU.a);
+        totalEmissiveRadiance *= 1.0 - 0.92 * insInk;
+        totalEmissiveRadiance += insL.r * insL.a * insS.rgb * 3.0;`,
     };
     // ---- states ----
     const lights = [];
@@ -1229,7 +1264,6 @@ export function create(o) {
         const on = A[key], col = on === 'white' ? CRM : on === 'green' ? C.green : on === 'amber' ? C.amber : null;
         for (const o of G[key]) set(o, on ? (chase < 0 ? 1 : (2 - o.chase === chase ? 1 : 0.38)) : 0, col);
       }
-      set(G.dockWord, LS.dock ? (chase < 0 || chase !== 1 ? 1 : 0.55) : 0);
       for (const o of G.outlanes) set(o, A.outlanes ? 1 : 0, A.outlanes === 'white' ? CRM : null);
       for (let i = 0; i < 6; i++) { set(G.fuel[i], LS.fuel[i] ? 0.62 : 0); set(G.valves[i], LS.valves[i]); set(G.tube[i], LS.tube[i]); }
       for (let i = 0; i < 12; i++) set(G.alt[i], LS.alt[i]);
@@ -1240,7 +1274,8 @@ export function create(o) {
       // the mission row: picked glows, running glows brighter, done stays green
       for (let i = 0; i < 4; i++) {
         const o = G.missions[i], running = g.mission && g.mission.idx === i, picked = !g.mission && g.selected === i;
-        if (running) set(o, 1, CRM); else if (completed.has(i)) set(o, 0.7, C.green); else if (picked) set(o, 0.55, CRM); else set(o, 0);
+        o.light = running ? 62 : 36;
+        if (running) set(o, 1, o.col); else if (completed.has(i)) set(o, 0.75, C.green); else if (picked) set(o, 0.6, o.col); else set(o, 0);
       }
       // shows: the attract sweep at rest, and the big moments
       const sweep = (o, y, col, amt) => { const d = Math.abs(o.y - y), b = Math.max(0, 1 - d / 120) * amt; if (b > o.tgt) { o.tgt = b; if (col) { o.lit = '#'; o.c.copy(col); } } };
@@ -1274,7 +1309,7 @@ export function create(o) {
       // (or the mission row's plate); the brightest pixel of that ground under the label is its worst case
       if (!img || !img.naturalWidth) return null;
       const c = cv(W, H), g = c.getContext('2d'); g.drawImage(img, 0, 0, W, H); g.setTransform(k, 0, 0, k, 0, 0);
-      for (let i = 0; i < 4; i++) { const o = G.missions[i]; g.fillStyle = 'rgba(8,11,22,0.86)'; g.beginPath(); g.roundRect(o.x - 31, o.y - 10, 62, 50, 6); g.fill(); }
+      { const [x, y, w, h] = STRIP; g.fillStyle = 'rgba(9,12,24,0.9)'; g.beginPath(); g.roundRect(x, y, w, h, 5); g.fill(); }
       for (const L of labels) if (L.box && L.band !== false) { g.fillStyle = BAND; g.beginPath(); g.roundRect(...L.box, 2.6); g.fill(); }
       g.setTransform(1, 0, 0, 1, 0, 0);
       const lum = (r, gg, b) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r) + 0.7152 * f(gg) + 0.0722 * f(b); };
@@ -1288,7 +1323,18 @@ export function create(o) {
       for (const L of missionLabels) measure(L.text, L.box);
       return out;
     }
-    return { list, G, paint, update, show, missionDone, contrast, labels, ctl, canvases: { cU, cL, cI } };
+    // harness: the insert layer flat on the painting, the physics outlined over it and the no-go boxes (rocket, gantry)
+    function preview(img, lit) {
+      const c = cv(W, H), g = c.getContext('2d');
+      if (img && img.naturalWidth) g.drawImage(img, 0, 0, W, H); g.drawImage(cU, 0, 0);
+      if (lit) { g.globalAlpha = 0.6; g.globalCompositeOperation = 'lighter'; g.drawImage(cL, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
+      g.setTransform(k, 0, 0, k, 0, 0); g.lineWidth = 1; g.strokeStyle = 'rgba(255,60,60,0.8)';
+      for (const sg of SIM.SEG) { g.beginPath(); g.moveTo(sg[0], sg[1]); g.lineTo(sg[2], sg[3]); g.stroke(); }
+      for (const ci of SIM.CIRC) { g.beginPath(); g.arc(ci[0], ci[1], ci[2], 0, Math.PI * 2); g.stroke(); }
+      g.strokeStyle = 'rgba(0,255,255,0.7)'; for (const bx of [ANCHORS.rocket, ANCHORS.gantry]) g.strokeRect(bx[0], bx[1], bx[2] - bx[0], bx[3] - bx[1]);
+      return c.toDataURL('image/jpeg', 0.85);
+    }
+    return { list, G, paint, update, show, missionDone, contrast, labels, ctl, preview, canvases: { cU, cL, cI } };
   })();
   // the labels are set in the site's own Inter (shared/fonts), and painted again once it has arrived
   if (typeof FontFace !== 'undefined' && document.fonts) {
@@ -1704,7 +1750,7 @@ export function create(o) {
     }
     return out;
   }
-  return { layout, render, project, stats, renderer, tryPainting, get painted() { return painted; }, DECK_H, RH, occlusionAt, occlusionSweep, fire, FX, INS, insertContrast: () => INS.contrast(o.painting) };
+  return { layout, render, project, stats, renderer, tryPainting, get painted() { return painted; }, DECK_H, RH, occlusionAt, occlusionSweep, fire, FX, INS, insertContrast: () => INS.contrast(o.painting), insertPreview: (lit) => INS.preview(o.painting, lit) };
 }
 
 if (typeof window !== 'undefined') {
