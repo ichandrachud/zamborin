@@ -2,17 +2,26 @@
    Ascent · the training centre in 3D · A Zamborin Game
 
    The world stands upright like a wall you climb; the camera faces it head
-   on and follows the ball up. Each room's back wall is its painting
-   (ascent/art/<room>.jpg), mapped exactly onto its 600 x 1000 rectangle, and
-   every part stands out from that wall toward the player.
+   on and follows the ball up. It is one tall pinball machine: a cabinet with
+   chrome side rails the full height, the gym at its foot with the apron and
+   the lockdown bar, the simulator hall at its top under the roof hatch. Each
+   room's back wall is its painting (ascent/art/<room>.jpg), mapped exactly
+   onto its 600 x 1000 rectangle, and every part stands out from that wall.
 
    This file only DRAWS. It builds the scene once from SIM's geometry
-   (play.js) and, each frame, reads the world: the ball and its rail, the
-   flippers, the targets, the vents, the centrifuge. It never writes to the
-   world. The geometry builders, the materials, the chrome, the flippers, the
-   pop bumpers, the clear tube and the hand-written bloom are climb's
-   (climb/render3d.js), copied rather than shared: each game folder stands on
-   its own (CONTRIBUTING).
+   (play.js) and, each frame, reads the world. It never writes to the world.
+   Its parts are climb's (climb/render3d.js), copied rather than shared, since
+   each game folder stands on its own (CONTRIBUTING): the cabinet and the
+   frame, metal guides on posts, star posts, slingshots under art plastics,
+   the plastic ramp as a bridge, pop bumpers with lit caps and skirts,
+   pennant flags, drop banks and standups, lit inserts printed into the
+   playfield under clear coat (an ID map and a 256 x 1 state texture, so
+   lamps fade and chase), the lamp light map, GI strings, flashers, bloom.
+
+   Milestone 2's look pass is the gym first: the gym's painting is toned to an
+   evening gym lit by the machine, and it carries the inserts, the lamp light
+   and the GI. The pool and the hall keep milestone 1's dress until the owner
+   has seen the gym.
 
    Units are the world's: x 0-600, y 0-3000 down the wall, z out from the wall.
      world X = x - 300,  world Z = y - 1500 (up the wall is -Z),  world Y = z.
@@ -25,15 +34,24 @@ import {
   CylinderGeometry, SphereGeometry, TorusGeometry, BoxGeometry, PlaneGeometry, CircleGeometry, RingGeometry, LatheGeometry,
   MeshStandardMaterial, MeshBasicMaterial, CanvasTexture, Color, Vector2, Vector3, Matrix4, Quaternion,
   DirectionalLight, HemisphereLight, PMREMGenerator, SRGBColorSpace, AdditiveBlending, MeshPhysicalMaterial,
-  DoubleSide, BackSide, RepeatWrapping, DynamicDrawUsage, ShaderMaterial, WebGLRenderTarget,
+  DoubleSide, BackSide, RepeatWrapping, DynamicDrawUsage, ShaderMaterial, WebGLRenderTarget, DataTexture,
 } from './assets/three-r186.min.js';
-const ACES = 4, HALF_FLOAT = 1016, LINEAR = 1006;
+const ACES = 4, HALF_FLOAT = 1016, LINEAR = 1006, NEAREST = 1003;
 
 const ART = { gym: './art/gym.jpg', pool: './art/pool.jpg', sim: './art/sim.jpg' };
 const WALL_H = 40;          // the rooms' side walls stand this far out from the back wall
 const GUIDE_H = 24;         // inner guides: metal bands on posts
 const SLAB_H = 58;          // floors and ceilings between the rooms
+const CAB_H = 44;           // the cabinet's sides, a little prouder than the rooms' walls
+const CAB_X0 = -22, CAB_X1 = 622;          // the cabinet's outer faces
+const CAB_TOP = -150;       // the cabinet's top end, over the hall's roof
+const APRON_Y0 = 3014, APRON_Y1 = 3196;    // the apron: from the gym's floor to the lockdown bar
+const LADDER_X = 6;         // the height ladder: a lamp a metre, up the cabinet's left side
 const LX = 0.28, LY = 0.42; // a shadow's offset on the wall per unit of height: down the wall and a little right
+// The gym's painting is a bright day; a machine's lamps carry only on a moody
+// playfield (climb's lesson). It is multiplied down to an evening gym: top,
+// middle and foot of the room, in sRGB. Measured in the harness (toneStats).
+const TONE = [{ stops: [[0, [96, 104, 134]], [0.2, [132, 138, 162]], [0.6, [148, 150, 168]], [1, [128, 130, 148]]], vignette: 0.42 }, null, null];
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ss = (e0, e1, x) => { const t = clamp((x - e0) / ((e1 - e0) || 1), 0, 1); return t * t * (3 - 2 * t); };
@@ -228,11 +246,16 @@ function resampleClosed(P, step) {
   return out;
 }
 
+
 // ============================================================
 // TEXTURES
 // ============================================================
 function ctex(c, srgb) { const t = new CanvasTexture(c); t.colorSpace = srgb === false ? '' : SRGBColorSpace; return t; }
+function star(g, x, y, r, k, n, rot) { k = k || 0.42; n = n || 5; rot = rot == null ? -Math.PI / 2 : rot; g.beginPath(); for (let i = 0; i < n * 2; i++) { const a = rot + i * Math.PI / n, rr = i % 2 ? r * k : r; if (i) g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); else g.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.closePath(); g.fill(); }
 function radialTex(stops, size) { const n = size || 128, c = cv(n, n), g = c.getContext('2d'), gr = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); for (const [o, col] of stops) gr.addColorStop(o, col); g.fillStyle = gr; g.fillRect(0, 0, n, n); return ctex(c); }
+// an insert's jewel: bright in the middle, darker at the rim (tinted per instance)
+const jewelTex = () => radialTex([[0, '#FFFFFF'], [0.45, '#F2F2F2'], [0.8, '#C8C8C8'], [1, '#8A8A8A']], 64);
+// the glow round a lit lamp: a thin bright core and a tight feather, never a wide wash
 const glowTex = () => radialTex([[0, 'rgba(255,255,255,1)'], [0.22, 'rgba(255,255,255,0.75)'], [0.45, 'rgba(255,255,255,0.22)'], [0.7, 'rgba(255,255,255,0.05)'], [1, 'rgba(255,255,255,0)']], 128);
 const blobTex = () => radialTex([[0, 'rgba(0,0,0,0.75)'], [0.45, 'rgba(0,0,0,0.45)'], [1, 'rgba(0,0,0,0)']], 64);
 function holeTex() {
@@ -240,13 +263,15 @@ function holeTex() {
   const gr = g.createRadialGradient(56, 52, 2, 64, 64, 62); gr.addColorStop(0, '#000000'); gr.addColorStop(0.75, '#0B0F17'); gr.addColorStop(0.92, '#1A2230'); gr.addColorStop(1, 'rgba(26,34,48,0)');
   g.fillStyle = gr; g.beginPath(); g.arc(64, 64, 63, 0, Math.PI * 2); g.fill(); return ctex(c);
 }
-// a dumbbell plate's face: cast iron, a raised rim and a chrome boss
+// a dumbbell plate's face, the gym's bumper cap: cast iron, a raised rim, a chrome boss, and a lit ring under the rim
 function plateTex() {
   const n = 256, c = cv(n, n), g = c.getContext('2d');
-  const gr = g.createRadialGradient(100, 92, 10, 128, 128, 128); gr.addColorStop(0, '#5A5F68'); gr.addColorStop(0.7, '#33373E'); gr.addColorStop(1, '#1C1F24');
+  const gr = g.createRadialGradient(100, 92, 10, 128, 128, 128); gr.addColorStop(0, '#6A6F78'); gr.addColorStop(0.7, '#3A3E46'); gr.addColorStop(1, '#202329');
   g.fillStyle = gr; g.fillRect(0, 0, n, n);
-  g.strokeStyle = 'rgba(255,255,255,0.10)'; g.lineWidth = 10; g.beginPath(); g.arc(128, 128, 104, 0, Math.PI * 2); g.stroke();
-  g.fillStyle = 'rgba(0,0,0,0.35)'; g.beginPath(); g.arc(128, 128, 70, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.12)'; g.beginPath(); g.arc(128, 128, 110, 0, Math.PI * 2); g.arc(128, 128, 98, 0, Math.PI * 2, true); g.fill('evenodd');
+  const lit = g.createRadialGradient(128, 128, 60, 128, 128, 92); lit.addColorStop(0, 'rgba(255,190,110,0)'); lit.addColorStop(0.7, 'rgba(255,190,110,0.55)'); lit.addColorStop(1, 'rgba(255,190,110,0)');
+  g.fillStyle = lit; g.beginPath(); g.arc(128, 128, 94, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(0,0,0,0.35)'; g.beginPath(); g.arc(128, 128, 58, 0, Math.PI * 2); g.fill();
   const bg = g.createRadialGradient(118, 116, 4, 128, 128, 34); bg.addColorStop(0, '#F4F6F9'); bg.addColorStop(1, '#8C939E');
   g.fillStyle = bg; g.beginPath(); g.arc(128, 128, 32, 0, Math.PI * 2); g.fill();
   return ctex(c);
@@ -254,16 +279,19 @@ function plateTex() {
 // a target's printed face
 function faceTex(kind) {
   const w = 256, h = 160, c = cv(w, h), g = c.getContext('2d');
-  const F = { weight: ['#4A4F57', '#22252A', '#E8B22E'], screen: ['#1D3B2B', '#0C1A12', '#57D38C'], suit: ['#F2EEE6', '#B9B2A4', '#C8301E'], hatch: ['#F2EEE6', '#B9B2A4', '#C8301E'] }[kind];
+  const F = { weight: ['#4A4F57', '#22252A', '#E8B22E'], screen: ['#1D3B2B', '#0C1A12', '#57D38C'], suit: ['#F2EEE6', '#B9B2A4', '#C8301E'], hatch: ['#F2EEE6', '#B9B2A4', '#C8301E'],
+    pennant: ['#E2453A', '#9C2418', '#FFF1D8'], mark: ['#FBF6EA', '#D9D0BD', '#C8301E'] }[kind];
   const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, F[0]); gr.addColorStop(1, F[1]); g.fillStyle = gr; g.fillRect(0, 0, w, h);
   g.fillStyle = 'rgba(255,255,255,0.28)'; g.fillRect(0, 0, w, 12);
   g.fillStyle = F[2];
   if (kind === 'weight') { g.font = '800 70px Inter, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('20', w / 2, h / 2 + 6); }
   else if (kind === 'screen') { g.lineWidth = 8; g.strokeStyle = F[2]; g.beginPath(); for (let x = 20; x <= w - 20; x += 4) { const y = h / 2 + Math.sin(x * 0.09) * 30 * Math.sin(x * 0.017); if (x === 20) g.moveTo(x, y); else g.lineTo(x, y); } g.stroke(); }
+  else if (kind === 'pennant') { g.fillRect(0, h * 0.36, w, h * 0.14); star(g, w * 0.36, h * 0.43, 30); }
+  else if (kind === 'mark') { for (const [r, col] of [[56, F[2]], [40, F[0]], [24, F[2]]]) { g.fillStyle = col; g.beginPath(); g.arc(w / 2, h / 2 + 4, r, 0, Math.PI * 2); g.fill(); } }
   else { g.fillRect(0, h * 0.62, w, h * 0.16); }
   return ctex(c);
 }
-function chevronTex() {
+function chevronTex() {   // pointing +x
   const n = 128, c = cv(n, n), g = c.getContext('2d'), sz = 110, x = 64, y = 64;
   const gr = g.createLinearGradient(0, 20, 0, 108); gr.addColorStop(0, '#FFFFFF'); gr.addColorStop(1, '#C8C8C8');
   g.fillStyle = gr; g.beginPath(); g.moveTo(x + sz * 0.5, y); g.lineTo(x - sz * 0.45, y - sz * 0.5); g.lineTo(x - sz * 0.45, y - sz * 0.16); g.lineTo(x + sz * 0.02, y);
@@ -285,6 +313,7 @@ export function create(o) {
   const SIM = o.SIM, MODE = o.mode, REDUCED = !!o.reduced;
   const R = SIM.K.R;
   const canvas = o.canvas;
+  let NOWORDS = false;          // harness: every printed word left off (the no-words test)
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' });
   if (!gl) throw new Error('no webgl2');
   const renderer = new WebGLRenderer({ canvas, context: gl, antialias: true, alpha: true, powerPreference: 'high-performance' });
@@ -293,8 +322,10 @@ export function create(o) {
   renderer.toneMapping = ACES; renderer.toneMappingExposure = 1.05;
   const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const scene = new Scene();
-  const camera = new PerspectiveCamera(30, 1, 60, 9000);
+  const camera = new PerspectiveCamera(30, 1, 60, 12000);
   const DPR_CAP = 2;
+  const INV = [];               // harness: every part, by kind, where it stands (the density detector reads it)
+  const inv = (cat, x, y, what) => INV.push({ cat, x, y, what });
 
   function makeEnv(lo, mid, hi) {
     const s = new Scene();
@@ -324,6 +355,7 @@ export function create(o) {
     steel: std({ color: 0x6F7884, metalness: 0.85, roughness: 0.4 }),
     wire: std({ color: 0xB9C0CA, metalness: 1, roughness: 0.2, envMapIntensity: 0.6 }),
     rail: std({ color: 0xA9B0BA, metalness: 1, roughness: 0.3, envMapIntensity: 0.42 }),
+    cab: std({ color: 0x15171C, roughness: 0.58, metalness: 0.4, envMapIntensity: 0.7 }),          // black powder coat, climb's
     slab: std({ color: 0x3A4250, roughness: 0.62, metalness: 0.3 }),
     slabTop: std({ color: 0x55606F, roughness: 0.5, metalness: 0.35 }),
     wallSide: std({ color: 0x4A5361, roughness: 0.55, metalness: 0.35 }),
@@ -332,53 +364,172 @@ export function create(o) {
     white: std({ color: 0xF6F2EA, roughness: 0.22, metalness: 0 }),
     dark: std({ color: 0x10141C, roughness: 0.5 }),
     iron: std({ color: 0x2E3238, roughness: 0.45, metalness: 0.7 }),
+    clearFloor: std({ color: 0x5E9BE0, emissive: 0x15365E, emissiveIntensity: 0.35, roughness: 0.1, metalness: 0, transparent: true, opacity: 0.46, depthWrite: false, side: DoubleSide }),
+    clearWall: std({ color: 0x7FB0EC, emissive: 0x1E4C86, emissiveIntensity: 0.35, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.36, depthWrite: false, side: DoubleSide }),
+    clearEdge: std({ color: 0xA8CCF4, emissive: 0x4F86C8, emissiveIntensity: 0.4, roughness: 0.1, transparent: true, opacity: 0.45, depthWrite: false }),
     tube: std({ color: 0xB8D4F4, emissive: 0x24466E, emissiveIntensity: 0.4, roughness: 0.05, transparent: true, opacity: 0.24, depthWrite: false, side: DoubleSide }),
     slingTop: std({ color: 0xD8382A, roughness: 0.2, transparent: true, opacity: 0.9, emissive: 0xFFFFFF, emissiveIntensity: 0 }),
     ball: std({ color: 0xFFFFFF, metalness: 1, roughness: 0.05, envMap: ballEnv, envMapIntensity: 1.1 }),
     blob: new MeshBasicMaterial({ map: blobTex(), transparent: true, depthWrite: false, opacity: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
   };
-  const GLOW = glowTex(), CHEV = chevronTex();
+  const GLOW = glowTex(), CHEV = chevronTex(), JEWEL = jewelTex();
   const glowMat = (hex, op) => new MeshBasicMaterial({ map: GLOW, color: new Color(hex), transparent: true, opacity: op == null ? 1 : op, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
   const flat = (geo) => geo.rotateX(-Math.PI / 2);
   const atPos = (m, x, y, z) => { m.position.set(x, y, z); return m; };
-  const BIN = { chrome: [], wire: [], rail: [], satin: [], gun: [], steel: [], slab: [], slabTop: [], wallSide: [], rubber: [], rubberRed: [], dark: [], iron: [], tube: [], white: [] };
+  const BIN = { chrome: [], wire: [], rail: [], satin: [], gun: [], steel: [], cab: [], slab: [], slabTop: [], wallSide: [], rubber: [], rubberRed: [], dark: [], iron: [], tube: [], white: [], clearFloor: [], clearWall: [], clearEdge: [] };
   const put = (mat, geo) => { BIN[mat].push(geo); return geo; };
 
   // shadow casters, painted into the room each lies in: fn(g) draws in world units
   const shadowJobs = [];
   const castShadow = (fn, h, alpha, blur, y) => shadowJobs.push({ fn, h, alpha, blur, room: SIM.roomOf(y) });
   const shadowSeg = [];   // [x0, y0, x1, y1, h, width, alpha]
+  const whenLoaded = (im, fn) => { if (im.complete && im.naturalWidth) fn(); else im.addEventListener('load', fn, { once: true }); };
+  const ARTIMG = (name) => { const im = new Image(); try { im.fetchPriority = 'low'; } catch (_) {} im.decoding = 'async'; im.src = new URL('./art/' + name, import.meta.url).href; return im; };
 
   // ============================================================
   // THE BACK WALLS: each room's painting, lit
   // ============================================================
-  const roomMats = SIM.ROOMS.map((Rm) => {
-    const mat = new MeshStandardMaterial({ color: 0xB4B4B4, roughness: 0.78, metalness: 0, emissive: 0xFFFFFF, emissiveIntensity: 0.62, envMapIntensity: 0.25 });
-    const m = new Mesh(flat(new PlaneGeometry(600, 1000)), mat); m.position.set(WX(300), 0, WZ(Rm.y0 + 500)); m.renderOrder = -2; scene.add(m);
+  // The gym is a clear-coated playfield, climb's: two kinds of light are added
+  // to it in its own shader, the lamp light map (each lit lamp's colour
+  // spilling round it, a 300 x 500 canvas redrawn only when a lamp changes)
+  // and up to nine point flashes (the flashers and the bumpers), and the
+  // inserts are printed into it. The pool and the hall are still milestone 1's.
+  const PF = { lampTex: null, pts: new Float32Array(9 * 4), cols: new Float32Array(9 * 3), ins: null };
+  const gymMat = new MeshPhysicalMaterial({ color: 0xA2A2A2, roughness: 0.5, metalness: 0, emissive: 0xFFFFFF, emissiveIntensity: 0.72, clearcoat: 0.75, clearcoatRoughness: 0.09, envMapIntensity: 0.38 });
+  gymMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uLamp = { value: PF.lampTex }; sh.uniforms.uPt = { value: PF.pts }; sh.uniforms.uPtCol = { value: PF.cols }; sh.uniforms.uLampK = PF.lampK;
+    if (PF.ins) Object.assign(sh.uniforms, PF.ins.uniforms);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nuniform sampler2D uLamp;\nuniform float uLampK;\nuniform vec4 uPt[9];\nuniform vec3 uPtCol[9];' + (PF.ins ? PF.ins.decl : ''))
+      .replace('#include <map_fragment>', '#include <map_fragment>' + (PF.ins ? PF.ins.diffuse : ''))
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>' + (PF.ins ? PF.ins.emissive : '') + `
+        vec3 lampL = texture2D(uLamp, vMapUv).rgb * uLampK;
+        totalEmissiveRadiance += lampL * (0.22 + 1.1 * diffuseColor.rgb);
+        for (int i = 0; i < 9; i++) {
+          float d = length(vWPos.xz - uPt[i].xy) / uPt[i].z;
+          totalEmissiveRadiance += uPtCol[i] * uPt[i].w * (0.25 + 1.2 * diffuseColor.rgb) / (1.0 + 9.0 * d * d) * (1.0 - smoothstep(0.7, 1.0, d));
+        }`);
+  };
+  PF.lampK = { value: 1 };
+  const roomMats = SIM.ROOMS.map((Rm, i) => {
+    const mat = i === 0 ? gymMat : new MeshStandardMaterial({ color: 0xB4B4B4, roughness: 0.78, metalness: 0, emissive: 0xFFFFFF, emissiveIntensity: 0.62, envMapIntensity: 0.25 });
+    const m = new Mesh(flat(new PlaneGeometry(600, 1000)), mat); m.position.set(WX(300), 0, WZ(Rm.y0 + 500)); m.renderOrder = -2; m.userData.wall = true; scene.add(m);
     return mat;
   });
 
   // ============================================================
-  // WALLS, GUIDES, SLABS
+  // THE CABINET: one tall machine. Powder-coated sides with chrome rails the
+  // full height, the gym's apron and lockdown bar at its foot, and a top over
+  // the hall that is open to the sky where the roof hatch is.
   // ============================================================
-  function guide(pts, w, h, mat) {
-    const hw = Math.max(1.6, w / 2), top = h || GUIDE_H;
-    const sg = new GB(); sweepFaces(sg, pts, () => boxProf(hw, 2, top)); put(mat || 'satin', sg.geo());
-    let acc = 0, last = -1e9; const stud = (x, y) => { put('satin', placed(new CylinderGeometry(hw + 1.2, hw + 1.2, top + 1, 10), x, y, (top + 1) / 2)); };
+  {
+    const g = new GB(), bx = (x0, y0, x1, y1, h) => prism(g, [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], 0, h || CAB_H);
+    // the left side: from the cabinet's outer face to each room's wall (the pool's walls stand wider)
+    SIM.ROOMS.forEach((Rm, i) => { bx(CAB_X0, Rm.y0, Rm.xl - 4, Rm.y0 + 1000); bx(i === 0 ? 600 : Rm.xr + 4, Rm.y0, CAB_X1, Rm.y0 + 1000); });
+    bx(CAB_X0, CAB_TOP, 36, -2); bx(564, CAB_TOP, CAB_X1, -2);
+    // the gym's right side is the plunger lane's outer wall; below the gym, the cabinet round the apron
+    bx(CAB_X0, 3000, 36, APRON_Y1 + 12); bx(600, 3000, CAB_X1, APRON_Y1 + 12);
+    // the top end, over the hall's roof: a crosspiece, the sky open under it
+    bx(CAB_X0, CAB_TOP - 24, CAB_X1, CAB_TOP, CAB_H + 6);
+    const geo = g.geo(); put('cab', geo);
+    // chrome side rails, the full height, and one across the top
+    const cg = new GB();
+    for (const x of [CAB_X0 + 8, CAB_X1 - 8]) tube3(cg, [[x, CAB_TOP - 24, CAB_H + 3], [x, APRON_Y1 + 6, CAB_H + 3]], 4.6, 14, { caps: true });
+    tube3(cg, [[CAB_X0 - 2, CAB_TOP - 12, CAB_H + 9], [CAB_X1 + 2, CAB_TOP - 12, CAB_H + 9]], 4.2, 12, { caps: true });
+    put('rail', cg.geo());
+    for (const x of [CAB_X0 + 8, CAB_X1 - 8]) inv('guide', x, 1500, 'side rail');
+  }
+  // the sky over the machine, seen through the roof hatch: a dawn, bright at the hatch
+  {
+    const c = cv(64, 256), g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
+    gr.addColorStop(0, '#2A3A6A'); gr.addColorStop(0.55, '#E39A6A'); gr.addColorStop(1, '#FFE2B0');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 256);
+    const sky = new Mesh(flat(new PlaneGeometry(CAB_X1 - CAB_X0, -CAB_TOP + 2)), new MeshBasicMaterial({ map: ctex(c), toneMapped: false, color: new Color(0.92, 0.92, 0.92) }));
+    sky.position.set(WX(300), -1, WZ(CAB_TOP / 2 - 1)); sky.renderOrder = -3; scene.add(sky);
+    // the light falling through the hatch onto the hall's top
+    const shaft = new Mesh(flat(new PlaneGeometry(SIM.HATCH[1] - SIM.HATCH[0] + 40, 120)), new MeshBasicMaterial({ map: radialTex([[0, 'rgba(255,226,176,0.55)'], [1, 'rgba(255,226,176,0)']], 64), transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false }));
+    shaft.position.set(WX((SIM.HATCH[0] + SIM.HATCH[1]) / 2), 0.8, WZ(40)); scene.add(shaft);
+  }
+
+  // ============================================================
+  // THE APRON at the machine's foot: a navy gunmetal plate from the gym's floor
+  // to the lockdown bar, its drain cut between the flippers, two cards
+  // ============================================================
+  const APX0 = 36, APX1 = 600, APW = APX1 - APX0, APH = APRON_Y1 - APRON_Y0;
+  const apronCanvas = cv(2048, Math.round(2048 * APH / APW)), apronTex = ctex(apronCanvas);
+  function paintApron() {
+    const c = apronCanvas, g = c.getContext('2d'), k = c.width / APW, FONT = 'AscentInter, Inter, sans-serif';
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    const bg = g.createLinearGradient(0, 0, 0, c.height); bg.addColorStop(0, '#222B3D'); bg.addColorStop(0.12, '#182032'); bg.addColorStop(1, '#0D121C');
+    g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
+    for (let y = 0; y < c.height; y += 3) { g.fillStyle = 'rgba(255,255,255,' + (0.012 + 0.012 * Math.sin(y * 1.7)) + ')'; g.fillRect(0, y, c.width, 1); }
+    const lip = g.createLinearGradient(0, 0, 0, 10 * k); lip.addColorStop(0, 'rgba(150,170,205,0.45)'); lip.addColorStop(1, 'rgba(150,170,205,0)'); g.fillStyle = lip; g.fillRect(0, 0, c.width, 10 * k);
+    g.setTransform(k, 0, 0, k, -APX0 * k, -APRON_Y0 * k);
+    const fit = (t, cap, maxW) => { let s2 = cap; g.font = '800 ' + (s2 / 0.727) + 'px ' + FONT; while (s2 > 5.5 && g.measureText(t).width + t.length * s2 * 0.1 > maxW) { s2 -= 0.2; g.font = '800 ' + (s2 / 0.727) + 'px ' + FONT; } return s2; };
+    const say = (t, x, y, cap, col) => { g.font = '800 ' + (cap / 0.727) + 'px ' + FONT; g.fillStyle = col; g.textBaseline = 'alphabetic'; let w = 0; for (const ch of t) w += g.measureText(ch).width + cap * 0.1; let cx = x - w / 2; for (const ch of t) { g.fillText(ch, cx, y); cx += g.measureText(ch).width + cap * 0.1; } };
+    const CARDS = [
+      { x0: 50, title: 'CLIMB', lines: ['SHOOT THE LIT NECK', 'THE RAMP TAKES YOU UP', 'MISS AND YOU FALL'] },
+      { x0: 374, title: 'OXYGEN', lines: ['THE CLOCK IS YOUR AIR', 'GREEN CANISTERS REFILL', 'THE FOOT COSTS 36 S'] },
+    ];
+    for (const cd of CARDS) {
+      const x0 = cd.x0, y0 = APRON_Y0 + 40, w = 176, h = 128, cx = x0 + w / 2;
+      g.save(); g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 4 * k; g.shadowOffsetY = 1.5 * k; g.fillStyle = '#F3EBDC'; g.beginPath(); g.roundRect(x0, y0, w, h, 6); g.fill(); g.restore();
+      g.fillStyle = '#1A2438'; g.beginPath(); g.roundRect(x0 + 6, y0 + 6, w - 12, 24, 4); g.fill();
+      if (NOWORDS) continue;
+      say(cd.title, cx, y0 + 6 + 12 + 5.5, fit(cd.title, 11, w - 30), '#F3EBDC');
+      const cap = Math.min(...cd.lines.map((t) => fit(t, 8.4, w - 18)));
+      cd.lines.forEach((t, i) => say(t, cx, y0 + 52 + i * 25, cap, '#1A2438'));
+    }
+    // the centre: the machine's badge, a gold ring and a stack of chevrons pointing up (the way you go)
+    { const cx = 299, cy = APRON_Y0 + 104, r = 50;
+      const rg = g.createLinearGradient(0, cy - r, 0, cy + r); rg.addColorStop(0, '#F6D27A'); rg.addColorStop(1, '#A7782A');
+      g.fillStyle = rg; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+      const ng = g.createRadialGradient(cx - 10, cy - 14, 4, cx, cy, r - 6); ng.addColorStop(0, '#2B3E6E'); ng.addColorStop(1, '#101A33');
+      g.fillStyle = ng; g.beginPath(); g.arc(cx, cy, r - 6, 0, Math.PI * 2); g.fill();
+      for (let i = 0; i < 3; i++) { const y = cy + 20 - i * 18, a = 1 - i * 0.22; g.fillStyle = 'rgba(255,236,196,' + a + ')'; g.beginPath(); g.moveTo(cx, y - 14); g.lineTo(cx + 22, y + 4); g.lineTo(cx + 13, y + 4); g.lineTo(cx, y - 6); g.lineTo(cx - 13, y + 4); g.lineTo(cx - 22, y + 4); g.closePath(); g.fill(); }
+      g.fillStyle = '#FFF4E2'; star(g, cx, cy - 32, 6); }
+    apronTex.needsUpdate = true;
+  }
+  paintApron();
+  {
+    const ap = [[APX0, APRON_Y0], [262, APRON_Y0], [268, APRON_Y0 + 22], [332, APRON_Y0 + 22], [338, APRON_Y0], [APX1, APRON_Y0], [APX1, APRON_Y1], [APX0, APRON_Y1]];
+    const top = new GB(), side = new GB(); prism(top, ap, 0, 7, { uvBox: [APX0, APRON_Y0, APW, APH], sideGB: side });
+    apronTex.anisotropy = maxAniso;
+    scene.add(new Mesh(top.geo(), new MeshPhysicalMaterial({ map: apronTex, emissiveMap: apronTex, emissive: 0xFFFFFF, emissiveIntensity: 0.45, color: 0xB0B0B0, roughness: 0.42, metalness: 0.25, clearcoat: 0.6, clearcoatRoughness: 0.15 })));
+    put('gun', side.geo());
+    // the drain trough under the cut, the lockdown bar across the front, the cabinet's front under it
+    const trough = new Mesh(flat(new PlaneGeometry(76, 40)), M.dark); trough.position.set(WX(300), -4, WZ(APRON_Y0 + 6)); scene.add(trough);
+    const cg = new GB(); tube3(cg, [[CAB_X0 - 4, APRON_Y1 + 4, CAB_H - 14], [CAB_X1 + 4, APRON_Y1 + 4, CAB_H - 14]], 8, 16, { caps: true }); put('rail', cg.geo());
+    put('cab', placed(new BoxGeometry(CAB_X1 - CAB_X0 + 10, 22, 16), 300, APRON_Y1 + 4, 11));
+    // the plunger's housing on the apron's right
+    put('gun', placed(new BoxGeometry(34, 20, APRON_Y1 - APRON_Y0), 580, (APRON_Y0 + APRON_Y1) / 2, 10));
+    put('chrome', placed(new BoxGeometry(6, 1.5, APRON_Y1 - APRON_Y0 - 12), 580, (APRON_Y0 + APRON_Y1) / 2, 20.6));
+  }
+
+  // ============================================================
+  // WALLS, INNER GUIDES (metal bands on posts), SLABS
+  // ============================================================
+  function guide(pts, w, h, mat, base) {
+    const hw = Math.max(1.6, w / 2), b = base || 0, top = b + (h || GUIDE_H);
+    const sg = new GB(); sweepFaces(sg, pts, () => boxProf(hw, b + 2, top)); put(mat || 'satin', sg.geo());
+    let acc = 0, last = -1e9; const stud = (x, y) => { put('satin', placed(new CylinderGeometry(hw + 1.2, hw + 1.2, top - b + 1, 10), x, y, b + (top - b + 1) / 2)); };
     for (let i = 0; i < pts.length; i++) {
       if (i) acc += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
       if (i === 0 || i === pts.length - 1 || acc - last > 150) { stud(pts[i][0], pts[i][1]); last = acc; }
     }
     castShadow((c) => { c.lineWidth = w + 3; c.lineCap = c.lineJoin = 'round'; c.beginPath(); pts.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.stroke(); }, top, 0.45, null, pts[0][1] + 1);
+    const mid = pts[Math.floor(pts.length / 2)]; inv('guide', mid[0], mid[1], 'guide');
   }
   for (const wl of SIM.DRAW.walls) {
     if (wl.kind === 'side') {
-      // a room's structural wall: a painted steel slab with a chrome cap
+      // a room's own wall: the cabinet side's inner face, painted steel with a chrome cap
       const g = new GB(); sweepFaces(g, wl.pts, () => boxProf(4, 0, WALL_H)); put('wallSide', g.geo());
       const cg = new GB(); tube3(cg, wl.pts.map((p) => [p[0], p[1], WALL_H + 1.5]), 2.6, 10, { caps: true }); put('chrome', cg.geo());
       castShadow((c) => { c.lineWidth = 10; c.lineJoin = 'round'; c.beginPath(); wl.pts.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.stroke(); }, WALL_H, 0.5, null, wl.pts[0][1] + 1);
-    } else if (wl.kind === 'ceiling' || wl.kind === 'belt') continue;      // the slabs and the belt are built whole below
-    else guide(wl.pts, wl.w, wl.kind === 'neck' ? 30 : wl.kind === 'chute' ? SLAB_H : GUIDE_H, wl.kind === 'neck' ? 'chrome' : 'satin');
+    } else if (wl.kind === 'ceiling' || wl.kind === 'belt' || wl.kind === 'rubber') continue;     // the slabs, the belt and the deflectors are built whole below
+    else if (wl.kind === 'neck' && wl.room === 0) continue;                                         // the gym's neck walls are its plastic ramp's walls
+    else guide(wl.pts, wl.kind === 'lane' ? 4 : wl.w, wl.kind === 'neck' ? 30 : wl.kind === 'chute' ? (wl.room === 0 ? 9 : SLAB_H) : wl.kind === 'lane' ? 20 : GUIDE_H, wl.kind === 'neck' ? 'chrome' : 'satin');
   }
   // floors and ceilings: real slabs between the rooms, open at the drain chute and where a ramp passes through
   const rampCross = (yb) => {
@@ -387,10 +538,10 @@ export function create(o) {
     if (!out.length) return null;
     return [Math.min(...out) - 34, Math.max(...out) + 34];
   };
-  function slab(yb, holes) {
-    const hs = holes.filter(Boolean).sort((a, b) => a[0] - b[0]), spans = []; let x = 0;
+  function slab(yb, holes, x0, x1) {
+    const hs = holes.filter(Boolean).sort((a, b) => a[0] - b[0]), spans = []; let x = x0 == null ? 0 : x0;
     for (const [a, b] of hs) { if (a > x) spans.push([x, a]); x = Math.max(x, b); }
-    if (x < 600) spans.push([x, 600]);
+    if (x < (x1 == null ? 600 : x1)) spans.push([x, x1 == null ? 600 : x1]);
     for (const [a, b] of spans) {
       const top = new GB(), side = new GB();
       prism(top, [[a, yb - 12], [b, yb - 12], [b, yb + 14], [a, yb + 14]], 0, SLAB_H, { sideGB: side });
@@ -403,19 +554,21 @@ export function create(o) {
   slab(1000, [[262, 338], rampCross(1000)]);
   slab(2000, [[262, 338], rampCross(2000)]);
   slab(-2, [[SIM.HATCH[0], SIM.HATCH[1]]]);
-  slab(3000, [[262, 338]]);
   // the chute through each floor: a dark throat between its walls
-  for (const yb of [1000, 2000, 3000]) { const m = new Mesh(flat(new PlaneGeometry(76, 30)), M.dark); m.position.set(WX(300), 0.3, WZ(yb)); scene.add(m); }
+  for (const yb of [1000, 2000]) { const m = new Mesh(flat(new PlaneGeometry(76, 30)), M.dark); m.position.set(WX(300), 0.3, WZ(yb)); scene.add(m); }
 
-  // ---------- posts ----------
+  // ---------- star posts: a fluted chrome post, a red rubber ring, a nut and a dome on top (climb's) ----------
+  const starPoly = (x, y, ro, ri) => Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? ri : ro; return [x + Math.cos(a) * rr, y + Math.sin(a) * rr]; });
   for (const [x, y, r] of SIM.DRAW.posts) {
-    put('chrome', placed(new CylinderGeometry(Math.max(2.5, r * 0.55), Math.max(2.5, r * 0.55), 32, 10), x, y, 16));
+    { const g = new GB(); prism(g, starPoly(x, y, 3.4, 2.2), 0, 32, { smooth: false }); put('chrome', g.geo()); }
     put('rubberRed', placed(flat(new TorusGeometry(Math.max(1.5, r - 1.5), 1.8, 8, 22)), x, y, 12));
     put('chrome', placed(new CylinderGeometry(3.6, 3.6, 2.4, 6), x, y, 33.2));
+    put('chrome', placed(new SphereGeometry(2.4, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), x, y, 34.4));
     castShadow((c) => { c.beginPath(); c.arc(x, y, r + 1, 0, Math.PI * 2); c.fill(); }, 28, 0.45, null, y);
+    inv('post', x, y, 'star post');
   }
 
-  // ---------- slingshots: a plastic triangle in a white rubber band ----------
+  // ---------- slingshots: a plastic triangle in a white rubber band, chrome posts at its corners ----------
   const slingFaces = [];
   for (const S of SIM.SLINGS) {
     const tri = S.pts;
@@ -424,14 +577,74 @@ export function create(o) {
     const tm = new Mesh(top.geo(), M.slingTop.clone()); scene.add(tm); slingFaces.push(tm);
     const band = grow(resampleClosed(tri, 6), 3.2);
     const bg = new GB(); tube3(bg, band.concat([band[0]]).map((p) => [p[0], p[1], 12]), 2.6, 8); put('rubber', bg.geo());
-    for (const p of tri) { put('chrome', placed(new CylinderGeometry(2.6, 2.6, 30, 12), p[0], p[1], 15)); put('chrome', placed(new CylinderGeometry(3.4, 3.4, 2.2, 6), p[0], p[1], 31)); }
+    for (const p of tri) { put('chrome', placed(new CylinderGeometry(2.6, 2.6, 30, 12), p[0], p[1], 15)); put('chrome', placed(new CylinderGeometry(3.4, 3.4, 2.2, 6), p[0], p[1], 31)); inv('post', p[0], p[1], 'sling post'); }
     castShadow((c) => { c.beginPath(); tri.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); c.lineWidth = 7; c.stroke(); }, 26, 0.5, null, tri[0][1]);
+    inv('moving', (tri[0][0] + tri[2][0]) / 2, (tri[0][1] + tri[2][1]) / 2, 'slingshot');
+  }
+  // ---------- the outlanes' deflectors: rubber bands round a little triangle on the wall, posts at the corners ----------
+  for (const D of SIM.DEFLECT) {
+    const tri = D.pts;
+    const g = new GB(); prism(g, grow(tri, -5), 0, 18, {}); put('dark', g.geo());
+    const band = grow(resampleClosed(tri, 5), 2.6);
+    const bg = new GB(); tube3(bg, band.concat([band[0]]).map((p) => [p[0], p[1], 11]), 2.4, 8); put('rubber', bg.geo());
+    for (const p of tri) { put('chrome', placed(new CylinderGeometry(2.4, 2.4, 26, 12), p[0], p[1], 13)); put('chrome', placed(new CylinderGeometry(3.2, 3.2, 2, 6), p[0], p[1], 27)); inv('post', p[0], p[1], 'deflector post'); }
+    castShadow((c) => { c.beginPath(); tri.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, 22, 0.45, null, tri[0][1]);
+  }
+  // rollover buttons in the inlanes and outlanes, and in the top lanes
+  for (const p of SIM.INLANES.concat(SIM.OUTLANES)) put('satin', placed(new CylinderGeometry(5, 5.5, 1.2, 16), p.x, p.y, 0.6));
+  for (const x of SIM.LANE_X) put('satin', placed(new CylinderGeometry(5, 5.5, 1.2, 16), x, SIM.LANE_Y - 14, 0.6));
+
+  // ============================================================
+  // PLASTICS: printed on die-cut clear plastic, on chrome stand-offs (climb's).
+  // The art is one 2 x 2 sheet (ascent/art/plastics.jpg): the cadet lifting
+  // (the gym), the instructor pointing up, the cadet under water (the pool),
+  // the cadet in the centrifuge (the hall). Every stand-off stands on a post or
+  // a wall the physics already has, and every plastic is above the ball.
+  // ============================================================
+  const PLASTICS = ARTIMG('plastics.jpg');
+  const plasticPools = [], plasticMats = [];
+  function plastic(poly, cell, h, anchors, base, flipX, focus) {
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of poly) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const bw = x1 - x0, bh = y1 - y0, c = cv(512, Math.max(64, Math.round(512 * bh / bw))), g = c.getContext('2d'), tex = ctex(c);
+    g.fillStyle = '#0B1230'; g.fillRect(0, 0, c.width, c.height);
+    const fy = focus == null ? 0.5 : focus;   // where in the cell the crop is centred, top to bottom
+    const draw = () => { const s2 = Math.max(c.width / 512, c.height / 512); g.save(); if (flipX) { g.translate(c.width, 0); g.scale(-1, 1); }
+      g.drawImage(PLASTICS, cell[0] * 512, cell[1] * 512, 512, 512, (c.width - 512 * s2) / 2, (c.height - 512 * s2) * fy, 512 * s2, 512 * s2); g.restore();
+      // a printed border: the art fades to the edge's own dark, value not line
+      g.save(); g.globalCompositeOperation = 'source-atop'; const vg = g.createRadialGradient(c.width / 2, c.height / 2, Math.min(c.width, c.height) * 0.35, c.width / 2, c.height / 2, Math.max(c.width, c.height) * 0.72); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(4,6,18,0.55)'); g.fillStyle = vg; g.fillRect(0, 0, c.width, c.height); g.restore();
+      tex.needsUpdate = true; };
+    whenLoaded(PLASTICS, draw);
+    tex.anisotropy = maxAniso;
+    const top = new GB(), side = new GB(); prism(top, poly, h - 2.2, h, { uvBox: [x0, y0, bw, bh], sideGB: side, bottom: true, smooth: true });
+    const pm = new MeshPhysicalMaterial({ map: tex, emissiveMap: tex, emissive: 0xFFFFFF, emissiveIntensity: 0.42, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 0.7 });
+    scene.add(new Mesh(top.geo(), pm)); plasticMats.push(pm);
+    scene.add(new Mesh(side.geo(), std({ color: 0x1B2540, roughness: 0.2, transparent: true, opacity: 0.85 })));
+    for (const [ax, ay] of anchors) {
+      put('chrome', placed(new CylinderGeometry(1.9, 1.9, h - 2.2 - base, 10), ax, ay, base + (h - 2.2 - base) / 2));
+      put('chrome', placed(new SphereGeometry(2.6, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), ax, ay, h));
+    }
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    plasticPools.push([cx, cy, Math.max(bw, bh) * 0.7]);
+    shadowSeg.push([cx - bw * 0.3, cy, cx + bw * 0.3, cy, h, bh * 0.8, 0.42]);
+    inv('plastic', cx, cy, 'plastic');
+  }
+  {
+    // over the slings (climb's pilot plastics, 140 higher): the cadet lifting, his mirror on the right
+    const y0 = SIM.ROOMS[0].y0;
+    const lift = [[82, 766], [104, 748], [134, 738], [156, 750], [188, 804], [198, 832], [184, 850], [158, 844], [134, 822], [100, 802], [82, 786]].map(([x, y]) => [x, y + y0]);
+    plastic(lift, [0, 0], 36, [[140, 738 + y0], [140, 806 + y0], [184, 826 + y0], [88, 766 + y0]], 0, false, 0.15);
+    plastic(lift.map(([x, y]) => [600 - x, y]).reverse(), [0, 0], 36, [[460, 738 + y0], [460, 806 + y0], [416, 826 + y0], [512, 766 + y0]], 0, true, 0.15);
+    // beside the neck, on its left wall and the side wall: the instructor pointing straight up the ramp
+    const N = SIM.NECKS[0];
+    plastic([[46, N.y0 + 104], [124, N.y0 + 92], [128, N.y0 + 176], [112, N.y0 + 214], [52, N.y0 + 222], [44, N.y0 + 190]], [1, 0], 44, [[46, N.y0 + 110], [46, N.y0 + 214], [126, N.y0 + 120], [126, N.y0 + 180]], 0, false, 0.1);
   }
 
   // ============================================================
-  // RAILS: the wire ramps (cages of chrome rod), the clear plunger tube, the bubble line
+  // RAILS: the plunger's clear tube, the gym's plastic ramp and corkscrew, the
+  // pool's bubble line, the hall's loading ramp
   // ============================================================
-  const railPts = (r, step) => { const out = []; for (let s = 0; s < r.L + step * 0.5; s += step) { const q = Math.min(s, r.L), p = SIM.railPos(r, q); out.push([p[0], p[1], p[2] + R, q]); } return out; };
+  const rp = (r, step, s0, s1) => { const out = [], a = s0 || 0, b = s1 == null ? r.L : s1; for (let s = a; s < b + step * 0.5; s += step) { const q = Math.min(s, b), p = SIM.railPos(r, q); out.push([p[0], p[1], p[2], q]); } return out; };
+  const railPts = (r, step) => rp(r, step).map((p) => [p[0], p[1], p[2] + R, p[3]]);
   // a cage of four rods round the ball's path, on hoops: it reads as a wire ramp however the path turns
   function cage(r, s0, every) {
     const pts = railPts(r, 5).filter((p) => p[3] >= (s0 || 0));
@@ -447,7 +660,6 @@ export function create(o) {
       const { T } = F[i], m = new Matrix4().lookAt(new Vector3(0, 0, 0), T, Math.abs(T.y) > 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0)).setPosition(W[i]);
       put('wire', new TorusGeometry(rad, 1.3, 6, 18).applyMatrix4(m));
     }
-    // posts down to the wall where the cage runs close to it
     acc = -1e9;
     for (let i = 0; i < pts.length; i++) {
       const [x, y, h, s] = pts[i]; if (h < 40 || s - acc < 110) continue; acc = s;
@@ -466,69 +678,186 @@ export function create(o) {
     for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; shadowSeg.push([a[0], a[1], b[0], b[1], (a[2] + b[2]) / 2, rad * 1.8, 0.16]); }
   }
   clearTube(SIM.TUBE, 0, SIM.TUBE.L, 19);
-  cage(SIM.RAMP_G, 0, 36);
   clearTube(SIM.RAMP_P, 0, SIM.RAMP_P.L, 19);          // the bubble line: a clear pipe the bubbles push the ball up
   cage(SIM.LOAD, 0, 30);
+  // --- the gym's neck: a clear plastic bridge up the neck (climb's LAUNCH ramp), then the chrome corkscrew ---
+  const RG = SIM.RAMP_G;
+  let sPlastic = RG.L; for (let i = 0; i < RG.n; i++) if (RG.Y[i] < 2032) { sPlastic = RG.S[i]; break; }
+  const signMats = [];
+  let paintSign = null;
+  {
+    const pts = rp(RG, 4, 0, sPlastic), plan = pts.map((p) => [p[0], p[1]]);
+    const hw = (s) => 31.5 + 2.5 * (1 - ss(0, 40, s)), H = (i) => pts[i][2], S = (i) => pts[i][3];
+    const flapEnd = Math.max(1, pts.findIndex((p) => p[3] > 22));
+    const sub = (a, b) => plan.slice(a, b);
+    // floor: a steel flap at the mouth, then clear plastic
+    const fl = new GB(); sweepFaces(fl, sub(0, flapEnd + 1), (i) => boxProf(hw(S(i)), H(i) - 1.5, H(i) + 0.4)); put('steel', fl.geo());
+    const fc = new GB(); sweepFaces(fc, sub(flapEnd, pts.length), (i) => boxProf(hw(S(i + flapEnd)) - 0.5, H(i + flapEnd) - 3, H(i + flapEnd))); put('clearFloor', fc.geo());
+    // side walls to the floor all the way (they are the neck's walls in the physics), a lit edge along each top
+    const L = laterals(plan, false);
+    for (const sd of [1, -1]) {
+      const wg = new GB();
+      sweepFaces(wg, plan, (i) => { const c = sd * (hw(S(i)) + 1.6); return boxProf(1.6, 0, H(i) + 24, c); });
+      put('clearWall', wg.geo());
+      const eg = new GB();
+      tube3(eg, pts.map((p, i) => [p[0] + L[i][2] * sd * (hw(p[3]) + 1.6), p[1] + L[i][3] * sd * (hw(p[3]) + 1.6), p[2] + 24.6]), 1.7, 6, { caps: true });
+      put('clearEdge', eg.geo());
+      const fe = new GB();
+      tube3(fe, pts.map((p, i) => [p[0] + L[i][2] * sd * (hw(p[3]) + 0.8), p[1] + L[i][3] * sd * (hw(p[3]) + 0.8), Math.max(1.6, p[2] - 1.6)]), 2.1, 6, { caps: true });
+      put('satin', fe.geo());
+      inv('guide', pts[pts.length >> 1][0] + sd * 34, pts[pts.length >> 1][1], 'ramp wall');
+    }
+    // the ramp carries a sign on its floor just past the flap, read head on: an arrow up, and UP, on red
+    const c = cv(256, 256), sg2 = c.getContext('2d'), tex = ctex(c); tex.anisotropy = maxAniso;
+    paintSign = () => {
+      const g = sg2; g.clearRect(0, 0, 256, 256);
+      const bgr = g.createLinearGradient(0, 0, 0, 256); bgr.addColorStop(0, '#D83A28'); bgr.addColorStop(1, '#A1251A'); g.fillStyle = bgr; g.beginPath(); g.roundRect(4, 4, 248, 248, 26); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.16)'; g.beginPath(); g.roundRect(14, 12, 228, 16, 8); g.fill();
+      g.fillStyle = '#FFF3DC';
+      const big = NOWORDS, ay = big ? 128 : 84, s2 = big ? 1.5 : 1;
+      g.beginPath(); g.moveTo(128, ay - 58 * s2); g.lineTo(128 + 56 * s2, ay); g.lineTo(128 + 22 * s2, ay); g.lineTo(128 + 22 * s2, ay + 44 * s2); g.lineTo(128 - 22 * s2, ay + 44 * s2); g.lineTo(128 - 22 * s2, ay); g.lineTo(128 - 56 * s2, ay); g.closePath(); g.fill();
+      if (!big) { g.font = '800 96px AscentInter, Inter, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillText('UP', 128, 190); }
+      tex.needsUpdate = true;
+    };
+    paintSign();
+    // its quad on the floor, from s 22 to 84: across the ramp is the texture's width, up the ramp its height
+    const sg = new GB(), s0 = 22, s1 = 84; let prev = -1;
+    for (let i = 0; i < pts.length; i++) {
+      const [px, py, h, sv] = pts[i]; if (sv < s0 - 2 || sv > s1 + 2) continue;
+      const u = clamp((sv - s0) / (s1 - s0), 0, 1), half = hw(sv) - 3;
+      const a2 = sg.v(WX(px + L[i][2] * half), h + 0.7, WZ(py + L[i][3] * half), 0, 1, 0, 0, u);
+      const b2 = sg.v(WX(px - L[i][2] * half), h + 0.7, WZ(py - L[i][3] * half), 0, 1, 0, 1, u);
+      if (prev >= 0) sg.quad(prev, prev + 1, b2, a2);
+      prev = a2;
+    }
+    const sm = std({ map: tex, emissiveMap: tex, emissive: 0xFFFFFF, emissiveIntensity: 0.4, roughness: 0.25, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    signMats.push(sm);
+    const m = new Mesh(sg.geo(), sm); m.renderOrder = 4; scene.add(m);
+    // chevrons printed on the floor beyond it, pointing up the ramp
+    const chevMat = new MeshBasicMaterial({ map: CHEV, color: 0xFFF1D6, transparent: true, opacity: 0.75, depthWrite: false, alphaTest: 0.05 });
+    for (const s of [100, 124, 148]) {
+      if (s > sPlastic - 6) continue;
+      const p = SIM.railPos(RG, s), q = SIM.railPos(RG, s + 4);
+      const m2 = new Mesh(flat(new PlaneGeometry(30, 30)), chevMat); m2.position.set(WX(p[0]), p[2] + 0.5, WZ(p[1]));
+      m2.rotation.order = 'YXZ'; m2.rotation.y = -Math.atan2(q[1] - p[1], q[0] - p[0]);
+      m2.rotateZ(Math.atan2(q[2] - p[2], Math.hypot(q[0] - p[0], q[1] - p[1]))); m2.renderOrder = 4; scene.add(m2);
+    }
+    for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; shadowSeg.push([a[0], a[1], b[0], b[1], (a[2] + b[2]) / 2 + 10, 2 * hw(b[3]) + 6, 0.3]); }
+  }
+  cage(RG, sPlastic - 4, 36);
 
   // ============================================================
-  // THE GYM: the treadmill, the dumbbells, the weight rack
+  // GATES: hinged flaps on a wire between two posts
+  // ============================================================
+  const gates = [];
+  function hinged(ax, ay, bx, by, h, drop, mat) {
+    const mx = (ax + bx) / 2, my = (ay + by) / 2, len = Math.hypot(bx - ax, by - ay), ang = Math.atan2(by - ay, bx - ax);
+    const holder = new Group(); holder.position.set(WX(mx), h, WZ(my)); holder.rotation.y = -ang; scene.add(holder);
+    holder.add(new Mesh(new CylinderGeometry(1.4, 1.4, len, 8).rotateZ(Math.PI / 2), M.chrome));
+    const swing = new Group(); holder.add(swing);
+    const flap = new Mesh(new BoxGeometry(len - 6, drop, 1.6), mat || M.satin); flap.position.y = -drop / 2 - 1; swing.add(flap);
+    const band = new Mesh(new BoxGeometry(len - 6, 2.4, 1.9), M.chrome); band.position.y = -drop + 0.4; swing.add(band);
+    for (const [x, y] of [[ax, ay], [bx, by]]) { put('chrome', placed(new CylinderGeometry(2.2, 2.2, h + 2, 10), x, y, (h + 2) / 2)); put('chrome', placed(new SphereGeometry(2.8, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), x, y, h + 2)); }
+    castShadow((c) => { c.lineWidth = 3; c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke(); }, h, 0.4, null, my);
+    inv('moving', mx, my, 'gate');
+    return { swing, a: 0, v: 0 };
+  }
+  // the plunger lane's exit: one way, out of the tube and into the gym
+  for (const G of SIM.GATES) { const g = hinged(G.a[0], G.a[1], G.b[0], G.b[1], 30, 24, std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 })); g.G = G; gates.push(g); }
+  // across the neck's ramp, over the flap: the ball pushes it up the ramp (and back, if it rolls back)
+  let neckGate = null;
+  {
+    const s = 14, p = SIM.railPos(RG, s), hw = 33;
+    neckGate = hinged(p[0] - hw, p[1], p[0] + hw, p[1], p[2] + 31, 26, std({ color: 0xE8ECF2, metalness: 0.7, roughness: 0.25 }));
+    neckGate.s = s;
+  }
+
+  // ============================================================
+  // THE GYM: the treadmill, the dumbbells, the weight rack, the pennants, the standups
   // ============================================================
   const belts = [];
   for (const B of SIM.BELTS) {
     const len = B.x1 - B.x0, bt = beltTex(); bt.repeat.set(len / 64, 1); bt.anisotropy = maxAniso;
-    // x along the belt, out from the wall 30, 16 thick up the wall; the running surface (the box's -Z face) faces up the wall
     const deck = new Mesh(new BoxGeometry(len, 30, 16), [M.gun, M.gun, M.gun, M.gun, M.gun, std({ map: bt, roughness: 0.7, metalness: 0.1 })]);
     deck.position.set(WX((B.x0 + B.x1) / 2), 15, WZ(B.y + 8)); scene.add(deck);
-    for (const x of [B.x0, B.x1]) put('chrome', placed(new CylinderGeometry(9, 9, 34, 18).rotateX(0), x, B.y + 8, 17));
+    for (const x of [B.x0, B.x1]) put('chrome', placed(new CylinderGeometry(9, 9, 34, 18), x, B.y + 8, 17));
     put('gun', placed(new BoxGeometry(len + 30, 8, 6), (B.x0 + B.x1) / 2, B.y + 22, 3));
     castShadow((c) => c.fillRect(B.x0 - 8, B.y - 2, len + 16, 22), 32, 0.5, null, B.y);
     belts.push({ tex: bt, B });
+    inv('moving', (B.x0 + B.x1) / 2, B.y, 'treadmill');
   }
-  // dumbbells: pop bumpers whose caps are cast-iron plates
+  // the dumbbells: pop bumpers (climb's: a plate, a lit skirt, a lit body, a chrome ring), their caps cast-iron plates
   const PLATE = plateTex();
   const bumps = SIM.BUMPERS.map(([x, y, r]) => {
     const g = new Group(); g.position.set(WX(x), 0, WZ(y)); scene.add(g);
     g.add(atPos(new Mesh(new CylinderGeometry(r * 1.12, r * 1.16, 2, 40), M.satin), 0, 1, 0));
-    const bodyMat = std({ color: 0xFFF1DE, emissive: 0xFFC27A, emissiveIntensity: 0.8, roughness: 0.25 });
-    const body = new Mesh(new CylinderGeometry(r * 0.62, r * 0.62, r * 0.8, 32, 1, true), bodyMat); body.position.y = 5 + r * 0.4; g.add(body);
+    const skirtMat = std({ color: 0xD8382A, roughness: 0.18, transparent: true, opacity: 0.82, emissive: 0x5A0E08, emissiveIntensity: 0.6 });
+    g.add(atPos(new Mesh(new CylinderGeometry(r * 1.06, r * 1.1, 3, 40), skirtMat), 0, 3.5, 0));
+    const bodyMat = std({ color: 0xFFF1DE, emissive: 0xFFC27A, emissiveIntensity: 1.2, roughness: 0.25 });
+    const body = new Mesh(new CylinderGeometry(r * 0.7, r * 0.7, r * 0.8, 32, 1, true), bodyMat); body.position.y = 5 + r * 0.4; g.add(body);
     const ring = new Mesh(flat(new TorusGeometry(r * 0.92, Math.max(1.4, r * 0.07), 10, 40)), M.chrome); ring.position.y = R; g.add(ring);
     const capY = 5 + r * 0.8 + 2;
-    const capMat = std({ map: PLATE, roughness: 0.4, metalness: 0.6 });
-    const cap = new Mesh(new CylinderGeometry(r * 0.92, r * 0.92, 8, 40), [M.iron, capMat, M.iron]); cap.position.y = capY + 4; g.add(cap);
-    const boss = new Mesh(new CylinderGeometry(6, 6, 10, 16), M.chrome); boss.position.y = capY + 12; g.add(boss);
-    const glow = new Mesh(flat(new PlaneGeometry(r * 4, r * 4)), glowMat('#FFB070', 0.24)); glow.position.y = 0.6; g.add(glow);
+    const capMat = std({ map: PLATE, emissiveMap: PLATE, emissive: 0xFFFFFF, emissiveIntensity: 0.3, roughness: 0.4, metalness: 0.55 });
+    const cap = new Mesh(new CylinderGeometry(r * 0.9, r * 0.9, 8, 40), [M.iron, capMat, M.iron]); cap.position.y = capY + 4; g.add(cap);
+    const boss = new Mesh(new CylinderGeometry(5.5, 5.5, 9, 16), M.chrome); boss.position.y = capY + 11; g.add(boss);
+    const glow = new Mesh(flat(new PlaneGeometry(r * 4.4, r * 4.4)), glowMat('#FFB070', 0.32)); glow.position.y = 0.6; g.add(glow);
     castShadow((c) => { c.beginPath(); c.arc(x, y, r * 1.05, 0, Math.PI * 2); c.fill(); }, capY + 8, 0.5, null, y);
-    return { g, bodyMat, glow };
+    inv('moving', x, y, 'pop bumper');
+    return { g, bodyMat, capMat, skirtMat, glow };
   });
 
   // ============================================================
-  // TARGETS: the weights (drop targets), and the standups
+  // TARGETS: the weights and the pennants (drop banks), and the standups
   // ============================================================
-  const FACES = { weight: faceTex('weight'), screen: faceTex('screen'), suit: faceTex('suit'), hatch: faceTex('hatch') };
+  const FACES = { weight: faceTex('weight'), screen: faceTex('screen'), suit: faceTex('suit'), hatch: faceTex('hatch'), pennant: faceTex('pennant'), mark: faceTex('mark') };
   const frame3 = (T) => { let a = Math.atan2(T[3], T[2]); const zx = -Math.sin(a), zz = Math.cos(a); if (zx * T[5] + zz * T[6] < 0) a += Math.PI; return -a; };
-  const drops = SIM.DROPS.map((T) => {
-    const [x, y, , , half] = T;
+  const drops = SIM.DROPS.map((T, i) => {
+    const [x, y, , , half] = T, kind = i < 3 ? 'weight' : 'pennant';
     const g = new Group(); g.position.set(WX(x), 0, WZ(y)); g.rotation.y = frame3(T); scene.add(g);
-    const len = half * 2 + 8, faceMat = std({ map: FACES.weight, roughness: 0.4, metalness: 0.4, emissive: 0xFFFFFF, emissiveMap: FACES.weight, emissiveIntensity: 0.1 });
     const body = new Group(); g.add(body);
-    // head on, a target's printed face is the one toward the player (+Y)
-    body.add(atPos(new Mesh(new BoxGeometry(len, 30, 10), [M.iron, M.iron, faceMat, M.iron, M.iron, M.iron]), 0, 16, 0));
-    castShadow((c) => { c.save(); c.translate(x, y); c.rotate(Math.atan2(T[3], T[2])); c.fillRect(-half - 6, -6, half * 2 + 12, 12); c.restore(); }, 1, 0.6, null, y);
-    return { g, body, p: 1, depth: 34 };
+    let depth = 34;
+    if (kind === 'weight') {
+      const len = half * 2 + 8, faceMat = std({ map: FACES.weight, roughness: 0.4, metalness: 0.4, emissive: 0xFFFFFF, emissiveMap: FACES.weight, emissiveIntensity: 0.1 });
+      body.add(atPos(new Mesh(new BoxGeometry(len, 30, 10), [M.iron, M.iron, faceMat, M.iron, M.iron, M.iron]), 0, 16, 0));
+    } else {
+      // a training pennant, made to be read head on: a slim red target under a rod, and the pennant's
+      // cloth flying from the rod parallel to the wall, over the ball's head (the ball passes under it)
+      const len = half * 2 + 4, top = std({ color: 0xB12A1E, roughness: 0.3, emissive: 0x300806 });
+      body.add(atPos(new Mesh(new BoxGeometry(len, 30, 8), [M.iron, M.iron, top, M.iron, M.iron, M.iron]), 0, 15, 0));
+      const faceMat = std({ map: FACES.pennant, roughness: 0.3, emissive: 0xFFFFFF, emissiveMap: FACES.pennant, emissiveIntensity: 0.14, side: DoubleSide });
+      const L2 = 11.5, cloth = [[-L2, 0], [L2, 0], [L2, 26], [0, 17], [-L2, 26]].map(([u, v]) => [u + 300, v + 1500]);
+      const pt = new GB(), ps = new GB(); prism(pt, cloth, 34, 36.4, { uvBox: [300 - L2, 1500, 2 * L2, 26], sideGB: ps });
+      body.add(new Mesh(pt.geo(), faceMat), new Mesh(ps.geo(), std({ color: 0x7A1A12, roughness: 0.4 })));
+      body.add(atPos(new Mesh(new CylinderGeometry(1.5, 1.5, 2 * L2 + 4, 10).rotateZ(Math.PI / 2), M.chrome), 0, 37.4, 0));
+      body.add(atPos(new Mesh(new SphereGeometry(3.4, 14, 10), std({ color: 0xE8B22E, roughness: 0.2, metalness: 0.4 })), -L2 - 3, 37.4, 0));
+      depth = 50;
+    }
+    castShadow((c) => { c.save(); c.translate(x, y); c.rotate(Math.atan2(T[3], T[2])); c.fillRect(-half - 6, -5, half * 2 + 12, 10); c.restore(); }, 0.5, 0.65, null, y);
+    inv('moving', x, y, kind === 'weight' ? 'drop target' : 'pennant');
+    return { g, body, p: 1, depth };
   });
   const stands = SIM.STANDS.map((T) => {
     const [x, y, , , half, , , kind, rad] = T;
     const g = new Group(); g.position.set(WX(x), 0, WZ(y)); g.rotation.y = frame3(T); scene.add(g);
     const len = half * 2 + rad * 2, faceMat = std({ map: FACES[kind], roughness: 0.25, emissive: 0xFFFFFF, emissiveMap: FACES[kind], emissiveIntensity: kind === 'screen' ? 0.55 : 0.15 });
+    inv('moving', x, y, 'standup');
     if (kind === 'hatch') {
       const hatch = new Mesh(new CylinderGeometry(rad + 3, rad + 5, 14, 24), [M.white, faceMat, M.white]); hatch.position.y = 7; g.add(hatch);
     } else if (kind === 'screen') {
-      // a pane of green glass standing off the painted screen: the painting shows through it, and it glows when struck
       const glass = std({ color: 0x57D38C, emissive: 0x57D38C, emissiveIntensity: 0.12, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.22, depthWrite: false });
       const face = new Mesh(new BoxGeometry(34, 18, 12), glass); face.position.set(0, 10, 2); face.renderOrder = 3; g.add(face);
       const rim = new Mesh(new BoxGeometry(36, 2, 3), M.gun); rim.position.set(0, 19, 8); g.add(rim);
       castShadow((c) => { c.fillRect(x - 18, y - 7, 36, 14); }, 12, 0.25, null, y);
       return { faceMat: glass, base: 0.12, gain: 1.4 };
+    } else if (kind === 'mark') {
+      // climb's standup: a printed face on a stem and a foot
+      const side = std({ color: 0x8A1E14, roughness: 0.3 });
+      // head on, the printed face is its top, the one toward the player
+      const face = new Mesh(new BoxGeometry(half * 2 + 6, 22, 13), [side, side, faceMat, side, side, side]); face.position.set(0, 16, 0); g.add(face);
+      g.add(atPos(new Mesh(new BoxGeometry(5, 18, 5), M.satin), 0, 9, -5));
+      g.add(atPos(new Mesh(new BoxGeometry(14, 2, 10), M.gun), 0, 1, -5));
+      castShadow((c) => { c.save(); c.translate(x, y); c.rotate(Math.atan2(T[3], T[2])); c.fillRect(-half - 4, -4, half * 2 + 8, 8); c.restore(); }, 26, 0.45, null, y);
+      return { faceMat, base: 0.12, gain: 0.9 };
     } else {
       const face = new Mesh(new BoxGeometry(len, 22, rad * 1.4), [M.gun, M.gun, faceMat, M.gun, M.gun, M.gun]); face.position.set(0, 14, 0); g.add(face);
     }
@@ -545,14 +874,13 @@ export function create(o) {
     decal(HOLE, s.x, s.y, 19); put('chrome', placed(flat(new TorusGeometry(19.5, 2.2, 8, 36)), s.x, s.y, 1));
     const out = { s };
     if (s.kind === 'can') {
-      // the tank: green cylinder lying up the wall, a dome at each end, a lit band that fills as it refills
       const g = new Group(); g.position.set(WX(s.x), 14, WZ(s.y - 30)); scene.add(g);
       const tankMat = std({ color: 0x2F8F68, roughness: 0.28, metalness: 0.35 });
-      const body = new Mesh(new CylinderGeometry(12, 12, 34, 24).rotateX(Math.PI / 2), tankMat); g.add(body);
+      g.add(new Mesh(new CylinderGeometry(12, 12, 34, 24).rotateX(Math.PI / 2), tankMat));
       for (const d of [-1, 1]) { const dome = new Mesh(new SphereGeometry(12, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(d * Math.PI / 2), tankMat); dome.position.z = d * 17; g.add(dome); }
       const valve = new Mesh(new CylinderGeometry(4, 4, 8, 12).rotateX(Math.PI / 2), M.chrome); valve.position.z = -31; g.add(valve);
       const bandMat = std({ color: 0xF4F1E8, emissive: 0x9CF2C8, emissiveIntensity: 0, roughness: 0.3 });
-      const band = new Mesh(new CylinderGeometry(12.6, 12.6, 7, 24, 1, true).rotateX(Math.PI / 2), bandMat); g.add(band);
+      g.add(new Mesh(new CylinderGeometry(12.6, 12.6, 7, 24, 1, true).rotateX(Math.PI / 2), bandMat));
       const glow = new Mesh(flat(new PlaneGeometry(90, 90)), glowMat('#7FF2BE', 0)); glow.position.set(WX(s.x), 2, WZ(s.y - 8)); scene.add(glow);
       castShadow((c) => c.fillRect(s.x - 13, s.y - 60, 26, 60), 26, 0.5, null, s.y);
       Object.assign(out, { g, bandMat, glow, lit: -1 });
@@ -560,14 +888,15 @@ export function create(o) {
       const glow = new Mesh(flat(new PlaneGeometry(70, 70)), glowMat('#FFD27A', 0.25)); glow.position.set(WX(s.x), 1.2, WZ(s.y)); scene.add(glow);
       Object.assign(out, { glow });
     }
+    inv('hole', s.x, s.y, 'saucer');
     return out;
   });
 
   // ============================================================
-  // THE NECKS: chevron lamps pointing up into each, lit steady
+  // THE POOL'S NECK: chevron lamps pointing up into it, lit steady (milestone 1's, until the pool's pass)
   // ============================================================
   const chevMat = new MeshBasicMaterial({ map: CHEV, color: new Color('#FFE9B8').multiplyScalar(1.35), transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false, alphaTest: 0.05 });
-  for (const N of SIM.NECKS) for (let k = 0; k < 3; k++) {
+  for (const N of SIM.NECKS) if (N.room > 0) for (let k = 0; k < 3; k++) {
     const m = new Mesh(flat(new PlaneGeometry(26, 26)), chevMat); m.position.set(WX(N.cx), 0.4, WZ(N.y0 + N.bot + 30 + k * 30)); m.rotation.y = Math.PI / 2; scene.add(m);
   }
 
@@ -581,7 +910,6 @@ export function create(o) {
     vertexShader: 'varying vec3 vP; void main() { vP = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }',
     fragmentShader: `uniform float uT; uniform float uTop; varying vec3 vP;
       void main() {
-        // a gently moving surface: slow, low swell
         float surf = uTop + 3.0 * sin(vP.x * 0.025 + uT * 0.55) + 1.6 * sin(vP.x * 0.061 - uT * 0.8);
         if (vP.z < surf) discard;
         float d = vP.z - surf;
@@ -593,7 +921,6 @@ export function create(o) {
   });
   const water = new Mesh(flat(new PlaneGeometry(W0.x1 - W0.x0, W0.y1 - W0.y0 + 12)), waterMat);
   water.position.set(WX((W0.x0 + W0.x1) / 2), 150, WZ((W0.y0 + W0.y1) / 2 - 6)); water.renderOrder = 6; scene.add(water);
-  // bubbles: slow, small, rising in the two columns and up the bubble line
   const NB = 140, bubMat = new MeshBasicMaterial({ color: new Color('#DFF6FF'), transparent: true, opacity: 0.42, depthWrite: false });
   const bubbles = new InstancedMesh(new SphereGeometry(1, 8, 6), bubMat, NB); bubbles.instanceMatrix.setUsage(DynamicDrawUsage); bubbles.frustumCulled = false; bubbles.renderOrder = 5; scene.add(bubbles);
   const BUB = Array.from({ length: NB }, (_, i) => ({ col: i % 7 === 6 ? 2 : i % 2, u: Math.random(), x: Math.random(), sz: 1.6 + Math.random() * 3, sp: 0.6 + Math.random() * 0.6 }));
@@ -606,13 +933,11 @@ export function create(o) {
   const arm = new Group(); arm.position.set(WX(CF.hx), 0, WZ(CF.hy)); scene.add(arm);
   {
     const armMat = std({ color: 0xD9DDE3, roughness: 0.3, metalness: 0.55 });
-    // a girder from the hub to the cup, in front of the ball's plane
     const beam = new Mesh(new BoxGeometry(CF.A - 34, 10, 26), armMat); beam.position.set((CF.A - 34) / 2 + 26, 44, 0); arm.add(beam);
     const stripe = new Mesh(new BoxGeometry(CF.A - 60, 10.6, 7), std({ color: 0xE8B22E, roughness: 0.35, metalness: 0.2 })); stripe.position.set((CF.A - 34) / 2 + 26, 44.2, 0); arm.add(stripe);
     for (const zz of [-11, 11]) { const lip = new Mesh(new BoxGeometry(CF.A - 40, 3, 3), M.chrome); lip.position.set((CF.A - 34) / 2 + 26, 49.5, zz); arm.add(lip); }
     const cw = new Mesh(new BoxGeometry(70, 14, 30), M.gun); cw.position.set(-62, 44, 0); arm.add(cw);
     const cwb = new Mesh(new BoxGeometry(46, 10, 14), armMat); cwb.position.set(-22, 44, 0); arm.add(cwb);
-    // the cup: a gondola ring the ball sits in, on a short strut from the arm
     const cup = new Group(); cup.position.set(CF.A, 0, 0); arm.add(cup);
     cup.add(atPos(new Mesh(flat(new TorusGeometry(R + 5, 4, 12, 36)), M.chrome), 0, R, 0));
     cup.add(atPos(new Mesh(flat(new TorusGeometry(R + 5, 2.4, 10, 36)), std({ color: 0xE8B22E, roughness: 0.35 })), 0, R + 9, 0));
@@ -627,7 +952,6 @@ export function create(o) {
   const gauge = new Group(); gauge.position.set(WX(538), 3, WZ(157)); scene.add(gauge);
   { const nd = new Mesh(new BoxGeometry(36, 2, 3), std({ color: 0xE0574A, roughness: 0.3, emissive: 0x401008 })); nd.position.x = 16; gauge.add(nd);
     gauge.add(new Mesh(new CylinderGeometry(5, 5, 4, 16), M.chrome)); }
-  // a cable from the pool's crane to the hanging suit (the suit is painted; the ball glances off it)
   { const g = new GB(); tube3(g, [[300, 1080, 6], [300, 1290, 6]], 1.4, 6); put('gun', g.geo()); }
 
   // ============================================================
@@ -646,15 +970,27 @@ export function create(o) {
     const blob = new Group(); blob.position.set(WX(f.px) + LX * 12, 0.45, WZ(f.py) + LY * 12); scene.add(blob);
     const bmh = new Mesh(flat(new PlaneGeometry(f.len + 44, 44)), M.blob); bmh.position.x = f.len / 2; blob.add(bmh);
     put('satin', placed(new CylinderGeometry(9, 9, 1.4, 20), f.px, f.py, 0.7));
+    inv('moving', f.px, f.py, 'flipper');
     return { g, blob, bodyMat };
+  });
+  // the kickbacks: a red plunger tip in each outlane's floor, rising as it fires
+  const kickers = SIM.KICKS.map((Q) => {
+    const g = new Group(); g.position.set(WX(Q.x), 0, WZ(Q.y + 30)); scene.add(g);
+    const tip = new Mesh(new CylinderGeometry(7, 7, 6, 18).rotateX(Math.PI / 2), std({ color: 0xC8301E, roughness: 0.3 })); tip.position.set(0, R, 0); g.add(tip);
+    const rod = new Mesh(new CylinderGeometry(2.4, 2.4, 14, 10).rotateX(Math.PI / 2), M.chrome); rod.position.set(0, R, 10); g.add(rod);
+    put('gun', placed(new BoxGeometry(22, 14, 16), Q.x, Q.y + 50, 7));
+    inv('moving', Q.x, Q.y, 'kickback');
+    return { g, Q };
   });
   const plunger = new Group(); scene.add(plunger);
   {
     const x = SIM.TUBE.X[0], y0 = SIM.TUBE.Y[0] + R + 1;
     const tip = new Mesh(new CylinderGeometry(9, 9, 6, 20).rotateX(Math.PI / 2), M.dark); tip.position.set(WX(x), R, WZ(y0 + 3)); plunger.add(tip);
-    const rod = new Mesh(new CylinderGeometry(2.6, 2.6, 40, 10).rotateX(Math.PI / 2), M.chrome); rod.position.set(WX(x), R, WZ(y0 + 24)); plunger.add(rod);
-    const sp = new GB(); const coil = []; for (let k = 0; k <= 90; k++) { const t = k / 90, a = t * Math.PI * 2 * 7; coil.push([x + Math.cos(a) * 6, y0 + 6 + t * 22, R + Math.sin(a) * 6]); }
+    const rod = new Mesh(new CylinderGeometry(2.6, 2.6, APRON_Y1 + 20 - y0, 10).rotateX(Math.PI / 2), M.chrome); rod.position.set(WX(x), R, WZ((y0 + APRON_Y1 + 20) / 2)); plunger.add(rod);
+    const sp = new GB(); const coil = []; for (let k = 0; k <= 120; k++) { const t = k / 120, a = t * Math.PI * 2 * 9; coil.push([x + Math.cos(a) * 6, y0 + 8 + t * 30, R + Math.sin(a) * 6]); }
     tube3(sp, coil, 1.1, 5); plunger.add(new Mesh(sp.geo(), M.chrome));
+    const knob = new Mesh(new SphereGeometry(8, 20, 14), std({ color: 0xC8301E, roughness: 0.18 })); knob.position.set(WX(x), R, WZ(APRON_Y1 + 22)); plunger.add(knob);
+    inv('moving', x, SIM.TUBE.Y[0], 'plunger');
   }
   const ball = new Mesh(new SphereGeometry(R, 40, 28), M.ball); scene.add(ball);
   const ghostTex = radialTex([[0, '#FFFFFF'], [0.6, '#D9E2EE'], [0.85, '#AEB9C8'], [1, '#8E9AAC']], 64);
@@ -663,14 +999,288 @@ export function create(o) {
   const ballBlob = new Mesh(flat(new PlaneGeometry(1, 1)), M.blob.clone()); scene.add(ballBlob);
 
   // ============================================================
-  // MERGE the static parts: one draw call per material
+  // THE HEIGHT LADDER: a lamp a metre up the cabinet's left side, the whole
+  // machine, lit to the best height reached; the top is a gold lamp at the
+  // hatch. It reads like a thermometer: how far you have come, how far to go.
   // ============================================================
-  for (const k in BIN) if (BIN[k].length) { const mesh = new Mesh(merge(BIN[k]), M[k]); if (k === 'tube') mesh.renderOrder = 3; scene.add(mesh); }
+  const NLAD = 30, ladY = (m) => 3000 - m * 100, TOPY = -48;
+  const ladGeo = flat(new CircleGeometry(1, 28)), ladGlowGeo = flat(new PlaneGeometry(2, 2));
+  const ladOn = new InstancedMesh(ladGeo, new MeshBasicMaterial({ map: JEWEL, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), NLAD + 1);
+  const ladGlow = new InstancedMesh(ladGlowGeo, new MeshBasicMaterial({ map: GLOW, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false }), NLAD + 1);
+  ladOn.frustumCulled = ladGlow.frustumCulled = false; ladGlow.renderOrder = 2; scene.add(ladOn, ladGlow);
+  const LAD = [];
+  for (let m = 1; m <= NLAD + 1; m++) {
+    const top = m === NLAD + 1, y = top ? TOPY : ladY(m), r = top ? 10 : m % 5 === 0 ? 6.4 : 5;
+    ladOn.setMatrixAt(m - 1, new Matrix4().compose(new Vector3(WX(LADDER_X), CAB_H + 0.4, WZ(y)), new Quaternion(), new Vector3(r, 1, r)));
+    ladGlow.setMatrixAt(m - 1, new Matrix4().compose(new Vector3(WX(LADDER_X), CAB_H + 0.6, WZ(y)), new Quaternion(), new Vector3(r * 2.3, 1, r * 2.3)));
+    put('chrome', placed(flat(new TorusGeometry(r + 1.2, 1.1, 6, 20)), LADDER_X, y, CAB_H + 0.3));
+    const col = top ? new Color('#F2B83A') : new Color('#57D38C');
+    LAD.push({ y, top, col, off: col.clone().multiplyScalar(0.12).lerp(new Color('#202326'), 0.4), cur: -1, tgt: 0, done: -1 });
+    inv('lamp', LADDER_X, y, 'height ladder');
+  }
+  // the thermometer's tube: a dark channel set into the cabinet's top, the lamps in it, a gold plate at the top for the goal
+  { const g = new GB(); prism(g, [[LADDER_X - 8, TOPY + 12], [LADDER_X + 8, TOPY + 12], [LADDER_X + 8, ladY(0) - 30], [LADDER_X - 8, ladY(0) - 30]], CAB_H, CAB_H + 0.2); put('dark', g.geo());
+    const t = new GB(); prism(t, [[LADDER_X - 16, TOPY - 18], [LADDER_X + 16, TOPY - 18], [LADDER_X + 16, TOPY + 14], [LADDER_X - 16, TOPY + 14]], CAB_H, CAB_H + 0.25); scene.add(new Mesh(t.geo(), std({ color: 0xB08A3A, metalness: 0.85, roughness: 0.3 }))); }
+  const ladC = new Color();
 
   // ============================================================
-  // THE PAINTED WALLS: placeholder, then the painting; shadows baked in
+  // INSERTS: the gym's rules, printed into its playfield under the clear coat
   // ============================================================
-  const PX = 1117 / 600;
+  // climb's system. Three canvases at the painting's own size: the inserts
+  // unlit (coloured jewels, dark bands under the labels, the labels), the light
+  // each one gives when lit (a greyscale pattern), and an ID map. A 256 x 1
+  // state texture says, per insert, what colour it is lit and how brightly; the
+  // playfield's shader picks the pixel's insert from the ID map, so lamps fade
+  // and chase for the price of a one-kilobyte upload.
+  //   The way up is the one big shot: four arrows chase up the shot line into
+  // the neck, UP printed in the lead. Nothing else in the room is an arrow.
+  const C = { amber: '#E8B22E', red: '#E0574A', green: '#57D38C', blue: '#5AA2EE', orange: '#F0904A', paper: '#F1ECE1' };
+  const GY0 = SIM.ROOMS[0].y0;
+  let clock = 0;          // real seconds: lights keep moving while the world waits behind a card
+  const INS = (() => {
+    const W = 1117, H = 1862, k = W / 600, kI = k / 2, FONT = 'AscentInter';
+    const CRM = '#FFF4E2', INK = '#FFF3DC', BAND = 'rgba(7,10,19,0.82)';
+    const list = [], labels = [];
+    const add = (o) => { o.id = list.length + 1; o.cur = 0; o.tgt = 0; o.c = new Color(o.col); o.lit = o.col; o.gain = o.gain || ((o.shape === 'dot' || o.shape === 'shield' || o.shape === 'star' || o.shape === 'tri') ? 0.62 : 1); if (o.gain < 1) o.light = Math.round(o.light * 0.7); list.push(o); inv('insert', o.x, o.y, o.key || o.shape); return o; };
+    const label = (text, x, y, cap, align, o2) => labels.push(Object.assign({ text, x, y, cap, align: align || 'center' }, o2 || {}));
+    const G = {};
+    // ---- the way up: the shot line from the right flipper into the neck's mouth ----
+    G.mouth = [SIM.RAMP_G.X[0], SIM.RAMP_G.Y[0]];
+    {
+      const tip = [170, 2216], from = [330, 2880], L = Math.hypot(from[0] - tip[0], from[1] - tip[1]), ux = (tip[0] - from[0]) / L, uy = (tip[1] - from[1]) / L, ang = Math.atan2(uy, ux);
+      const lens = [76, 60, 50, 42];
+      let back = 0;
+      G.neck = lens.map((len, j) => { const w = j ? 36 * (0.62 + 0.3 * len / lens[0]) : 36, cx = tip[0] - ux * (back + len / 2), cy = tip[1] - uy * (back + len / 2); back += len + 6;
+        return add({ shape: 'arrow', x: cx, y: cy, ang, len, w, col: CRM, light: j ? 34 : 44, chase: j, name: j ? null : 'UP', key: 'neck' }); });
+    }
+    G.jack = add({ shape: 'pill', x: 228, y: 2238, w: 38, h: 12, col: C.amber, light: 40, key: 'jackpot' }); label('JACKPOT', 228, 2255, 5.6, 'center');
+    // ---- the top lanes, F I T ----
+    G.lanes = SIM.LANE_X.map((x, i) => { const o = add({ shape: 'dot', x, y: SIM.LANE_Y, r: 7.5, col: C.orange, light: 34, key: 'lane' }); label('FIT'[i], x, SIM.LANE_Y + 16, 7.2, 'center'); return o; });
+    // ---- the foot: inlane stars, the outlanes' kickback shields ----
+    G.stars = SIM.INLANES.map((p) => add({ shape: 'star', x: p.x, y: p.y - 12, r: 9, col: CRM, light: 30, key: 'inlane' }));
+    G.kick = SIM.OUTLANES.map((p) => { const o = add({ shape: 'shield', x: p.x, y: 2852, r: 8, col: C.red, light: 34, key: 'kickback' }); label('KICK', p.x, 2873, 5.6, 'center'); return o; });
+    // ---- the drain between the flippers: red, the foot costs oxygen ----
+    G.foot = add({ shape: 'pill', x: 300, y: 2906, w: 34, h: 11, col: C.red, light: 30, key: 'foot' }); label('-36 S', 300, 2924, 5.6, 'center');
+    // ---- the pennants: a lamp each, pointing at it, lit when it is down ----
+    G.pen = SIM.PENNANTS.map((T) => add({ shape: 'tri', x: 97, y: T[1], ang: Math.PI, sz: 9, col: CRM, light: 26, key: 'pennant' }));
+    // ---- the standups: lit when struck; both lit light the jackpot ----
+    G.marks = SIM.MARKS.map((id) => add({ shape: 'tri', x: 92, y: SIM.STANDS[id][1], ang: Math.PI, sz: 8, col: C.amber, light: 28, key: 'standup' }));
+    // ---- the weight rack's ladder: one lamp a weight down ----
+    G.rack = SIM.WEIGHTS.map((T) => add({ shape: 'tri', x: 506, y: T[1], ang: 0, sz: 9, col: C.amber, light: 28, key: 'rack' })); label('RACK', 508, 2575, 5.6, 'center');
+    // ---- the canister: a ring lit when it will take the ball, and six lamps that fill while it rests ----
+    { const s = SIM.SAUCERS[0];
+      G.can = add({ shape: 'ring', x: s.x, y: s.y, r: 30, r0: 25.5, col: C.green, light: 64, key: 'canister' });
+      G.recharge = [0, 1, 2, 3, 4, 5].map((i) => { const a = (25 + i * 26) * Math.PI / 180; return add({ shape: 'dot', x: s.x + Math.cos(a) * 39, y: s.y + Math.sin(a) * 39, r: 4.2, col: C.green, light: 20, key: 'recharge' }); });
+      label('OXYGEN', s.x, s.y + 52, 5.6, 'center'); }
+    // ---- the training row over the flippers: the gym's four jobs, each lit green once it is done this run ----
+    const STRIP = [205, 2790, 190, 20];
+    G.row = ['PENNANTS', 'RACK', 'F I T', 'JACKPOT'].map((t, i) => { const o = add({ shape: 'badge', x: 231 + i * 46, y: 2768, w: 40, h: 30, col: C.green, light: 36, key: 'row' }); o.label = t; return o; });
+    // ---- the dumbbells' reps: a lamp for every ten hits ----
+    G.reps = Array.from({ length: 10 }, (_, i) => add({ shape: 'dot', x: 206, y: 2728 - i * 21, r: 6, col: C.orange, light: 24, key: 'reps' })); label('REPS', 206, 2524, 5.6, 'center');
+    // ---- the plunger lane: the launch's strength, lamp by lamp as the plunger is pulled ----
+    G.power = [0, 1, 2, 3, 4, 5].map((i) => add({ shape: 'dot', x: 580, y: 2912 - i * 34, r: 5, col: CRM, light: 22, gain: 0.5, key: 'power' }));
+    // ---- the clock is the oxygen gauge: twelve lamps round its face, a quarter minute each ----
+    { const cx = 500.1, cy = 2330.3; G.o2 = Array.from({ length: 12 }, (_, i) => add({ shape: 'dot', x: cx + Math.sin(i * Math.PI / 6) * 39, y: cy - Math.cos(i * Math.PI / 6) * 39, r: 4.4, col: C.green, light: 18, key: 'oxygen' })); }
+
+    // ---- painting the layers ----
+    const cU = cv(W, H), cL = cv(W, H), cI = cv(W >> 1, H >> 1);
+    const tU = ctex(cU), tL = ctex(cL, false), tI = ctex(cI, false);
+    tU.anisotropy = tL.anisotropy = maxAniso;
+    tI.minFilter = tI.magFilter = NEAREST; tI.generateMipmaps = false;
+    const sData = new Uint8Array(256 * 4), sTex = new DataTexture(sData, 256, 1); sTex.needsUpdate = true;
+    const rgb = (hex, m) => { const c = new Color(hex); c.convertLinearToSRGB(); return 'rgb(' + Math.round(clamp(c.r * m, 0, 1) * 255) + ',' + Math.round(clamp(c.g * m, 0, 1) * 255) + ',' + Math.round(clamp(c.b * m, 0, 1) * 255) + ')'; };
+    function shapePath(g, o, grow) {
+      const d = grow || 0;
+      g.beginPath();
+      if (o.shape === 'dot') g.arc(0, 0, o.r + d, 0, Math.PI * 2);
+      else if (o.shape === 'ring') { g.arc(0, 0, o.r + d, 0, Math.PI * 2); g.arc(0, 0, Math.max(1, o.r0 - d), 0, Math.PI * 2, true); }
+      else if (o.shape === 'tri') { const z = o.sz + d; g.moveTo(z, 0); g.lineTo(-z * 0.7, -z * 0.8); g.lineTo(-z * 0.7, z * 0.8); g.closePath(); }
+      else if (o.shape === 'star') { const z = o.r + d; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? z * 0.45 : z; if (i) g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); else g.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); } g.closePath(); }
+      else if (o.shape === 'shield') { const z = o.r + d; g.moveTo(0, -z); g.lineTo(z * 0.9, -z * 0.6); g.lineTo(z * 0.75, z * 0.35); g.lineTo(0, z); g.lineTo(-z * 0.75, z * 0.35); g.lineTo(-z * 0.9, -z * 0.6); g.closePath(); }
+      else if (o.shape === 'pill') { const w = o.w + d * 2, h = o.h + d * 2; g.roundRect(-w / 2, -h / 2, w, h, h / 2); }
+      else if (o.shape === 'arrow') { roundPoly(g, arrowPts(o, d), Math.min(3.2, o.w * 0.14)); }
+      else if (o.shape === 'badge') { const w = o.w + d * 2, h = o.h + d * 2; g.moveTo(-w / 2, -h / 2 + 7); g.arcTo(-w / 2, -h / 2, -w / 2 + 7, -h / 2, 7); g.lineTo(w / 2 - 7, -h / 2); g.arcTo(w / 2, -h / 2, w / 2, -h / 2 + 7, 7); g.lineTo(w / 2, h * 0.08); g.quadraticCurveTo(w * 0.42, h * 0.36, 0, h / 2); g.quadraticCurveTo(-w * 0.42, h * 0.36, -w / 2, h * 0.08); g.closePath(); }
+    }
+    // an arrow insert: a pointed head and a notched tail, its corners rounded
+    function arrowPts(o, d) { const L = o.len / 2 + d, Wd = o.w / 2 + d, hd = o.w * 0.62; return [[L, 0], [L - hd, -Wd], [-L, -Wd], [-L + o.w * 0.26, 0], [-L, Wd], [L - hd, Wd]]; }
+    function roundPoly(g, P, r) {
+      const n = P.length, mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      const m0 = mid(P[n - 1], P[0]); g.moveTo(m0[0], m0[1]);
+      for (let i = 0; i < n; i++) { const p = P[i], q = mid(P[i], P[(i + 1) % n]); g.arcTo(p[0], p[1], q[0], q[1], r); }
+      g.closePath();
+    }
+    // the name inside an arrow: along it, reading from its tail to its head (turned over if that would read upside down)
+    function arrowName(g, o, col, holeOnly, kk) {
+      const hd = o.w * 0.62, avail = o.len - hd - o.w * 0.26 - 3, mx = (-o.len / 2 + o.w * 0.26 + (o.len / 2 - hd)) / 2 + 0.5;
+      let cap = Math.min(o.w * 0.4, 9); while (cap > 3.8 && textW(g, o.name, cap) > avail) cap -= 0.2;
+      const flip = Math.cos(o.ang) < -0.2 ? Math.PI : 0;
+      const tw = textW(g, o.name, cap);
+      g.save(); g.translate(mx, 0); g.rotate(flip);
+      if (holeOnly) { g.shadowColor = 'rgba(0,255,0,0.9)'; g.shadowBlur = 0.9 * kk; }
+      else { g.shadowColor = 'rgba(4,6,14,0.85)'; g.shadowBlur = 1.4 * kk; }
+      g.fillStyle = col; textAt(g, o.name, -tw / 2, 0, cap); g.restore();
+    }
+    const place = (g, o, kk) => { const a = o.ang || 0, c = Math.cos(a), sn = Math.sin(a); g.setTransform(kk * c, kk * sn, -kk * sn, kk * c, kk * o.x, kk * (o.y - GY0)); };
+    const fontPx = (cap) => cap / 0.727;
+    function textW(g, t, cap) { g.font = '800 ' + fontPx(cap) + 'px ' + FONT + ', Inter, sans-serif'; let w = 0; for (const ch of t) w += g.measureText(ch).width; return w + Math.max(0, t.length - 1) * cap * 0.16; }
+    function textAt(g, t, x, y, cap) { g.font = '800 ' + fontPx(cap) + 'px ' + FONT + ', Inter, sans-serif'; g.textBaseline = 'alphabetic'; g.textAlign = 'left'; let cx = x; for (const ch of t) { g.fillText(ch, cx, y + cap / 2); cx += g.measureText(ch).width + cap * 0.16; } }
+    function drawLabel(g, L) {
+      const lines = L.lines || [L.text], lh = L.cap * 1.5, ws = lines.map((t) => textW(g, t, L.cap)), w = Math.max(...ws), h = lh * (lines.length - 1) + L.cap;
+      const x0 = L.align === 'right' ? L.x - w : L.align === 'left' ? L.x : L.x - w / 2, y0 = L.y - GY0 - h / 2;
+      L.box = [x0 - 3, y0 - 2.6, w + 6, h + 5.2];
+      g.setTransform(k, 0, 0, k, 0, 0);
+      g.save(); g.shadowColor = 'rgba(7,10,19,0.7)'; g.shadowBlur = 2.5 * k; g.fillStyle = BAND; g.beginPath(); g.roundRect(...L.box, 2.6); g.fill(); g.restore();
+      if (NOWORDS) return;
+      g.fillStyle = INK;
+      lines.forEach((t, i) => textAt(g, t, (L.align === 'right' ? L.x - ws[i] : L.align === 'left' ? L.x : L.x - ws[i] / 2), y0 + L.cap / 2 + i * lh, L.cap));
+    }
+    function paint() {
+      const gU = cU.getContext('2d'), gL = cL.getContext('2d'), gI = cI.getContext('2d');
+      for (const g of [gU, gL, gI]) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, g.canvas.width, g.canvas.height); }
+      gI.fillStyle = '#000'; gI.fillRect(0, 0, cI.width, cI.height);
+      // one printed strip for the training row's names: dark, its edge made of value (a lighter rim inside, a soft shadow outside)
+      gU.setTransform(k, 0, 0, k, 0, 0);
+      { const [x, y, w, h] = STRIP, yy = y - GY0; gU.save(); gU.shadowColor = 'rgba(4,6,14,0.7)'; gU.shadowBlur = 3 * k; gU.fillStyle = 'rgba(9,12,24,0.9)'; gU.beginPath(); gU.roundRect(x, yy, w, h, 5); gU.fill(); gU.restore();
+        const rim = gU.createLinearGradient(0, yy, 0, yy + h); rim.addColorStop(0, 'rgba(255,240,220,0.16)'); rim.addColorStop(0.12, 'rgba(255,240,220,0)'); rim.addColorStop(0.9, 'rgba(0,0,0,0)'); rim.addColorStop(1, 'rgba(0,0,0,0.35)');
+        gU.fillStyle = rim; gU.beginPath(); gU.roundRect(x, yy, w, h, 5); gU.fill();
+        if (!NOWORDS) for (const o of G.row) { let cap = 5.2; while (cap > 4 && textW(gU, o.label, cap) > 42) cap -= 0.2; gU.fillStyle = INK; textAt(gU, o.label, o.x - textW(gU, o.label, cap) / 2, yy + h / 2, cap); } }
+      for (const o of list) {
+        // the ID map: a little larger than the shape, so every pixel of it is covered
+        place(gI, o, kI); gI.fillStyle = 'rgb(' + o.id + ',0,0)'; shapePath(gI, o, 2.2); gI.fill(o.shape === 'ring' ? 'evenodd' : 'nonzero');
+        // lit: the light the insert gives, bright in the middle
+        place(gL, o, k);
+        const R2 = o.r || o.sz || Math.max(o.w || 0, o.h || 0) / 2, gr = gL.createRadialGradient(-R2 * 0.2, -R2 * 0.25, 0, 0, 0, R2 * 1.2);
+        gr.addColorStop(0, 'rgb(255,0,0)'); gr.addColorStop(0.5, 'rgb(225,0,0)'); gr.addColorStop(1, 'rgb(150,0,0)');
+        gL.fillStyle = gr; shapePath(gL, o); gL.fill(o.shape === 'ring' ? 'evenodd' : 'nonzero');
+        if (o.name && !NOWORDS) arrowName(gL, o, 'rgb(0,255,0)', true, k);      // the name's ink: no light, and darkened as the insert lights
+        // unlit: a seat of shadow, the coloured jewel dark, lit from up and to the left, a light band across its top
+        place(gU, o, k);
+        gU.save(); gU.shadowColor = 'rgba(0,0,0,0.55)'; gU.shadowBlur = 2.4 * k; gU.fillStyle = 'rgba(0,0,0,0.38)'; shapePath(gU, o, 0.8); gU.fill(o.shape === 'ring' ? 'evenodd' : 'nonzero'); gU.restore();
+        // unlit still shows its colour, as a real insert does (0.36 of its brightest channel keeps a cream name at 6.4:1 or better)
+        const pale = Math.max(...['r', 'g', 'b'].map((q) => new Color(o.col).convertLinearToSRGB()[q])), m = Math.min(0.5, 0.36 / pale);
+        const g2 = gU.createLinearGradient(-R2, -R2, R2, R2); g2.addColorStop(0, rgb(o.col, m)); g2.addColorStop(1, rgb(o.col, m * 0.68));
+        gU.fillStyle = g2; shapePath(gU, o); gU.fill(o.shape === 'ring' ? 'evenodd' : 'nonzero');
+        { const ux = -Math.sin(o.ang || 0), uy = -Math.cos(o.ang || 0), RR = Math.max(R2, (o.len || 0) / 2, (o.w || 0) / 2);
+          gU.save(); shapePath(gU, o); gU.clip(o.shape === 'ring' ? 'evenodd' : 'nonzero');
+          const band = gU.createLinearGradient(ux * RR, uy * RR, -ux * RR, -uy * RR); band.addColorStop(0, 'rgba(255,255,255,0.2)'); band.addColorStop(0.28, 'rgba(255,255,255,0)');
+          gU.fillStyle = band; gU.fillRect(-RR * 2, -RR * 2, RR * 4, RR * 4);
+          // the shape first (shapePath begins its own path), THEN the rect round it: evenodd fills only outside the
+          // shape, so inside the clip all that lands is the fill's shadow, a soft dark rim. Built the other way round,
+          // beginPath threw the rect away and every unlit insert was filled solid black (climb, bf69015).
+          gU.shadowColor = 'rgba(0,0,0,0.75)'; gU.shadowBlur = 2.2 * k; gU.fillStyle = '#000'; shapePath(gU, o, 0); gU.rect(-RR * 3, -RR * 3, RR * 6, RR * 6); gU.fill('evenodd');
+          gU.restore(); }
+        if (o.name && !NOWORDS) arrowName(gU, o, INK, false, k);
+      }
+      for (const L of labels) drawLabel(gU, L);
+      tU.needsUpdate = tL.needsUpdate = tI.needsUpdate = true;
+    }
+    PF.ins = {
+      uniforms: { uInsU: { value: tU }, uInsL: { value: tL }, uInsI: { value: tI }, uInsS: { value: sTex }, uInsOn: { value: 1 } },
+      decl: '\nuniform sampler2D uInsU;\nuniform sampler2D uInsL;\nuniform sampler2D uInsI;\nuniform sampler2D uInsS;\nuniform float uInsOn;',
+      diffuse: `
+        vec4 insU = texture2D(uInsU, vMapUv) * uInsOn;
+        diffuseColor.rgb = mix(diffuseColor.rgb, insU.rgb * diffuse, insU.a);
+        float insId = floor(texture2D(uInsI, vMapUv).r * 255.0 + 0.5);
+        vec4 insS = texture2D(uInsS, vec2((insId + 0.5) / 256.0, 0.5)) * uInsOn;
+        vec4 insL = texture2D(uInsL, vMapUv);
+        float insInk = insL.g * insL.a * step(0.5, insId) * max(insS.r, max(insS.g, insS.b));
+        diffuseColor.rgb *= 1.0 - 0.86 * insInk;`,
+      emissive: `
+        totalEmissiveRadiance = mix(totalEmissiveRadiance, insU.rgb * emissive * 0.75, insU.a);
+        totalEmissiveRadiance *= 1.0 - 0.92 * insInk;
+        totalEmissiveRadiance += insL.r * insL.a * insS.rgb * 3.0;`,
+    };
+    // ---- states ----
+    const lights = [], shows = [];
+    const show = (kind, dur, col, delay) => { if (!REDUCED) shows.push({ kind, t0: clock + (delay || 0), dur, col: new Color(col) }); };
+    let idleSince = 0, lastWT = -1;
+    const ctl = { attract: null };
+    function set(o, on, hex) { o.tgt = on ? (on === true ? 1 : on) : 0; if (hex && hex !== o.lit) { o.lit = hex; o.c.set(hex); } else if (!hex && o.lit !== o.col) { o.lit = o.col; o.c.set(o.col); } }
+    function update(w, rdt) {
+      const g = w.g, t = w.t;
+      if (t !== lastWT) { lastWT = t; idleSince = clock; }
+      const idle = ctl.attract === null ? (w.phase === 'ready' || clock - idleSince > 0.3) : ctl.attract;
+      const gymLive = w.room === 0 && (w.phase === 'play' || w.phase === 'ready' || w.phase === 'drain');
+      // the neck's chase: the lead always lit, the others in turn from the back, 2.5 times a second (no lamp switches more than three times a second)
+      const chase = REDUCED ? -1 : Math.floor((clock * 2.5) % 1 * 3);
+      for (const o of G.neck) set(o, gymLive ? (o.chase === 0 || chase < 0 ? 1 : (3 - o.chase === chase ? 1 : 0.38)) : 0);
+      set(G.jack, g.jack ? 1 : 0);
+      set(G.foot, w.room === 0 && w.phase === 'play' ? 0.5 : w.phase === 'drain' ? 1 : 0);
+      for (let i = 0; i < 3; i++) set(G.lanes[i], g.lanes[i] || t - g.laneT < 0.9 ? 1 : 0);
+      for (let s = 0; s < 2; s++) { set(G.stars[s], t - w.rollT[3 + s] < 1.0 ? 1 : 0); set(G.kick[s], t - w.kickT[s] < 0.5 ? 1 : 0.55); }
+      for (let i = 0; i < 3; i++) { set(G.pen[i], w.drops[3 + i] ? 0 : 1); set(G.rack[i], w.drops[i] ? 0 : 1); }
+      for (let i = 0; i < 2; i++) set(G.marks[i], g.marks[i] ? 1 : 0);
+      const done = [g.bankDone[1], g.bankDone[0], g.laneSets, g.jackSets];
+      for (let i = 0; i < 4; i++) set(G.row[i], done[i] > 0 ? 0.8 : 0);
+      for (let i = 0; i < 10; i++) set(G.reps[i], g.reps >= (i + 1) * SIM.K.REPS_SET / 10 ? 1 : 0);
+      for (let i = 0; i < 6; i++) set(G.power[i], w.phase === 'ready' && w.pull > (i + 0.5) / 6 ? 1 : 0);
+      const s0 = SIM.SAUCERS[0], lit = SIM.canLit(w, s0.i), since = t - w.canT[s0.i];
+      set(G.can, lit ? 1 : 0);
+      for (let i = 0; i < 6; i++) set(G.recharge[i], lit ? 0.35 : (since >= (i + 1) * SIM.K.CAN_DARK / 6 ? 1 : 0));
+      const o2 = Math.max(0, g.o2), n = Math.ceil(o2 / (SIM.K.O2_MAX / 12) - 1e-6), low = o2 <= SIM.K.O2_LOW && w.phase !== 'won';
+      const breathe = REDUCED ? 1 : 0.55 + 0.45 * Math.cos(clock * Math.PI * 2 * 0.8);
+      for (let i = 0; i < 12; i++) set(G.o2[i], i < n ? (low && i === n - 1 ? breathe : 1) : 0, low ? C.red : null);
+      // shows: the attract sweep at rest, and the big moments
+      const sweep = (o, y, col, amt) => { const d = Math.abs(o.y - GY0 - y), b = Math.max(0, 1 - d / 120) * amt; if (b > o.tgt) { o.tgt = b; if (col) { o.lit = '#'; o.c.copy(col); } } };
+      if (idle && !REDUCED) { const y = 1150 - ((clock % 3.4) / 2.6) * 1300; for (const o of list) sweep(o, y, null, 0.85); }
+      for (let q = shows.length - 1; q >= 0; q--) {
+        const sh = shows[q], a = (clock - sh.t0) / sh.dur;
+        if (a > 1) { shows.splice(q, 1); continue; }
+        if (a < 0) continue;
+        if (sh.kind === 'sweep') { const y = 1150 - a * 1300; for (const o of list) sweep(o, y, sh.col, 1); }
+      }
+      // ease: up in 60 ms, down in 140 ms, like a bulb; reduced motion snaps
+      let changed = false; lights.length = 0;
+      for (const o of list) {
+        if (REDUCED) o.cur = o.tgt; else if (o.cur < o.tgt) o.cur = Math.min(o.tgt, o.cur + rdt / 0.06); else o.cur = Math.max(o.tgt, o.cur - rdt / 0.14);
+        const j = o.id * 4, v = o.cur, vg = v * o.gain;
+        const r8 = Math.round(clamp(o.c.r * vg, 0, 1) * 255), g8 = Math.round(clamp(o.c.g * vg, 0, 1) * 255), b8 = Math.round(clamp(o.c.b * vg, 0, 1) * 255);
+        if (sData[j] !== r8 || sData[j + 1] !== g8 || sData[j + 2] !== b8) { sData[j] = r8; sData[j + 1] = g8; sData[j + 2] = b8; sData[j + 3] = 255; changed = true; }
+        if (v > 0.08) lights.push([Math.round(o.x), Math.round(o.y - GY0), o.light, o.c, Math.min(1, v) * 0.75 * (o.gain < 1 ? 0.7 : 1)]);
+      }
+      if (changed) sTex.needsUpdate = true;
+      return lights;
+    }
+    // contrast of every printed label against what it is printed on: the toned painting, then its band (harness)
+    function contrast(base) {
+      if (!base) return null;
+      const c = cv(W, H), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(base, 0, 0, W, H); g.setTransform(k, 0, 0, k, 0, 0);
+      for (const L of labels) if (L.box) { g.fillStyle = BAND; g.beginPath(); g.roundRect(...L.box, 2.6); g.fill(); }
+      { const [x, y, w, h] = STRIP; g.fillStyle = 'rgba(9,12,24,0.9)'; g.beginPath(); g.roundRect(x, y - GY0, w, h, 5); g.fill(); }
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      const lum = (r, gg, b) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r) + 0.7152 * f(gg) + 0.0722 * f(b); };
+      const ink = lum(255, 243, 220), out = [];
+      for (const o of G.row) { const yy = STRIP[1] - GY0, d = g.getImageData(Math.floor((o.x - 20) * k), Math.floor((yy + 4) * k), Math.ceil(40 * k), Math.ceil((STRIP[3] - 8) * k)).data;
+        let worst = 99; for (let i = 0; i < d.length; i += 4) worst = Math.min(worst, (ink + 0.05) / (lum(d[i], d[i + 1], d[i + 2]) + 0.05)); out.push([o.label + ' (row)', +worst.toFixed(2)]); }
+      for (const L of labels) if (L.box) {
+        const [x, y, w2, h2] = L.box, d = g.getImageData(Math.floor((x + 3) * k), Math.floor((y + 2.6) * k), Math.ceil((w2 - 6) * k), Math.ceil((h2 - 5.2) * k)).data;
+        let worst = 99; for (let i = 0; i < d.length; i += 4) worst = Math.min(worst, (ink + 0.05) / (lum(d[i], d[i + 1], d[i + 2]) + 0.05));
+        out.push([L.text, +worst.toFixed(2)]);
+      }
+      // the name inside the lead arrow, unlit: cream ink on the arrow's own dark cream
+      for (const o of list) if (o.name) { const pale = Math.max(...['r', 'g', 'b'].map((q) => new Color(o.col).convertLinearToSRGB()[q])), m = Math.min(0.5, 0.36 / pale), cc = new Color(o.col).convertLinearToSRGB();
+        out.push([o.name + ' (in its arrow, unlit)', +((ink + 0.05) / (lum(cc.r * m * 255, cc.g * m * 255, cc.b * m * 255) + 0.05)).toFixed(2)]); }
+      return out;
+    }
+    return { list, G, paint, update, show, contrast, labels, ctl, canvases: { cU, cL, cI } };
+  })();
+  // the labels are set in the site's own Inter (shared/fonts), and painted again once it has arrived
+  if (typeof FontFace !== 'undefined' && document.fonts) {
+    try {
+      const ff = new FontFace('AscentInter', 'url(' + new URL('../shared/fonts/InterVariable.woff2', import.meta.url).href + ')', { weight: '100 900' });
+      document.fonts.add(ff); ff.load().then(() => { INS.paint(); paintApron(); if (paintSign) paintSign(); }).catch(() => {});
+    } catch (_) { /* the labels fall back to the page's Inter */ }
+  }
+  INS.paint();
+
+  // ============================================================
+  // MERGE the static parts: one draw call per material
+  // ============================================================
+  for (const k in BIN) if (BIN[k].length) { const mesh = new Mesh(merge(BIN[k]), M[k]); if (k === 'tube' || k === 'clearFloor' || k === 'clearWall') mesh.renderOrder = 3; scene.add(mesh); }
+
+  // ============================================================
+  // THE PAINTED WALLS: placeholder, then the painting, toned; shadows baked in
+  // ============================================================
   function shadowLayer(room, W, H) {
     const c = cv(W, H), g = c.getContext('2d'), k = W / 600, BIG = 4000, y0 = SIM.ROOMS[room].y0;
     g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, W, H);
@@ -687,33 +1297,105 @@ export function create(o) {
   }
   function placeholder(room) {
     const c = cv(300, 500), g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 500);
-    const tone = [['#E9DDBF', '#7FB3BE'], ['#E9E2D0', '#2F8FB0'], ['#33465E', '#1D2838']][room];
+    const tone = [['#4A4A52', '#2E4048'], ['#E9E2D0', '#2F8FB0'], ['#33465E', '#1D2838']][room];
     gr.addColorStop(0, tone[0]); gr.addColorStop(1, tone[1]); g.fillStyle = gr; g.fillRect(0, 0, 300, 500);
     return c;
   }
-  const painted = [false, false, false];
+  // the gym toned: multiplied by a cool evening light, darker at the windows and in the corners
+  const toneStat = {};
+  function tone(room, g, W, H) {
+    const T = TONE[room]; if (!T) return;
+    g.save(); g.globalCompositeOperation = 'multiply';
+    const gr = g.createLinearGradient(0, 0, 0, H); for (const [o, c] of T.stops) gr.addColorStop(o, 'rgb(' + c.join(',') + ')');
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    const vg = g.createRadialGradient(W * 0.5, H * 0.55, Math.min(W, H) * 0.35, W * 0.5, H * 0.55, Math.hypot(W, H) * 0.6);
+    vg.addColorStop(0, 'rgba(255,255,255,1)'); vg.addColorStop(1, 'rgba(' + Math.round(255 * (1 - T.vignette)) + ',' + Math.round(255 * (1 - T.vignette)) + ',' + Math.round(255 * (1 - T.vignette * 0.8)) + ',1)');
+    g.fillStyle = vg; g.fillRect(0, 0, W, H);
+    g.restore();
+  }
+  const lumOf = (src) => { const c = cv(src.width >> 1, src.height >> 1), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(src, 0, 0, c.width, c.height); const d = g.getImageData(0, 0, c.width, c.height).data, f = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; let s = 0, n = 0; for (let i = 0; i < d.length; i += 4 * 3) { s += 0.2126 * f(d[i]) + 0.7152 * f(d[i + 1]) + 0.0722 * f(d[i + 2]); n++; } return s / n; };
+  const painted = [false, false, false], baseCanvas = [null, null, null];
   function applyBase(room, img) {
     const isP = !!img;
     const W = isP ? 1117 : 300, H = isP ? 1862 : 500;
     const c = cv(W, H), g = c.getContext('2d');
     g.drawImage(isP ? img : placeholder(room), 0, 0, W, H);
+    if (isP && TONE[room]) { toneStat.before = +lumOf(c).toFixed(4); tone(room, g, W, H); toneStat.after = +lumOf(c).toFixed(4); }
+    else tone(room, g, W, H);
+    if (isP) { baseCanvas[room] = cv(W, H); baseCanvas[room].getContext('2d').drawImage(c, 0, 0); }
     g.globalCompositeOperation = 'multiply'; g.drawImage(shadowLayer(room, W, H), 0, 0); g.globalCompositeOperation = 'source-over';
     const t = ctex(c); t.anisotropy = maxAniso;
     const mat = roomMats[room], old = mat.map; mat.map = t; mat.emissiveMap = t; mat.needsUpdate = true; if (old) old.dispose();
   }
   SIM.ROOMS.forEach((Rm, i) => applyBase(i, null));
-  // the paintings, nearest room first: the gym is where a run starts
-  const order = [0, 1, 2];
-  for (const i of order) {
+  for (const i of [0, 1, 2]) {
     const im = new Image(); try { im.fetchPriority = i === 0 ? 'high' : 'low'; } catch (_) {} im.decoding = 'async';
     im.onload = () => { (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => { applyBase(i, im); painted[i] = true; }); };
     im.src = new URL(ART[SIM.ROOMS[i].key], import.meta.url).href;
   }
 
   // ============================================================
-  // BLOOM: a bright pass at half size, separable blurs, added back (climb's, tight)
+  // LIGHT: GI strings, flashers, the lamp light map (the gym)
   // ============================================================
-  let clock = 0;
+  // General illumination: warm bulbs tucked under the room's walls and the
+  // inlane guides. Only their light shows, in the lamp map's base layer.
+  const GI = [];
+  {
+    const along = (pts, every, lat) => {
+      const L = laterals(pts, false); let acc = 0, next = every / 2;
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        while (acc + d >= next) { const u = (next - acc) / d, x = a[0] + (b[0] - a[0]) * u, y = a[1] + (b[1] - a[1]) * u; GI.push([x + L[i][2] * lat, y + L[i][3] * lat]); next += every; }
+        acc += d;
+      }
+    };
+    const Rm = SIM.ROOMS[0];
+    along([[Rm.xl + 5, GY0 + 20], [Rm.xl + 5, GY0 + 940]], 34, 0);
+    along([[Rm.xr - 5, GY0 + 20], [Rm.xr - 5, GY0 + 940]], 34, 0);
+    for (const gd of SIM.GUIDES.slice(0, 2)) along(gd, 22, 0);
+    for (const p of GI) inv('gi', p[0], p[1], 'GI bulb');
+  }
+  // Flashers: domes that fire on the big moments and light the playfield round them, then fade.
+  // The neck's breathes slowly while the ball is in the gym: the way up is always the brightest thing in the room.
+  const FLASH = [
+    { x: 205, y: 2186, h: 35, col: '#FFE09A' },            // on the neck's right post: the way up
+    { x: 560, y: 2384, h: WALL_H, col: '#5CFFA8' },         // on the wall by the canister: oxygen
+  ].map((f) => {
+    const g = new Group(); g.position.set(WX(f.x), f.h, WZ(f.y)); scene.add(g);
+    g.add(new Mesh(new CylinderGeometry(6.2, 6.8, 3, 20).translate(0, 1.5, 0), M.chrome));
+    const mat = std({ color: new Color(f.col).multiplyScalar(0.55), emissive: new Color(f.col), emissiveIntensity: 0.25, roughness: 0.12, transparent: true, opacity: 0.9 });
+    g.add(new Mesh(new SphereGeometry(7.5, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 3, 0), mat));
+    inv('lamp', f.x, f.y, 'flasher');
+    return Object.assign(f, { mat, t0: -9, q: [], c: new Color(f.col) });
+  });
+  const fire = (ids, delay) => { for (const i of ids) FLASH[i].q.push(clock + (delay || 0)); };
+  const LMW = 300, LMH = 500, lmCanvas = cv(LMW, LMH), lmCtx = lmCanvas.getContext('2d'), lmBase = cv(LMW, LMH);
+  PF.lampTex = ctex(lmCanvas);
+  {
+    const g = lmBase.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, LMW, LMH); g.globalCompositeOperation = 'lighter';
+    const blob = (x, y, r, rgb, a) => { const yl = y - GY0, gr = g.createRadialGradient(x / 2, yl / 2, 0, x / 2, yl / 2, r / 2); gr.addColorStop(0, 'rgba(' + rgb + ',' + a + ')'); gr.addColorStop(1, 'rgba(' + rgb + ',0)'); g.fillStyle = gr; g.fillRect(x / 2 - r / 2, yl / 2 - r / 2, r, r); };
+    for (const [x, y] of GI) blob(x, y, 54, '255,196,132', 0.17);
+    for (const [x, y] of SIM.BUMPERS) { blob(x, y + 6, 70, '255,176,112', 0.32); blob(x, y + 30, 46, '255,190,130', 0.12); }
+    for (const [x, y, r] of plasticPools) if (y > GY0) blob(x, y, r, '255,186,110', 0.34);
+    PF.base = g;
+  }
+  let lmSig = '';
+  function drawLampMap(src) {
+    let sig = ''; for (const L of src) sig += L[0] + ',' + L[1] + ',' + L[3].getHexString() + ',' + Math.round(L[4] * 8) + ';';
+    if (sig === lmSig) return; lmSig = sig;
+    const g = lmCtx; g.globalCompositeOperation = 'source-over'; g.drawImage(lmBase, 0, 0); g.globalCompositeOperation = 'lighter';
+    for (const [x, y, r, c, k] of src) {
+      const rgb = Math.round(c.r * 255) + ',' + Math.round(c.g * 255) + ',' + Math.round(c.b * 255);
+      const gr = g.createRadialGradient(x / 2, y / 2, 0, x / 2, y / 2, r / 2); gr.addColorStop(0, 'rgba(' + rgb + ',' + (0.6 * k).toFixed(3) + ')'); gr.addColorStop(0.45, 'rgba(' + rgb + ',' + (0.22 * k).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(' + rgb + ',0)');
+      g.fillStyle = gr; g.fillRect(x / 2 - r / 2, y / 2 - r / 2, r, r);
+    }
+    PF.lampTex.needsUpdate = true;
+  }
+  drawLampMap([]);
+
+  // ============================================================
+  // BLOOM: a bright pass at half size, separable blurs, added back (climb's)
+  // ============================================================
   const FX = { on: true, rt: null, h1: null, h2: null, q1: null, q2: null };
   {
     const fsGeo = new BufferGeometry();
@@ -728,7 +1410,7 @@ export function create(o) {
                        + texture2D(tSrc, vUv + uTexel * vec2(-0.5, 0.5)).rgb + texture2D(tSrc, vUv + uTexel * vec2(0.5, 0.5)).rgb);
         float l = max(c.r, max(c.g, c.b));
         gl_FragColor = vec4(c * smoothstep(uThresh, uThresh * 1.4, l), 1.0);
-      }`, { tSrc: { value: null }, uTexel: { value: new Vector2() }, uThresh: { value: 1.55 } });
+      }`, { tSrc: { value: null }, uTexel: { value: new Vector2() }, uThresh: { value: 1.45 } });
     FX.blur = mk(`uniform sampler2D tSrc; uniform vec2 uDir; varying vec2 vUv;
       void main() {
         vec3 s = texture2D(tSrc, vUv).rgb * 0.227027;
@@ -744,7 +1426,7 @@ export function create(o) {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         gl_FragColor.a = clamp(c.a + (1.0 - c.a) * max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)), 0.0, 1.0);
-      }`, { tScene: { value: null }, tB1: { value: null }, tB2: { value: null }, uK: { value: 0.7 } }, true);
+      }`, { tScene: { value: null }, tB1: { value: null }, tB2: { value: null }, uK: { value: 0.85 } }, true);
   }
   const rtOpt = (extra) => Object.assign({ type: HALF_FLOAT, minFilter: LINEAR, magFilter: LINEAR, depthBuffer: false, generateMipmaps: false }, extra || {});
   function sizeFX() {
@@ -777,7 +1459,7 @@ export function create(o) {
   // ============================================================
   // play.js decides where the camera looks (cy, the world y at the centre of
   // the play rect) and how much of the wall it spans (span, world units tall
-  // at the wall). The frustum is set off centre so the wall's point (300, cy)
+  // at the wall). The frustum is set off centre so the wall's point (cx, cy)
   // lands in the middle of the play rect, wherever that rect is in the frame.
   let LW = 760, LH = 600, rect = { x: 0, y: 0, w: 760, h: 600 }, view = { cy: 2500, span: 900, cx: 300 };
   const FOV = 30 * Math.PI / 180;
@@ -786,8 +1468,8 @@ export function create(o) {
   function layout(lw, lh, r, dpr) { LW = lw; LH = lh; rect = r; prWant = Math.min(DPR_CAP, dpr || window.devicePixelRatio || 1); sizeBuffer(); placeCamera(); }
   const proj = new Matrix4();
   function placeCamera() {
-    const span = view.span, k = rect.h / span;                // pixels per unit at the wall
-    const D = (span / 2) / Math.tan(FOV / 2);                  // the camera's distance from the wall
+    const span = view.span, k = rect.h / span;
+    const D = (span / 2) / Math.tan(FOV / 2);
     camera.position.set(WX(view.cx), D, WZ(view.cy)); camera.up.set(0, 0, -1); camera.lookAt(WX(view.cx), 0, WZ(view.cy)); camera.updateMatrixWorld(true);
     const n = camera.near, rcx = rect.x + rect.w / 2, rcy = rect.y + rect.h / 2, s = n / D / k;
     proj.makePerspective(-rcx * s, (LW - rcx) * s, rcy * s, -(LH - rcy) * s, n, camera.far);
@@ -802,28 +1484,50 @@ export function create(o) {
   // ============================================================
   const st = { frames: 0, cpu: 0, cpuMax: 0, gaps: [], tPrev: 0 };
   let lastT = -1, beat = 0;
-  const tmpC = new Color();
+  const EV = { w: null };
+  // the big moments, read off the world's own counters (SIM is not asked for anything new)
+  function watch(w) {
+    const s = w.stats, g = w.g;
+    if (EV.w !== w) { Object.assign(EV, { w, neck: s.necks[0], cans: s.cans, banks: g.bankDone.slice(), lanes: g.laneT, jack: g.jack }); return; }
+    if (s.necks[0] > EV.neck) { fire([0]); fire([0], 0.45); INS.show('sweep', 0.9, '#FFF4E2'); }
+    if (s.cans > EV.cans) fire([1]);
+    if (g.bankDone[1] > EV.banks[1]) fire([1]);
+    if (g.jack && !EV.jack) fire([0]);
+    Object.assign(EV, { neck: s.necks[0], cans: s.cans, banks: g.bankDone.slice(), lanes: g.laneT, jack: g.jack });
+  }
   function render(w, v) {
     const c0 = performance.now();
     const rdt = st.tPrev ? clamp((c0 - st.tPrev) / 1000, 0, 0.1) : 0; clock += rdt;
-    const t = w.t, dt = lastT < 0 ? 0 : clamp(t - lastT, 0, 0.1); lastT = t;
+    const t = w.t, g = w.g, dt = lastT < 0 ? 0 : clamp(t - lastT, 0, 0.1); lastT = t;
     if (v) setView(v);
+    watch(w);
+    // ---- flashers: a short bright burst, then a fade; the neck's breathes while the ball is in the gym ----
+    const inGym = w.room === 0 && (w.phase === 'play' || w.phase === 'ready');
+    for (let i = 0; i < FLASH.length; i++) {
+      const f = FLASH[i];
+      while (f.q.length && f.q[0] <= clock) { f.t0 = f.q.shift(); }
+      const age = clock - f.t0, burst = REDUCED ? (age < 0.3 ? 0.6 : 0) : (age < 0 ? 0 : Math.exp(-age / 0.16) * (age < 0.04 ? age / 0.04 : 1));
+      const breathe = i === 0 && inGym ? 0.22 + (REDUCED ? 0.1 : 0.12 * (1 - Math.cos(clock * Math.PI * 2 / 2.4))) : 0;
+      const k = Math.max(burst, breathe);
+      f.mat.emissiveIntensity = 0.25 + k * 7;
+      PF.pts.set([WX(f.x), WZ(f.y), 150, k * 1.6 * FX.lampK], i * 4); PF.cols.set([f.c.r, f.c.g, f.c.b], i * 3);
+    }
     // ---- the ball ----
     const show = w.phase !== 'drain' && w.phase !== 'over' && !(w.phase === 'won' && w.y < -100);
-    ball.visible = ballBlob.visible = show; ghost.visible = false;
+    ball.visible = ballBlob.visible = show && !FX.noBall; ghost.visible = false;
     if (show) {
       let h = R;
       if (w.rail >= 0) h = (w.z || 0) + R;
       else if (w.hold >= 0) h = R - Math.min(1, w.holdT / 0.12) * 10;
       ball.position.set(WX(w.x), h, WZ(w.y));
-      ghost.visible = w.hold < 0; ghost.position.copy(ball.position);
+      ghost.visible = w.hold < 0 && !FX.noBall; ghost.position.copy(ball.position);
       const up = Math.max(0, h - R), sz = 30 + up * 0.35;
       ballBlob.position.set(WX(w.x) + LX * up, 0.5, WZ(w.y) + LY * up); ballBlob.scale.set(sz, 1, sz * 1.08);
       ballBlob.material.opacity = clamp(0.8 - up * 0.006, 0.2, 0.8);
     }
     // ---- flippers: the live ones a touch brighter ----
     for (let i = 0; i < flippers.length; i++) { const f = flippers[i]; f.g.rotation.y = -w.fa[i]; f.blob.rotation.y = -w.fa[i]; f.bodyMat.emissiveIntensity = w.fn[i] ? 0.08 : 0; }
-    // ---- the weights drop into the wall and come back out ----
+    // ---- drop targets sink into the wall and come back out, 120 ms ----
     for (let i = 0; i < drops.length; i++) {
       const d = drops[i], want = w.drops[i] ? 1 : 0;
       if (REDUCED) d.p = want; else if (d.p < want) d.p = Math.min(want, d.p + dt / 0.12); else if (d.p > want) d.p = Math.max(want, d.p - dt / 0.12);
@@ -831,11 +1535,22 @@ export function create(o) {
     }
     // ---- standups: a soft pulse when struck (a fade up and down, never a blink) ----
     for (let i = 0; i < stands.length; i++) { const a = t - w.standT[i], k = a >= 0 && a < 0.5 ? Math.sin(Math.PI * a / 0.5) : 0; stands[i].faceMat.emissiveIntensity = stands[i].base + (REDUCED ? 0 : k * stands[i].gain); }
-    // ---- dumbbells: a soft pulse when hit ----
-    for (let i = 0; i < bumps.length; i++) { const a = t - w.bumpT[i], k = a >= 0 && a < 0.45 ? Math.sin(Math.PI * a / 0.45) : 0; bumps[i].bodyMat.emissiveIntensity = 0.8 + (REDUCED ? 0 : k * 1.2); bumps[i].glow.material.opacity = 0.24 + (REDUCED ? 0 : k * 0.25); }
-    for (let i = 0; i < 2 * 3; i++) { const a = t - w.slingT[i], k = a >= 0 && a < 0.35 ? Math.sin(Math.PI * a / 0.35) : 0; if (slingFaces[i]) slingFaces[i].material.emissiveIntensity = REDUCED ? 0 : k * 0.45; }
+    // ---- dumbbells: their bodies lit, a 150 ms flash when hit, and their light on the paint ----
+    for (let i = 0; i < bumps.length; i++) {
+      const b = bumps[i], fl = REDUCED ? 0 : Math.max(0, 1 - (t - w.bumpT[i]) / 0.15);
+      b.bodyMat.emissiveIntensity = 1.2 + fl * 2.6; b.capMat.emissiveIntensity = 0.3 + fl * 0.6; b.glow.material.opacity = 0.32 + fl * 0.4; b.skirtMat.emissiveIntensity = 0.6 + fl * 1.4;
+      const P = SIM.BUMPERS[i]; PF.pts.set([WX(P[0]), WZ(P[1]), 80, fl * 1.1 * FX.lampK], (2 + i) * 4); PF.cols.set([1, 0.69, 0.44], (2 + i) * 3);
+    }
+    // ---- slingshots: the face flashes when it fires, and the plastic over it ----
+    for (let i = 0; i < SIM.SLINGS.length; i++) { const a = t - w.slingT[i], k = REDUCED ? 0 : (a >= 0 && a < 0.35 ? Math.sin(Math.PI * a / 0.35) : 0); if (slingFaces[i]) slingFaces[i].material.emissiveIntensity = k * 0.45; if (i < 2 && plasticMats[i]) plasticMats[i].emissiveIntensity = 0.42 + k * 0.6; }
     // ---- the treadmill runs ----
     for (const b of belts) b.tex.offset.x = (b.tex.offset.x - b.B.v * dt / 64) % 1;
+    // ---- gates swing as the ball pushes through ----
+    for (const gt of gates) { const age = t - w.gateT[SIM.GATES.indexOf(gt.G)], a = REDUCED || age < 0 ? 0 : 1.15 * (age < 0.06 ? age / 0.06 : Math.exp(-(age - 0.06) / 0.22)); gt.swing.rotation.x = -a; }
+    { const G = neckGate, on = w.rail === RG.id ? w.rs_ - G.s : 999, want = Math.abs(on) < 20 ? Math.sign(w.rv || 1) * 1.2 : 0;
+      G.a += (want - G.a) * (1 - Math.exp(-rdt * (want ? 30 : 5))); G.swing.rotation.x = REDUCED ? 0 : G.a; }
+    // ---- the kickbacks fire ----
+    for (let i = 0; i < kickers.length; i++) { const a = t - w.kickT[i], k = a >= 0 && a < 0.2 ? Math.sin(Math.PI * a / 0.2) : 0; kickers[i].g.position.z = WZ(kickers[i].Q.y + 30) - (REDUCED ? 0 : k * 16); }
     // ---- canisters: lit, or refilling (the band fills over the 30 s) ----
     for (const c of cans) {
       if (c.s.kind === 'scoop') continue;
@@ -852,7 +1567,7 @@ export function create(o) {
       let x0, x1, y0, y1, on;
       if (b.col < 2) { const V = SIM.VENTS[b.col]; x0 = V.x0 + 10; x1 = V.x1 - 10; y0 = Math.min(V.y1, 1950); y1 = SIM.WATER.y0 + 4; on = SIM.ventOn(w, b.col); }
       else { x0 = 0; x1 = 0; y0 = 0; y1 = 0; on = true; }
-      const speed = (on ? 0.32 : 0.07) * b.sp;          // slow either way: a burst is a stronger stream, not a fast one
+      const speed = (on ? 0.32 : 0.07) * b.sp;
       b.u = (b.u + speed * rdt * (REDUCED ? 0.3 : 1)) % 1;
       let px, py, ph;
       if (b.col < 2) { px = x0 + (x1 - x0) * (b.x + 0.06 * Math.sin(clock * 1.3 + i)); py = y0 + (y1 - y0) * b.u; ph = R; }
@@ -870,17 +1585,34 @@ export function create(o) {
     gauge.rotation.y = -(2.4 - 2.6 * clamp((w.cfW || 0) / (2 * Math.PI * SIM.K.CF_TURNS), 0, 1));
     // ---- the plunger pulls back ----
     plunger.position.z = w.pull * 26;
+    // ---- the height ladder: lit to the best height reached; the gold lamp at the top is the goal ----
+    {
+      const best = SIM.heightM(g.minY), won = w.phase === 'won' || w.phase === 'thrown';
+      let dirty = false;
+      for (let m = 0; m < LAD.length; m++) {
+        const L = LAD[m], tgt = L.top ? (won ? 1 : 0.5) : (m + 1 <= best + 1e-6 ? 1 : 0);
+        L.cur = L.cur < 0 || REDUCED ? tgt : L.cur + clamp(tgt - L.cur, -rdt / 0.5, rdt / 0.25);
+        const q = Math.round(L.cur * 40);
+        if (q === L.done) continue; L.done = q; dirty = true;
+        ladC.copy(L.off).lerp(L.col.clone().multiplyScalar(2.2), L.cur); ladOn.setColorAt(m, ladC);
+        ladC.copy(L.col).multiplyScalar(0.55 * L.cur); ladGlow.setColorAt(m, ladC);
+      }
+      if (dirty) { ladOn.instanceColor.needsUpdate = true; ladGlow.instanceColor.needsUpdate = true; }
+    }
+    // ---- inserts, and their light on the paint ----
+    drawLampMap(INS.update(w, rdt));
     draw();
     const c1 = performance.now(), cpu = c1 - c0;
     st.frames++; st.cpu += cpu; st.cpuMax = Math.max(st.cpuMax, cpu);
     if (st.tPrev) {
       const gap = c1 - st.tPrev; st.gaps.push(gap); if (st.gaps.length > 600) st.gaps.shift();
       if (gap > 19.5 && gap < 80) slow++; else if (gap < 17.5 && slow > 0) slow--;
-      if (slow > 90 && FX.on) { FX.on = false; slow = 0; }
-      else if (slow > 90 && prWant - prDrop > 1) { prDrop += 0.25; slow = 0; sizeBuffer(); }
+      if (slow > 90 && FX.on && !FX.hold) { FX.on = false; slow = 0; }
+      else if (slow > 90 && prWant - prDrop > 1 && !FX.hold) { prDrop += 0.25; slow = 0; sizeBuffer(); }
     }
     st.tPrev = c1;
   }
+  FX.lampK = 1;
   function stats(reset) {
     const gp = st.gaps.slice().sort((a, b) => a - b), q = (f) => gp.length ? +gp[Math.min(gp.length - 1, Math.floor(gp.length * f))].toFixed(2) : 0;
     const out = { frames: st.frames, cpuAvgMs: +(st.cpu / Math.max(1, st.frames)).toFixed(2), cpuMaxMs: +st.cpuMax.toFixed(2), frameMedMs: q(0.5), frameP95Ms: q(0.95),
@@ -888,7 +1620,31 @@ export function create(o) {
     if (reset) { st.frames = 0; st.cpu = 0; st.cpuMax = 0; st.gaps.length = 0; st.tPrev = 0; }
     return out;
   }
-  return { layout, render, project, stats, renderer, setView, FX, get painted() { return painted.slice(); }, get view() { return Object.assign({}, view); } };
+  // ============================================================
+  // HARNESS: what the measurements read (nothing here changes the look)
+  // ============================================================
+  const measure = {
+    // every part by kind and where it stands: the density detector counts these
+    inventory: () => INV.map((p) => Object.assign({}, p)),
+    // 'paint': the painting alone (no parts, no inserts, no lamp light); 'parts': everything, but no lamp light or flashes
+    // (so a light pool is not counted as a part); null: as played. The plain-ground detector renders both and compares.
+    layers(mode) {
+      if (!measure._vis) { measure._vis = []; scene.traverse((m) => { if (m.isMesh || m.isInstancedMesh) measure._vis.push([m, m.visible]); }); }
+      for (const [m, v] of measure._vis) m.visible = mode === 'paint' ? !!m.userData.wall : mode ? (m !== ball && m !== ghost && m !== ballBlob && !(m.material && m.material.blending === AdditiveBlending) && v) : v;   // glows are light, not parts
+      PF.lampK.value = mode ? 0 : 1; FX.lampK = mode ? 0 : 1; FX.noBall = !!mode; if (mode) PF.pts.fill(0);
+      PF.ins.uniforms.uInsOn.value = mode === 'paint' ? 0 : 1;
+      FX.hold = !!mode; FX.on = !mode;
+    },
+    draw: () => draw(),
+    noWords(on) { NOWORDS = !!on; INS.paint(); paintApron(); paintSign(); },
+    attract(on) { INS.ctl.attract = on == null ? null : !!on; },
+    tone: () => Object.assign({}, toneStat),
+    // the inserts as drawn: world position, shape, how lit, and where an arrow points
+    inserts: () => INS.list.map((o) => ({ id: o.id, key: o.key, shape: o.shape, x: o.x, y: o.y, ang: o.ang || 0, len: o.len || 0, w: o.w || 0, r: o.r || o.sz || 0, cur: +o.cur.toFixed(3), col: '#' + o.c.getHexString() })),
+    mouth: () => INS.G.mouth.slice(),
+    contrast: () => INS.contrast(baseCanvas[0]),
+  };
+  return { layout, render, project, stats, renderer, setView, FX, measure, get painted() { return painted.slice(); }, get view() { return Object.assign({}, view); } };
 }
 
 if (typeof window !== 'undefined') {

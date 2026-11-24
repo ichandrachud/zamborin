@@ -7,6 +7,7 @@ const K = S.K, HZ = K.HZ, R = S._rules;
 const BREAK = process.argv.includes('--break');
 if (BREAK) {
   // each of these breaks one rule; the run must report a failure for each
+  K.KICK_V = 0; K.REPS_SET = 1e9; S.GATES[0].n = S.GATES[0].n.map((v) => -v); S.LANE_X[1] = -999; S.PENNANTS[0][5] = -1; S.BANKS[1].ids = [3, 4, 0]; S.MARKS[1] = 2;
   K.O2_DRAIN = 0; K.O2_CAN = 0; K.O2_FOOT = 0; K.CAN_DARK = 0; K.WATER_G = 1; K.VENT_V = 0; K.BELT_V = 0; K.CF_WIN = 0; K.NEAR_IN = 2000; K.NEAR_OUT = 2100; S.BELTS[0].v = 0;
 }
 let fails = 0, checks = 0;
@@ -43,13 +44,54 @@ console.log('flippers');
 { const w = at(300, 2060); S.steps(w, 3); ok(!w.fn[2] && !w.fn[3], 'the pool\'s flippers, 160 above through the floor, stay dead while the ball is in the gym'); }
 
 console.log('the climb');
-{ const w = at(167.5, 2120, 0, -2200); run(w, 4, (q) => q.room === 1 && q.rail < 0); ok(w.room === 1 && w.stats.necks[0] === 1, 'the gym\'s neck: up the corkscrew into the pool'); }
-{ const w = at(167.5, 2120, 0, -500); run(w, 4); ok(w.stats.necks[0] === 0 && w.room === 0, 'a slow ball into the neck rolls back out'); }
+{ const w = at(167.5, 2260, 0, -2200); run(w, 4, (q) => q.room === 1 && q.rail < 0); ok(w.room === 1 && w.stats.necks[0] === 1, 'the gym\'s neck: up the plastic ramp and the corkscrew into the pool'); }
+{ const w = at(167.5, 2260, 0, -700); let rode = false; run(w, 4, (q) => { if (q.rail === S.RAMP_G.id) rode = true; }); ok(rode && w.stats.necks[0] === 0 && w.room === 0, 'a slow ball onto the neck\'s ramp rolls back out'); }
 { const w = at(540, 1700); K.VENT_FORCE = true; run(w, 5, (q) => q.room === 2 && q.rail < 0); K.VENT_FORCE = null; ok(w.stats.necks[1] === 1 && w.room === 2, 'the right bubbles carry the ball to the pool\'s neck and up the bubble line into the hall'); }
 { const w = at(540, 1700); K.VENT_FORCE = false; run(w, 2); K.VENT_FORCE = null; ok(w.stats.necks[1] === 0 && w.y > 1600, 'still water: it sinks'); }
 { const w = at(58, 1700); K.VENT_FORCE = true; w.g.o2 = 30; run(w, 2, (q) => q.hold >= 0); K.VENT_FORCE = null; ok(w.stats.cans === 1, 'the left bubbles carry the ball to the pool\'s canister'); }
 { const w = at(300, 1600, 0, 900); let minV = 1e9; run(w, 0.5, (q) => { minV = Math.min(minV, Math.abs(q.vy)); }); ok(Math.abs(w.vy) < 500 && K.WATER_G < 1, 'water slows a falling ball (' + Math.round(w.vy) + ' u/s after 0.5 s)'); }
 { const B = S.BELTS[0]; const w = at(B.x0 + 30, B.y - 16, 0, 0); run(w, 0.5); ok(w.x > B.x0 + 80, 'the treadmill carries the ball along (' + Math.round(w.x - B.x0 - 30) + ' in 0.5 s)'); }
+
+console.log('the gym\'s furniture');
+{ // the outlanes: a ball down either one is kicked back up, thrown across off the deflector, and comes down on a flipper or an inlane
+  let neck = 0, kicks = 0, across = 0, onFlip = 0, runs = 0;
+  for (const O of S.OUTLANES) for (let seed = 1; seed <= 60; seed++) {
+    const w = at(O.side ? 526 : 74, 2780, (seed % 7 - 3) * 5, 120, seed); let crossX = null, inRoom = false;
+    run(w, 4, (q) => { if (q.stats.kicks && q.x > 110 && q.x < 490) inRoom = true; if (q.stats.kicks && crossX === null && q.y > 2840 && q.vy > 0) crossX = q.x; return q.phase !== 'play'; });
+    runs++; kicks += w.stats.kicks ? 1 : 0; across += inRoom ? 1 : 0; neck += w.stats.necks[0]; if (crossX !== null && (crossX < 255 || crossX > 345)) onFlip++;
+  }
+  ok(kicks === runs && across === runs, 'every outlane ball meets its kickback and is thrown back into the room (' + kicks + ', ' + across + ' of ' + runs + ')');
+  ok(neck === 0, 'a kickback never sends the ball up the neck (' + neck + ' of ' + runs + ')');
+  ok(onFlip >= runs * 0.7, 'and it comes back down on a flipper or an inlane, not the gap between them: ' + onFlip + ' of ' + runs); }
+{ // the plunger lane's gate: out, never back in
+  const G = S.GATES[0], w = S.create({ seed: 4 }); S.launch(w, 1); let passed = false; run(w, 3, (q) => { if (q.gateT[0] > 0) passed = true; return passed && q.rail < 0; });
+  ok(passed, 'a launched ball pushes through the plunger lane\'s gate');
+  const cx = (G.a[0] + G.b[0]) / 2, cy = (G.a[1] + G.b[1]) / 2, w2 = at(cx + G.n[0] * 40, cy + G.n[1] * 40, -G.n[0] * 600, -G.n[1] * 600);
+  run(w2, 0.25); ok((w2.x - cx) * G.n[0] + (w2.y - cy) * G.n[1] > 0, 'a ball thrown back at the gate bounces off it'); }
+{ // the top lanes: each lights as the ball rolls through; the three score and start again; a flip moves them
+  const w = at(S.LANE_X[1], 2110, 0, 60); run(w, 0.6); ok(w.g.lanes[1] === 1, 'a ball down a top lane lights it');
+  w.room = 0; w.g.lanes = [1, 0, 0]; S.setKeys(w, false, true); S.setKeys(w, false, false); ok(w.g.lanes.join('') === '010', 'a right flip moves the lit lane right (' + w.g.lanes.join('') + ')');
+  const w2 = at(S.LANE_X[2], 2110, 0, 60); w2.g.lanes = [1, 1, 0]; const p = w2.g.points; run(w2, 0.6); ok(w2.g.lanes.join('') === '000' && w2.g.points - p >= 6000, 'all three lanes: 5,000 and they start again'); }
+{ // the pennants: each drops when struck from the front; all three relight a resting canister
+  const w = at(160, 2440, -700, 0); w.canT[0] = w.t; run(w, 0.4); ok(w.drops[3] === 0, 'a pennant struck from the front drops');
+  w.drops[3] = 0; w.drops[5] = 0; w.drops[4] = 1; const w2 = at(160, 2470, -700, 0); w2.drops.set(w.drops); w2.canT[0] = w2.t; run(w2, 0.4);
+  ok(S.canLit(w2, 0) && w2.g.bankDone[1] === 1, 'the third pennant down relights the resting canister'); }
+{ // a dropped pennant or weight leaves no way behind the bank (the wall is too close for a ball there)
+  let behind = 0; for (const [x, y, vx, id] of [[160, 2470, -700, 4], [400, 2632, 700, 1]]) { const w = at(x, y, vx, 0); w.drops[id] = 0; run(w, 0.5); if ((vx < 0 && w.x < 55) || (vx > 0 && w.x > 545)) behind++; }
+  ok(behind === 0, 'a ball thrown at a dropped pennant or weight bounces back off the bank'); }
+{ // the standups light the neck's jackpot
+  const w = at(160, 2552, -700, 0); run(w, 0.3); const w2 = at(160, 2584, -700, 0); w2.g.marks = w.g.marks.slice(); run(w2, 0.3);
+  ok(w.g.marks[0] === 1 && w2.g.jack, 'both standups light the neck jackpot');
+  const w3 = at(167.5, 2260, 0, -2200); w3.g.jack = true; const p = w3.g.points; run(w3, 4, (q) => q.room === 1 && q.rail < 0); ok(w3.g.points - p >= 10000 && !w3.g.jack, 'the next neck shot scores 10,000 and spends it'); }
+{ // the dumbbells count reps: fifty hits make a set
+  const w = at(300, 2400); const p = w.g.points; for (let i = 0; i < 50; i++) R.hitBumper(w, i % 3); ok(w.g.repSets === 1 && w.g.reps === 0 && w.g.points - p === 50 * 100 + 10000, 'fifty dumbbell hits: 10,000 and the reps start again'); }
+{ // the third dumbbell is a pop bumper too
+  const B = S.BUMPERS[2], w = at(B[0] - 60, B[1], 500, 0); run(w, 0.3); ok(w.bumpT[2] > 0, 'the third dumbbell kicks'); }
+{ // a ball rolling down the wall onto an outlane's deflector rolls off its tip, never rests there
+  let rest = 0; for (const D of S.DEFLECT) { const w = at(D.side ? 548 : 52, 2640, 0, 0); run(w, 5); rest += w.stats.nudges; }
+  ok(rest === 0, 'a ball dropped onto either deflector rolls off (nudges ' + rest + ')'); }
+{ // nothing perches over the pennants
+  const w = at(52, 2370, 0, 0); run(w, 5); ok(w.stats.nudges === 0 && w.y > 2420, 'a ball dropped onto the pennants\' hood rolls off (nudges ' + w.stats.nudges + ')'); }
 
 console.log('the centrifuge');
 { // the same shot up the loading ramp, with the arm started at every angle: the cup must take it only inside its window

@@ -66,6 +66,9 @@ const SIM = (function () {
     CF_SPIN: 2.6,         // seconds of spin-up once it has the ball
     CF_TURNS: 1.25,       // turns a second at full spin
     DRAIN_WAIT: 0.9, SCOOP_HOLD: 1.3,
+    // the gym's outlanes: a kickback at the foot of each, always ready, so an outlane is never a drain
+    KICK_V: 1020, KICK_VX: 0,
+    REPS_SET: 50,         // dumbbell hits to a set (a lamp every tenth)
   };
   const DT = 1 / K.HZ;
 
@@ -121,7 +124,7 @@ const SIM = (function () {
 
   const SEG = [];      // [ax, ay, bx, by, kind, id, rad]
   const CIRC = [];     // [x, y, r, kind, id]
-  const W_ = 0, SLING = 1, STAND = 2, DROP = 3, ONEWAY = 4;
+  const W_ = 0, SLING = 1, STAND = 2, DROP = 3, ONEWAY = 4, GATE = 5;
   const POST = 0, BUMPER = 1;
   const DRAW = { walls: [], posts: [] };      // what the renderers draw: walls with their room
   function wall(poly, o) {
@@ -134,15 +137,36 @@ const SIM = (function () {
   // ---------- every room's foot: inlanes, slingshots, flippers, the centre drain ----------
   // climb's shelf, moved up 140 and with the outlanes closed: the side walls
   // slope into the inlanes, so the one way down is between the flippers.
-  const FLIPPERS = [], SLINGS = [], GUIDES = [], FOOTS = [];
+  // The gym's foot is a pinball table's foot (climb's shelf, 140 higher): the
+  // side wall runs straight down, an outlane opens outside each inlane guide,
+  // a star post caps the guide, and a kickback at the outlane's foot (always
+  // ready) throws the ball back up, so the outlanes are lanes, never drains.
+  // The pool and the hall keep the closed foot for now (milestone 2's look pass, gym first).
+  const PIN_FOOT = [true, false, false];
+  const FLIPPERS = [], SLINGS = [], GUIDES = [], FOOTS = [], INLANES = [], OUTLANES = [], KICKS = [], DEFLECT = [];
   for (let r = 0; r < 3; r++) {
     const R0 = ROOMS[r], y0 = R0.y0, xl = R0.xl, xr = R0.xr;
     const L = (x, ly) => [x, y0 + ly], M = (x, ly) => [600 - x, y0 + ly];
     for (const S of [L, M]) {
       const side = S === L ? 0 : 1;
       const xs = side === 0 ? xl : xr;
-      // the side wall, all the way up (a room above has its own), then the slope into the inlane
-      wall([S(side === 0 ? xs : 600 - xs, 0), S(side === 0 ? xs : 600 - xs, 700), S(88, 766)], { kind: 'side', w: 7 });
+      if (PIN_FOOT[r]) {
+        // the side wall to the outlane's floor; the floor and the guide's own back close the outlane
+        wall([S(side === 0 ? xs : 600 - xs, 0), S(side === 0 ? xs : 600 - xs, 948)], { kind: 'side', w: 7 });
+        wall([S(side === 0 ? xs : 600 - xs, 948), S(88, 948), S(88, 826)], { kind: 'outlane', w: 5 });
+        post(S(88, 766)[0], S(88, 766)[1], 5);            // the star post at the top of the inlane guide
+        INLANES.push({ room: r, side, x: S(114, 800)[0], y: S(114, 800)[1] });
+        OUTLANES.push({ room: r, side, x: S(64, 800)[0], y: S(64, 800)[1] });
+        KICKS.push({ room: r, side, x: S(60, 0)[0], y: y0 + 906, x0: Math.min(S(40, 0)[0], S(88, 0)[0]), x1: Math.max(S(40, 0)[0], S(88, 0)[0]) });
+        // over each outlane, a rubber deflector on the wall: a kicked ball strikes its underside and
+        // is thrown across into the room (straight up, it would only fall back into the same outlane);
+        // its top slopes down and in, so a ball from above rolls off its tip
+        const D = [S(40, 690), S(70, 718), S(40, 746)];
+        wall([D[0], D[1], D[2]], { kind: 'rubber', rad: 2, w: 5 }); DEFLECT.push({ room: r, side, pts: D });
+      } else {
+        // the side wall, all the way up (a room above has its own), then the slope into the inlane
+        wall([S(side === 0 ? xs : 600 - xs, 0), S(side === 0 ? xs : 600 - xs, 700), S(88, 766)], { kind: 'side', w: 7 });
+      }
       const guide = [S(88, 766), S(88, 826), S(193, 873)];
       wall(guide, { kind: 'guide' }); GUIDES.push(guide);
       const sl = [S(140, 738), S(140, 806), S(184, 826)];
@@ -168,7 +192,9 @@ const SIM = (function () {
 
   // ---------- the necks: a channel 2.5 balls wide at the top of the gym and the pool ----------
   const NECKS = [
-    { room: 0, x0: 130, x1: 205, top: 12, bot: 150, gateY: 2060 },    // the gym: top left, over the wall bars, beside the mural
+    // the gym: top left, over the wall bars, beside the mural. Its walls are the
+    // plastic ramp's, and they reach down to the ramp's mouth at y 2190.
+    { room: 0, x0: 130, x1: 205, top: 12, bot: 186, gateY: 2190 },
     { room: 1, x0: 500, x1: 578, top: 12, bot: 150, gateY: 1060 },    // the pool: top right, over the right bubble column
   ];
   for (const N of NECKS) {
@@ -191,8 +217,8 @@ const SIM = (function () {
     wall([[B.x0, B.y + 16], [B.x1, B.y + 16]], { kind: 'belt', draw: false });
     post(B.x0, B.y + 8, 8, false); post(B.x1, B.y + 8, 8, false);
   }
-  // the dumbbells: two pop bumpers
-  const BUMPERS = [[330, 2640, 27, 0], [432, 2572, 27, 0]];
+  // the dumbbells: a cluster of three pop bumpers
+  const BUMPERS = [[330, 2640, 27, 0], [432, 2572, 27, 0], [410, 2668, 27, 0]];
   BUMPERS.forEach(([x, y, r], i) => CIRC.push([x, y, r, BUMPER, i]));
   // the weight rack: a three-target drop bank on the rack, facing left
   function bank(centres, dir, half) { const L = Math.hypot(dir[0], dir[1]); return centres.map(([x, y]) => [x, y, dir[0] / L, dir[1] / L, half]); }
@@ -200,7 +226,16 @@ const SIM = (function () {
   WEIGHTS.forEach((t) => t.push(-1, 0));
   // a hood over the rack, from the plunger lane's wall: a ball cannot settle between the bank and the wall
   wall([[560, 2552], [530, 2574]], { rad: 3, w: 4, kind: 'hood' });
-  const DROPS = [].concat(WEIGHTS);
+  // the training pennants: a three-target drop bank on the wall bars, facing right (climb's flags)
+  const PENNANTS = bank([[58, 2440], [58, 2470], [58, 2500]], [0, 1], 13);
+  PENNANTS.forEach((t) => t.push(1, 0));
+  // a hood from the side wall over the bank's top: nothing perches between the bank and the wall
+  wall([[40, 2394], [64, 2420]], { rad: 3, w: 4, kind: 'hood' });
+  const DROPS = [].concat(WEIGHTS, PENNANTS);         // ids 0-2 the weights, 3-5 the pennants
+  const BANKS = [{ ids: [0, 1, 2], key: 'weights' }, { ids: [3, 4, 5], key: 'pennants' }];
+  // the top lanes under the plunger lane's exit: three rollovers, F I T (climb's comms lanes)
+  const LANE_X = [410, 450, 490], LANE_Y = 2156;
+  [390, 430, 470, 510].forEach((x) => wall([[x, 2128], [x, 2180]], { rad: 3, w: 3, kind: 'lane' }));
 
   // ============================================================
   // THE POOL (room 1, y 1000-2000)
@@ -225,12 +260,16 @@ const SIM = (function () {
   const stand = (x, y, dx, dy, half, fx, fy, kind, rad) => { STANDS.push([x, y, dx, dy, half, fx, fy, kind, rad || 4]); };
   stand(300, 1700, 0.97, 0.243, 6, 0, 1, 'hatch', 9);  // 0: the capsule's hatch, rounded and tilted so nothing rests on it
   stand(300, 1428, 1, 0, 14, 0, 1, 'suit');            // 1: the suit's boots
+  // the gym's two standups, under the pennants on the wall bars: both lit, the next neck shot is a jackpot
+  // (ids 6-7, made after the hall's screens below)
 
   // ============================================================
   // THE SIMULATOR HALL (room 2, y 0-1000)
   // ============================================================
   // the four console screens, standups along the console tops
   [97, 236, 340, 397].forEach((x, i) => stand(x, 693, 0.97, i % 2 ? -0.243 : 0.243, 5, 0, 1, 'screen', 7));     // 2-5: rounded and tilted, so nothing rests on one
+  stand(58, 2552, 0, 1, 12, 1, 0, 'mark'); stand(58, 2584, 0, 1, 12, 1, 0, 'mark');                               // 6-7: the gym's standups
+  const MARKS = [6, 7];
   // the centrifuge, centred on its painting
   // It turns clockwise on screen. The cup takes the ball at eight o'clock,
   // where it is moving up and to the left, the way the loading ramp points;
@@ -294,9 +333,11 @@ const SIM = (function () {
   // the plunger lane: up the gym's right edge in a clear tube, over the ropes, and down into the gym
   const TUBE = rail({ name: 'tube', smooth: true, pts: [[580, 2962, 15], [580, 2700, 15], [580, 2280, 15], [579, 2110, 30], [570, 2056, 46], [548, 2032, 54], [512, 2030, 54], [478, 2044, 46], [456, 2070, 34], [446, 2094, 26]] });
   // gym neck to the pool: a corkscrew up the left edge, into the pool through its wall, below the left vent
-  const RAMP_G = rail({ name: 'rampG', mouth: 30, pts: [[167.5, 2060, 0], [160, 2024, 16], [128, 1996, 34], [90, 1986, 40]]
-    .concat(corkscrew(72, 1968, 1800, 42, 1.75, 40, -Math.PI / 2, 28).slice(1))
-    .concat([[96, 1760, 70], [118, 1738, 56], [124, 1724, 30]]) });
+  // Its first stretch is a plastic ramp up the neck, from a mouth at y 2190 (the same climb in y as
+  // before: the old mouth at 2060 was reached in free flight), then the chrome corkscrew.
+  const RAMP_G = rail({ name: 'rampG', mouth: 30, pts: [[167.5, 2190, 0], [167.5, 2120, 12], [167, 2058, 26], [160, 2020, 36], [128, 1996, 42], [90, 1986, 44]]
+    .concat(corkscrew(72, 1968, 1800, 42, 1.75, 44, -Math.PI / 2, 28).slice(1))
+    .concat([[96, 1760, 74], [118, 1738, 60], [124, 1724, 30]]) });
   // pool neck to the simulator hall: up the right edge, a corkscrew the other way, into the hall's right entry lane
   const RAMP_P = rail({ name: 'rampP', mouth: 30, lift: 560, pts: [[540.5, 1060, 0], [541, 1024, 14], [544, 992, 34]]
     .concat(corkscrew(544, 978, 806, -42, 1.75, 34, 0, 28).slice(1))
@@ -305,6 +346,15 @@ const SIM = (function () {
   const LOAD = rail({ name: 'load', mouth: 26, pts: [[255, 625, 0], [232, 586, 14], [196, 524, 26], [166, 472, 26], [CF.load[0] + 2, CF.load[1] + 3, 22]] });
   RAMP_G.dest = 1; RAMP_P.dest = 2;
   const RAMPS = [RAMP_G, RAMP_P];
+  // one-way gates: a hinged flap the ball pushes through one way and bounces off the other.
+  // The plunger lane's exit: out of the tube into the gym, never back up into its mouth.
+  const GATES = [];
+  function gate(cx, cy, n, half, room) {
+    const L = Math.hypot(n[0], n[1]), nx = n[0] / L, ny = n[1] / L, ax = cx - ny * half, ay = cy + nx * half, bx = cx + ny * half, by = cy - nx * half;
+    SEG.push([ax, ay, bx, by, GATE, GATES.length, 2]);
+    GATES.push({ a: [ax, ay], b: [bx, by], n: [nx, ny], room });
+  }
+  gate(TUBE.X[TUBE.n - 1] + TUBE.t1[0] * 20, TUBE.Y[TUBE.n - 1] + TUBE.t1[1] * 20, TUBE.t1, 22, 0);
 
   // ---------- the grid ----------
   const NS = SEG.length;
@@ -351,8 +401,10 @@ const SIM = (function () {
       keyL: false, keyR: false, keyP: false, pull: 0,
       fa: new Float64Array(NF), fw: new Float64Array(NF), fn: new Uint8Array(NF),
       ax: 0, ay: 0, at: 0, px: 0, py: 0, room: 0, onFlip: false,
-      drops: new Uint8Array(DROPS.length).fill(1), dropT: -1,
+      drops: new Uint8Array(DROPS.length).fill(1), bankT: new Float64Array(BANKS.length).fill(-1),
       bumpT: new Float64Array(BUMPERS.length).fill(-9), slingT: new Float64Array(SLINGS.length).fill(-9), standT: new Float64Array(STANDS.length).fill(-9),
+      roll: new Uint8Array(16),                                  // rollover sensors armed (0) or occupied (1)
+      gateT: new Float64Array(GATES.length).fill(-9), kickT: new Float64Array(KICKS.length).fill(-9), rollT: new Float64Array(16).fill(-9),
       canT: new Float64Array(SAUCERS.length).fill(-99),        // when each saucer was last used
       cfA: 0, cfW: 2 * Math.PI / K.CF_PERIOD,                    // the centrifuge's angle (screen, counter-clockwise) and speed
       spinT: 0, throwT: 0,
@@ -367,13 +419,15 @@ const SIM = (function () {
     return w;
   }
   function newGame() {
-    return { points: 0, o2: K.O2_MAX, minY: FOOT_Y, inPlay: false, lowWarned: false, standHits: [0, 0, 0, 0, 0, 0] };
+    return { points: 0, o2: K.O2_MAX, minY: FOOT_Y, inPlay: false, lowWarned: false, standHits: [0, 0, 0, 0, 0, 0, 0, 0],
+      lanes: [0, 0, 0], laneT: -9, marks: [0, 0], jack: false, bankDone: [0, 0], laneSets: 0, jackSets: 0, reps: 0, repSets: 0 };
   }
   function clone(w) {
     const c = Object.assign({}, w);
     c.fa = new Float64Array(w.fa); c.fw = new Float64Array(w.fw); c.fn = new Uint8Array(w.fn);
     c.drops = new Uint8Array(w.drops); c.bumpT = new Float64Array(w.bumpT); c.slingT = new Float64Array(w.slingT);
-    c.standT = new Float64Array(w.standT); c.canT = new Float64Array(w.canT);
+    c.standT = new Float64Array(w.standT); c.canT = new Float64Array(w.canT); c.bankT = new Float64Array(w.bankT);
+    c.roll = new Uint8Array(w.roll); c.gateT = new Float64Array(w.gateT); c.kickT = new Float64Array(w.kickT); c.rollT = new Float64Array(w.rollT);
     c.events = []; c.notes = [];
     c.g = JSON.parse(JSON.stringify(w.g));
     c.stats = Object.assign({}, w.stats, { pockets: w.stats.pockets.slice(), necks: w.stats.necks.slice(), neckFails: w.stats.neckFails.slice() });
@@ -398,16 +452,40 @@ const SIM = (function () {
     note(w, 'Oxygen +' + Math.round(g.o2 - before) + ' s', 'o2'); ev(w, 'o2');
     void s;
   }
-  function hitBumper(w, i) { score(w, 100); w.bumpT[i] = w.t; ev(w, 'bump'); shot(w, 'bumpers'); }
+  // the dumbbells count reps: a lamp for every ten hits, and fifty make a set
+  function hitBumper(w, i) {
+    const g = w.g; score(w, 100); w.bumpT[i] = w.t; ev(w, 'bump'); shot(w, 'bumpers');
+    g.reps++; if (g.reps >= K.REPS_SET) { g.reps = 0; g.repSets++; score(w, 10000); note(w, 'Fifty reps  10,000', 'score'); ev(w, 'bank'); }
+  }
   function hitDrop(w, id) {
-    w.drops[id] = 0; score(w, 500); ev(w, 'drop'); shot(w, 'weights');
-    if (!w.drops[0] && !w.drops[1] && !w.drops[2]) { score(w, 5000); note(w, 'Weight rack cleared  5,000', 'score'); w.dropT = w.t + 0.8; ev(w, 'bank'); }
+    const b = id < 3 ? 0 : 1, B = BANKS[b];
+    w.drops[id] = 0; score(w, 500); ev(w, 'drop'); shot(w, B.key);
+    if (B.ids.every((k) => !w.drops[k])) {
+      score(w, 5000); w.bankT[b] = w.t + 0.8; w.g.bankDone[b]++; ev(w, 'bank');
+      if (b === 0) note(w, 'Weight rack cleared  5,000', 'score');
+      else {
+        // the pennants relight the gym's canister at once, if it is resting
+        const s = SAUCERS[0];
+        if (!canLit(w, s.i)) { w.canT[s.i] = w.t - K.CAN_DARK; note(w, 'Pennants down: oxygen canister lit', 'o2'); ev(w, 'canLit'); }
+        else note(w, 'Pennants down  5,000', 'score');
+      }
+    }
+  }
+  // the top lanes: a lane lights as the ball rolls through it; all three score and start again
+  function passLane(w, i) {
+    const g = w.g; score(w, 1000); ev(w, 'lane'); shot(w, 'lanes'); g.lanes[i] = 1;
+    if (g.lanes[0] && g.lanes[1] && g.lanes[2]) { g.lanes = [0, 0, 0]; g.laneT = w.t; g.laneSets++; score(w, 5000); note(w, 'F I T lanes  5,000', 'score'); ev(w, 'bank'); }
   }
   function hitStand(w, id) {
     const T = STANDS[id], kind = T[7];
     w.standT[id] = w.t; ev(w, 'stand');
     w.g.standHits[id] = (w.g.standHits[id] || 0) + 1;
-    if (kind === 'hatch') { score(w, 1000); shot(w, 'hatch'); }
+    if (kind === 'mark') {
+      const g = w.g, k = MARKS.indexOf(id);
+      score(w, 1000); shot(w, 'marks'); g.marks[k] = 1;
+      if (g.marks[0] && g.marks[1] && !g.jack) { g.jack = true; note(w, 'Neck jackpot lit', 'score'); ev(w, 'bank'); }
+    }
+    else if (kind === 'hatch') { score(w, 1000); shot(w, 'hatch'); }
     else if (kind === 'suit') { score(w, 2500); shot(w, 'suit'); note(w, 'Spacesuit check  2,500', 'score'); }
     else {
       score(w, 750); shot(w, 'screens');
@@ -422,8 +500,10 @@ const SIM = (function () {
     w.x = TUBE.X[0]; w.y = TUBE.Y[0]; w.vx = 0; w.vy = 0; w.g.inPlay = false; w.room = 0;
   }
   function setKeys(w, L, R) {
-    if (L && !w.keyL) { w.stats.flips++; ev(w, 'flip'); }
-    if (R && !w.keyR) { w.stats.flips++; ev(w, 'flip'); }
+    // a flip in the gym moves the lit top lanes, left or right (climb's lane change)
+    const lc = w.g.inPlay && w.room === 0 && w.phase === 'play';
+    if (L && !w.keyL) { w.stats.flips++; ev(w, 'flip'); if (lc) w.g.lanes.push(w.g.lanes.shift()); }
+    if (R && !w.keyR) { w.stats.flips++; ev(w, 'flip'); if (lc) w.g.lanes.unshift(w.g.lanes.pop()); }
     w.keyL = !!L; w.keyR = !!R;
   }
   function setPlunger(w, on) {
@@ -477,8 +557,15 @@ const SIM = (function () {
         const lim = R + SRAD[i], d2 = ex * ex + ey * ey;
         if (d2 >= lim * lim) continue;
         const d = Math.sqrt(d2) || 1e-6, nx = ex / d, ny = ey / d;
-        if (kind === DROP && !w.drops[SID[i]]) { const T = DROPS[SID[i]]; if (nx * T[5] + ny * T[6] > -0.2) continue; kind = W_; }
+        // a target that is down leaves no way through: both banks stand against a wall, too close for a ball behind them
+        if (kind === DROP && !w.drops[SID[i]]) kind = W_;
         if (kind === ONEWAY) { if (w.vy >= 0 || ey < 0) continue; kind = W_; }
+        if (kind === GATE) {
+          // the way it swings: the ball passes and the flap lifts; the other way it is a wall
+          const G = GATES[SID[i]];
+          if (w.vx * G.n[0] + w.vy * G.n[1] > 0) { if (w.t - w.gateT[SID[i]] > 0.3) ev(w, 'gate'); w.gateT[SID[i]] = w.t; continue; }
+          kind = W_;
+        }
         w.x += nx * (lim - d); w.y += ny * (lim - d);
         const vn = w.vx * nx + w.vy * ny;
         if (vn < 0) {
@@ -620,6 +707,8 @@ const SIM = (function () {
       const k = r === RAMP_G ? 0 : 1;
       w.stats.necks[k]++; score(w, k === 0 ? 5000 : 10000);
       note(w, k === 0 ? 'Up into the pool' : 'Up into the simulator hall', 'big'); ev(w, 'neck'); shot(w, 'neck');
+      // the gym's jackpot, lit by its two standups: the neck scores double, once
+      if (k === 0 && g.jack) { g.jack = false; g.marks = [0, 0]; g.jackSets++; score(w, 5000); note(w, 'Neck jackpot  10,000', 'big'); }
       const v = Math.max(160, Math.min(360, sp)) * jit(w, 0.1);
       release(w, r.X[r.n - 1], r.Y[r.n - 1], r.t1[0] * v, Math.max(40, r.t1[1] * v));
     } else if (r === LOAD) {
@@ -707,6 +796,32 @@ const SIM = (function () {
       else { w.stats.scoops++; score(w, 5000); note(w, 'Simulator run  5,000', 'score'); shot(w, 'scoop'); }
       return true;
     }
+    if (w.room === 0) {
+      // the top lanes, the inlanes and the outlanes (rollovers 0-2, 3-4, 5-6)
+      for (let i = 0; i < 3; i++) if (rollover(w, i, LANE_X[i], LANE_Y, 14)) passLane(w, i);
+      for (let s = 0; s < INLANES.length; s++) {
+        const I = INLANES[s], O = OUTLANES[s];
+        if (rollover(w, 3 + s, I.x, I.y, 16)) { score(w, 1000); ev(w, 'lane'); shot(w, 'inlane'); }
+        if (rollover(w, 5 + s, O.x, O.y, 18)) { score(w, 500); ev(w, 'lane'); shot(w, 'outlane'); }
+      }
+      // the kickbacks at the outlanes' feet: always ready, they throw the ball back up the outlane and in
+      for (let s = 0; s < KICKS.length; s++) {
+        const Q = KICKS[s];
+        if (w.y > Q.y && w.x > Q.x0 && w.x < Q.x1 && w.vy > -50) {
+          w.kickT[s] = w.t; w.stats.kicks = (w.stats.kicks || 0) + 1;
+          w.x = Q.x; w.y = Q.y; w.vx = (Q.side === 0 ? 1 : -1) * K.KICK_VX * jit(w, 0.3); w.vy = -K.KICK_V * jit(w, 0.05);
+          w.ax = w.x; w.ay = w.y; w.at = w.t; score(w, 100); ev(w, 'kick'); shot(w, 'kick');
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+  // A rollover fires once as the ball's centre comes within `cap` of it, and re-arms once it has moved away (climb's).
+  function rollover(w, k, x, y, cap) {
+    const d2 = (w.x - x) ** 2 + (w.y - y) ** 2;
+    if (w.roll[k]) { if (d2 > (cap + 10) ** 2) w.roll[k] = 0; return false; }
+    if (d2 < cap * cap) { w.roll[k] = 1; w.rollT[k] = w.t; return true; }
     return false;
   }
 
@@ -737,7 +852,7 @@ const SIM = (function () {
       if (g.o2 <= K.O2_LOW && !g.lowWarned) { g.lowWarned = true; note(w, 'Low oxygen', 'warn'); ev(w, 'low'); }
       if (g.o2 <= 0) { g.o2 = 0; w.phase = 'over'; w.stats.end = 'oxygen'; ev(w, 'over'); return; }
     }
-    if (w.dropT > 0 && w.t >= w.dropT) { w.dropT = -1; w.drops.fill(1); }
+    for (let b = 0; b < BANKS.length; b++) if (w.bankT[b] > 0 && w.t >= w.bankT[b]) { w.bankT[b] = -1; for (const k of BANKS[b].ids) w.drops[k] = 1; }
     if (w.hold >= 0) return stepHold(w);
     if (w.rail >= 0) { stepRail(w); trackRoom(w); return; }
     w.px = w.x; w.py = w.y;
@@ -822,8 +937,9 @@ const SIM = (function () {
   }
   const roomText = (w) => ROOMS[w.room].name + ', room ' + (w.room + 1) + ' of 3';
 
-  return { K, DT, FL, SEG, CIRC, RAILS, TUBE, RAMP_G, RAMP_P, LOAD, RAMPS, DRAW, ROOMS, NECKS, BELTS, BUMPERS, WEIGHTS, DROPS, STANDS,
+  return { K, DT, FL, SEG, CIRC, RAILS, TUBE, RAMP_G, RAMP_P, LOAD, RAMPS, DRAW, ROOMS, NECKS, BELTS, BUMPERS, WEIGHTS, PENNANTS, DROPS, BANKS, STANDS, MARKS,
     WATER, VENTS, CF, HATCH, SAUCERS, CANS, SLINGS, GUIDES, FOOTS, TOP_Y, FOOT_Y,
+    PIN_FOOT, INLANES, OUTLANES, KICKS, DEFLECT, GATES, LANE_X, LANE_Y,
     create, clone, setKeys, setPlunger, launch, tick, steps, stepOnce, railPos, roomOf, heightM, fmt, beatText, roomText,
     canLit, ventOn, cupPos, cupVel, cupNear, wrapA, toPlunger,
     _rules: { refill, hitBumper, hitDrop, hitStand, catchBall, graduate, footDrain, railEnd, enterRail } };
@@ -843,6 +959,7 @@ const HARNESS = /[?&]harness=1(&|$)/.test(location.search);
 const MODE = (matchMedia('(pointer: coarse)').matches ||
               (window.innerWidth > 0 && window.innerWidth < 768)) ? 'mobile' : 'desktop';
 document.body.classList.add('mode-' + MODE);
+const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------- THE 3D WORLD ----------
 // The world is drawn in 3D (render3d.js, three.js) on a WebGL canvas UNDER
@@ -954,13 +1071,15 @@ const topBand = () => (MODE === 'mobile' ? BAND() + 30 + 30 : BAND());
 const PANEL_W = 224, PANEL_GAP = 14;
 const botPad = () => (MODE === 'mobile' ? 64 : 8);
 // How much of the wall the camera spans, top to bottom, in world units.
-// Desktop: 860 (86% of a room) in the play column. Phone: a whole room, the
-// width deciding the scale, so the room's 600 fit across the phone.
-const SPAN_DESKTOP = 860;
+// Desktop: 1240, a whole room with a strip of the room above it (the next
+// room is always in view) and, in the gym, the apron at the machine's foot.
+// Phone: a whole room and a strip above, the width deciding the scale, so the
+// room's 600 fit across the phone.
+const SPAN_DESKTOP = 1240;
 let view = { x: 0, y: 0, w: 0, h: 0 }, pills = [], plungerBtn = null, panel = null, panelUsed = null;
 let cam = { cy: 2560, span: SPAN_DESKTOP, cx: 300 }, camReady = false;
 function spanFor() {
-  if (MODE === 'mobile') return Math.max(1060, 620 * view.h / view.w);
+  if (MODE === 'mobile') return Math.max(1100, 620 * view.h / view.w);
   return SPAN_DESKTOP;
 }
 function layout() {
@@ -991,6 +1110,7 @@ let rulesScroll = 0, firstLaunchDone = false, endShown = false, wonAt = -1, best
 function restart() {
   world = SIM.create({ seed: (Date.now() >>> 0) });
   firstLaunchDone = false; endShown = false; wonAt = -1; heldL.clear(); heldR.clear(); heldP.clear(); keyL = keyR = keyP = false; camReady = false;
+  startIntro();
 }
 
 // ---------- THE FLAT WORLD (no WebGL, or ?flat=1) ----------
@@ -1270,14 +1390,13 @@ function fade(x, y, w, h, top) {
 }
 
 let strobe = 0;          // harness only: a deliberate full-frame strobe, to prove the flash check can fail
+let noWords = false;     // harness only: the no-words test draws the machine and nothing over it
 function render() {
   if (r3d) {
     try { r3d.render(world, cam); } catch (e) { drop3D(e); return render(); }
     ctx.clearRect(0, 0, LW, LH);
   } else { drawWash(); drawFlat(); }
-  drawAwards(world);
-  drawHud();
-  drawCard();
+  if (!noWords) { drawAwards(world); drawHud(); drawCard(); }
   if (strobe) { const on = Math.floor(simClockVirtual * strobe * 2) % 2 === 0; ctx.fillStyle = on ? '#FFFFFF' : '#000000'; ctx.fillRect(0, 0, LW, LH); }
 }
 
@@ -1307,6 +1426,7 @@ const RIGHT_KEYS = new Set(['Slash', 'ShiftRight', 'ArrowRight']);
 const PLUNGE_KEYS = new Set(['Space', 'Enter', 'NumpadEnter', 'ArrowDown']);
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  skipIntro();
   if (card && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); if (!e.repeat) closeCard(); return; }
   if (LEFT_KEYS.has(e.code)) { e.preventDefault(); if (!e.repeat) { keyL = true; applyKeys(e); } }
   else if (RIGHT_KEYS.has(e.code)) { e.preventDefault(); if (!e.repeat) { keyR = true; applyKeys(e); } }
@@ -1329,6 +1449,7 @@ const inBox = (b, x, y) => b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b
 let drag = null, pillDown = null;
 canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
+  skipIntro();
   if (sfx) sfx.ensureAudio();
   const [x, y] = toLogical(e);
   if (card) {
@@ -1378,28 +1499,56 @@ function closeCard() {
 // looking ahead of a fast ball. A relaunch is a cut, never a pan down the
 // building. On a phone the view frames the ball's whole room and eases to the
 // next when the ball changes room.
-const TOP_LIMIT = -90, BOT_LIMIT = 3040;
-function camClamp(cy, span) { return Math.max(TOP_LIMIT + span / 2, Math.min(BOT_LIMIT - span / 2, cy)); }
+const TOP_LIMIT = -90, TOP_INTRO = -170, BOT_LIMIT = 3205;
+function camClamp(cy, span, top) { return Math.max((top == null ? TOP_LIMIT : top) + span / 2, Math.min(BOT_LIMIT - span / 2, cy)); }
+// Where the camera rests for a ball in a room: the room's floor (in the gym,
+// the apron) at the foot of the view, a strip of the room above at its top.
+function restCy(room, span) {
+  if (MODE === 'mobile') return SIM.ROOMS[room].y0 + 1046 - span / 2;
+  return (room === 0 ? 3130 : SIM.ROOMS[room].y0 + 1030) - span / 2;
+}
+// The look-up at the start of a run: the camera rises from the gym to the
+// roof hatch, where the sky shows, holds, and comes back down. Smooth all the
+// way (no cut); any press skips it, easing back down in 0.7 s.
+const INTRO = { hold0: 0.5, up: 2.6, hold1: 0.9, down: 1.9 };
+let intro = null;
+const smooth = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * u * (u * (u * 6 - 15) + 10); };
+function startIntro() { intro = REDUCED_MOTION ? null : { t: 0, skipAt: -1, skipFrom: 0 }; }
+function skipIntro() { if (intro && intro.skipAt < 0) { intro.skipAt = intro.t; intro.skipFrom = cam.cy; } }
+function introCy(span) {
+  const I = INTRO, low = camClamp(restCy(0, span), span), high = camClamp(-1e9, span, TOP_INTRO), t = intro.t;
+  if (intro.skipAt >= 0) { const u = (t - intro.skipAt) / 0.7; if (u >= 1) return null; return intro.skipFrom + (low - intro.skipFrom) * smooth(u); }
+  if (t < I.hold0) return low;
+  if (t < I.hold0 + I.up) return low + (high - low) * smooth((t - I.hold0) / I.up);
+  if (t < I.hold0 + I.up + I.hold1) return high;
+  const u = (t - I.hold0 - I.up - I.hold1) / I.down; if (u >= 1) return null;
+  return high + (low - high) * smooth(u);
+}
 let lastPhase = '';
 function stepCamera(dt) {
   const w = world, span0 = spanFor();
   let span = span0, target = cam.cy, cx = 300;
+  if (intro) {
+    intro.t += dt;
+    const cy = w.phase === 'ready' || w.phase === 'play' ? introCy(span0) : null;
+    if (cy != null) { cam.cy = cy; cam.span = span0; cam.cx = cx; camReady = true; lastPhase = w.phase; if (r3d) r3d.setView(cam); return; }
+    intro = null;
+  }
   if (w.phase === 'spin' || (w.phase === 'thrown' && w.y > 120)) {
     // the story beat: the view settles on the centrifuge and draws in a little
     span = span0 * 0.86; target = SIM.CF.hy + 40;
   } else if (w.phase === 'thrown' || w.phase === 'won') {
     span = span0 * 0.86; target = Math.min(SIM.CF.hy, w.y);
   } else if (MODE === 'mobile') {
-    const R0 = SIM.ROOMS[w.room];
-    target = R0.y0 + 500;
+    target = restCy(w.room, span);
     if (w.rail >= 0) target = w.y;                    // riding a ramp between rooms: go with it
   } else if (w.rail >= 0) {
     target = w.y;                                       // riding a ramp between rooms: go with it
   } else {
     // Desktop frames the ball's room with its floor at the foot of the view
-    // (84% of the room in view, flippers and all), and rises only when the ball
+    // and a strip of the room above at the top, and rises only when the ball
     // climbs into the top sixth of the view, looking a little ahead of it.
-    const R0 = SIM.ROOMS[w.room], base = R0.y0 + 1020 - span / 2;
+    const base = restCy(w.room, span);
     const lead = Math.max(-160, Math.min(0, w.vy * 0.12)), by = w.y + lead;
     target = Math.min(base, by + span / 2 - span * 0.16);
   }
@@ -1498,7 +1647,7 @@ function scene(name, opt) {
   else if (name === 'over') { at(205.6, 1864.9); w.g.minY = 1240; w.stats.maxRoom = 1; w.stats.cans = 1; w.stats.falls = 2; w.stats.footDrains = 1; w.g.points = 41750; w.g.o2 = 0; w.phase = 'over'; endShown = true; card = 'over'; }
   if (o.o2 != null) w.g.o2 = o.o2;
   if (o.points != null) w.g.points = o.points;
-  camReady = false; stepCamera(0); camReady = true;
+  intro = null; camReady = false; stepCamera(0); camReady = true;
   return true;
 }
 if (HARNESS) {
@@ -1525,6 +1674,9 @@ if (HARNESS) {
       if (kind && world.phase === 'ready') world.keyP = true;
     },
     stats: (reset) => r3d && r3d.stats(reset),
+    get measure() { return r3d && r3d.measure; },
+    noWords(on) { noWords = !!on; if (r3d) r3d.measure.noWords(on); },
+    get intro() { return intro && Object.assign({}, intro); }, startIntro, skipIntro, INTRO,
     set card(v) { card = v; rulesScroll = 0; } };
 }
 
@@ -1557,6 +1709,7 @@ window.addEventListener('load', onResize);
 window.visualViewport?.addEventListener('resize', onResize);
 setTimeout(onResize, 0);
 setTimeout(onResize, 300);
+startIntro();
 start3D();
 requestAnimationFrame(frame);
 })(typeof self !== 'undefined' ? self : this);

@@ -460,7 +460,7 @@ export function create(o) {
         }`);
   };
   const deckMat = new MeshPhysicalMaterial({ color: 0x9A9A9A, roughness: 0.45, metalness: 0, emissive: 0xFFFFFF, emissiveIntensity: 0.78, clearcoat: 0.8, clearcoatRoughness: 0.08, envMapIntensity: 0.45 });
-  { const pf = new Mesh(flat(new PlaneGeometry(600, 1100)), pfMat); pf.renderOrder = -2; scene.add(pf); }
+  { const pf = new Mesh(flat(new PlaneGeometry(600, 1100)), pfMat); pf.renderOrder = -2; pf.userData.wall = true; scene.add(pf); }
   const shadowJobs = [];      // (g, k) => draws one soft shadow into the shadow layer
   const castShadow = (fn, h, alpha, blur) => shadowJobs.push({ fn, h, alpha, blur });
 
@@ -1764,7 +1764,44 @@ export function create(o) {
     }
     return out;
   }
-  return { layout, render, project, stats, renderer, tryPainting, get painted() { return painted; }, DECK_H, RH, occlusionAt, occlusionSweep, fire, FX, INS, insertContrast: () => INS.contrast(o.painting), insertPreview: (lit) => INS.preview(o.painting, lit), CAM };
+  // ============================================================
+  // HARNESS, for the measurements Ascent is compared with (nothing here changes the look):
+  // every part by kind and where it stands, and the layers the plain-ground detector renders
+  // ============================================================
+  const measure = {
+    inventory() {
+      const out = [], add = (cat, x, y, what) => out.push({ cat, x, y, what });
+      for (const o of INS.list) add('insert', o.x, o.y, o.shape);
+      for (const L of LAMPS) add('lamp', L.x, L.y, 'jewel');
+      for (const f of FLASH) add('lamp', f.x, f.y, 'flasher');
+      for (const [x, y] of SIM.DRAW.posts) add('post', x, y, 'star post');
+      for (const tri of SIM.SLINGS) for (const [x, y] of tri) add('post', x, y, 'sling post');
+      SIM.DRAW.walls.forEach((wl, i) => { if (i) { const m = wl.pts[wl.pts.length >> 1]; add('guide', m[0], m[1], 'guide'); } });
+      for (const gp of SIM.LOOP.gate) add('guide', gp[0], gp[1], 'loop rail');
+      add('guide', 150, 44, 'deck rim'); add('guide', 150, 600, 'ramp wall'); add('guide', 180, 600, 'ramp wall'); add('guide', -6.5, 550, 'side rail'); add('guide', 616.5, 550, 'side rail');
+      for (const [x, y] of plasticPools) add('plastic', x, y, 'plastic');
+      for (const [x, y] of GI) add('gi', x, y, 'GI bulb');
+      for (const f of SIM.FL) add('moving', f.px, f.py, 'flipper');
+      for (const [x, y] of SIM.BUMPERS.concat(SIM.THRUSTERS)) add('moving', x, y, 'pop bumper');
+      for (const T of SIM.DROPS) add('moving', T[0], T[1], 'drop target');
+      for (const T of SIM.STANDS) add('moving', T[0], T[1], 'standup');
+      for (const tri of SIM.SLINGS) add('moving', (tri[0][0] + tri[2][0]) / 2, (tri[0][1] + tri[2][1]) / 2, 'slingshot');
+      add('moving', (SIM.SPINNER[0][0] + SIM.SPINNER[1][0]) / 2, (SIM.SPINNER[0][1] + SIM.SPINNER[1][1]) / 2, 'spinner');
+      add('moving', SIM.TUBE.X[0], SIM.TUBE.Y[0], 'plunger'); add('moving', 64, 1076, 'kickback'); add('moving', 536, 1076, 'kickback'); add('moving', 300, 1090, 'pad guard'); add('moving', 478, 6, 'radar');
+      for (const h of [SIM.WORM, SIM.WORM_EXIT, SIM.STATION, SIM.DECK_HOLE]) add('hole', h[0], h[1], 'hole');
+      return out;
+    },
+    layers(mode) {
+      if (!measure._vis) { measure._vis = []; scene.traverse((m) => { if (m.isMesh || m.isInstancedMesh) measure._vis.push([m, m.visible]); });
+        const z = new Uint8Array(4); measure._blank = new DataTexture(z, 1, 1); measure._blank.needsUpdate = true; measure._ins = [PF.ins.uniforms.uInsU.value, PF.ins.uniforms.uInsS.value, PF.pts.slice()]; }
+      for (const [m, v] of measure._vis) m.visible = mode === 'paint' ? !!m.userData.wall : mode ? (m !== ball && m !== ghost && m !== ballBlob && !(m.material && m.material.blending === AdditiveBlending) && v) : v;   // glows are light, not parts
+      PF.ins.uniforms.uInsU.value = mode === 'paint' ? measure._blank : measure._ins[0]; PF.ins.uniforms.uInsS.value = mode === 'paint' ? measure._blank : measure._ins[1];
+      if (mode) { lmCtx.globalCompositeOperation = 'source-over'; lmCtx.fillStyle = '#000'; lmCtx.fillRect(0, 0, LMW, LMH); PF.lampTex.needsUpdate = true; lmSig = '#'; PF.pts.fill(0); FX.on = false; }
+      else { PF.pts.set(measure._ins[2]); lmSig = ''; FX.on = true; }
+    },
+    draw: () => draw(),
+  };
+  return { layout, render, project, stats, renderer, tryPainting, get painted() { return painted; }, DECK_H, RH, occlusionAt, occlusionSweep, fire, FX, INS, insertContrast: () => INS.contrast(o.painting), insertPreview: (lit) => INS.preview(o.painting, lit), CAM, measure };
 }
 
 if (typeof window !== 'undefined') {
