@@ -24,9 +24,11 @@ import {
   WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, InstancedMesh, BufferGeometry, Float32BufferAttribute,
   CylinderGeometry, SphereGeometry, TorusGeometry, BoxGeometry, PlaneGeometry, CircleGeometry, RingGeometry, LatheGeometry,
   MeshStandardMaterial, MeshBasicMaterial, CanvasTexture, Color, Vector2, Vector3, Matrix4, Quaternion,
-  DirectionalLight, HemisphereLight, PMREMGenerator, SRGBColorSpace, NeutralToneMapping, AdditiveBlending,
-  DoubleSide, BackSide, RepeatWrapping, DynamicDrawUsage,
+  DirectionalLight, HemisphereLight, PMREMGenerator, SRGBColorSpace, AdditiveBlending, MeshPhysicalMaterial,
+  DoubleSide, BackSide, RepeatWrapping, DynamicDrawUsage, ShaderMaterial, WebGLRenderTarget, DataTexture,
 } from './assets/three-r186.min.js';
+// three's own constants, by value (the bundle does not export them by name)
+const ACES = 4, HALF_FLOAT = 1016, LINEAR = 1006, NEAREST = 1003;
 
 // ---------- the painting's anchors (climb/art/anchors-L1.json) ----------
 // The lamps that sit IN the painting: the rocket's six portholes are the fuel
@@ -333,7 +335,7 @@ export function create(o) {
   const renderer = new WebGLRenderer({ canvas, context: gl, antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.setClearColor(0x000000, 0);
   renderer.outputColorSpace = SRGBColorSpace;
-  renderer.toneMapping = NeutralToneMapping; renderer.toneMappingExposure = 1.0;
+  renderer.toneMapping = ACES; renderer.toneMappingExposure = 1.05;
   const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const scene = new Scene();
   const camera = new PerspectiveCamera(30, 1, 60, 9000);
@@ -350,10 +352,10 @@ export function create(o) {
     sph.setAttribute('color', new Float32BufferAttribute(col, 3));
     s.add(new Mesh(sph, new MeshBasicMaterial({ side: BackSide, vertexColors: true })));
     const box = (w, h, p, hex, k) => { const m = new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ color: new Color(hex).multiplyScalar(k), side: DoubleSide })); m.position.set(p[0], p[1], p[2]); m.lookAt(0, 0, 0); s.add(m); };
-    box(70, 40, [-35, 70, -55], '#FFE9CC', 5.0);     // the key, up the table and to the left
-    box(90, 30, [10, 92, 5], '#FFFFFF', 2.6);        // the ceiling
-    box(16, 80, [85, 25, 10], '#BFD6FF', 2.0);       // a cool strip at the right
-    box(80, 18, [0, 30, 88], '#FFD8B0', 1.4);        // behind the player
+    box(70, 40, [-35, 70, -55], '#FFE9CC', 3.2);     // the key, up the table and to the left
+    box(90, 30, [10, 92, 5], '#FFFFFF', 1.7);        // the ceiling
+    box(16, 80, [85, 25, 10], '#BFD6FF', 1.4);       // a cool strip at the right
+    box(80, 18, [0, 30, 88], '#FFD8B0', 1.0);        // behind the player
     box(18, 18, [-80, 20, 40], '#FF9A5A', 1.6);      // warm accents, so the chrome has colour in it
     box(14, 14, [60, 10, -80], '#7FB2FF', 1.6);
     const pm = new PMREMGenerator(renderer);
@@ -370,7 +372,7 @@ export function create(o) {
   const std = (p) => new MeshStandardMaterial(p);
   const M = {
     chrome: std({ color: 0xF2F4F7, metalness: 1, roughness: 0.14 }),
-    satin: std({ color: 0x7F8895, metalness: 0.9, roughness: 0.4 }),
+    satin: std({ color: 0x8C95A2, metalness: 0.9, roughness: 0.34 }),
     gun: std({ color: 0x2C313A, metalness: 0.65, roughness: 0.38 }),
     steel: std({ color: 0x6F7884, metalness: 0.85, roughness: 0.4 }),
     wood: std({ map: woodTex(), roughness: 0.38, metalness: 0, envMapIntensity: 0.7 }),
@@ -443,7 +445,28 @@ export function create(o) {
   // ============================================================
   // THE PLAYFIELD: the painting, and the static shadows painted into it
   // ============================================================
-  const pfMat = std({ color: 0x8E8E8E, roughness: 0.2, metalness: 0, emissive: 0xFFFFFF, emissiveIntensity: 0.62, envMapIntensity: 0.55 });
+  // The playfield is a clear-coated painting. Two kinds of light are added to it
+  // in its own shader: the lamp light map (each lit lamp's colour spilling round
+  // it, a 300 x 550 canvas redrawn only when a lamp changes), and up to nine
+  // point flashes (the flashers and the bumpers when they fire).
+  const PF = { lampTex: null, pts: new Float32Array(9 * 4), cols: new Float32Array(9 * 3), ins: null };
+  const pfMat = new MeshPhysicalMaterial({ color: 0xA2A2A2, roughness: 0.5, metalness: 0, emissive: 0xFFFFFF, emissiveIntensity: 0.72,
+    clearcoat: 0.75, clearcoatRoughness: 0.09, envMapIntensity: 0.38 });
+  pfMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uLamp = { value: PF.lampTex }; sh.uniforms.uPt = { value: PF.pts }; sh.uniforms.uPtCol = { value: PF.cols };
+    if (PF.ins) Object.assign(sh.uniforms, PF.ins.uniforms);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nuniform sampler2D uLamp;\nuniform vec4 uPt[9];\nuniform vec3 uPtCol[9];' + (PF.ins ? PF.ins.decl : ''))
+      .replace('#include <map_fragment>', '#include <map_fragment>' + (PF.ins ? PF.ins.diffuse : ''))
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>' + (PF.ins ? PF.ins.emissive : '') + `
+        vec3 lampL = texture2D(uLamp, vMapUv).rgb;
+        totalEmissiveRadiance += lampL * (0.22 + 1.1 * diffuseColor.rgb);
+        for (int i = 0; i < 9; i++) {
+          float d = length(vWPos.xz - uPt[i].xy) / uPt[i].z;
+          totalEmissiveRadiance += uPtCol[i] * uPt[i].w * (0.25 + 1.2 * diffuseColor.rgb) / (1.0 + 9.0 * d * d) * (1.0 - smoothstep(0.7, 1.0, d));
+        }`);
+  };
   const deckMat = std({ color: 0x8E8E8E, roughness: 0.24, metalness: 0, emissive: 0xFFFFFF, emissiveIntensity: 0.5, envMapIntensity: 0.5 });
   { const pf = new Mesh(flat(new PlaneGeometry(600, 1100)), pfMat); pf.renderOrder = -2; scene.add(pf); }
   const shadowJobs = [];      // (g, k) => draws one soft shadow into the shadow layer
@@ -702,7 +725,7 @@ export function create(o) {
     const plate = new Mesh(new CylinderGeometry(r * 1.12, r * 1.16, 2, 40), M.satin); plate.position.y = 1; g.add(plate);
     const skirtMat = std({ color: 0x5AA2EE, roughness: 0.18, transparent: true, opacity: 0.82 });
     const skirt = new Mesh(new CylinderGeometry(r * 1.06, r * 1.1, 3, 40), skirtMat); skirt.position.y = 3.5; g.add(skirt);
-    const bodyMat = std({ color: 0xFFF1DE, emissive: 0xFFC27A, emissiveIntensity: 0.7, roughness: 0.25 });
+    const bodyMat = std({ color: 0xFFF1DE, emissive: 0xFFC27A, emissiveIntensity: 1.2, roughness: 0.25 });
     const body = new Mesh(new CylinderGeometry(r * 0.7, r * 0.7, r * 0.8, 32, 1, true), bodyMat); body.position.y = 5 + r * 0.4; g.add(body);
     const ring = new Mesh(flat(new TorusGeometry(r * 0.92, Math.max(1.4, r * 0.07), 10, 40)), M.chrome); ring.position.y = R; g.add(ring);
     const capY = 5 + r * 0.8 + 2;
@@ -897,7 +920,7 @@ export function create(o) {
   const colOn = new Color(), colOff = new Color();
   LAMPS.forEach((L, i) => {
     const base = new Color(L.col);
-    colOn.copy(base).lerp(new Color('#FFFFFF'), 0.18);
+    colOn.copy(base).lerp(new Color('#FFFFFF'), 0.18).multiplyScalar(2.4);
     // unlit: the same colour, dark; a pale lamp is held down to about v12's 0x7A7A7A, so off reads as off
     colOff.copy(base).multiplyScalar(0.36); { const m = Math.max(colOff.r, colOff.g, colOff.b); if (m > 0.2) colOff.multiplyScalar(0.2 / m); }
     colOff.lerp(new Color('#404040'), 0.2);
@@ -909,7 +932,7 @@ export function create(o) {
   const lampOn = new Int8Array(nL).fill(-1), lampCol = new Array(nL).fill(null);
   function setLamp(i, on, hex) {
     const L = LAMPS[i];
-    if (hex && hex !== lampCol[i]) { lampCol[i] = hex; const c = new Color(hex); colOn.copy(c).lerp(new Color('#FFFFFF'), 0.18); (L.shape === 'chev' ? I.chevOn : I.dotOn).setColorAt(i, colOn); I.glow.setColorAt(i, c.multiplyScalar(0.5)); (L.shape === 'chev' ? I.chevOn : I.dotOn).instanceColor.needsUpdate = true; I.glow.instanceColor.needsUpdate = true; }
+    if (hex && hex !== lampCol[i]) { lampCol[i] = hex; const c = new Color(hex); colOn.copy(c).lerp(new Color('#FFFFFF'), 0.18).multiplyScalar(2.4); (L.shape === 'chev' ? I.chevOn : I.dotOn).setColorAt(i, colOn); I.glow.setColorAt(i, c.multiplyScalar(0.5)); (L.shape === 'chev' ? I.chevOn : I.dotOn).instanceColor.needsUpdate = true; I.glow.instanceColor.needsUpdate = true; }
     const v = on ? 1 : 0; if (lampOn[i] === v) return;
     lampOn[i] = v; dirty = true;
     const onM = L.shape === 'chev' ? I.chevOn : I.dotOn, offM = L.shape === 'chev' ? I.chevOff : I.dotOff;
@@ -989,9 +1012,134 @@ export function create(o) {
   tryPainting(o.painting);
 
   // ============================================================
+  // LIGHT
+  // ============================================================
+  // General illumination: strings of small warm bulbs along the top of the
+  // cabinet wall's inner edge and the inlane guides. Their light is in the lamp
+  // map's base layer: the playfield's edges warm against the cool night painting.
+  let clock = 0;          // real seconds: lights keep moving while the world waits behind a card
+  const GI = [];
+  {
+    const along = (pts, every, lat, h) => {
+      const L = laterals(pts, false); let acc = 0, next = every / 2;
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        while (acc + d >= next) { const u = (next - acc) / d, x = a[0] + (b[0] - a[0]) * u, y = a[1] + (b[1] - a[1]) * u; GI.push([x + L[i][2] * lat, y + L[i][3] * lat, h]); next += every; }
+        acc += d;
+      }
+    };
+    along(SIM.OUTER.slice(0, -1), 34, -3.4, WALL_H - 0.5);
+    for (const gd of SIM.GUIDES) along(gd, 22, 0, GUIDE_H + 2.5);
+    const bulbs = new InstancedMesh(new SphereGeometry(1.8, 8, 6), new MeshBasicMaterial({ color: new Color('#FFC27A').multiplyScalar(2.6) }), GI.length);
+    GI.forEach(([x, y, h], i) => bulbs.setMatrixAt(i, new Matrix4().makeTranslation(WX(x), h, WZ(y))));
+    bulbs.frustumCulled = false; scene.add(bulbs);
+  }
+  // Flashers: domes that fire on the big moments (a ramp made, a mission taken
+  // or finished, a dock) and light the playfield round them, then fade. Each
+  // stands on a post the physics already has, or on the cabinet.
+  const FLASH = [
+    { x: SIM.RAMP.gate[0][0], y: SIM.RAMP.gate[0][1], h: 31, col: '#FF5A3C' },     // by the launch ramp
+    { x: SIM.LOOP.gate[1][0], y: SIM.LOOP.gate[1][1], h: 31, col: '#4FA6FF' },     // by the loop
+    { x: 574, y: 44, h: WALL_H, col: '#5CFFA8' },                                  // by the dock, on the cabinet corner
+  ].map((f) => {
+    const g = new Group(); g.position.set(WX(f.x), f.h, WZ(f.y)); scene.add(g);
+    g.add(new Mesh(new CylinderGeometry(6.2, 6.8, 3, 20).translate(0, 1.5, 0), M.chrome));
+    const mat = std({ color: new Color(f.col).multiplyScalar(0.55), emissive: new Color(f.col), emissiveIntensity: 0.25, roughness: 0.12, transparent: true, opacity: 0.9 });
+    g.add(new Mesh(new SphereGeometry(7.5, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 3, 0), mat));
+    return Object.assign(f, { mat, t0: -9, q: [], c: new Color(f.col) });
+  });
+  const fire = (ids, delay) => { for (const i of ids) FLASH[i].q.push(clock + (delay || 0)); };
+  // The lamp light map: the light a lit lamp throws on the paint round it.
+  const LMW = 300, LMH = 550, lmCanvas = cv(LMW, LMH), lmCtx = lmCanvas.getContext('2d'), lmBase = cv(LMW, LMH);
+  PF.lampTex = ctex(lmCanvas);
+  {
+    const g = lmBase.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, LMW, LMH); g.globalCompositeOperation = 'lighter';
+    const blob = (x, y, r, rgb, a) => { const gr = g.createRadialGradient(x / 2, y / 2, 0, x / 2, y / 2, r / 2); gr.addColorStop(0, 'rgba(' + rgb + ',' + a + ')'); gr.addColorStop(1, 'rgba(' + rgb + ',0)'); g.fillStyle = gr; g.fillRect(x / 2 - r / 2, y / 2 - r / 2, r, r); };
+    for (const [x, y] of GI) blob(x, y, 42, '255,200,140', 0.13);
+    for (const [x, y] of SIM.BUMPERS) blob(x, y + 6, 70, '255,176,112', 0.32);      // the bumpers' lit bodies, and their soft reflection
+    for (const [x, y] of SIM.BUMPERS) blob(x, y + 30, 46, '255,190,130', 0.12);
+    PF.base = g;
+  }
+  let lmSig = '';
+  function drawLampMap(src) {      // src: [[x, y, r, colour Color, k], ...]
+    let sig = ''; for (const L of src) sig += L[0] + ',' + L[1] + ',' + L[3].getHexString() + ',' + Math.round(L[4] * 8) + ';';
+    if (sig === lmSig) return; lmSig = sig;
+    const g = lmCtx; g.globalCompositeOperation = 'source-over'; g.drawImage(lmBase, 0, 0); g.globalCompositeOperation = 'lighter';
+    for (const [x, y, r, c, k] of src) {
+      const rgb = Math.round(c.r * 255) + ',' + Math.round(c.g * 255) + ',' + Math.round(c.b * 255);
+      const gr = g.createRadialGradient(x / 2, y / 2, 0, x / 2, y / 2, r / 2); gr.addColorStop(0, 'rgba(' + rgb + ',' + (0.6 * k).toFixed(3) + ')'); gr.addColorStop(0.45, 'rgba(' + rgb + ',' + (0.22 * k).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(' + rgb + ',0)');
+      g.fillStyle = gr; g.fillRect(x / 2 - r / 2, y / 2 - r / 2, r, r);
+    }
+    PF.lampTex.needsUpdate = true;
+  }
+  drawLampMap([]);
+
+  // ---------- bloom: a bright pass at half size, separable blurs at half and quarter, added back ----------
+  // A high threshold and a small radius: lit lamps, bulbs, flashers and the
+  // bumpers' rings bloom; the painting does not haze over (DESIGN-SYSTEM 6).
+  const FX = { on: true, rt: null, h1: null, h2: null, q1: null, q2: null };
+  {
+    const fsGeo = new BufferGeometry();
+    fsGeo.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+    fsGeo.setAttribute('uv', new Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
+    FX.scene = new Scene(); FX.quad = new Mesh(fsGeo); FX.quad.frustumCulled = false; FX.scene.add(FX.quad);
+    const VS = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+    const mk = (fs, uniforms, tone) => new ShaderMaterial({ vertexShader: VS, fragmentShader: fs, uniforms, depthTest: false, depthWrite: false, toneMapped: !!tone });
+    FX.bright = mk(`uniform sampler2D tSrc; uniform vec2 uTexel; uniform float uThresh; varying vec2 vUv;
+      void main() {
+        vec3 c = 0.25 * (texture2D(tSrc, vUv + uTexel * vec2(-0.5, -0.5)).rgb + texture2D(tSrc, vUv + uTexel * vec2(0.5, -0.5)).rgb
+                       + texture2D(tSrc, vUv + uTexel * vec2(-0.5, 0.5)).rgb + texture2D(tSrc, vUv + uTexel * vec2(0.5, 0.5)).rgb);
+        float l = max(c.r, max(c.g, c.b));
+        gl_FragColor = vec4(c * smoothstep(uThresh, uThresh * 1.4, l), 1.0);
+      }`, { tSrc: { value: null }, uTexel: { value: new Vector2() }, uThresh: { value: 1.45 } });
+    FX.blur = mk(`uniform sampler2D tSrc; uniform vec2 uDir; varying vec2 vUv;
+      void main() {
+        vec3 s = texture2D(tSrc, vUv).rgb * 0.227027;
+        s += (texture2D(tSrc, vUv + uDir * 1.384615).rgb + texture2D(tSrc, vUv - uDir * 1.384615).rgb) * 0.316216;
+        s += (texture2D(tSrc, vUv + uDir * 3.230769).rgb + texture2D(tSrc, vUv - uDir * 3.230769).rgb) * 0.070270;
+        gl_FragColor = vec4(s, 1.0);
+      }`, { tSrc: { value: null }, uDir: { value: new Vector2() } });
+    FX.comp = mk(`uniform sampler2D tScene; uniform sampler2D tB1; uniform sampler2D tB2; uniform float uK; varying vec2 vUv;
+      void main() {
+        vec4 c = texture2D(tScene, vUv);
+        vec3 b = (texture2D(tB1, vUv).rgb + 0.6 * texture2D(tB2, vUv).rgb) * uK;
+        gl_FragColor = vec4(c.rgb + b, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        gl_FragColor.a = clamp(c.a + (1.0 - c.a) * max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)), 0.0, 1.0);
+      }`, { tScene: { value: null }, tB1: { value: null }, tB2: { value: null }, uK: { value: 0.85 } }, true);
+  }
+  const rtOpt = (extra) => Object.assign({ type: HALF_FLOAT, minFilter: LINEAR, magFilter: LINEAR, depthBuffer: false, generateMipmaps: false }, extra || {});
+  function sizeFX() {
+    const v = new Vector2(); renderer.getDrawingBufferSize(v);
+    const W = Math.max(2, v.x), H = Math.max(2, v.y), hw = Math.max(1, W >> 1), hh = Math.max(1, H >> 1), qw = Math.max(1, W >> 2), qh = Math.max(1, H >> 2);
+    if (!FX.rt) {
+      FX.rt = new WebGLRenderTarget(W, H, rtOpt({ depthBuffer: true, samples: 4 }));
+      FX.h1 = new WebGLRenderTarget(hw, hh, rtOpt()); FX.h2 = new WebGLRenderTarget(hw, hh, rtOpt());
+      FX.q1 = new WebGLRenderTarget(qw, qh, rtOpt()); FX.q2 = new WebGLRenderTarget(qw, qh, rtOpt());
+    } else { FX.rt.setSize(W, H); FX.h1.setSize(hw, hh); FX.h2.setSize(hw, hh); FX.q1.setSize(qw, qh); FX.q2.setSize(qw, qh); }
+    FX.size = [W, H, hw, hh, qw, qh];
+  }
+  function pass(mat, target) { FX.quad.material = mat; renderer.setRenderTarget(target); renderer.render(FX.scene, camera); }
+  function draw() {
+    if (!FX.on) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
+    const [W, H, hw, hh, qw, qh] = FX.size;
+    renderer.setRenderTarget(FX.rt); renderer.clear(); renderer.render(scene, camera);
+    const B = FX.bright.uniforms; B.tSrc.value = FX.rt.texture; B.uTexel.value.set(1 / W, 1 / H); pass(FX.bright, FX.h1);
+    const U = FX.blur.uniforms;
+    U.tSrc.value = FX.h1.texture; U.uDir.value.set(1 / hw, 0); pass(FX.blur, FX.h2);
+    U.tSrc.value = FX.h2.texture; U.uDir.value.set(0, 1 / hh); pass(FX.blur, FX.h1);
+    U.tSrc.value = FX.h1.texture; U.uDir.value.set(1.5 / hw, 0); pass(FX.blur, FX.q1);
+    U.tSrc.value = FX.q1.texture; U.uDir.value.set(0, 1 / qh); pass(FX.blur, FX.q2);
+    const Cc = FX.comp.uniforms; Cc.tScene.value = FX.rt.texture; Cc.tB1.value = FX.h1.texture; Cc.tB2.value = FX.q2.texture;
+    pass(FX.comp, null);
+  }
+
+  // ============================================================
   // CAMERA: fixed, tilted, the whole table at once
   // ============================================================
-  const CAM = MODE === 'mobile' ? { pitch: 64, dist: 2600, aimY: 575, auto: [56, 74] } : { pitch: 42, dist: 2600, aimY: 585 };
+  // The tilt is solved for the rect it is given: the steepest that still lets the width decide the size, within a range.
+  const CAM = MODE === 'mobile' ? { pitch: 64, dist: 2600, aimY: 575, auto: [56, 74] } : { pitch: 42, dist: 2600, aimY: 585, auto: [42, 62] };
   let LW = 760, LH = 600, rect = { x: 0, y: 0, w: 760, h: 600 };
   const FIT = [];
   // the playfield and its rails; the apron and the plunger's knob may run off the frame's bottom edge.
@@ -1000,7 +1148,7 @@ export function create(o) {
   for (const [x, y, h] of [[FX0, -16, WALL_H], [FX1, -16, WALL_H], [FX0, 1112, WALL_H], [FX1, 1112, WALL_H], [SIM.DOCK_P[0], SIM.DOCK_P[1] - 30, DOCK_TOP + 10], [560, 100, 80]]) FIT.push(new Vector3(WX(x), h, WZ(y)));
   const proj = new Matrix4();
   let prWant = 1, prDrop = 0, slow = 0;          // prDrop: how far a slow device has stepped its resolution down
-  function sizeBuffer() { renderer.setPixelRatio(Math.max(1, prWant - prDrop)); renderer.setSize(canvas.clientWidth || LW, canvas.clientHeight || LH, false); }
+  function sizeBuffer() { renderer.setPixelRatio(Math.max(1, prWant - prDrop)); renderer.setSize(canvas.clientWidth || LW, canvas.clientHeight || LH, false); sizeFX(); }
   function layout(lw, lh, r, dpr) {
     LW = lw; LH = lh; rect = r;
     prWant = Math.min(DPR_CAP, dpr || window.devicePixelRatio || 1);
@@ -1049,9 +1197,33 @@ export function create(o) {
     if (inPoly(DECK, w.x, w.y)) return DECK_H;
     return 0;
   }
+  // The big moments, read off the world's own counters (SIM is not asked for anything new).
+  const EV = { w: null };
+  function watch(w) {
+    const s = w.stats, g = w.g;
+    if (EV.w !== w) { Object.assign(EV, { w, ramps: s.ramps, loops: s.loops, missions: s.missions, docks: s.docks, extra: s.extraBalls, mission: !!g.mission }); return; }
+    if (s.ramps > EV.ramps) fire([0]);
+    if (s.loops > EV.loops) fire([1]);
+    if (g.mission && !EV.mission) fire([0, 2]);                    // a mission accepted
+    if (s.missions > EV.missions) { fire([0, 1, 2]); fire([1], 0.45); }
+    if (s.docks > EV.docks) { fire([0, 1, 2]); fire([0, 1, 2], 0.5); fire([0, 1, 2], 1.0); }
+    if (s.extraBalls > EV.extra) { fire([0, 1, 2]); fire([2], 0.45); }
+    Object.assign(EV, { ramps: s.ramps, loops: s.loops, missions: s.missions, docks: s.docks, extra: s.extraBalls, mission: !!g.mission });
+  }
+  const lampSrc = [], tmpC = new Color();
   function render(w, LS) {
     const c0 = performance.now();
+    const rdt = st.tPrev ? clamp((c0 - st.tPrev) / 1000, 0, 0.1) : 0; clock += rdt;
     const t = w.t, g = w.g, dt = lastT < 0 ? 0 : clamp(t - lastT, 0, 0.1); lastT = t;
+    watch(w);
+    // ---- flashers: a short bright burst, then a fade; queued bursts at most twice a second ----
+    for (let i = 0; i < FLASH.length; i++) {
+      const f = FLASH[i];
+      while (f.q.length && f.q[0] <= clock) { f.t0 = f.q.shift(); }
+      const age = clock - f.t0, k = REDUCED ? (age < 0.3 ? 0.6 : 0) : (age < 0 ? 0 : Math.exp(-age / 0.16) * (age < 0.04 ? age / 0.04 : 1));
+      f.mat.emissiveIntensity = 0.25 + k * 7;
+      PF.pts.set([WX(f.x), WZ(f.y), 150, k * 1.6], i * 4); PF.cols.set([f.c.r, f.c.g, f.c.b], i * 3);
+    }
     // ---- the ball ----
     const show = w.phase !== 'drain' && w.phase !== 'over';
     ball.visible = ballBlob.visible = show;
@@ -1092,7 +1264,9 @@ export function create(o) {
       const th = n >= 3, b = th ? thrustB[n - 3] : meteorB[n], i = th ? n - 3 : n, T = th ? w.thrT : w.bumpT, lv = (th ? g.thrustLv : g.bumperLv) - 1;
       if (b.lv !== lv) { b.lv = lv; b.capMat.map = b.capMat.emissiveMap = CAPS[lv]; b.capMat.needsUpdate = true; b.sideMat.color.set(BUMP_COL[lv]); b.skirtMat.color.set(BUMP_COL[lv]); }
       const fl = Math.max(0, 1 - (t - T[i]) / 0.15);
-      b.bodyMat.emissiveIntensity = 0.7 + fl * 1.6; b.capMat.emissiveIntensity = 0.35 + fl * 0.6; b.glow.material.opacity = 0.32 + fl * 0.4;
+      b.bodyMat.emissiveIntensity = 1.2 + fl * 2.6; b.capMat.emissiveIntensity = 0.35 + fl * 0.6; b.glow.material.opacity = 0.32 + fl * 0.4;
+      const P = th ? SIM.THRUSTERS[i] : SIM.BUMPERS[i];
+      tmpC.set(BUMP_COL[lv]); PF.pts.set([WX(P[0]), WZ(P[1]), th ? 50 : 80, fl * (th ? 0 : 1.1)], (3 + n) * 4); PF.cols.set([tmpC.r, tmpC.g, tmpC.b], (3 + n) * 3);
     }
     // ---- slingshots: the face flashes when it fires ----
     for (let i = 0; i < 2; i++) { const fl = Math.max(0, 1 - (t - w.slingT[i]) / 0.12); slingFaces[i].material.emissiveIntensity = fl * 0.9; }
@@ -1117,22 +1291,27 @@ export function create(o) {
       for (const k in ID.arrows) { const on = LS.arrows[k]; for (const id of ID.arrows[k]) setLamp(id, !!on, on ? ARC[on] : null); }
       satRingLit.visible = !!LS.sats[4]; satRingOff.visible = !LS.sats[4]; satGlow.visible = !!LS.sats[4];
       if (dirty) { for (const k in I) I[k].instanceMatrix.needsUpdate = true; dirty = false; }
+      lampSrc.length = 0;
+      for (let i = 0; i < LAMPS.length; i++) if (lampOn[i] === 1 && LAMPS[i].h === 0) { const L = LAMPS[i]; lampSrc.push([Math.round(L.x), Math.round(L.y), L.shape === 'chev' ? 46 : L.glowOnly ? 40 : 34 + L.r * 2, new Color(lampCol[i] || L.col), L.glowOnly ? 0.9 : 0.7]); }
+      if (LS.sats[4]) lampSrc.push([SIM.STATION[0], SIM.STATION[1], 70, new Color(C.blue), 0.8]);
+      drawLampMap(lampSrc);
     }
-    renderer.render(scene, camera);
+    draw();
     const c1 = performance.now(), cpu = c1 - c0;
     st.frames++; st.cpu += cpu; st.cpuMax = Math.max(st.cpuMax, cpu);
     if (st.tPrev) {
       const gap = c1 - st.tPrev; st.gaps.push(gap); if (st.gaps.length > 600) st.gaps.shift();
       // a device that keeps missing frames draws the table at a lower resolution, a quarter step at a time
       if (gap > 19.5 && gap < 80) slow++; else if (gap < 17.5 && slow > 0) slow--;
-      if (slow > 90 && prWant - prDrop > 1) { prDrop += 0.25; slow = 0; sizeBuffer(); }
+      if (slow > 90 && FX.on) { FX.on = false; slow = 0; }
+      else if (slow > 90 && prWant - prDrop > 1) { prDrop += 0.25; slow = 0; sizeBuffer(); }
     }
     st.tPrev = c1;
   }
   function stats(reset) {
     const gp = st.gaps.slice().sort((a, b) => a - b), q = (f) => gp.length ? +gp[Math.min(gp.length - 1, Math.floor(gp.length * f))].toFixed(2) : 0;
     const out = { frames: st.frames, cpuAvgMs: +(st.cpu / Math.max(1, st.frames)).toFixed(2), cpuMaxMs: +st.cpuMax.toFixed(2), frameMedMs: q(0.5), frameP95Ms: q(0.95),
-      calls: renderer.info.render.calls, tris: renderer.info.render.triangles, painted, pixelRatio: renderer.getPixelRatio(), pitch: +pitchUsed.toFixed(1) };
+      calls: renderer.info.render.calls, tris: renderer.info.render.triangles, painted, pixelRatio: renderer.getPixelRatio(), pitch: +pitchUsed.toFixed(1), bloom: FX.on };
     if (reset) { st.frames = 0; st.cpu = 0; st.cpuMax = 0; st.gaps.length = 0; st.tPrev = 0; }
     return out;
   }
@@ -1152,7 +1331,7 @@ export function create(o) {
     const px = Math.max(0, Math.round(cx * sx) - rad), py = Math.max(0, Math.round(bh - cy * sy) - rad), pw = Math.min(bw - px, rad * 2), ph = Math.min(bh - py, rad * 2);
     const buf = new Uint8Array(Math.max(1, pw * ph * 4));
     const count = () => { gl.readPixels(px, py, pw, ph, gl.RGBA, gl.UNSIGNED_BYTE, buf); let n = 0; for (let i = 0; i < buf.length; i += 4) if (buf[i] > 200 && buf[i + 1] < 70 && buf[i + 2] > 200) n++; return n; };
-    renderer.render(scene, camera); const seen = count();
+    renderer.setRenderTarget(null); renderer.render(scene, camera); const seen = count();
     const others = []; scene.traverse((m) => { if ((m.isMesh || m.isInstancedMesh) && m !== ball && m.visible) { others.push(m); m.visible = false; } });
     renderer.render(scene, camera); const all = count();
     for (const m of others) m.visible = true;
@@ -1177,7 +1356,7 @@ export function create(o) {
     }
     return out;
   }
-  return { layout, render, project, stats, renderer, tryPainting, get painted() { return painted; }, DECK_H, RH, occlusionAt, occlusionSweep };
+  return { layout, render, project, stats, renderer, tryPainting, get painted() { return painted; }, DECK_H, RH, occlusionAt, occlusionSweep, fire, FX };
 }
 
 if (typeof window !== 'undefined') {
