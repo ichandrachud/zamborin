@@ -1163,18 +1163,26 @@ function dark(hex, k) {
   return 'rgb(' + m(16) + ',' + m(8) + ',' + m(0) + ')';
 }
 const BUMP_COL = [C.blue, C.green, C.amber, C.red];   // meteor and thruster levels 1-4
+// Chrome tokens (shared/tokens.css), restated because canvas cannot read CSS variables.
+// The panel, the band and the notes take ONLY these; the table's own colours above are game art.
+const TK = { sun: '#FFD23F', green: '#5DD39E', tint10: 'rgba(255,255,255,0.10)', tint12: 'rgba(255,255,255,0.12)' };
 
 // ---------- LAYOUT ----------
 const SIDE_PAD = () => (MODE === 'mobile' ? 16 : 30);
 const BAND = () => (MODE === 'mobile' ? 64 : 56);      // the control row
-const topBand = () => BAND() + 32;                      // plus the mission line under it: one band, two rows
+// Desktop: the band holds only the controls; the read-out and the mission live in the side panel.
+// Phone: one band, three rows: the controls and score, the mission line, the fuel and altitude gauges.
+const topBand = () => (MODE === 'mobile' ? BAND() + 32 + 24 : BAND());
+const PANEL_W = 224, PANEL_GAP = 14;                    // desktop: Space Cadet's panel, at the right of the table
 const botPad = () => (MODE === 'mobile' ? 64 : 0);
 const WX0 = 30, WX1 = 606, WY0 = 12, WY1 = 1106, WW = WX1 - WX0, WH = WY1 - WY0;
 let view = { x: 0, y: 0, w: 0, h: 0, s: 1, ox: 0, oy: 0, scroll: true };
-let camTop = WY1, camReady = false, pills = [], plungerBtn = null;
+let camTop = WY1, camReady = false, pills = [], plungerBtn = null, panel = null, panelUsed = 0;
 function layout() {
   const vx = SIDE_PAD(), vy = topBand();
-  const vw = Math.max(60, LW - SIDE_PAD() * 2), vh = Math.max(60, LH - topBand() - botPad());
+  const vw = MODE === 'mobile' ? Math.max(60, LW - SIDE_PAD() * 2) : Math.max(60, LW - SIDE_PAD() * 2 - PANEL_W - PANEL_GAP);
+  const vh = Math.max(60, LH - topBand() - botPad() - (MODE === 'mobile' ? 0 : 8));
+  panel = MODE === 'mobile' ? null : { x: LW - SIDE_PAD() - PANEL_W, y: topBand() + 2, w: PANEL_W, h: LH - topBand() - 2 - 24 };
   // Desktop shows the whole table, as Space Cadet did: you cannot aim at a ramp
   // you cannot see. Fitting the width instead showed 420 of its 1,100 units and
   // left every shot above the top of the frame while the ball sat on a flipper.
@@ -1501,7 +1509,7 @@ function drawAwards(w) {
   if (nt && w.t - nt.t < 2.2 && !card) drawNote(nt);
   if (w.phase === 'docked') drawBanner('Docked: level ' + w.g.level + ' complete', 'Next: level ' + (w.g.level + 1) + ', the same pad with harder missions');
 }
-const NOTE_COL = { big: C.white, warn: C.accentText, fuel: C.amber, mission: C.white, ladder: C.violet, orbit: C.blue, guard: C.accentText, up: C.orange, score: C.ink92 };
+const NOTE_COL = { big: C.white, warn: C.accentText, fuel: TK.sun, mission: C.white, ladder: C.ink92, orbit: C.ink92, guard: C.accentText, up: C.ink92, score: C.ink92 };
 function drawNote(nt) {
   ctx.font = '600 16px Inter, sans-serif';
   const tw = Math.min(view.w - 24, ctx.measureText(nt.text).width + 32), cx = view.x + view.w / 2, cy = view.y + 24;
@@ -1513,7 +1521,7 @@ function drawBanner(a, b) {
   const pw = Math.min(view.w - 24, 440), ph = 96, cx = view.x + view.w / 2, cy = view.y + view.h * 0.42;
   ctx.fillStyle = 'rgba(19,31,54,0.94)'; UI.roundRectPath(ctx, cx - pw / 2, cy - ph / 2, pw, ph, 18); ctx.fill();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = C.green; ctx.font = '800 22px Inter, sans-serif'; ctx.fillText(fitText(a, pw - 32), cx, cy - 16);
+  ctx.fillStyle = TK.green; ctx.font = '800 22px Inter, sans-serif'; ctx.fillText(fitText(a, pw - 32), cx, cy - 16);
   ctx.fillStyle = C.ink82; ctx.font = '600 16px Inter, sans-serif'; ctx.fillText(fitText(b, pw - 32), cx, cy + 18);
   ctx.textAlign = 'left'; ctx.textBaseline = 'top';
 }
@@ -1525,7 +1533,7 @@ function fitText(s, max) {
 
 function drawHud() {
   const w = world, g = w.g;
-  // the band behind the controls and the mission line
+  // the band behind the controls (and on a phone, the mission line and the gauges)
   ctx.fillStyle = 'rgba(14,23,38,0.55)'; ctx.fillRect(0, 0, LW, topBand());
   const cy = BAND() / 2;
   pills = [];
@@ -1548,30 +1556,7 @@ function drawHud() {
       pills.push(Object.assign({ id: it.id }, box)); x += it.w + UI.PILL.gap;
     }
   }
-  const rowEnd = pills.length ? pills[pills.length - 1].x + pills[pills.length - 1].w : 0;
-  // the read-out, right aligned: score, then ball and level
-  const right = LW - SIDE_PAD();
-  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-  ctx.font = '800 20px Inter, sans-serif'; ctx.fillStyle = C.white;
-  const sc = SIM.fmt(g.score); const scW = ctx.measureText(sc).width;
-  ctx.fillText(sc, right, cy + 1);
-  const meta = 'Ball ' + Math.min(g.ballNo, 99) + ' of ' + (g.ballNo - 1 + Math.max(1, g.ballsLeft)) + '   ·   Level ' + g.level;
-  let hs = 1; ctx.font = '600 16px Inter, sans-serif';
-  const room = right - scW - 18 - rowEnd - 14, mw = ctx.measureText(meta).width;
-  if (mw > room) hs = Math.max(0.66, room / mw);
-  ctx.font = '600 ' + (16 * hs).toFixed(1) + 'px Inter, sans-serif'; ctx.fillStyle = C.ink72;
-  ctx.fillText(MODE === 'mobile' && room < 110 ? 'Ball ' + g.ballNo + '   ·   L' + g.level : meta, right - scW - 18, cy + 1);
-  // the mission line
-  ctx.textAlign = 'left';
-  const ml = hudLine(w), my = BAND() + 15;
-  const warn = /^(Low fuel|Out of fuel)/.test(ml), dock = /^Dock lit/.test(ml);
-  ctx.font = '600 16px Inter, sans-serif';
-  ctx.fillStyle = warn ? C.accentText : dock ? C.green : C.ink92;
-  // a line that is too long drops its mission name first, then is cut
-  const room2 = LW - SIDE_PAD() * 2;
-  let line = ml;
-  if (ctx.measureText(line).width > room2) { const i = line.lastIndexOf(': '); if (i > 0) { line = (warn ? line.slice(0, line.indexOf('·') + 1) + ' ' : '') + line.slice(i + 2); line = line.charAt(0).toUpperCase() + line.slice(1); } }
-  ctx.fillText(fitText(line, room2), SIDE_PAD(), my);
+  if (MODE === 'mobile') drawPhoneRead(w); else drawPanel(w);
   ctx.textAlign = 'left'; ctx.textBaseline = 'top';
   // a phone's plunger control, at the bottom right, while the ball waits in the tube
   if (plungerBtn && w.phase === 'ready' && !card) {
@@ -1582,6 +1567,147 @@ function drawHud() {
     ctx.font = '600 16px Inter, sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillStyle = C.ink72;
     ctx.fillText('Hold to pull', cx - 34, py); ctx.textAlign = 'left'; ctx.textBaseline = 'top';
   }
+}
+
+// What the mission panel says, worked out from the rules' state: a title, and the line as a chain of
+// forms from longest to shortest (DESIGN-SYSTEM 10.3), so the panel and the phone each take the
+// longest that fits. The progress count is the bar's job; the longest form also says it in words.
+function missionRead(w) {
+  const g = w.g, M = SIM.MISSIONS[SIM.tierOf(g.level)];
+  const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  const out = { name: 'No mission yet', forms: [], seg: 0, of: 0, step: '', tone: C.ink90 };
+  if (g.mission) {
+    const def = SIM.missionDef(g), st = SIM.curStep(g), m = g.mission;
+    out.name = def.name;
+    if (st.lanes) { out.of = 3; out.seg = g.lanes[0] + g.lanes[1] + g.lanes[2]; out.forms = ['Light all three comms lanes, ' + out.seg + ' of 3', 'Light the comms lanes', 'Comms lanes']; }
+    else { if (st.n > 1) { out.of = st.n; out.seg = m.count; } out.forms = (st.n > 1 ? [cap(st.what) + ', ' + m.count + ' of ' + st.n] : []).concat([cap(st.what)]); }
+    if (def.steps.length > 1) out.step = 'STEP ' + (m.step + 1) + ' OF ' + def.steps.length;
+  } else if (g.selected >= 0) {
+    out.name = M[g.selected].name;
+    out.forms = g.fuel > 0 ? ['Shoot the launch ramp to accept it', 'Launch ramp to accept'] : ['Refuel first: the fuel line or the truck', 'Refuel first'];
+  } else out.forms = ['Hit the flags to pick a mission', 'Hit the flags'];
+  if (w.phase === 'ready') {
+    const how = MODE === 'mobile' ? 'Hold the button, let go to launch' : 'Hold Space, let go to launch';
+    out.forms = (g.skillOK ? [how + '. The third lamp up is the skill shot'] : []).concat([how, 'Launch the ball']);
+    out.of = 0;      // the bar stays with the mission; the line is about the plunger
+  }
+  if (w.phase === 'docked') { out.forms = ['Docked: level ' + g.level + ' complete', 'Docked']; out.tone = TK.green; out.of = 0; }
+  else if (g.altitude >= 12 && w.phase === 'play') { out.forms = ['Dock lit: shoot the loop', 'Dock lit']; out.tone = TK.green; }
+  if (w.phase === 'over') { out.forms = ['Game over']; out.tone = C.ink90; out.of = 0; }
+  return out;
+}
+// The longest form that fits in maxLines lines of width wd.
+function pickForm(forms, wd, maxLines, font) {
+  for (const f of forms) { const L = wrap(f, wd, font); if (L.length <= maxLines) return L; }
+  ctx.font = font; return [fitText(forms[forms.length - 1], wd)];
+}
+
+// A row of segments: n slots across width wd, the first k filled. Value-only: no outline.
+function segments(x, y, wd, h, n, k, col, gap) {
+  const sw = (wd - gap * (n - 1)) / n;
+  for (let i = 0; i < n; i++) {
+    ctx.fillStyle = i < k ? col : TK.tint10;
+    UI.roundRectPath(ctx, x + i * (sw + gap), y, sw, h, Math.min(3, h / 2)); ctx.fill();
+  }
+}
+
+// DESKTOP: the Space Cadet panel. Score, ball and level, the mission with its progress, fuel, altitude,
+// bonus, and the keys. Every colour is a token; the type is Inter at house sizes.
+function drawPanel(w) {
+  const P = panel, g = w.g;
+  if (!P) return;
+  ctx.fillStyle = C.card; UI.roundRectPath(ctx, P.x, P.y, P.w, P.h, 22); ctx.fill();
+  ctx.strokeStyle = C.cardLine; ctx.lineWidth = 1; UI.roundRectPath(ctx, P.x + 0.5, P.y + 0.5, P.w - 1, P.h - 1, 22); ctx.stroke();
+  const x0 = P.x + 22, iw = P.w - 44, xr = x0 + iw;
+  ctx.textBaseline = 'alphabetic';
+  const label = (t, x, y, col, align) => {
+    ctx.font = '700 13px Inter, sans-serif'; ctx.fillStyle = col || C.ink72; ctx.textAlign = align || 'left';
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '1.2px';
+    ctx.fillText(t, x, y);
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+    ctx.textAlign = 'left';
+  };
+  const rule = (y) => { ctx.fillStyle = TK.tint10; ctx.fillRect(x0, y, iw, 1); };
+  let y = P.y + 34;
+  // score
+  label('SCORE', x0, y);
+  const sc = SIM.fmt(g.score); let fs = 36;
+  ctx.font = '800 36px Inter, sans-serif';
+  while (fs > 22 && ctx.measureText(sc).width > iw) { fs -= 2; ctx.font = '800 ' + fs + 'px Inter, sans-serif'; }
+  ctx.fillStyle = C.white; ctx.fillText(sc, x0, y + 8 + fs);
+  y += 8 + 36 + 26;
+  // ball and level
+  const total = g.ballNo - 1 + Math.max(1, g.ballsLeft);
+  label('BALL', x0, y); label('LEVEL', x0 + iw * 0.55, y);
+  ctx.font = '700 22px Inter, sans-serif'; ctx.fillStyle = C.white;
+  ctx.fillText(Math.min(g.ballNo, total) + ' of ' + total, x0, y + 28);
+  ctx.fillText(String(g.level), x0 + iw * 0.55, y + 28);
+  y += 28 + 22; rule(y); y += 28;
+  // the mission
+  const mr = missionRead(w);
+  label('MISSION', x0, y); if (mr.step) label(mr.step, xr, y, C.ink72, 'right');
+  y += 26;
+  ctx.font = '800 20px Inter, sans-serif'; ctx.fillStyle = g.mission ? C.white : C.ink82;
+  ctx.fillText(fitText(mr.name, iw), x0, y);
+  y += 10;
+  const lines = pickForm(mr.forms, iw, 2, '500 16px Inter, sans-serif');
+  ctx.font = '500 16px Inter, sans-serif'; ctx.fillStyle = mr.tone;
+  for (const ln of lines) { y += 22; ctx.fillText(ln, x0, y); }
+  if (mr.of > 0) { y += 14; segments(x0, y, iw, 8, mr.of, mr.seg, C.white, mr.of > 8 ? 3 : 5); y += 8; }
+  y += 22; rule(y); y += 28;
+  // fuel
+  const low = g.fuel <= 1 && g.inPlay && w.phase === 'play';
+  label(low ? (g.fuel === 0 ? 'OUT OF FUEL' : 'LOW FUEL') : 'FUEL', x0, y, low ? C.accentText : null);
+  label(g.fuel + ' / 6', xr, y, C.ink72, 'right');
+  y += 12; segments(x0, y, iw, 10, 6, g.fuel, low ? C.accentText : TK.sun, 5); y += 10 + 26;
+  // altitude
+  const docked = g.altitude >= 12;
+  label(docked ? 'DOCK LIT' : 'ALTITUDE', x0, y, docked ? TK.green : null);
+  label(Math.min(12, g.altitude) + ' / 12', xr, y, C.ink72, 'right');
+  y += 12; segments(x0, y, iw, 10, 12, Math.min(12, g.altitude), TK.green, 3); y += 10 + 26;
+  // bonus
+  label('BONUS', x0, y); ctx.font = '700 16px Inter, sans-serif'; ctx.fillStyle = C.ink92; ctx.textAlign = 'right';
+  ctx.fillText(SIM.fmt(g.bonus || 0), xr, y + 1); ctx.textAlign = 'left';
+  y += 14;
+  // the keys, at the panel's foot, only while there is room for them (the rules card always has them)
+  const foot = P.y + P.h - 22, footTop = foot - 22 - 16, keys = y + 12 <= footTop;
+  if (keys) { ctx.font = '500 16px Inter, sans-serif'; ctx.fillStyle = C.ink72; ctx.fillText('Flip: Z and /', x0, foot - 22); ctx.fillText('Launch: hold Space', x0, foot); }
+  panelUsed = { contentBottom: y, footTop: keys ? footTop : P.y + P.h - 16, panelBottom: P.y + P.h, keys };
+  ctx.textBaseline = 'top';
+}
+
+// PHONE: the score on the control row, the mission line under it, then fuel and altitude as two gauges.
+function drawPhoneRead(w) {
+  const g = w.g, cy = BAND() / 2;
+  const rowEnd = pills.length ? pills[pills.length - 1].x + pills[pills.length - 1].w : 0;
+  const right = LW - SIDE_PAD();
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  ctx.font = '800 22px Inter, sans-serif'; ctx.fillStyle = C.white;
+  const sc = SIM.fmt(g.score); const scW = ctx.measureText(sc).width;
+  ctx.fillText(sc, right, cy + 1);
+  const total = g.ballNo - 1 + Math.max(1, g.ballsLeft);
+  const room = right - scW - 16 - rowEnd - 12;
+  ctx.font = '600 16px Inter, sans-serif'; ctx.fillStyle = C.ink72;
+  const forms = ['Ball ' + Math.min(g.ballNo, total) + ' of ' + total + '   ·   Level ' + g.level, 'Ball ' + g.ballNo + '   ·   L' + g.level, 'B' + g.ballNo + ' · L' + g.level];
+  const meta = forms.find((f) => ctx.measureText(f).width <= room);
+  if (meta) ctx.fillText(meta, right - scW - 16, cy + 1);
+  // the mission line
+  ctx.textAlign = 'left';
+  const mr = missionRead(w);
+  ctx.font = '600 16px Inter, sans-serif'; ctx.fillStyle = mr.tone === C.ink90 ? C.ink92 : mr.tone;
+  const room2 = LW - SIDE_PAD() * 2, low1 = (t) => t.charAt(0).toLowerCase() + t.slice(1);
+  const named = (g.mission || g.selected >= 0) && w.phase === 'play';
+  const cand = (named ? mr.forms.map((f) => mr.name + ': ' + low1(f)) : []).concat(mr.forms);
+  const line = cand.find((f) => ctx.measureText(f).width <= room2) || fitText(cand[cand.length - 1], room2);
+  ctx.fillText(line, SIDE_PAD(), BAND() + 15);
+  // the gauges: fuel at the left, altitude at the right, each with its word
+  const gy = BAND() + 32 + 4, half = (LW - SIDE_PAD() * 2 - 16) / 2, low = g.fuel <= 1 && g.inPlay && w.phase === 'play';
+  ctx.font = '700 13px Inter, sans-serif'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = low ? C.accentText : C.ink72; ctx.fillText('FUEL', SIDE_PAD(), gy + 5);
+  segments(SIDE_PAD() + 42, gy, half - 42, 10, 6, g.fuel, low ? C.accentText : TK.sun, 4);
+  const ax = SIDE_PAD() + half + 16, docked = g.altitude >= 12;
+  ctx.fillStyle = docked ? TK.green : C.ink72; ctx.fillText('ALT', ax, gy + 5);
+  segments(ax + 34, gy, half - 34, 10, 12, Math.min(12, g.altitude), TK.green, 2);
 }
 
 // The mission line, with the plunger named for the device in hand.
@@ -1826,7 +1952,15 @@ function frame(now) {
 }
 
 // ---------- HARNESS ----------
-root.__climb = { SIM, get world() { return world; }, rulesFit, get card() { return card; }, closeCard,
+// The side panel's own detector (DESIGN-SYSTEM 10.3): its content must end above the keys at its foot,
+// and the panel must end inside the frame. It measures what the last frame drew, so it can fail.
+function panelFit() {
+  if (!panel) return { fits: true, mode: MODE, note: 'no panel on a phone' };
+  const u = panelUsed || {};
+  const overlapPx = Math.max(0, (u.contentBottom || 0) - (u.footTop || 0));
+  return { fits: overlapPx === 0 && u.panelBottom <= LH && panel.x >= view.x + view.w, overlapPx, contentBottom: u.contentBottom, footTop: u.footTop, panelBottom: u.panelBottom, frameH: LH, tableRight: view.x + view.w, panelLeft: panel.x };
+}
+root.__climb = { SIM, get world() { return world; }, rulesFit, panelFit, get card() { return card; }, closeCard,
   view: () => Object.assign({}, view, { camTop, LW, LH, MODE, table: r3d ? '3d' : 'flat' }), pressPill, restart,
   get r3d() { return r3d; }, project: (x, y, h) => W2S(x, y, h), render: () => render() };
 
