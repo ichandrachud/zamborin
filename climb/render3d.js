@@ -698,10 +698,6 @@ export function create(o) {
   decal(HOLE, SIM.STATION[0], SIM.STATION[1], 19); put('chrome', placed(flat(new TorusGeometry(19.5, 2, 8, 36)), SIM.STATION[0], SIM.STATION[1], 0.9));
   decal(HOLE, SIM.DECK_HOLE[0], SIM.DECK_HOLE[1], 17, DECK_H); put('chrome', placed(flat(new TorusGeometry(17, 1.8, 8, 32)), SIM.DECK_HOLE[0], SIM.DECK_HOLE[1], DECK_H + 0.8));
   // the fifth satellite lamp is the station's own ring
-  const satRingLit = new Mesh(flat(new RingGeometry(22, 26, 48)), new MeshBasicMaterial({ color: new Color('#5AA2EE').lerp(new Color('#FFFFFF'), 0.2), toneMapped: false }));
-  const satRingOff = new Mesh(flat(new RingGeometry(22, 26, 48)), std({ color: new Color('#5AA2EE').multiplyScalar(0.4), roughness: 0.15 }));
-  for (const m of [satRingLit, satRingOff]) { m.position.set(WX(SIM.STATION[0]), 0.35, WZ(SIM.STATION[1])); scene.add(m); }
-  const satGlow = new Mesh(flat(new PlaneGeometry(80, 80)), glowMat('#5AA2EE', 0.5)); satGlow.position.set(WX(SIM.STATION[0]), 0.5, WZ(SIM.STATION[1])); scene.add(satGlow);
   // the satellite itself, on the roof over the station
   {
     const sx = 538, sy = 244, h = GUIDE_H + 16;
@@ -876,31 +872,10 @@ export function create(o) {
   const LAMPS = [];     // {x, y, h, r, col, shape: 'dot'|'chev', ang, glowOnly}
   const lamp = (x, y, r, col, o2) => { const L = Object.assign({ x, y, h: 0, r, col, shape: 'dot', ang: 0 }, o2 || {}); L.i = LAMPS.length; LAMPS.push(L); return L.i; };
   const ID = {};
-  ID.fuel = ANCHORS.fuel.map(([x, y]) => lamp(x, y, ANCHORS.fuelR, '#FFB347', { glowOnly: true }));
-  ID.alt = ANCHORS.altitude.map(([x, y]) => lamp(x, y, 6.5, C.green));
+  // Lamps up off the playfield keep their own jewels: the dock's ring and the deck's beacon lanes.
+  // Everything on the playfield is printed into the insert layer below.
   ID.dock = Array.from({ length: 10 }, (_, k) => { const a = k * Math.PI / 5; return lamp(SIM.DOCK_P[0] + Math.cos(a) * 24, SIM.DOCK_P[1] + Math.sin(a) * 24, 3.2, C.green, { h: DOCK_TOP + 2.4 }); });
-  ID.tube = [0, 1, 2, 3, 4, 5].map((i) => lamp(578, 1062 - SIM.TUBE_LAMPS[i], i === 2 ? 7 : 5.5, i === 2 ? C.paper : C.tube));
-  ID.lanes = [0, 1, 2].map((i) => lamp(SIM.LANE_X[i], SIM.LANE_Y, 7, C.orange));
   ID.beacons = [0, 1, 2].map((i) => lamp(SIM.BEACON_X[i], 82, 6.5, C.orange, { h: DECK_H }));
-  ID.valves = [0, 1, 2, 3, 4, 5].map((i) => lamp(SIM.VALVES[i][0], SIM.VALVES[i][1], i === 5 ? 8 : 6, C.amber));
-  ID.sats = [0, 1, 2, 3].map((i) => lamp(SIM.SATS[i][0], SIM.SATS[i][1], 6.5, C.blue));
-  ID.badges = [0, 1, 2].map((i) => lamp(340 + i * 18, 372 + i * 4, 5.5, C.violet));
-  ID.boost = [0, 1, 2, 3].map((i) => lamp(414 + (i * 0.42) * 30, 420 + i * 30 * 0.91 + 6, 5.5, C.violet));
-  ID.flagSel = [0, 1, 2].map((i) => { const f = SIM.FLAGS[i]; return lamp(f[0] - 26, f[1] + 2, 5, C.paper); });
-  ID.chute = lamp(72, 870, 6.5, C.amber);
-  ID.truck = [0, 1, 2].map((i) => { const t = SIM.TRUCK[i]; return lamp(t[0] - 20, t[1] + 4, 4.5, C.amber); });
-  ID.kick = [lamp(64, 1000, 7, C.red), lamp(536, 1000, 7, C.red)];
-  ID.save = lamp(300, 1010, 7, C.red);
-  ID.eb = [lamp(64, 968, 5, C.paper), lamp(536, 968, 5, C.paper)];
-  ID.shields = [0, 1].map((sd) => [0, 1, 2].map((i) => { const s = SIM.SHIELDS[sd][i]; return lamp(s[0] + (sd ? -16 : 16), s[1], 4, C.red); }));
-  // arrow inserts in front of each shot; the badges' arrow moves off the gantry
-  const ARROWS = {
-    ramp: [[190, 742, -1.98], [200, 774, -1.98]], loop: [[414, 746, -1.16], [404, 776, -1.16]], orbit: [[476, 742, -1.06], [462, 768, -1.06]],
-    fuel: [[136, 806, -2.16], [152, 830, -2.16]], flags: [[214, 600, -1.93]], badges: [[398, 446, -2.0]], booster: [[432, 524, -1.12]],
-    truck: [[222, 398, -1.88]], wormhole: [[222, 758, -1.92]], shieldR: [[524, 872, 0]], outlanes: [[64, 900, 1.57], [536, 900, 1.57]],
-  };
-  ID.arrows = {};
-  for (const [k, list] of Object.entries(ARROWS)) ID.arrows[k] = list.map(([x, y, a]) => lamp(x, y, 11, k === 'outlanes' || k === 'shieldR' ? C.red : C.paper, { shape: 'chev', ang: a }));
   const ARC = { white: C.paper, green: C.green, amber: C.amber };
 
   const nL = LAMPS.length, ZERO = new Matrix4().makeScale(0, 0, 0);
@@ -940,6 +915,251 @@ export function create(o) {
     onM.setMatrixAt(i, on ? LM[i].m : ZERO); offM.setMatrixAt(i, on ? ZERO : LM[i].m); I.glow.setMatrixAt(i, on ? LM[i].gm : ZERO);
   }
   let dirty = false;
+
+  // ============================================================
+  // INSERTS: the map of the rules, printed into the playfield under the clear coat
+  // ============================================================
+  // Three canvases at the painting's own size: the inserts unlit (jewels,
+  // dark backing bands, the printed labels), the light each one gives when lit
+  // (a greyscale pattern), and an ID map. A 256 x 1 state texture says, per
+  // insert, what colour it is lit and how brightly. The playfield's shader
+  // picks the pixel's insert from the ID map, so lamps fade, chase and sweep
+  // for the price of a one-kilobyte upload.
+  let INS_WORLD = null;
+  const MISSION_TIER = () => (INS_WORLD ? SIM.tierOf(INS_WORLD.g.level) : 0);
+  const INS = (() => {
+    const W = 1117, H = 2048, k = W / 600, FONT = 'ClimbInter';
+    const CRM = '#FFF4E2', INK = '#FFF3DC', BAND = 'rgba(7,10,19,0.82)';
+    const list = [], labels = [], words = [];
+    const add = (o) => { o.id = list.length + 1; o.cur = 0; o.tgt = 0; o.c = new Color(o.col); o.lit = o.col; list.push(o); return o; };
+    const label = (text, x, y, cap, align, o2) => labels.push(Object.assign({ text, x, y, cap, align: align || 'center' }, o2 || {}));
+    const G = {};
+    // ---- the shots: three chevrons pointing at each, chasing toward it when lit ----
+    const SHOTS = [
+      ['ramp', CRM, [177, 727], [172, 690], 'LAUNCH', [161, 764, 'right']],
+      ['wormhole', C.red, [222, 746], [214, 714], 'WORMHOLE', [246, 806, 'right']],
+      ['fuel', C.amber, [124, 802], [113, 770], 'FUEL', [111, 832, 'right']],
+      ['flags', CRM, [226, 600], [198, 562], 'MISSION', [234, 654, 'center']],
+      ['truck', C.amber, [222, 400], [208, 362], 'TRUCK', [222, 452, 'center']],
+      ['badges', C.violet, [394, 436], [372, 414], null, null],
+      ['booster', C.violet, [428, 524], [452, 474], null, null],
+      ['loop', C.green, [421, 742], [430, 706], 'LOOP', [403, 800, 'center']],
+      ['orbit', C.blue, [481, 734], [499, 694], 'ORBIT', [524, 778, 'center']],
+      ['shieldR', C.red, [516, 872], [552, 872], null, null],
+    ];
+    for (const [key, col, tip, to, text, lp] of SHOTS) {
+      const dx = to[0] - tip[0], dy = to[1] - tip[1], L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, ang = Math.atan2(uy, ux);
+      G[key] = [0, 1, 2].map((j) => add({ shape: 'chev', x: tip[0] - ux * 17 * j, y: tip[1] - uy * 17 * j, ang, sz: 15, col, light: 40, chase: j }));
+      if (text) label(text, lp[0], lp[1], 7.6, lp[2]);
+    }
+    G.dockWord = add({ shape: 'word', text: 'DOCK', x: 403, y: 816, sz: 7.6, col: C.green, light: 30 });
+    G.outlanes = [64, 536].map((x) => add({ shape: 'chev', x, y: 900, ang: Math.PI / 2, sz: 14, col: C.red, light: 34 }));
+    // ---- the mission row: the current tier's four missions, below the rocket's foot ----
+    G.missions = [0, 1, 2, 3].map((i) => add({ shape: 'bar', x: 199 + i * 67.3, y: 858, w: 54, h: 11, col: CRM, light: 46 }));
+    // ---- ladders beside their banks ----
+    G.badgeLadder = ['10K', '50K', 'EXTRA BALL'].map((t, i) => { const o = add({ shape: 'dot', x: 395, y: 372 - i * 20, r: 6, col: C.violet, light: 30 }); label(t, 386, 372 - i * 20, 6.4, 'right'); return o; });
+    label('BADGES', 372, 313, 7, 'center');
+    label('BOOST', 472, 416, 7, 'center');
+    G.boost = [0, 1, 2, 3].map((i) => { const x = 413 + i * 12.6, y = 430 + i * 27.3; const o = add({ shape: 'dot', x, y, r: 6, col: C.violet, light: 30 }); label(String(i + 1), x - 11, y, 6.4, 'right'); return o; });
+    // ---- protection and the rest ----
+    G.save = add({ shape: 'pill', x: 300, y: 999, w: 44, h: 12, col: C.red, light: 44 }); label('SHOOT AGAIN', 300, 1017, 6.4, 'center');
+    G.eb = [64, 536].map((x) => { const o = add({ shape: 'dot', x, y: 968, r: 6, col: CRM, light: 30 }); label('EXTRA', x, 945, 5.6, 'center', { lines: ['EXTRA', 'BALL'] }); return o; });
+    G.kick = [64, 536].map((x) => { const o = add({ shape: 'shield', x, y: 1000, r: 8, col: C.red, light: 34 }); label('SHIELD', x, 1019, 5.6, 'center'); return o; });
+    G.lanes = [0, 1, 2].map((i) => { const o = add({ shape: 'dot', x: SIM.LANE_X[i], y: SIM.LANE_Y, r: 7.5, col: C.orange, light: 34 }); label('COM'[i], SIM.LANE_X[i], SIM.LANE_Y + 17, 7.2, 'center'); return o; });
+    G.stars = SIM.INLANES.map(([x, y]) => add({ shape: 'star', x, y, r: 9, col: CRM, light: 30 }));
+    G.fuel = ANCHORS.fuel.map(([x, y]) => add({ shape: 'glow', x, y, r: ANCHORS.fuelR, col: '#FF9A2E', light: 26 }));
+    G.alt = ANCHORS.altitude.map(([x, y]) => add({ shape: 'dot', x, y, r: 6.5, col: C.green, light: 28 }));
+    G.valves = SIM.VALVES.map(([x, y], i) => add({ shape: 'dot', x, y, r: i === 5 ? 8 : 6, col: C.amber, light: 30 }));
+    G.sats = SIM.SATS.slice(0, 4).map(([x, y]) => add({ shape: 'dot', x, y, r: 6.5, col: C.blue, light: 30 }));
+    G.station = add({ shape: 'ring', x: SIM.STATION[0], y: SIM.STATION[1], r: 26, r0: 22, col: C.blue, light: 70 });
+    G.flagSel = SIM.FLAGS.map((f) => add({ shape: 'tri', x: f[0] - 25, y: f[1] + 4, ang: Math.atan2(-f[6], -f[5]) + Math.PI, sz: 7, col: CRM, light: 28 }));
+    G.chute = add({ shape: 'dot', x: 104, y: 877, r: 6.5, col: C.amber, light: 30 }); label('BONUS', 104, 861, 5.6, 'center');
+    G.truck = SIM.TRUCK.map((t) => add({ shape: 'dot', x: t[0] - 20, y: t[1] + 4, r: 4.8, col: C.amber, light: 24 }));
+    G.shields = [0, 1].map((sd) => SIM.SHIELDS[sd].map((sh) => add({ shape: 'dot', x: sh[0] + (sd ? -16 : 16), y: sh[1], r: 4.5, col: C.red, light: 24 })));
+    G.tube = [0, 1, 2, 3, 4, 5].map((i) => add({ shape: 'dot', x: 578, y: 1062 - SIM.TUBE_LAMPS[i], r: i === 2 ? 7 : 5.5, col: i === 2 ? CRM : C.tube, light: 26 }));
+
+    // ---- painting the layers ----
+    const cU = cv(W, H), cL = cv(W, H), cI = cv(W, H);
+    const tU = ctex(cU), tL = ctex(cL, false), tI = ctex(cI, false);
+    tU.anisotropy = tL.anisotropy = maxAniso;
+    tI.minFilter = tI.magFilter = NEAREST; tI.generateMipmaps = false;
+    const sData = new Uint8Array(256 * 4), sTex = new DataTexture(sData, 256, 1); sTex.needsUpdate = true;
+    const rgb = (hex, m) => { const c = new Color(hex); c.convertLinearToSRGB(); return 'rgb(' + Math.round(clamp(c.r * m, 0, 1) * 255) + ',' + Math.round(clamp(c.g * m, 0, 1) * 255) + ',' + Math.round(clamp(c.b * m, 0, 1) * 255) + ')'; };
+    let missionNames = [];
+    const missionLabels = [];
+    function shapePath(g, o, grow) {
+      const d = grow || 0;
+      g.beginPath();
+      if (o.shape === 'dot' || o.shape === 'glow') g.arc(0, 0, o.r + d, 0, Math.PI * 2);
+      else if (o.shape === 'ring') { g.arc(0, 0, o.r + d, 0, Math.PI * 2); g.arc(0, 0, Math.max(1, o.r0 - d), 0, Math.PI * 2, true); }
+      else if (o.shape === 'chev') { const z = o.sz; const P = [[0.55, 0], [-0.42, -0.62], [-0.42, -0.2], [0.06, 0], [-0.42, 0.2], [-0.42, 0.62]]; P.forEach(([px, py], i) => { const X = px * z + Math.sign(px) * d * 0.7, Y = py * z + Math.sign(py) * d; if (i) g.lineTo(X, Y); else g.moveTo(X, Y); }); g.closePath(); }
+      else if (o.shape === 'tri') { const z = o.sz + d; g.moveTo(z, 0); g.lineTo(-z * 0.7, -z * 0.8); g.lineTo(-z * 0.7, z * 0.8); g.closePath(); }
+      else if (o.shape === 'star') { const z = o.r + d; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? z * 0.45 : z; if (i) g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); else g.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); } g.closePath(); }
+      else if (o.shape === 'shield') { const z = o.r + d; g.moveTo(0, -z); g.lineTo(z * 0.9, -z * 0.6); g.lineTo(z * 0.75, z * 0.35); g.lineTo(0, z); g.lineTo(-z * 0.75, z * 0.35); g.lineTo(-z * 0.9, -z * 0.6); g.closePath(); }
+      else if (o.shape === 'bar' || o.shape === 'pill') { const w = o.w + d * 2, h = o.h + d * 2; g.roundRect(-w / 2, -h / 2, w, h, o.shape === 'pill' ? h / 2 : 3.5); }
+      else if (o.shape === 'word') { const w = o.ww + d * 2, h = o.sz * 1.7 + d * 2; g.roundRect(-w / 2, -h / 2, w, h, 3); }
+    }
+    const place = (g, o) => { const a = o.ang || 0, c = Math.cos(a), sn = Math.sin(a); g.setTransform(k * c, k * sn, -k * sn, k * c, k * o.x, k * o.y); };
+    const fontPx = (cap) => cap / 0.727;
+    function textW(g, t, cap) { g.font = '800 ' + fontPx(cap) + 'px ' + FONT + ', Inter, sans-serif'; let w = 0; for (const ch of t) w += g.measureText(ch).width; return w + Math.max(0, t.length - 1) * cap * 0.16; }
+    function textAt(g, t, x, y, cap) { g.font = '800 ' + fontPx(cap) + 'px ' + FONT + ', Inter, sans-serif'; g.textBaseline = 'alphabetic'; g.textAlign = 'left'; let cx = x; for (const ch of t) { g.fillText(ch, cx, y + cap / 2); cx += g.measureText(ch).width + cap * 0.16; } }
+    function drawLabel(g, L) {
+      const lines = L.lines || [L.text], lh = L.cap * 1.5, ws = lines.map((t) => textW(g, t, L.cap)), w = Math.max(...ws), h = lh * (lines.length - 1) + L.cap;
+      const x0 = L.align === 'right' ? L.x - w : L.align === 'left' ? L.x : L.x - w / 2, y0 = L.y - h / 2;
+      L.box = [x0 - 3, y0 - 2.6, w + 6, h + 5.2];
+      g.setTransform(k, 0, 0, k, 0, 0);
+      if (L.band !== false) { g.save(); g.shadowColor = 'rgba(7,10,19,0.7)'; g.shadowBlur = 2.5 * k; g.fillStyle = BAND; g.beginPath(); g.roundRect(...L.box, 2.6); g.fill(); g.restore(); }
+      g.fillStyle = INK;
+      lines.forEach((t, i) => textAt(g, t, (L.align === 'right' ? L.x - ws[i] : L.align === 'left' ? L.x : L.x - ws[i] / 2), y0 + L.cap / 2 + i * lh, L.cap));
+    }
+    function paint() {
+      const tier = MISSION_TIER(), names = SIM.MISSIONS[tier].map((m) => m.name.toUpperCase());
+      missionNames = names;
+      const gU = cU.getContext('2d'), gL = cL.getContext('2d'), gI = cI.getContext('2d');
+      for (const g of [gU, gL, gI]) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); }
+      gI.fillStyle = '#000'; gI.fillRect(0, 0, W, H);
+      // the mission row's plates: dark, under the jewels and the names
+      gU.setTransform(k, 0, 0, k, 0, 0);
+      for (let i = 0; i < 4; i++) {
+        const o = G.missions[i]; gU.save(); gU.shadowColor = 'rgba(7,10,19,0.75)'; gU.shadowBlur = 3 * k;
+        gU.fillStyle = 'rgba(8,11,22,0.86)'; gU.beginPath(); gU.roundRect(o.x - 31, o.y - 10, 62, 50, 6); gU.fill(); gU.restore();
+      }
+      for (const o of list) {
+        if (o.shape === 'word') { const gg = gU; o.ww = textW(gg, o.text, o.sz) + 8; }
+        // the ID map: a little larger than the shape, so every pixel of it is covered
+        place(gI, o); gI.fillStyle = 'rgb(' + o.id + ',0,0)'; shapePath(gI, o, o.shape === 'glow' ? o.r * 0.4 : 2.2); gI.fill(o.shape === 'ring' ? 'evenodd' : 'nonzero');
+        // lit: the light the insert gives, bright in the middle
+        place(gL, o);
+        if (o.shape === 'glow') { const gr = gL.createRadialGradient(0, 0, 0, 0, 0, o.r * 1.3); gr.addColorStop(0, 'rgba(255,255,255,0.75)'); gr.addColorStop(0.55, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); gL.fillStyle = gr; gL.beginPath(); gL.arc(0, 0, o.r * 1.3, 0, Math.PI * 2); gL.fill(); continue; }
+        if (o.shape === 'word') { gL.fillStyle = '#FFFFFF'; textAt(gL, o.text, -o.ww / 2 + 4, 0, o.sz); }
+        else {
+          const R = o.r || o.sz || Math.max(o.w || 0, o.h || 0) / 2, gr = gL.createRadialGradient(-R * 0.2, -R * 0.25, 0, 0, 0, R * 1.2);
+          gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(225,225,225,1)'); gr.addColorStop(1, 'rgba(150,150,150,1)');
+          gL.fillStyle = gr; shapePath(gL, o); gL.fill(o.shape === 'ring' ? 'evenodd' : 'nonzero');
+        }
+        // unlit: a seat of shadow, the coloured jewel dark, lit from up and to the left, a light band across its top
+        place(gU, o);
+        if (o.shape === 'word') { gU.fillStyle = rgb(o.col, 0.42); textAt(gU, o.text, -o.ww / 2 + 4, 0, o.sz); continue; }
+        gU.save(); gU.shadowColor = 'rgba(0,0,0,0.7)'; gU.shadowBlur = 2.4 * k; gU.fillStyle = 'rgba(0,0,0,0.55)'; shapePath(gU, o, 0.8); gU.fill(o.shape === 'ring' ? 'evenodd' : 'nonzero'); gU.restore();
+        const R = o.r || o.sz || Math.max(o.w || 0, o.h || 0) / 2;
+        const pale = Math.max(...['r', 'g', 'b'].map((q) => new Color(o.col).convertLinearToSRGB()[q])), m = Math.min(0.5, 0.24 / pale);
+        const gr = gU.createLinearGradient(-R, -R, R, R); gr.addColorStop(0, rgb(o.col, m)); gr.addColorStop(1, rgb(o.col, m * 0.45));
+        gU.fillStyle = gr; shapePath(gU, o); gU.fill(o.shape === 'ring' ? 'evenodd' : 'nonzero');
+        gU.save(); shapePath(gU, o); gU.clip(o.shape === 'ring' ? 'evenodd' : 'nonzero'); gU.fillStyle = 'rgba(255,255,255,0.1)'; gU.fillRect(-R * 2, -R * 2, R * 4, R * 1.45); gU.restore();
+      }
+      // the names under the mission jewels
+      missionLabels.length = 0;
+      names.forEach((n, i) => { const o = G.missions[i], parts = n.split(' '), lines = parts.length > 2 ? [parts.slice(0, -1).join(' '), parts[parts.length - 1]] : parts;
+        let cap = 6.6; while (cap > 5 && Math.max(...lines.map((t) => textW(gU, t, cap))) > 56) cap -= 0.2;
+        const L = { text: n, lines, x: o.x, y: o.y + 22, cap, align: 'center', band: false }; drawLabel(gU, L); missionLabels.push(L); });
+      for (const L of labels) drawLabel(gU, L);
+      tU.needsUpdate = tL.needsUpdate = tI.needsUpdate = true;
+    }
+    PF.ins = {
+      uniforms: { uInsU: { value: tU }, uInsL: { value: tL }, uInsI: { value: tI }, uInsS: { value: sTex } },
+      decl: '\nuniform sampler2D uInsU;\nuniform sampler2D uInsL;\nuniform sampler2D uInsI;\nuniform sampler2D uInsS;',
+      diffuse: '\nvec4 insU = texture2D(uInsU, vMapUv);\ndiffuseColor.rgb = mix(diffuseColor.rgb, insU.rgb * diffuse, insU.a);',
+      emissive: `
+        totalEmissiveRadiance = mix(totalEmissiveRadiance, insU.rgb * emissive * 0.75, insU.a);
+        float insId = floor(texture2D(uInsI, vMapUv).r * 255.0 + 0.5);
+        vec4 insS = texture2D(uInsS, vec2((insId + 0.5) / 256.0, 0.5));
+        vec4 insL = texture2D(uInsL, vMapUv);
+        totalEmissiveRadiance += insL.rgb * insL.a * insS.rgb * 3.4;`,
+    };
+    // ---- states ----
+    const lights = [];
+    let completed = new Set(), tierSeen = -1, worldSeen = null, dockWord = null, lastMission = -1;
+    const shows = [];         // { kind, t0, dur, col }
+    const show = (kind, dur, col, delay) => { if (!REDUCED) shows.push({ kind, t0: clock + (delay || 0), dur, col: new Color(col) }); };
+    let idleSince = 0, lastWT = -1;
+    const ctl = { attract: null };
+    const tmp = new Color(), white = new Color(CRM);
+    function set(o, on, hex) { o.tgt = on ? (on === true ? 1 : on) : 0; if (hex && hex !== o.lit) { o.lit = hex; o.c.set(hex); } else if (!hex && o.lit !== o.col) { o.lit = o.col; o.c.set(o.col); } }
+    function update(w, LS, rdt) {
+      const g = w.g, t = w.t;
+      if (worldSeen !== w) { worldSeen = w; completed = new Set(); }
+      const tier = MISSION_TIER();
+      if (tier !== tierSeen) { tierSeen = tier; completed = new Set(); paint(); }
+      if (g.mission) lastMission = g.mission.idx;
+      // the world's clock stands still behind a card; with the ball in the tube it is waiting too
+      if (t !== lastWT) { lastWT = t; idleSince = clock; }
+      const idle = ctl.attract === null ? (w.phase === 'ready' || clock - idleSince > 0.3) : ctl.attract;
+      // base states: exactly the flat table's lamps (play.js lampState) and litShots
+      const A = LS.arrows || {};
+      const chase = REDUCED ? -1 : Math.floor((clock * 2.5) % 1 * 3);     // 2.5 chases a second: no lamp switches more than three times a second
+      for (const key in G) {
+        if (!SHOTS.some((sh) => sh[0] === key)) continue;
+        const on = A[key], col = on === 'white' ? CRM : on === 'green' ? C.green : on === 'amber' ? C.amber : null;
+        for (const o of G[key]) set(o, on ? (chase < 0 ? 1 : (2 - o.chase === chase ? 1 : 0.38)) : 0, col);
+      }
+      set(G.dockWord, LS.dock ? (chase < 0 || chase !== 1 ? 1 : 0.55) : 0);
+      for (const o of G.outlanes) set(o, A.outlanes ? 1 : 0, A.outlanes === 'white' ? CRM : null);
+      for (let i = 0; i < 6; i++) { set(G.fuel[i], LS.fuel[i]); set(G.valves[i], LS.valves[i]); set(G.tube[i], LS.tube[i]); }
+      for (let i = 0; i < 12; i++) set(G.alt[i], LS.alt[i]);
+      for (let i = 0; i < 3; i++) { set(G.lanes[i], LS.lanes[i]); set(G.badgeLadder[i], LS.badges[i]); set(G.flagSel[i], LS.flagSel[i]); set(G.truck[i], LS.truck[i]); }
+      for (let i = 0; i < 4; i++) { set(G.sats[i], LS.sats[i]); set(G.boost[i], LS.boost[i]); }
+      set(G.station, LS.sats[4]); set(G.chute, LS.chute); set(G.save, LS.save || g.guardT > t);
+      for (let s2 = 0; s2 < 2; s2++) { set(G.kick[s2], LS.kick[s2]); set(G.eb[s2], LS.eb); for (let i = 0; i < 3; i++) set(G.shields[s2][i], LS.shields[s2][i]); set(G.stars[s2], w.roll[12 + s2] ? 1 : 0); }
+      // the mission row: picked glows, running glows brighter, done stays green
+      for (let i = 0; i < 4; i++) {
+        const o = G.missions[i], running = g.mission && g.mission.idx === i, picked = !g.mission && g.selected === i;
+        if (running) set(o, 1, CRM); else if (completed.has(i)) set(o, 0.7, C.green); else if (picked) set(o, 0.55, CRM); else set(o, 0);
+      }
+      // shows: the attract sweep at rest, and the big moments
+      const sweep = (o, y, col, amt) => { const d = Math.abs(o.y - y), b = Math.max(0, 1 - d / 120) * amt; if (b > o.tgt) { o.tgt = b; if (col) { o.lit = '#'; o.c.copy(col); } } };
+      if (idle && !REDUCED) { const y = 1150 - ((clock % 3.4) / 2.6) * 1300; for (const o of list) if (o.shape !== 'glow') sweep(o, y, null, 0.85); }
+      for (let n = shows.length - 1; n >= 0; n--) {
+        const sh = shows[n], a = (clock - sh.t0) / sh.dur;
+        if (a > 1) { shows.splice(n, 1); continue; }
+        if (a < 0) continue;
+        if (sh.kind === 'sweep') { const y = 1150 - a * 1300; for (const o of list) sweep(o, y, sh.col, 1); }
+        else if (sh.kind === 'burst') { const b = (1 - a) * (a < 0.08 ? a / 0.08 : 1); for (const o of list) if (o.shape !== 'glow' && b > o.tgt) { o.tgt = b; o.lit = '#'; o.c.copy(sh.col); } }
+      }
+      // ease: up in 60 ms, down in 140 ms, like a bulb; reduced motion snaps
+      let changed = false; lights.length = 0;
+      for (const o of list) {
+        const prev = o.cur;
+        if (REDUCED) o.cur = o.tgt; else if (o.cur < o.tgt) o.cur = Math.min(o.tgt, o.cur + rdt / 0.06); else o.cur = Math.max(o.tgt, o.cur - rdt / 0.14);
+        const j = o.id * 4, v = o.cur;
+        const r8 = Math.round(clamp(o.c.r * v, 0, 1) * 255), g8 = Math.round(clamp(o.c.g * v, 0, 1) * 255), b8 = Math.round(clamp(o.c.b * v, 0, 1) * 255);
+        if (sData[j] !== r8 || sData[j + 1] !== g8 || sData[j + 2] !== b8) { sData[j] = r8; sData[j + 1] = g8; sData[j + 2] = b8; sData[j + 3] = 255; changed = true; }
+        if (v > 0.08) lights.push([Math.round(o.x), Math.round(o.y), o.light, o.c, Math.min(1, v) * (o.shape === 'glow' ? 0.9 : 0.75)]);
+        void prev;
+      }
+      if (changed) sTex.needsUpdate = true;
+      // a mission the world finished goes green in the row
+      return lights;
+    }
+    function missionDone() { if (lastMission >= 0) completed.add(lastMission); }
+    // contrast of every printed label against the painting under it (harness)
+    function contrast(img) {
+      // the ground each label sits on, built WITHOUT the letters: the painting, then the label's band
+      // (or the mission row's plate); the brightest pixel of that ground under the label is its worst case
+      if (!img || !img.naturalWidth) return null;
+      const c = cv(W, H), g = c.getContext('2d'); g.drawImage(img, 0, 0, W, H); g.setTransform(k, 0, 0, k, 0, 0);
+      for (let i = 0; i < 4; i++) { const o = G.missions[i]; g.fillStyle = 'rgba(8,11,22,0.86)'; g.beginPath(); g.roundRect(o.x - 31, o.y - 10, 62, 50, 6); g.fill(); }
+      for (const L of labels) if (L.box && L.band !== false) { g.fillStyle = BAND; g.beginPath(); g.roundRect(...L.box, 2.6); g.fill(); }
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      const lum = (r, gg, b) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r) + 0.7152 * f(gg) + 0.0722 * f(b); };
+      const ink = lum(255, 243, 220), out = [];
+      const measure = (text, box) => {
+        const [x, y, w2, h2] = box, d = g.getImageData(Math.floor((x + 3) * k), Math.floor((y + 2.6) * k), Math.ceil((w2 - 6) * k), Math.ceil((h2 - 5.2) * k)).data;
+        let worst = 99; for (let i = 0; i < d.length; i += 4) worst = Math.min(worst, (ink + 0.05) / (lum(d[i], d[i + 1], d[i + 2]) + 0.05));
+        out.push([text, +worst.toFixed(2)]);
+      };
+      for (const L of labels) if (L.box) measure(L.text, L.box);
+      for (const L of missionLabels) measure(L.text, L.box);
+      return out;
+    }
+    return { list, G, paint, update, show, missionDone, contrast, labels, ctl, canvases: { cU, cL, cI } };
+  })();
+  // the labels are set in the site's own Inter (shared/fonts), and painted again once it has arrived
+  if (typeof FontFace !== 'undefined' && document.fonts) {
+    try {
+      const ff = new FontFace('ClimbInter', 'url(' + new URL('../shared/fonts/InterVariable.woff2', import.meta.url).href + ')', { weight: '100 900' });
+      document.fonts.add(ff); ff.load().then(() => { if (INS_WORLD) INS.paint(); }).catch(() => {});
+    } catch (_) { /* the labels fall back to the page's Inter */ }
+  }
 
   // ============================================================
   // MERGE the static parts: one draw call per material
@@ -1030,7 +1250,7 @@ export function create(o) {
     };
     along(SIM.OUTER.slice(0, -1), 34, -3.4, WALL_H - 0.5);
     for (const gd of SIM.GUIDES) along(gd, 22, 0, GUIDE_H + 2.5);
-    const bulbs = new InstancedMesh(new SphereGeometry(1.8, 8, 6), new MeshBasicMaterial({ color: new Color('#FFC27A').multiplyScalar(2.6) }), GI.length);
+    const bulbs = new InstancedMesh(new SphereGeometry(1.35, 8, 6), new MeshBasicMaterial({ color: new Color('#FFB868').multiplyScalar(2.1) }), GI.length);
     GI.forEach(([x, y, h], i) => bulbs.setMatrixAt(i, new Matrix4().makeTranslation(WX(x), h, WZ(y))));
     bulbs.frustumCulled = false; scene.add(bulbs);
   }
@@ -1204,10 +1424,10 @@ export function create(o) {
     if (EV.w !== w) { Object.assign(EV, { w, ramps: s.ramps, loops: s.loops, missions: s.missions, docks: s.docks, extra: s.extraBalls, mission: !!g.mission }); return; }
     if (s.ramps > EV.ramps) fire([0]);
     if (s.loops > EV.loops) fire([1]);
-    if (g.mission && !EV.mission) fire([0, 2]);                    // a mission accepted
-    if (s.missions > EV.missions) { fire([0, 1, 2]); fire([1], 0.45); }
-    if (s.docks > EV.docks) { fire([0, 1, 2]); fire([0, 1, 2], 0.5); fire([0, 1, 2], 1.0); }
-    if (s.extraBalls > EV.extra) { fire([0, 1, 2]); fire([2], 0.45); }
+    if (g.mission && !EV.mission) { fire([0, 2]); INS.show('sweep', 0.9, '#FFF4E2'); }          // a mission accepted
+    if (s.missions > EV.missions) { fire([0, 1, 2]); fire([1], 0.45); INS.missionDone(); INS.show('burst', 0.7, C.green); }
+    if (s.docks > EV.docks) { fire([0, 1, 2]); fire([0, 1, 2], 0.5); fire([0, 1, 2], 1.0); INS.show('sweep', 0.8, C.green); INS.show('sweep', 0.8, C.green, 0.8); }
+    if (s.extraBalls > EV.extra) { fire([0, 1, 2]); fire([2], 0.45); INS.show('burst', 0.6, '#FFF4E2'); }
     Object.assign(EV, { ramps: s.ramps, loops: s.loops, missions: s.missions, docks: s.docks, extra: s.extraBalls, mission: !!g.mission });
   }
   const lampSrc = [], tmpC = new Color();
@@ -1279,22 +1499,11 @@ export function create(o) {
     rise(posts.kick[0], g.kick[0]); rise(posts.kick[1], g.kick[1]); rise(posts.guard, g.guardT > t);
     // ---- lamps ----
     if (LS) {
-      for (let i = 0; i < 6; i++) setLamp(ID.fuel[i], LS.fuel[i]);
-      for (let i = 0; i < 12; i++) setLamp(ID.alt[i], LS.alt[i]);
       for (let i = 0; i < 10; i++) setLamp(ID.dock[i], LS.dock);
-      for (let i = 0; i < 6; i++) setLamp(ID.tube[i], LS.tube[i]);
-      for (let i = 0; i < 3; i++) { setLamp(ID.lanes[i], LS.lanes[i]); setLamp(ID.beacons[i], LS.beacons[i]); setLamp(ID.badges[i], LS.badges[i]); setLamp(ID.flagSel[i], LS.flagSel[i]); setLamp(ID.truck[i], LS.truck[i]); }
-      for (let i = 0; i < 6; i++) setLamp(ID.valves[i], LS.valves[i]);
-      for (let i = 0; i < 4; i++) { setLamp(ID.sats[i], LS.sats[i]); setLamp(ID.boost[i], LS.boost[i]); }
-      setLamp(ID.chute, LS.chute); setLamp(ID.save, LS.save);
-      for (let s = 0; s < 2; s++) { setLamp(ID.kick[s], LS.kick[s]); setLamp(ID.eb[s], LS.eb); for (let i = 0; i < 3; i++) setLamp(ID.shields[s][i], LS.shields[s][i]); }
-      for (const k in ID.arrows) { const on = LS.arrows[k]; for (const id of ID.arrows[k]) setLamp(id, !!on, on ? ARC[on] : null); }
-      satRingLit.visible = !!LS.sats[4]; satRingOff.visible = !LS.sats[4]; satGlow.visible = !!LS.sats[4];
+      for (let i = 0; i < 3; i++) setLamp(ID.beacons[i], LS.beacons[i]);
       if (dirty) { for (const k in I) I[k].instanceMatrix.needsUpdate = true; dirty = false; }
-      lampSrc.length = 0;
-      for (let i = 0; i < LAMPS.length; i++) if (lampOn[i] === 1 && LAMPS[i].h === 0) { const L = LAMPS[i]; lampSrc.push([Math.round(L.x), Math.round(L.y), L.shape === 'chev' ? 46 : L.glowOnly ? 40 : 34 + L.r * 2, new Color(lampCol[i] || L.col), L.glowOnly ? 0.9 : 0.7]); }
-      if (LS.sats[4]) lampSrc.push([SIM.STATION[0], SIM.STATION[1], 70, new Color(C.blue), 0.8]);
-      drawLampMap(lampSrc);
+      INS_WORLD = w;
+      drawLampMap(INS.update(w, LS, rdt));
     }
     draw();
     const c1 = performance.now(), cpu = c1 - c0;
@@ -1356,7 +1565,7 @@ export function create(o) {
     }
     return out;
   }
-  return { layout, render, project, stats, renderer, tryPainting, get painted() { return painted; }, DECK_H, RH, occlusionAt, occlusionSweep, fire, FX };
+  return { layout, render, project, stats, renderer, tryPainting, get painted() { return painted; }, DECK_H, RH, occlusionAt, occlusionSweep, fire, FX, INS, insertContrast: () => INS.contrast(o.painting) };
 }
 
 if (typeof window !== 'undefined') {
