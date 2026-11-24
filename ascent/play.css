@@ -1,0 +1,15 @@
+/* Ascent (test build). Inherits everything from ../shared/chrome.css and
+   ../shared/tokens.css. A test build has no splash art, so there is no cover. */
+
+/* Two canvases share the frame: the 3D world (WebGL) underneath, the chrome
+   (#game: the band, the panel, the cards, every input) on top of it. The
+   world canvas never takes a pointer; play.js sets its background to the
+   Portal wash. */
+#world3d {
+  position: absolute;
+  left: 0; top: 0;
+  width: 100%; height: 100%;
+  display: none;
+  pointer-events: none;
+}
+#game { position: relative; z-index: 1; }

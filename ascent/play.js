@@ -1,0 +1,1557 @@
+/* ============================================================
+   Ascent · milestone 1, the training centre · A Zamborin Game
+
+   The astronaut's climb (design v17, 2026-11-24). The world stands upright
+   like a wall you climb, the camera faces it head on and follows the ball up.
+   Milestone 1 is the first machine only: the training centre, three rooms
+   stacked (the gym at the bottom, the pool, the simulator hall at the top).
+   There are no balls: an oxygen gauge is your life. A fall costs the climb
+   back; a fall past the gym's flippers costs a fifth of the tank. The machine
+   ends with one story beat: ride the centrifuge.
+
+     SIM   the world, the physics and the rules, no DOM. It loads in Node, so
+           tools/vpinball/ascent-bots.js plays exactly what a person plays.
+     PAGE  the canvas, the camera, the controls and the cards.
+
+   The physics core is climb's (climb/play.js): a 480 Hz ball of radius 15
+   against segments in a grid, accelerating flippers that are live only near
+   the ball, slingshots that fire only from their face, raised rails the ball
+   rides as a bead, the stuck and loop detectors, seeded variation. It is
+   generalised here into a world of rooms, with zones (water, bubble vents, a
+   treadmill) and a kinematic centrifuge.
+
+   Units: x 0-600, y 0-3000, y down. Each room is 600 x 1000 and its painting
+   (ascent/art/<room>.jpg, 1117 x 1862) maps exactly onto its rectangle.
+   ============================================================ */
+(function (root) {
+'use strict';
+
+// ============================================================
+// SIM
+// ============================================================
+const SIM = (function () {
+  const K = {
+    HZ: 480,              // physics steps a second
+    G: 900,               // the training centre's gravity: climb's full G, straight down the screen
+    R: 15,                // ball radius
+    E_WALL: 0.42, E_RUBBER: 0.62, E_FLIP: 0.22,
+    REST: 50,             // below this closing speed a contact does not bounce
+    ROLL: 0.35,           // rolling drag while touching something, per second
+    AIR: 0.04,            // drag in the air, per second
+    VMAX: 3000,
+    SWING: 54 * Math.PI / 180,
+    W_UP: 30, ACC_UP: 1400, W_DOWN: 16,
+    W_UP_WET: 16,         // a flipper under water swings this fast at most
+    NEAR_IN: 430, NEAR_OUT: 480,      // a flipper is live near the ball, and only in the ball's room
+    BUMP_KICK: 640, SLING_KICK: 540, SLING_MIN: 70,
+    RAIL_FRIC: 110,
+    PLUNGE_V: 1900, PULL_T: 1.2,
+    STUCK_T: 4, STUCK_D: 3,
+    // oxygen (seconds of air)
+    O2_MAX: 180, O2_DRAIN: 1, O2_CAN: 60, O2_FOOT: 36, CAN_HOLD: 1.0, CAN_DARK: 30,
+    // the pool
+    WATER_K: 0.5,         // drag toward the water's own velocity: a linear part, per second,
+    WATER_Q: 0.0008,      // and a part that grows with speed (per unit): a slow ball rolls, a fast shot is braked
+    WATER_G: 0.5,         // net weight in water, as a share of G
+    VENT_V: 1500,         // the bubble current's speed up a vent
+    VENT_K: 8,            // how hard it takes hold of the ball, per second
+    VENT_ON: 1.6, VENT_OFF: 3.0,      // vents burst: on, then still
+    VENT_FORCE: null,     // tools only: hold every vent on (true) or off (false) for the shot map
+    // the treadmill
+    BELT_V: 240, BELT_K: 7,
+    // the centrifuge
+    CF_PERIOD: 4.0,       // seconds a turn while it waits
+    CF_WIN: 6,            // degrees either side of the loading point where the cup takes the ball
+    CF_SPIN: 2.6,         // seconds of spin-up once it has the ball
+    CF_TURNS: 1.25,       // turns a second at full spin
+    DRAIN_WAIT: 0.9, SCOOP_HOLD: 1.3,
+  };
+  const DT = 1 / K.HZ;
+
+  // ---------- geometry helpers (climb's) ----------
+  function cat(pts, n) {
+    const p = [pts[0]].concat(pts, [pts[pts.length - 1]]), out = [], d = pts[0].length;
+    for (let i = 1; i < p.length - 2; i++) {
+      const a = p[i - 1], b = p[i], c = p[i + 1], e = p[i + 2];
+      for (let k = 0; k < n; k++) {
+        const t = k / n, t2 = t * t, t3 = t2 * t, q = [];
+        for (let j = 0; j < d; j++) q.push(0.5 * (2 * b[j] + (-a[j] + c[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - e[j]) * t2 + (-a[j] + 3 * b[j] - 3 * c[j] + e[j]) * t3));
+        out.push(q);
+      }
+    }
+    out.push(p[p.length - 2].slice());
+    return out;
+  }
+  const dist3 = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1], (b[2] || 0) - (a[2] || 0));
+  function resample(poly, step) {
+    const out = [poly[0].slice()]; let carry = 0;
+    for (let i = 1; i < poly.length; i++) {
+      const a = poly[i - 1], b = poly[i], L = dist3(a, b);
+      let t = step - carry;
+      while (t <= L) { out.push(a.map((v, j) => v + (b[j] - v) * t / L)); t += step; }
+      carry = L - (t - step);
+    }
+    const last = poly[poly.length - 1], q = out[out.length - 1];
+    if (dist3(last, q) > step * 0.3) out.push(last.slice()); else out[out.length - 1] = last.slice();
+    return out;
+  }
+  function tangentAt(poly, i) {
+    const a = poly[Math.max(0, i - 1)], b = poly[Math.min(poly.length - 1, i + 1)];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+  }
+  function arc(cx, cy, r, a0, a1, n) {
+    const out = [];
+    for (let k = 0; k <= n; k++) { const a = a0 + (a1 - a0) * k / n; out.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); }
+    return out;
+  }
+
+  // ============================================================
+  // THE WORLD: three rooms, bottom to top
+  // ============================================================
+  const ROOMS = [
+    { key: 'gym', name: 'The gym', y0: 2000, xl: 40, xr: 560 },
+    { key: 'pool', name: 'The pool', y0: 1000, xl: 22, xr: 578 },
+    { key: 'sim', name: 'The simulator hall', y0: 0, xl: 40, xr: 560 },
+  ];
+  const TOP_Y = 0, FOOT_Y = 3000;
+  const roomOf = (y) => (y >= 2000 ? 0 : y >= 1000 ? 1 : 2);
+  const P = (r, x, ly) => [x, ROOMS[r].y0 + ly];
+
+  const SEG = [];      // [ax, ay, bx, by, kind, id, rad]
+  const CIRC = [];     // [x, y, r, kind, id]
+  const W_ = 0, SLING = 1, STAND = 2, DROP = 3, ONEWAY = 4;
+  const POST = 0, BUMPER = 1;
+  const DRAW = { walls: [], posts: [] };      // what the renderers draw: walls with their room
+  function wall(poly, o) {
+    const op = o || {};
+    for (let i = 1; i < poly.length; i++) SEG.push([poly[i - 1][0], poly[i - 1][1], poly[i][0], poly[i][1], W_, -1, op.rad || 0]);
+    if (op.draw !== false) DRAW.walls.push({ pts: poly, w: op.w || 5, kind: op.kind || 'guide', room: roomOf(poly[0][1] - 1) });
+  }
+  function post(x, y, r, draw) { CIRC.push([x, y, r, POST, -1]); if (draw !== false) DRAW.posts.push([x, y, r]); }
+
+  // ---------- every room's foot: inlanes, slingshots, flippers, the centre drain ----------
+  // climb's shelf, moved up 140 and with the outlanes closed: the side walls
+  // slope into the inlanes, so the one way down is between the flippers.
+  const FLIPPERS = [], SLINGS = [], GUIDES = [], FOOTS = [];
+  for (let r = 0; r < 3; r++) {
+    const R0 = ROOMS[r], y0 = R0.y0, xl = R0.xl, xr = R0.xr;
+    const L = (x, ly) => [x, y0 + ly], M = (x, ly) => [600 - x, y0 + ly];
+    for (const S of [L, M]) {
+      const side = S === L ? 0 : 1;
+      const xs = side === 0 ? xl : xr;
+      // the side wall, all the way up (a room above has its own), then the slope into the inlane
+      wall([S(side === 0 ? xs : 600 - xs, 0), S(side === 0 ? xs : 600 - xs, 700), S(88, 766)], { kind: 'side', w: 7 });
+      const guide = [S(88, 766), S(88, 826), S(193, 873)];
+      wall(guide, { kind: 'guide' }); GUIDES.push(guide);
+      const sl = [S(140, 738), S(140, 806), S(184, 826)];
+      const [a, b, c] = sl;
+      SEG.push([a[0], a[1], c[0], c[1], SLING, SLINGS.length, 2]);
+      SEG.push([a[0], a[1], b[0], b[1], W_, -1, 2]); SEG.push([b[0], b[1], c[0], c[1], W_, -1, 2]);
+      SLINGS.push({ pts: sl, room: r, side, n: side === 0 ? [0.894, -0.447] : [-0.894, -0.447] });
+      // under the flipper: a funnel to the centre drain
+      wall([S(190, 918), S(262, 990)], { kind: 'funnel' });
+    }
+    // six units wider apart than climb's: the centre drain is a real threat (tuned with the bots)
+    FLIPPERS.push([192, y0 + 900, 261.6, y0 + 947, 16, 7, 'L', r], [408, y0 + 900, 338.4, y0 + 947, 16, 7, 'R', r]);
+    // the drain chute through the floor slab: into the room below's top, or (the gym) out of the machine's foot
+    wall([L(262, 990), L(262, 1022)], { kind: 'chute' }); wall([L(338, 990), L(338, 1022)], { kind: 'chute' });
+    // a flap across the chute: a falling ball pushes through it, a ball shot up from the room below bounces off
+    if (r < 2) SEG.push([262, y0 + 1012, 338, y0 + 1012, ONEWAY, -1, 3]);
+    else SEG.push([262, y0 + 1012, 338, y0 + 1012, ONEWAY, -1, 3]);
+    FOOTS.push({ room: r, y: y0 + 1000 });
+    // the ceiling: the slab under the room above, open where the chute comes through; the simulator hall's roof is whole
+    if (r < 2) { wall([L(xl, 12), L(262, 12)], { kind: 'ceiling', w: 7 }); wall([L(338, 12), L(xr, 12)], { kind: 'ceiling', w: 7 }); }
+    else wall([L(xl, 12), L(xr, 12)], { kind: 'ceiling', w: 7 });
+  }
+
+  // ---------- the necks: a channel 2.5 balls wide at the top of the gym and the pool ----------
+  const NECKS = [
+    { room: 0, x0: 130, x1: 205, top: 12, bot: 150, gateY: 2060 },    // the gym: top left, over the wall bars, beside the mural
+    { room: 1, x0: 500, x1: 578, top: 12, bot: 150, gateY: 1060 },    // the pool: top right, over the right bubble column
+  ];
+  for (const N of NECKS) {
+    const y0 = ROOMS[N.room].y0, R0 = ROOMS[N.room];
+    for (const x of [N.x0, N.x1]) {
+      if (x <= R0.xl || x >= R0.xr) continue;               // the room's own side wall is that side of the channel
+      wall([[x, y0 + N.top], [x, y0 + N.bot]], { kind: 'neck', rad: 4, w: 8 });
+      post(x, y0 + N.bot, 6);
+    }
+    N.cx = (N.x0 + N.x1) / 2; N.y0 = y0;
+  }
+
+  // ============================================================
+  // THE GYM (room 0, y 2000-3000)
+  // ============================================================
+  // the treadmill: a belt under the rocket mural, carrying a fall from the pool off to the right
+  const BELTS = [{ x0: 236, x1: 392, y: 2468, v: K.BELT_V, room: 0 }];
+  for (const B of BELTS) {
+    wall([[B.x0, B.y], [B.x1, B.y]], { kind: 'belt', draw: false });
+    wall([[B.x0, B.y + 16], [B.x1, B.y + 16]], { kind: 'belt', draw: false });
+    post(B.x0, B.y + 8, 8, false); post(B.x1, B.y + 8, 8, false);
+  }
+  // the dumbbells: two pop bumpers
+  const BUMPERS = [[330, 2640, 27, 0], [432, 2572, 27, 0]];
+  BUMPERS.forEach(([x, y, r], i) => CIRC.push([x, y, r, BUMPER, i]));
+  // the weight rack: a three-target drop bank on the rack, facing left
+  function bank(centres, dir, half) { const L = Math.hypot(dir[0], dir[1]); return centres.map(([x, y]) => [x, y, dir[0] / L, dir[1] / L, half]); }
+  const WEIGHTS = bank([[541, 2598], [541, 2632], [541, 2666]], [0, 1], 13);
+  WEIGHTS.forEach((t) => t.push(-1, 0));
+  const DROPS = [].concat(WEIGHTS);
+
+  // ============================================================
+  // THE POOL (room 1, y 1000-2000)
+  // ============================================================
+  const WATER = { x0: 22, x1: 578, y0: 1541, y1: 2000 };
+  // the two bubble columns, where the painting has them; they breathe, out of step
+  // They burst: a strong current for VENT_ON seconds, then still water. A
+  // ball that lands in a burst rides it: the left one to the canister over it,
+  // the right one all the way to the neck. Land in still water and it sinks
+  // to the inlane.
+  const VENTS = [
+    { x0: 24, x1: 94, y0: 1545, y1: 1765, phase: 0 },
+    { x0: 506, x1: 576, y0: 1545, y1: 1765, phase: (K.VENT_ON + K.VENT_OFF) / 2 },
+  ];
+  VENTS.forEach((V) => { V.cx = (V.x0 + V.x1) / 2; });
+  // Both columns are open water. The way up is a late flick off the left flipper's tip into the
+  // right bubbles while they burst; the canister is the easier detour, off the right flipper.
+  // the capsule mock-up on the pool floor: its top is solid, its hatch a standup target
+  // the hanging spacesuit: a body the falls from the hall above glance off, and its boots a standup
+  SEG.push([300, 1296, 300, 1404, W_, -1, 17]);
+  const STANDS = [];
+  const stand = (x, y, dx, dy, half, fx, fy, kind, rad) => { STANDS.push([x, y, dx, dy, half, fx, fy, kind, rad || 4]); };
+  stand(300, 1700, 1, 0, 6, 0, 1, 'hatch', 9);         // 0: the capsule's hatch, rounded so nothing rests on it
+  stand(300, 1428, 1, 0, 14, 0, 1, 'suit');            // 1: the suit's boots
+
+  // ============================================================
+  // THE SIMULATOR HALL (room 2, y 0-1000)
+  // ============================================================
+  // the four console screens, standups along the console tops
+  [97, 236, 340, 397].forEach((x) => stand(x, 693, 1, 0, 5, 0, 1, 'screen', 7));     // 2-5: rounded, so nothing rests on one
+  // the centrifuge, centred on its painting
+  // It turns clockwise on screen. The cup takes the ball at eight o'clock,
+  // where it is moving up and to the left, the way the loading ramp points;
+  // it lets go at ten o'clock, moving up and to the right, at the roof hatch.
+  const CF = { hx: 300, hy: 352, A: 175, hubR: 46, room: 2, loadAng: 210 * Math.PI / 180, throwAng: 160 * Math.PI / 180 };
+  CIRC.push([CF.hx, CF.hy, CF.hubR, POST, -1]);
+  CF.load = [CF.hx + Math.cos(CF.loadAng) * CF.A, CF.hy - Math.sin(CF.loadAng) * CF.A];
+  // the roof hatch the throw leaves through
+  const HATCH = [177, 365];
+
+  // ---------- saucers: the oxygen canisters and the simulator capsule ----------
+  // [x, y, capture radius, kick vx, kick vy, kind, room]
+  const SAUCERS = [
+    { x: 514, y: 2442, cap: 18, kick: [-330, 60], kind: 'can', room: 0 },
+    { x: 58, y: 1470, cap: 18, kick: [320, -40], kind: 'can', room: 1 },      // over the left vent: ride the bubbles to it
+    { x: 72, y: 470, cap: 18, kick: [300, 40], kind: 'can', room: 2 },
+    { x: 468, y: 606, cap: 18, kick: [-280, 80], kind: 'scoop', room: 2 },
+  ];
+  // Each is a cup that faces down: it takes a ball shot up into it, and the
+  // tank above it turns away a ball that falls onto it from above.
+  SAUCERS.forEach((s, i) => {
+    s.i = i; post(s.x, s.y - 30, 13, false);
+    // by a side wall, a hood from the wall over the tank, so nothing settles between them
+    const R0 = ROOMS[s.room];
+    if (s.x - R0.xl < 70) SEG.push([R0.xl, s.y - 56, s.x + 10, s.y - 40, W_, -1, 3]);
+    if (R0.xr - s.x < 70) SEG.push([R0.xr, s.y - 56, s.x - 10, s.y - 40, W_, -1, 3]);
+  });
+  const CANS = SAUCERS.filter((s) => s.kind === 'can');
+
+  DROPS.forEach(([x, y, dx, dy, h], i) => SEG.push([x - dx * h, y - dy * h, x + dx * h, y + dy * h, DROP, i, 5]));
+  STANDS.forEach(([x, y, dx, dy, h, , , , rad], i) => SEG.push([x - dx * h, y - dy * h, x + dx * h, y + dy * h, STAND, i, rad]));
+
+  // ============================================================
+  // RAISED RAILS: wire ramps the ball rides as a bead, on 3D paths
+  // ============================================================
+  // A rail is a path [x, y, z]: x and y on the wall, z out from it toward the
+  // player. On a rail the ball moves along the path under gravity (straight
+  // down the screen, so only the path's own climb in y counts), loses a little
+  // to rolling, and is released at the far end. Too slow and it rolls back out
+  // of the mouth it went in by. z is what makes a corkscrew a corkscrew.
+  const RAILS = [];
+  function rail(def) {
+    const P3 = resample(def.smooth === false ? def.pts : cat(def.pts, 10), 3);
+    const n = P3.length, X = new Float64Array(n), Y = new Float64Array(n), Z = new Float64Array(n), S = new Float64Array(n);
+    for (let i = 0; i < n; i++) { X[i] = P3[i][0]; Y[i] = P3[i][1]; Z[i] = P3[i][2] || 0; if (i) S[i] = S[i - 1] + dist3(P3[i - 1], P3[i]); }
+    const r = Object.assign({ id: RAILS.length, n, X, Y, Z, S, L: S[n - 1], pts: P3 }, def);
+    r.t0 = tangentAt(P3, 0); r.t1 = tangentAt(P3, n - 1);
+    if (def.mouth) {
+      const hw = def.mouth, nx = r.t0[1], ny = -r.t0[0];
+      r.gate = [[X[0] + nx * hw, Y[0] + ny * hw], [X[0] - nx * hw, Y[0] - ny * hw]];
+    }
+    RAILS.push(r);
+    return r;
+  }
+  // a corkscrew: turns round a vertical axis at x = cx, rising from y0 to y1, z swinging out toward the player
+  function corkscrew(cx, y0, y1, rad, turns, z0, a0, n) {
+    const out = [];
+    for (let k = 0; k <= n; k++) { const t = k / n, a = (a0 || 0) + t * turns * Math.PI * 2; out.push([cx + Math.sin(a) * rad, y0 + (y1 - y0) * t, z0 + rad * (1 - Math.cos(a))]); }
+    return out;
+  }
+  // the plunger lane: up the gym's right edge in a clear tube, over the ropes, and down into the gym
+  const TUBE = rail({ name: 'tube', smooth: true, pts: [[580, 2962, 15], [580, 2700, 15], [580, 2280, 15], [579, 2110, 30], [570, 2056, 46], [548, 2032, 54], [512, 2030, 54], [478, 2044, 46], [456, 2070, 34], [446, 2094, 26]] });
+  // gym neck to the pool: a corkscrew up the left edge, into the pool through its wall, below the left vent
+  const RAMP_G = rail({ name: 'rampG', mouth: 30, pts: [[167.5, 2060, 0], [160, 2024, 16], [128, 1996, 34], [90, 1986, 40]]
+    .concat(corkscrew(72, 1968, 1800, 42, 1.75, 40, -Math.PI / 2, 28).slice(1))
+    .concat([[96, 1760, 70], [118, 1738, 56], [124, 1724, 30]]) });
+  // pool neck to the simulator hall: up the right edge, a corkscrew the other way, into the hall's right entry lane
+  const RAMP_P = rail({ name: 'rampP', mouth: 30, lift: 560, pts: [[540.5, 1060, 0], [541, 1024, 14], [544, 992, 34]]
+    .concat(corkscrew(544, 978, 806, -42, 1.75, 34, 0, 28).slice(1))
+    .concat([[520, 766, 70], [496, 742, 54], [488, 726, 30]]) });
+  // the loading ramp: up through the screens to the centrifuge's loading point
+  const LOAD = rail({ name: 'load', mouth: 26, pts: [[255, 625, 0], [232, 586, 14], [196, 524, 26], [166, 472, 26], [CF.load[0] + 2, CF.load[1] + 3, 22]] });
+  RAMP_G.dest = 1; RAMP_P.dest = 2;
+  const RAMPS = [RAMP_G, RAMP_P];
+
+  // ---------- the grid ----------
+  const NS = SEG.length;
+  const SAX = new Float64Array(NS), SAY = new Float64Array(NS), SDX = new Float64Array(NS), SDY = new Float64Array(NS),
+        SL2 = new Float64Array(NS), SRAD = new Float64Array(NS), SKIND = new Int8Array(NS), SID = new Int16Array(NS);
+  SEG.forEach((s, i) => { SAX[i] = s[0]; SAY[i] = s[1]; SDX[i] = s[2] - s[0]; SDY[i] = s[3] - s[1];
+    SL2[i] = SDX[i] * SDX[i] + SDY[i] * SDY[i] || 1e-9; SKIND[i] = s[4]; SID[i] = s[5]; SRAD[i] = s[6]; });
+  const CELL = 40, GX = Math.ceil(640 / CELL), GY = Math.ceil(3080 / CELL);
+  const GRID = Array.from({ length: GX * GY }, () => []);
+  SEG.forEach((s, i) => {
+    const pad = K.R + s[6] + 4;
+    const x0 = Math.max(0, Math.floor((Math.min(s[0], s[2]) - pad) / CELL)), x1 = Math.min(GX - 1, Math.floor((Math.max(s[0], s[2]) + pad) / CELL));
+    const y0 = Math.max(0, Math.floor((Math.min(s[1], s[3]) - pad) / CELL)), y1 = Math.min(GY - 1, Math.floor((Math.max(s[1], s[3]) + pad) / CELL));
+    for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) GRID[gy * GX + gx].push(i);
+  });
+  const STAMP = new Int32Array(NS); let stampN = 0;
+
+  // ---------- flippers ----------
+  const FL = FLIPPERS.map(([px, py, tx, ty, r1, r2, side, room]) => {
+    const rest = Math.atan2(ty - py, tx - px);
+    // the pool's flippers are under water: the water holds them back, so they swing slower
+    const wet = py > WATER.y0 && py < WATER.y1;
+    return { px, py, len: Math.hypot(tx - px, ty - py), r1, r2, side, room, rest, wet, up: side === 'L' ? rest - K.SWING : rest + K.SWING };
+  });
+  const NF = FL.length;
+
+  function rng(w) {
+    let t = (w.rs = (w.rs + 0x6D2B79F5) >>> 0);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  const jit = (w, k) => 1 + (rng(w) - 0.5) * 2 * k;
+
+  // ---------- the world ----------
+  function create(opts) {
+    const o = opts || {};
+    const w = {
+      rs: (o.seed >>> 0) || 1, t: 0, acc: 0,
+      phase: 'ready', timer: 0,
+      x: TUBE.X[0], y: TUBE.Y[0], vx: 0, vy: 0, z: 0,
+      rail: -1, rs_: 0, rv: 0, railT: 0,
+      hold: -1, holdT: 0,
+      keyL: false, keyR: false, keyP: false, pull: 0,
+      fa: new Float64Array(NF), fw: new Float64Array(NF), fn: new Uint8Array(NF),
+      ax: 0, ay: 0, at: 0, px: 0, py: 0, room: 0, onFlip: false,
+      drops: new Uint8Array(DROPS.length).fill(1), dropT: -1,
+      bumpT: new Float64Array(BUMPERS.length).fill(-9), slingT: new Float64Array(SLINGS.length).fill(-9), standT: new Float64Array(STANDS.length).fill(-9),
+      canT: new Float64Array(SAUCERS.length).fill(-99),        // when each saucer was last used
+      cfA: 0, cfW: 2 * Math.PI / K.CF_PERIOD,                    // the centrifuge's angle (screen, counter-clockwise) and speed
+      spinT: 0, throwT: 0,
+      events: [], notes: [],
+      g: newGame(),
+      stats: { flips: 0, nudges: 0, launches: 0, footDrains: 0, falls: 0, roomsLost: 0, cans: 0, o2Gained: 0, necks: [0, 0], neckFails: [0, 0],
+               loads: 0, loadFails: 0, scoops: 0, ballTime: 0, pockets: [], railNudges: 0, maxRoom: 0, graduated: false, gradT: -1, end: '' },
+    };
+    for (let i = 0; i < NF; i++) w.fa[i] = FL[i].rest;
+    w.cfA = (o.seed ? (o.seed * 2.39996) % (2 * Math.PI) : 0);   // every seed finds the arm somewhere else
+    toPlunger(w);
+    return w;
+  }
+  function newGame() {
+    return { points: 0, o2: K.O2_MAX, minY: FOOT_Y, inPlay: false, lowWarned: false, standHits: [0, 0, 0, 0, 0, 0] };
+  }
+  function clone(w) {
+    const c = Object.assign({}, w);
+    c.fa = new Float64Array(w.fa); c.fw = new Float64Array(w.fw); c.fn = new Uint8Array(w.fn);
+    c.drops = new Uint8Array(w.drops); c.bumpT = new Float64Array(w.bumpT); c.slingT = new Float64Array(w.slingT);
+    c.standT = new Float64Array(w.standT); c.canT = new Float64Array(w.canT);
+    c.events = []; c.notes = [];
+    c.g = JSON.parse(JSON.stringify(w.g));
+    c.stats = Object.assign({}, w.stats, { pockets: w.stats.pockets.slice(), necks: w.stats.necks.slice(), neckFails: w.stats.neckFails.slice() });
+    return c;
+  }
+  const ev = (w, e) => { if (w.events.length < 48) w.events.push(e); };
+  const shot = (w, name) => { ev(w, 'S:' + name); w.lastShot = name; };
+  const note = (w, text, kind) => { w.notes.push({ text, kind: kind || 'score', t: w.t }); if (w.notes.length > 6) w.notes.shift(); };
+  const fmt = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  function score(w, pts) { w.g.points += pts; }
+  const heightM = (y) => Math.max(0, Math.min(30, (FOOT_Y - y) / 100));
+
+  // ============================================================
+  // RULES
+  // ============================================================
+  const canLit = (w, i) => w.t - w.canT[i] >= K.CAN_DARK;
+  function refill(w, s) {
+    const g = w.g, before = g.o2;
+    g.o2 = Math.min(K.O2_MAX, g.o2 + K.O2_CAN);
+    w.stats.cans++; w.stats.o2Gained += g.o2 - before;
+    g.lowWarned = false;
+    note(w, 'Oxygen +' + Math.round(g.o2 - before) + ' s', 'o2'); ev(w, 'o2');
+    void s;
+  }
+  function hitBumper(w, i) { score(w, 100); w.bumpT[i] = w.t; ev(w, 'bump'); shot(w, 'bumpers'); }
+  function hitDrop(w, id) {
+    w.drops[id] = 0; score(w, 500); ev(w, 'drop'); shot(w, 'weights');
+    if (!w.drops[0] && !w.drops[1] && !w.drops[2]) { score(w, 5000); note(w, 'Weight rack cleared  5,000', 'score'); w.dropT = w.t + 0.8; ev(w, 'bank'); }
+  }
+  function hitStand(w, id) {
+    const T = STANDS[id], kind = T[7];
+    w.standT[id] = w.t; ev(w, 'stand');
+    w.g.standHits[id] = (w.g.standHits[id] || 0) + 1;
+    if (kind === 'hatch') { score(w, 1000); shot(w, 'hatch'); }
+    else if (kind === 'suit') { score(w, 2500); shot(w, 'suit'); note(w, 'Spacesuit check  2,500', 'score'); }
+    else {
+      score(w, 750); shot(w, 'screens');
+      const sc = [2, 3, 4, 5].every((k) => w.g.standHits[k] > 0);
+      if (sc && !w.g.screensDone) { w.g.screensDone = true; score(w, 10000); note(w, 'All four screens  10,000', 'score'); ev(w, 'bank'); }
+    }
+  }
+
+  // ---------- ball handling ----------
+  function toPlunger(w) {
+    w.phase = 'ready'; w.rail = -1; w.rs_ = 0; w.rv = 0; w.hold = -1; w.pull = 0;
+    w.x = TUBE.X[0]; w.y = TUBE.Y[0]; w.vx = 0; w.vy = 0; w.g.inPlay = false; w.room = 0;
+  }
+  function setKeys(w, L, R) {
+    if (L && !w.keyL) { w.stats.flips++; ev(w, 'flip'); }
+    if (R && !w.keyR) { w.stats.flips++; ev(w, 'flip'); }
+    w.keyL = !!L; w.keyR = !!R;
+  }
+  function setPlunger(w, on) {
+    if (w.phase !== 'ready') { w.keyP = false; return; }
+    if (w.keyP && !on && w.pull > 0.02) {
+      w.phase = 'play'; w.rail = TUBE.id; w.rs_ = 0; w.rv = K.PLUNGE_V * w.pull; w.railT = 0;
+      w.stats.launches++; ev(w, 'plunge'); w.pull = 0;
+    }
+    w.keyP = !!on;
+  }
+  function launch(w, pull) {
+    if (w.phase !== 'ready') return false;
+    w.keyP = true; w.pull = pull == null ? 1 : pull; setPlunger(w, false); return true;
+  }
+
+  function stepFlippers(w) {
+    for (let i = 0; i < NF; i++) {
+      const f = FL[i];
+      const d = Math.hypot(w.x - f.px, w.y - f.py), same = w.room === f.room && w.phase === 'play';
+      if (w.fn[i]) { if (d > K.NEAR_OUT || !same) w.fn[i] = 0; } else if (d < K.NEAR_IN && same) w.fn[i] = 1;
+      const held = (f.side === 'L' ? w.keyL : w.keyR) && w.fn[i];
+      const target = held ? f.up : f.rest;
+      const da = target - w.fa[i];
+      if (Math.abs(da) < 1e-9) { w.fw[i] = 0; continue; }
+      const dir = da > 0 ? 1 : -1;
+      let sp = Math.abs(w.fw[i]) * (Math.sign(w.fw[i]) === dir ? 1 : 0);
+      sp = held ? Math.min(f.wet ? K.W_UP_WET : K.W_UP, sp + K.ACC_UP * DT) : K.W_DOWN;
+      let s = dir * sp * DT;
+      if (Math.abs(s) >= Math.abs(da)) { s = da; w.fa[i] += s; w.fw[i] = 0; continue; }
+      w.fa[i] += s; w.fw[i] = s / DT;
+    }
+  }
+
+  function collide(w) {
+    let touched = false, hit = 0;
+    const R = K.R;
+    w.onFlip = false;
+    stampN++;
+    const gx0 = Math.max(0, Math.floor((w.x - R) / CELL)), gx1 = Math.min(GX - 1, Math.floor((w.x + R) / CELL));
+    const gy0 = Math.max(0, Math.floor((w.y - R) / CELL)), gy1 = Math.min(GY - 1, Math.floor((w.y + R) / CELL));
+    for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
+      const cell = GRID[gy * GX + gx];
+      for (let k = 0; k < cell.length; k++) {
+        const i = cell[k];
+        if (STAMP[i] === stampN) continue;
+        STAMP[i] = stampN;
+        let kind = SKIND[i];
+        let t = ((w.x - SAX[i]) * SDX[i] + (w.y - SAY[i]) * SDY[i]) / SL2[i];
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const ex = w.x - (SAX[i] + t * SDX[i]), ey = w.y - (SAY[i] + t * SDY[i]);
+        const lim = R + SRAD[i], d2 = ex * ex + ey * ey;
+        if (d2 >= lim * lim) continue;
+        const d = Math.sqrt(d2) || 1e-6, nx = ex / d, ny = ey / d;
+        if (kind === DROP && !w.drops[SID[i]]) { const T = DROPS[SID[i]]; if (nx * T[5] + ny * T[6] > -0.2) continue; kind = W_; }
+        if (kind === ONEWAY) { if (w.vy >= 0 || ey < 0) continue; kind = W_; }
+        w.x += nx * (lim - d); w.y += ny * (lim - d);
+        const vn = w.vx * nx + w.vy * ny;
+        if (vn < 0) {
+          const el = kind === W_ ? (SRAD[i] > 0 ? K.E_RUBBER : K.E_WALL) : kind === STAND ? 0.3 : kind === DROP ? 0.25 : K.E_RUBBER;
+          const e = -vn > K.REST ? el : 0;
+          w.vx -= (1 + e) * vn * nx; w.vy -= (1 + e) * vn * ny;
+          if (-vn > hit) hit = -vn;
+          if (kind === SLING && -vn > K.SLING_MIN && t > 0.12 && t < 0.88) {
+            // only the face fires, as on a real machine: a ball on a corner post just bounces
+            const S = SLINGS[SID[i]], fnx = S.n[0], fny = S.n[1];
+            const out = w.vx * fnx + w.vy * fny, sk = K.SLING_KICK * jit(w, 0.08);
+            if (out < sk) { w.vx += (sk - out) * fnx; w.vy += (sk - out) * fny; }
+            w.slingT[SID[i]] = w.t; score(w, 10); ev(w, 'sling');
+          } else if (kind === STAND && -vn > 90 && w.t - w.standT[SID[i]] > 0.25) { const T = STANDS[SID[i]]; if (nx * T[5] + ny * T[6] > 0.2) hitStand(w, SID[i]); }
+          else if (kind === DROP && -vn > 60) { const T = DROPS[SID[i]]; if (nx * T[5] + ny * T[6] > 0.2) hitDrop(w, SID[i]); }
+        }
+        touched = true;
+      }
+    }
+    for (let i = 0; i < NF; i++) {
+      const f = FL[i];
+      if (f.room !== w.room) continue;
+      const dxp = w.x - f.px, dyp = w.y - f.py;
+      if (dxp * dxp + dyp * dyp > (f.len + f.r1 + R + 6) ** 2) continue;
+      const ca = Math.cos(w.fa[i]), sa = Math.sin(w.fa[i]);
+      let t = (dxp * ca + dyp * sa) / f.len;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const qx = f.px + ca * f.len * t, qy = f.py + sa * f.len * t;
+      const rad = f.r1 + (f.r2 - f.r1) * t, lim = R + rad;
+      const ex = w.x - qx, ey = w.y - qy, d2 = ex * ex + ey * ey;
+      if (d2 >= lim * lim) continue;
+      const d = Math.sqrt(d2) || 1e-6, nx = ex / d, ny = ey / d;
+      w.x += nx * (lim - d); w.y += ny * (lim - d);
+      const cx = qx + nx * rad - f.px, cy = qy + ny * rad - f.py;
+      const om = w.fw[i], svx = -om * cy, svy = om * cx;
+      let rvx = w.vx - svx, rvy = w.vy - svy;
+      const vn = rvx * nx + rvy * ny;
+      if (vn < 0) {
+        const e = -vn > K.REST ? K.E_FLIP : 0;
+        rvx -= (1 + e) * vn * nx; rvy -= (1 + e) * vn * ny;
+        w.vx = svx + rvx; w.vy = svy + rvy;
+        if (-vn > hit) hit = -vn;
+      }
+      touched = true; w.onFlip = true;
+    }
+    for (let i = 0; i < CIRC.length; i++) {
+      const c = CIRC[i], kind = c[3];
+      const ex = w.x - c[0], ey = w.y - c[1], lim = R + c[2];
+      if (ex > lim || ex < -lim || ey > lim || ey < -lim) continue;
+      const d2 = ex * ex + ey * ey;
+      if (d2 >= lim * lim) continue;
+      const d = Math.sqrt(d2) || 1e-6, nx = ex / d, ny = ey / d;
+      w.x = c[0] + nx * lim; w.y = c[1] + ny * lim;
+      const vn = w.vx * nx + w.vy * ny;
+      if (kind === BUMPER) {
+        const kick = K.BUMP_KICK * jit(w, 0.08);
+        const out = Math.max(kick, -vn * K.E_WALL);
+        w.vx += (out - vn) * nx; w.vy += (out - vn) * ny;
+        hitBumper(w, c[4]);
+      } else if (vn < 0) {
+        const e = -vn > K.REST ? K.E_RUBBER : 0;
+        w.vx -= (1 + e) * vn * nx; w.vy -= (1 + e) * vn * ny;
+        if (-vn > hit) hit = -vn;
+      }
+      touched = true;
+    }
+    if (touched) { const k = 1 - K.ROLL * DT; w.vx *= k; w.vy *= k; }
+    if (hit > 260) ev(w, 'hit');
+    return touched;
+  }
+
+  // ---------- zones: water, bubble vents, the treadmill ----------
+  const ventOn = (w, i) => { if (K.VENT_FORCE != null) return K.VENT_FORCE; const V = VENTS[i], per = K.VENT_ON + K.VENT_OFF; return ((w.t + V.phase) % per) < K.VENT_ON; };
+  function zones(w, touched) {
+    let gk = 1, vent = -1;
+    for (let i = 0; i < VENTS.length; i++) { const V = VENTS[i]; if (w.x > V.x0 && w.x < V.x1 && w.y > V.y0 && w.y < V.y1 && ventOn(w, i)) vent = i; }
+    w.inVent = vent;
+    if (w.y > WATER.y0 - K.R && w.x > WATER.x0 && w.x < WATER.x1 && w.y < WATER.y1) {
+      const frac = Math.max(0, Math.min(1, (w.y - WATER.y0 + K.R) / (2 * K.R)));
+      gk = 1 - frac * (1 - K.WATER_G);
+      if (vent < 0) {
+        const rs = Math.hypot(w.vx, w.vy), k = Math.min(1, (K.WATER_K + K.WATER_Q * rs) * frac * DT);
+        w.vx -= w.vx * k; w.vy -= w.vy * k;
+      }
+      if (!w.wet && frac > 0.5) { w.wet = true; ev(w, 'splash'); }
+    } else if (w.wet && w.y < WATER.y0 - K.R) { w.wet = false; ev(w, 'surface'); }
+    // a bubble current takes hold of the ball and carries it up
+    if (vent >= 0) { const V = VENTS[vent], k = Math.min(1, K.VENT_K * DT); w.vx += ((V.cx - w.x) * 4 - w.vx) * k; w.vy += (-K.VENT_V - w.vy) * k; if (w.ventWas !== vent) { ev(w, 'bubbles'); shot(w, 'vent' + vent); } }
+    w.ventWas = vent;
+    if (touched) for (const B of BELTS) {
+      if (w.x > B.x0 && w.x < B.x1 && w.y > B.y - K.R - 3 && w.y < B.y) { w.vx += (B.v - w.vx) * Math.min(1, K.BELT_K * DT); w.onBelt = true; }
+    }
+    return gk;
+  }
+
+  // ---------- rails ----------
+  function railPos(r, s) {
+    if (s <= 0) return [r.X[0], r.Y[0], r.Z[0], 0];
+    if (s >= r.L) return [r.X[r.n - 1], r.Y[r.n - 1], r.Z[r.n - 1], r.n - 2];
+    let lo = 0, hi = r.n - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (r.S[m] <= s) lo = m; else hi = m; }
+    const u = (s - r.S[lo]) / (r.S[hi] - r.S[lo] || 1);
+    return [r.X[lo] + (r.X[hi] - r.X[lo]) * u, r.Y[lo] + (r.Y[hi] - r.Y[lo]) * u, r.Z[lo] + (r.Z[hi] - r.Z[lo]) * u, lo];
+  }
+  function enterRail(w, r, v) { w.rail = r.id; w.rs_ = 0.5; w.rv = v; w.railT = 0; ev(w, 'rail'); }
+  function release(w, x, y, vx, vy) {
+    w.rail = -1; w.x = x; w.y = y; w.vx = vx; w.vy = vy; w.px = x; w.py = y; w.z = 0;
+    w.ax = x; w.ay = y; w.at = w.t;
+  }
+  function stepRail(w) {
+    const r = RAILS[w.rail];
+    w.railT += DT;
+    const i = railPos(r, w.rs_)[3];
+    const slope = (r.Y[i + 1] - r.Y[i]) / (r.S[i + 1] - r.S[i] || 1);       // + when the path goes DOWN the screen
+    let a = K.G * slope;
+    if (w.rv > 0) a -= K.RAIL_FRIC; else if (w.rv < 0) a += K.RAIL_FRIC;
+    const v0 = w.rv;
+    w.rv += a * DT;
+    // a bubble line: the pool's way up is a pipe the bubbles push the ball along
+    if (r.lift && w.rv < r.lift) w.rv += (r.lift - w.rv) * Math.min(1, 6 * DT);
+    if (v0 > 0 && w.rv < 0 && slope >= 0) w.rv = 0;
+    if (v0 < 0 && w.rv > 0 && slope <= 0) w.rv = 0;
+    if (w.rv === 0 && slope > -0.02 && !r.lift) w.rv = -30;      // stopped where the path is level: it rolls back, it never parks
+    w.rs_ += w.rv * DT;
+    const p = railPos(r, w.rs_); w.x = p[0]; w.y = p[1]; w.z = p[2];
+    if (w.railT > 9) { w.stats.railNudges++; w.stats.pockets.push(['rail:' + r.name, Math.round(w.x), Math.round(w.y)]); w.rs_ = r.L + 1; w.rv = 200; }
+    if (w.rs_ >= r.L) return railEnd(w, r);
+    if (w.rs_ <= 0 && w.rv <= 0) return railBack(w, r);
+  }
+  function railEnd(w, r) {
+    const g = w.g, sp = Math.max(0, w.rv);
+    if (r === TUBE) {
+      const v = Math.max(120, Math.min(420, sp)) * jit(w, 0.12), a = Math.atan2(r.t1[1], r.t1[0]) + (rng(w) - 0.5) * 0.3;
+      release(w, r.X[r.n - 1], r.Y[r.n - 1], Math.cos(a) * v, Math.sin(a) * v);
+      if (!g.inPlay) { g.inPlay = true; ev(w, 'launch'); }
+    } else if (r === RAMP_G || r === RAMP_P) {
+      const k = r === RAMP_G ? 0 : 1;
+      w.stats.necks[k]++; score(w, k === 0 ? 5000 : 10000);
+      note(w, k === 0 ? 'Up into the pool' : 'Up into the simulator hall', 'big'); ev(w, 'neck'); shot(w, 'neck');
+      const v = Math.max(160, Math.min(360, sp)) * jit(w, 0.1);
+      release(w, r.X[r.n - 1], r.Y[r.n - 1], r.t1[0] * v, Math.max(40, r.t1[1] * v));
+    } else if (r === LOAD) {
+      // the cup takes the ball only if it is passing the loading point now
+      if (cupNear(w)) return catchBall(w);
+      w.stats.loadFails++; shot(w, 'loadMiss'); ev(w, 'clank');
+      w.rs_ = r.L - 0.5; w.rv = -Math.max(60, sp * 0.3);
+    }
+  }
+  function railBack(w, r) {
+    if (r === TUBE) { toPlunger(w); return; }
+    if (r === RAMP_G || r === RAMP_P) { w.stats.neckFails[r === RAMP_G ? 0 : 1]++; shot(w, 'neckFail'); ev(w, 'rampFail'); }
+    if (r === LOAD) { shot(w, 'loadBack'); }
+    const v = Math.min(-60, w.rv);
+    release(w, r.X[0] - r.t0[0] * 2, r.Y[0] - r.t0[1] * 2, r.t0[0] * v, r.t0[1] * v);
+    w.gateCool = r.id;
+  }
+
+  // ---------- the centrifuge ----------
+  // The arm turns counter-clockwise on screen. Its angle is measured the
+  // mathematical way with y up, so the cup is at (hx + A cos a, hy - A sin a).
+  const wrapA = (a) => { a = (a + Math.PI) % (2 * Math.PI); if (a < 0) a += 2 * Math.PI; return a - Math.PI; };
+  const cupPos = (a) => [CF.hx + Math.cos(a) * CF.A, CF.hy - Math.sin(a) * CF.A];
+  const cupNear = (w) => Math.abs(wrapA(w.cfA - CF.loadAng)) <= K.CF_WIN * Math.PI / 180;
+  function catchBall(w) {
+    w.phase = 'spin'; w.spinT = 0; w.rail = -1; w.stats.loads++;
+    score(w, 25000); note(w, 'The centrifuge has you', 'big'); ev(w, 'catch'); shot(w, 'centrifuge');
+  }
+  // the cup's velocity on screen, turning clockwise at w rad/s
+  const cupVel = (a, om) => [Math.sin(a) * CF.A * om, Math.cos(a) * CF.A * om];
+  function stepSpin(w) {
+    w.spinT += DT;
+    const u = Math.min(1, w.spinT / K.CF_SPIN), w0 = 2 * Math.PI / K.CF_PERIOD, w1 = 2 * Math.PI * K.CF_TURNS;
+    w.cfW = w0 + (w1 - w0) * u * u;
+    const before = w.cfA;
+    w.cfA = wrapA(w.cfA - w.cfW * DT);
+    const p = cupPos(w.cfA), v = cupVel(w.cfA, w.cfW); w.x = p[0]; w.y = p[1]; w.vx = v[0]; w.vy = v[1];
+    if (u >= 1 && wrapA(before - CF.throwAng) >= 0 && wrapA(w.cfA - CF.throwAng) < 0) {
+      // the throw: straight off the cup, up through the roof hatch
+      w.phase = 'thrown'; w.throwT = 0; ev(w, 'throw');
+    }
+  }
+  function stepThrown(w) {
+    w.throwT += DT;
+    w.cfW = Math.max(2 * Math.PI / K.CF_PERIOD, w.cfW - DT * 3); w.cfA = wrapA(w.cfA - w.cfW * DT);
+    w.vy += K.G * DT; w.x += w.vx * DT; w.y += w.vy * DT;
+    if (w.y < w.g.minY) w.g.minY = w.y;
+    if (w.y < -140) graduate(w);
+  }
+  function graduate(w) {
+    const g = w.g;
+    w.phase = 'won'; g.minY = TOP_Y; g.o2 = K.O2_MAX; w.stats.graduated = true; w.stats.gradT = w.stats.ballTime; w.stats.end = 'graduated';
+    score(w, 100000); note(w, 'Training complete', 'big'); ev(w, 'win');
+  }
+
+  // ---------- sensors ----------
+  function crossed(ax, ay, bx, by, x0, y0, x1, y1) {
+    const c0 = (bx - ax) * (y0 - ay) - (by - ay) * (x0 - ax), c1 = (bx - ax) * (y1 - ay) - (by - ay) * (x1 - ax);
+    if ((c0 > 0) === (c1 > 0)) return 0;
+    const t = ((x1 - ax) * (bx - ax) + (y1 - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2);
+    if (t < 0 || t > 1) return 0;
+    return c1 > 0 ? 1 : -1;
+  }
+  function sensors(w) {
+    // the rail mouths: in the right way, and it rides
+    for (const r of [RAMP_G, RAMP_P, LOAD]) {
+      const gt = r.gate;
+      if (Math.abs(w.y - r.Y[0]) > 60) continue;
+      const c = crossed(gt[0][0], gt[0][1], gt[1][0], gt[1][1], w.px, w.py, w.x, w.y);
+      if (!c) continue;
+      const vin = w.vx * r.t0[0] + w.vy * r.t0[1];
+      if (vin > 0 && w.gateCool !== r.id) { enterRail(w, r, vin); return true; }
+      if (vin < 0) w.gateCool = -1;
+    }
+    if (w.gateCool >= 0) { const r = RAILS[w.gateCool]; if (Math.hypot(w.x - r.X[0], w.y - r.Y[0]) > 40) w.gateCool = -1; }
+    // saucers: a lit canister or the simulator capsule takes the ball
+    for (const s of SAUCERS) {
+      if (Math.abs(w.y - s.y) > s.cap || Math.abs(w.x - s.x) > s.cap) continue;
+      if (Math.hypot(w.x - s.x, w.y - s.y) >= s.cap) continue;
+      if (w.vy > -40) continue;
+      if (s.kind === 'can' && !canLit(w, s.i)) continue;
+      if (s.kind === 'scoop' && w.t - w.canT[s.i] < 1.5) continue;
+      w.hold = s.i; w.holdT = 0; w.x = s.x; w.y = s.y; w.vx = w.vy = 0; w.canT[s.i] = w.t; ev(w, 'hole');
+      if (s.kind === 'can') { refill(w, s); score(w, 1000); shot(w, 'can'); }
+      else { w.stats.scoops++; score(w, 5000); note(w, 'Simulator run  5,000', 'score'); shot(w, 'scoop'); }
+      return true;
+    }
+    return false;
+  }
+
+  // ---------- one step ----------
+  function stepOnce(w) {
+    w.t += DT;
+    stepFlippers(w);
+    const g = w.g;
+    if (w.phase === 'ready') {
+      if (w.keyP) w.pull = Math.min(1, w.pull + DT / K.PULL_T);
+      w.x = TUBE.X[0]; w.y = TUBE.Y[0] + w.pull * 26;
+      stepArm(w);
+      return;
+    }
+    if (w.phase === 'spin') { stepSpin(w); return; }
+    if (w.phase === 'thrown') { stepThrown(w); return; }
+    if (w.phase === 'won' || w.phase === 'over') { stepArm(w); return; }
+    if (w.phase === 'drain') {
+      stepArm(w);
+      w.timer += DT;
+      if (w.timer >= K.DRAIN_WAIT) toPlunger(w);
+      return;
+    }
+    // play
+    stepArm(w);
+    if (g.inPlay) {
+      g.o2 -= K.O2_DRAIN * DT; w.stats.ballTime += DT;
+      if (g.o2 <= 30 && !g.lowWarned) { g.lowWarned = true; note(w, 'Low oxygen', 'warn'); ev(w, 'low'); }
+      if (g.o2 <= 0) { g.o2 = 0; w.phase = 'over'; w.stats.end = 'oxygen'; ev(w, 'over'); return; }
+    }
+    if (w.dropT > 0 && w.t >= w.dropT) { w.dropT = -1; w.drops.fill(1); }
+    if (w.hold >= 0) return stepHold(w);
+    if (w.rail >= 0) { stepRail(w); trackRoom(w); return; }
+    w.px = w.x; w.py = w.y;
+    w.onBelt = false; w.inVent = -1;
+    const gk = zones(w, w.lastTouch);
+    w.vy += K.G * gk * DT;
+    const a = 1 - K.AIR * DT; w.vx *= a; w.vy *= a;
+    const sp = Math.hypot(w.vx, w.vy);
+    if (sp > K.VMAX) { w.vx *= K.VMAX / sp; w.vy *= K.VMAX / sp; }
+    w.x += w.vx * DT; w.y += w.vy * DT;
+    w.lastTouch = collide(w);
+    trackRoom(w);
+    if (sensors(w)) return;
+    // the machine's foot: past the gym's flippers and out
+    if (w.y > FOOT_Y + K.R) return footDrain(w);
+    // A ball that has not moved for STUCK_T is in a pocket the world should
+    // not have; count it and nudge it out. A ball held on a raised flipper is
+    // a cradle, the player's choice, and is left alone.
+    const cradle = (w.keyL || w.keyR) && w.onFlip;
+    if (Math.hypot(w.x - w.ax, w.y - w.ay) > K.STUCK_D || cradle) { w.ax = w.x; w.ay = w.y; w.at = w.t; }
+    else if (w.t - w.at > K.STUCK_T) {
+      w.stats.pockets.push([Math.round(w.x), Math.round(w.y)]);
+      w.vx = (rng(w) - 0.5) * 240; w.vy = -260; w.at = w.t; w.stats.nudges++; ev(w, 'nudge');
+    }
+    // a ball that keeps moving inside one small box is caught in a loop
+    const bx = w.box;
+    if (!bx || w.t - bx[4] > 8) w.box = [w.x, w.y, w.x, w.y, w.t];
+    else {
+      if (w.x < bx[0]) bx[0] = w.x; if (w.y < bx[1]) bx[1] = w.y; if (w.x > bx[2]) bx[2] = w.x; if (w.y > bx[3]) bx[3] = w.y;
+      const nearFlip = (w.y - ROOMS[w.room].y0) > 820;
+      if (w.t - bx[4] > 7.9 && bx[2] - bx[0] < 90 && bx[3] - bx[1] < 120 && !nearFlip && !cradle) {
+        w.stats.pockets.push(['loop', Math.round((bx[0] + bx[2]) / 2), Math.round((bx[1] + bx[3]) / 2)]);
+        w.vx = (rng(w) - 0.5) * 400; w.vy = 200; w.stats.nudges++; ev(w, 'nudge'); w.box = null;
+      }
+    }
+  }
+  function stepArm(w) { if (w.phase !== 'spin' && w.phase !== 'thrown') { w.cfW = 2 * Math.PI / K.CF_PERIOD; w.cfA = wrapA(w.cfA - w.cfW * DT); } }
+  // Which room the ball is in, its best height, and the falls between rooms.
+  function trackRoom(w) {
+    const g = w.g;
+    if (w.y < g.minY) g.minY = w.y;
+    const r = Math.max(0, Math.min(2, roomOf(w.y)));
+    if (r !== w.room) {
+      if (r < w.room && w.rail < 0) {
+        // a fall: out of the chute and into the room below (it can cascade)
+        w.stats.falls++; w.stats.roomsLost += w.room - r; ev(w, 'fall'); shot(w, 'fall');
+        note(w, 'Fell into ' + ROOMS[r].name.toLowerCase(), 'warn');
+        w.vx += (rng(w) - 0.5) * 60;          // the chute's lip: no two falls land alike
+      }
+      w.room = r;
+      if (r > w.stats.maxRoom) w.stats.maxRoom = r;
+    }
+  }
+  function stepHold(w) {
+    w.holdT += DT;
+    const s = SAUCERS[w.hold], hold = s.kind === 'can' ? K.CAN_HOLD : K.SCOOP_HOLD;
+    if (w.holdT >= hold) {
+      const kx = s.kick[0] * jit(w, 0.15), ky = s.kick[1] * jit(w, 0.3);
+      w.hold = -1; release(w, s.x + Math.sign(kx) * 4, s.y, kx, ky); ev(w, 'holeOut');
+    }
+  }
+  function footDrain(w) {
+    const g = w.g;
+    w.rail = -1; w.hold = -1; w.stats.footDrains++; shot(w, 'foot');
+    g.o2 = Math.max(0, g.o2 - K.O2_FOOT);
+    note(w, 'Back to the start: oxygen -' + K.O2_FOOT + ' s', 'warn'); ev(w, 'drain');
+    if (g.o2 <= 0) { w.phase = 'over'; w.stats.end = 'oxygen'; ev(w, 'over'); return; }
+    w.phase = 'drain'; w.timer = 0;
+  }
+  function tick(w, dt) {
+    w.acc += Math.min(dt, 0.1);
+    while (w.acc >= DT) { stepOnce(w); w.acc -= DT; }
+  }
+  function steps(w, n) { for (let i = 0; i < n; i++) stepOnce(w); }
+
+  // The story beat line and the room line.
+  function beatText(w) {
+    if (w.phase === 'won') return 'Training complete';
+    if (w.phase === 'spin' || w.phase === 'thrown') return 'The centrifuge has you';
+    if (w.phase === 'over') return 'Out of oxygen';
+    return 'Ride the centrifuge';
+  }
+  const roomText = (w) => ROOMS[w.room].name + ', room ' + (w.room + 1) + ' of 3';
+
+  return { K, DT, FL, SEG, CIRC, RAILS, TUBE, RAMP_G, RAMP_P, LOAD, RAMPS, DRAW, ROOMS, NECKS, BELTS, BUMPERS, WEIGHTS, DROPS, STANDS,
+    WATER, VENTS, CF, HATCH, SAUCERS, CANS, SLINGS, GUIDES, FOOTS, TOP_Y, FOOT_Y,
+    create, clone, setKeys, setPlunger, launch, tick, steps, stepOnce, railPos, roomOf, heightM, fmt, beatText, roomText,
+    canLit, ventOn, cupPos, cupVel, cupNear, wrapA, toPlunger,
+    _rules: { refill, hitBumper, hitDrop, hitStand, catchBall, graduate, footDrain, railEnd, enterRail } };
+})();
+
+if (typeof module === 'object' && module.exports) { module.exports = SIM; return; }
+
+// ============================================================
+// PAGE
+// ============================================================
+const UI = root.ZAM_UI;
+const K = SIM.K;
+const HARNESS = /[?&]harness=1(&|$)/.test(location.search);
+
+// ---------- MODE ----------
+// A zero-wide first frame must not read as a phone (DESIGN-SYSTEM 2).
+const MODE = (matchMedia('(pointer: coarse)').matches ||
+              (window.innerWidth > 0 && window.innerWidth < 768)) ? 'mobile' : 'desktop';
+document.body.classList.add('mode-' + MODE);
+
+// ---------- THE 3D WORLD ----------
+// The world is drawn in 3D (render3d.js, three.js) on a WebGL canvas UNDER
+// this one; this canvas draws only the chrome. ?flat=1, or a browser with no
+// WebGL, gets a flat drawing of the same world instead.
+const FLAT = /[?&]flat=1(&|$)/.test(location.search);
+const glCanvas = document.getElementById('world3d');
+let r3d = null;
+
+// ---------- CANVAS ----------
+let LW, LH;
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const gameWrap = canvas.parentElement;
+canvas.style.touchAction = 'none';
+function setCanvasVars() {
+  if (MODE === 'mobile') { LW = window.innerWidth; LH = window.innerHeight; }
+  else { LW = 760; LH = 600; }
+  document.body.style.setProperty('--canvas-w', LW + 'px');
+  document.body.style.setProperty('--canvas-h', LH + 'px');
+}
+let DPR = 1, SCALE = 1;
+function resizeCanvas() {
+  DPR = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+  const rect = canvas.getBoundingClientRect();
+  const dW = rect.width || LW, dH = rect.height || LH;
+  const bW = Math.round(dW * DPR), bH = Math.round(dH * DPR);
+  if (canvas.width !== bW) canvas.width = bW;
+  if (canvas.height !== bH) canvas.height = bH;
+  SCALE = Math.min(bW / LW, bH / LH);
+  ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+}
+function fitFullscreen() {
+  if (MODE === 'mobile') { gameWrap.style.width = window.innerWidth + 'px'; gameWrap.style.height = window.innerHeight + 'px'; return; }
+  const active = document.body.classList.contains('focus-mode');
+  if (!active) { gameWrap.style.width = ''; gameWrap.style.height = ''; return; }
+  const vw = window.innerWidth, vh = window.innerHeight, aspect = LW / LH;
+  let cw = vw, ch = Math.round(vw / aspect);
+  if (ch > vh) { ch = vh; cw = Math.round(vh * aspect); }
+  gameWrap.style.width = cw + 'px'; gameWrap.style.height = ch + 'px';
+}
+function onResize() {
+  if (MODE === 'mobile') setCanvasVars();
+  fitFullscreen(); resizeCanvas(); layout(); render();
+}
+
+// ---------- AUDIO ----------
+const sfx = root.ZSFX ? root.ZSFX.create({ storageKey: 'zam.ascent.sfx', gain: 2.5 }) : null;
+let soundOn = sfx ? sfx.isOn() : false;
+function playEvents(w) {
+  if (!sfx || !soundOn) { w.events.length = 0; return; }
+  let n = 0;
+  for (const e of w.events) {
+    if (n > 3) break;
+    if (e === 'flip') { sfx.tone(150, 0.035, 0.07, 'square'); n++; }
+    else if (e === 'bump') { sfx.tone(180, 0.07, 0.09, 'triangle'); n++; }
+    else if (e === 'sling') { sfx.tone(300, 0.04, 0.07, 'square'); n++; }
+    else if (e === 'drop' || e === 'hole') { sfx.play('drop'); n++; }
+    else if (e === 'stand') { sfx.play('pop'); n++; }
+    else if (e === 'bank') { sfx.play('finish'); n++; }
+    else if (e === 'plunge') { sfx.tone(200, 0.08, 0.08, 'triangle'); n++; }
+    else if (e === 'launch') { sfx.play('start'); n++; }
+    else if (e === 'holeOut') { sfx.play('thump'); n++; }
+    else if (e === 'o2') { sfx.play('unlock'); n++; }
+    else if (e === 'neck') { sfx.play('success'); n++; }
+    else if (e === 'rampFail' || e === 'clank') { sfx.play('land'); n++; }
+    else if (e === 'splash') { sfx.tone(260, 0.12, 0.05, 'sine'); n++; }
+    else if (e === 'bubbles') { sfx.tone(520, 0.08, 0.03, 'sine'); n++; }
+    else if (e === 'fall') { sfx.play('fail'); n++; }
+    else if (e === 'drain') { sfx.play('error'); n++; }
+    else if (e === 'low') { sfx.tone(330, 0.25, 0.05, 'triangle'); n++; }
+    else if (e === 'catch') { sfx.play('finish'); n++; }
+    else if (e === 'throw' || e === 'win') { sfx.play('win'); n++; }
+    else if (e === 'over') { sfx.play('fail'); n++; }
+  }
+  w.events.length = 0;
+}
+let spinTone = 0;
+function spinSound(w) {
+  // the spin-up: a rising hum while the arm winds up, quiet and smooth
+  if (!sfx || !soundOn || w.phase !== 'spin') return;
+  const now = w.spinT;
+  if (now - spinTone < 0.18) return;
+  spinTone = now;
+  sfx.tone(120 + 420 * Math.min(1, now / K.CF_SPIN), 0.2, 0.035, 'triangle');
+}
+
+// ---------- ANALYTICS ----------
+const NOOP = { init(){}, gameStart(){}, levelStart(){}, levelComplete(){}, levelRestart(){}, hintUsed(){} };
+const T = () => (root.ZAM_TRACK || NOOP);
+T().init('ascent');
+
+// ---------- COLOURS ----------
+// Chrome takes tokens (shared/tokens.css), restated because canvas cannot read
+// CSS variables. Nothing in the chrome is any other colour.
+const C = {
+  bgTop: '#1A2A45', bgMid: '#131F36', bgBot: '#0E1726',
+  card: '#131F36', cardLine: 'rgba(255,255,255,0.12)', scrim: 'rgba(10,16,28,',
+  ink72: 'rgba(255,255,255,0.72)', ink82: 'rgba(255,255,255,0.82)', ink90: 'rgba(255,255,255,0.90)', ink92: 'rgba(255,255,255,0.92)',
+  white: '#FFFFFF', accent: '#C24A39', accentText: '#FF6B5C', sun: '#FFD23F', green: '#5DD39E', brand: '#B0E0E6',
+  tint10: 'rgba(255,255,255,0.10)', tint07: 'rgba(255,255,255,0.07)',
+};
+
+// ---------- LAYOUT ----------
+const SIDE_PAD = () => (MODE === 'mobile' ? 16 : 30);
+const BAND = () => (MODE === 'mobile' ? 64 : 56);
+// Phone: one band, three rows: the controls with height and points, the story line, the oxygen gauge.
+const topBand = () => (MODE === 'mobile' ? BAND() + 30 + 30 : BAND());
+const PANEL_W = 224, PANEL_GAP = 14;
+const botPad = () => (MODE === 'mobile' ? 64 : 8);
+// How much of the wall the camera spans, top to bottom, in world units.
+// Desktop: 860 (86% of a room) in the play column. Phone: a whole room, the
+// width deciding the scale, so the room's 600 fit across the phone.
+const SPAN_DESKTOP = 860;
+let view = { x: 0, y: 0, w: 0, h: 0 }, pills = [], plungerBtn = null, panel = null, panelUsed = null;
+let cam = { cy: 2560, span: SPAN_DESKTOP, cx: 300 }, camReady = false;
+function spanFor() {
+  if (MODE === 'mobile') return Math.max(1060, 620 * view.h / view.w);
+  return SPAN_DESKTOP;
+}
+function layout() {
+  const vx = SIDE_PAD(), vy = topBand();
+  const vw = MODE === 'mobile' ? Math.max(60, LW - SIDE_PAD() * 2) : Math.max(60, LW - SIDE_PAD() * 2 - PANEL_W - PANEL_GAP);
+  const vh = Math.max(60, LH - topBand() - botPad());
+  view = { x: vx, y: vy, w: vw, h: vh };
+  panel = MODE === 'mobile' ? null : { x: LW - SIDE_PAD() - PANEL_W, y: topBand() + 2, w: PANEL_W, h: LH - topBand() - 2 - 24 };
+  plungerBtn = MODE === 'mobile' ? { cx: LW - SIDE_PAD() - UI.PILL.iconW / 2, cy: LH - botPad() / 2, r: UI.PILL.iconW / 2 } : null;
+  cam.span = spanFor();
+  if (r3d) {
+    glCanvas.style.background = 'radial-gradient(110% ' + (110 * LW / LH).toFixed(3) + '% at 32% 0%, ' + C.bgTop + ' 0%, ' + C.bgMid + ' 60%, ' + C.bgBot + ' 100%)';
+    r3d.layout(LW, LH, view, DPR);
+    r3d.setView(cam);
+  }
+}
+// world units to the frame: a point on the wall (or h out from it)
+function W2S(x, y, h) {
+  if (r3d) return r3d.project(x, y, h || 0);
+  const k = view.h / cam.span;
+  return [view.x + view.w / 2 + (x - cam.cx) * k, view.y + view.h / 2 + (y - cam.cy) * k];
+}
+
+// ---------- STATE ----------
+let world = SIM.create({ seed: (Date.now() >>> 0) });
+let card = null;             // 'rules' | 'over' | 'won' | null: the first screen is the game
+let rulesScroll = 0, firstLaunchDone = false, endShown = false, wonAt = -1, bestH = 0;
+function restart() {
+  world = SIM.create({ seed: (Date.now() >>> 0) });
+  firstLaunchDone = false; endShown = false; wonAt = -1; heldL.clear(); heldR.clear(); heldP.clear(); keyL = keyR = keyP = false; camReady = false;
+}
+
+// ---------- THE FLAT WORLD (no WebGL, or ?flat=1) ----------
+const FLAT_ART = [];
+function flatArt() {
+  if (FLAT_ART.length) return;
+  for (const R0 of SIM.ROOMS) { const im = new Image(); im.decoding = 'async'; im.src = './art/' + R0.key + '.jpg'; FLAT_ART.push(im); }
+}
+function drawFlat() {
+  flatArt();
+  const k = view.h / cam.span, ox = view.x + view.w / 2 - cam.cx * k, oy = view.y + view.h / 2 - cam.cy * k;
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, LW, LH); ctx.clip();
+  ctx.translate(ox, oy); ctx.scale(k, k);
+  SIM.ROOMS.forEach((R0, i) => { const im = FLAT_ART[i]; if (im && im.complete && im.naturalWidth) ctx.drawImage(im, 0, R0.y0, 600, 1000); else { ctx.fillStyle = C.bgMid; ctx.fillRect(0, R0.y0, 600, 1000); } });
+  ctx.fillStyle = 'rgba(40,150,200,0.25)'; ctx.fillRect(SIM.WATER.x0, SIM.WATER.y0, SIM.WATER.x1 - SIM.WATER.x0, SIM.WATER.y1 - SIM.WATER.y0);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const wl of SIM.DRAW.walls) { ctx.strokeStyle = '#2E3440'; ctx.lineWidth = wl.w + 2; ctx.beginPath(); wl.pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke(); ctx.strokeStyle = '#C9D0DA'; ctx.lineWidth = Math.max(2, wl.w * 0.5); ctx.stroke(); }
+  for (const r of SIM.RAILS) { ctx.strokeStyle = 'rgba(220,228,238,0.55)'; ctx.lineWidth = 6; ctx.beginPath(); for (let i = 0; i < r.n; i += 3) (i ? ctx.lineTo(r.X[i], r.Y[i]) : ctx.moveTo(r.X[i], r.Y[i])); ctx.stroke(); }
+  for (const c of SIM.CIRC) { ctx.fillStyle = c[3] === 1 ? '#3A3F47' : '#C9D0DA'; ctx.beginPath(); ctx.arc(c[0], c[1], c[2], 0, Math.PI * 2); ctx.fill(); }
+  for (const S of SIM.SLINGS) { ctx.fillStyle = '#C8301E'; ctx.beginPath(); S.pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.fill(); }
+  for (const s of SIM.SAUCERS) { ctx.fillStyle = s.kind === 'can' ? (SIM.canLit(world, s.i) ? '#5DD39E' : '#2F4F44') : '#E8B22E'; ctx.beginPath(); ctx.arc(s.x, s.y, 14, 0, Math.PI * 2); ctx.fill(); }
+  const cp = SIM.cupPos(world.cfA); ctx.strokeStyle = '#D9DDE3'; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(SIM.CF.hx, SIM.CF.hy); ctx.lineTo(cp[0], cp[1]); ctx.stroke();
+  ctx.fillStyle = '#E8B22E'; ctx.beginPath(); ctx.arc(cp[0], cp[1], 20, 0, Math.PI * 2); ctx.fill();
+  for (let i = 0; i < SIM.FL.length; i++) { const f = SIM.FL[i], a = world.fa[i]; ctx.strokeStyle = world.fn[i] ? '#FFFFFF' : '#C9C3B6'; ctx.lineWidth = 22; ctx.beginPath(); ctx.moveTo(f.px, f.py); ctx.lineTo(f.px + Math.cos(a) * f.len, f.py + Math.sin(a) * f.len); ctx.stroke(); }
+  if (world.phase !== 'drain' && world.phase !== 'over') { const g = ctx.createRadialGradient(world.x - 5, world.y - 6, 2, world.x, world.y, 15); g.addColorStop(0, '#FFFFFF'); g.addColorStop(1, '#9AA6B6'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(world.x, world.y, 15, 0, Math.PI * 2); ctx.fill(); }
+  ctx.restore();
+}
+
+// ---------- RENDER ----------
+function drawWash() {
+  const bg = ctx.createRadialGradient(LW * 0.32, 0, 0, LW * 0.32, 0, LW * 1.1);
+  bg.addColorStop(0, C.bgTop); bg.addColorStop(0.6, C.bgMid); bg.addColorStop(1, C.bgBot);
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, LW, LH);
+}
+function fitText(s, max) {
+  if (ctx.measureText(s).width <= max) return s;
+  while (s.length > 4 && ctx.measureText(s + '...').width > max) s = s.slice(0, -1);
+  return s + '...';
+}
+function wrap(text, width, font) {
+  ctx.font = font;
+  const words = text.split(' '), lines = []; let line = '';
+  for (const wd of words) { const t = line ? line + ' ' + wd : wd; if (ctx.measureText(t).width > width && line) { lines.push(line); line = wd; } else line = t; }
+  if (line) lines.push(line);
+  return lines;
+}
+const NOTE_COL = { big: C.white, warn: C.accentText, o2: C.green, score: C.ink92 };
+function drawNote(nt) {
+  ctx.font = '600 16px Inter, sans-serif';
+  const tw = Math.min(view.w - 24, ctx.measureText(nt.text).width + 32), cx = view.x + view.w / 2, cy = view.y + 24;
+  ctx.fillStyle = 'rgba(19,31,54,0.92)'; UI.roundRectPath(ctx, cx - tw / 2, cy - 17, tw, 34, 17); ctx.fill();
+  ctx.fillStyle = NOTE_COL[nt.kind] || C.ink92; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(fitText(nt.text, tw - 24), cx, cy + 1); ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+}
+function drawAwards(w) {
+  const nt = w.notes[w.notes.length - 1];
+  if (nt && w.t - nt.t < 2.2 && !card) drawNote(nt);
+}
+const hM = (w) => SIM.heightM(w.g.minY);
+const fmtH = (m) => m.toFixed(1) + ' m';
+const LOW_O2 = 30;
+function drawHud() {
+  const w = world;
+  ctx.fillStyle = 'rgba(14,23,38,0.86)'; ctx.fillRect(0, 0, LW, topBand());
+  const cy = BAND() / 2;
+  pills = [];
+  if (MODE === 'mobile') {
+    // round icons, as climb has them: Restart, Rules, then the sound switch (the bottom right is the plunger's)
+    const items = ['restart', 'rules', 'sound'];
+    let x = SIDE_PAD() + UI.PILL.iconW / 2;
+    for (const id of items) { UI.drawRound(ctx, x, cy); UI.drawIcon(ctx, id, x, cy, { on: soundOn }); pills.push({ id, x: x - 22, y: cy - 22, w: 44, h: 44 }); x += UI.PILL.iconW + 10; }
+    drawPhoneRead(w);
+  } else {
+    const items = [{ id: 'sound', w: UI.PILL.iconW }, { id: 'restart', label: 'Restart' }, { id: 'rules', label: 'Rules' }];
+    for (const it of items) if (!it.w) it.w = UI.pillWidth(ctx, it.label);
+    let x = SIDE_PAD();
+    for (const it of items) {
+      const box = UI.drawPill(ctx, it.label || '', x + it.w / 2, cy, { w: it.w });
+      if (it.id === 'sound') UI.drawIcon(ctx, 'sound', x + it.w / 2, cy, { on: soundOn });
+      pills.push(Object.assign({ id: it.id }, box)); x += it.w + UI.PILL.gap;
+    }
+    drawPanel(w);
+  }
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  if (plungerBtn && w.phase === 'ready' && !card) {
+    const { cx, cy: py } = plungerBtn;
+    UI.drawRound(ctx, cx, py);
+    ctx.fillStyle = C.ink92; const pl = w.pull;
+    ctx.fillRect(cx - 2, py - 11 + pl * 8, 4, 16 - pl * 8); ctx.fillRect(cx - 8, py + 6, 16, 4);
+    ctx.font = '600 16px Inter, sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillStyle = C.ink72;
+    ctx.fillText('Hold to pull', cx - 34, py); ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  }
+}
+// The story line: the beat, and where you are, longest form first (DESIGN-SYSTEM 10.3).
+function storyForms(w) {
+  const beat = SIM.beatText(w), R0 = SIM.ROOMS[w.room];
+  if (w.phase === 'ready') {
+    const how = MODE === 'mobile' ? 'Hold the round button, let go to launch' : 'Hold Space, let go to launch';
+    return { beat, forms: [how, 'Launch the ball'] };
+  }
+  return { beat, forms: [R0.name + ', room ' + (w.room + 1) + ' of 3', R0.name + ', ' + (w.room + 1) + ' of 3', 'Room ' + (w.room + 1) + ' of 3'] };
+}
+function o2Read(w) {
+  const o2 = Math.max(0, w.g.o2), low = o2 <= LOW_O2 && w.phase !== 'won';
+  return { o2, low, txt: Math.ceil(o2) + ' s', frac: o2 / K.O2_MAX, col: low ? C.accentText : C.green };
+}
+function bar(x, y, wd, h, frac, col) {
+  ctx.fillStyle = C.tint10; UI.roundRectPath(ctx, x, y, wd, h, h / 2); ctx.fill();
+  if (frac > 0) { ctx.fillStyle = col; UI.roundRectPath(ctx, x, y, Math.max(h, wd * Math.min(1, frac)), h, h / 2); ctx.fill(); }
+}
+// DESKTOP: the Space Cadet panel. Height first, then the oxygen, the story beat, the points, the keys.
+function drawPanel(w) {
+  const P = panel; if (!P) return;
+  ctx.fillStyle = C.card; UI.roundRectPath(ctx, P.x, P.y, P.w, P.h, 22); ctx.fill();
+  ctx.strokeStyle = C.cardLine; ctx.lineWidth = 1; UI.roundRectPath(ctx, P.x + 0.5, P.y + 0.5, P.w - 1, P.h - 1, 22); ctx.stroke();
+  const x0 = P.x + 22, iw = P.w - 44, xr = x0 + iw;
+  ctx.textBaseline = 'alphabetic';
+  const label = (t, x, y, col, align) => {
+    ctx.font = '700 13px Inter, sans-serif'; ctx.fillStyle = col || C.ink72; ctx.textAlign = align || 'left';
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '1.2px';
+    ctx.fillText(t, x, y);
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+    ctx.textAlign = 'left';
+  };
+  const rule = (y) => { ctx.fillStyle = C.tint10; ctx.fillRect(x0, y, iw, 1); };
+  let y = P.y + 34;
+  // height: the headline
+  label('HEIGHT', x0, y);
+  label('BEST ' + fmtH(Math.max(bestH, hM(w))), xr, y, C.ink72, 'right');
+  ctx.font = '800 40px Inter, sans-serif'; ctx.fillStyle = C.white; ctx.fillText(fmtH(hM(w)), x0, y + 10 + 38);
+  y += 10 + 40 + 28; rule(y); y += 28;
+  // oxygen: text and bar, coral when low
+  const O = o2Read(w);
+  label(O.low ? 'LOW OXYGEN' : 'OXYGEN', x0, y, O.low ? C.accentText : null);
+  ctx.font = '700 16px Inter, sans-serif'; ctx.fillStyle = O.low ? C.accentText : C.ink92; ctx.textAlign = 'right'; ctx.fillText(O.txt, xr, y + 1); ctx.textAlign = 'left';
+  y += 12; bar(x0, y, iw, 12, O.frac, O.col); y += 12 + 26; rule(y); y += 28;
+  // the story beat and the room
+  const sf = storyForms(w);
+  label('STORY', x0, y);
+  for (const ln of wrap(sf.beat, iw, '800 18px Inter, sans-serif').slice(0, 2)) { y += 24; ctx.font = '800 18px Inter, sans-serif'; ctx.fillStyle = C.white; ctx.fillText(fitText(ln, iw), x0, y); }
+  ctx.font = '500 16px Inter, sans-serif'; ctx.fillStyle = C.ink90;
+  const line = sf.forms.find((f) => { ctx.font = '500 16px Inter, sans-serif'; return wrap(f, iw, ctx.font).length <= 2; }) || sf.forms[sf.forms.length - 1];
+  for (const ln of wrap(line, iw, '500 16px Inter, sans-serif').slice(0, 2)) { y += 22; ctx.fillText(ln, x0, y); }
+  y += 22; rule(y); y += 28;
+  // points
+  label('POINTS', x0, y); ctx.font = '700 16px Inter, sans-serif'; ctx.fillStyle = C.ink92; ctx.textAlign = 'right';
+  ctx.fillText(SIM.fmt(w.g.points), xr, y + 1); ctx.textAlign = 'left';
+  y += 14;
+  const foot = P.y + P.h - 22, footTop = foot - 22 - 16, keys = y + 12 <= footTop;
+  if (keys) { ctx.font = '500 16px Inter, sans-serif'; ctx.fillStyle = C.ink72; ctx.fillText('Flip: Z and /', x0, foot - 22); ctx.fillText('Launch: hold Space', x0, foot); }
+  panelUsed = { contentBottom: y, footTop: keys ? footTop : P.y + P.h - 16, panelBottom: P.y + P.h, keys };
+  ctx.textBaseline = 'top';
+}
+// PHONE: the band holds the icons with height and points, then the story line, then the oxygen gauge across.
+let phoneUsed = null;
+function drawPhoneRead(w) {
+  const cy = BAND() / 2, rowEnd = pills.length ? Math.max(...pills.filter((p) => p.y < BAND()).map((p) => p.x + p.w)) : 0, right = LW - SIDE_PAD();
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  ctx.font = '800 22px Inter, sans-serif'; ctx.fillStyle = C.white;
+  const hs = fmtH(hM(w)), hw = ctx.measureText(hs).width;
+  ctx.fillText(hs, right, cy + 1);
+  ctx.font = '600 16px Inter, sans-serif'; ctx.fillStyle = C.ink72;
+  const room = right - hw - 14 - rowEnd - 12;
+  const pf = [SIM.fmt(w.g.points) + ' points', SIM.fmt(w.g.points)].find((f) => ctx.measureText(f).width <= room);
+  if (pf) ctx.fillText(pf, right - hw - 14, cy + 1);
+  // the story line
+  ctx.textAlign = 'left';
+  const sf = storyForms(w), room2 = LW - SIDE_PAD() * 2;
+  ctx.font = '600 16px Inter, sans-serif'; ctx.fillStyle = C.ink92;
+  const cand = sf.forms.map((f) => sf.beat + '   ·   ' + f).concat(sf.forms, [sf.beat]);
+  const line = cand.find((f) => ctx.measureText(f).width <= room2) || fitText(cand[cand.length - 1], room2);
+  ctx.fillText(line, SIDE_PAD(), BAND() + 14);
+  // the oxygen gauge, the whole width
+  const O = o2Read(w), gy = BAND() + 30 + 15;
+  ctx.font = '700 13px Inter, sans-serif'; ctx.fillStyle = O.low ? C.accentText : C.ink72; ctx.fillText('OXYGEN', SIDE_PAD(), gy);
+  ctx.textAlign = 'right'; ctx.font = '700 16px Inter, sans-serif'; ctx.fillStyle = O.low ? C.accentText : C.ink92; ctx.fillText(O.txt, right, gy);
+  ctx.textAlign = 'left';
+  const bx = SIDE_PAD() + 70, bw = right - 52 - bx;
+  bar(bx, gy - 5, bw, 10, O.frac, O.col);
+  phoneUsed = { heightRight: right, heightLeft: right - hw, pointsLeft: pf ? right - hw - 14 - ctx.measureText(pf).width : null, rowEnd, line };
+}
+
+// ---------- CARDS (DESIGN-SYSTEM 5) ----------
+function rulesCopy() {
+  return [
+    MODE === 'mobile'
+      ? 'Hold the round button at the bottom right to pull the plunger, and let go to launch. Tap the left or right half of the screen to flip.'
+      : 'Hold Space to pull the plunger and let go to launch. Z flips left, / flips right. Only the flippers near the ball move.',
+    'Climb. Each room has a narrow neck at the top: a well timed flip sends the ball through it and up a wire ramp into the room above.',
+    'Your oxygen runs down all the time. Green oxygen canisters refill it, but they are off the way up, and each one rests after use.',
+    'Miss, and the ball can drop between the flippers into the room below. Past the gym\'s flippers, it goes back to the plunger and costs a fifth of the tank.',
+    'In the pool the water slows everything: land the ball in the bubbles while they rise and they carry it up. In the simulator hall, put the ball in the centrifuge\'s cup.',
+  ];
+}
+const dur = (sec) => { const m = Math.floor(sec / 60), q = Math.round(sec - m * 60); return (m ? m + (m === 1 ? ' minute ' : ' minutes ') : '') + q + (q === 1 ? ' second' : ' seconds'); };
+function endCopy(kind) {
+  const w = world, s = w.stats;
+  const where = SIM.ROOMS[s.maxRoom].name.toLowerCase();
+  if (kind === 'won') return [
+    'The centrifuge threw you up through the roof: the training centre is done. Next is the rocket, the second machine of the climb.',
+    'You climbed the gym, the pool and the simulator hall in ' + dur(s.gradT) + '.',
+    'Canisters used ' + s.cans + ', falls ' + s.falls + (s.footDrains ? ', back to the start ' + s.footDrains : '') + '.',
+  ];
+  return [
+    'Your tank ran dry. The highest you got was ' + fmtH(hM(w)) + ', in ' + where + '.',
+    'Canisters used ' + s.cans + ', falls ' + s.falls + (s.footDrains ? ', back to the start ' + s.footDrains : '') + '.',
+    'Canisters are the detour that keeps you climbing: take one when the tank is low.',
+  ];
+}
+function cardText(kind) {
+  if (kind === 'rules') return { title: 'How to play', titles: ['How to play', 'Rules'], sub: 'Climb the training centre and ride the centrifuge.', copy: rulesCopy(), cta: 'PLAY' };
+  if (kind === 'won') return { title: 'Training complete', titles: ['Training complete', 'Graduated'], sub: 'Height 30 m   ·   ' + SIM.fmt(world.g.points) + ' points. The rocket is next.', copy: endCopy('won'), cta: 'PLAY AGAIN' };
+  return { title: 'Out of oxygen', titles: ['Out of oxygen', 'Out of air'], sub: 'Height ' + fmtH(hM(world)) + '   ·   ' + SIM.fmt(world.g.points) + ' points', copy: endCopy('over'), cta: 'TRY AGAIN' };
+}
+function cardLayout(kind) {
+  const pw = Math.min(LW - 56, 470), ph = Math.min(LH - 20, 420);
+  const px = (LW - pw) / 2, py = Math.max(10, (LH - ph) / 2);
+  const HEAD = 154, FOOT = 98, bodyH = ph - HEAD - FOOT;
+  let rows = [], contentH = 0;
+  for (const r of cardText(kind).copy) { const lines = wrap(r, pw - 100, '500 16px Inter, sans-serif'); rows.push({ lines, y: contentH }); contentH += lines.length * 22 + 13; }
+  contentH -= 13;
+  return { pw, ph, px, py, HEAD, FOOT, bodyH, rows, contentH, scrollMax: Math.max(0, contentH - bodyH) };
+}
+function cardFit(kind) {
+  const L = cardLayout(kind || 'rules');
+  const inFrame = L.py >= 0 && L.py + L.ph <= LH && L.px >= 0 && L.px + L.pw <= LW;
+  const sum = L.HEAD + L.bodyH + L.FOOT;
+  // the subtitle must hold in its two lines
+  const tx = cardText(kind || 'rules'), subLines = wrap(tx.sub, L.pw - 56, '600 17px Inter, sans-serif').length;
+  const title = cardTitle(tx, L.pw); ctx.font = '800 40px Inter, sans-serif';
+  const titleFits = ctx.measureText(title).width <= L.pw - 40;
+  return { fits: inFrame && sum === L.ph && L.bodyH > 0 && subLines <= 2 && titleFits, cardH: L.ph, frameH: LH, viewportH: L.bodyH, contentH: L.contentH, scrollMax: L.scrollMax, overlapPx: Math.max(0, sum - L.ph), subLines, title, titleFits };
+}
+// the title at its house size, longest form that fits (DESIGN-SYSTEM 10.3): it never shrinks and is never clipped
+function cardTitle(tx, pw) {
+  ctx.font = '800 40px Inter, sans-serif';
+  const forms = tx.titles || [tx.title];
+  return forms.find((f) => ctx.measureText(f).width <= pw - 40) || forms[forms.length - 1];
+}
+const rulesFit = () => cardFit('rules');
+let ctaBox = null, cardBox = null;
+function drawCard() {
+  if (!card) { ctaBox = cardBox = null; return; }
+  const L = cardLayout(card), tx = cardText(card);
+  ctx.fillStyle = C.scrim + (card === 'rules' ? '0.88' : '0.82') + ')'; ctx.fillRect(0, 0, LW, LH);
+  ctx.fillStyle = C.card; UI.roundRectPath(ctx, L.px, L.py, L.pw, L.ph, 22); ctx.fill();
+  ctx.strokeStyle = C.cardLine; ctx.lineWidth = 1; UI.roundRectPath(ctx, L.px + 0.5, L.py + 0.5, L.pw - 1, L.ph - 1, 22); ctx.stroke();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = C.white; const title = cardTitle(tx, L.pw); ctx.font = '800 40px Inter, sans-serif'; ctx.fillText(title, L.px + L.pw / 2, L.py + 34 + 32);
+  ctx.fillStyle = C.ink82;
+  const subLines = wrap(tx.sub, L.pw - 56, '600 17px Inter, sans-serif').slice(0, 2);
+  ctx.font = '600 17px Inter, sans-serif';
+  subLines.forEach((ln, i) => ctx.fillText(ln, L.px + L.pw / 2, L.py + 34 + 54 + 18 + i * 24));
+  ctx.textAlign = 'left';
+  const by = L.py + L.HEAD;
+  rulesScroll = Math.max(0, Math.min(L.scrollMax, rulesScroll));
+  ctx.save(); ctx.beginPath(); ctx.rect(L.px, by, L.pw, L.bodyH); ctx.clip();
+  L.rows.forEach((r, i) => {
+    const y = by + r.y - rulesScroll;
+    ctx.fillStyle = C.accentText; ctx.beginPath(); ctx.arc(L.px + 43, y + 11, 12, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = C.bgBot; ctx.font = '800 14px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(i + 1), L.px + 43, y + 12);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = C.ink90; ctx.font = '500 16px Inter, sans-serif';
+    r.lines.forEach((ln, k) => ctx.fillText(ln, L.px + 66, y + 11 + k * 22));
+  });
+  ctx.restore();
+  if (rulesScroll > 0) fade(L.px, by, L.pw, 20, true);
+  if (rulesScroll < L.scrollMax) fade(L.px, by + L.bodyH - 20, L.pw, 20, false);
+  ctx.textBaseline = 'top';
+  ctaBox = UI.drawCTA(ctx, tx.cta, L.px + L.pw / 2, L.py + L.ph - 32 - UI.CTA.h / 2, C.accent);
+  cardBox = { x: L.px, y: L.py, w: L.pw, h: L.ph, bodyY: by, bodyH: L.bodyH };
+}
+function fade(x, y, w, h, top) {
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(top ? 0 : 1, 'rgba(19,31,54,1)'); g.addColorStop(top ? 1 : 0, 'rgba(19,31,54,0)');
+  ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+}
+
+let strobe = 0;          // harness only: a deliberate full-frame strobe, to prove the flash check can fail
+function render() {
+  if (r3d) {
+    try { r3d.render(world, cam); } catch (e) { drop3D(e); return render(); }
+    ctx.clearRect(0, 0, LW, LH);
+  } else { drawWash(); drawFlat(); }
+  drawAwards(world);
+  drawHud();
+  drawCard();
+  if (strobe) { const on = Math.floor(simClockVirtual * strobe * 2) % 2 === 0; ctx.fillStyle = on ? '#FFFFFF' : '#000000'; ctx.fillRect(0, 0, LW, LH); }
+}
+
+// ---------- INPUT ----------
+let keyL = false, keyR = false, keyP = false;
+const heldL = new Set(), heldR = new Set(), heldP = new Set();
+// A press lands when it happened, not at the next frame: the world is first
+// advanced to the event's own timestamp (climb's syncTo).
+let simClock = performance.now(), simClockVirtual = 0;
+function syncTo(e) {
+  if (card || manual || !e || !(e.timeStamp > 0)) return;
+  const d = e.timeStamp - simClock;
+  if (d > 0 && d < 100) { SIM.tick(world, d / 1000); simClock = e.timeStamp; }
+}
+function applyKeys(e) {
+  syncTo(e);
+  const L = keyL || heldL.size > 0, R = keyR || heldR.size > 0, P = keyP || heldP.size > 0;
+  if (sfx && (L || R || P)) sfx.ensureAudio();
+  if (card) { SIM.setKeys(world, false, false); SIM.setPlunger(world, false); return; }
+  const wasReady = world.phase === 'ready';
+  SIM.setKeys(world, L, R);
+  SIM.setPlunger(world, P);
+  if (wasReady && world.phase === 'play' && !firstLaunchDone) { firstLaunchDone = true; T().gameStart(); T().levelStart(1); }
+}
+const LEFT_KEYS = new Set(['KeyZ', 'ShiftLeft', 'ArrowLeft']);
+const RIGHT_KEYS = new Set(['Slash', 'ShiftRight', 'ArrowRight']);
+const PLUNGE_KEYS = new Set(['Space', 'Enter', 'NumpadEnter', 'ArrowDown']);
+window.addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (card && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); if (!e.repeat) closeCard(); return; }
+  if (LEFT_KEYS.has(e.code)) { e.preventDefault(); if (!e.repeat) { keyL = true; applyKeys(e); } }
+  else if (RIGHT_KEYS.has(e.code)) { e.preventDefault(); if (!e.repeat) { keyR = true; applyKeys(e); } }
+  else if (PLUNGE_KEYS.has(e.code)) { e.preventDefault(); if (!e.repeat) { keyP = true; applyKeys(e); } }
+});
+window.addEventListener('keyup', (e) => {
+  if (LEFT_KEYS.has(e.code)) { keyL = false; applyKeys(e); }
+  else if (RIGHT_KEYS.has(e.code)) { keyR = false; applyKeys(e); }
+  else if (PLUNGE_KEYS.has(e.code)) { keyP = false; applyKeys(e); }
+});
+function releaseAll() { keyL = keyR = keyP = false; heldL.clear(); heldR.clear(); heldP.clear(); applyKeys(); }
+window.addEventListener('blur', releaseAll);
+document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
+
+function toLogical(e) {
+  const rect = canvas.getBoundingClientRect();
+  return [(e.clientX - rect.left) * (LW / rect.width), (e.clientY - rect.top) * (LH / rect.height)];
+}
+const inBox = (b, x, y) => b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+let drag = null, pillDown = null;
+canvas.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  if (sfx) sfx.ensureAudio();
+  const [x, y] = toLogical(e);
+  if (card) {
+    if (inBox(ctaBox, x, y)) { pillDown = 'cta'; return; }
+    if (cardBox && x >= cardBox.x && x <= cardBox.x + cardBox.w && y >= cardBox.bodyY && y <= cardBox.bodyY + cardBox.bodyH) {
+      drag = { id: e.pointerId, y, s: rulesScroll }; canvas.setPointerCapture(e.pointerId);
+    }
+    return;
+  }
+  for (const p of pills) if (inBox(p, x, y)) { pillDown = p.id; return; }
+  try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+  const onPlungerBtn = plungerBtn && Math.hypot(x - plungerBtn.cx, y - plungerBtn.cy) < 30;
+  if (world.phase === 'ready' && (onPlungerBtn || x >= LW / 2)) heldP.add(e.pointerId);
+  else (x < LW / 2 ? heldL : heldR).add(e.pointerId);
+  applyKeys(e);
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (drag && e.pointerId === drag.id) { const [, y] = toLogical(e); rulesScroll = drag.s - (y - drag.y); }
+});
+function pointerEnd(e) {
+  const [x, y] = toLogical(e);
+  if (drag && e.pointerId === drag.id) drag = null;
+  if (pillDown) {
+    const id = pillDown; pillDown = null;
+    if (id === 'cta') { if (inBox(ctaBox, x, y)) closeCard(); }
+    else { const p = pills.find((q) => q.id === id); if (p && inBox(p, x, y)) pressPill(id); }
+  }
+  const had = heldL.delete(e.pointerId) | heldR.delete(e.pointerId) | heldP.delete(e.pointerId);
+  if (had) applyKeys(e);
+}
+canvas.addEventListener('pointerup', pointerEnd);
+canvas.addEventListener('pointercancel', pointerEnd);
+canvas.addEventListener('wheel', (e) => { if (card) { e.preventDefault(); rulesScroll += e.deltaY; } }, { passive: false });
+function pressPill(id) {
+  if (id === 'sound') { soundOn = !soundOn; if (sfx) sfx.setOn(soundOn); }
+  else if (id === 'restart') { T().levelRestart(1); restart(); }
+  else if (id === 'rules') { card = 'rules'; rulesScroll = 0; releaseAll(); }
+}
+function closeCard() {
+  if (card === 'over' || card === 'won') restart();
+  card = null; releaseAll();
+}
+
+// ---------- CAMERA ----------
+// Head on, following the ball up. It holds still while the ball moves in the
+// middle band of the view (the dead zone) and eases after it near an edge,
+// looking ahead of a fast ball. A relaunch is a cut, never a pan down the
+// building. On a phone the view frames the ball's whole room and eases to the
+// next when the ball changes room.
+const TOP_LIMIT = -90, BOT_LIMIT = 3040;
+function camClamp(cy, span) { return Math.max(TOP_LIMIT + span / 2, Math.min(BOT_LIMIT - span / 2, cy)); }
+let lastPhase = '';
+function stepCamera(dt) {
+  const w = world, span0 = spanFor();
+  let span = span0, target = cam.cy, cx = 300;
+  if (w.phase === 'spin' || (w.phase === 'thrown' && w.y > 120)) {
+    // the story beat: the view settles on the centrifuge and draws in a little
+    span = span0 * 0.86; target = SIM.CF.hy + 40;
+  } else if (w.phase === 'thrown' || w.phase === 'won') {
+    span = span0 * 0.86; target = Math.min(SIM.CF.hy, w.y);
+  } else if (MODE === 'mobile') {
+    const R0 = SIM.ROOMS[w.room];
+    target = R0.y0 + 500;
+    if (w.rail >= 0) target = w.y;                    // riding a ramp between rooms: go with it
+  } else if (w.rail >= 0) {
+    target = w.y;                                       // riding a ramp between rooms: go with it
+  } else {
+    // Desktop frames the ball's room with its floor at the foot of the view
+    // (84% of the room in view, flippers and all), and rises only when the ball
+    // climbs into the top sixth of the view, looking a little ahead of it.
+    const R0 = SIM.ROOMS[w.room], base = R0.y0 + 1020 - span / 2;
+    const lead = Math.max(-160, Math.min(0, w.vy * 0.12)), by = w.y + lead;
+    target = Math.min(base, by + span / 2 - span * 0.16);
+  }
+  target = camClamp(target, span);
+  const cut = !camReady || (w.phase === 'ready' && lastPhase !== 'ready');
+  lastPhase = w.phase;
+  if (cut) { cam.cy = target; cam.span = span; camReady = true; }
+  else {
+    const k = 1 - Math.exp(-dt * (MODE === 'mobile' ? 4 : 5));
+    cam.cy += (target - cam.cy) * k; cam.span += (span - cam.span) * (1 - Math.exp(-dt * 2.5));
+    // the ball never leaves the view
+    const m = cam.span * 0.42;
+    if (w.phase === 'play' && w.y < cam.cy - m) cam.cy = w.y + m; else if (w.phase === 'play' && w.y > cam.cy + m) cam.cy = w.y - m;
+    cam.cy = camClamp(cam.cy, cam.span);
+  }
+  cam.cx = cx;
+  if (r3d) r3d.setView(cam);
+}
+
+// ---------- LOOP ----------
+let last = performance.now(), manual = false;
+let autoFn = null;           // harness only: a simple player for frame-time and flash runs
+function advance(simDt, dt) {
+  if (!card) {
+    if (autoFn) autoFn(world, simDt);
+    SIM.tick(world, simDt);
+    if (world.events.indexOf('win') >= 0) { T().levelComplete(1); wonAt = world.t; }
+    playEvents(world); spinSound(world);
+    if (world.phase === 'won' && !endShown && world.t - wonAt > 1.4) { endShown = true; card = 'won'; rulesScroll = 0; bestH = 30; }
+    if (world.phase === 'over' && !endShown) { endShown = true; card = 'over'; rulesScroll = 0; bestH = Math.max(bestH, hM(world)); }
+  }
+  stepCamera(dt);
+}
+function frame(now) {
+  if (manual) return;
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const simDt = Math.min(0.05, Math.max(0, now - simClock) / 1000); simClock = Math.max(simClock, now);
+  advance(simDt, dt);
+  render();
+  requestAnimationFrame(frame);
+}
+
+// ---------- HARNESS (?harness=1) ----------
+// The side panel's own detector (DESIGN-SYSTEM 10.3): its content must end above the keys at its foot.
+function panelFit() {
+  if (!panel) {
+    const u = phoneUsed || {};
+    const overlap = u.pointsLeft != null ? Math.max(0, u.rowEnd + 8 - u.pointsLeft) : Math.max(0, u.rowEnd + 8 - u.heightLeft);
+    return { fits: overlap === 0 && u.heightLeft > u.rowEnd, mode: MODE, overlapPx: overlap, rowEnd: u.rowEnd, heightLeft: u.heightLeft, pointsLeft: u.pointsLeft, line: u.line };
+  }
+  const u = panelUsed || {};
+  const overlapPx = Math.max(0, (u.contentBottom || 0) - (u.footTop || 0));
+  return { fits: overlapPx === 0 && u.panelBottom <= LH && panel.x >= view.x + view.w, overlapPx, contentBottom: u.contentBottom, footTop: u.footTop, panelBottom: u.panelBottom, frameH: LH, viewRight: view.x + view.w, panelLeft: panel.x };
+}
+// Relative luminance of the frame in 25 overlapping windows a third of it each way (the WCAG area), for the flash check.
+let lumaCanvas = null;
+function lumaGrid() {
+  const W = 96, H = Math.max(8, Math.round(96 * LH / LW));
+  if (!lumaCanvas) lumaCanvas = document.createElement('canvas');
+  lumaCanvas.width = W; lumaCanvas.height = H;
+  const g = lumaCanvas.getContext('2d', { willReadFrequently: true });
+  g.fillStyle = '#0E1726'; g.fillRect(0, 0, W, H);
+  if (r3d && glCanvas) g.drawImage(glCanvas, 0, 0, W, H);
+  g.drawImage(canvas, 0, 0, W, H);
+  const d = g.getImageData(0, 0, W, H).data, L = new Float32Array(W * H);
+  const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  for (let i = 0; i < W * H; i++) L[i] = 0.2126 * lin(d[i * 4]) + 0.7152 * lin(d[i * 4 + 1]) + 0.0722 * lin(d[i * 4 + 2]);
+  const out = [], ww = Math.round(W / 3), hh = Math.round(H / 3);
+  for (let gy = 0; gy < 5; gy++) for (let gx = 0; gx < 5; gx++) {
+    const x0 = Math.round(gx * (W - ww) / 4), y0 = Math.round(gy * (H - hh) / 4); let s = 0;
+    for (let y = y0; y < y0 + hh; y++) for (let x = x0; x < x0 + ww; x++) s += L[y * W + x];
+    out.push(s / (ww * hh));
+  }
+  return out;
+}
+// Scenes for stills: the world put in a given state (for the harness only)
+function scene(name, opt) {
+  const o = opt || {};
+  restart(); card = null;
+  const w = world; w.phase = 'play'; w.g.inPlay = true; w.rail = -1; w.hold = -1; w.vx = 0; w.vy = 0;
+  const at = (x, y, vx, vy) => { w.x = x; w.y = y; w.px = x; w.py = y; w.ax = x; w.ay = y; w.vx = vx || 0; w.vy = vy || 0; w.room = SIM.roomOf(y); w.g.minY = Math.min(w.g.minY, y); };
+  // a room at rest: the ball held in a cradle on a raised flipper
+  const cradle = (room, side) => { const i = room * 2 + (side === 'L' ? 0 : 1); w.fa[i] = SIM.FL[i].up; w.fn[i] = 1; at(side === 'L' ? 205.6 : 394.4, SIM.ROOMS[room].y0 + 864.9); SIM.setKeys(w, side === 'L', side === 'R'); };
+  if (name === 'gym') cradle(0, 'L');
+  else if (name === 'pool') cradle(1, 'L');
+  else if (name === 'sim') cradle(2, 'R');
+  else if (name === 'water') { w.t = 0.3; at(212, 1640, -30, 60); }
+  else if (name === 'vent') { w.t = 2.45; at(541, 1690, 0, -500); }
+  else if (name === 'belt') at(300, 2452, 150, 0);
+  else if (name === 'ramp') { const r = SIM.RAMP_G; w.rail = r.id; w.rs_ = r.L * (o.u || 0.55); w.rv = 400; const p = SIM.railPos(r, w.rs_); w.x = p[0]; w.y = p[1]; w.z = p[2]; w.room = SIM.roomOf(w.y); w.g.minY = w.y; }
+  else if (name === 'fall') { at(300, 1960, 6, 700); w.room = 1; }
+  else if (name === 'catch') { w.cfA = SIM.CF.loadAng; SIM._rules.catchBall(w); w.spinT = o.spinT || 0.6; const p = SIM.cupPos(w.cfA); w.x = p[0]; w.y = p[1]; w.room = 2; w.g.minY = w.y; }
+  else if (name === 'throw') { w.phase = 'thrown'; w.cfA = SIM.CF.throwAng - 0.3; w.cfW = 2 * Math.PI * K.CF_TURNS; const p = SIM.cupPos(SIM.CF.throwAng); const v = SIM.cupVel(SIM.CF.throwAng, w.cfW); w.x = p[0]; w.y = p[1] - 120; w.vx = v[0]; w.vy = v[1] + 300; w.throwT = 0.1; w.room = 2; w.g.minY = w.y; }
+  else if (name === 'low') { at(205.6, 1864.9); w.g.o2 = 18; w.g.lowWarned = true; }
+  else if (name === 'won') { at(300, 400); w.stats.cans = 2; w.stats.falls = 1; w.g.points = 168250; SIM._rules.graduate(w); w.stats.gradT = 141; w.y = -200; endShown = true; card = 'won'; }
+  else if (name === 'over') { at(205.6, 1864.9); w.g.minY = 1240; w.stats.maxRoom = 1; w.stats.cans = 1; w.stats.falls = 2; w.stats.footDrains = 1; w.g.points = 41750; w.g.o2 = 0; w.phase = 'over'; endShown = true; card = 'over'; }
+  if (o.o2 != null) w.g.o2 = o.o2;
+  if (o.points != null) w.g.points = o.points;
+  camReady = false; stepCamera(0); camReady = true;
+  return true;
+}
+if (HARNESS) {
+  root.__ascent = { SIM, get world() { return world; }, rulesFit, cardFit, panelFit, get card() { return card; }, closeCard, pressPill, restart, scene,
+    view: () => Object.assign({}, view, { cam: Object.assign({}, cam), LW, LH, MODE, renderer: r3d ? '3d' : 'flat' }), get r3d() { return r3d; },
+    project: (x, y, h) => W2S(x, y, h), render: () => render(), lumaGrid,
+    hits: () => ({ pills: pills.map((p) => Object.assign({}, p)), cta: ctaBox && Object.assign({}, ctaBox), plunger: plungerBtn && Object.assign({}, plungerBtn), card: cardBox && Object.assign({}, cardBox) }),
+    // a fixed clock for the flash check and the stills: the page stops its own loop, the harness steps it
+    manual(on) { manual = !!on; if (!manual) { last = performance.now(); simClock = last; requestAnimationFrame(frame); } },
+    step(ms) { const dt = ms / 1000; simClockVirtual += dt; advance(dt, dt); render(); },
+    strobe(hz) { strobe = hz || 0; },
+    // a player for the measurements: launches, and flips a side when the ball is over that flipper (or mashes)
+    auto(kind) {
+      let tL = 0, tR = 0, onL = false, onR = false, rs = 12345;
+      const rnd = () => { rs = (rs * 1103515245 + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
+      autoFn = !kind ? null : (w, dt) => {
+        if (w.phase === 'ready') { if (w.pull < 0.98) { w.keyP = true; } else SIM.setPlunger(w, false); return; }
+        if (w.phase !== 'play') { SIM.setKeys(w, false, false); return; }
+        tL -= dt; tR -= dt;
+        if (kind === 'masher') { if (tL <= 0) { onL = !onL; tL = 0.06 + rnd() * (onL ? 0.06 : 0.14); } if (tR <= 0) { onR = !onR; tR = 0.06 + rnd() * (onR ? 0.06 : 0.14); } }
+        else { const ly = w.y - SIM.ROOMS[w.room].y0; onL = ly > 820 && w.x < 300 && w.vy > -50; onR = ly > 820 && w.x >= 300 && w.vy > -50; }
+        SIM.setKeys(w, onL, onR);
+      };
+      if (kind && world.phase === 'ready') world.keyP = true;
+    },
+    stats: (reset) => r3d && r3d.stats(reset),
+    set card(v) { card = v; rulesScroll = 0; } };
+}
+
+// ---------- THE 3D WORLD: start it when its module has arrived ----------
+function start3D() {
+  if (FLAT || r3d || !glCanvas || !root.AscentR3D) return;
+  try { r3d = root.AscentR3D.create({ canvas: glCanvas, SIM, mode: MODE, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches }); }
+  catch (e) { r3d = null; glCanvas.style.display = 'none'; return; }
+  glCanvas.style.display = 'block';
+  glCanvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); drop3D(); });
+  layout(); render();
+}
+function drop3D(err) {
+  if (err && root.console) console.warn('ascent: 3D world off,', err && err.message);
+  r3d = null; if (glCanvas) glCanvas.style.display = 'none';
+  layout();
+}
+root.addEventListener('ascent-r3d', start3D);
+
+// ---------- BOOT ----------
+setCanvasVars();
+resizeCanvas();
+fitFullscreen();
+resizeCanvas();
+layout();
+window.addEventListener('resize', onResize);
+window.addEventListener('orientationchange', () => setTimeout(onResize, 100));
+window.addEventListener('splash-done', () => render());
+window.addEventListener('load', onResize);
+window.visualViewport?.addEventListener('resize', onResize);
+setTimeout(onResize, 0);
+setTimeout(onResize, 300);
+start3D();
+requestAnimationFrame(frame);
+})(typeof self !== 'undefined' ? self : this);

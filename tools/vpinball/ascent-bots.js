@@ -1,0 +1,339 @@
+/* Ascent, milestone 1 (the training centre): the shot map and the bots.
+
+   They run the game's own SIM (ascent/play.js loads in Node and hands it
+   over), so they play exactly what a person plays: the same world, the same
+   flippers, the same 480 Hz physics, the same oxygen.
+
+   SHOT MAP, per room
+     From a ball cradled on each flipper (held up until it is still), the
+     flipper is let go and pressed again after a delay, swept in 4 ms steps.
+     Each flip is scored by the first named thing the ball does: neck (into
+     the room's exit ramp and up it), neckFail (into it and rolled back), can
+     (an oxygen canister), load (up the loading ramp to the centrifuge's
+     loading point, with the time it took), scoop, weights, bumpers, suit,
+     hatch, screens, fall (down the centre drain to the room below), foot (out
+     of the machine's foot), pass (onto the other flipper), nothing.
+     In the pool the vents are held on for the map: a vent that is off
+     changes the shot, and the aimer waits for one that is on.
+
+   GAME BOTS (seeded; the same seeds for every bot)
+     idle      never flips. The floor.
+     masher    hammers both flippers at random, 60-120 ms presses, 60-200 ms gaps.
+     reflex    flips a side the instant the ball is on, or about to hit, a live
+               flipper on that side: perfect reactions, no aim.
+     aimer     the reflex player that also catches: it cradles a ball coming
+               down, waits for it to settle, picks the shot (the neck; or, by
+               its refill policy, a lit canister; in the hall, the loading ramp
+               timed to the cup), and fires the middle of that shot's window
+               with Gaussian timing noise sigma. In the pool it waits for the
+               vent it needs to be on; in the hall it waits for the cup.
+     refill policies for the aimer: never, low (below LOW s of oxygen), always.
+
+   Usage:
+     node tools/vpinball/ascent-bots.js shots                 the shot map
+     node tools/vpinball/ascent-bots.js bots [n] [maxS]       every bot and policy, n seeded runs each
+     node tools/vpinball/ascent-bots.js play <policy> [n] [first] [maxS] [--sigma=15] [--refill=low]
+*/
+'use strict';
+const SIM = require('../../ascent/play.js');
+const K = SIM.K, DT = SIM.DT, HZ = K.HZ;
+const LOW = 0.42 * K.O2_MAX;  // the refill-when-low policy's threshold: 42% of a full tank
+
+// ---------- set-ups ----------
+function playWorld(x, y, seed) {
+  const w = SIM.create({ seed: seed || 1 });
+  w.phase = 'play'; w.rail = -1; w.hold = -1; w.x = x; w.y = y; w.vx = 0; w.vy = 0;
+  w.px = x; w.py = y; w.ax = x; w.ay = y; w.g.inPlay = true; w.room = SIM.roomOf(y); w.canT.fill(-99);
+  return w;
+}
+const CRADLE_X = { L: 200.4, R: 399.6 }, CRADLE_LY = 866.2;
+function cradled(room, side) {
+  const y0 = SIM.ROOMS[room].y0;
+  const w = playWorld(side === 'L' ? 232 : 368, y0 + 820);
+  SIM.setKeys(w, side === 'L', side === 'R'); SIM.steps(w, HZ * 2.5);
+  return w;
+}
+const NAMED = new Set(['neck', 'neckFail', 'can', 'centrifuge', 'loadMiss', 'loadBack', 'scoop', 'weights', 'bumpers', 'suit', 'hatch', 'screens', 'fall', 'foot']);
+// The outcome of one flip: the first named thing after it.
+function outcome(w0, side, flipAt, holdMs) {
+  const w = SIM.clone(w0), room = w.room, y0 = SIM.ROOMS[room].y0;
+  const hold = holdMs || 250;
+  SIM.setKeys(w, false, false); w.events.length = 0;
+  let wentUp = false;
+  for (let i = 0; i < HZ * 4; i++) {
+    const tms = i * 1000 / HZ;
+    const on = tms >= flipAt && tms < flipAt + hold;
+    SIM.setKeys(w, on && side === 'L', on && side === 'R');
+    SIM.stepOnce(w);
+    for (const e of w.events) if (e === 'S:vent0' || e === 'S:vent1') { if (w.tVent == null) w.tVent = tms - flipAt; }
+    for (const e of w.events) if (e.startsWith('S:') && NAMED.has(e.slice(2))) {
+      let s = e.slice(2);
+      if (s === 'centrifuge' || s === 'loadMiss') return { shot: 'load', t: tms - flipAt };
+      if (w.tVent != null && (s === 'neck' || s === 'can')) return { shot: s, t: w.tVent, via: 'vent' };
+      // a shot that only glanced a target on its way: follow it to where it goes, for the ones that matter
+      if (s === 'screens' || s === 'hatch' || s === 'bumpers' || s === 'suit' || s === 'weights') { w.firstHit = w.firstHit || s; continue; }
+      return { shot: s, t: tms - flipAt, via: w.firstHit };
+    }
+    w.events.length = 0;
+    if (w.phase !== 'play') return { shot: w.phase, t: tms - flipAt };
+    if (w.y < y0 + 760) wentUp = true;
+    if (wentUp && w.rail < 0 && w.hold < 0 && w.y > y0 + 820 && w.vy > 0 && tms > flipAt + hold) {
+      const other = side === 'L' ? w.x > 330 : w.x < 270;
+      return { shot: other ? 'pass' : (w.firstHit || 'nothing'), t: tms - flipAt };
+    }
+  }
+  return { shot: w.firstHit || 'nothing', t: 4000 };
+}
+
+const SWEEP = [150, 1100], STEPMS = 4;
+function shotMap() {
+  const out = [];
+  const save = K.VENT_FORCE; K.VENT_FORCE = true;
+  for (let room = 0; room < 3; room++) for (const side of ['L', 'R']) {
+    const w = cradled(room, side), rows = [];
+    for (let tf = SWEEP[0]; tf <= SWEEP[1]; tf += STEPMS) { const r = outcome(w, side, tf); rows.push({ tf, shot: r.shot, t: r.t, via: r.via === 'vent' }); }
+    const wins = {};
+    let start = 0;
+    for (let i = 1; i <= rows.length; i++) {
+      if (i === rows.length || rows[i].shot !== rows[start].shot) {
+        const s = rows[start].shot, seg = rows.slice(start, i);
+        (wins[s] = wins[s] || []).push([rows[start].tf, rows[i - 1].tf + STEPMS, seg.reduce((a, r) => a + r.t, 0) / seg.length, seg.filter((r) => r.via).length / seg.length]);
+        start = i;
+      }
+    }
+    out.push({ name: SIM.ROOMS[room].key + ' ' + side, room, side, rows, wins });
+  }
+  K.VENT_FORCE = save;
+  return out;
+}
+// The best timing for each shot from each cradle: the middle of its widest window, and how long the shot takes.
+function aimTable(map) {
+  const t = {};
+  for (const c of map) {
+    t[c.name] = {};
+    for (const [s, ws] of Object.entries(c.wins)) {
+      const best = ws.reduce((a, b) => (b[1] - b[0] > a[1] - a[0] ? b : a));
+      t[c.name][s] = { at: (best[0] + best[1]) / 2, width: best[1] - best[0], total: ws.reduce((a, b) => a + b[1] - b[0], 0), travel: best[2], via: best[3] > 0.5 };
+    }
+  }
+  return t;
+}
+function printShotMap(map) {
+  const MAINS = ['neck', 'neckFail', 'load', 'loadBack', 'can', 'scoop', 'weights', 'bumpers', 'suit', 'hatch', 'screens', 'pass', 'fall', 'foot', 'nothing'];
+  console.log('SHOT MAP  (window = flip delay in ms after the cradle is let go; ' + STEPMS + ' ms steps; pool vents held on)');
+  for (const c of map) {
+    console.log('\n' + c.name);
+    for (const s of MAINS) {
+      const ws = c.wins[s]; if (!ws) continue;
+      const total = ws.reduce((a, b) => a + b[1] - b[0], 0), widest = Math.max(...ws.map((x) => x[1] - x[0]));
+      console.log('  ' + s.padEnd(10) + ('total ' + total + ' ms').padEnd(15) + ('widest ' + widest).padEnd(12) + ws.map((x) => x[0] + '-' + x[1]).join(' '));
+    }
+  }
+}
+
+// ============================================================
+// GAME BOTS
+// ============================================================
+function rngFrom(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s;
+  t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const gauss = (r) => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
+
+const FL = SIM.FL;
+function reflexSides(w) {
+  let L = false, R = false;
+  for (let i = 0; i < FL.length; i++) {
+    if (!w.fn[i]) continue;
+    const f = FL[i], ca = Math.cos(w.fa[i]), sa = Math.sin(w.fa[i]);
+    const dx = w.x - f.px, dy = w.y - f.py;
+    const t = (dx * ca + dy * sa) / f.len;
+    if (t < 0.1 || t > 1.15) continue;
+    const tc = Math.min(1, t);
+    if (w.y > f.py + sa * f.len * tc) continue;
+    const across = Math.abs(-dx * sa + dy * ca);
+    if (across < f.r1 + (f.r2 - f.r1) * tc + K.R + 7) { if (f.side === 'L') L = true; else R = true; }
+  }
+  return [L, R];
+}
+function reflexStep(w, st) {
+  const [L, R] = reflexSides(w);
+  for (const [side, want] of [['L', L], ['R', R]]) {
+    const s = st[side];
+    if (w.t < s.until) continue;
+    if (s.on) { s.on = false; s.until = w.t + 0.12; }
+    else if (want) { s.on = true; s.until = w.t + 0.12; }
+  }
+  return [st.L.on, st.R.on];
+}
+const newReflex = () => ({ L: { on: false, until: 0 }, R: { on: false, until: 0 } });
+
+// The cup's angle `dt` seconds from now, while it turns at its waiting speed (clockwise: the angle falls).
+const cupAt = (w, dt) => SIM.wrapA(w.cfA - (2 * Math.PI / K.CF_PERIOD) * dt);
+const RELEASE_K = 4;         // letting go on a moving arm is read by eye: four times the flip's timing error
+// What the aimer wants from this room now.
+function wants(w, refill) {
+  const r = w.room, o2 = w.g.o2;
+  const can = SIM.CANS.find((s) => s.room === r);
+  const lit = can && SIM.canLit(w, can.i);
+  const goCan = lit && (refill === 'always' ? o2 < K.O2_MAX - 5 : refill === 'low' ? o2 < LOW : false);
+  const out = [];
+  if (goCan) out.push('can');
+  out.push(r === 2 ? 'load' : 'neck');
+  return out;
+}
+function aimerKeys(w, st, aim, sigma, r, refill) {
+  if (w.phase !== 'play' || w.rail >= 0 || w.hold >= 0) { st.still = 0; st.release = null; return [false, false]; }
+  const y0 = SIM.ROOMS[w.room].y0;
+  if (st.shot) {
+    const t = (w.t - st.shot.t0) * 1000, sh = st.shot;
+    if (t < sh.tf) return [false, false];
+    if (t < sh.tf + 250) return [sh.side === 'L', sh.side === 'R'];
+    st.shot = null; st.cool = w.t + 0.35; return [false, false];
+  }
+  for (const side of ['L', 'R']) {
+    const cx = CRADLE_X[side], cy = y0 + CRADLE_LY;
+    if (Math.hypot(w.x - cx, w.y - cy) < 16 && Math.hypot(w.vx, w.vy) < 25) {
+      st.still = st.stillSide === side && Math.hypot(w.vx, w.vy) < 4 ? st.still + DT : 0; st.stillSide = side;
+      if (st.still < 0.25) return [side === 'L', side === 'R'];
+      const key = SIM.ROOMS[w.room].key, here = aim[key + ' ' + side], there = aim[key + ' ' + (side === 'L' ? 'R' : 'L')];
+      const usable = (tab, s) => tab[s] && tab[s].width >= 8;
+      let pick = null;
+      for (const s of wants(w, refill)) {
+        if (usable(here, s)) { pick = s; break; }
+        if (usable(there, s) && usable(here, 'pass') && !st.passed) { pick = 'pass'; break; }
+      }
+      if (!pick) pick = usable(here, 'pass') && !st.passed ? 'pass' : null;
+      if (!pick) { const opts = Object.keys(here).filter((s) => usable(here, s) && s !== 'fall' && s !== 'foot'); pick = opts[0] || 'nothing'; }
+      // Time it. The cup must be at the loading point when the ball gets there.
+      // The aimer works out when to let go of the cradle, then lets go with a
+      // person's error in reading a moving arm: RELEASE_K times sigma.
+      if (pick === 'load' && !st.release) {
+        const T = here[pick], arrive = (T.at + T.travel) / 1000, om = 2 * Math.PI / K.CF_PERIOD;
+        let wait = (((w.cfA - SIM.CF.loadAng) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI)) / om - arrive;
+        while (wait < 0.3) wait += K.CF_PERIOD;
+        st.release = { at: w.t + wait + (sigma ? gauss(r) * sigma * RELEASE_K / 1000 : 0), pick };
+      }
+      // In the pool, a shot that rides the bubbles must land in a burst: the right ones for the neck, the left for the canister.
+      if (w.room === 1 && here[pick] && here[pick].via && !st.release) {
+        const T = here[pick], arrive = (T.at + T.travel) / 1000, V = SIM.VENTS[pick === 'neck' ? 1 : 0], per = K.VENT_ON + K.VENT_OFF;
+        const want = 0.25;                                         // land a quarter second into the burst
+        let wait = ((want - (w.t + arrive + V.phase)) % per + per) % per;
+        while (wait < 0.3) wait += per;
+        st.release = { at: w.t + wait + (sigma ? gauss(r) * sigma * RELEASE_K / 1000 : 0), pick };
+      }
+      if (st.release && st.release.pick === pick) {
+        if (w.t < st.release.at) return [side === 'L', side === 'R'];       // hold the cradle and wait for the cup
+        st.release = null;
+      } else st.release = null;
+      st.passed = pick === 'pass';
+      st.picks[pick] = (st.picks[pick] || 0) + 1;
+      const T = here[pick] || { at: 400 };
+      st.shot = { side, tf: Math.max(0, T.at + (sigma ? gauss(r) * sigma : 0)), t0: w.t, pick, room: w.room };
+      st.still = 0;
+      return [false, false];
+    }
+  }
+  // the ball is coming down into the room's foot: raise the flipper it will land on, to catch it
+  const ly = w.y - y0;
+  if (w.t > st.cool && ly > 620 && w.vy > -80) {
+    const tt = Math.max(0, (870 - ly) / Math.max(200, w.vy + 1));
+    const xl = w.x + w.vx * tt;
+    if (xl < 290) return [true, false];
+    if (xl > 310) return [false, true];
+    return reflexStep(w, st.rx);
+  }
+  st.passed = st.passed && ly > 700;
+  return reflexStep(w, st.rx);
+}
+
+function play(policy, seed, maxT, aim, opts) {
+  const o = opts || {};
+  const w = SIM.create({ seed });
+  const r = rngFrom(seed * 7919 + 13);
+  const st = { rx: newReflex(), mL: { on: false, until: 0 }, mR: { on: false, until: 0 }, shot: null, still: 0, cool: 0, picks: {}, passed: false, result: {}, release: null };
+  const sigma = o.sigma || 0, refill = o.refill || 'low';
+  let readySince = -1;
+  while (w.phase !== 'over' && w.phase !== 'won' && w.t < maxT) {
+    if (w.phase === 'ready') {
+      SIM.setKeys(w, false, false);
+      if (readySince < 0) readySince = w.t;
+      if (w.t - readySince > 0.4) { SIM.launch(w, 1); readySince = -1; } else SIM.stepOnce(w);
+      continue;
+    }
+    let keys = [false, false];
+    if (w.phase === 'play') {
+      if (policy === 'masher') {
+        for (const m of [st.mL, st.mR]) if (w.t >= m.until) { m.on = !m.on; m.until = w.t + (m.on ? 0.06 + r() * 0.06 : 0.06 + r() * 0.14); }
+        keys = [st.mL.on, st.mR.on];
+      } else if (policy === 'reflex') keys = reflexStep(w, st.rx);
+      else if (policy === 'aimer') keys = aimerKeys(w, st, aim, sigma, r, refill);
+    }
+    SIM.setKeys(w, keys[0], keys[1]);
+    SIM.stepOnce(w);
+    // what each aimed shot did
+    const tr = st.shot && st.shot !== st.track ? (st.track = st.shot) : st.track;
+    if (tr && !tr.done && (w.t - tr.t0) * 1000 > tr.tf) {
+      let res = null;
+      for (const e of w.events) if (e.startsWith('S:') && NAMED.has(e.slice(2)) && !['screens', 'hatch', 'bumpers', 'suit', 'weights'].includes(e.slice(2))) { res = e.slice(2); break; }
+      if (!res && (w.t - tr.t0) > 5) res = 'none';
+      if (!res && w.phase !== 'play') res = w.phase;
+      if (res) { const k = tr.pick + '>' + res; st.result[k] = (st.result[k] || 0) + 1; tr.done = true; }
+    }
+    w.events.length = 0; w.notes.length = 0;
+  }
+  const s = w.stats;
+  return { seed, graduated: s.graduated, gradT: s.gradT, maxH: +SIM.heightM(w.g.minY).toFixed(2), maxRoom: s.maxRoom, points: w.g.points,
+    falls: s.falls, roomsLost: s.roomsLost, footDrains: s.footDrains, cans: s.cans, o2Gained: s.o2Gained, playT: +s.ballTime.toFixed(1),
+    end: s.end || (w.phase === 'won' ? 'graduated' : 'timeout'), nudges: s.nudges, railNudges: s.railNudges, pockets: s.pockets,
+    necks: s.necks.slice(), neckFails: s.neckFails.slice(), loads: s.loads, loadFails: s.loadFails, scoops: s.scoops, o2End: +w.g.o2.toFixed(1),
+    picks: st.picks, result: st.result };
+}
+
+function summarise(label, res) {
+  const mean = (f) => res.reduce((a, g) => a + f(g), 0) / res.length;
+  const grads = res.filter((g) => g.graduated);
+  const ends = {}; res.forEach((g) => { ends[g.end] = (ends[g.end] || 0) + 1; });
+  const pk = {}; res.forEach((g) => g.pockets.forEach((p) => { const k = Array.isArray(p) ? p.map((v) => typeof v === 'number' ? Math.round(v / 20) * 20 : v).join(',') : p; pk[k] = (pk[k] || 0) + 1; }));
+  return { bot: label, runs: res.length, gradPct: +(100 * grads.length / res.length).toFixed(1), maxH: +mean((g) => g.maxH).toFixed(2),
+    medMaxH: +res.map((g) => g.maxH).sort((a, b) => a - b)[Math.floor(res.length / 2)].toFixed(2),
+    gradT: grads.length ? +(grads.reduce((a, g) => a + g.gradT, 0) / grads.length).toFixed(1) : null,
+    falls: +mean((g) => g.falls).toFixed(2), roomsLost: +mean((g) => g.roomsLost).toFixed(2), footDrains: +mean((g) => g.footDrains).toFixed(2),
+    cans: +mean((g) => g.cans).toFixed(2), o2Gained: +mean((g) => g.o2Gained).toFixed(1), playT: +mean((g) => g.playT).toFixed(1),
+    reachedPool: +(100 * res.filter((g) => g.maxRoom >= 1).length / res.length).toFixed(0), reachedHall: +(100 * res.filter((g) => g.maxRoom >= 2).length / res.length).toFixed(0),
+    ends, nudges: +mean((g) => g.nudges).toFixed(3), railNudges: +mean((g) => g.railNudges).toFixed(3),
+    pocketsAt: Object.entries(pk).sort((a, b) => b[1] - a[1]).slice(0, 5).map((e) => e[0] + ' x' + e[1]).join('  ') };
+}
+
+module.exports = { SIM, playWorld, cradled, outcome, shotMap, aimTable, play, summarise, reflexSides, printShotMap };
+
+if (require.main === module) {
+  const argv = process.argv.slice(2), cmd = argv[0] || 'shots';
+  const flag = (k, d) => { const a = argv.find((x) => x.startsWith('--' + k + '=')); return a ? a.split('=')[1] : d; };
+  const args = argv.slice(1).filter((a) => !a.startsWith('--'));
+  if (cmd === 'shots') { const map = shotMap(); printShotMap(map); if (argv.includes('--aim')) console.log(JSON.stringify(aimTable(map), null, 1)); }
+  if (cmd === 'play' || cmd === 'bots') {
+    const map = shotMap(), aim = aimTable(map);
+    const n = +(cmd === 'bots' ? args[0] || 100 : args[1] || 100), first = cmd === 'bots' ? 1 : +(args[2] || 1), maxT = +(cmd === 'bots' ? args[1] || 900 : args[3] || 900);
+    const runs = cmd === 'bots'
+      ? [['idle', 0, 'low'], ['masher', 0, 'low'], ['reflex', 0, 'low'], ['aimer', 0, 'low'], ['aimer', 10, 'low'], ['aimer', 15, 'low'], ['aimer', 20, 'low'], ['aimer', 15, 'never'], ['aimer', 15, 'always']]
+      : [[args[0], +flag('sigma', 0), flag('refill', 'low')]];
+    for (const [policy, sigma, refill] of runs) {
+      const res = [];
+      for (let i = 0; i < n; i++) {
+        const g = play(policy, first + i, maxT, aim, { sigma, refill });
+        res.push(g);
+        if (argv.includes('--each')) console.log(JSON.stringify(Object.assign({ policy }, g, { pockets: g.pockets.slice(0, 3) })));
+      }
+      const label = policy + (policy === 'aimer' ? ' s' + sigma + ' ' + refill : '');
+      const sum = summarise(label, res);
+      if (policy === 'aimer') {
+        const add = (key) => { const o2 = {}; res.forEach((g) => Object.entries(g[key]).forEach(([k, v]) => { o2[k] = (o2[k] || 0) + v; })); return o2; };
+        const rr = add('result'), by = {};
+        for (const [k, v] of Object.entries(rr)) { const [p, oc] = k.split('>'); (by[p] = by[p] || {})[oc] = v; }
+        sum.aimed = Object.fromEntries(Object.entries(by).map(([p, oc]) => { const tot = Object.values(oc).reduce((a, b) => a + b, 0);
+          const ok = oc[p === 'load' ? 'centrifuge' : p] || 0;
+          return [p, (ok / tot * 100).toFixed(0) + '% of ' + tot + ' (' + Object.entries(oc).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k2, v2]) => k2 + ' ' + v2).join(', ') + ')']; }));
+      }
+      console.log(JSON.stringify(sum));
+    }
+  }
+}
