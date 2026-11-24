@@ -1068,7 +1068,7 @@ export function create(o) {
     const W = 1117, H = 2048, k = W / 600, FONT = 'ClimbInter';
     const CRM = '#FFF4E2', INK = '#FFF3DC', BAND = 'rgba(7,10,19,0.82)';
     const list = [], labels = [], words = [];
-    const add = (o) => { o.id = list.length + 1; o.cur = 0; o.tgt = 0; o.c = new Color(o.col); o.lit = o.col; list.push(o); return o; };
+    const add = (o) => { o.id = list.length + 1; o.cur = 0; o.tgt = 0; o.c = new Color(o.col); o.lit = o.col; o.gain = o.gain || ((o.shape === 'dot' || o.shape === 'shield' || o.shape === 'star' || o.shape === 'tri') ? 0.62 : 1); if (o.gain < 1) o.light = Math.round(o.light * 0.7); list.push(o); return o; };
     const label = (text, x, y, cap, align, o2) => labels.push(Object.assign({ text, x, y, cap, align: align || 'center' }, o2 || {}));
     const G = {};
     // ---- the shots: big arrow inserts pointing at each, the shot's name printed inside the lead arrow ----
@@ -1293,9 +1293,9 @@ export function create(o) {
         const prev = o.cur;
         if (REDUCED) o.cur = o.tgt; else if (o.cur < o.tgt) o.cur = Math.min(o.tgt, o.cur + rdt / 0.06); else o.cur = Math.max(o.tgt, o.cur - rdt / 0.14);
         const j = o.id * 4, v = o.cur;
-        const r8 = Math.round(clamp(o.c.r * v, 0, 1) * 255), g8 = Math.round(clamp(o.c.g * v, 0, 1) * 255), b8 = Math.round(clamp(o.c.b * v, 0, 1) * 255);
+        const vg = v * o.gain, r8 = Math.round(clamp(o.c.r * vg, 0, 1) * 255), g8 = Math.round(clamp(o.c.g * vg, 0, 1) * 255), b8 = Math.round(clamp(o.c.b * vg, 0, 1) * 255);
         if (sData[j] !== r8 || sData[j + 1] !== g8 || sData[j + 2] !== b8) { sData[j] = r8; sData[j + 1] = g8; sData[j + 2] = b8; sData[j + 3] = 255; changed = true; }
-        if (v > 0.08) lights.push([Math.round(o.x), Math.round(o.y), o.light, o.c, Math.min(1, v) * (o.shape === 'glow' ? 0.9 : 0.75)]);
+        if (v > 0.08) lights.push([Math.round(o.x), Math.round(o.y), o.light, o.c, Math.min(1, v) * (o.shape === 'glow' ? 0.9 : 0.75) * (o.gain < 1 ? 0.7 : 1)]);
         void prev;
       }
       if (changed) sTex.needsUpdate = true;
@@ -1417,9 +1417,9 @@ export function create(o) {
   // ============================================================
   // LIGHT
   // ============================================================
-  // General illumination: strings of small warm bulbs along the top of the
-  // cabinet wall's inner edge and the inlane guides. Their light is in the lamp
-  // map's base layer: the playfield's edges warm against the cool night painting.
+  // General illumination: warm bulbs tucked under the cabinet wall's inner edge
+  // and the inlane guides. Only their light shows, in the lamp map's base layer:
+  // the playfield's edges warm against the cool night painting.
   let clock = 0;          // real seconds: lights keep moving while the world waits behind a card
   const GI = [];
   {
@@ -1433,9 +1433,7 @@ export function create(o) {
     };
     along(SIM.OUTER.slice(0, -1), 34, -3.4, WALL_H - 0.5);
     for (const gd of SIM.GUIDES) along(gd, 22, 0, GUIDE_H + 2.5);
-    const bulbs = new InstancedMesh(new SphereGeometry(1.35, 8, 6), new MeshBasicMaterial({ color: new Color('#FFB868').multiplyScalar(2.1) }), GI.length);
-    GI.forEach(([x, y, h], i) => bulbs.setMatrixAt(i, new Matrix4().makeTranslation(WX(x), h, WZ(y))));
-    bulbs.frustumCulled = false; scene.add(bulbs);
+    // (the bulbs themselves are tucked under the rails, as on a real table: what shows is their warm light on the paint)
   }
   // Flashers: domes that fire on the big moments (a ramp made, a mission taken
   // or finished, a dock) and light the playfield round them, then fade. Each
