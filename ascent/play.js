@@ -68,9 +68,13 @@ const SIM = (function () {
     DRAIN_WAIT: 0.9, SCOOP_HOLD: 1.3,
     // the gym's outlanes: a kickback at the foot of each, always ready, so an outlane is never a drain
     KICK_V: 1020, KICK_VX: 0,
-    REPS_SET: 50,         // dumbbell hits to a set (a lamp every tenth)
+    REPS_SET: 20,         // dumbbell hits to a set (a ring lamp every second hit); the first set is the amber drill
     RAMP_MOUTH: 20,       // the gym ramp's mouth, half its width: a ball must cross it within this of its centre
     RAMP_FRIC_G: 1400,     // the gym ramp's rolling loss going up, per second (the other rails: RAIL_FRIC)
+    // the gym's gate: a door across the ramp's mouth, opened by three drills
+    DOOR: true,           // tools only: false leaves the ramp open from the start, the way the gym played before the gate
+    DRILL_TRAVEL: 0.6,    // seconds the light takes to run from a finished drill to its lamp on the gate
+    GATE_DROP: 0.5,       // seconds the gate takes to drop, once its third lamp is lit; the ramp is open after that
   };
   const DT = 1 / K.HZ;
 
@@ -126,7 +130,7 @@ const SIM = (function () {
 
   const SEG = [];      // [ax, ay, bx, by, kind, id, rad]
   const CIRC = [];     // [x, y, r, kind, id]
-  const W_ = 0, SLING = 1, STAND = 2, DROP = 3, ONEWAY = 4, GATE = 5;
+  const W_ = 0, SLING = 1, STAND = 2, DROP = 3, ONEWAY = 4, GATE = 5, DOOR = 6;
   const POST = 0, BUMPER = 1;
   const DRAW = { walls: [], posts: [] };      // what the renderers draw: walls with their room
   function wall(poly, o) {
@@ -237,9 +241,11 @@ const SIM = (function () {
   WEIGHTS.forEach((t) => t.push(-1, 0));
   // a hood over the rack, from the plunger lane's wall: a ball cannot settle between the bank and the wall
   wall([[560, 2552], [530, 2574]], { rad: 3, w: 4, kind: 'hood' });
-  // the training pennants: a three-target drop bank on the wall bars, facing right (climb's flags)
-  const PENNANTS = bank([[58, 2440], [58, 2470], [58, 2500]], [0, 1], 13);
-  PENNANTS.forEach((t) => t.push(1, 0));
+  // the training pennants: a three-target drop bank on the wall bars (climb's flags), the blue drill. It is
+  // turned 15 degrees to face the right flipper: square to the wall, its top pennant had a 4 ms window from a
+  // cradle; turned, the three have 40, 16 and 20 ms (the drill map). Its back still meets the wall and the hood.
+  const PEN_T = 15 * Math.PI / 180, PEN_U = [-Math.sin(PEN_T), Math.cos(PEN_T)];
+  const PENNANTS = [-1, 0, 1].map((k) => [58 + PEN_U[0] * 30 * k, 2465 + PEN_U[1] * 30 * k, PEN_U[0], PEN_U[1], 13, Math.cos(PEN_T), Math.sin(PEN_T)]);
   // a hood from the side wall over the bank's top: nothing perches between the bank and the wall
   wall([[40, 2394], [64, 2420]], { rad: 3, w: 4, kind: 'hood' });
   // the pool's backstroke flags on its left wall, over the control booth; the hall's flags on its right wall, by the capsule
@@ -249,7 +255,8 @@ const SIM = (function () {
   wall([[560, 552], [536, 578]], { rad: 3, w: 4, kind: 'hood' });
   const DROPS = [].concat(WEIGHTS, PENNANTS, BACKSTROKE, FLAGS);   // ids 0-2 weights, 3-5 pennants, 6-8 backstroke, 9-11 flags
   // each bank's canister: knocking the whole bank down relights it at once (the weights have none)
-  const BANKS = [{ ids: [0, 1, 2], key: 'weights', can: -1, room: 0 }, { ids: [3, 4, 5], key: 'pennants', can: 0, room: 0 },
+  // (the gym's two banks are drills now, below; the gym's canister is relit by the F I T lanes)
+  const BANKS = [{ ids: [0, 1, 2], key: 'weights', can: -1, room: 0 }, { ids: [3, 4, 5], key: 'pennants', can: -1, room: 0 },
     { ids: [6, 7, 8], key: 'backstroke', can: 1, room: 1 }, { ids: [9, 10, 11], key: 'flags', can: 2, room: 2 }];
   // the top lanes under the plunger lane's exit: three rollovers, F I T (climb's comms lanes)
   const LANE_X = [410, 450, 490], LANE_Y = 2156;
@@ -383,6 +390,21 @@ const SIM = (function () {
   // and at each way up's far end: the ball pushes out into the room above, and nothing goes back down into the ramp
   for (const r of [RAMP_G, RAMP_P]) gate(r.X[r.n - 1] + r.t1[0] * 22, r.Y[r.n - 1] + r.t1[1] * 22, r.t1, 22, r.dest);
 
+  // ---------- the gym's gate: a steel door across the ramp's mouth, post to post ----------
+  // While it stands the ball bounces off it (a wall that is there or not by the run's state, like the
+  // flaps above, which are there or not by the ball's direction). Three drills drop it, each its own
+  // colour and its own kind of part: knock down the weight rack (red), knock down the pennants (blue),
+  // twenty dumbbell reps (amber). Each lights its lamp on the gate; the third drops the gate.
+  // Drills and the open gate last the whole run; a fall back into the gym keeps them.
+  const DOOR_SEG = { a: RAMP_G.gate[0].slice(), b: RAMP_G.gate[1].slice() };
+  DOOR_SEG.m = [(DOOR_SEG.a[0] + DOOR_SEG.b[0]) / 2, (DOOR_SEG.a[1] + DOOR_SEG.b[1]) / 2];
+  SEG.push([DOOR_SEG.a[0], DOOR_SEG.a[1], DOOR_SEG.b[0], DOOR_SEG.b[1], DOOR, 0, 3]);
+  const DRILLS = [
+    { key: 'rack', name: 'Weight rack', bank: 0 },
+    { key: 'pennants', name: 'Pennants', bank: 1 },
+    { key: 'reps', name: 'Dumbbells', bank: -1 },
+  ];
+
   // ---------- the grid ----------
   const NS = SEG.length;
   const SAX = new Float64Array(NS), SAY = new Float64Array(NS), SDX = new Float64Array(NS), SDY = new Float64Array(NS),
@@ -433,12 +455,14 @@ const SIM = (function () {
       roll: new Uint8Array(32),                                  // rollover sensors armed (0) or occupied (1): lanes 0-5, inlanes 8+, outlanes 16+
       gateT: new Float64Array(GATES.length).fill(-9), kickT: new Float64Array(KICKS.length).fill(-9), rollT: new Float64Array(32).fill(-9),
       canT: new Float64Array(SAUCERS.length).fill(-99),        // when each saucer was last used
+      doorT: -9,                                                 // when the ball last struck the gym's gate
       cfA: 0, cfW: 2 * Math.PI / K.CF_PERIOD,                    // the centrifuge's angle (screen, counter-clockwise) and speed
       spinT: 0, throwT: 0,
       events: [], notes: [],
       g: newGame(),
       stats: { flips: 0, nudges: 0, launches: 0, footDrains: 0, falls: 0, roomsLost: 0, cans: 0, o2Gained: 0, necks: [0, 0], neckFails: [0, 0],
-               loads: 0, loadFails: 0, scoops: 0, ballTime: 0, pockets: [], railNudges: 0, maxRoom: 0, graduated: false, gradT: -1, end: '' },
+               loads: 0, loadFails: 0, scoops: 0, ballTime: 0, pockets: [], railNudges: 0, maxRoom: 0, graduated: false, gradT: -1, end: '',
+               gateT: -1, doorHits: 0, drillT: [-1, -1, -1] },
     };
     for (let i = 0; i < NF; i++) w.fa[i] = FL[i].rest;
     w.cfA = (o.seed ? (o.seed * 2.39996) % (2 * Math.PI) : 0);   // every seed finds the arm somewhere else
@@ -448,7 +472,9 @@ const SIM = (function () {
   function newGame() {
     return { points: 0, o2: K.O2_MAX, minY: FOOT_Y, inPlay: false, lowWarned: false, standHits: [0, 0, 0, 0, 0, 0, 0, 0],
       lanes: [0, 0, 0], laneT: -9, marks: [0, 0], jack: false, bankDone: [0, 0, 0, 0], laneSets: 0, jackSets: 0, reps: 0, repSets: 0,
-      lanesP: [0, 0, 0], laneTP: -9, laneSetsP: 0 };
+      lanesP: [0, 0, 0], laneTP: -9, laneSetsP: 0,
+      drill: [-1, -1, -1],        // when each of the gym's drills was done (rack, pennants, reps), -1 not yet
+      gateAt: -1, gateNoted: false };   // when the gym's gate is down (the ramp open), -1 while a drill is left
   }
   function clone(w) {
     const c = Object.assign({}, w);
@@ -458,7 +484,7 @@ const SIM = (function () {
     c.roll = new Uint8Array(w.roll); c.gateT = new Float64Array(w.gateT); c.kickT = new Float64Array(w.kickT); c.rollT = new Float64Array(w.rollT);
     c.events = []; c.notes = [];
     c.g = JSON.parse(JSON.stringify(w.g));
-    c.stats = Object.assign({}, w.stats, { pockets: w.stats.pockets.slice(), necks: w.stats.necks.slice(), neckFails: w.stats.neckFails.slice() });
+    c.stats = Object.assign({}, w.stats, { pockets: w.stats.pockets.slice(), necks: w.stats.necks.slice(), neckFails: w.stats.neckFails.slice(), drillT: w.stats.drillT.slice() });
     return c;
   }
   const ev = (w, e) => { if (w.events.length < 48) w.events.push(e); };
@@ -480,32 +506,54 @@ const SIM = (function () {
     note(w, 'Oxygen +' + Math.round(g.o2 - before) + ' s', 'o2'); ev(w, 'o2');
     void s;
   }
-  // the dumbbells count reps: a lamp for every ten hits, and fifty make a set
+  // ---------- the gym's gate ----------
+  const gateOpen = (w) => !K.DOOR || (w.g.gateAt >= 0 && w.t >= w.g.gateAt);
+  const drillsDone = (g) => g.drill.filter((t) => t >= 0).length;
+  // a drill done: its lamp on the gate lights once the light has run to it; the third drops the gate
+  function completeDrill(w, d) {
+    const g = w.g; if (g.drill[d] >= 0) return;
+    g.drill[d] = w.t; w.stats.drillT[d] = w.stats.ballTime; ev(w, 'drill');
+    const n = drillsDone(g);
+    note(w, DRILLS[d].name + ' done' + (n < 3 ? '  ' + n + ' of 3' : ''), 'score');
+    if (n === 3 && g.gateAt < 0) g.gateAt = w.t + K.DRILL_TRAVEL + K.GATE_DROP;
+  }
+  // the dumbbells count reps: a ring lamp for every second hit, and twenty make a set (the first set is the amber drill)
   function hitBumper(w, i) {
     const g = w.g; score(w, 100); w.bumpT[i] = w.t; ev(w, 'bump'); shot(w, 'bumpers');
     if (BUMPERS[i][3] !== 0) return;
-    g.reps++; if (g.reps >= K.REPS_SET) { g.reps = 0; g.repSets++; score(w, 10000); note(w, 'Fifty reps  10,000', 'score'); ev(w, 'bank'); }
+    g.reps++;
+    if (g.reps >= K.REPS_SET) {
+      g.reps = 0; g.repSets++; score(w, 10000); ev(w, 'bank');
+      if (g.drill[2] < 0) completeDrill(w, 2); else note(w, 'A set of ' + K.REPS_SET + ' reps  10,000', 'score');
+    }
   }
   function hitDrop(w, id) {
     const b = BANKS.findIndex((q) => q.ids.indexOf(id) >= 0), B = BANKS[b];
     w.drops[id] = 0; score(w, 500); ev(w, 'drop'); shot(w, B.key);
     if (B.ids.every((k) => !w.drops[k])) {
       score(w, 5000); w.bankT[b] = w.t + 0.8; w.g.bankDone[b]++; ev(w, 'bank');
-      if (b === 0) note(w, 'Weight rack cleared  5,000', 'score');
+      const d = DRILLS.findIndex((q) => q.bank === b);
+      if (d >= 0) { if (w.g.drill[d] < 0) completeDrill(w, d); else note(w, DRILLS[d].name + ' down  5,000', 'score'); }
       else {
-        // the pennants relight the gym's canister at once, if it is resting
-        const s = SAUCERS[B.can], nm = { pennants: 'Pennants', backstroke: 'Backstroke flags', flags: 'Flags' }[B.key];
+        // the pool's and the hall's flags relight their own room's canister at once, if it is resting
+        const s = SAUCERS[B.can], nm = { backstroke: 'Backstroke flags', flags: 'Flags' }[B.key];
         if (!canLit(w, s.i)) { w.canT[s.i] = w.t - K.CAN_DARK; note(w, nm + ' down: oxygen canister lit', 'o2'); ev(w, 'canLit'); }
         else note(w, nm + ' down  5,000', 'score');
       }
     }
   }
-  // the top lanes: a lane lights as the ball rolls through it; all three score and start again
+  // the top lanes: a lane lights as the ball rolls through it; all three score and start again.
+  // In the gym the three relight its oxygen canister at once, if it is resting.
   function passLane(w, i, room) {
     const g = w.g, P = room === 1; score(w, 1000); ev(w, 'lane'); shot(w, 'lanes');
     const ln = P ? g.lanesP : g.lanes; ln[i] = 1;
     if (P && ln[0] && ln[1] && ln[2]) { g.lanesP = [0, 0, 0]; g.laneTP = w.t; g.laneSetsP++; score(w, 5000); note(w, 'A I R lanes  5,000', 'score'); ev(w, 'bank'); return; }
-    if (!P && g.lanes[0] && g.lanes[1] && g.lanes[2]) { g.lanes = [0, 0, 0]; g.laneT = w.t; g.laneSets++; score(w, 5000); note(w, 'F I T lanes  5,000', 'score'); ev(w, 'bank'); }
+    if (!P && g.lanes[0] && g.lanes[1] && g.lanes[2]) {
+      g.lanes = [0, 0, 0]; g.laneT = w.t; g.laneSets++; score(w, 5000); ev(w, 'bank');
+      const s = SAUCERS[0];
+      if (!canLit(w, s.i)) { w.canT[s.i] = w.t - K.CAN_DARK; note(w, 'F I T lanes: oxygen canister lit', 'o2'); ev(w, 'canLit'); }
+      else note(w, 'F I T lanes  5,000', 'score');
+    }
   }
   function hitStand(w, id) {
     const T = STANDS[id], kind = T[7];
@@ -531,8 +579,10 @@ const SIM = (function () {
     w.x = TUBE.X[0]; w.y = TUBE.Y[0]; w.vx = 0; w.vy = 0; w.g.inPlay = false; w.room = 0;
   }
   function setKeys(w, L, R) {
-    // a flip in the gym moves the lit top lanes, left or right (climb's lane change)
-    const lc = w.g.inPlay && w.room <= 1 && w.phase === 'play', ln = w.room === 1 ? w.g.lanesP : w.g.lanes;
+    // a flip in the gym moves the lit top lanes, left or right (climb's lane change); in the gym it works
+    // while the ball waits at the plunger and while it rides up the tube too, so a launch can be steered
+    // into an unlit lane (the tube lets the ball out over the lanes)
+    const lc = w.room <= 1 && (w.phase === 'ready' || (w.phase === 'play' && (w.g.inPlay || w.rail === TUBE.id))), ln = w.room === 1 ? w.g.lanesP : w.g.lanes;
     if (L && !w.keyL) { w.stats.flips++; ev(w, 'flip'); if (lc) ln.push(ln.shift()); }
     if (R && !w.keyR) { w.stats.flips++; ev(w, 'flip'); if (lc) ln.unshift(ln.pop()); }
     w.keyL = !!L; w.keyR = !!R;
@@ -588,6 +638,10 @@ const SIM = (function () {
         const lim = R + SRAD[i], d2 = ex * ex + ey * ey;
         if (d2 >= lim * lim) continue;
         const d = Math.sqrt(d2) || 1e-6, nx = ex / d, ny = ey / d;
+        // the gym's gate: steel while it stands, nothing once it has dropped
+        let steel = false;
+        // (it stops a ball going UP into the mouth; a ball falling down the mouth from above passes, as before the gate)
+        if (kind === DOOR) { if (gateOpen(w) || (w.x - DOOR_SEG.m[0]) * RAMP_G.t0[0] + (w.y - DOOR_SEG.m[1]) * RAMP_G.t0[1] > 0) continue; kind = W_; steel = true; }
         // a target that is down leaves no way through: both banks stand against a wall, too close for a ball behind them
         if (kind === DROP && !w.drops[SID[i]]) kind = W_;
         if (kind === ONEWAY) { if (w.vy >= 0 || ey < 0) continue; kind = W_; }
@@ -600,10 +654,11 @@ const SIM = (function () {
         w.x += nx * (lim - d); w.y += ny * (lim - d);
         const vn = w.vx * nx + w.vy * ny;
         if (vn < 0) {
-          const el = kind === W_ ? (SRAD[i] > 0 ? K.E_RUBBER : K.E_WALL) : kind === STAND ? 0.3 : kind === DROP ? 0.25 : K.E_RUBBER;
+          const el = steel ? K.E_WALL : kind === W_ ? (SRAD[i] > 0 ? K.E_RUBBER : K.E_WALL) : kind === STAND ? 0.3 : kind === DROP ? 0.25 : K.E_RUBBER;
           const e = -vn > K.REST ? el : 0;
           w.vx -= (1 + e) * vn * nx; w.vy -= (1 + e) * vn * ny;
           if (-vn > hit) hit = -vn;
+          if (steel && -vn > 150 && w.t - w.doorT > 0.3) { w.doorT = w.t; w.stats.doorHits++; ev(w, 'door'); shot(w, 'gateHit'); }
           if (kind === SLING && -vn > K.SLING_MIN && t > 0.12 && t < 0.88) {
             // only the face fires, as on a real machine: a ball on a corner post just bounces
             const S = SLINGS[SID[i]], fnx = S.n[0], fny = S.n[1];
@@ -809,6 +864,7 @@ const SIM = (function () {
     for (const r of [RAMP_G, RAMP_P, LOAD]) {
       const gt = r.gate;
       if (Math.abs(w.y - r.Y[0]) > 60) continue;
+      if (r === RAMP_G && !gateOpen(w)) continue;          // the gym's gate stands across this mouth
       const c = crossed(gt[0][0], gt[0][1], gt[1][0], gt[1][1], w.px, w.py, w.x, w.y);
       if (!c) continue;
       const vin = w.vx * r.t0[0] + w.vy * r.t0[1];
@@ -857,6 +913,8 @@ const SIM = (function () {
     w.t += DT;
     stepFlippers(w);
     const g = w.g;
+    // the gym's gate has finished dropping: say so, once
+    if (g.gateAt >= 0 && !g.gateNoted && w.t >= g.gateAt) { g.gateNoted = true; note(w, 'Gate open', 'big'); ev(w, 'gateOpen'); w.stats.gateT = w.stats.ballTime; }
     if (w.phase === 'ready') {
       if (w.keyP) w.pull = Math.min(1, w.pull + DT / K.PULL_T);
       w.x = TUBE.X[0]; w.y = TUBE.Y[0] + w.pull * 26;
@@ -960,6 +1018,7 @@ const SIM = (function () {
     if (w.phase === 'won') return 'Training complete';
     // while it spins the catch is announced once, on the board's own line, not here too (no second place to look)
     if (w.phase === 'over') return 'Out of oxygen';
+    if (w.room === 0 && !gateOpen(w)) return 'Open the gym gate';
     return 'Ride the centrifuge';
   }
   const roomText = (w) => ROOMS[w.room].name + ', room ' + (w.room + 1) + ' of 3';
@@ -968,8 +1027,8 @@ const SIM = (function () {
     WATER, VENTS, CF, HATCH, SAUCERS, CANS, SLINGS, GUIDES, FOOTS, TOP_Y, FOOT_Y,
     PIN_FOOT, INLANES, OUTLANES, KICKS, DEFLECT, GATES, LANE_X, LANE_Y, LANES, BACKSTROKE, FLAGS,
     create, clone, setKeys, setPlunger, launch, tick, steps, stepOnce, railPos, roomOf, heightM, fmt, beatText, roomText,
-    canLit, ventOn, cupPos, cupVel, cupNear, wrapA, toPlunger,
-    _rules: { refill, hitBumper, hitDrop, hitStand, catchBall, graduate, footDrain, railEnd, enterRail } };
+    canLit, ventOn, cupPos, cupVel, cupNear, wrapA, toPlunger, DRILLS, DOOR_SEG, gateOpen, drillsDone,
+    _rules: { refill, hitBumper, hitDrop, hitStand, catchBall, graduate, footDrain, railEnd, enterRail, completeDrill, passLane } };
 })();
 
 if (typeof module === 'object' && module.exports) { module.exports = SIM; return; }
@@ -1052,7 +1111,8 @@ function playEvents(w) {
     else if (e === 'holeOut') { sfx.play('thump'); n++; }
     else if (e === 'o2') { sfx.play('unlock'); n++; }
     else if (e === 'neck') { sfx.play('success'); n++; }
-    else if (e === 'rampFail' || e === 'clank') { sfx.play('land'); n++; }
+    else if (e === 'rampFail' || e === 'clank' || e === 'door') { sfx.play('land'); n++; }
+    else if (e === 'gateOpen') { sfx.play('unlock'); n++; }      // (a drill done already sounds as its bank: 'bank')
     else if (e === 'splash') { sfx.tone(260, 0.12, 0.05, 'sine'); n++; }
     else if (e === 'bubbles') { sfx.tone(520, 0.08, 0.03, 'sine'); n++; }
     else if (e === 'fall') { sfx.play('fail'); n++; }
@@ -1099,15 +1159,18 @@ const PANEL_W = 224, PANEL_GAP = 14;
 const botPad = () => (MODE === 'mobile' ? 64 : 8);
 // How much of the wall the camera spans, top to bottom, in world units.
 // Desktop: 1240, a whole room with a strip of the room above it (the next
-// room is always in view) and, in the gym, the apron at the machine's foot.
+// room is always in view). In the gym, 1070: the whole gym with a sliver of
+// the pool over it and the apron's lip under the flippers, so the table is
+// 16% wider in the frame than at 1240 (the apron's cards are below the frame
+// while the ball is in play there). The camera eases between the two.
 // Phone: a whole room and a strip above, the width deciding the scale, so the
 // room's 600 fit across the phone.
-const SPAN_DESKTOP = 1240;
+const SPAN_DESKTOP = 1240, SPAN_GYM = 1070, GYM_FOOT = 3025;
 let view = { x: 0, y: 0, w: 0, h: 0 }, pills = [], plungerBtn = null, panel = null, panelUsed = null;
 let cam = { cy: 2560, span: SPAN_DESKTOP, cx: 300 }, camReady = false;
-function spanFor() {
+function spanFor(room) {
   if (MODE === 'mobile') return Math.max(1100, 620 * view.h / view.w);
-  return SPAN_DESKTOP;
+  return room === 0 ? SPAN_GYM : SPAN_DESKTOP;
 }
 function layout() {
   const vx = SIDE_PAD(), vy = topBand();
@@ -1116,7 +1179,7 @@ function layout() {
   view = { x: vx, y: vy, w: vw, h: vh };
   panel = MODE === 'mobile' ? null : { x: LW - SIDE_PAD() - PANEL_W, y: topBand() + 2, w: PANEL_W, h: LH - topBand() - 2 - 24 };
   plungerBtn = MODE === 'mobile' ? { cx: LW - SIDE_PAD() - UI.PILL.iconW / 2, cy: LH - botPad() / 2, r: UI.PILL.iconW / 2 } : null;
-  cam.span = spanFor();
+  cam.span = spanFor(world ? world.room : 0);
   if (r3d) {
     glCanvas.style.background = 'radial-gradient(110% ' + (110 * LW / LH).toFixed(3) + '% at 32% 0%, ' + C.bgTop + ' 0%, ' + C.bgMid + ' 60%, ' + C.bgBot + ' 100%)';
     r3d.layout(LW, LH, view, DPR);
@@ -1159,6 +1222,9 @@ function drawFlat() {
   for (const c of SIM.CIRC) { ctx.fillStyle = c[3] === 1 ? '#3A3F47' : '#C9D0DA'; ctx.beginPath(); ctx.arc(c[0], c[1], c[2], 0, Math.PI * 2); ctx.fill(); }
   for (const S of SIM.SLINGS) { ctx.fillStyle = '#C8301E'; ctx.beginPath(); S.pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.fill(); }
   for (const s of SIM.SAUCERS) { ctx.fillStyle = s.kind === 'can' ? (SIM.canLit(world, s.i) ? '#5DD39E' : '#2F4F44') : '#E8B22E'; ctx.beginPath(); ctx.arc(s.x, s.y, 14, 0, Math.PI * 2); ctx.fill(); }
+  // the gym's gate while it stands: a steel bar across the ramp's mouth, its three drill lamps lit as each drill is done
+  if (!SIM.gateOpen(world)) { const D = SIM.DOOR_SEG; ctx.strokeStyle = '#3A414D'; ctx.lineWidth = 16; ctx.beginPath(); ctx.moveTo(D.a[0], D.a[1]); ctx.lineTo(D.b[0], D.b[1]); ctx.stroke();
+    [1, 2, 0].forEach((d, i) => { const u = (i + 0.5) / 3, x = D.a[0] + (D.b[0] - D.a[0]) * u, y = D.a[1] + (D.b[1] - D.a[1]) * u, on = world.g.drill[d] >= 0; ctx.fillStyle = on ? ['#FF3B2E', '#3E8CFF', '#FFB21E'][d] : ['#5A1A15', '#16305A', '#5A3F0C'][d]; ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill(); }); }
   const cp = SIM.cupPos(world.cfA); ctx.strokeStyle = '#D9DDE3'; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(SIM.CF.hx, SIM.CF.hy); ctx.lineTo(cp[0], cp[1]); ctx.stroke();
   ctx.fillStyle = '#E8B22E'; ctx.beginPath(); ctx.arc(cp[0], cp[1], 20, 0, Math.PI * 2); ctx.fill();
   for (let i = 0; i < SIM.FL.length; i++) { const f = SIM.FL[i], a = world.fa[i]; ctx.strokeStyle = world.fn[i] ? '#FFFFFF' : '#C9C3B6'; ctx.lineWidth = 22; ctx.beginPath(); ctx.moveTo(f.px, f.py); ctx.lineTo(f.px + Math.cos(a) * f.len, f.py + Math.sin(a) * f.len); ctx.stroke(); }
@@ -1238,6 +1304,7 @@ function storyForms(w) {
     const how = MODE === 'mobile' ? 'Hold the round button, let go to launch' : 'Hold Space, let go to launch';
     return { beat, forms: [how, 'Launch the ball'] };
   }
+  if (w.room === 0 && !SIM.gateOpen(w)) { const n = SIM.drillsDone(w.g); return { beat, forms: ['Drills done: ' + n + ' of 3', n + ' of 3 drills', n + ' of 3'] }; }
   return { beat, forms: [R0.name + ', room ' + (w.room + 1) + ' of 3', R0.name + ', ' + (w.room + 1) + ' of 3', 'Room ' + (w.room + 1) + ' of 3'] };
 }
 function o2Read(w) {
@@ -1326,8 +1393,9 @@ function rulesCopy() {
     MODE === 'mobile'
       ? 'Hold the round button at the bottom right to pull the plunger, and let go to launch. Tap the left or right half of the screen to flip.'
       : 'Hold Space to pull the plunger and let go to launch. Z flips left, / flips right. Only the flippers near the ball move.',
-    'Climb. Each room has a narrow neck at the top: a well timed flip sends the ball through it and up a wire ramp into the room above.',
-    'Your oxygen runs down all the time. Green oxygen canisters refill it, but they are off the way up, and each one rests after use.',
+    'Climb. Each room has a way up into the room above. In the gym it is the ramp, and a gate shuts it.',
+    'Three drills open the gate: knock down the red weights, knock down the blue pennants, and hit the amber dumbbells ' + K.REPS_SET + ' times. Each lights its lamp on the gate, and the gate stays open for the run.',
+    'Your oxygen runs down all the time. Green oxygen canisters refill it, but they are off the way up, and each one rests after use. In the gym, rolling through all three F I T lanes lights its canister again.',
     'Miss, and the ball can drop between the flippers into the room below. Past the gym\'s flippers, it goes back to the plunger and costs a fifth of the tank.',
     'In the pool the water slows everything: land the ball in the bubbles while they rise and they carry it up. In the simulator hall, put the ball in the centrifuge\'s cup.',
   ];
@@ -1532,7 +1600,7 @@ function camClamp(cy, span, top) { return Math.max((top == null ? TOP_LIMIT : to
 // the apron) at the foot of the view, a strip of the room above at its top.
 function restCy(room, span) {
   if (MODE === 'mobile') return SIM.ROOMS[room].y0 + 1046 - span / 2;
-  return (room === 0 ? 3130 : SIM.ROOMS[room].y0 + 1030) - span / 2;
+  return (room === 0 ? GYM_FOOT : SIM.ROOMS[room].y0 + 1030) - span / 2;
 }
 // The look-up at the start of a run: the camera rises from the gym to the
 // roof hatch, where the sky shows, holds, and comes back down. Smooth all the
@@ -1553,7 +1621,7 @@ function introCy(span) {
 }
 let lastPhase = '';
 function stepCamera(dt) {
-  const w = world, span0 = spanFor();
+  const w = world, span0 = spanFor(intro ? 0 : w.room);
   let span = span0, target = cam.cy, cx = 300;
   if (intro) {
     intro.t += dt;
@@ -1660,6 +1728,10 @@ function scene(name, opt) {
   // a room at rest: the ball held in a cradle on a raised flipper
   const cradle = (room, side) => { const i = room * 2 + (side === 'L' ? 0 : 1); w.fa[i] = SIM.FL[i].up; w.fn[i] = 1; at(side === 'L' ? 205.6 : 394.4, SIM.ROOMS[room].y0 + 864.9); SIM.setKeys(w, side === 'L', side === 'R'); };
   if (name === 'gym') cradle(0, 'L');
+  // the gym's gate: one drill done long ago; all three done and the gate down; the third drill done this instant (the light runs, the gate drops)
+  else if (name === 'gym1') { cradle(0, 'L'); w.t = 10; w.g.drill = [2, -1, -1]; w.g.reps = 6; w.drops[4] = 0; }
+  else if (name === 'gymOpen') { cradle(0, 'L'); w.t = 10; w.g.drill = [2, 3, 4]; w.g.gateAt = 5; w.g.gateNoted = true; }
+  else if (name === 'gymOpening') { cradle(0, 'L'); w.t = 10; w.g.drill = [3, 4, -1]; w.g.reps = K.REPS_SET - 1; SIM._rules.hitBumper(w, 0); w.bumpT[0] = -9; }
   else if (name === 'pool') cradle(1, 'L');
   else if (name === 'sim') cradle(2, 'R');
   else if (name === 'water') { w.t = 0.3; at(212, 1640, -30, 60); }

@@ -15,6 +15,11 @@
      of the machine's foot), pass (onto the other flipper), nothing.
      In the pool the vents are held on for the map: a vent that is off
      changes the shot, and the aimer waits for one that is on.
+     The gym's map is made with its gate open (so it shows the ramp); a second
+     map, the DRILL MAP, is made with the gate closed, in 2 ms steps: for each
+     flip, which weights and pennants it knocks down, how many dumbbell hits it
+     makes, and whether it strikes the gate. That is the gym's reachability
+     check: each drill needs a shot from a cradle with a usable window.
 
    GAME BOTS (seeded; the same seeds for every bot)
      idle      never flips. The floor.
@@ -27,10 +32,16 @@
                timed to the cup), and fires the middle of that shot's window
                with Gaussian timing noise sigma. In the pool it waits for the
                vent it needs to be on; in the hall it waits for the cup.
+               In the gym, while the gate is closed, it does the drills: from
+               the drill map it picks the drill and the flip delay that do the
+               most of a drill per shot (a standing weight or pennant, or
+               dumbbell hits), passing to the other flipper when that side is
+               much better, and only then the ramp. Before each launch it uses
+               lane change to move an unlit lane under the tube's exit.
      refill policies for the aimer: never, low (below LOW s of oxygen), always.
 
    Usage:
-     node tools/vpinball/ascent-bots.js shots                 the shot map
+     node tools/vpinball/ascent-bots.js shots                 the shot map and the gym's drill map
      node tools/vpinball/ascent-bots.js bots [n] [maxS]       every bot and policy, n seeded runs each
      node tools/vpinball/ascent-bots.js play <policy> [n] [first] [maxS] [--sigma=15] [--refill=low]
 */
@@ -47,13 +58,14 @@ function playWorld(x, y, seed) {
   return w;
 }
 const CRADLE_X = { L: 200.4, R: 399.6 }, CRADLE_LY = 866.2;
-function cradled(room, side) {
+function cradled(room, side, gate) {
   const y0 = SIM.ROOMS[room].y0;
   const w = playWorld(side === 'L' ? 232 : 368, y0 + 820);
+  if (room === 0 && gate !== 'closed') { w.g.drill = [0, 0, 0]; w.g.gateAt = 0; w.g.gateNoted = true; }
   SIM.setKeys(w, side === 'L', side === 'R'); SIM.steps(w, HZ * 2.5);
   return w;
 }
-const NAMED = new Set(['neck', 'neckFail', 'can', 'centrifuge', 'loadMiss', 'loadBack', 'scoop', 'weights', 'bumpers', 'suit', 'hatch', 'screens', 'fall', 'foot']);
+const NAMED = new Set(['neck', 'neckFail', 'can', 'centrifuge', 'loadMiss', 'loadBack', 'scoop', 'weights', 'bumpers', 'suit', 'hatch', 'screens', 'fall', 'foot', 'gateHit']);
 // The outcome of one flip: the first named thing after it.
 function outcome(w0, side, flipAt, holdMs) {
   const w = SIM.clone(w0), room = w.room, y0 = SIM.ROOMS[room].y0;
@@ -131,6 +143,77 @@ function printShotMap(map) {
   }
 }
 
+// ---------- the gym's drill map: the gate closed, 2 ms steps ----------
+// For each flip from each cradle: which drop targets go down (0-2 the weights, 3-5 the pennants), how many
+// dumbbell hits, whether it strikes the gate, whether it ends at the foot, all before the ball is back down.
+const DSTEP = 2, DSWEEP = [150, 720];
+function drillOutcome(w0, side, flipAt, hold) {
+  const w = SIM.clone(w0), y0 = SIM.ROOMS[0].y0; hold = hold || 250;
+  SIM.setKeys(w, false, false); w.events.length = 0;
+  const r = { drops: [], bumps: 0, door: 0, foot: 0, lanes: 0 }; let up = false;
+  for (let i = 0; i < HZ * 3; i++) {
+    const tms = i * 1000 / HZ, on = tms >= flipAt && tms < flipAt + hold;
+    SIM.setKeys(w, on && side === 'L', on && side === 'R'); SIM.stepOnce(w);
+    for (const e of w.events) { if (e === 'bump' && w.room === 0) r.bumps++; else if (e === 'S:gateHit') r.door = 1; else if (e === 'S:lanes') r.lanes++; }
+    w.events.length = 0;
+    if (w.phase !== 'play') { if (w.phase === 'drain') r.foot = 1; break; }
+    if (w.room !== 0) break;
+    if (w.y < y0 + 760) up = true;
+    if (up && w.rail < 0 && w.y > y0 + 840 && tms > flipAt + hold) break;
+  }
+  for (let k = 0; k < 6; k++) if (!w.drops[k]) r.drops.push(k);
+  return r;
+}
+function drillMap() {
+  const out = {};
+  for (const side of ['L', 'R']) {
+    const w = cradled(0, side, 'closed'), rows = [];
+    for (let tf = DSWEEP[0]; tf <= DSWEEP[1]; tf += DSTEP) rows.push(Object.assign({ tf }, drillOutcome(w, side, tf)));
+    out[side] = rows;
+  }
+  return out;
+}
+// windows (consecutive flip delays) where f(row) holds
+function windowsOf(rows, f) {
+  const wins = []; let a = -1;
+  for (let i = 0; i <= rows.length; i++) { const on = i < rows.length && f(rows[i]); if (on && a < 0) a = i; if (!on && a >= 0) { wins.push([rows[a].tf, rows[i - 1].tf + DSTEP]); a = -1; } }
+  return wins;
+}
+function printDrillMap(dm) {
+  console.log('\nDRILL MAP, the gym with its gate closed  (2 ms steps; a window is the flip delays that do it)');
+  const lines = [['weights 0 (top)', (r) => r.drops.includes(0)], ['weights 1', (r) => r.drops.includes(1)], ['weights 2', (r) => r.drops.includes(2)], ['weights, any', (r) => r.drops.some((k) => k < 3)],
+    ['pennants 3 (top)', (r) => r.drops.includes(3)], ['pennants 4', (r) => r.drops.includes(4)], ['pennants 5', (r) => r.drops.includes(5)], ['pennants, any', (r) => r.drops.some((k) => k >= 3)],
+    ['dumbbells, 1+ hit', (r) => r.bumps >= 1], ['dumbbells, 3+ hits', (r) => r.bumps >= 3], ['the gate', (r) => r.door], ['lanes', (r) => r.lanes], ['foot', (r) => r.foot]];
+  for (const side of ['L', 'R']) {
+    console.log('\ngym ' + side + '  (mean dumbbell hits a flip ' + (dm[side].reduce((a, r) => a + r.bumps, 0) / dm[side].length).toFixed(2) + ')');
+    for (const [name, f] of lines) { const ws = windowsOf(dm[side], f); if (!ws.length) continue; const tot = ws.reduce((a, b) => a + b[1] - b[0], 0), wid = Math.max(...ws.map((x) => x[1] - x[0]));
+      console.log('  ' + name.padEnd(20) + ('total ' + tot + ' ms').padEnd(15) + ('widest ' + wid).padEnd(12) + ws.filter((x) => x[1] - x[0] >= 4).map((x) => x[0] + '-' + x[1]).join(' ')); }
+  }
+}
+// What a flip at each delay is worth to the drills still to do, smoothed over a player's timing (AIM_S ms):
+// a standing target of a drill's bank is a third of that drill; a dumbbell hit is 1/REPS_SET of it (capped at what is left).
+const AIM_S = 10;
+function drillPick(dm, side, w) {
+  const g = w.g, rows = dm[side];
+  const need = [0, 1, 2].filter((d) => g.drill[d] < 0);
+  const repsLeft = K.REPS_SET - g.reps;
+  const val = rows.map((r) => {
+    let v = 0;
+    if (need.includes(0)) v += r.drops.filter((k) => k < 3 && w.drops[k]).length / 3;
+    if (need.includes(1)) v += r.drops.filter((k) => k >= 3 && w.drops[k]).length / 3;
+    if (need.includes(2)) v += Math.min(r.bumps, repsLeft) / K.REPS_SET;
+    if (r.foot) v -= 0.25;                  // a shot that ends at the foot costs 36 s of air
+    return v;
+  });
+  let best = null;
+  for (let i = 0; i < rows.length; i++) {
+    let s = 0, n = 0;
+    for (let j = 0; j < rows.length; j++) { const d = (rows[j].tf - rows[i].tf) / AIM_S; if (Math.abs(d) > 3) continue; const k = Math.exp(-0.5 * d * d); s += k * val[j]; n += k; }
+    const e = s / n; if (!best || e > best.e) best = { tf: rows[i].tf, e };
+  }
+  return best;
+}
+
 // ============================================================
 // GAME BOTS
 // ============================================================
@@ -196,8 +279,16 @@ function aimerKeys(w, st, aim, sigma, r, refill) {
       if (st.still < 0.25) return [side === 'L', side === 'R'];
       const key = SIM.ROOMS[w.room].key, here = aim[key + ' ' + side], there = aim[key + ' ' + (side === 'L' ? 'R' : 'L')];
       const usable = (tab, s) => tab[s] && tab[s].width >= 8;
-      let pick = null;
-      for (const s of wants(w, refill)) {
+      let pick = null, drillAt = null;
+      const want = wants(w, refill);
+      // the gym with its gate closed: the drills first (a low tank still goes to a lit canister first)
+      if (w.room === 0 && !SIM.gateOpen(w) && aim.drill && !(want[0] === 'can' && usable(here, 'can'))) {
+        if (w.g.gateAt >= 0) return [side === 'L', side === 'R'];          // the third drill is done: hold while the gate drops
+        const other = side === 'L' ? 'R' : 'L', bh = drillPick(aim.drill, side, w), bt = drillPick(aim.drill, other, w);
+        if (bt && bh && bt.e > 1.6 * bh.e && usable(here, 'pass') && !st.passed) pick = 'pass';
+        else if (bh && bh.e > 0) { pick = 'drill'; drillAt = bh.tf; }
+      }
+      if (!pick) for (const s of want) {
         if (usable(here, s)) { pick = s; break; }
         if (usable(there, s) && usable(here, 'pass') && !st.passed) { pick = 'pass'; break; }
       }
@@ -226,7 +317,7 @@ function aimerKeys(w, st, aim, sigma, r, refill) {
       } else st.release = null;
       st.passed = pick === 'pass';
       st.picks[pick] = (st.picks[pick] || 0) + 1;
-      const T = here[pick] || { at: 400 };
+      const T = pick === 'drill' ? { at: drillAt } : here[pick] || { at: 400 };
       st.shot = { side, tf: Math.max(0, T.at + (sigma ? gauss(r) * sigma : 0)), t0: w.t, pick, room: w.room };
       st.still = 0;
       return [false, false];
@@ -254,6 +345,11 @@ function play(policy, seed, maxT, aim, opts) {
   let readySince = -1;
   while (w.phase !== 'over' && w.phase !== 'won' && w.t < maxT) {
     if (w.phase === 'ready') {
+      // lane change before the launch: the tube lets the ball out over the middle lane, so move an unlit lane there
+      const ln = w.g.lanes;
+      if (policy === 'aimer' && readySince >= 0 && w.t - readySince > 0.1 && ln[1] && (!ln[0] || !ln[2]) && !w.keyL && !w.keyR) {
+        SIM.setKeys(w, !ln[2], !!ln[2]); SIM.stepOnce(w); SIM.setKeys(w, false, false); st.laneMoves = (st.laneMoves || 0) + 1; continue;
+      }
       SIM.setKeys(w, false, false);
       if (readySince < 0) readySince = w.t;
       if (w.t - readySince > 0.4) { SIM.launch(w, 1); readySince = -1; } else SIM.stepOnce(w);
@@ -273,7 +369,8 @@ function play(policy, seed, maxT, aim, opts) {
     const tr = st.shot && st.shot !== st.track ? (st.track = st.shot) : st.track;
     if (tr && !tr.done && (w.t - tr.t0) * 1000 > tr.tf) {
       let res = null;
-      for (const e of w.events) if (e.startsWith('S:') && NAMED.has(e.slice(2)) && !['screens', 'hatch', 'bumpers', 'suit', 'weights'].includes(e.slice(2))) { res = e.slice(2); break; }
+      const glance = tr.pick === 'drill' ? ['screens', 'hatch', 'suit'] : ['screens', 'hatch', 'bumpers', 'suit', 'weights'];
+      for (const e of w.events) if (e.startsWith('S:') && (NAMED.has(e.slice(2)) || (tr.pick === 'drill' && e === 'S:pennants')) && !glance.includes(e.slice(2))) { res = e.slice(2); break; }
       if (!res && (w.t - tr.t0) > 5) res = 'none';
       if (!res && w.phase !== 'play') res = w.phase;
       if (res) { const k = tr.pick + '>' + res; st.result[k] = (st.result[k] || 0) + 1; tr.done = true; }
@@ -285,9 +382,11 @@ function play(policy, seed, maxT, aim, opts) {
     falls: s.falls, roomsLost: s.roomsLost, footDrains: s.footDrains, cans: s.cans, o2Gained: s.o2Gained, playT: +s.ballTime.toFixed(1),
     end: s.end || (w.phase === 'won' ? 'graduated' : 'timeout'), nudges: s.nudges, railNudges: s.railNudges, pockets: s.pockets,
     necks: s.necks.slice(), neckFails: s.neckFails.slice(), loads: s.loads, loadFails: s.loadFails, scoops: s.scoops, o2End: +w.g.o2.toFixed(1),
-    picks: st.picks, result: st.result };
+    picks: st.picks, result: st.result, gateOpened: s.gateT >= 0, gateT: s.gateT, drillT: s.drillT.slice(), drills: SIM.drillsDone(w.g), doorHits: s.doorHits, laneMoves: st.laneMoves || 0 };
 }
 
+// a quantile of a list (Infinity for a run that never did it), to one decimal
+const q = (xs, f) => { if (!xs.length) return null; const a = xs.slice().sort((x, y) => x - y), v = a[Math.min(a.length - 1, Math.floor((a.length - 1) * f + 0.5))]; return v === Infinity ? 'never' : +v.toFixed(1); };
 function summarise(label, res) {
   const mean = (f) => res.reduce((a, g) => a + f(g), 0) / res.length;
   const grads = res.filter((g) => g.graduated);
@@ -299,19 +398,23 @@ function summarise(label, res) {
     falls: +mean((g) => g.falls).toFixed(2), roomsLost: +mean((g) => g.roomsLost).toFixed(2), footDrains: +mean((g) => g.footDrains).toFixed(2),
     cans: +mean((g) => g.cans).toFixed(2), o2Gained: +mean((g) => g.o2Gained).toFixed(1), playT: +mean((g) => g.playT).toFixed(1),
     reachedPool: +(100 * res.filter((g) => g.maxRoom >= 1).length / res.length).toFixed(0), reachedHall: +(100 * res.filter((g) => g.maxRoom >= 2).length / res.length).toFixed(0),
+    gatePct: +(100 * res.filter((g) => g.gateOpened).length / res.length).toFixed(0), drills: +mean((g) => g.drills).toFixed(2),
+    gateTmed: q(res.filter((g) => g.gateOpened).map((g) => g.gateT), 0.5), gateTp75: q(res.filter((g) => g.gateOpened).map((g) => g.gateT), 0.75),
+    gateTp75all: q(res.map((g) => (g.gateOpened ? g.gateT : Infinity)), 0.75), doorHits: +mean((g) => g.doorHits).toFixed(2),
+    drillTmed: [0, 1, 2].map((d) => q(res.map((g) => (g.drillT[d] >= 0 ? g.drillT[d] : Infinity)), 0.5)),
     ends, nudges: +mean((g) => g.nudges).toFixed(3), railNudges: +mean((g) => g.railNudges).toFixed(3),
     pocketsAt: Object.entries(pk).sort((a, b) => b[1] - a[1]).slice(0, 5).map((e) => e[0] + ' x' + e[1]).join('  ') };
 }
 
-module.exports = { SIM, playWorld, cradled, outcome, shotMap, aimTable, play, summarise, reflexSides, printShotMap };
+module.exports = { SIM, playWorld, cradled, outcome, shotMap, aimTable, play, summarise, reflexSides, printShotMap, drillMap, printDrillMap, drillPick };
 
 if (require.main === module) {
   const argv = process.argv.slice(2), cmd = argv[0] || 'shots';
   const flag = (k, d) => { const a = argv.find((x) => x.startsWith('--' + k + '=')); return a ? a.split('=')[1] : d; };
   const args = argv.slice(1).filter((a) => !a.startsWith('--'));
-  if (cmd === 'shots') { const map = shotMap(); printShotMap(map); if (argv.includes('--aim')) console.log(JSON.stringify(aimTable(map), null, 1)); }
+  if (cmd === 'shots') { const map = shotMap(); printShotMap(map); printDrillMap(drillMap()); if (argv.includes('--aim')) console.log(JSON.stringify(aimTable(map), null, 1)); }
   if (cmd === 'play' || cmd === 'bots') {
-    const map = shotMap(), aim = aimTable(map);
+    const map = shotMap(), aim = aimTable(map); aim.drill = drillMap();
     const n = +(cmd === 'bots' ? args[0] || 100 : args[1] || 100), first = cmd === 'bots' ? 1 : +(args[2] || 1), maxT = +(cmd === 'bots' ? args[1] || 900 : args[3] || 900);
     const runs = cmd === 'bots'
       ? [['idle', 0, 'low'], ['masher', 0, 'low'], ['reflex', 0, 'low'], ['aimer', 0, 'low'], ['aimer', 10, 'low'], ['aimer', 15, 'low'], ['aimer', 20, 'low'], ['aimer', 15, 'never'], ['aimer', 15, 'always']]
@@ -330,7 +433,7 @@ if (require.main === module) {
         const rr = add('result'), by = {};
         for (const [k, v] of Object.entries(rr)) { const [p, oc] = k.split('>'); (by[p] = by[p] || {})[oc] = v; }
         sum.aimed = Object.fromEntries(Object.entries(by).map(([p, oc]) => { const tot = Object.values(oc).reduce((a, b) => a + b, 0);
-          const ok = oc[p === 'load' ? 'centrifuge' : p] || 0;
+          const ok = p === 'drill' ? (oc.weights || 0) + (oc.pennants || 0) + (oc.bumpers || 0) : oc[p === 'load' ? 'centrifuge' : p] || 0;
           return [p, (ok / tot * 100).toFixed(0) + '% of ' + tot + ' (' + Object.entries(oc).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k2, v2]) => k2 + ' ' + v2).join(', ') + ')']; }));
       }
       console.log(JSON.stringify(sum));

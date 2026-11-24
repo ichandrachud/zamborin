@@ -7,6 +7,9 @@ const K = S.K, HZ = K.HZ, R = S._rules;
 const BREAK = process.argv.includes('--break');
 if (BREAK) {
   // each of these breaks one rule; the run must report a failure for each
+  // the gym's gate: no door at all, the two banks lighting each other's lamp, and flips that no longer move the lanes
+  K.DOOR = false; const b0 = S.DRILLS[0].bank; S.DRILLS[0].bank = S.DRILLS[1].bank; S.DRILLS[1].bank = b0;
+  { const setKeys0 = S.setKeys; S.setKeys = (w, L, R) => { const a = w.g.lanes.slice(), b = w.g.lanesP.slice(); setKeys0(w, L, R); w.g.lanes = a; w.g.lanesP = b; }; }
   K.KICK_V = 0; K.REPS_SET = 1e9; K.RAMP_FRIC_G = 2000; S.GATES[0].n = S.GATES[0].n.map((v) => -v); S.LANE_X[1] = -999; S.PENNANTS[0][5] = -1; S.BANKS[1].ids = [3, 4, 0]; S.MARKS[1] = 2;
   K.O2_DRAIN = 0; K.O2_CAN = 0; K.O2_FOOT = 0; K.CAN_DARK = 0; K.WATER_G = 1; K.VENT_V = 0; K.BELT_V = 0; K.CF_WIN = 0; K.NEAR_IN = 2000; K.NEAR_OUT = 2100; S.BELTS[0].v = 0;
 }
@@ -17,6 +20,8 @@ function at(x, y, vx, vy, seed) {
   w.x = x; w.y = y; w.vx = vx || 0; w.vy = vy || 0; w.px = x; w.py = y; w.ax = x; w.ay = y; w.room = S.roomOf(y); w.canT.fill(-99);
   return w;
 }
+// the gym's gate opened, as if all three drills were done long ago
+const opened = (w) => { w.g.drill = [0, 0, 0]; w.g.gateAt = 0; w.g.gateNoted = true; return w; };
 const run = (w, sec, f) => { for (let i = 0; i < HZ * sec; i++) { S.stepOnce(w); if (f && f(w)) return true; if (w.phase !== 'play') break; } return false; };
 
 console.log('oxygen');
@@ -44,8 +49,8 @@ console.log('flippers');
 { const w = at(300, 2060); S.steps(w, 3); ok(!w.fn[2] && !w.fn[3], 'the pool\'s flippers, 160 above through the floor, stay dead while the ball is in the gym'); }
 
 console.log('the climb');
-const atMouth = (v) => { const r = S.RAMP_G; return at(r.X[0] - r.t0[0] * 60, r.Y[0] - r.t0[1] * 60, r.t0[0] * v, r.t0[1] * v); };
-{ const w = atMouth(2600); run(w, 5, (q) => q.room === 1 && q.rail < 0); ok(w.room === 1 && w.stats.necks[0] === 1, 'the gym\'s way up: the long plastic ramp, the neck and the corkscrew into the pool'); }
+const atMouth = (v, closed) => { const r = S.RAMP_G, w = at(r.X[0] - r.t0[0] * 60, r.Y[0] - r.t0[1] * 60, r.t0[0] * v, r.t0[1] * v); return closed ? w : opened(w); };
+{ const w = atMouth(2600); run(w, 5, (q) => q.room === 1 && q.rail < 0); ok(w.room === 1 && w.stats.necks[0] === 1, 'the gym\'s way up (its gate open): the long plastic ramp, the neck and the corkscrew into the pool'); }
 { const w = atMouth(900); let rode = false; run(w, 5, (q) => { if (q.rail === S.RAMP_G.id) rode = true; }); ok(rode && w.stats.necks[0] === 0 && w.room === 0, 'a slow ball onto the ramp rolls back out of its mouth'); }
 { const N = S.NECKS[0], w = at(167.5, 2300, 0, -1600); run(w, 1.5); ok(w.rail < 0 && w.y > N.y0 + N.bot && w.stats.necks[0] === 0, 'the neck under the bridge is closed: a ball thrown up into it bounces back'); }
 { const w = at(540, 1700); K.VENT_FORCE = true; run(w, 5, (q) => q.room === 2 && q.rail < 0); K.VENT_FORCE = null; ok(w.stats.necks[1] === 1 && w.room === 2, 'the right bubbles carry the ball to the pool\'s neck and up the bubble line into the hall'); }
@@ -75,10 +80,13 @@ console.log('the gym\'s furniture');
   const w = at(S.LANE_X[1], 2110, 0, 60); run(w, 0.6); ok(w.g.lanes[1] === 1, 'a ball down a top lane lights it');
   w.room = 0; w.g.lanes = [1, 0, 0]; S.setKeys(w, false, true); S.setKeys(w, false, false); ok(w.g.lanes.join('') === '010', 'a right flip moves the lit lane right (' + w.g.lanes.join('') + ')');
   const w2 = at(S.LANE_X[2], 2110, 0, 60); w2.g.lanes = [1, 1, 0]; const p = w2.g.points; run(w2, 0.6); ok(w2.g.lanes.join('') === '000' && w2.g.points - p >= 6000, 'all three lanes: 5,000 and they start again'); }
-{ // the pennants: each drops when struck from the front; all three relight a resting canister
+{ // the pennants: each drops when struck from the front; the third down is the blue drill (they no longer relight the canister)
   const w = at(160, 2440, -700, 0); w.canT[0] = w.t; run(w, 0.4); ok(w.drops[3] === 0, 'a pennant struck from the front drops');
   w.drops[3] = 0; w.drops[5] = 0; w.drops[4] = 1; const w2 = at(160, 2470, -700, 0); w2.drops.set(w.drops); w2.canT[0] = w2.t; run(w2, 0.4);
-  ok(S.canLit(w2, 0) && w2.g.bankDone[1] === 1, 'the third pennant down relights the resting canister'); }
+  ok(w2.g.bankDone[1] === 1 && w2.g.drill[1] >= 0 && !S.canLit(w2, 0), 'the third pennant down finishes the pennants drill, and leaves the canister resting'); }
+{ // the F I T lanes relight a resting canister (the pennants' old job)
+  const w = at(450, 2110, 0, 60); w.g.lanes = [1, 0, 1]; w.canT[0] = w.t; run(w, 0.6);
+  ok(S.canLit(w, 0) && w.g.laneSets === 1, 'the third F I T lane relights the resting oxygen canister'); }
 { // a dropped pennant or weight leaves no way behind the bank (the wall is too close for a ball there)
   let behind = 0; for (const [x, y, vx, id] of [[160, 2470, -700, 4], [400, 2632, 700, 1]]) { const w = at(x, y, vx, 0); w.drops[id] = 0; run(w, 0.5); if ((vx < 0 && w.x < 55) || (vx > 0 && w.x > 545)) behind++; }
   ok(behind === 0, 'a ball thrown at a dropped pennant or weight bounces back off the bank'); }
@@ -86,8 +94,8 @@ console.log('the gym\'s furniture');
   const w = at(160, 2552, -700, 0); run(w, 0.3); const w2 = at(160, 2584, -700, 0); w2.g.marks = w.g.marks.slice(); run(w2, 0.3);
   ok(w.g.marks[0] === 1 && w2.g.jack, 'both standups light the neck jackpot');
   const w3 = atMouth(2600); w3.g.jack = true; const p = w3.g.points; run(w3, 4, (q) => q.room === 1 && q.rail < 0); ok(w3.g.points - p >= 10000 && !w3.g.jack, 'the next neck shot scores 10,000 and spends it'); }
-{ // the dumbbells count reps: fifty hits make a set
-  const w = at(300, 2400); const p = w.g.points; for (let i = 0; i < 50; i++) R.hitBumper(w, i % 3); ok(w.g.repSets === 1 && w.g.reps === 0 && w.g.points - p === 50 * 100 + 10000, 'fifty dumbbell hits: 10,000 and the reps start again'); }
+{ // the dumbbells count reps: twenty hits make a set
+  const w = at(300, 2400); const p = w.g.points, n = K.REPS_SET; for (let i = 0; i < n; i++) R.hitBumper(w, i % 3); ok(n === 20 && w.g.repSets === 1 && w.g.reps === 0 && w.g.points - p === n * 100 + 10000, 'twenty dumbbell hits: 10,000 and the reps start again'); }
 { // the pool's backstroke flags and the hall's flags relight their own room's canister
   let ok2 = 0; for (const [b, can] of [[2, 1], [3, 2]]) { const B = S.BANKS[b], T = S.DROPS[B.ids[1]], w = at(T[0] + T[5] * 90, T[1], -T[5] * 700, 0); w.drops[B.ids[0]] = 0; w.drops[B.ids[2]] = 0; w.canT[can] = w.t; run(w, 0.5); if (S.canLit(w, can) && w.g.bankDone[b] === 1) ok2++; }
   ok(ok2 === 2, 'the pool\'s backstroke flags and the hall\'s flags each relight their own canister (' + ok2 + ' of 2)'); }
@@ -104,6 +112,38 @@ console.log('the gym\'s furniture');
   ok(rest === 0, 'a ball dropped onto either deflector rolls off (nudges ' + rest + ')'); }
 { // nothing perches over the pennants
   const w = at(52, 2370, 0, 0); run(w, 5); ok(w.stats.nudges === 0 && w.y > 2420, 'a ball dropped onto the pennants\' hood rolls off (nudges ' + w.stats.nudges + ')'); }
+
+console.log('the gym\'s gate');
+{ const w = S.create({ seed: 5 }); ok(!S.gateOpen(w) && w.g.drill.every((t) => t < 0), 'a new run starts with the gate closed and no drill lamp lit'); }
+{ // the ramp shot that climbs with the gate open, sent at the closed gate
+  const w = atMouth(2600, true); let rode = false; run(w, 2, (q) => { if (q.rail === S.RAMP_G.id) rode = true; });
+  ok(!rode && w.stats.necks[0] === 0 && w.stats.doorHits >= 1 && w.room === 0 && w.y > S.RAMP_G.Y[0], 'the closed gate turns the ramp shot away: the ball bounces off it and never rides the ramp'); }
+{ // a ball falling down the mouth from above (the ramp's side) passes the gate, as it did before there was one
+  const r = S.RAMP_G, w = at(r.X[0] + r.t0[0] * 30, r.Y[0] + r.t0[1] * 30, 0, 100); const shut = !S.gateOpen(w); run(w, 1); ok(shut && w.y > r.Y[0] + 40 && w.stats.nudges === 0, 'a ball dropping onto the closed gate from above falls on through, never rests on it'); }
+// each drill, done through its own rule, lights its own lamp on the gate and only that one
+const drillsAfter = (f) => { const w = at(300, 2400); try { f(w); } catch (e) { return 'error'; } return w.g.drill.map((t) => (t >= 0 ? 1 : 0)).join(''); };
+{ const a = drillsAfter((w) => { for (const k of [0, 1, 2]) R.hitDrop(w, k); }); ok(a === '100', 'the weight rack down lights the rack lamp on the gate, and only that one (' + a + ')'); }
+{ const a = drillsAfter((w) => { for (const k of [3, 4, 5]) R.hitDrop(w, k); }); ok(a === '010', 'the pennants down light the pennants lamp, and only that one (' + a + ')'); }
+{ const a = drillsAfter((w) => { for (let i = 0; i < 19; i++) R.hitBumper(w, i % 3); }), b = drillsAfter((w) => { for (let i = 0; i < 20; i++) R.hitBumper(w, i % 3); }), c = drillsAfter((w) => { for (let i = 0; i < 40; i++) R.hitBumper(w, 3 + i % 3); });
+  ok(a === '000' && b === '001' && c === '000', 'twenty dumbbell hits light the dumbbells lamp, and only that one; nineteen do not, the pool\'s lifebuoys never count (' + [a, b, c].join(' ') + ')'); }
+const allDrills = (w) => { try { for (const k of [0, 1, 2, 3, 4, 5]) R.hitDrop(w, k); } catch (e) { /* a broken bank */ } for (let i = 0; i < 20; i++) R.hitBumper(w, i % 3); };
+{ const w = at(300, 2400); try { for (const k of [0, 1, 2, 3, 4, 5]) R.hitDrop(w, k); } catch (e) { /* a broken bank */ } const two = S.gateOpen(w); for (let i = 0; i < 20; i++) R.hitBumper(w, i % 3); const t3 = w.t;
+  const hold = (sec) => { for (let i = 0; i < Math.round(K.HZ * sec); i++) { S.stepOnce(w); w.x = 300; w.y = 2400; w.vx = w.vy = 0; } };
+  hold(K.DRILL_TRAVEL + K.GATE_DROP - 0.05); const early = S.gateOpen(w); hold(0.1);
+  ok(!two && !early && S.gateOpen(w) && w.notes.some((n) => n.text === 'Gate open'), 'two drills leave the gate closed; the third drops it ' + (K.DRILL_TRAVEL + K.GATE_DROP).toFixed(1) + ' s later (the light runs to its lamp, the gate drops), not before');
+  const r = S.RAMP_G; w.x = r.X[0] - r.t0[0] * 60; w.y = r.Y[0] - r.t0[1] * 60; w.px = w.x; w.py = w.y; w.vx = r.t0[0] * 2600; w.vy = r.t0[1] * 2600; void t3;
+  run(w, 5, (q) => q.room === 1 && q.rail < 0); ok(w.room === 1 && w.stats.necks[0] === 1, 'and then the ramp shot climbs into the pool'); }
+{ // the open gate and the drills last the run: a fall from the pool back into the gym, and a drain past the gym's flippers, keep them
+  const w = at(300, 1960, 0, 200); allDrills(w); w.t += 5; run(w, 1.5, (q) => q.room === 0 && q.y > 2100);
+  const afterFall = w.room === 0 && w.stats.falls === 1 && S.gateOpen(w) && S.drillsDone(w.g) === 3;
+  const w2 = at(300, 2985, 0, 300); allDrills(w2); w2.t += 5; run(w2, 0.3); for (let i = 0; i < K.HZ * 2; i++) S.stepOnce(w2);
+  ok(afterFall && w2.phase === 'ready' && S.gateOpen(w2) && S.drillsDone(w2.g) === 3, 'the gate stays open and the drills stay lit after a fall into the gym, and after the foot'); }
+{ const w = at(300, 2400); allDrills(w); w.t += 5; const w2 = S.create({ seed: 5 }); ok(S.gateOpen(w) && !S.gateOpen(w2) && S.drillsDone(w2.g) === 0, 'a new run resets them: gate closed, no drill lit'); }
+{ // lane change: a left flip moves the lit lanes left, a right flip right, also while the ball waits at the plunger and rides up the tube
+  const w = at(300, 2400); w.g.lanes = [1, 0, 0]; S.setKeys(w, true, false); S.setKeys(w, false, false); const l1 = w.g.lanes.join('');
+  const w2 = S.create({ seed: 2 }); w2.g.lanes = [0, 1, 0]; S.setKeys(w2, false, true); S.setKeys(w2, false, false); const l2 = w2.g.lanes.join('');
+  S.launch(w2, 1); S.steps(w2, 60); const onTube = w2.rail === S.TUBE.id; S.setKeys(w2, true, false); S.setKeys(w2, false, false); const l3 = w2.g.lanes.join('');
+  ok(l1 === '001' && l2 === '001' && onTube && l3 === '010', 'lane change: left flip ' + l1 + ', right flip at the plunger ' + l2 + ', left flip in the tube ' + l3); }
 
 console.log('the centrifuge');
 { // the same shot up the loading ramp, with the arm started at every angle: the cup must take it only inside its window
