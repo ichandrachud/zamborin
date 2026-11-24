@@ -366,7 +366,7 @@ export function create(o) {
     gun: std({ color: 0x2C313A, metalness: 0.65, roughness: 0.38 }),
     steel: std({ color: 0x6F7884, metalness: 0.85, roughness: 0.4 }),
     wire: std({ color: 0xB9C0CA, metalness: 1, roughness: 0.2, envMapIntensity: 0.55 }),            // wire-forms: steel rod, not white line
-    rail: std({ color: 0xD8DCE2, metalness: 1, roughness: 0.24, envMapIntensity: 0.62 }),     // the frame's chrome: polished, but it must not bloom
+    rail: std({ color: 0xA9B0BA, metalness: 1, roughness: 0.3, envMapIntensity: 0.42 }),     // the frame's chrome: polished, but it must not bloom
     cab: std({ color: 0x15171C, roughness: 0.58, metalness: 0.4, envMapIntensity: 0.7 }),          // black powder coat
     rubber: std({ color: 0xF0ECE4, roughness: 0.5, metalness: 0 }),
     rubberRed: std({ color: 0xB0201A, roughness: 0.42, metalness: 0 }),
@@ -442,7 +442,7 @@ export function create(o) {
   // it, a 300 x 550 canvas redrawn only when a lamp changes), and up to nine
   // point flashes (the flashers and the bumpers when they fire).
   const PF = { lampTex: null, pts: new Float32Array(9 * 4), cols: new Float32Array(9 * 3), ins: null };
-  const pfMat = new MeshPhysicalMaterial({ color: 0xA2A2A2, roughness: 0.5, metalness: 0, emissive: 0xFFFFFF, emissiveIntensity: 0.72,
+  const pfMat = new MeshPhysicalMaterial({ color: 0x969696, roughness: 0.5, metalness: 0, emissive: 0xFFFFFF, emissiveIntensity: 0.6,
     clearcoat: 0.75, clearcoatRoughness: 0.09, envMapIntensity: 0.38 });
   pfMat.onBeforeCompile = (sh) => {
     sh.uniforms.uLamp = { value: PF.lampTex }; sh.uniforms.uPt = { value: PF.pts }; sh.uniforms.uPtCol = { value: PF.cols };
@@ -1231,7 +1231,7 @@ export function create(o) {
       }
       set(G.dockWord, LS.dock ? (chase < 0 || chase !== 1 ? 1 : 0.55) : 0);
       for (const o of G.outlanes) set(o, A.outlanes ? 1 : 0, A.outlanes === 'white' ? CRM : null);
-      for (let i = 0; i < 6; i++) { set(G.fuel[i], LS.fuel[i]); set(G.valves[i], LS.valves[i]); set(G.tube[i], LS.tube[i]); }
+      for (let i = 0; i < 6; i++) { set(G.fuel[i], LS.fuel[i] ? 0.62 : 0); set(G.valves[i], LS.valves[i]); set(G.tube[i], LS.tube[i]); }
       for (let i = 0; i < 12; i++) set(G.alt[i], LS.alt[i]);
       for (let i = 0; i < 3; i++) { set(G.lanes[i], LS.lanes[i]); set(G.badgeLadder[i], LS.badges[i]); set(G.flagSel[i], LS.flagSel[i]); set(G.truck[i], LS.truck[i]); }
       for (let i = 0; i < 4; i++) { set(G.sats[i], LS.sats[i]); set(G.boost[i], LS.boost[i]); }
@@ -1412,7 +1412,7 @@ export function create(o) {
   {
     const g = lmBase.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, LMW, LMH); g.globalCompositeOperation = 'lighter';
     const blob = (x, y, r, rgb, a) => { const gr = g.createRadialGradient(x / 2, y / 2, 0, x / 2, y / 2, r / 2); gr.addColorStop(0, 'rgba(' + rgb + ',' + a + ')'); gr.addColorStop(1, 'rgba(' + rgb + ',0)'); g.fillStyle = gr; g.fillRect(x / 2 - r / 2, y / 2 - r / 2, r, r); };
-    for (const [x, y] of GI) blob(x, y, 42, '255,200,140', 0.13);
+    for (const [x, y] of GI) blob(x, y, 54, '255,196,132', 0.17);
     for (const [x, y] of SIM.BUMPERS) blob(x, y + 6, 70, '255,176,112', 0.32);      // the bumpers' lit bodies, and their soft reflection
     for (const [x, y] of SIM.BUMPERS) blob(x, y + 30, 46, '255,190,130', 0.12);
     PF.base = g;
@@ -1480,9 +1480,9 @@ export function create(o) {
   }
   function pass(mat, target) { FX.quad.material = mat; renderer.setRenderTarget(target); renderer.render(FX.scene, camera); }
   function draw() {
-    if (!FX.on) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
+    if (!FX.on) { renderer.setRenderTarget(null); renderer.render(scene, camera); FX.calls = renderer.info.render.calls; FX.tris = renderer.info.render.triangles; return; }
     const [W, H, hw, hh, qw, qh] = FX.size;
-    renderer.setRenderTarget(FX.rt); renderer.clear(); renderer.render(scene, camera);
+    renderer.setRenderTarget(FX.rt); renderer.clear(); renderer.render(scene, camera); FX.calls = renderer.info.render.calls; FX.tris = renderer.info.render.triangles;
     const B = FX.bright.uniforms; B.tSrc.value = FX.rt.texture; B.uTexel.value.set(1 / W, 1 / H); pass(FX.bright, FX.h1);
     const U = FX.blur.uniforms;
     U.tSrc.value = FX.h1.texture; U.uDir.value.set(1 / hw, 0); pass(FX.blur, FX.h2);
@@ -1659,7 +1659,7 @@ export function create(o) {
   function stats(reset) {
     const gp = st.gaps.slice().sort((a, b) => a - b), q = (f) => gp.length ? +gp[Math.min(gp.length - 1, Math.floor(gp.length * f))].toFixed(2) : 0;
     const out = { frames: st.frames, cpuAvgMs: +(st.cpu / Math.max(1, st.frames)).toFixed(2), cpuMaxMs: +st.cpuMax.toFixed(2), frameMedMs: q(0.5), frameP95Ms: q(0.95),
-      calls: renderer.info.render.calls, tris: renderer.info.render.triangles, painted, pixelRatio: renderer.getPixelRatio(), pitch: +pitchUsed.toFixed(1), bloom: FX.on };
+      calls: FX.calls, tris: FX.tris, painted, pixelRatio: renderer.getPixelRatio(), pitch: +pitchUsed.toFixed(1), bloom: FX.on };
     if (reset) { st.frames = 0; st.cpu = 0; st.cpuMax = 0; st.gaps.length = 0; st.tPrev = 0; }
     return out;
   }
