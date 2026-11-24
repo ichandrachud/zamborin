@@ -365,6 +365,7 @@ export function create(o) {
     satin: std({ color: 0x8C95A2, metalness: 0.9, roughness: 0.34 }),
     gun: std({ color: 0x2C313A, metalness: 0.65, roughness: 0.38 }),
     steel: std({ color: 0x6F7884, metalness: 0.85, roughness: 0.4 }),
+    wire: std({ color: 0xB9C0CA, metalness: 1, roughness: 0.2, envMapIntensity: 0.55 }),            // wire-forms: steel rod, not white line
     rail: std({ color: 0xD8DCE2, metalness: 1, roughness: 0.24, envMapIntensity: 0.62 }),     // the frame's chrome: polished, but it must not bloom
     cab: std({ color: 0x15171C, roughness: 0.58, metalness: 0.4, envMapIntensity: 0.7 }),          // black powder coat
     rubber: std({ color: 0xF0ECE4, roughness: 0.5, metalness: 0 }),
@@ -386,7 +387,7 @@ export function create(o) {
   const flat = (geo) => geo.rotateX(-Math.PI / 2);
 
   // static geometry, collected per material and merged at the end
-  const BIN = { steel: [], chrome: [], rail: [], satin: [], gun: [], cab: [], rubber: [], dark: [], deckSide: [], clearFloor: [], clearWall: [], clearEdge: [], tube: [], white: [] };
+  const BIN = { steel: [], chrome: [], wire: [], rail: [], satin: [], gun: [], cab: [], rubber: [], rubberRed: [], dark: [], deckSide: [], clearFloor: [], clearWall: [], clearEdge: [], tube: [], white: [] };
   const put = (mat, geo) => { BIN[mat].push(geo); return geo; };
 
   // ---------- heights of everything on a rail ----------
@@ -582,11 +583,13 @@ export function create(o) {
   // the loop's entrance rails (walls in the physics the grey box never drew)
   for (const gp of SIM.LOOP.gate) guide([gp, [gp[0] + SIM.LOOP.t0[0] * SIM.LOOP.side, gp[1] + SIM.LOOP.t0[1] * SIM.LOOP.side]], 4, 0, GUIDE_H);
 
-  // ---------- rubber posts: a white rubber ring on chrome ----------
+  // ---------- star posts: a fluted chrome post, a red rubber ring, a nut on top ----------
+  const starPoly = (x, y, ro, ri) => Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? ri : ro; return [x + Math.cos(a) * rr, y + Math.sin(a) * rr]; });
   for (const [x, y, r] of SIM.DRAW.posts) {
-    put('chrome', placed(new CylinderGeometry(2.1, 2.4, 28, 12), x, y, 14));
-    put('rubber', placed(flat(new TorusGeometry(Math.max(1.5, r - 1.4), 1.7, 8, 20)), x, y, 12));
-    put('chrome', placed(new CylinderGeometry(3.3, 3.3, 2.2, 6), x, y, 29));
+    { const g = new GB(); prism(g, starPoly(x, y, 3.4, 2.2), 0, 32, { smooth: false }); put('chrome', g.geo()); }
+    put('rubberRed', placed(flat(new TorusGeometry(Math.max(1.5, r - 1.5), 1.8, 8, 22)), x, y, 12));
+    put('chrome', placed(new CylinderGeometry(3.6, 3.6, 2.4, 6), x, y, 33.2));
+    put('chrome', placed(new SphereGeometry(2.4, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), x, y, 34.4));
     castShadow((c) => { c.beginPath(); c.arc(x, y, r + 1, 0, Math.PI * 2); c.fill(); }, 28, 0.45);
   }
 
@@ -654,7 +657,7 @@ export function create(o) {
     const pts = railPts(r, 5, s0, s1), plan = pts.map((p) => [p[0], p[1]]), L = laterals(plan, false);
     for (const side of [1, -1]) {
       const rail = pts.map((p, i) => [p[0] + L[i][2] * 11 * side, p[1] + L[i][3] * 11 * side, p[2] + 7]);
-      const g = new GB(); tube3(g, rail, 1.8, 8, { caps: true }); put('chrome', g.geo());
+      const g = new GB(); tube3(g, rail, 2.2, 8, { caps: true }); put('wire', g.geo());
     }
     let acc = -1e9;
     const hoop = new TorusGeometry(13.5, 1.1, 6, 14, Math.PI);
@@ -663,7 +666,7 @@ export function create(o) {
       // the hoop hangs under the ball: x across the path, y down, z back along it (a right-handed frame)
       const N = new Vector3(L[i][2], 0, L[i][3]).normalize(), back = new Vector3(L[i][3], 0, -L[i][2]).normalize();
       const m = new Matrix4().makeBasis(N, new Vector3(0, -1, 0), back).setPosition(WX(pts[i][0]), pts[i][2] + R, WZ(pts[i][1]));
-      put('chrome', hoop.clone().applyMatrix4(m));
+      put('wire', hoop.clone().applyMatrix4(m));
     }
     supports(pts, 70, (h) => h + 2);
     for (let i = 1; i < pts.length; i += 1) {
@@ -713,6 +716,27 @@ export function create(o) {
     }
     // chevrons printed on the floor, pointing up the ramp
     const chevMat = new MeshBasicMaterial({ map: CHEV, color: 0xFFF1D6, transparent: true, opacity: 0.7, depthWrite: false, alphaTest: 0.05 });
+    // the ramp carries its name: LAUNCH, on a red plate across its floor just past the flap, facing the player
+    {
+      const c = cv(512, 192), g = c.getContext('2d');
+      const bgr = g.createLinearGradient(0, 0, 0, 192); bgr.addColorStop(0, '#D83A28'); bgr.addColorStop(1, '#A1251A'); g.fillStyle = bgr; g.beginPath(); g.roundRect(4, 4, 504, 184, 22); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.16)'; g.beginPath(); g.roundRect(14, 12, 484, 18, 9); g.fill();
+      g.fillStyle = '#FFF3DC'; g.font = '800 104px ClimbInter, Inter, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left';
+      const word = 'LAUNCH', tr = 10; let w = 0; for (const ch of word) w += g.measureText(ch).width + tr; let x = 256 - (w - tr) / 2;
+      for (const ch of word) { g.fillText(ch, x, 104); x += g.measureText(ch).width + tr; }
+      const tex = ctex(c); tex.anisotropy = maxAniso;
+      const Ls = laterals(plan, false), sg = new GB(), s0 = 27, s1 = 50; let prev = -1;
+      for (let i = 0; i < pts.length; i++) {
+        const [px, py, h, sv] = pts[i]; if (sv < s0 - 2 || sv > s1 + 2) continue;
+        const v = clamp((sv - s0) / (s1 - s0), 0, 1), half = hw(sv) - 3;
+        const a2 = sg.v(WX(px + Ls[i][2] * half), h + 0.7, WZ(py + Ls[i][3] * half), 0, 1, 0, 0, v);
+        const b2 = sg.v(WX(px - Ls[i][2] * half), h + 0.7, WZ(py - Ls[i][3] * half), 0, 1, 0, 1, v);
+        if (prev >= 0) sg.quad(prev, prev + 1, b2, a2);
+        prev = a2;
+      }
+      const m = new Mesh(sg.geo(), std({ map: tex, emissiveMap: tex, emissive: 0xFFFFFF, emissiveIntensity: 0.4, roughness: 0.25, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      m.renderOrder = 4; scene.add(m);
+    }
     for (const u of [0.3, 0.45, 0.6]) {
       const s = r.L * u, p = SIM.railPos(r, s), q = SIM.railPos(r, s + 4), h = hOnRail(r, s);
       const m = new Mesh(flat(new PlaneGeometry(30, 30)), chevMat); m.position.set(WX(p[0]), h + 0.5, WZ(p[1]));
@@ -740,6 +764,55 @@ export function create(o) {
     for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; if (b[2] > 2) shadowSeg.push([a[0], a[1], b[0], b[1], (a[2] + b[2]) / 2 + R, 34, 0.2]); }
   }
   // --- the dock: a chrome cradle at the top of the dock ramp, on an arm from the cabinet corner ---
+  // ============================================================
+  // PLASTICS: the patrol, printed on die-cut clear plastic, on chrome stand-offs
+  // ============================================================
+  // Every stand-off stands on a post or a wall the physics already has, and
+  // every plastic is above the ball: it passes underneath, and the ghost shows
+  // it there. A warm bulb under each lights the plastic and pools on the paint.
+  const PLASTICS = ART('plastics-L1.jpg');
+  const plasticPools = [], plasticMats = [];
+  function plastic(poly, cell, h, anchors, base, flipX) {
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of poly) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const bw = x1 - x0, bh = y1 - y0, c = cv(512, Math.max(64, Math.round(512 * bh / bw))), g = c.getContext('2d'), tex = ctex(c);
+    g.fillStyle = '#0B1230'; g.fillRect(0, 0, c.width, c.height);
+    const draw = () => { const s2 = Math.max(c.width / 512, c.height / 512); g.save(); if (flipX) { g.translate(c.width, 0); g.scale(-1, 1); } g.drawImage(PLASTICS, cell[0] * 512, cell[1] * 512, 512, 512, (c.width - 512 * s2) / 2, (c.height - 512 * s2) / 2, 512 * s2, 512 * s2); g.restore();
+      // a printed border: the art fades to the edge's own dark, value not line
+      g.save(); g.globalCompositeOperation = 'source-atop'; const vg = g.createRadialGradient(c.width / 2, c.height / 2, Math.min(c.width, c.height) * 0.35, c.width / 2, c.height / 2, Math.max(c.width, c.height) * 0.72); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(4,6,18,0.55)'); g.fillStyle = vg; g.fillRect(0, 0, c.width, c.height); g.restore();
+      tex.needsUpdate = true; };
+    whenLoaded(PLASTICS, draw);
+    tex.anisotropy = maxAniso;
+    const top = new GB(), side = new GB(); prism(top, poly, h - 2.2, h, { uvBox: [x0, y0, bw, bh], sideGB: side, bottom: true, smooth: true });
+    const pm = new MeshPhysicalMaterial({ map: tex, emissiveMap: tex, emissive: 0xFFFFFF, emissiveIntensity: 0.42, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 0.7 });
+    scene.add(new Mesh(top.geo(), pm)); plasticMats.push(pm);
+    scene.add(new Mesh(side.geo(), std({ color: 0x1B2540, roughness: 0.2, transparent: true, opacity: 0.85 })));
+    for (const [ax, ay] of anchors) {
+      put('chrome', placed(new CylinderGeometry(1.9, 1.9, h - 2.2 - base, 10), ax, ay, base + (h - 2.2 - base) / 2));
+      put('chrome', placed(new SphereGeometry(2.6, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), ax, ay, h));
+    }
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    plasticPools.push([cx, cy, Math.max(bw, bh) * 0.7]);
+    shadowSeg.push([cx - bw * 0.3, cy, cx + bw * 0.3, cy, h, bh * 0.8, 0.42]);
+  }
+  {
+    const pilot = [[82, 906], [104, 888], [134, 878], [156, 890], [188, 944], [198, 972], [184, 990], [158, 984], [134, 962], [100, 942], [82, 926]];
+    plastic(pilot, [0, 0], 36, [[140, 878], [140, 946], [184, 966], [88, 906]], 0);
+    plastic(pilot.map(([x, y]) => [600 - x, y]).reverse(), [1, 0], 36, [[460, 878], [460, 946], [416, 966], [512, 906]], 0);
+    plastic([[270, 50], [410, 50], [414, 62], [406, 84], [278, 88], [268, 70]], [1, 1], 44, [[280, 80], [320, 70], [360, 70], [400, 70]], GUIDE_H);
+    plastic([[96, 40], [234, 40], [238, 52], [230, 66], [100, 66], [94, 54]], [0, 1], DECK_H + 32, [[132, 56], [172, 56], [212, 56]], DECK_H + 16);
+  }
+  // a radar dish on the cabinet's top rail, turning slowly; nothing stands behind it but the backboard
+  const radar = new Group();
+  {
+    const [x, y] = [478, 6]; radar.position.set(WX(x), WALL_H - 0.5, WZ(y)); scene.add(radar);
+    radar.add(new Mesh(new CylinderGeometry(4, 6, 10, 16).translate(0, 5, 0), M.gun));
+    const head = new Group(); head.position.y = 12; radar.add(head);
+    const dish = new Mesh(new SphereGeometry(11, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2.8), new MeshStandardMaterial({ color: 0xE8ECF2, metalness: 0.6, roughness: 0.3, side: DoubleSide }));
+    dish.rotation.x = Math.PI / 2 + 0.5; dish.position.z = 2; head.add(dish);
+    const feed = new Mesh(new CylinderGeometry(0.8, 0.8, 12, 6), M.chrome); feed.rotation.x = 0.5 - Math.PI / 2; feed.position.set(0, 2, 7); head.add(feed);
+    const tipL = new Mesh(new SphereGeometry(1.6, 10, 8), new MeshBasicMaterial({ color: new Color('#FF5A3C').multiplyScalar(2.2) })); tipL.position.set(0, 5.5, 12.5); head.add(tipL);
+  }
+
   const dockGroup = new Group();
   {
     const [x, y] = SIM.DOCK_P;
@@ -1344,6 +1417,7 @@ export function create(o) {
     for (const [x, y] of SIM.BUMPERS) blob(x, y + 30, 46, '255,190,130', 0.12);
     PF.base = g;
   }
+  for (const [x, y, r] of plasticPools) { const g = PF.base, gr = g.createRadialGradient(x / 2, y / 2, 0, x / 2, y / 2, r / 2); gr.addColorStop(0, 'rgba(255,186,110,0.34)'); gr.addColorStop(1, 'rgba(255,186,110,0)'); g.fillStyle = gr; g.fillRect(x / 2 - r / 2, y / 2 - r / 2, r, r); }
   let lmSig = '';
   function drawLampMap(src) {      // src: [[x, y, r, colour Color, k], ...]
     let sig = ''; for (const L of src) sig += L[0] + ',' + L[1] + ',' + L[3].getHexString() + ',' + Math.round(L[4] * 8) + ';';
@@ -1553,9 +1627,10 @@ export function create(o) {
       tmpC.set(BUMP_COL[lv]); PF.pts.set([WX(P[0]), WZ(P[1]), th ? 50 : 80, fl * (th ? 0 : 1.1)], (3 + n) * 4); PF.cols.set([tmpC.r, tmpC.g, tmpC.b], (3 + n) * 3);
     }
     // ---- slingshots: the face flashes when it fires ----
-    for (let i = 0; i < 2; i++) { const fl = Math.max(0, 1 - (t - w.slingT[i]) / 0.12); slingFaces[i].material.emissiveIntensity = fl * 0.9; }
+    for (let i = 0; i < 2; i++) { const fl = Math.max(0, 1 - (t - w.slingT[i]) / 0.12); slingFaces[i].material.emissiveIntensity = fl * 0.9; plasticMats[i].emissiveIntensity = 0.42 + fl * 0.9; }
     // ---- the spinner turns as long as it has spins left in it ----
     spinAng += (w.spinV || 0) * Math.PI * 2 * 2.2 * dt; spinner.rotation.x = spinAng;
+    radar.children[1].rotation.y = REDUCED ? 0.6 : clock * 0.35;
     // ---- the plunger pulls back ----
     plunger.position.z = w.pull * 26;
     // ---- the kickback posts and the pad guard rise and fall ----
