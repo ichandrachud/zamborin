@@ -69,6 +69,8 @@ const SIM = (function () {
     // the gym's outlanes: a kickback at the foot of each, always ready, so an outlane is never a drain
     KICK_V: 1020, KICK_VX: 0,
     REPS_SET: 50,         // dumbbell hits to a set (a lamp every tenth)
+    RAMP_MOUTH: 20,       // the gym ramp's mouth, half its width: a ball must cross it within this of its centre
+    RAMP_FRIC_G: 1400,     // the gym ramp's rolling loss going up, per second (the other rails: RAIL_FRIC)
   };
   const DT = 1 / K.HZ;
 
@@ -192,10 +194,11 @@ const SIM = (function () {
 
   // ---------- the necks: a channel 2.5 balls wide at the top of the gym and the pool ----------
   const NECKS = [
-    // the gym: top left, over the wall bars, beside the mural. Its walls are the
-    // plastic ramp's, and they reach down to the ramp's mouth at y 2190.
-    { room: 0, x0: 130, x1: 205, top: 12, bot: 186, gateY: 2190 },
-    { room: 1, x0: 500, x1: 578, top: 12, bot: 150, gateY: 1060 },    // the pool: top right, over the right bubble column
+    // the gym: top left, over the wall bars, beside the mural. The long plastic ramp
+    // passes over it into the corkscrew; below the ramp the neck is closed (a box
+    // under the bridge, its floor between the posts), so the only way up is the ramp.
+    { room: 0, x0: 130, x1: 205, top: 12, bot: 186, closed: true },
+    { room: 1, x0: 500, x1: 578, top: 12, bot: 150 },    // the pool: top right, over the right bubble column
   ];
   for (const N of NECKS) {
     const y0 = ROOMS[N.room].y0, R0 = ROOMS[N.room];
@@ -204,6 +207,7 @@ const SIM = (function () {
       wall([[x, y0 + N.top], [x, y0 + N.bot]], { kind: 'neck', rad: 4, w: 8 });
       post(x, y0 + N.bot, 6);
     }
+    if (N.closed) wall([[N.x0, y0 + N.bot], [N.x1, y0 + N.bot]], { kind: 'neckfloor', rad: 4, w: 8 });
     N.cx = (N.x0 + N.x1) / 2; N.y0 = y0;
   }
 
@@ -320,6 +324,8 @@ const SIM = (function () {
     if (def.mouth) {
       const hw = def.mouth, nx = r.t0[1], ny = -r.t0[0];
       r.gate = [[X[0] + nx * hw, Y[0] + ny * hw], [X[0] - nx * hw, Y[0] - ny * hw]];
+      // the entrance's side rails (climb's): a ball that misses the mouth hits these
+      if (def.side) for (const g of r.gate) { wall([g, [g[0] + r.t0[0] * def.side, g[1] + r.t0[1] * def.side]], { kind: 'ramprail', draw: false, rad: 2 }); post(g[0], g[1], 4); }
     }
     RAILS.push(r);
     return r;
@@ -333,11 +339,12 @@ const SIM = (function () {
   // the plunger lane: up the gym's right edge in a clear tube, over the ropes, and down into the gym
   const TUBE = rail({ name: 'tube', smooth: true, pts: [[580, 2962, 15], [580, 2700, 15], [580, 2280, 15], [579, 2110, 30], [570, 2056, 46], [548, 2032, 54], [512, 2030, 54], [478, 2044, 46], [456, 2070, 34], [446, 2094, 26]] });
   // gym neck to the pool: a corkscrew up the left edge, into the pool through its wall, below the left vent
-  // Its first stretch is a plastic ramp up the neck, from a mouth at y 2190 (the same climb in y as
-  // before: the old mouth at 2060 was reached in free flight), then the chrome corkscrew.
-  const RAMP_G = rail({ name: 'rampG', mouth: 30, pts: [[167.5, 2190, 0], [167.5, 2120, 12], [167, 2058, 26], [160, 2020, 36], [128, 1996, 42], [90, 1986, 44]]
-    .concat(corkscrew(72, 1968, 1800, 42, 1.75, 44, -Math.PI / 2, 28).slice(1))
-    .concat([[96, 1760, 74], [118, 1738, 60], [124, 1724, 30]]) });
+  // Its first stretch is a long plastic ramp, a bridge from a mouth mid-room on the right flipper's
+  // shot, rising over the painting and the treadmill's end into the neck, then the chrome corkscrew.
+  // The climb in y from the flipper to the pool is the same as before; the ramp rides it on a rail.
+  const RAMP_G = rail({ name: 'rampG', mouth: K.RAMP_MOUTH, side: 36, pts: [[255, 2585, 0], [246, 2546, 10], [237, 2506, 26], [228, 2466, 40], [218, 2420, 50], [206, 2360, 57], [194, 2300, 62], [182, 2240, 64], [172, 2180, 64], [167, 2120, 62], [164, 2064, 58], [156, 2024, 54], [132, 1998, 48], [96, 1986, 46]]
+    .concat(corkscrew(72, 1968, 1800, 42, 1.75, 46, -Math.PI / 2, 28).slice(1))
+    .concat([[96, 1760, 76], [118, 1738, 62], [124, 1724, 30]]) });
   // pool neck to the simulator hall: up the right edge, a corkscrew the other way, into the hall's right entry lane
   const RAMP_P = rail({ name: 'rampP', mouth: 30, lift: 560, pts: [[540.5, 1060, 0], [541, 1024, 14], [544, 992, 34]]
     .concat(corkscrew(544, 978, 806, -42, 1.75, 34, 0, 28).slice(1))
@@ -683,7 +690,8 @@ const SIM = (function () {
     let a = K.G * slope;
     // rolling loss: going up it slows the ball; rolling back it never holds the ball on a shallow
     // stretch (it may cost at most half the pull back), so a ball on a ramp always comes home
-    if (w.rv > 0) a -= K.RAIL_FRIC; else if (w.rv < 0) a += Math.min(K.RAIL_FRIC, 0.5 * Math.abs(K.G * slope));
+    const fric = r === RAMP_G ? K.RAMP_FRIC_G : K.RAIL_FRIC;
+    if (w.rv > 0) a -= fric; else if (w.rv < 0) a += Math.min(fric, 0.5 * Math.abs(K.G * slope));
     const v0 = w.rv;
     w.rv += a * DT;
     // a bubble line: the pool's way up is a pipe the bubbles push the ball along

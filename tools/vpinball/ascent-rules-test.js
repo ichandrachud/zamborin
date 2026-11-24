@@ -7,7 +7,7 @@ const K = S.K, HZ = K.HZ, R = S._rules;
 const BREAK = process.argv.includes('--break');
 if (BREAK) {
   // each of these breaks one rule; the run must report a failure for each
-  K.KICK_V = 0; K.REPS_SET = 1e9; S.GATES[0].n = S.GATES[0].n.map((v) => -v); S.LANE_X[1] = -999; S.PENNANTS[0][5] = -1; S.BANKS[1].ids = [3, 4, 0]; S.MARKS[1] = 2;
+  K.KICK_V = 0; K.REPS_SET = 1e9; K.RAMP_FRIC_G = 2000; S.GATES[0].n = S.GATES[0].n.map((v) => -v); S.LANE_X[1] = -999; S.PENNANTS[0][5] = -1; S.BANKS[1].ids = [3, 4, 0]; S.MARKS[1] = 2;
   K.O2_DRAIN = 0; K.O2_CAN = 0; K.O2_FOOT = 0; K.CAN_DARK = 0; K.WATER_G = 1; K.VENT_V = 0; K.BELT_V = 0; K.CF_WIN = 0; K.NEAR_IN = 2000; K.NEAR_OUT = 2100; S.BELTS[0].v = 0;
 }
 let fails = 0, checks = 0;
@@ -44,8 +44,10 @@ console.log('flippers');
 { const w = at(300, 2060); S.steps(w, 3); ok(!w.fn[2] && !w.fn[3], 'the pool\'s flippers, 160 above through the floor, stay dead while the ball is in the gym'); }
 
 console.log('the climb');
-{ const w = at(167.5, 2260, 0, -2200); run(w, 4, (q) => q.room === 1 && q.rail < 0); ok(w.room === 1 && w.stats.necks[0] === 1, 'the gym\'s neck: up the plastic ramp and the corkscrew into the pool'); }
-{ const w = at(167.5, 2260, 0, -700); let rode = false; run(w, 4, (q) => { if (q.rail === S.RAMP_G.id) rode = true; }); ok(rode && w.stats.necks[0] === 0 && w.room === 0, 'a slow ball onto the neck\'s ramp rolls back out'); }
+const atMouth = (v) => { const r = S.RAMP_G; return at(r.X[0] - r.t0[0] * 60, r.Y[0] - r.t0[1] * 60, r.t0[0] * v, r.t0[1] * v); };
+{ const w = atMouth(2600); run(w, 5, (q) => q.room === 1 && q.rail < 0); ok(w.room === 1 && w.stats.necks[0] === 1, 'the gym\'s way up: the long plastic ramp, the neck and the corkscrew into the pool'); }
+{ const w = atMouth(900); let rode = false; run(w, 5, (q) => { if (q.rail === S.RAMP_G.id) rode = true; }); ok(rode && w.stats.necks[0] === 0 && w.room === 0, 'a slow ball onto the ramp rolls back out of its mouth'); }
+{ const N = S.NECKS[0], w = at(167.5, 2300, 0, -1600); run(w, 1.5); ok(w.rail < 0 && w.y > N.y0 + N.bot && w.stats.necks[0] === 0, 'the neck under the bridge is closed: a ball thrown up into it bounces back'); }
 { const w = at(540, 1700); K.VENT_FORCE = true; run(w, 5, (q) => q.room === 2 && q.rail < 0); K.VENT_FORCE = null; ok(w.stats.necks[1] === 1 && w.room === 2, 'the right bubbles carry the ball to the pool\'s neck and up the bubble line into the hall'); }
 { const w = at(540, 1700); K.VENT_FORCE = false; run(w, 2); K.VENT_FORCE = null; ok(w.stats.necks[1] === 0 && w.y > 1600, 'still water: it sinks'); }
 { const w = at(58, 1700); K.VENT_FORCE = true; w.g.o2 = 30; run(w, 2, (q) => q.hold >= 0); K.VENT_FORCE = null; ok(w.stats.cans === 1, 'the left bubbles carry the ball to the pool\'s canister'); }
@@ -82,7 +84,7 @@ console.log('the gym\'s furniture');
 { // the standups light the neck's jackpot
   const w = at(160, 2552, -700, 0); run(w, 0.3); const w2 = at(160, 2584, -700, 0); w2.g.marks = w.g.marks.slice(); run(w2, 0.3);
   ok(w.g.marks[0] === 1 && w2.g.jack, 'both standups light the neck jackpot');
-  const w3 = at(167.5, 2260, 0, -2200); w3.g.jack = true; const p = w3.g.points; run(w3, 4, (q) => q.room === 1 && q.rail < 0); ok(w3.g.points - p >= 10000 && !w3.g.jack, 'the next neck shot scores 10,000 and spends it'); }
+  const w3 = atMouth(2600); w3.g.jack = true; const p = w3.g.points; run(w3, 4, (q) => q.room === 1 && q.rail < 0); ok(w3.g.points - p >= 10000 && !w3.g.jack, 'the next neck shot scores 10,000 and spends it'); }
 { // the dumbbells count reps: fifty hits make a set
   const w = at(300, 2400); const p = w.g.points; for (let i = 0; i < 50; i++) R.hitBumper(w, i % 3); ok(w.g.repSets === 1 && w.g.reps === 0 && w.g.points - p === 50 * 100 + 10000, 'fifty dumbbell hits: 10,000 and the reps start again'); }
 { // the third dumbbell is a pop bumper too
