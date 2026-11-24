@@ -144,7 +144,9 @@ const SIM = (function () {
   // a star post caps the guide, and a kickback at the outlane's foot (always
   // ready) throws the ball back up, so the outlanes are lanes, never drains.
   // The pool and the hall keep the closed foot for now (milestone 2's look pass, gym first).
-  const PIN_FOOT = [true, false, false];
+  // The pool keeps its closed foot: its bubble columns stand where outlanes and deflectors would go, and a
+  // kickback there would throw the ball into the right column, a free way up to the neck.
+  const PIN_FOOT = [true, false, true];
   const FLIPPERS = [], SLINGS = [], GUIDES = [], FOOTS = [], INLANES = [], OUTLANES = [], KICKS = [], DEFLECT = [];
   for (let r = 0; r < 3; r++) {
     const R0 = ROOMS[r], y0 = R0.y0, xl = R0.xl, xr = R0.xr;
@@ -152,22 +154,26 @@ const SIM = (function () {
     for (const S of [L, M]) {
       const side = S === L ? 0 : 1;
       const xs = side === 0 ? xl : xr;
+      const xw = side === 0 ? xs : 600 - xs;          // the room's wall, in the left side's terms
+      INLANES.push({ room: r, side, x: S(114, 800)[0], y: S(114, 800)[1] });
       if (PIN_FOOT[r]) {
         // the side wall to the outlane's floor; the floor and the guide's own back close the outlane
-        wall([S(side === 0 ? xs : 600 - xs, 0), S(side === 0 ? xs : 600 - xs, 948)], { kind: 'side', w: 7 });
-        wall([S(side === 0 ? xs : 600 - xs, 948), S(88, 948), S(88, 826)], { kind: 'outlane', w: 5 });
+        wall([S(xw, 0), S(xw, 948)], { kind: 'side', w: 7 });
+        wall([S(xw, 948), S(88, 948), S(88, 826)], { kind: 'outlane', w: 5 });
         post(S(88, 766)[0], S(88, 766)[1], 5);            // the star post at the top of the inlane guide
-        INLANES.push({ room: r, side, x: S(114, 800)[0], y: S(114, 800)[1] });
-        OUTLANES.push({ room: r, side, x: S(64, 800)[0], y: S(64, 800)[1] });
-        KICKS.push({ room: r, side, x: S(60, 0)[0], y: y0 + 906, x0: Math.min(S(40, 0)[0], S(88, 0)[0]), x1: Math.max(S(40, 0)[0], S(88, 0)[0]) });
+        OUTLANES.push({ room: r, side, x: S((xw + 88) / 2, 800)[0], y: S(64, 800)[1] });
+        KICKS.push({ room: r, side, x: S(xw + 20, 0)[0], y: y0 + 906, x0: Math.min(S(xw, 0)[0], S(88, 0)[0]), x1: Math.max(S(xw, 0)[0], S(88, 0)[0]) });
         // over each outlane, a rubber deflector on the wall: a kicked ball strikes its underside and
         // is thrown across into the room (straight up, it would only fall back into the same outlane);
         // its top slopes down and in, so a ball from above rolls off its tip
-        const D = [S(40, 690), S(70, 718), S(40, 746)];
+        const D = [S(xw, 690), S(xw + 30, 718), S(xw, 746)];
+        // in the hall the first screen stands just beside the left deflector: a hood from the wall to the screen
+        // covers the deflector's top, so nothing rests between them
+        if (r === 2 && side === 0) wall([S(xw, 652), S(88, 684)], { rad: 3, w: 4, kind: 'hood' });
         wall([D[0], D[1], D[2]], { kind: 'rubber', rad: 2, w: 5 }); DEFLECT.push({ room: r, side, pts: D });
       } else {
         // the side wall, all the way up (a room above has its own), then the slope into the inlane
-        wall([S(side === 0 ? xs : 600 - xs, 0), S(side === 0 ? xs : 600 - xs, 700), S(88, 766)], { kind: 'side', w: 7 });
+        wall([S(xw, 0), S(xw, 700), S(88, 766)], { kind: 'side', w: 7 });
       }
       const guide = [S(88, 766), S(88, 826), S(193, 873)];
       wall(guide, { kind: 'guide' }); GUIDES.push(guide);
@@ -222,7 +228,8 @@ const SIM = (function () {
     post(B.x0, B.y + 8, 8, false); post(B.x1, B.y + 8, 8, false);
   }
   // the dumbbells: a cluster of three pop bumpers
-  const BUMPERS = [[330, 2640, 27, 0], [432, 2572, 27, 0], [410, 2668, 27, 0]];
+  // [x, y, r, room]: three dumbbells in the gym, three lifebuoys in the pool, three warning beacons in the hall
+  const BUMPERS = [[330, 2640, 27, 0], [432, 2572, 27, 0], [410, 2668, 27, 0], [400, 1180, 24, 1], [462, 1236, 24, 1], [400, 1290, 24, 1], [338, 600, 22, 2], [398, 596, 22, 2], [368, 648, 22, 2]];
   BUMPERS.forEach(([x, y, r], i) => CIRC.push([x, y, r, BUMPER, i]));
   // the weight rack: a three-target drop bank on the rack, facing left
   function bank(centres, dir, half) { const L = Math.hypot(dir[0], dir[1]); return centres.map(([x, y]) => [x, y, dir[0] / L, dir[1] / L, half]); }
@@ -235,11 +242,21 @@ const SIM = (function () {
   PENNANTS.forEach((t) => t.push(1, 0));
   // a hood from the side wall over the bank's top: nothing perches between the bank and the wall
   wall([[40, 2394], [64, 2420]], { rad: 3, w: 4, kind: 'hood' });
-  const DROPS = [].concat(WEIGHTS, PENNANTS);         // ids 0-2 the weights, 3-5 the pennants
-  const BANKS = [{ ids: [0, 1, 2], key: 'weights' }, { ids: [3, 4, 5], key: 'pennants' }];
+  // the pool's backstroke flags on its left wall, over the control booth; the hall's flags on its right wall, by the capsule
+  const BACKSTROKE = bank([[40, 1200], [40, 1230], [40, 1260]], [0, 1], 13); BACKSTROKE.forEach((t) => t.push(1, 0));
+  wall([[22, 1154], [46, 1180]], { rad: 3, w: 4, kind: 'hood' });
+  const FLAGS = bank([[542, 600], [542, 630], [542, 660]], [0, 1], 13); FLAGS.forEach((t) => t.push(-1, 0));
+  wall([[560, 552], [536, 578]], { rad: 3, w: 4, kind: 'hood' });
+  const DROPS = [].concat(WEIGHTS, PENNANTS, BACKSTROKE, FLAGS);   // ids 0-2 weights, 3-5 pennants, 6-8 backstroke, 9-11 flags
+  // each bank's canister: knocking the whole bank down relights it at once (the weights have none)
+  const BANKS = [{ ids: [0, 1, 2], key: 'weights', can: -1, room: 0 }, { ids: [3, 4, 5], key: 'pennants', can: 0, room: 0 },
+    { ids: [6, 7, 8], key: 'backstroke', can: 1, room: 1 }, { ids: [9, 10, 11], key: 'flags', can: 2, room: 2 }];
   // the top lanes under the plunger lane's exit: three rollovers, F I T (climb's comms lanes)
   const LANE_X = [410, 450, 490], LANE_Y = 2156;
   [390, 430, 470, 510].forEach((x) => wall([[x, 2128], [x, 2180]], { rad: 3, w: 3, kind: 'lane' }));
+  // the pool's top lanes, A I R, under the hall's drain chute: a fall from the hall drops through them
+  const LANES = [{ room: 0, x: LANE_X, y: LANE_Y, word: 'FIT' }, { room: 1, x: [260, 300, 340], y: 1086, word: 'AIR' }];
+  [240, 280, 320, 360].forEach((x) => wall([[x, 1058], [x, 1112]], { rad: 3, w: 3, kind: 'lane' }));
 
   // ============================================================
   // THE POOL (room 1, y 1000-2000)
@@ -340,9 +357,10 @@ const SIM = (function () {
   const TUBE = rail({ name: 'tube', smooth: true, pts: [[580, 2962, 15], [580, 2700, 15], [580, 2280, 15], [579, 2110, 30], [570, 2056, 46], [548, 2032, 54], [512, 2030, 54], [478, 2044, 46], [456, 2070, 34], [446, 2094, 26]] });
   // gym neck to the pool: a corkscrew up the left edge, into the pool through its wall, below the left vent
   // Its first stretch is a long plastic ramp, a bridge from a mouth mid-room on the right flipper's
-  // shot, rising over the painting and the treadmill's end into the neck, then the chrome corkscrew.
+  // shot, rising over the painting and the treadmill's end, bowing out and sweeping back into the
+  // neck, then the chrome corkscrew.
   // The climb in y from the flipper to the pool is the same as before; the ramp rides it on a rail.
-  const RAMP_G = rail({ name: 'rampG', mouth: K.RAMP_MOUTH, side: 36, pts: [[255, 2585, 0], [246, 2546, 10], [237, 2506, 26], [228, 2466, 40], [218, 2420, 50], [206, 2360, 57], [194, 2300, 62], [182, 2240, 64], [172, 2180, 64], [167, 2120, 62], [164, 2064, 58], [156, 2024, 54], [132, 1998, 48], [96, 1986, 46]]
+  const RAMP_G = rail({ name: 'rampG', mouth: K.RAMP_MOUTH, side: 36, pts: [[255, 2585, 0], [246, 2546, 10], [240, 2506, 26], [239, 2466, 40], [238, 2420, 50], [230, 2360, 57], [214, 2300, 62], [194, 2246, 64], [177, 2190, 64], [168, 2130, 62], [164, 2064, 58], [156, 2024, 54], [132, 1998, 48], [96, 1986, 46]]
     .concat(corkscrew(72, 1968, 1800, 42, 1.75, 46, -Math.PI / 2, 28).slice(1))
     .concat([[96, 1760, 76], [118, 1738, 62], [124, 1724, 30]]) });
   // pool neck to the simulator hall: up the right edge, a corkscrew the other way, into the hall's right entry lane
@@ -362,6 +380,8 @@ const SIM = (function () {
     GATES.push({ a: [ax, ay], b: [bx, by], n: [nx, ny], room });
   }
   gate(TUBE.X[TUBE.n - 1] + TUBE.t1[0] * 20, TUBE.Y[TUBE.n - 1] + TUBE.t1[1] * 20, TUBE.t1, 22, 0);
+  // and at each way up's far end: the ball pushes out into the room above, and nothing goes back down into the ramp
+  for (const r of [RAMP_G, RAMP_P]) gate(r.X[r.n - 1] + r.t1[0] * 22, r.Y[r.n - 1] + r.t1[1] * 22, r.t1, 22, r.dest);
 
   // ---------- the grid ----------
   const NS = SEG.length;
@@ -410,8 +430,8 @@ const SIM = (function () {
       ax: 0, ay: 0, at: 0, px: 0, py: 0, room: 0, onFlip: false,
       drops: new Uint8Array(DROPS.length).fill(1), bankT: new Float64Array(BANKS.length).fill(-1),
       bumpT: new Float64Array(BUMPERS.length).fill(-9), slingT: new Float64Array(SLINGS.length).fill(-9), standT: new Float64Array(STANDS.length).fill(-9),
-      roll: new Uint8Array(16),                                  // rollover sensors armed (0) or occupied (1)
-      gateT: new Float64Array(GATES.length).fill(-9), kickT: new Float64Array(KICKS.length).fill(-9), rollT: new Float64Array(16).fill(-9),
+      roll: new Uint8Array(32),                                  // rollover sensors armed (0) or occupied (1): lanes 0-5, inlanes 8+, outlanes 16+
+      gateT: new Float64Array(GATES.length).fill(-9), kickT: new Float64Array(KICKS.length).fill(-9), rollT: new Float64Array(32).fill(-9),
       canT: new Float64Array(SAUCERS.length).fill(-99),        // when each saucer was last used
       cfA: 0, cfW: 2 * Math.PI / K.CF_PERIOD,                    // the centrifuge's angle (screen, counter-clockwise) and speed
       spinT: 0, throwT: 0,
@@ -427,7 +447,8 @@ const SIM = (function () {
   }
   function newGame() {
     return { points: 0, o2: K.O2_MAX, minY: FOOT_Y, inPlay: false, lowWarned: false, standHits: [0, 0, 0, 0, 0, 0, 0, 0],
-      lanes: [0, 0, 0], laneT: -9, marks: [0, 0], jack: false, bankDone: [0, 0], laneSets: 0, jackSets: 0, reps: 0, repSets: 0 };
+      lanes: [0, 0, 0], laneT: -9, marks: [0, 0], jack: false, bankDone: [0, 0, 0, 0], laneSets: 0, jackSets: 0, reps: 0, repSets: 0,
+      lanesP: [0, 0, 0], laneTP: -9, laneSetsP: 0 };
   }
   function clone(w) {
     const c = Object.assign({}, w);
@@ -462,26 +483,29 @@ const SIM = (function () {
   // the dumbbells count reps: a lamp for every ten hits, and fifty make a set
   function hitBumper(w, i) {
     const g = w.g; score(w, 100); w.bumpT[i] = w.t; ev(w, 'bump'); shot(w, 'bumpers');
+    if (BUMPERS[i][3] !== 0) return;
     g.reps++; if (g.reps >= K.REPS_SET) { g.reps = 0; g.repSets++; score(w, 10000); note(w, 'Fifty reps  10,000', 'score'); ev(w, 'bank'); }
   }
   function hitDrop(w, id) {
-    const b = id < 3 ? 0 : 1, B = BANKS[b];
+    const b = BANKS.findIndex((q) => q.ids.indexOf(id) >= 0), B = BANKS[b];
     w.drops[id] = 0; score(w, 500); ev(w, 'drop'); shot(w, B.key);
     if (B.ids.every((k) => !w.drops[k])) {
       score(w, 5000); w.bankT[b] = w.t + 0.8; w.g.bankDone[b]++; ev(w, 'bank');
       if (b === 0) note(w, 'Weight rack cleared  5,000', 'score');
       else {
         // the pennants relight the gym's canister at once, if it is resting
-        const s = SAUCERS[0];
-        if (!canLit(w, s.i)) { w.canT[s.i] = w.t - K.CAN_DARK; note(w, 'Pennants down: oxygen canister lit', 'o2'); ev(w, 'canLit'); }
-        else note(w, 'Pennants down  5,000', 'score');
+        const s = SAUCERS[B.can], nm = { pennants: 'Pennants', backstroke: 'Backstroke flags', flags: 'Flags' }[B.key];
+        if (!canLit(w, s.i)) { w.canT[s.i] = w.t - K.CAN_DARK; note(w, nm + ' down: oxygen canister lit', 'o2'); ev(w, 'canLit'); }
+        else note(w, nm + ' down  5,000', 'score');
       }
     }
   }
   // the top lanes: a lane lights as the ball rolls through it; all three score and start again
-  function passLane(w, i) {
-    const g = w.g; score(w, 1000); ev(w, 'lane'); shot(w, 'lanes'); g.lanes[i] = 1;
-    if (g.lanes[0] && g.lanes[1] && g.lanes[2]) { g.lanes = [0, 0, 0]; g.laneT = w.t; g.laneSets++; score(w, 5000); note(w, 'F I T lanes  5,000', 'score'); ev(w, 'bank'); }
+  function passLane(w, i, room) {
+    const g = w.g, P = room === 1; score(w, 1000); ev(w, 'lane'); shot(w, 'lanes');
+    const ln = P ? g.lanesP : g.lanes; ln[i] = 1;
+    if (P && ln[0] && ln[1] && ln[2]) { g.lanesP = [0, 0, 0]; g.laneTP = w.t; g.laneSetsP++; score(w, 5000); note(w, 'A I R lanes  5,000', 'score'); ev(w, 'bank'); return; }
+    if (!P && g.lanes[0] && g.lanes[1] && g.lanes[2]) { g.lanes = [0, 0, 0]; g.laneT = w.t; g.laneSets++; score(w, 5000); note(w, 'F I T lanes  5,000', 'score'); ev(w, 'bank'); }
   }
   function hitStand(w, id) {
     const T = STANDS[id], kind = T[7];
@@ -508,9 +532,9 @@ const SIM = (function () {
   }
   function setKeys(w, L, R) {
     // a flip in the gym moves the lit top lanes, left or right (climb's lane change)
-    const lc = w.g.inPlay && w.room === 0 && w.phase === 'play';
-    if (L && !w.keyL) { w.stats.flips++; ev(w, 'flip'); if (lc) w.g.lanes.push(w.g.lanes.shift()); }
-    if (R && !w.keyR) { w.stats.flips++; ev(w, 'flip'); if (lc) w.g.lanes.unshift(w.g.lanes.pop()); }
+    const lc = w.g.inPlay && w.room <= 1 && w.phase === 'play', ln = w.room === 1 ? w.g.lanesP : w.g.lanes;
+    if (L && !w.keyL) { w.stats.flips++; ev(w, 'flip'); if (lc) ln.push(ln.shift()); }
+    if (R && !w.keyR) { w.stats.flips++; ev(w, 'flip'); if (lc) ln.unshift(ln.pop()); }
     w.keyL = !!L; w.keyR = !!R;
   }
   function setPlunger(w, on) {
@@ -804,23 +828,18 @@ const SIM = (function () {
       else { w.stats.scoops++; score(w, 5000); note(w, 'Simulator run  5,000', 'score'); shot(w, 'scoop'); }
       return true;
     }
-    if (w.room === 0) {
-      // the top lanes, the inlanes and the outlanes (rollovers 0-2, 3-4, 5-6)
-      for (let i = 0; i < 3; i++) if (rollover(w, i, LANE_X[i], LANE_Y, 14)) passLane(w, i);
-      for (let s = 0; s < INLANES.length; s++) {
-        const I = INLANES[s], O = OUTLANES[s];
-        if (rollover(w, 3 + s, I.x, I.y, 16)) { score(w, 1000); ev(w, 'lane'); shot(w, 'inlane'); }
-        if (rollover(w, 5 + s, O.x, O.y, 18)) { score(w, 500); ev(w, 'lane'); shot(w, 'outlane'); }
-      }
-      // the kickbacks at the outlanes' feet: always ready, they throw the ball back up the outlane and in
-      for (let s = 0; s < KICKS.length; s++) {
-        const Q = KICKS[s];
-        if (w.y > Q.y && w.x > Q.x0 && w.x < Q.x1 && w.vy > -50) {
-          w.kickT[s] = w.t; w.stats.kicks = (w.stats.kicks || 0) + 1;
-          w.x = Q.x; w.y = Q.y; w.vx = (Q.side === 0 ? 1 : -1) * K.KICK_VX * jit(w, 0.3); w.vy = -K.KICK_V * jit(w, 0.05);
-          w.ax = w.x; w.ay = w.y; w.at = w.t; score(w, 100); ev(w, 'kick'); shot(w, 'kick');
-          return true;
-        }
+    // the top lanes (gym and pool), the inlanes and the outlanes of the ball's room
+    for (let q = 0; q < LANES.length; q++) { const Ln = LANES[q]; if (Ln.room !== w.room) continue; for (let i = 0; i < 3; i++) if (rollover(w, q * 3 + i, Ln.x[i], Ln.y, 14)) passLane(w, i, Ln.room); }
+    for (let k = 0; k < INLANES.length; k++) { const I = INLANES[k]; if (I.room === w.room && rollover(w, 8 + k, I.x, I.y, 16)) { score(w, 1000); ev(w, 'lane'); shot(w, 'inlane'); } }
+    for (let k = 0; k < OUTLANES.length; k++) { const O = OUTLANES[k]; if (O.room === w.room && rollover(w, 16 + k, O.x, O.y, 18)) { score(w, 500); ev(w, 'lane'); shot(w, 'outlane'); } }
+    // the kickbacks at the outlanes' feet: always ready, they throw the ball back up the outlane and in
+    for (let k = 0; k < KICKS.length; k++) {
+      const Q = KICKS[k];
+      if (Q.room === w.room && w.y > Q.y && w.x > Q.x0 && w.x < Q.x1 && w.vy > -50) {
+        w.kickT[k] = w.t; w.stats.kicks = (w.stats.kicks || 0) + 1;
+        w.x = Q.x; w.y = Q.y; w.vx = (Q.side === 0 ? 1 : -1) * K.KICK_VX * jit(w, 0.3); w.vy = -K.KICK_V * jit(w, 0.05);
+        w.ax = w.x; w.ay = w.y; w.at = w.t; score(w, 100); ev(w, 'kick'); shot(w, 'kick');
+        return true;
       }
     }
     return false;
@@ -947,7 +966,7 @@ const SIM = (function () {
 
   return { K, DT, FL, SEG, CIRC, RAILS, TUBE, RAMP_G, RAMP_P, LOAD, RAMPS, DRAW, ROOMS, NECKS, BELTS, BUMPERS, WEIGHTS, PENNANTS, DROPS, BANKS, STANDS, MARKS,
     WATER, VENTS, CF, HATCH, SAUCERS, CANS, SLINGS, GUIDES, FOOTS, TOP_Y, FOOT_Y,
-    PIN_FOOT, INLANES, OUTLANES, KICKS, DEFLECT, GATES, LANE_X, LANE_Y,
+    PIN_FOOT, INLANES, OUTLANES, KICKS, DEFLECT, GATES, LANE_X, LANE_Y, LANES, BACKSTROKE, FLAGS,
     create, clone, setKeys, setPlunger, launch, tick, steps, stepOnce, railPos, roomOf, heightM, fmt, beatText, roomText,
     canLit, ventOn, cupPos, cupVel, cupNear, wrapA, toPlunger,
     _rules: { refill, hitBumper, hitDrop, hitStand, catchBall, graduate, footDrain, railEnd, enterRail } };

@@ -58,8 +58,9 @@ console.log('the gym\'s furniture');
 { // the outlanes: a ball down either one is kicked back up, thrown across off the deflector, and comes down on a flipper or an inlane
   let neck = 0, kicks = 0, across = 0, onFlip = 0, runs = 0;
   for (const O of S.OUTLANES) for (let seed = 1; seed <= 60; seed++) {
-    const w = at(O.side ? 526 : 74, 2780, (seed % 7 - 3) * 5, 120, seed); let crossX = null, inRoom = false;
-    run(w, 4, (q) => { if (q.stats.kicks && q.x > 110 && q.x < 490) inRoom = true; if (q.stats.kicks && crossX === null && q.y > 2840 && q.vy > 0) crossX = q.x; return q.phase !== 'play'; });
+    const y0 = S.ROOMS[O.room].y0, xw = O.side ? S.ROOMS[O.room].xr : S.ROOMS[O.room].xl, x0 = O.side ? 526 + (xw - 560) / 2 : 74 + (xw - 40) / 2;
+    const w = at(x0, y0 + 780, (seed % 7 - 3) * 5, 120, seed); let crossX = null, inRoom = false;
+    run(w, 4, (q) => { if (q.stats.kicks && q.x > 110 && q.x < 490) inRoom = true; if (q.stats.kicks && crossX === null && q.y > y0 + 840 && q.vy > 0) crossX = q.x; return q.phase !== 'play' || q.room !== O.room; });
     runs++; kicks += w.stats.kicks ? 1 : 0; across += inRoom ? 1 : 0; neck += w.stats.necks[0]; if (crossX !== null && (crossX < 255 || crossX > 345)) onFlip++;
   }
   ok(kicks === runs && across === runs, 'every outlane ball meets its kickback and is thrown back into the room (' + kicks + ', ' + across + ' of ' + runs + ')');
@@ -87,10 +88,19 @@ console.log('the gym\'s furniture');
   const w3 = atMouth(2600); w3.g.jack = true; const p = w3.g.points; run(w3, 4, (q) => q.room === 1 && q.rail < 0); ok(w3.g.points - p >= 10000 && !w3.g.jack, 'the next neck shot scores 10,000 and spends it'); }
 { // the dumbbells count reps: fifty hits make a set
   const w = at(300, 2400); const p = w.g.points; for (let i = 0; i < 50; i++) R.hitBumper(w, i % 3); ok(w.g.repSets === 1 && w.g.reps === 0 && w.g.points - p === 50 * 100 + 10000, 'fifty dumbbell hits: 10,000 and the reps start again'); }
+{ // the pool's backstroke flags and the hall's flags relight their own room's canister
+  let ok2 = 0; for (const [b, can] of [[2, 1], [3, 2]]) { const B = S.BANKS[b], T = S.DROPS[B.ids[1]], w = at(T[0] + T[5] * 90, T[1], -T[5] * 700, 0); w.drops[B.ids[0]] = 0; w.drops[B.ids[2]] = 0; w.canT[can] = w.t; run(w, 0.5); if (S.canLit(w, can) && w.g.bankDone[b] === 1) ok2++; }
+  ok(ok2 === 2, 'the pool\'s backstroke flags and the hall\'s flags each relight their own canister (' + ok2 + ' of 2)'); }
+{ // the pool's top lanes light under the hall's chute
+  const L = S.LANES[1], w = at(L.x[1], L.y - 40, 0, 80); run(w, 0.8); ok(w.g.lanesP[1] === 1, 'a ball dropping through the pool\'s middle top lane lights it'); }
+{ // every room's pop bumpers kick
+  let k = 0; S.BUMPERS.forEach(([x, y, r], i) => { const below = i === 8, w = at(x, below ? y + r + 40 : y - r - 40, 0, below ? -500 : 500); run(w, 0.3); if (w.bumpT[i] > 0) k++; }); ok(k === S.BUMPERS.length, 'all ' + S.BUMPERS.length + ' pop bumpers kick (' + k + ')'); }
+{ // the ways up end in one-way gates: the ball pushes out into the room above
+  const w = atMouth(2600); run(w, 5, (q) => q.room === 1 && q.rail < 0); run(w, 0.3); ok(w.gateT[1] > 0, 'the gym\'s ramp pushes the ball out through its gate into the pool'); }
 { // the third dumbbell is a pop bumper too
   const B = S.BUMPERS[2], w = at(B[0] - 60, B[1], 500, 0); run(w, 0.3); ok(w.bumpT[2] > 0, 'the third dumbbell kicks'); }
 { // a ball rolling down the wall onto an outlane's deflector rolls off its tip, never rests there
-  let rest = 0; for (const D of S.DEFLECT) { const w = at(D.side ? 548 : 52, 2640, 0, 0); run(w, 5); rest += w.stats.nudges; }
+  let rest = 0; for (const D of S.DEFLECT) for (const dx of [0, 14]) { const w = at(D.side ? 548 - dx : 52 + dx, S.ROOMS[D.room].y0 + 640, 0, 0); run(w, 5); rest += w.stats.nudges; }
   ok(rest === 0, 'a ball dropped onto either deflector rolls off (nudges ' + rest + ')'); }
 { // nothing perches over the pennants
   const w = at(52, 2370, 0, 0); run(w, 5); ok(w.stats.nudges === 0 && w.y > 2420, 'a ball dropped onto the pennants\' hood rolls off (nudges ' + w.stats.nudges + ')'); }
