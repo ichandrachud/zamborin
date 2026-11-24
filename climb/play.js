@@ -1055,6 +1055,20 @@ const MODE = (matchMedia('(pointer: coarse)').matches ||
               (window.innerWidth > 0 && window.innerWidth < 768)) ? 'mobile' : 'desktop';
 document.body.classList.add('mode-' + MODE);
 
+// ---------- THE 3D TABLE ----------
+// The table is drawn in 3D (render3d.js, three.js) on a WebGL canvas UNDER
+// this one; this canvas then draws only the chrome (the band, the mission
+// line, notes, cards, the phone's plunger button) on a clear background. The
+// flat table below stays: ?flat=1 shows it, and it is what a browser without
+// WebGL gets. It also shows while the 3D module is still arriving.
+const FLAT = /[?&]flat=1(&|$)/.test(location.search);
+const glCanvas = document.getElementById('table3d');
+let r3d = null;
+// The painting, asked for now so it is on its way while three.js loads; it
+// is not needed until the 3D table exists, so it goes at low priority.
+const PF_IMG = FLAT ? null : new Image();
+if (PF_IMG) { try { PF_IMG.fetchPriority = 'low'; } catch (_) {} PF_IMG.decoding = 'async'; PF_IMG.src = './art/playfield-L1.jpg'; }
+
 // ---------- CANVAS ----------
 let LW, LH;
 const canvas = document.getElementById('game');
@@ -1169,9 +1183,15 @@ function layout() {
   const scroll = WH * s > vh + 0.5;
   view = { x: vx, y: vy, w: vw, h: vh, s, ox: vx + (vw - WW * s) / 2, oy: scroll ? vy : vy + (vh - WH * s) / 2, scroll };
   plungerBtn = MODE === 'mobile' ? { cx: LW - SIDE_PAD() - UI.PILL.iconW / 2, cy: LH - botPad() / 2, r: UI.PILL.iconW / 2 } : null;
-  buildCaches();
+  if (r3d) {
+    // the 3D table shows all of itself in the same rect, on the same Portal wash
+    view.scroll = false;
+    glCanvas.style.background = 'radial-gradient(110% ' + (110 * LW / LH).toFixed(3) + '% at 32% 0%, ' + C.bgTop + ' 0%, ' + C.bgMid + ' 60%, ' + C.bgBot + ' 100%)';
+    r3d.layout(LW, LH, { x: vx, y: vy, w: vw, h: vh }, DPR);
+  } else buildCaches();
 }
-const W2S = (x, y) => [view.ox + (x - WX0) * view.s, view.oy + (y - (view.scroll ? camTop : WY0)) * view.s];
+// table units to the frame; on the 3D table, a point on the playfield (or h above it)
+const W2S = (x, y, h) => (r3d ? r3d.project(x, y, h || 0) : [view.ox + (x - WX0) * view.s, view.oy + (y - (view.scroll ? camTop : WY0)) * view.s]);
 
 // ---------- STATE ----------
 let world = SIM.create({ seed: (Date.now() >>> 0) });
@@ -1287,6 +1307,29 @@ function lamp(x, y, r, col, lit) {
 }
 function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')'; }
 const blinkOn = (t) => Math.floor(t * 2) % 2 === 0;      // 1 Hz: on half a second, off half a second
+// Which lamps are lit, decided once for both tables: the flat one and the 3D one
+// read the same answer, so they can never disagree.
+const LS = { fuel: [0, 0, 0, 0, 0, 0], alt: new Array(12).fill(false), dock: false, tube: [0, 0, 0, 0, 0, 0], lanes: [0, 0, 0], beacons: [0, 0, 0],
+  valves: [0, 0, 0, 0, 0, 0], sats: [0, 0, 0, 0, 0], badges: [0, 0, 0], boost: [0, 0, 0, 0], flagSel: [0, 0, 0], chute: false, truck: [0, 0, 0],
+  kick: [false, false], save: false, eb: false, shields: [[0, 0, 0], [0, 0, 0]], arrows: null };
+function lampState(w) {
+  const g = w.g, t = w.t;
+  for (let i = 0; i < 6; i++) LS.fuel[i] = g.fuel > i && !(g.fuel === 1 && i === 0 && w.phase === 'play' && g.inPlay && !blinkOn(t));
+  for (let i = 0; i < 12; i++) LS.alt[i] = g.altitude > i;
+  LS.dock = g.altitude >= 12;
+  for (let i = 0; i < 6; i++) LS.tube[i] = g.tubeTop > i && !g.inPlay;
+  for (let i = 0; i < 3; i++) { LS.lanes[i] = !!g.lanes[i]; LS.beacons[i] = !!g.beacons[i]; LS.badges[i] = g.badgeLv > i; LS.flagSel[i] = !g.mission && (g.selected === i || g.selected === 3); LS.truck[i] = !!(g.truck && g.truck[i]); }
+  for (let i = 0; i < 6; i++) LS.valves[i] = g.fuel > i;
+  for (let i = 0; i < 5; i++) LS.sats[i] = g.orbitLv > i;
+  for (let i = 0; i < 4; i++) LS.boost[i] = g.boost > i;
+  LS.chute = !!g.chuteLit;
+  LS.kick[0] = !!g.kick[0]; LS.kick[1] = !!g.kick[1];
+  LS.save = g.saveT > t && g.inPlay;
+  LS.eb = g.ebT > t && blinkOn(t);
+  for (let sd = 0; sd < 2; sd++) for (let i = 0; i < 3; i++) LS.shields[sd][i] = !!g.shields[sd][i];
+  LS.arrows = SIM.litShots(w);
+  return LS;
+}
 
 // arrow inserts in front of each shot: [x, y, angle] pointing the way to shoot
 const ARROWS = {
@@ -1339,7 +1382,7 @@ function drawTable(now) {
   ctx.save();
   ctx.translate(view.ox - WX0 * view.s, view.oy - top * view.s);
   ctx.scale(view.s, view.s);
-  const lit = SIM.litShots(w);
+  const L = lampState(w), lit = L.arrows;
 
   // arrow inserts: white for the mission, green for the dock, amber for fuel
   const ARC = { white: C.paper, green: C.green, amber: C.amber };
@@ -1351,37 +1394,34 @@ function drawTable(now) {
     }
   }
   // the fuel gauge on the rocket: six amber lamps (the last one blinks when it is all that is left)
-  for (let i = 0; i < 6; i++) {
-    const on = g.fuel > i && !(g.fuel === 1 && i === 0 && w.phase === 'play' && g.inPlay && !blinkOn(t));
-    lamp(288, 772 - i * 40, 8, C.amber, on);
-  }
+  for (let i = 0; i < 6; i++) lamp(288, 772 - i * 40, 8, C.amber, L.fuel[i]);
   // altitude: twelve green lamps up the gantry
-  for (let i = 0; i < 12; i++) lamp(348, 862 - i * 26, 6.5, C.green, g.altitude > i);
+  for (let i = 0; i < 12; i++) lamp(348, 862 - i * 26, 6.5, C.green, L.alt[i]);
   // the dock, top right: lit when the gantry is full
-  for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5; lamp(SIM.DOCK_P[0] + Math.cos(a) * 30, SIM.DOCK_P[1] + Math.sin(a) * 30, 4, C.green, g.altitude >= 12); }
-  ctx.fillStyle = g.altitude >= 12 ? hexA(C.green, 0.35) : 'rgba(87,211,140,0.08)'; ctx.beginPath(); ctx.arc(SIM.DOCK_P[0], SIM.DOCK_P[1], 20, 0, Math.PI * 2); ctx.fill();
+  for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5; lamp(SIM.DOCK_P[0] + Math.cos(a) * 30, SIM.DOCK_P[1] + Math.sin(a) * 30, 4, C.green, L.dock); }
+  ctx.fillStyle = L.dock ? hexA(C.green, 0.35) : 'rgba(87,211,140,0.08)'; ctx.beginPath(); ctx.arc(SIM.DOCK_P[0], SIM.DOCK_P[1], 20, 0, Math.PI * 2); ctx.fill();
   // skill shot countdown lamps along the tube
-  for (let i = 0; i < 6; i++) lamp(578, 1062 - SIM.TUBE_LAMPS[i], i === 2 ? 7 : 5.5, i === 2 ? C.paper : '#9FB3C8', g.tubeTop > i && !g.inPlay);
+  for (let i = 0; i < 6; i++) lamp(578, 1062 - SIM.TUBE_LAMPS[i], i === 2 ? 7 : 5.5, i === 2 ? C.paper : '#9FB3C8', L.tube[i]);
   // comms lanes and beacon lanes (orange: upgrades)
-  for (let i = 0; i < 3; i++) lamp(SIM.LANE_X[i], SIM.LANE_Y, 7, C.orange, !!g.lanes[i]);
-  for (let i = 0; i < 3; i++) lamp(SIM.BEACON_X[i], 82, 6.5, C.orange, !!g.beacons[i]);
+  for (let i = 0; i < 3; i++) lamp(SIM.LANE_X[i], SIM.LANE_Y, 7, C.orange, L.lanes[i]);
+  for (let i = 0; i < 3; i++) lamp(SIM.BEACON_X[i], 82, 6.5, C.orange, L.beacons[i]);
   // fuel valves along the fuel line (the top one is the big one)
-  for (let i = 0; i < 6; i++) lamp(SIM.VALVES[i][0], SIM.VALVES[i][1], i === 5 ? 8 : 6, C.amber, g.fuel > i);
+  for (let i = 0; i < 6; i++) lamp(SIM.VALVES[i][0], SIM.VALVES[i][1], i === 5 ? 8 : 6, C.amber, L.valves[i]);
   // orbit satellites (blue)
-  for (let i = 0; i < 5; i++) lamp(SIM.SATS[i][0], SIM.SATS[i][1], 6.5, C.blue, g.orbitLv > i);
+  for (let i = 0; i < 5; i++) lamp(SIM.SATS[i][0], SIM.SATS[i][1], 6.5, C.blue, L.sats[i]);
   // badge lamps and booster stages (violet: award ladders)
-  for (let i = 0; i < 3; i++) lamp(340 + i * 18, 372 + i * 4, 5.5, C.violet, g.badgeLv > i);
-  for (let i = 0; i < 4; i++) lamp(414 + (i * 0.42) * 30, 420 + i * 30 * 0.91 + 6, 5.5, C.violet, g.boost > i);
+  for (let i = 0; i < 3; i++) lamp(340 + i * 18, 372 + i * 4, 5.5, C.violet, L.badges[i]);
+  for (let i = 0; i < 4; i++) lamp(414 + (i * 0.42) * 30, 420 + i * 30 * 0.91 + 6, 5.5, C.violet, L.boost[i]);
   // the selected mission, beside the flags: one lamp per flag, all three for the big one
-  for (let i = 0; i < 3; i++) { const f = SIM.FLAGS[i]; lamp(f[0] - 26, f[1] + 2, 5, C.paper, !g.mission && (g.selected === i || g.selected === 3)); }
+  for (let i = 0; i < 3; i++) { const f = SIM.FLAGS[i]; lamp(f[0] - 26, f[1] + 2, 5, C.paper, L.flagSel[i]); }
   // the bonus chute lamp, and the fuel truck's three
-  lamp(72, 870, 6.5, C.amber, g.chuteLit);
-  for (let i = 0; i < 3; i++) { const tk = SIM.TRUCK[i]; lamp(tk[0] - 20, tk[1] + 4, 4.5, C.amber, !!(g.truck && g.truck[i])); }
+  lamp(72, 870, 6.5, C.amber, L.chute);
+  for (let i = 0; i < 3; i++) { const tk = SIM.TRUCK[i]; lamp(tk[0] - 20, tk[1] + 4, 4.5, C.amber, L.truck[i]); }
   // protection (red): kickbacks, re-launch, pad guard, extra-ball outlanes
-  lamp(64, 1000, 7, C.red, g.kick[0]); lamp(536, 1000, 7, C.red, g.kick[1]);
-  lamp(300, 1010, 7, C.red, g.saveT > t && g.inPlay);
-  for (const x of [64, 536]) lamp(x, 968, 5, C.paper, g.ebT > t && blinkOn(t));
-  for (let sd = 0; sd < 2; sd++) for (let i = 0; i < 3; i++) { const sh = SIM.SHIELDS[sd][i]; lamp(sh[0] + (sd ? -16 : 16), sh[1], 4, C.red, !!g.shields[sd][i]); }
+  lamp(64, 1000, 7, C.red, L.kick[0]); lamp(536, 1000, 7, C.red, L.kick[1]);
+  lamp(300, 1010, 7, C.red, L.save);
+  for (const x of [64, 536]) lamp(x, 968, 5, C.paper, L.eb);
+  for (let sd = 0; sd < 2; sd++) for (let i = 0; i < 3; i++) { const sh = SIM.SHIELDS[sd][i]; lamp(sh[0] + (sd ? -16 : 16), sh[1], 4, C.red, L.shields[sd][i]); }
 
   // drop targets: up, a lit face; down, a dark slot
   const bankCol = [C.paper, C.violet, C.violet];
@@ -1452,11 +1492,14 @@ function drawTable(now) {
     drawBall(w.x, w.y, K.R * (1 + 0.22 * el));
   }
   ctx.restore();
-  // the latest award, a line at the top of the view
+  drawAwards(w);
+  ctx.restore();
+}
+// the latest award, a line at the top of the view, and the banner when a level docks
+function drawAwards(w) {
   const nt = w.notes[w.notes.length - 1];
   if (nt && w.t - nt.t < 2.2 && !card) drawNote(nt);
-  if (w.phase === 'docked') drawBanner('Docked: level ' + g.level + ' complete', 'Next: level ' + (g.level + 1) + ', the same pad with harder missions');
-  ctx.restore();
+  if (w.phase === 'docked') drawBanner('Docked: level ' + w.g.level + ' complete', 'Next: level ' + (w.g.level + 1) + ', the same pad with harder missions');
 }
 const NOTE_COL = { big: C.white, warn: C.accentText, fuel: C.amber, mission: C.white, ladder: C.violet, orbit: C.blue, guard: C.accentText, up: C.orange, score: C.ink92 };
 function drawNote(nt) {
@@ -1631,8 +1674,15 @@ function fade(x, y, w, h, top) {
 
 function render(now) {
   now = now || performance.now();
-  drawWash();
-  drawTable(now);
+  if (r3d) {
+    // the 3D table under this canvas, drawn in this same frame; this canvas keeps only the chrome
+    try { r3d.render(world, lampState(world)); } catch (e) { drop3D(e); return render(now); }
+    ctx.clearRect(0, 0, LW, LH);
+    drawAwards(world);
+  } else {
+    drawWash();
+    drawTable(now);
+  }
   drawHud();
   drawCard();
 }
@@ -1699,9 +1749,9 @@ canvas.addEventListener('pointerdown', (e) => {
   for (const p of pills) if (inBox(p, x, y)) { pillDown = p.id; return; }
   try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
   // the plunger: the phone's round control, or a press on the plunger itself, or (ball waiting) the right half
-  const [px, py] = W2S(578, 1090);
+  const [px, py] = W2S(578, 1090), [, ptop] = W2S(578, 1030);
   const onPlungerBtn = plungerBtn && Math.hypot(x - plungerBtn.cx, y - plungerBtn.cy) < 30;
-  const onPlunger = Math.abs(x - px) < 34 && y > py - 60 * view.s;
+  const onPlunger = Math.abs(x - px) < 34 && y > ptop;
   if (world.phase === 'ready' && (onPlungerBtn || onPlunger || x >= LW / 2)) heldP.add(e.pointerId);
   else (x < LW / 2 ? heldL : heldR).add(e.pointerId);
   applyKeys(e);
@@ -1777,7 +1827,26 @@ function frame(now) {
 
 // ---------- HARNESS ----------
 root.__climb = { SIM, get world() { return world; }, rulesFit, get card() { return card; }, closeCard,
-  view: () => Object.assign({}, view, { camTop, LW, LH, MODE }), pressPill, restart };
+  view: () => Object.assign({}, view, { camTop, LW, LH, MODE, table: r3d ? '3d' : 'flat' }), pressPill, restart,
+  get r3d() { return r3d; }, project: (x, y, h) => W2S(x, y, h), render: () => render() };
+
+// ---------- THE 3D TABLE: start it when its module has arrived ----------
+function start3D() {
+  if (FLAT || r3d || !glCanvas || !root.ClimbR3D) return;
+  try {
+    r3d = root.ClimbR3D.create({ canvas: glCanvas, SIM, mode: MODE, painting: PF_IMG, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches });
+  } catch (e) { r3d = null; glCanvas.style.display = 'none'; return; }
+  glCanvas.style.display = 'block';
+  glCanvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); drop3D(); });
+  layout(); render();
+}
+// WebGL went away (or threw): the flat table takes over, nothing else changes
+function drop3D(err) {
+  if (err && root.console) console.warn('climb: 3D table off,', err && err.message);
+  r3d = null; if (glCanvas) glCanvas.style.display = 'none';
+  layout();
+}
+root.addEventListener('climb-r3d', start3D);
 
 // ---------- BOOT ----------
 setCanvasVars();
@@ -1792,5 +1861,6 @@ window.addEventListener('load', onResize);
 window.visualViewport?.addEventListener('resize', onResize);
 setTimeout(onResize, 0);
 setTimeout(onResize, 300);
+start3D();
 requestAnimationFrame(frame);
 })(typeof self !== 'undefined' ? self : this);

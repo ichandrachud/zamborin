@@ -1,0 +1,1181 @@
+/* ============================================================
+   Pinball Climb · the table in 3D · A Zamborin Game
+
+   The owner played the grey box and asked to see it "rendered with the art",
+   every part a solid object "just like Space Cadet": the whole table at once
+   from a fixed tilted view, ramps that are bridges with walls and supports,
+   pop bumpers, standing flags, chrome, a glossy painted playfield.
+
+   This file only DRAWS. It builds the scene once from SIM's exported geometry
+   (play.js) and, each frame, reads the world: where the ball is and on which
+   rail, the flipper angles, the targets, the lamps exactly as the flat draw
+   decides them. It never writes to the world, so the physics and the rules are
+   the grey box's, untouched. play.js calls render() in its own animation
+   frame, straight after the simulation step: never a frame behind.
+
+   Units are the table's: 600 x 1100, y down, the ball 30 across.
+     world X = x - 300,  world Z = y - 550 (up the table is -Z),  world Y = height.
+   Light comes from up the table, a little from the left, and high
+   (DESIGN-SYSTEM 6). Static shadows are painted once into the playfield
+   texture; the ball, the flippers and the targets carry their own soft blobs.
+   No shadow map, no per-frame cube camera, no per-frame allocation.
+   ============================================================ */
+import {
+  WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, InstancedMesh, BufferGeometry, Float32BufferAttribute,
+  CylinderGeometry, SphereGeometry, TorusGeometry, BoxGeometry, PlaneGeometry, CircleGeometry, RingGeometry, LatheGeometry,
+  MeshStandardMaterial, MeshBasicMaterial, CanvasTexture, Color, Vector2, Vector3, Matrix4, Quaternion,
+  DirectionalLight, HemisphereLight, PMREMGenerator, SRGBColorSpace, NeutralToneMapping, AdditiveBlending,
+  DoubleSide, BackSide, RepeatWrapping, DynamicDrawUsage,
+} from './assets/three-r186.min.js';
+
+// ---------- the painting's anchors (climb/art/anchors-L1.json) ----------
+// The lamps that sit IN the painting: the rocket's six portholes are the fuel
+// gauge, the gantry's ladder carries the twelve altitude lamps. Nothing 3D
+// stands over the rocket (x 248-328, y 330-810) or the gantry (320-380, 420-830).
+const ANCHORS = {
+  fuel: [[288, 512.9], [288, 490.3], [288, 468.3], [288, 446.8], [288, 426.0], [288, 405.4]], fuelR: 8.2,
+  altitude: [796, 766, 736, 706, 676, 646, 616, 586, 556, 526, 496, 466].map((y) => [350, y]),
+  rocket: [248, 330, 328, 810], gantry: [320, 420, 380, 830],
+};
+const PAINTING = './art/playfield-L1.jpg';
+
+// ---------- the table's heights (table units; the ball is 30 across) ----------
+const WALL_H = 32;          // the cabinet wall (wood, a chrome cap on top)
+const GUIDE_H = 24;         // inner guides: metal bands on posts
+const DECK_H = 74;          // the upper deck's surface, and the launch ramp's top
+const LX = 0.28, LY = 0.42; // a shadow's offset on the floor per unit of height: down the table and a little right
+
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const ss = (e0, e1, x) => { const t = clamp((x - e0) / ((e1 - e0) || 1), 0, 1); return t * t * (3 - 2 * t); };
+const lin = (T, x) => { if (x <= T[0][0]) return T[0][1]; for (let k = 1; k < T.length; k++) if (x <= T[k][0]) { const a = T[k - 1], b = T[k]; return a[1] + (b[1] - a[1]) * (x - a[0]) / ((b[0] - a[0]) || 1); } return T[T.length - 1][1]; };
+const WX = (x) => x - 300, WZ = (y) => y - 550;
+const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+function inPoly(P, x, y) { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; }
+function segDist(px, py, ax, ay, bx, by) { const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy || 1e-9; const t = clamp(((px - ax) * dx + (py - ay) * dy) / L, 0, 1); return Math.hypot(px - ax - dx * t, py - ay - dy * t); }
+function smoothArr(A, k, passes) { for (let p = 0; p < passes; p++) { const B = A.slice(); for (let i = 0; i < A.length; i++) { let s = 0, n = 0; for (let j = -k; j <= k; j++) { const q = i + j; if (q >= 0 && q < A.length) { s += B[q]; n++; } } A[i] = s / n; } } return A; }
+
+// ============================================================
+// GEOMETRY: a small builder with explicit normals. Every triangle is turned
+// to face the way its vertices' normals point, so nothing is inside out.
+// ============================================================
+class GB {
+  constructor() { this.p = []; this.n = []; this.uv = []; this.i = []; }
+  v(x, y, z, nx, ny, nz, u, w) { this.p.push(x, y, z); this.n.push(nx, ny, nz); this.uv.push(u || 0, w || 0); return this.p.length / 3 - 1; }
+  tri(a, b, c) {
+    const P = this.p, N = this.n;
+    const ux = P[b * 3] - P[a * 3], uy = P[b * 3 + 1] - P[a * 3 + 1], uz = P[b * 3 + 2] - P[a * 3 + 2];
+    const vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
+    const fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
+    const nx = N[a * 3] + N[b * 3] + N[c * 3], ny = N[a * 3 + 1] + N[b * 3 + 1] + N[c * 3 + 1], nz = N[a * 3 + 2] + N[b * 3 + 2] + N[c * 3 + 2];
+    if (fx * nx + fy * ny + fz * nz < 0) this.i.push(a, c, b); else this.i.push(a, b, c);
+  }
+  quad(a, b, c, d) { this.tri(a, b, c); this.tri(a, c, d); }
+  geo() {
+    const g = new BufferGeometry();
+    g.setAttribute('position', new Float32BufferAttribute(this.p, 3));
+    g.setAttribute('normal', new Float32BufferAttribute(this.n, 3));
+    g.setAttribute('uv', new Float32BufferAttribute(this.uv, 2));
+    g.setIndex(this.i);
+    return g;
+  }
+}
+// Concatenate indexed geometries (position, normal, uv) into one: one draw call per material.
+function merge(list) {
+  let nv = 0, ni = 0;
+  for (const g of list) { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), idx = new Uint32Array(ni);
+  let vo = 0, io = 0;
+  for (const g of list) {
+    const c = g.attributes.position.count;
+    pos.set(g.attributes.position.array, vo * 3); nor.set(g.attributes.normal.array, vo * 3);
+    if (g.attributes.uv) uv.set(g.attributes.uv.array, vo * 2);
+    if (g.index) { const I = g.index.array; for (let k = 0; k < I.length; k++) idx[io + k] = I[k] + vo; io += I.length; }
+    else { for (let k = 0; k < c; k++) idx[io + k] = vo + k; io += c; }
+    vo += c;
+  }
+  const out = new BufferGeometry();
+  out.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new Float32BufferAttribute(nor, 3));
+  out.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  out.setIndex(Array.from(idx));
+  return out;
+}
+const M4 = new Matrix4(), Q4 = new Quaternion(), V3a = new Vector3(), V3b = new Vector3(), V3c = new Vector3();
+const placed = (geo, x, y, h, rotY, sx, sy, sz) => {
+  Q4.setFromAxisAngle(V3a.set(0, 1, 0), rotY || 0);
+  M4.compose(V3b.set(WX(x), h || 0, WZ(y)), Q4, V3c.set(sx || 1, sy || sx || 1, sz || sx || 1));
+  return geo.clone().applyMatrix4(M4);
+};
+// Ear clipping for a simple polygon; returns triangle indices.
+function earcut(P) {
+  const n = P.length; let A = 0;
+  for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n]; A += a[0] * b[1] - b[0] * a[1]; }
+  const V = []; for (let i = 0; i < n; i++) V.push(A > 0 ? i : n - 1 - i);
+  const cross = (a, b, c) => (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+  const inTri = (p, a, b, c) => cross(a, b, p) >= 0 && cross(b, c, p) >= 0 && cross(c, a, p) >= 0;
+  const out = []; let guard = 0;
+  while (V.length > 3 && guard++ < 20000) {
+    let found = false;
+    for (let i = 0; i < V.length; i++) {
+      const a = V[(i + V.length - 1) % V.length], b = V[i], c = V[(i + 1) % V.length];
+      if (cross(P[a], P[b], P[c]) <= 1e-9) continue;
+      let bad = false;
+      for (const k of V) { if (k === a || k === b || k === c) continue; if (inTri(P[k], P[a], P[b], P[c])) { bad = true; break; } }
+      if (bad) continue;
+      out.push(a, b, c); V.splice(i, 1); found = true; break;
+    }
+    if (!found) break;
+  }
+  if (V.length === 3) out.push(V[0], V[1], V[2]);
+  return out;
+}
+// The lateral (left-of-travel) normal at each point of a plan polyline, mitred.
+function laterals(pts, closed) {
+  const n = pts.length, out = [];
+  const segN = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1; return [dy / L, -dx / L]; };
+  for (let i = 0; i < n; i++) {
+    const prev = i > 0 ? pts[i - 1] : closed ? pts[n - 2] : null, next = i < n - 1 ? pts[i + 1] : closed ? pts[1] : null;
+    const n0 = prev ? segN(prev, pts[i]) : null, n1 = next ? segN(pts[i], next) : null;
+    let nx, ny;
+    if (n0 && n1) { nx = n0[0] + n1[0]; ny = n0[1] + n1[1]; const L = Math.hypot(nx, ny) || 1; nx /= L; ny /= L; const k = clamp(1 / Math.max(0.5, nx * n1[0] + ny * n1[1]), 1, 2); out.push([nx * k, ny * k, nx, ny]); }
+    else { const m = n0 || n1; out.push([m[0], m[1], m[0], m[1]]); }
+  }
+  return out;
+}
+// Sweep a box-like profile along a plan path. prof(i) gives [[lat, y], ...] as a
+// loop; each pair of neighbours is a flat face, smooth along the path.
+// lat is measured to the LEFT of travel (table coords).
+function sweepFaces(gb, pts, prof, opts) {
+  const o = opts || {}, n = pts.length, L = laterals(pts, o.closed);
+  const P0 = prof(0), m = P0.length;
+  const at = (i, j) => { const q = prof(i)[j]; return [pts[i][0] + L[i][0] * q[0], q[1], pts[i][1] + L[i][1] * q[0]]; };
+  for (let j = 0; j < m - (o.openProfile ? 1 : 0); j++) {
+    const j2 = (j + 1) % m;
+    let base = -1;
+    for (let i = 0; i < n; i++) {
+      const a = at(i, j), b = at(i, j2);
+      // the face normal: perpendicular to the profile edge, in the lateral/vertical plane
+      const q0 = prof(i)[j], q1 = prof(i)[j2], el = q1[0] - q0[0], ey = q1[1] - q0[1], eL = Math.hypot(el, ey) || 1;
+      let fl = ey / eL, fy = -el / eL;                         // rotate the edge a quarter turn
+      // outward: away from the profile's centre
+      let cl = 0, cy = 0; for (const q of prof(i)) { cl += q[0]; cy += q[1]; } cl /= m; cy /= m;
+      if (fl * ((q0[0] + q1[0]) / 2 - cl) + fy * ((q0[1] + q1[1]) / 2 - cy) < 0) { fl = -fl; fy = -fy; }
+      const nx = L[i][2] * fl, nz = L[i][3] * fl;
+      const s = i / (n - 1);
+      const ia = gb.v(WX(a[0]), a[1], WZ(a[2]), nx, fy, nz, s * (o.uLen || 1), 0);
+      const ib = gb.v(WX(b[0]), b[1], WZ(b[2]), nx, fy, nz, s * (o.uLen || 1), 1);
+      if (base >= 0) gb.quad(base, base + 1, ib, ia);
+      base = ia;
+    }
+  }
+  if (!o.closed && !o.noCaps) for (const i of [0, n - 1]) {
+    const tdx = pts[i === 0 ? 1 : n - 1][0] - pts[i === 0 ? 0 : n - 2][0], tdy = pts[i === 0 ? 1 : n - 1][1] - pts[i === 0 ? 0 : n - 2][1], tl = Math.hypot(tdx, tdy) || 1;
+    const sg = i === 0 ? -1 : 1, nx = sg * tdx / tl, nz = sg * tdy / tl;
+    const ids = []; for (let j = 0; j < m; j++) { const a = at(i, j); ids.push(gb.v(WX(a[0]), a[1], WZ(a[2]), nx, 0, nz)); }
+    for (let j = 1; j < m - 1; j++) gb.tri(ids[0], ids[j], ids[j + 1]);
+  }
+}
+const boxProf = (hw, y0, y1, c) => { const o = c || 0; return [[o + hw, y1], [o + hw, y0], [o - hw, y0], [o - hw, y1]]; };
+// A round tube along a 3D path [[x, y(table), h]] (table plan + height).
+function tube3(gb, P, r, seg, opts) {
+  const o = opts || {}, n = P.length;
+  const W = P.map((p) => new Vector3(WX(p[0]), p[2], WZ(p[1])));
+  let prevS = null;
+  const rings = [];
+  for (let i = 0; i < n; i++) {
+    const a = W[Math.max(0, i - 1)], b = W[Math.min(n - 1, i + 1)];
+    const T = new Vector3().subVectors(b, a).normalize();
+    let S = new Vector3(0, 1, 0).cross(T); if (S.lengthSq() < 1e-6) S = prevS ? prevS.clone() : new Vector3(1, 0, 0); S.normalize(); prevS = S;
+    const U = new Vector3().crossVectors(T, S).normalize();
+    const ring = [];
+    for (let k = 0; k <= seg; k++) {
+      const ang = (k / seg) * Math.PI * 2, c = Math.cos(ang), s = Math.sin(ang);
+      const nx = S.x * c + U.x * s, ny = S.y * c + U.y * s, nz = S.z * c + U.z * s;
+      ring.push(gb.v(W[i].x + nx * r, W[i].y + ny * r, W[i].z + nz * r, nx, ny, nz, i / (n - 1), k / seg));
+    }
+    rings.push(ring);
+  }
+  for (let i = 1; i < n; i++) for (let k = 0; k < seg; k++) gb.quad(rings[i - 1][k], rings[i][k], rings[i][k + 1], rings[i - 1][k + 1]);
+  if (o.caps) for (const i of [0, n - 1]) {
+    const T = new Vector3().subVectors(W[i === 0 ? 1 : n - 1], W[i === 0 ? 0 : n - 2]).normalize().multiplyScalar(i === 0 ? -1 : 1);
+    const c = gb.v(W[i].x, W[i].y, W[i].z, T.x, T.y, T.z);
+    const ids = rings[i].map((id) => gb.v(gb.p[id * 3], gb.p[id * 3 + 1], gb.p[id * 3 + 2], T.x, T.y, T.z));
+    for (let k = 0; k < seg; k++) gb.tri(c, ids[k], ids[k + 1]);
+  }
+}
+// A prism: a plan polygon from y0 to y1, its top capped (uv from the plan, over box).
+function prism(gb, poly, y0, y1, opts) {
+  const o = opts || {}, n = poly.length, I = earcut(poly);
+  const bx = o.uvBox || [0, 0, 600, 1100];
+  if (o.top !== false) { const ids = poly.map((p) => gb.v(WX(p[0]), y1, WZ(p[1]), 0, 1, 0, (p[0] - bx[0]) / bx[2], 1 - (p[1] - bx[1]) / bx[3])); for (let k = 0; k < I.length; k += 3) gb.tri(ids[I[k]], ids[I[k + 1]], ids[I[k + 2]]); }
+  if (o.bottom) { const ids = poly.map((p) => gb.v(WX(p[0]), y0, WZ(p[1]), 0, -1, 0)); for (let k = 0; k < I.length; k += 3) gb.tri(ids[I[k]], ids[I[k + 1]], ids[I[k + 2]]); }
+  if (o.sides === false) return;
+  const sb = o.sideGB || gb;
+  let cx = 0, cy = 0; for (const p of poly) { cx += p[0]; cy += p[1]; } cx /= n; cy /= n;
+  const outN = []; for (let i = 0; i < n; i++) {
+    const a = poly[i], b = poly[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1;
+    let nx = dy / L, ny = -dx / L; const mx = (a[0] + b[0]) / 2 + nx * 0.5, my = (a[1] + b[1]) / 2 + ny * 0.5;
+    if (inPoly(poly, mx, my)) { nx = -nx; ny = -ny; }
+    outN.push([nx, ny]);
+  }
+  for (let i = 0; i < n; i++) {
+    const a = poly[i], b = poly[(i + 1) % n];
+    let na = outN[i], nb = outN[i];
+    if (o.smooth) {
+      const pa = outN[(i + n - 1) % n], pb = outN[(i + 1) % n];
+      if (pa[0] * na[0] + pa[1] * na[1] > 0.8) { const x = pa[0] + na[0], y = pa[1] + na[1], L = Math.hypot(x, y); na = [x / L, y / L]; }
+      if (pb[0] * nb[0] + pb[1] * nb[1] > 0.8) { const x = pb[0] + nb[0], y = pb[1] + nb[1], L = Math.hypot(x, y); nb = [x / L, y / L]; }
+    }
+    const v0 = sb.v(WX(a[0]), y0, WZ(a[1]), na[0], 0, na[1]), v1 = sb.v(WX(a[0]), y1, WZ(a[1]), na[0], 0, na[1]);
+    const v2 = sb.v(WX(b[0]), y1, WZ(b[1]), nb[0], 0, nb[1]), v3 = sb.v(WX(b[0]), y0, WZ(b[1]), nb[0], 0, nb[1]);
+    sb.quad(v0, v1, v2, v3);
+  }
+}
+// Grow a plan polygon outward by d.
+function grow(P, d) {
+  const n = P.length; let A = 0; for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n]; A += a[0] * b[1] - b[0] * a[1]; }
+  return P.map((p, i) => { const a = P[(i + n - 1) % n], b = P[(i + 1) % n], tx = b[0] - a[0], ty = b[1] - a[1], L = Math.hypot(tx, ty) || 1, s = A > 0 ? 1 : -1; return [p[0] + s * ty / L * d, p[1] - s * tx / L * d]; });
+}
+function resampleClosed(P, step) {
+  const out = []; const n = P.length;
+  for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]), k = Math.max(1, Math.round(L / step)); for (let j = 0; j < k; j++) out.push([a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k]); }
+  return out;
+}
+
+// ============================================================
+// TEXTURES
+// ============================================================
+function ctex(c, srgb) { const t = new CanvasTexture(c); t.colorSpace = srgb === false ? '' : SRGBColorSpace; return t; }
+function star(g, x, y, r, k, n, rot) { k = k || 0.42; n = n || 5; rot = rot == null ? -Math.PI / 2 : rot; g.beginPath(); for (let i = 0; i < n * 2; i++) { const a = rot + i * Math.PI / n, rr = i % 2 ? r * k : r; if (i) g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); else g.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.closePath(); g.fill(); }
+function radialTex(stops, size) { const n = size || 128, c = cv(n, n), g = c.getContext('2d'), gr = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); for (const [o, col] of stops) gr.addColorStop(o, col); g.fillStyle = gr; g.fillRect(0, 0, n, n); return ctex(c); }
+function woodTex() {
+  const n = 512, c = cv(n, n), g = c.getContext('2d');
+  g.fillStyle = '#3B2417'; g.fillRect(0, 0, n, n);
+  let s = 11; const r = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
+  for (let y = 0; y < n; y += 1) {
+    const w = Math.sin(y * 0.09 + Math.sin(y * 0.013) * 4) * 0.5 + 0.5, k = 0.75 + w * 0.35 + (r() - 0.5) * 0.08;
+    g.fillStyle = 'rgb(' + Math.round(70 * k) + ',' + Math.round(43 * k) + ',' + Math.round(27 * k) + ')'; g.fillRect(0, y, n, 1);
+  }
+  for (let i = 0; i < 60; i++) { g.strokeStyle = 'rgba(20,10,4,' + (0.08 + r() * 0.14) + ')'; g.lineWidth = 1 + r() * 2; g.beginPath(); const y = r() * n; g.moveTo(0, y); for (let x = 0; x <= n; x += 32) g.lineTo(x, y + Math.sin(x * 0.02 + i) * 3); g.stroke(); }
+  const t = ctex(c); t.wrapS = t.wrapT = RepeatWrapping; return t;
+}
+// An insert's jewel: bright in the middle, darker at the rim (a lit insert is tinted per instance).
+const jewelTex = () => radialTex([[0, '#FFFFFF'], [0.45, '#F2F2F2'], [0.8, '#C8C8C8'], [1, '#8A8A8A']], 64);
+// The glow round a lit lamp: a thin bright core and a tight feather, never a wide wash.
+const glowTex = () => radialTex([[0, 'rgba(255,255,255,1)'], [0.22, 'rgba(255,255,255,0.75)'], [0.45, 'rgba(255,255,255,0.22)'], [0.7, 'rgba(255,255,255,0.05)'], [1, 'rgba(255,255,255,0)']], 128);
+const blobTex = () => radialTex([[0, 'rgba(0,0,0,0.75)'], [0.45, 'rgba(0,0,0,0.45)'], [1, 'rgba(0,0,0,0)']], 64);
+function chevronTex() {   // the grey box's chevron, pointing +x
+  const n = 128, c = cv(n, n), g = c.getContext('2d'), sz = 110, x = 64, y = 64;
+  const gr = g.createLinearGradient(0, 20, 0, 108); gr.addColorStop(0, '#FFFFFF'); gr.addColorStop(1, '#BDBDBD');
+  g.fillStyle = gr; g.beginPath(); g.moveTo(x + sz * 0.5, y); g.lineTo(x - sz * 0.45, y - sz * 0.5); g.lineTo(x - sz * 0.45, y - sz * 0.16); g.lineTo(x + sz * 0.02, y);
+  g.lineTo(x - sz * 0.45, y + sz * 0.16); g.lineTo(x - sz * 0.45, y + sz * 0.5); g.closePath(); g.fill();
+  return ctex(c);
+}
+function holeTex(rim) {
+  const n = 128, c = cv(n, n), g = c.getContext('2d');
+  const gr = g.createRadialGradient(56, 52, 2, 64, 64, 62); gr.addColorStop(0, '#000000'); gr.addColorStop(0.75, '#0B0F17'); gr.addColorStop(0.92, rim || '#1A2230'); gr.addColorStop(1, 'rgba(26,34,48,0)');
+  g.fillStyle = gr; g.beginPath(); g.arc(64, 64, 63, 0, Math.PI * 2); g.fill(); return ctex(c);
+}
+function swirlTex() {    // the wormhole: a dark swirl going down
+  const n = 256, c = cv(n, n), g = c.getContext('2d');
+  const gr = g.createRadialGradient(128, 128, 4, 128, 128, 128); gr.addColorStop(0, '#000000'); gr.addColorStop(0.55, '#14081C'); gr.addColorStop(0.9, '#3A0E18'); gr.addColorStop(1, 'rgba(58,14,24,0)');
+  g.fillStyle = gr; g.beginPath(); g.arc(128, 128, 127, 0, Math.PI * 2); g.fill();
+  for (let arm = 0; arm < 4; arm++) {
+    g.beginPath();
+    for (let k = 0; k <= 80; k++) { const t = k / 80, a = arm * Math.PI / 2 + t * 5.2, r = 120 * (1 - t) + 6; const x = 128 + Math.cos(a) * r, y = 128 + Math.sin(a) * r; if (k) g.lineTo(x, y); else g.moveTo(x, y); }
+    g.strokeStyle = 'rgba(224,87,74,0.38)'; g.lineWidth = 7; g.lineCap = 'round'; g.stroke();
+  }
+  return ctex(c);
+}
+// A bumper cap's top: the level's colour, a cream disc and a star.
+function capTex(hex) {
+  const n = 256, c = cv(n, n), g = c.getContext('2d'), col = new Color(hex);
+  const hi = '#' + col.clone().lerp(new Color('#FFFFFF'), 0.35).getHexString(), lo = '#' + col.clone().multiplyScalar(0.55).getHexString();
+  const gr = g.createRadialGradient(100, 92, 10, 128, 128, 128); gr.addColorStop(0, hi); gr.addColorStop(0.7, hex); gr.addColorStop(1, lo);
+  g.fillStyle = gr; g.fillRect(0, 0, n, n);
+  g.fillStyle = 'rgba(255,246,228,0.22)';
+  for (let i = 0; i < 10; i++) { g.save(); g.translate(128, 128); g.rotate(i * Math.PI / 5); g.beginPath(); g.moveTo(-6, -52); g.lineTo(6, -52); g.lineTo(14, -120); g.lineTo(-14, -120); g.closePath(); g.fill(); g.restore(); }
+  g.fillStyle = '#FFF4E0'; g.beginPath(); g.arc(128, 128, 48, 0, Math.PI * 2); g.fill();
+  g.fillStyle = hex; star(g, 128, 130, 36);
+  return ctex(c);
+}
+// A target's printed face.
+function faceTex(kind) {
+  const w = 256, h = 160, c = cv(w, h), g = c.getContext('2d');
+  const F = {
+    flag:    ['#FBF6EA', '#D9D0BD', '#C8301E'],
+    badge:   ['#B79AF2', '#6E4FB8', '#FFF1D8'],
+    booster: ['#A88AEA', '#5E42A6', '#FFF1D8'],
+    truck:   ['#F2BE3A', '#B37A12', '#3A2408'],
+    shield:  ['#E86656', '#9C2A1E', '#FFF1D8'],
+  }[kind];
+  const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, F[0]); gr.addColorStop(1, F[1]); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(0, 0, w, 12);            // the light band across the top
+  g.fillStyle = F[2];
+  if (kind === 'flag') star(g, w * 0.42, h * 0.52, 46);
+  else if (kind === 'badge') { g.beginPath(); g.moveTo(w / 2, 22); g.lineTo(w / 2 + 44, 40); g.lineTo(w / 2 + 38, 100); g.lineTo(w / 2, 136); g.lineTo(w / 2 - 38, 100); g.lineTo(w / 2 - 44, 40); g.closePath(); g.fill(); g.fillStyle = F[0]; star(g, w / 2, 76, 24); }
+  else if (kind === 'booster') { g.beginPath(); g.moveTo(w / 2, 18); g.quadraticCurveTo(w / 2 + 30, 56, w / 2 + 24, 112); g.lineTo(w / 2 - 24, 112); g.quadraticCurveTo(w / 2 - 30, 56, w / 2, 18); g.fill(); g.fillRect(w / 2 - 36, 104, 72, 14); g.fillRect(w / 2 - 14, 120, 28, 20); }
+  else if (kind === 'truck') { g.fillRect(56, 60, 112, 50); g.fillRect(170, 76, 36, 34); for (const x of [84, 140, 188]) { g.beginPath(); g.arc(x, 116, 15, 0, Math.PI * 2); g.fill(); } }
+  else { g.beginPath(); g.arc(w / 2, 86, 54, Math.PI * 1.05, Math.PI * 1.95); g.lineTo(w / 2 + 30, 128); g.lineTo(w / 2 - 30, 128); g.closePath(); g.fill(); g.fillStyle = F[0]; star(g, w / 2, 80, 22); }
+  return ctex(c);
+}
+
+// ============================================================
+// THE RENDERER
+// ============================================================
+export function create(o) {
+  const SIM = o.SIM, MODE = o.mode, REDUCED = !!o.reduced;
+  const R = SIM.K.R;
+  const canvas = o.canvas;
+  // ask for the context first: a browser without WebGL2 gets the flat table, quietly
+  const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' });
+  if (!gl) throw new Error('no webgl2');
+  const renderer = new WebGLRenderer({ canvas, context: gl, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  renderer.setClearColor(0x000000, 0);
+  renderer.outputColorSpace = SRGBColorSpace;
+  renderer.toneMapping = NeutralToneMapping; renderer.toneMappingExposure = 1.0;
+  const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const scene = new Scene();
+  const camera = new PerspectiveCamera(30, 1, 60, 9000);
+  const DPR_CAP = 2;            // two device pixels at most: a phone's third costs more than a third of the frame
+
+  // ---------- what the chrome and the ball reflect: a bright cabinet interior with softboxes ----------
+  // Two of them: a darker room for the rails and posts, so chrome has dark in it
+  // as well as light, and a brighter one for the ball, which must never read
+  // as a dark hole (v12's lesson).
+  function makeEnv(lo, mid, hi) {
+    const s = new Scene();
+    const sph = new SphereGeometry(100, 32, 16), pos = sph.attributes.position, col = [];
+    for (let i = 0; i < pos.count; i++) { const y = pos.getY(i) / 100, c = y < 0 ? lo.clone().lerp(mid, ss(-1, 0, y)) : mid.clone().lerp(hi, ss(0, 0.8, y)); col.push(c.r, c.g, c.b); }
+    sph.setAttribute('color', new Float32BufferAttribute(col, 3));
+    s.add(new Mesh(sph, new MeshBasicMaterial({ side: BackSide, vertexColors: true })));
+    const box = (w, h, p, hex, k) => { const m = new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ color: new Color(hex).multiplyScalar(k), side: DoubleSide })); m.position.set(p[0], p[1], p[2]); m.lookAt(0, 0, 0); s.add(m); };
+    box(70, 40, [-35, 70, -55], '#FFE9CC', 5.0);     // the key, up the table and to the left
+    box(90, 30, [10, 92, 5], '#FFFFFF', 2.6);        // the ceiling
+    box(16, 80, [85, 25, 10], '#BFD6FF', 2.0);       // a cool strip at the right
+    box(80, 18, [0, 30, 88], '#FFD8B0', 1.4);        // behind the player
+    box(18, 18, [-80, 20, 40], '#FF9A5A', 1.6);      // warm accents, so the chrome has colour in it
+    box(14, 14, [60, 10, -80], '#7FB2FF', 1.6);
+    const pm = new PMREMGenerator(renderer);
+    const tex = pm.fromScene(s, 0.03).texture;
+    pm.dispose();
+    return tex;
+  }
+  scene.environment = makeEnv(new Color('#2C2826'), new Color('#45423F'), new Color('#6A707C'));
+  const ballEnv = makeEnv(new Color('#5E5650'), new Color('#8C8780'), new Color('#C9CED8'));
+  const key = new DirectionalLight(0xFFF1E0, 1.25); key.position.set(-LX * 1000, 1000, -LY * 1000); scene.add(key, key.target);
+  scene.add(new HemisphereLight(0xE8EEFF, 0x1A2236, 0.55));
+
+  // ---------- materials ----------
+  const std = (p) => new MeshStandardMaterial(p);
+  const M = {
+    chrome: std({ color: 0xF2F4F7, metalness: 1, roughness: 0.14 }),
+    satin: std({ color: 0x7F8895, metalness: 0.9, roughness: 0.4 }),
+    gun: std({ color: 0x2C313A, metalness: 0.65, roughness: 0.38 }),
+    steel: std({ color: 0x6F7884, metalness: 0.85, roughness: 0.4 }),
+    wood: std({ map: woodTex(), roughness: 0.38, metalness: 0, envMapIntensity: 0.7 }),
+    rubber: std({ color: 0xF0ECE4, roughness: 0.5, metalness: 0 }),
+    rubberRed: std({ color: 0xB0201A, roughness: 0.42, metalness: 0 }),
+    white: std({ color: 0xF6F2EA, roughness: 0.22, metalness: 0 }),
+    dark: std({ color: 0x10141C, roughness: 0.5 }),
+    clearFloor: std({ color: 0xD0E2FA, roughness: 0.06, metalness: 0, transparent: true, opacity: 0.2, depthWrite: false, side: DoubleSide }),
+    clearWall: std({ color: 0x7FB0EC, emissive: 0x1E4C86, emissiveIntensity: 0.35, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.36, depthWrite: false, side: DoubleSide }),
+    clearEdge: std({ color: 0xA8CCF4, emissive: 0x4F86C8, emissiveIntensity: 0.4, roughness: 0.1, transparent: true, opacity: 0.45, depthWrite: false }),
+    tube: std({ color: 0xB8D4F4, emissive: 0x24466E, emissiveIntensity: 0.4, roughness: 0.05, transparent: true, opacity: 0.24, depthWrite: false, side: DoubleSide }),
+    deckSide: std({ color: 0x26303E, metalness: 0.5, roughness: 0.4 }),
+    slingTop: std({ color: 0xD8382A, roughness: 0.2, transparent: true, opacity: 0.88, emissive: 0xFFFFFF, emissiveIntensity: 0 }),
+    slingBody: std({ color: 0x7A1C14, roughness: 0.3 }),
+    ball: std({ color: 0xFFFFFF, metalness: 1, roughness: 0.05, envMap: ballEnv, envMapIntensity: 1.1 }),
+    blob: new MeshBasicMaterial({ map: blobTex(), transparent: true, depthWrite: false, opacity: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+  };
+  const GLOW = glowTex(), JEWEL = jewelTex(), CHEV = chevronTex();
+  const glowMat = (hex, op) => new MeshBasicMaterial({ map: GLOW, color: new Color(hex), transparent: true, opacity: op == null ? 1 : op, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+  const flat = (geo) => geo.rotateX(-Math.PI / 2);
+
+  // static geometry, collected per material and merged at the end
+  const BIN = { steel: [], chrome: [], satin: [], gun: [], wood: [], rubber: [], dark: [], deckSide: [], clearFloor: [], clearWall: [], clearEdge: [], tube: [], white: [] };
+  const put = (mat, geo) => { BIN[mat].push(geo); return geo; };
+
+  // ---------- heights of everything on a rail ----------
+  const railH = {};
+  const firstS = (r, f) => { for (let i = 0; i < r.n; i++) if (f(i)) return r.S[i]; return r.L; };
+  {
+    const T = SIM.TUBE, sA = firstS(T, (i) => T.Y[i] < 470), sB = firstS(T, (i) => T.Y[i] < 230), sC = firstS(T, (i) => T.Y[i] < 140 && T.X[i] < 540);
+    railH.tube = (s) => (s < sB ? 40 * ss(sA, sB, s) : s < sC ? 40 : 40 + (14 - 40) * ss(sC, T.L, s));
+    railH.tubeStart = sA;
+  }
+  railH.ramp = (s) => DECK_H * lin([[0, 0], [0.04, 0.13], [0.09, 0.40], [0.16, 0.62], [0.3, 0.86], [0.5, 0.97], [0.75, 1], [1, 1]], s / SIM.RAMP.L);
+  railH.loop = (s) => (s < 106 ? lin([[0, 0], [36, 26], [70, 34], [106, 38]], s) : 38 + (82 - 38) * (s - 106) / (SIM.LOOP.L - 106));
+  railH.dock = (s) => 82 + 14 * ss(0, SIM.DOCKR.L, s);
+  railH.loopret = (s) => lin([[0, 82], [0.12, 82], [0.9, 30], [1, 14]], s / SIM.LOOPRET.L);
+  {
+    const C = SIM.CHUTE, sD = firstS(C, (i) => C.Y[i] > 884);
+    railH.chute = (s) => (s < 14 ? DECK_H + (34 - DECK_H) * ss(0, 14, s) : s < sD ? 34 : 34 + (27 - 34) * ss(sD, C.L, s));
+  }
+  railH.throw = (s) => lin([[0, -6], [22, 34], [50, 34], [77, 16]], s);
+  // each rail's heights at its own samples, smoothed so no profile has a kink
+  const RH = SIM.RAILS.map((r) => smoothArr(Array.from({ length: r.n }, (_, i) => railH[r.name](r.S[i])), 3, 2));
+  RH[SIM.TUBE.id] = Array.from({ length: SIM.TUBE.n }, (_, i) => railH.tube(SIM.TUBE.S[i]));   // the tube is exact: it must clear the cabinet corner
+  function hOnRail(r, s) {
+    const H = RH[r.id]; if (s <= 0) return H[0]; if (s >= r.L) return H[r.n - 1];
+    let lo = 0, hi = r.n - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (r.S[m] <= s) lo = m; else hi = m; }
+    const u = (s - r.S[lo]) / ((r.S[hi] - r.S[lo]) || 1); return H[lo] + (H[hi] - H[lo]) * u;
+  }
+  const railPts = (r, step, s0, s1) => {   // [[x, y, h, s]] every `step` units from s0 to s1
+    const out = [], a = s0 || 0, b = s1 == null ? r.L : s1;
+    for (let s = a; s < b + step * 0.5; s += step) { const q = Math.min(s, b), p = SIM.railPos(r, q); out.push([p[0], p[1], hOnRail(r, q), q]); }
+    return out;
+  };
+  const DOCK_TOP = RH[SIM.DOCKR.id][SIM.DOCKR.n - 1];
+
+  // What the parts may stand on: a wall, a post, or ground off the playfield.
+  const SOLID = [];
+  for (const s of SIM.SEG) if (s[4] === 0) SOLID.push(s);
+  const OUT = SIM.OUTER.concat([[560, 1112], [40, 1112]]);
+  function standable(x, y) {
+    if (!inPoly(OUT, x, y)) return 0;                    // the cabinet
+    if (inPoly(SIM.DECK, x, y)) return DECK_H - 6;      // under the deck: it is walled off
+    let best = 1e9; for (const s of SOLID) { const d = segDist(x, y, s[0], s[1], s[2], s[3]) - s[6]; if (d < best) best = d; }
+    for (const p of SIM.DRAW.posts) best = Math.min(best, Math.hypot(x - p[0], y - p[1]) - p[2]);
+    return best < 6 ? 0 : -1;
+  }
+
+  // ============================================================
+  // THE PLAYFIELD: the painting, and the static shadows painted into it
+  // ============================================================
+  const pfMat = std({ color: 0x8E8E8E, roughness: 0.2, metalness: 0, emissive: 0xFFFFFF, emissiveIntensity: 0.62, envMapIntensity: 0.55 });
+  const deckMat = std({ color: 0x8E8E8E, roughness: 0.24, metalness: 0, emissive: 0xFFFFFF, emissiveIntensity: 0.5, envMapIntensity: 0.5 });
+  { const pf = new Mesh(flat(new PlaneGeometry(600, 1100)), pfMat); pf.renderOrder = -2; scene.add(pf); }
+  const shadowJobs = [];      // (g, k) => draws one soft shadow into the shadow layer
+  const castShadow = (fn, h, alpha, blur) => shadowJobs.push({ fn, h, alpha, blur });
+
+  // ============================================================
+  // THE CABINET: wood, with a chrome cap along the playfield's edge
+  // ============================================================
+  {
+    const g = new GB();
+    // the wall itself, standing just outside the line the ball touches
+    sweepFaces(g, SIM.OUTER, () => [[3.5, WALL_H], [3.5, 0], [-0.5, 0], [-0.5, WALL_H]]);
+    const boxes = [[-16, -16, 36.5, 1150], [600, -16, 626, 1150], [-16, -16, 626, 26], [-16, 1104, 626, 1150]];
+    for (const [x0, y0, x1, y1] of boxes) prism(g, [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], 0, y0 === 1104 ? 22 : WALL_H - 0.5);
+    // the corners outside the top arcs, and the plug at the top of the plunger lane
+    const O = SIM.OUTER;
+    prism(g, [[36.5, 150]].concat(O.slice(1, 14), [[160, 26], [36.5, 26]]), 0, WALL_H - 0.5, { sides: false });
+    prism(g, [[440, 26]].concat(O.slice(14, 27), [[560, 172], [600, 172], [600, 26]]), 0, WALL_H - 0.5, { sides: false });
+    prism(g, [[560, 160], [600, 160], [600, 172], [560, 172]], 0, WALL_H - 0.5);
+    const geo = g.geo();
+    // grain follows the long way of each piece: planar uv from the world position
+    const P = geo.attributes.position, N = geo.attributes.normal, UV = geo.attributes.uv;
+    for (let i = 0; i < P.count; i++) { const ax = Math.abs(N.getX(i)), ay = Math.abs(N.getY(i)); const u = ay > 0.5 ? P.getZ(i) / 260 : ax > 0.5 ? P.getZ(i) / 260 : P.getX(i) / 260, v = ay > 0.5 ? P.getX(i) / 90 : P.getY(i) / 90; UV.setXY(i, u, v); }
+    put('wood', geo);
+    const cg = new GB(); tube3(cg, SIM.OUTER.map((p) => [p[0], p[1], WALL_H + 1.2]), 2.6, 10); put('chrome', cg.geo());
+    castShadow((c) => { c.lineWidth = 9; c.lineJoin = 'round'; c.beginPath(); SIM.OUTER.forEach((p, i) => (i ? c.lineTo(p[0] + 2, p[1]) : c.moveTo(p[0] + 2, p[1]))); c.stroke(); }, WALL_H, 0.55);
+  }
+
+  // ============================================================
+  // INNER GUIDES: metal bands on chrome posts, a cap along the top
+  // ============================================================
+  function guide(pts, w, base, h, closed) {
+    const hw = Math.max(1.6, w / 2), b = base || 0, top = b + (h || GUIDE_H);
+    const sg = new GB(); sweepFaces(sg, pts, () => boxProf(hw, b + 3, top), { closed }); put('satin', sg.geo());
+    // posts at the ends and along the way
+    let acc = 0, last = -1e9; const stud = (x, y) => { put('satin', placed(new CylinderGeometry(hw + 1.2, hw + 1.2, top - b + 1, 10), x, y, b + (top - b + 1) / 2)); };
+    for (let i = 0; i < pts.length; i++) {
+      if (i) acc += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+      if (i === 0 || i === pts.length - 1 || acc - last > 150) { if (!(closed && i === pts.length - 1)) stud(pts[i][0], pts[i][1]); last = acc; }
+    }
+    if (!base) castShadow((c) => { c.lineWidth = w + 3; c.lineCap = c.lineJoin = 'round'; c.beginPath(); pts.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); if (closed) c.closePath(); c.stroke(); }, top, 0.45);
+  }
+  SIM.DRAW.walls.forEach((wl, i) => {
+    if (i === 0) return;                                             // the cabinet
+    const deckLevel = wl.pts.every((p) => inPoly(SIM.DECK, p[0] + 0.01, p[1] + 0.01)) && wl.pts !== SIM.DECK;
+    if (wl.pts === SIM.DECK) { guide(SIM.DECK, wl.w, 0, GUIDE_H, true); return; }
+    guide(wl.pts, wl.w, deckLevel ? DECK_H : 0, deckLevel ? 16 : GUIDE_H);
+  });
+  // the loop's entrance rails (walls in the physics the grey box never drew)
+  for (const gp of SIM.LOOP.gate) guide([gp, [gp[0] + SIM.LOOP.t0[0] * SIM.LOOP.side, gp[1] + SIM.LOOP.t0[1] * SIM.LOOP.side]], 4, 0, GUIDE_H);
+
+  // ---------- rubber posts: a white rubber ring on chrome ----------
+  for (const [x, y, r] of SIM.DRAW.posts) {
+    put('chrome', placed(new CylinderGeometry(2.1, 2.4, 28, 12), x, y, 14));
+    put('rubber', placed(flat(new TorusGeometry(Math.max(1.5, r - 1.4), 1.7, 8, 20)), x, y, 12));
+    put('chrome', placed(new CylinderGeometry(3.3, 3.3, 2.2, 6), x, y, 29));
+    castShadow((c) => { c.beginPath(); c.arc(x, y, r + 1, 0, Math.PI * 2); c.fill(); }, 28, 0.45);
+  }
+
+  // ---------- slingshots: a plastic triangle in a white rubber band ----------
+  const slingFaces = [];
+  SIM.SLINGS.forEach((tri) => {
+    const inner = grow(tri, -6);
+    const g = new GB(); prism(g, inner, 0, 20, {}); put('dark', g.geo());
+    const top = new GB(); prism(top, grow(tri, -2.5), 20, 24, { uvBox: [0, 0, 600, 1100] });
+    const tm = new Mesh(top.geo(), M.slingTop.clone()); scene.add(tm); slingFaces.push(tm);
+    const band = grow(resampleClosed(tri, 6), 3.2);
+    const bg = new GB(); tube3(bg, band.concat([band[0]]).map((p) => [p[0], p[1], 12]), 2.6, 8); put('rubber', bg.geo());
+    for (const p of tri) { put('chrome', placed(new CylinderGeometry(2.6, 2.6, 30, 12), p[0], p[1], 15)); put('chrome', placed(new CylinderGeometry(3.4, 3.4, 2.2, 6), p[0], p[1], 31)); }
+    castShadow((c) => { c.beginPath(); tri.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); c.lineWidth = 7; c.stroke(); }, 26, 0.5);
+  });
+
+  // ============================================================
+  // THE UPPER DECK: a raised platform on posts with its own painted surface
+  // ============================================================
+  const DECKP = SIM.DECK.slice(0, -1);
+  const DBOX = [60, 44, 198, 198];
+  const deckTexCanvas = cv(512, 512);
+  const deckTex = ctex(deckTexCanvas); deckTex.anisotropy = maxAniso;
+  deckMat.map = deckTex; deckMat.emissiveMap = deckTex;
+  {
+    const top = new GB(), side = new GB();
+    prism(top, DECKP, DECK_H - 6, DECK_H, { uvBox: DBOX, sideGB: side, bottom: false });
+    scene.add(new Mesh(top.geo(), deckMat));
+    put('deckSide', side.geo());
+    const under = new GB(); prism(under, DECKP, DECK_H - 6, DECK_H - 6, { bottom: true, top: false, sides: false }); put('deckSide', under.geo());
+    // posts from the guide below to the slab
+    for (const p of DECKP) { put('chrome', placed(new CylinderGeometry(3.2, 3.2, DECK_H - 6 - GUIDE_H, 12), p[0], p[1], GUIDE_H + (DECK_H - 6 - GUIDE_H) / 2)); }
+    // the rim round the deck, open where the ramp comes in (a gate hangs there)
+    const ring = resampleClosed(DECKP, 4);
+    const R0 = SIM.RAMP; let cross = null;
+    for (let i = 1; i < R0.n; i++) if (inPoly(SIM.DECK, R0.X[i], R0.Y[i]) && !inPoly(SIM.DECK, R0.X[i - 1], R0.Y[i - 1])) { cross = [R0.X[i], R0.Y[i]]; break; }
+    let start = 0; if (cross) { let bd = 1e9; ring.forEach((p, i) => { const d = Math.hypot(p[0] - cross[0], p[1] - cross[1]); if (d < bd) { bd = d; start = i; } }); }
+    const rim = []; for (let k = 0; k < ring.length; k++) { const p = ring[(start + k) % ring.length]; if (!cross || Math.hypot(p[0] - cross[0], p[1] - cross[1]) > 30) rim.push(p); }
+    guide(rim, 4, DECK_H, 12);
+    if (cross) {   // the one-way gate across the ramp's way in: a chrome wire and a thin flap
+      const a = rim[rim.length - 1], b = rim[0];
+      const cg = new GB(); tube3(cg, [[a[0], a[1], DECK_H + 13], [b[0], b[1], DECK_H + 13]], 1.6, 8); put('chrome', cg.geo());
+      const fg = new GB(); sweepFaces(fg, [a, b], () => boxProf(0.8, DECK_H + 2, DECK_H + 12)); put('satin', fg.geo());
+    }
+    castShadow((c) => { c.beginPath(); DECKP.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, DECK_H, 0.6, 16);
+  }
+
+  // ============================================================
+  // RAISED RAILS
+  // ============================================================
+  // supports: chrome rods down to whatever is solid underneath
+  function supports(pts, every, rodTo) {
+    let last = -1e9;
+    for (const [x, y, h, s] of pts) {
+      if (h < 18 || s - last < every) continue;
+      const base = standable(x, y); if (base < 0) continue;
+      const top = rodTo(h); if (top - base < 6) continue;
+      put('chrome', placed(new CylinderGeometry(2.2, 2.2, top - base, 10), x, y, base + (top - base) / 2));
+      put('chrome', placed(new CylinderGeometry(4.2, 4.2, 1.6, 12), x, y, base + 0.8));
+      last = s;
+    }
+  }
+  // A wire-form: two chrome rails the ball rides between, on U-shaped hoops.
+  function wireform(r, s0, s1, hoopEvery) {
+    const pts = railPts(r, 5, s0, s1), plan = pts.map((p) => [p[0], p[1]]), L = laterals(plan, false);
+    for (const side of [1, -1]) {
+      const rail = pts.map((p, i) => [p[0] + L[i][2] * 11 * side, p[1] + L[i][3] * 11 * side, p[2] + 7]);
+      const g = new GB(); tube3(g, rail, 1.8, 8, { caps: true }); put('chrome', g.geo());
+    }
+    let acc = -1e9;
+    const hoop = new TorusGeometry(13.5, 1.1, 6, 14, Math.PI);
+    for (let i = 0; i < pts.length; i++) {
+      const s = pts[i][3]; if (s - acc < (hoopEvery || 34) * 1.5) continue; acc = s;
+      // the hoop hangs under the ball: x across the path, y down, z back along it (a right-handed frame)
+      const N = new Vector3(L[i][2], 0, L[i][3]).normalize(), back = new Vector3(L[i][3], 0, -L[i][2]).normalize();
+      const m = new Matrix4().makeBasis(N, new Vector3(0, -1, 0), back).setPosition(WX(pts[i][0]), pts[i][2] + R, WZ(pts[i][1]));
+      put('chrome', hoop.clone().applyMatrix4(m));
+    }
+    supports(pts, 70, (h) => h + 2);
+    for (let i = 1; i < pts.length; i += 1) {
+      const a = pts[i - 1], b = pts[i], h = (a[2] + b[2]) / 2;
+      shadowSeg.push([a[0], a[1], b[0], b[1], h + 8, 24, 0.26]);
+    }
+    return pts;
+  }
+  const shadowSeg = [];   // [x0, y0, x1, y1, h, width, alpha]: strips of raised parts
+  // --- the launch ramp: a clear plastic bridge up to the deck ---
+  {
+    const r = SIM.RAMP;
+    let sEnd = r.L; for (let i = 1; i < r.n; i++) if (inPoly(SIM.DECK, r.X[i], r.Y[i])) { sEnd = r.S[i] + 6; break; }
+    const pts = railPts(r, 4, 0, sEnd), plan = pts.map((p) => [p[0], p[1]]);
+    const hw = (s) => 27 + 5 * (1 - ss(0, 70, s)), H = (i) => pts[i][2], S = (i) => pts[i][3];
+    const SKIRT = r.side;                                       // the gate's side rails are physical: the walls reach the floor there
+    const flapEnd = pts.findIndex((p) => p[3] > 22);
+    const sub = (a, b) => plan.slice(a, b);
+    // floor: a steel flap at the mouth, then clear plastic
+    const fl = new GB(); sweepFaces(fl, sub(0, flapEnd + 1), (i) => boxProf(hw(S(i)), H(i) - 1.5, H(i) + 0.4)); put('steel', fl.geo());
+    const fc = new GB(); sweepFaces(fc, sub(flapEnd, pts.length), (i) => boxProf(hw(S(i + flapEnd)) - 0.5, H(i + flapEnd) - 3, H(i + flapEnd))); put('clearFloor', fc.geo());
+    // side walls with thickness, and a lit edge along each top
+    for (const sd of [1, -1]) {
+      const wg = new GB();
+      sweepFaces(wg, plan, (i) => { const c = sd * (hw(S(i)) + 1.6), b = S(i) < SKIRT ? 0 : H(i) - 3; return boxProf(1.6, b, H(i) + 22, c); });
+      put('clearWall', wg.geo());
+      const L = laterals(plan, false), eg = new GB();
+      tube3(eg, pts.map((p, i) => [p[0] + L[i][2] * sd * (hw(p[3]) + 1.6), p[1] + L[i][3] * sd * (hw(p[3]) + 1.6), p[2] + 22.6]), 1.7, 6, { caps: true });
+      put('clearEdge', eg.geo());
+    }
+    // brackets and posts down to the walls it crosses, the fuel line's among them
+    const Lr = laterals(plan, false); let last = -1e9;
+    for (let i = 0; i < pts.length; i++) {
+      const [x, y, h, s] = pts[i]; if (h < 24 || s - last < 46) continue;
+      if (SIM.FUEL_C.some((q) => Math.hypot(q[0] - x, q[1] - y) < 40)) continue;
+      const w0 = hw(s) + 4;
+      const ends = [[x + Lr[i][2] * w0, y + Lr[i][3] * w0], [x - Lr[i][2] * w0, y - Lr[i][3] * w0]];
+      const bases = ends.map((e) => standable(e[0], e[1]));
+      if (bases.some((b) => b < 0)) continue;
+      const bg = new GB(); tube3(bg, [[ends[0][0], ends[0][1], h - 4], [ends[1][0], ends[1][1], h - 4]], 2, 8, { caps: true }); put('chrome', bg.geo());
+      ends.forEach((e, k) => { const b = bases[k], top = h - 4; put('chrome', placed(new CylinderGeometry(2.4, 2.4, top - b, 10), e[0], e[1], b + (top - b) / 2)); put('chrome', placed(new CylinderGeometry(4.4, 4.4, 1.6, 12), e[0], e[1], b + 0.8)); });
+      last = s;
+    }
+    // chevrons printed on the floor, pointing up the ramp
+    const chevMat = new MeshBasicMaterial({ map: CHEV, color: 0xFFF1D6, transparent: true, opacity: 0.7, depthWrite: false, alphaTest: 0.05 });
+    for (const u of [0.3, 0.45, 0.6]) {
+      const s = r.L * u, p = SIM.railPos(r, s), q = SIM.railPos(r, s + 4), h = hOnRail(r, s);
+      const m = new Mesh(flat(new PlaneGeometry(30, 30)), chevMat); m.position.set(WX(p[0]), h + 0.5, WZ(p[1]));
+      m.rotation.y = -Math.atan2(q[1] - p[1], q[0] - p[0]); m.rotation.order = 'YXZ';
+      const tilt = Math.atan2(hOnRail(r, s + 4) - h, Math.hypot(q[0] - p[0], q[1] - p[1])); m.rotateZ(tilt); scene.add(m);
+    }
+    for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; shadowSeg.push([a[0], a[1], b[0], b[1], (a[2] + b[2]) / 2 + 10, 2 * hw(b[3]) + 6, 0.32]); }
+  }
+  // --- the loop: a steel lifter at its mouth, then a wire coil to the top ---
+  {
+    const r = SIM.LOOP, pts = railPts(r, 4, 0, 30), plan = pts.map((p) => [p[0], p[1]]);
+    const g = new GB(); sweepFaces(g, plan, (i) => boxProf(15, pts[i][2] - 1.5, pts[i][2] + 0.4)); put('steel', g.geo());
+    wireform(r, 24, r.L, 40);
+  }
+  wireform(SIM.DOCKR, 0, SIM.DOCKR.L, 40);
+  wireform(SIM.LOOPRET, 20, SIM.LOOPRET.L, 40);
+  wireform(SIM.CHUTE, 18, SIM.CHUTE.L, 40);
+  wireform(SIM.THROW, 10, SIM.THROW.L, 26);
+  // --- the launch tube: a clear tube up over the cabinet's top corner ---
+  {
+    const r = SIM.TUBE, s0 = Math.max(0, railH.tubeStart - 40), pts = railPts(r, 6, s0, r.L - 4);
+    const g = new GB(); tube3(g, pts.map((p) => [p[0], p[1], p[2] + R]), 19, 18); put('tube', g.geo());
+    let acc = -1e9; for (const p of pts) { if (p[3] - acc < 120) continue; acc = p[3]; const q = SIM.railPos(r, p[3] + 3); const ring = new TorusGeometry(19.6, 1.3, 6, 24); const ang = Math.atan2(q[1] - p[1], q[0] - p[0]); const m = new Matrix4().makeRotationY(-ang + Math.PI / 2).setPosition(WX(p[0]), p[2] + R, WZ(p[1])); put('chrome', ring.applyMatrix4(m)); }
+    supports(pts, 90, (h) => h + R - 19);
+    for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; if (b[2] > 2) shadowSeg.push([a[0], a[1], b[0], b[1], (a[2] + b[2]) / 2 + R, 34, 0.2]); }
+  }
+  // --- the dock: a chrome cradle at the top of the dock ramp, on an arm from the cabinet corner ---
+  const dockGroup = new Group();
+  {
+    const [x, y] = SIM.DOCK_P;
+    put('chrome', placed(flat(new TorusGeometry(16, 3, 10, 32)), x, y, DOCK_TOP + 5));
+    const plate = new Mesh(flat(new RingGeometry(19, 29, 40)), std({ color: 0x1A2232, roughness: 0.1, transparent: true, opacity: 0.55, depthWrite: false })); plate.position.set(WX(x), DOCK_TOP + 2, WZ(y)); scene.add(plate);
+    const ag = new GB(); tube3(ag, [[575, 40, WALL_H], [560, 60, DOCK_TOP - 10], [x + 22, y - 16, DOCK_TOP + 1]], 2.6, 8, { caps: true }); put('chrome', ag.geo());
+    shadowSeg.push([x - 8, y, x + 8, y, DOCK_TOP, 60, 0.3]);
+    scene.add(dockGroup);
+  }
+
+  // ============================================================
+  // HOLES
+  // ============================================================
+  const decal = (tex, x, y, r, h, op) => { const m = new Mesh(flat(new CircleGeometry(r, 40)), new MeshBasicMaterial({ map: tex, transparent: true, opacity: op || 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); m.position.set(WX(x), (h || 0) + 0.25, WZ(y)); scene.add(m); return m; };
+  decal(swirlTex(), SIM.WORM[0], SIM.WORM[1], 22);
+  const wormRing = new Mesh(flat(new RingGeometry(19, 23, 48)), new MeshBasicMaterial({ color: new Color('#E0574A').multiplyScalar(1.1), toneMapped: false })); wormRing.position.set(WX(SIM.WORM[0]), 0.4, WZ(SIM.WORM[1])); scene.add(wormRing);
+  { const gm = new Mesh(flat(new PlaneGeometry(64, 64)), glowMat('#E0574A', 0.45)); gm.position.set(WX(SIM.WORM[0]), 0.5, WZ(SIM.WORM[1])); scene.add(gm); }
+  const HOLE = holeTex();
+  decal(HOLE, SIM.WORM_EXIT[0], SIM.WORM_EXIT[1], 14); put('chrome', placed(flat(new TorusGeometry(14, 1.8, 8, 32)), SIM.WORM_EXIT[0], SIM.WORM_EXIT[1], 0.8));
+  decal(HOLE, SIM.STATION[0], SIM.STATION[1], 19); put('chrome', placed(flat(new TorusGeometry(19.5, 2, 8, 36)), SIM.STATION[0], SIM.STATION[1], 0.9));
+  decal(HOLE, SIM.DECK_HOLE[0], SIM.DECK_HOLE[1], 17, DECK_H); put('chrome', placed(flat(new TorusGeometry(17, 1.8, 8, 32)), SIM.DECK_HOLE[0], SIM.DECK_HOLE[1], DECK_H + 0.8));
+  // the fifth satellite lamp is the station's own ring
+  const satRingLit = new Mesh(flat(new RingGeometry(22, 26, 48)), new MeshBasicMaterial({ color: new Color('#5AA2EE').lerp(new Color('#FFFFFF'), 0.2), toneMapped: false }));
+  const satRingOff = new Mesh(flat(new RingGeometry(22, 26, 48)), std({ color: new Color('#5AA2EE').multiplyScalar(0.4), roughness: 0.15 }));
+  for (const m of [satRingLit, satRingOff]) { m.position.set(WX(SIM.STATION[0]), 0.35, WZ(SIM.STATION[1])); scene.add(m); }
+  const satGlow = new Mesh(flat(new PlaneGeometry(80, 80)), glowMat('#5AA2EE', 0.5)); satGlow.position.set(WX(SIM.STATION[0]), 0.5, WZ(SIM.STATION[1])); scene.add(satGlow);
+  // the satellite itself, on the roof over the station
+  {
+    const sx = 538, sy = 244, h = GUIDE_H + 16;
+    put('chrome', placed(new CylinderGeometry(1.8, 1.8, 16, 8), sx, sy, GUIDE_H + 8));
+    put('white', placed(new CylinderGeometry(6, 6, 12, 16), sx, sy, h));
+    const pan = std({ color: 0x2A4C8A, metalness: 0.6, roughness: 0.25, emissive: 0x0C1E44 });
+    for (const d of [-1, 1]) { const m = new Mesh(new BoxGeometry(18, 1, 9), pan); m.position.set(WX(sx + d * 16), h, WZ(sy)); scene.add(m); }
+    const dish = new Mesh(new SphereGeometry(6, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2.6), M.chrome); dish.position.set(WX(sx), h + 8, WZ(sy)); dish.rotation.x = -0.5; scene.add(dish);
+  }
+  // rollover buttons in the inlanes and outlanes
+  for (const p of SIM.INLANES.concat(SIM.OUTLANES)) put('satin', placed(new CylinderGeometry(5, 5.5, 1.2, 16), p[0], p[1], 0.6));
+
+  // ============================================================
+  // POP BUMPERS (meteors) and THRUSTERS (on the deck)
+  // ============================================================
+  const BUMP_COL = ['#5AA2EE', '#57D38C', '#E8B22E', '#E0574A'];
+  const CAPS = BUMP_COL.map(capTex);
+  const bumps = [];
+  function popBumper(x, y, r, base, nozzle) {
+    const g = new Group(); g.position.set(WX(x), base, WZ(y)); scene.add(g);
+    const plate = new Mesh(new CylinderGeometry(r * 1.12, r * 1.16, 2, 40), M.satin); plate.position.y = 1; g.add(plate);
+    const skirtMat = std({ color: 0x5AA2EE, roughness: 0.18, transparent: true, opacity: 0.82 });
+    const skirt = new Mesh(new CylinderGeometry(r * 1.06, r * 1.1, 3, 40), skirtMat); skirt.position.y = 3.5; g.add(skirt);
+    const bodyMat = std({ color: 0xFFF1DE, emissive: 0xFFC27A, emissiveIntensity: 0.7, roughness: 0.25 });
+    const body = new Mesh(new CylinderGeometry(r * 0.7, r * 0.7, r * 0.8, 32, 1, true), bodyMat); body.position.y = 5 + r * 0.4; g.add(body);
+    const ring = new Mesh(flat(new TorusGeometry(r * 0.92, Math.max(1.4, r * 0.07), 10, 40)), M.chrome); ring.position.y = R; g.add(ring);
+    const capY = 5 + r * 0.8 + 2;
+    const capMat = std({ map: CAPS[0], emissiveMap: CAPS[0], emissive: 0xFFFFFF, emissiveIntensity: 0.35, roughness: 0.14 });
+    const sideMat = std({ color: 0x5AA2EE, roughness: 0.16, emissive: 0x000000 });
+    let cap;
+    if (nozzle) {
+      // a rocket nozzle: a bell flaring down, the level's colour outside, dark inside
+      const prof = []; for (let k = 0; k <= 12; k++) { const t = k / 12; prof.push(new Vector2(r * (0.45 + 0.5 * t * t), capY + 9 - t * 12)); }
+      cap = new Mesh(new LatheGeometry(prof, 28), sideMat); g.add(cap);
+      const top = new Mesh(new CylinderGeometry(r * 0.46, r * 0.46, 1.5, 28), capMat); top.position.y = capY + 9.6; g.add(top);
+      const inner = new Mesh(new CylinderGeometry(r * 0.3, r * 0.3, 1.6, 20), M.dark); inner.position.y = capY + 10.4; g.add(inner);
+    } else {
+      cap = new Mesh(new CylinderGeometry(r * 0.86, r * 0.84, 6, 40), [sideMat, capMat, sideMat]); cap.position.y = capY + 3; g.add(cap);
+    }
+    const glow = new Mesh(flat(new PlaneGeometry(r * 4.4, r * 4.4)), glowMat('#FFB070', 0.32)); glow.position.y = 0.6; g.add(glow);
+    castShadow((c) => { c.beginPath(); c.arc(x, y, r * 1.05, 0, Math.PI * 2); c.fill(); }, capY + 6, 0.5);
+    const b = { g, bodyMat, capMat, sideMat, skirtMat, glow, lv: 0 };
+    bumps.push(b); return b;
+  }
+  const meteorB = SIM.BUMPERS.map(([x, y]) => popBumper(x, y, 27, 0, false));
+  const thrustB = SIM.THRUSTERS.map(([x, y]) => popBumper(x, y, 15, DECK_H, true));
+
+  // ============================================================
+  // TARGETS: the flags, the drop banks, the standups
+  // ============================================================
+  const FACES = { flag: faceTex('flag'), badge: faceTex('badge'), booster: faceTex('booster'), truck: faceTex('truck'), shield: faceTex('shield') };
+  const frame3 = (T) => {                     // a target's frame: local x along the bank, local z out of its face
+    let a = Math.atan2(T[3], T[2]);
+    const zx = -Math.sin(a), zz = Math.cos(a);    // where local +z points once the group is turned by -a
+    if (zx * T[5] + zz * T[6] < 0) a += Math.PI;
+    return -a;
+  };
+  const drops = [];
+  SIM.DROPS.forEach((T, i) => {
+    const [x, y, , , half] = T, kind = i < 3 ? 'flag' : i < 6 ? 'badge' : 'booster';
+    const g = new Group(); g.position.set(WX(x), 0, WZ(y)); g.rotation.y = frame3(T); scene.add(g);
+    const len = half * 2 + 10;
+    const faceMat = std({ map: FACES[kind], roughness: 0.25, emissive: 0xFFFFFF, emissiveMap: FACES[kind], emissiveIntensity: 0.12 });
+    const side = std({ color: kind === 'flag' ? 0xE9E2D2 : 0x6A4FB0, roughness: 0.3 });
+    const body = new Group(); g.add(body);
+    if (kind === 'flag') {
+      // a pennant on a short post: the panel covers the target at the ball's height
+      const L2 = len / 2;
+      const shape = [[-L2, 2], [L2, 2], [L2 - 9, 17], [L2, 32], [-L2, 32]];
+      const pg = new GB();
+      { const I = earcut(shape);
+        for (const zz of [3, -3]) { const ids = shape.map((p) => pg.v(p[0], p[1], zz, 0, 0, Math.sign(zz), (p[0] + L2) / len, (p[1] - 2) / 30)); for (let k = 0; k < I.length; k += 3) pg.tri(ids[I[k]], ids[I[k + 1]], ids[I[k + 2]]); }
+        for (let k = 0; k < shape.length; k++) { const a = shape[k], b = shape[(k + 1) % shape.length], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); let nx = dy / L, ny = -dx / L; const mx = (a[0] + b[0]) / 2 + nx, my = (a[1] + b[1]) / 2 + ny; if (inPoly(shape, mx, my)) { nx = -nx; ny = -ny; } pg.quad(pg.v(a[0], a[1], 3, nx, ny, 0), pg.v(b[0], b[1], 3, nx, ny, 0), pg.v(b[0], b[1], -3, nx, ny, 0), pg.v(a[0], a[1], -3, nx, ny, 0)); }
+      }
+      const geo = pg.geo(); geo.clearGroups(); const nCap = earcut(shape).length; geo.addGroup(0, nCap, 0); geo.addGroup(nCap, geo.index.count - nCap, 1);
+      body.add(new Mesh(geo, [faceMat, side]));
+      const post = new Mesh(new CylinderGeometry(2.2, 2.6, 44, 12), M.chrome); post.position.set(-L2 - 1.5, 22, 0); body.add(post);
+      const fin = new Mesh(new SphereGeometry(3.8, 14, 10), std({ color: 0xE0574A, roughness: 0.2 })); fin.position.set(-L2 - 1.5, 45.5, 0); body.add(fin);
+    } else {
+      const box = new Mesh(new BoxGeometry(len, 28, 9), [side, side, side, side, faceMat, side]); box.position.y = 15; body.add(box);
+    }
+    const blob = new Mesh(flat(new PlaneGeometry(len + 22, 26)), M.blob);
+    { const th = g.rotation.y, ox = LX * 14, oz = LY * 14; blob.position.set(ox * Math.cos(th) - oz * Math.sin(th), 0.4, ox * Math.sin(th) + oz * Math.cos(th)); }   // the light's offset, in the target's own frame
+    g.add(blob);
+    drops.push({ g, body, blob, p: 1, depth: kind === 'flag' ? 50 : 32 });
+    // the slot it drops into
+    castShadow((c) => { c.save(); c.translate(x, y); c.rotate(Math.atan2(T[3], T[2])); c.fillRect(-half - 6, -5, half * 2 + 12, 10); c.restore(); }, 0.5, 0.65);
+  });
+  const stands = [];
+  SIM.STANDS.forEach((T, i) => {
+    const [x, y, , , half] = T, kind = i < 3 ? 'truck' : 'shield';
+    const g = new Group(); g.position.set(WX(x), 0, WZ(y)); g.rotation.y = frame3(T); scene.add(g);
+    const len = half * 2 + 8;
+    const faceMat = std({ map: FACES[kind], roughness: 0.25, emissive: 0xFFFFFF, emissiveMap: FACES[kind], emissiveIntensity: 0.12 });
+    const side = std({ color: kind === 'truck' ? 0x8A5A0E : 0x7E2018, roughness: 0.3 });
+    const face = new Mesh(new BoxGeometry(len, 22, 5), [side, side, side, side, faceMat, side]); face.position.set(0, 16, 0); g.add(face);
+    const stem = new Mesh(new BoxGeometry(5, 18, 5), M.satin); stem.position.set(0, 9, -5); g.add(stem);
+    const foot = new Mesh(new BoxGeometry(14, 2, 10), M.gun); foot.position.set(0, 1, -5); g.add(foot);
+    castShadow((c) => { c.save(); c.translate(x, y); c.rotate(Math.atan2(T[3], T[2])); c.fillRect(-half - 4, -4, half * 2 + 8, 8); c.restore(); }, 26, 0.45);
+    stands.push({ faceMat });
+  });
+
+  // ---------- the spinner: a flag on a wire across the orbit's mouth ----------
+  const spinner = new Group();
+  {
+    const [a, b] = SIM.SPINNER, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    const holder = new Group(); holder.position.set(WX(mx), 34, WZ(my)); holder.rotation.y = -ang; scene.add(holder);
+    const wire = new Mesh(new CylinderGeometry(1.2, 1.2, len, 8).rotateZ(Math.PI / 2), M.chrome); holder.add(wire);
+    for (const e of [a, b]) put('chrome', placed(new CylinderGeometry(2.2, 2.2, 34, 10), e[0], e[1], 17));
+    const plateMat = std({ color: 0x5AA2EE, metalness: 0.3, roughness: 0.22, emissive: 0x16365E });
+    const plate = new Mesh(new BoxGeometry(len - 12, 22, 1.6), plateMat); plate.position.y = -12; spinner.add(plate);
+    const band = new Mesh(new BoxGeometry(len - 12, 3, 1.8), M.chrome); band.position.y = -2.5; spinner.add(band);
+    holder.add(spinner);
+  }
+
+  // ============================================================
+  // MOVING PARTS: flippers, the plunger, the kickbacks, the pad guard, the ball
+  // ============================================================
+  const flippers = SIM.FL.map((f) => {
+    const k = Math.asin((f.r1 - f.r2) / f.len), out = [];
+    for (let j = 0; j <= 14; j++) { const a = Math.PI / 2 + k + (Math.PI - 2 * k) * j / 14; out.push([Math.cos(a) * f.r1, Math.sin(a) * f.r1]); }
+    for (let j = 0; j <= 10; j++) { const a = -Math.PI / 2 - k + (Math.PI + 2 * k) * j / 10; out.push([f.len + Math.cos(a) * f.r2, Math.sin(a) * f.r2]); }
+    // the lever is built as if its pivot were at the table's (300, 550)
+    const shape = out.map((p) => [p[0] + 300, p[1] + 550]);
+    const g = new Group(); g.position.set(WX(f.px), 0, WZ(f.py)); scene.add(g);
+    const bodyMat = std({ color: 0xF6F2EA, roughness: 0.2, emissive: 0xFFFFFF, emissiveIntensity: 0 });
+    const bg = new GB(); prism(bg, grow(shape, -5), 3, 21, { smooth: true }); g.add(new Mesh(bg.geo(), bodyMat));
+    const rb = grow(shape, -3.2); const rg = new GB(); tube3(rg, rb.concat([rb[0]]).map((p) => [p[0], p[1], 12]), 3.2, 8); g.add(new Mesh(rg.geo(), M.rubberRed));
+    const cap = new Mesh(new CylinderGeometry(6, 6.5, 3, 24), M.chrome); cap.position.y = 22.5; g.add(cap);
+    const blob = new Group(); blob.position.set(WX(f.px) + LX * 12, 0.45, WZ(f.py) + LY * 12); scene.add(blob);
+    const bm = new Mesh(flat(new PlaneGeometry(f.len + 44, 44)), M.blob); bm.position.x = f.len / 2; blob.add(bm);
+    put('satin', placed(new CylinderGeometry(9, 9, 1.4, 20), f.px, f.py, 0.7));
+    return { g, blob, bodyMat };
+  });
+  // the plunger: a chrome rod, a spring, a rubber tip and a knob outside the cabinet
+  const plunger = new Group(); scene.add(plunger);
+  {
+    const x = SIM.TUBE.X[0], y0 = SIM.TUBE.Y[0] + R + 1;
+    const tip = new Mesh(new CylinderGeometry(9, 9, 6, 20).rotateX(Math.PI / 2), M.dark); tip.position.set(WX(x), R, WZ(y0 + 3)); plunger.add(tip);
+    const rod = new Mesh(new CylinderGeometry(2.6, 2.6, 70, 10).rotateX(Math.PI / 2), M.chrome); rod.position.set(WX(x), R, WZ(y0 + 41)); plunger.add(rod);
+    const sp = new GB(); const coil = []; for (let k = 0; k <= 120; k++) { const t = k / 120, a = t * Math.PI * 2 * 9; coil.push([x + Math.cos(a) * 6, y0 + 8 + t * 30, R + Math.sin(a) * 6]); }
+    tube3(sp, coil, 1.1, 5); plunger.add(new Mesh(sp.geo(), M.chrome));
+    const knob = new Mesh(new SphereGeometry(8, 20, 14), std({ color: 0xC8301E, roughness: 0.18 })); knob.position.set(WX(x), R + 3, WZ(y0 + 70)); plunger.add(knob);
+  }
+  const posts = {};
+  const risingPost = (x, y, r, hUp) => {
+    const g = new Group(); g.position.set(WX(x), 0, WZ(y)); scene.add(g);
+    const body = new Mesh(new CylinderGeometry(r, r, hUp, 16), M.chrome); body.position.y = hUp / 2; g.add(body);
+    const capMat = new MeshBasicMaterial({ color: new Color('#E0574A').lerp(new Color('#FFFFFF'), 0.15), toneMapped: false });
+    const cap = new Mesh(new CylinderGeometry(r + 0.6, r + 0.6, 4, 16), capMat); cap.position.y = hUp + 1; g.add(cap);
+    put('dark', placed(new CylinderGeometry(r + 2, r + 2, 0.6, 16), x, y, 0.3));
+    return { g, p: 0, h: hUp + 4 };
+  };
+  posts.kick = [risingPost(64, 1076, 7, 16), risingPost(536, 1076, 7, 16)];
+  posts.guard = risingPost(300, 1090, 6, 26);
+  const ball = new Mesh(new SphereGeometry(R, 40, 28), M.ball); scene.add(ball);
+  // Nothing may hide the ball. Wherever something solid stands between it and
+  // the player (a bumper, a wire, a post), this draws its silhouette through
+  // that part: it passes only where the depth already drawn is NEARER than the
+  // ball (depthFunc 6, GreaterDepth), so a ball in plain sight is untouched.
+  const ghostTex = radialTex([[0, '#FFFFFF'], [0.6, '#D9E2EE'], [0.85, '#AEB9C8'], [1, '#8E9AAC']], 64);
+  const ghost = new Mesh(ball.geometry, new MeshBasicMaterial({ map: ghostTex, color: 0xF4F8FF, transparent: true, opacity: 0.85, depthWrite: false, depthFunc: 6, toneMapped: false }));
+  ghost.renderOrder = 10; scene.add(ghost);
+  const ballBlob = new Mesh(flat(new PlaneGeometry(1, 1)), M.blob.clone()); scene.add(ballBlob);
+
+  // ============================================================
+  // LAMPS: inserts set into the playfield under clear coat
+  // ============================================================
+  const C = { amber: '#E8B22E', red: '#E0574A', green: '#57D38C', blue: '#5AA2EE', violet: '#B79AF2', orange: '#F0904A', paper: '#F1ECE1', tube: '#9FB3C8' };
+  const LAMPS = [];     // {x, y, h, r, col, shape: 'dot'|'chev', ang, glowOnly}
+  const lamp = (x, y, r, col, o2) => { const L = Object.assign({ x, y, h: 0, r, col, shape: 'dot', ang: 0 }, o2 || {}); L.i = LAMPS.length; LAMPS.push(L); return L.i; };
+  const ID = {};
+  ID.fuel = ANCHORS.fuel.map(([x, y]) => lamp(x, y, ANCHORS.fuelR, '#FFB347', { glowOnly: true }));
+  ID.alt = ANCHORS.altitude.map(([x, y]) => lamp(x, y, 6.5, C.green));
+  ID.dock = Array.from({ length: 10 }, (_, k) => { const a = k * Math.PI / 5; return lamp(SIM.DOCK_P[0] + Math.cos(a) * 24, SIM.DOCK_P[1] + Math.sin(a) * 24, 3.2, C.green, { h: DOCK_TOP + 2.4 }); });
+  ID.tube = [0, 1, 2, 3, 4, 5].map((i) => lamp(578, 1062 - SIM.TUBE_LAMPS[i], i === 2 ? 7 : 5.5, i === 2 ? C.paper : C.tube));
+  ID.lanes = [0, 1, 2].map((i) => lamp(SIM.LANE_X[i], SIM.LANE_Y, 7, C.orange));
+  ID.beacons = [0, 1, 2].map((i) => lamp(SIM.BEACON_X[i], 82, 6.5, C.orange, { h: DECK_H }));
+  ID.valves = [0, 1, 2, 3, 4, 5].map((i) => lamp(SIM.VALVES[i][0], SIM.VALVES[i][1], i === 5 ? 8 : 6, C.amber));
+  ID.sats = [0, 1, 2, 3].map((i) => lamp(SIM.SATS[i][0], SIM.SATS[i][1], 6.5, C.blue));
+  ID.badges = [0, 1, 2].map((i) => lamp(340 + i * 18, 372 + i * 4, 5.5, C.violet));
+  ID.boost = [0, 1, 2, 3].map((i) => lamp(414 + (i * 0.42) * 30, 420 + i * 30 * 0.91 + 6, 5.5, C.violet));
+  ID.flagSel = [0, 1, 2].map((i) => { const f = SIM.FLAGS[i]; return lamp(f[0] - 26, f[1] + 2, 5, C.paper); });
+  ID.chute = lamp(72, 870, 6.5, C.amber);
+  ID.truck = [0, 1, 2].map((i) => { const t = SIM.TRUCK[i]; return lamp(t[0] - 20, t[1] + 4, 4.5, C.amber); });
+  ID.kick = [lamp(64, 1000, 7, C.red), lamp(536, 1000, 7, C.red)];
+  ID.save = lamp(300, 1010, 7, C.red);
+  ID.eb = [lamp(64, 968, 5, C.paper), lamp(536, 968, 5, C.paper)];
+  ID.shields = [0, 1].map((sd) => [0, 1, 2].map((i) => { const s = SIM.SHIELDS[sd][i]; return lamp(s[0] + (sd ? -16 : 16), s[1], 4, C.red); }));
+  // arrow inserts in front of each shot; the badges' arrow moves off the gantry
+  const ARROWS = {
+    ramp: [[190, 742, -1.98], [200, 774, -1.98]], loop: [[414, 746, -1.16], [404, 776, -1.16]], orbit: [[476, 742, -1.06], [462, 768, -1.06]],
+    fuel: [[136, 806, -2.16], [152, 830, -2.16]], flags: [[214, 600, -1.93]], badges: [[398, 446, -2.0]], booster: [[432, 524, -1.12]],
+    truck: [[222, 398, -1.88]], wormhole: [[222, 758, -1.92]], shieldR: [[524, 872, 0]], outlanes: [[64, 900, 1.57], [536, 900, 1.57]],
+  };
+  ID.arrows = {};
+  for (const [k, list] of Object.entries(ARROWS)) ID.arrows[k] = list.map(([x, y, a]) => lamp(x, y, 11, k === 'outlanes' || k === 'shieldR' ? C.red : C.paper, { shape: 'chev', ang: a }));
+  const ARC = { white: C.paper, green: C.green, amber: C.amber };
+
+  const nL = LAMPS.length, ZERO = new Matrix4().makeScale(0, 0, 0);
+  const mkInst = (geo, mat, n) => { const m = new InstancedMesh(geo, mat, n); m.instanceMatrix.setUsage(DynamicDrawUsage); m.frustumCulled = false; for (let i = 0; i < n; i++) m.setMatrixAt(i, ZERO); return m; };
+  const dotGeo = flat(new CircleGeometry(1, 28)), chevGeo = flat(new PlaneGeometry(2, 2)), glowGeo = flat(new PlaneGeometry(2, 2));
+  const litMat = (map) => new MeshBasicMaterial({ map, toneMapped: false, alphaTest: 0.4, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  const offMat = (map) => std({ map, roughness: 0.1, metalness: 0, alphaTest: 0.4, envMapIntensity: 1.2, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  const I = { dotOn: mkInst(dotGeo, litMat(JEWEL), nL), dotOff: mkInst(dotGeo, offMat(JEWEL), nL), chevOn: mkInst(chevGeo, litMat(CHEV), nL), chevOff: mkInst(chevGeo, offMat(CHEV), nL),
+    glow: mkInst(glowGeo, new MeshBasicMaterial({ map: GLOW, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false }), nL) };
+  const LM = LAMPS.map((L) => {
+    const s = L.shape === 'chev' ? L.r : L.r;
+    const m = new Matrix4().compose(new Vector3(WX(L.x), L.h + 0.3, WZ(L.y)), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -L.ang), new Vector3(s, 1, s));
+    const gs = L.glowOnly ? L.r * 2.1 : L.r * 1.9;
+    const gm = new Matrix4().compose(new Vector3(WX(L.x), L.h + 0.5, WZ(L.y)), new Quaternion(), new Vector3(gs, 1, gs));
+    return { m, gm };
+  });
+  const colOn = new Color(), colOff = new Color();
+  LAMPS.forEach((L, i) => {
+    const base = new Color(L.col);
+    colOn.copy(base).lerp(new Color('#FFFFFF'), 0.18);
+    // unlit: the same colour, dark; a pale lamp is held down to about v12's 0x7A7A7A, so off reads as off
+    colOff.copy(base).multiplyScalar(0.36); { const m = Math.max(colOff.r, colOff.g, colOff.b); if (m > 0.2) colOff.multiplyScalar(0.2 / m); }
+    colOff.lerp(new Color('#404040'), 0.2);
+    for (const k of ['dotOn', 'chevOn']) I[k].setColorAt(i, colOn);
+    for (const k of ['dotOff', 'chevOff']) I[k].setColorAt(i, colOff);
+    I.glow.setColorAt(i, base.clone().multiplyScalar(L.glowOnly ? 0.95 : 0.5));
+  });
+  for (const k in I) { scene.add(I[k]); I[k].renderOrder = k === 'glow' ? 2 : 1; }
+  const lampOn = new Int8Array(nL).fill(-1), lampCol = new Array(nL).fill(null);
+  function setLamp(i, on, hex) {
+    const L = LAMPS[i];
+    if (hex && hex !== lampCol[i]) { lampCol[i] = hex; const c = new Color(hex); colOn.copy(c).lerp(new Color('#FFFFFF'), 0.18); (L.shape === 'chev' ? I.chevOn : I.dotOn).setColorAt(i, colOn); I.glow.setColorAt(i, c.multiplyScalar(0.5)); (L.shape === 'chev' ? I.chevOn : I.dotOn).instanceColor.needsUpdate = true; I.glow.instanceColor.needsUpdate = true; }
+    const v = on ? 1 : 0; if (lampOn[i] === v) return;
+    lampOn[i] = v; dirty = true;
+    const onM = L.shape === 'chev' ? I.chevOn : I.dotOn, offM = L.shape === 'chev' ? I.chevOff : I.dotOff;
+    if (L.glowOnly) { I.glow.setMatrixAt(i, on ? LM[i].gm : ZERO); return; }
+    onM.setMatrixAt(i, on ? LM[i].m : ZERO); offM.setMatrixAt(i, on ? ZERO : LM[i].m); I.glow.setMatrixAt(i, on ? LM[i].gm : ZERO);
+  }
+  let dirty = false;
+
+  // ============================================================
+  // MERGE the static parts: one draw call per material
+  // ============================================================
+  for (const k in BIN) if (BIN[k].length) { const mesh = new Mesh(merge(BIN[k]), M[k]); if (k === 'clearFloor' || k === 'clearWall' || k === 'tube') mesh.renderOrder = 3; scene.add(mesh); }
+
+  // ============================================================
+  // THE PAINTED LAYER: placeholder, then the painting; shadows baked in
+  // ============================================================
+  function shadowLayer(W, H) {
+    const c = cv(W, H), g = c.getContext('2d'), k = W / 600, BIG = 4000;
+    g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, W, H);
+    const job = (draw, h, alpha, blur) => {
+      g.save(); g.setTransform(k, 0, 0, k, -BIG * k, 0);
+      g.shadowColor = 'rgba(0,0,0,' + alpha + ')'; g.shadowBlur = (blur != null ? blur : 2.5 + h * 0.22) * k; g.shadowOffsetX = (BIG + LX * h) * k; g.shadowOffsetY = LY * h * k;
+      g.fillStyle = g.strokeStyle = '#000000'; draw(g); g.restore();
+    };
+    // contact first (tight, at the foot of everything), then the cast shadows
+    for (const s of shadowJobs) if (s.alpha > 0) job(s.fn, 3, Math.min(0.5, s.alpha * 0.8), 3);
+    for (const s of shadowJobs) if (s.alpha > 0) job(s.fn, s.h, s.alpha * 0.75, s.blur);
+    for (const [x0, y0, x1, y1, h, w, a] of shadowSeg) job((c) => { c.lineWidth = w; c.lineCap = 'round'; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); }, h, a * 0.55, 3 + h * 0.18);
+    return c;
+  }
+  let SHADOW = null;
+  const pfCanvas = { c: null };
+  function placeholder() {     // the grey box's flat art, until the painting arrives
+    const c = cv(600, 1100), g = c.getContext('2d');
+    g.fillStyle = '#132A3B'; g.fillRect(0, 0, 600, 1100);
+    g.fillStyle = '#0F2230'; g.fillRect(560, 0, 40, 1100);
+    g.globalAlpha = 0.16; g.lineWidth = 40; g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const [P, col] of [[SIM.FUEL_C, '#E8B22E'], [SIM.ORBIT_C, '#5AA2EE']]) { g.strokeStyle = col; g.beginPath(); P.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.stroke(); }
+    g.globalAlpha = 1;
+    const [rx0, ry0, rx1, ry1] = ANCHORS.rocket, cx = (rx0 + rx1) / 2;
+    g.fillStyle = '#1D3A52'; g.beginPath(); g.moveTo(cx, ry0); g.lineTo(cx + 16, ry0 + 50); g.lineTo(cx + 18, ry1 - 70); g.lineTo(rx1, ry1); g.lineTo(rx0, ry1); g.lineTo(cx - 18, ry1 - 70); g.lineTo(cx - 16, ry0 + 50); g.closePath(); g.fill();
+    g.strokeStyle = '#2E4C66'; g.lineWidth = 3; const [gx0, gy0, gx1, gy1] = ANCHORS.gantry;
+    for (const x of [gx0 + 14, gx1 - 14]) { g.beginPath(); g.moveTo(x, gy0); g.lineTo(x, gy1); g.stroke(); }
+    const tg = g.createLinearGradient(0, 1040, 0, 1100); tg.addColorStop(0, 'rgba(224,87,74,0)'); tg.addColorStop(1, 'rgba(224,87,74,0.35)'); g.fillStyle = tg; g.fillRect(40, 1040, 520, 60);
+    return c;
+  }
+  function applyBase(img, isPainting) {
+    const W = isPainting ? img.naturalWidth || img.width : 600, H = isPainting ? img.naturalHeight || img.height : 1100;
+    if (!SHADOW || SHADOW.width !== W) SHADOW = shadowLayer(W, H);
+    const c = cv(W, H), g = c.getContext('2d');
+    g.drawImage(img, 0, 0, W, H);
+    g.globalCompositeOperation = 'multiply'; g.drawImage(SHADOW, 0, 0); g.globalCompositeOperation = 'source-over';
+    const t = ctex(c); t.anisotropy = maxAniso;
+    const old = pfMat.map; pfMat.map = t; pfMat.emissiveMap = t; pfMat.needsUpdate = true; if (old) old.dispose();
+    pfCanvas.c = c;
+    // the deck shows the same painting, raised, with the thrusters' shadows on it
+    const d = deckTexCanvas, dg = d.getContext('2d'), k = W / 600;
+    dg.clearRect(0, 0, 512, 512);
+    dg.drawImage(img, DBOX[0] * k, DBOX[1] * k, DBOX[2] * k, DBOX[3] * k, 0, 0, 512, 512);
+    dg.fillStyle = 'rgba(6,10,20,0.18)'; dg.fillRect(0, 0, 512, 512);
+    const s = 512 / DBOX[2];
+    dg.save(); dg.setTransform(s, 0, 0, s, -DBOX[0] * s - 4000 * s, -DBOX[1] * s);
+    dg.shadowColor = 'rgba(0,0,0,0.5)'; dg.fillStyle = '#000';
+    for (const [x, y] of SIM.THRUSTERS) { dg.shadowBlur = 8 * s; dg.shadowOffsetX = (4000 + LX * 30) * s; dg.shadowOffsetY = LY * 30 * s; dg.beginPath(); dg.arc(x, y, 16, 0, Math.PI * 2); dg.fill(); }
+    for (const x of [132, 172, 212]) { dg.shadowBlur = 4 * s; dg.shadowOffsetX = (4000 + LX * 14) * s; dg.shadowOffsetY = LY * 14 * s; dg.fillRect(x - 2, 56, 4, 44); }
+    dg.restore();
+    deckTex.needsUpdate = true;
+  }
+  applyBase(placeholder(), false);
+  let painted = false;
+  function tryPainting(img) {
+    if (painted || !img) return;
+    const go = () => { if (painted || !img.naturalWidth) return; painted = true; applyBase(img, true); };
+    if (img.complete && img.naturalWidth) { (img.decode ? img.decode().catch(() => {}) : Promise.resolve()).then(go); }
+    else img.addEventListener('load', () => (img.decode ? img.decode().catch(() => {}) : Promise.resolve()).then(go), { once: true });
+  }
+  tryPainting(o.painting);
+
+  // ============================================================
+  // CAMERA: fixed, tilted, the whole table at once
+  // ============================================================
+  const CAM = MODE === 'mobile' ? { pitch: 64, dist: 2600, aimY: 575, auto: [56, 74] } : { pitch: 42, dist: 2600, aimY: 585 };
+  let LW = 760, LH = 600, rect = { x: 0, y: 0, w: 760, h: 600 };
+  const FIT = [];
+  // the playfield and its rails; the apron and the plunger's knob may run off the frame's bottom edge.
+  // A phone fits the playfield as the flat table did (x 26 to 610): the wooden side rails may run off its edges.
+  const FX0 = MODE === 'mobile' ? 26 : -8, FX1 = MODE === 'mobile' ? 610 : 608;
+  for (const [x, y, h] of [[FX0, -16, WALL_H], [FX1, -16, WALL_H], [FX0, 1112, WALL_H], [FX1, 1112, WALL_H], [SIM.DOCK_P[0], SIM.DOCK_P[1] - 30, DOCK_TOP + 10], [560, 100, 80]]) FIT.push(new Vector3(WX(x), h, WZ(y)));
+  const proj = new Matrix4();
+  let prWant = 1, prDrop = 0, slow = 0;          // prDrop: how far a slow device has stepped its resolution down
+  function sizeBuffer() { renderer.setPixelRatio(Math.max(1, prWant - prDrop)); renderer.setSize(canvas.clientWidth || LW, canvas.clientHeight || LH, false); }
+  function layout(lw, lh, r, dpr) {
+    LW = lw; LH = lh; rect = r;
+    prWant = Math.min(DPR_CAP, dpr || window.devicePixelRatio || 1);
+    sizeBuffer();
+    const aim = new Vector3(0, 0, WZ(CAM.aimY));
+    let u0, u1, v0, v1;
+    const place = (deg) => {
+      const p = deg * Math.PI / 180;
+      camera.position.set(0, Math.sin(p) * CAM.dist, aim.z + Math.cos(p) * CAM.dist);
+      camera.up.set(0, 1, 0); camera.lookAt(aim); camera.updateMatrixWorld(true);
+      // the table's box, in tangent space
+      u0 = 1e9; u1 = -1e9; v0 = 1e9; v1 = -1e9;
+      for (const P of FIT) { const q = P.clone().applyMatrix4(camera.matrixWorldInverse); const u = q.x / -q.z, v = q.y / -q.z; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+      return (v1 - v0) / (u1 - u0);
+    };
+    let deg = CAM.pitch;
+    if (CAM.auto) {   // the steepest tilt that still lets the width, not the height, decide the size
+      const want = (r.h - 12) / (r.w - 12); let a = CAM.auto[0], b = CAM.auto[1];
+      if (place(b) <= want) deg = b; else if (place(a) >= want) deg = a;
+      else { for (let k = 0; k < 18; k++) { const m = (a + b) / 2; if (place(m) < want) a = m; else b = m; } deg = a; }
+    }
+    place(deg); pitchUsed = deg;
+    const pad = 6, k = Math.min((r.w - pad * 2) / (u1 - u0), (r.h - pad * 2) / (v1 - v0));
+    const uc = (u0 + u1) / 2, vc = (v0 + v1) / 2, rcx = r.x + r.w / 2, rcy = r.y + r.h / 2;
+    const left = uc - rcx / k, right = uc + (lw - rcx) / k, top = vc + rcy / k, bottom = vc - (lh - rcy) / k;
+    const n = camera.near;
+    proj.makePerspective(left * n, right * n, top * n, bottom * n, n, camera.far);
+    camera.projectionMatrix.copy(proj); camera.projectionMatrixInverse.copy(proj).invert();
+    scaleNear = k;
+  }
+  let scaleNear = 1, pitchUsed = 0;
+  const pv = new Vector3();
+  function project(x, y, h) { pv.set(WX(x), h || 0, WZ(y)).project(camera); return [(pv.x + 1) / 2 * LW, (1 - pv.y) / 2 * LH]; }
+
+  // ============================================================
+  // EACH FRAME
+  // ============================================================
+  const st = { frames: 0, cpu: 0, cpuMax: 0, last: 0, gaps: [], tPrev: 0 };
+  let shownH = R, dropV = 0, lastX = 0, lastY = 0, lastT = -1, spinAng = 0;
+  const DECK = SIM.DECK;
+  function ballHeight(w) {
+    if (w.phase === 'docked') return DOCK_TOP;
+    if (w.phase === 'ready') return 0;
+    if (w.hold === 'worm' || w.hold === 'station') return -Math.min(1, w.holdT / 0.12) * 13;
+    if (w.rail >= 0) { const r = SIM.RAILS[w.rail]; return hOnRail(r, w.rs_); }
+    if (inPoly(DECK, w.x, w.y)) return DECK_H;
+    return 0;
+  }
+  function render(w, LS) {
+    const c0 = performance.now();
+    const t = w.t, g = w.g, dt = lastT < 0 ? 0 : clamp(t - lastT, 0, 0.1); lastT = t;
+    // ---- the ball ----
+    const show = w.phase !== 'drain' && w.phase !== 'over';
+    ball.visible = ballBlob.visible = show;
+    ghost.visible = false;
+    if (show) {
+      const target = ballHeight(w), moved = Math.hypot(w.x - lastX, w.y - lastY);
+      if (target >= shownH || moved > 60 || REDUCED) { shownH = target; dropV = 0; }
+      else { dropV += 10900 * dt; shownH = Math.max(target, shownH - dropV * dt); if (shownH === target) dropV = 0; }
+      lastX = w.x; lastY = w.y;
+      ball.position.set(WX(w.x), shownH + R, WZ(w.y));
+      // not while it sinks into a hole or drops into the deck's: that is meant to be out of sight
+      ghost.visible = !w.hold && shownH >= 0 && !(w.rail === SIM.CHUTE.id && w.rs_ < 30);
+      ghost.position.copy(ball.position);
+      // its shadow on the surface under it: the deck, or the playfield below
+      const onDeck = w.rail < 0 && inPoly(DECK, w.x, w.y), floor = onDeck ? DECK_H : 0, up = Math.max(0, shownH + R - floor);
+      const sz = 30 + up * 0.35;
+      ballBlob.position.set(WX(w.x) + LX * up, floor + 0.5, WZ(w.y) + LY * up);
+      ballBlob.scale.set(sz, 1, sz * 1.08);
+      ballBlob.material.opacity = clamp(0.85 - up * 0.006, 0.25, 0.85);
+    }
+    // ---- flippers ----
+    for (let i = 0; i < flippers.length; i++) {
+      const f = flippers[i];
+      f.g.rotation.y = -w.fa[i]; f.blob.rotation.y = -w.fa[i];
+      f.bodyMat.emissiveIntensity = w.fn[i] ? 0.08 : 0;
+    }
+    // ---- drop targets: they fall into the playfield and rise again, 120 ms ----
+    for (let i = 0; i < drops.length; i++) {
+      const d = drops[i], want = w.drops[i] ? 1 : 0;
+      if (REDUCED) d.p = want; else if (d.p < want) d.p = Math.min(want, d.p + dt / 0.12); else if (d.p > want) d.p = Math.max(want, d.p - dt / 0.12);
+      d.body.position.y = -(1 - d.p) * d.depth; d.body.visible = d.p > 0.001;
+      d.blob.scale.set(d.p, 1, d.p); d.blob.visible = d.p > 0.05;
+    }
+    // ---- standups flash when struck ----
+    for (let i = 0; i < stands.length; i++) { const fl = t - w.standT[i] < 0.15 ? 1 : 0; stands[i].faceMat.emissiveIntensity = 0.12 + fl * 0.9; }
+    // ---- bumpers: the cap is the level's colour; a hit lights them for 150 ms ----
+    for (let n = 0; n < 6; n++) {
+      const th = n >= 3, b = th ? thrustB[n - 3] : meteorB[n], i = th ? n - 3 : n, T = th ? w.thrT : w.bumpT, lv = (th ? g.thrustLv : g.bumperLv) - 1;
+      if (b.lv !== lv) { b.lv = lv; b.capMat.map = b.capMat.emissiveMap = CAPS[lv]; b.capMat.needsUpdate = true; b.sideMat.color.set(BUMP_COL[lv]); b.skirtMat.color.set(BUMP_COL[lv]); }
+      const fl = Math.max(0, 1 - (t - T[i]) / 0.15);
+      b.bodyMat.emissiveIntensity = 0.7 + fl * 1.6; b.capMat.emissiveIntensity = 0.35 + fl * 0.6; b.glow.material.opacity = 0.32 + fl * 0.4;
+    }
+    // ---- slingshots: the face flashes when it fires ----
+    for (let i = 0; i < 2; i++) { const fl = Math.max(0, 1 - (t - w.slingT[i]) / 0.12); slingFaces[i].material.emissiveIntensity = fl * 0.9; }
+    // ---- the spinner turns as long as it has spins left in it ----
+    spinAng += (w.spinV || 0) * Math.PI * 2 * 2.2 * dt; spinner.rotation.x = spinAng;
+    // ---- the plunger pulls back ----
+    plunger.position.z = w.pull * 26;
+    // ---- the kickback posts and the pad guard rise and fall ----
+    const rise = (P, up) => { const want = up ? 1 : 0; if (REDUCED) P.p = want; else P.p += clamp(want - P.p, -dt / 0.12, dt / 0.12); P.g.position.y = -(1 - P.p) * P.h; P.g.visible = P.p > 0.001; };
+    rise(posts.kick[0], g.kick[0]); rise(posts.kick[1], g.kick[1]); rise(posts.guard, g.guardT > t);
+    // ---- lamps ----
+    if (LS) {
+      for (let i = 0; i < 6; i++) setLamp(ID.fuel[i], LS.fuel[i]);
+      for (let i = 0; i < 12; i++) setLamp(ID.alt[i], LS.alt[i]);
+      for (let i = 0; i < 10; i++) setLamp(ID.dock[i], LS.dock);
+      for (let i = 0; i < 6; i++) setLamp(ID.tube[i], LS.tube[i]);
+      for (let i = 0; i < 3; i++) { setLamp(ID.lanes[i], LS.lanes[i]); setLamp(ID.beacons[i], LS.beacons[i]); setLamp(ID.badges[i], LS.badges[i]); setLamp(ID.flagSel[i], LS.flagSel[i]); setLamp(ID.truck[i], LS.truck[i]); }
+      for (let i = 0; i < 6; i++) setLamp(ID.valves[i], LS.valves[i]);
+      for (let i = 0; i < 4; i++) { setLamp(ID.sats[i], LS.sats[i]); setLamp(ID.boost[i], LS.boost[i]); }
+      setLamp(ID.chute, LS.chute); setLamp(ID.save, LS.save);
+      for (let s = 0; s < 2; s++) { setLamp(ID.kick[s], LS.kick[s]); setLamp(ID.eb[s], LS.eb); for (let i = 0; i < 3; i++) setLamp(ID.shields[s][i], LS.shields[s][i]); }
+      for (const k in ID.arrows) { const on = LS.arrows[k]; for (const id of ID.arrows[k]) setLamp(id, !!on, on ? ARC[on] : null); }
+      satRingLit.visible = !!LS.sats[4]; satRingOff.visible = !LS.sats[4]; satGlow.visible = !!LS.sats[4];
+      if (dirty) { for (const k in I) I[k].instanceMatrix.needsUpdate = true; dirty = false; }
+    }
+    renderer.render(scene, camera);
+    const c1 = performance.now(), cpu = c1 - c0;
+    st.frames++; st.cpu += cpu; st.cpuMax = Math.max(st.cpuMax, cpu);
+    if (st.tPrev) {
+      const gap = c1 - st.tPrev; st.gaps.push(gap); if (st.gaps.length > 600) st.gaps.shift();
+      // a device that keeps missing frames draws the table at a lower resolution, a quarter step at a time
+      if (gap > 19.5 && gap < 80) slow++; else if (gap < 17.5 && slow > 0) slow--;
+      if (slow > 90 && prWant - prDrop > 1) { prDrop += 0.25; slow = 0; sizeBuffer(); }
+    }
+    st.tPrev = c1;
+  }
+  function stats(reset) {
+    const gp = st.gaps.slice().sort((a, b) => a - b), q = (f) => gp.length ? +gp[Math.min(gp.length - 1, Math.floor(gp.length * f))].toFixed(2) : 0;
+    const out = { frames: st.frames, cpuAvgMs: +(st.cpu / Math.max(1, st.frames)).toFixed(2), cpuMaxMs: +st.cpuMax.toFixed(2), frameMedMs: q(0.5), frameP95Ms: q(0.95),
+      calls: renderer.info.render.calls, tris: renderer.info.render.triangles, painted, pixelRatio: renderer.getPixelRatio(), pitch: +pitchUsed.toFixed(1) };
+    if (reset) { st.frames = 0; st.cpu = 0; st.cpuMax = 0; st.gaps.length = 0; st.tPrev = 0; }
+    return out;
+  }
+  // ============================================================
+  // HARNESS: how much of the ball the player can see, wherever it is.
+  // The ball is drawn as flat magenta; the clear plastics and the glows are
+  // left out (you see the ball through them); everything solid stays in.
+  // Its visible pixels are counted against the ball drawn alone.
+  // ============================================================
+  function occlusionAt(x, y, h) {
+    const gl = renderer.getContext(), keep = [], probe = new MeshBasicMaterial({ color: 0xFF00FF, toneMapped: false });
+    scene.traverse((m) => { if (m.isMesh && m !== ball && m.material && (m.material.transparent || (Array.isArray(m.material) && m.material.some((q) => q.transparent)))) { keep.push([m, m.visible]); m.visible = false; } });
+    const gv = ghost.visible; ghost.visible = false;
+    const ballMat = ball.material, vis = ball.visible; ball.material = probe; ball.visible = true; ball.position.set(WX(x), h + R, WZ(y));
+    const [cx, cy] = project(x, y, h + R), bw = gl.drawingBufferWidth, bh = gl.drawingBufferHeight, sx = bw / LW, sy = bh / LH;
+    const rad = Math.ceil((project(x + R, y, h + R)[0] - cx) * sx * 1.6 + 4);
+    const px = Math.max(0, Math.round(cx * sx) - rad), py = Math.max(0, Math.round(bh - cy * sy) - rad), pw = Math.min(bw - px, rad * 2), ph = Math.min(bh - py, rad * 2);
+    const buf = new Uint8Array(Math.max(1, pw * ph * 4));
+    const count = () => { gl.readPixels(px, py, pw, ph, gl.RGBA, gl.UNSIGNED_BYTE, buf); let n = 0; for (let i = 0; i < buf.length; i += 4) if (buf[i] > 200 && buf[i + 1] < 70 && buf[i + 2] > 200) n++; return n; };
+    renderer.render(scene, camera); const seen = count();
+    const others = []; scene.traverse((m) => { if ((m.isMesh || m.isInstancedMesh) && m !== ball && m.visible) { others.push(m); m.visible = false; } });
+    renderer.render(scene, camera); const all = count();
+    for (const m of others) m.visible = true;
+    for (const [m, v] of keep) m.visible = v;
+    ball.material = ballMat; ball.visible = vis; ghost.visible = gv; probe.dispose();
+    return all ? seen / all : 1;
+  }
+  // every place the ball can be: each rail, the deck, and the playfield on a grid
+  function occlusionSweep(step) {
+    const out = [], st = step || 20;
+    for (const r of SIM.RAILS) for (let s = 0; s <= r.L; s += st) {
+      if (r === SIM.CHUTE && s < 30) continue;                    // in the deck hole, out of sight on purpose
+      const p = SIM.railPos(r, s); out.push(['rail:' + r.name, Math.round(p[0]), Math.round(p[1]), occlusionAt(p[0], p[1], hOnRail(r, s))]);
+    }
+    for (let y = 40; y <= 1090; y += st) for (let x = 50; x <= 590; x += st) {
+      const onDeck = inPoly(DECK, x, y);
+      if (!onDeck && !inPoly(OUT, x, y)) continue;
+      let clear = true; for (const sg of SIM.SEG) if (segDist(x, y, sg[0], sg[1], sg[2], sg[3]) < R + sg[6] - 1) { clear = false; break; }
+      for (const c of SIM.CIRC) if (Math.hypot(x - c[0], y - c[1]) < R + c[2]) clear = false;
+      if (!clear) continue;
+      out.push([onDeck ? 'deck' : 'floor', x, y, occlusionAt(x, y, onDeck ? DECK_H : 0)]);
+    }
+    return out;
+  }
+  return { layout, render, project, stats, renderer, tryPainting, get painted() { return painted; }, DECK_H, RH, occlusionAt, occlusionSweep };
+}
+
+if (typeof window !== 'undefined') {
+  window.ClimbR3D = { create, PAINTING };
+  window.dispatchEvent(new Event('climb-r3d'));
+}
