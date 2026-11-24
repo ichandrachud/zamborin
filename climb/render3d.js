@@ -545,12 +545,12 @@ export function create(o) {
   }
   // The backboard: the climb's panorama (pad, sky, station, moon) on a panel at
   // the table's far edge, printed art behind glass.
-  const BB = { x0: -16, x1: 626, y: -14, h0: 16 }; BB.h1 = BB.h0 + (BB.x1 - BB.x0) / 4.4;
+  const BB = { x0: -16, x1: 626, y: -14, h0: 16 }; BB.h1 = BB.h0 + (BB.x1 - BB.x0) / 5;
   {
-    const bbCanvas = cv(1920, 436), bbTex = ctex(bbCanvas), g = bbCanvas.getContext('2d');
-    const gr = g.createLinearGradient(0, 0, 0, 436); gr.addColorStop(0, '#0B1026'); gr.addColorStop(1, '#1C1446'); g.fillStyle = gr; g.fillRect(0, 0, 1920, 436);
+    const bbCanvas = cv(1920, 384), bbTex = ctex(bbCanvas), g = bbCanvas.getContext('2d');
+    const gr = g.createLinearGradient(0, 0, 0, 384); gr.addColorStop(0, '#0B1026'); gr.addColorStop(1, '#1C1446'); g.fillStyle = gr; g.fillRect(0, 0, 1920, 384);
     const im = ART('backboard-L1.jpg');
-    whenLoaded(im, () => { g.drawImage(im, 0, (im.naturalHeight - 436 * im.naturalWidth / 1920) / 2, im.naturalWidth, 436 * im.naturalWidth / 1920, 0, 0, 1920, 436); bbTex.needsUpdate = true; });
+    whenLoaded(im, () => { g.drawImage(im, 0, (im.naturalHeight - 384 * im.naturalWidth / 1920) / 2, im.naturalWidth, 384 * im.naturalWidth / 1920, 0, 0, 1920, 384); bbTex.needsUpdate = true; });
     bbTex.anisotropy = maxAniso;
     const w = BB.x1 - BB.x0, h = BB.h1 - BB.h0;
     const panel = new Mesh(new PlaneGeometry(w, h), new MeshPhysicalMaterial({ map: bbTex, emissiveMap: bbTex, emissive: 0xFFFFFF, emissiveIntensity: 0.62, color: 0x8A8A8A, roughness: 0.5, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.5 }));
@@ -1541,13 +1541,13 @@ export function create(o) {
   // CAMERA: fixed, tilted, the whole table at once
   // ============================================================
   // The tilt is solved for the rect it is given: the steepest that still lets the width decide the size, within a range.
-  const CAM = MODE === 'mobile' ? { pitch: 64, dist: 2600, aimY: 575, auto: [56, 74] } : { pitch: 42, dist: 2600, aimY: 585, auto: [42, 62] };
+  const CAM = MODE === 'mobile' ? { pitch: 64, dist: 2600, aimY: 575, auto: [56, 74] } : { pitch: 42, dist: 2600, aimY: 585, auto: [42, 62] };   // CAM.best = [a, b] would maximise the playfield's height instead: measured, it trades too much width
   let LW = 760, LH = 600, rect = { x: 0, y: 0, w: 760, h: 600 };
   const FIT = [];
   // the playfield and its rails; the apron and the plunger's knob may run off the frame's bottom edge.
   // A phone fits the playfield as the flat table did (x 26 to 610): the wooden side rails may run off its edges.
   const FX0 = MODE === 'mobile' ? 26 : -8, FX1 = MODE === 'mobile' ? 610 : 608;
-  for (const [x, y, h] of [[FX0, -16, WALL_H], [FX1, -16, WALL_H], [FX0, APRON_Y1 + 12, 32], [FX1, APRON_Y1 + 12, 32], [FX0, BB.y, BB.h1 + 10], [FX1, BB.y, BB.h1 + 10], [SIM.DOCK_P[0], SIM.DOCK_P[1] - 30, DOCK_TOP + 10]]) FIT.push(new Vector3(WX(x), h, WZ(y)));
+  for (const [x, y, h] of [[FX0, -16, WALL_H], [FX1, -16, WALL_H], [FX0, 1196, 7], [FX1, 1196, 7], [FX0, BB.y, BB.h1 + 10], [FX1, BB.y, BB.h1 + 10], [SIM.DOCK_P[0], SIM.DOCK_P[1] - 30, DOCK_TOP + 10]]) FIT.push(new Vector3(WX(x), h, WZ(y)));
   const proj = new Matrix4();
   let prWant = 1, prDrop = 0, slow = 0;          // prDrop: how far a slow device has stepped its resolution down
   function sizeBuffer() { renderer.setPixelRatio(Math.max(1, prWant - prDrop)); renderer.setSize(canvas.clientWidth || LW, canvas.clientHeight || LH, false); sizeFX(); }
@@ -1567,7 +1567,11 @@ export function create(o) {
       return (v1 - v0) / (u1 - u0);
     };
     let deg = CAM.pitch;
-    if (CAM.auto) {   // the steepest tilt that still lets the width, not the height, decide the size
+    const PF0 = new Vector3(0, 0, WZ(30)), PF1 = new Vector3(0, 0, WZ(1094));
+    const fitK = () => Math.min((r.w - 12) / (u1 - u0), (r.h - 12) / (v1 - v0));
+    const pfPx = () => { const a = PF0.clone().applyMatrix4(camera.matrixWorldInverse), b = PF1.clone().applyMatrix4(camera.matrixWorldInverse); return (a.y / -a.z - b.y / -b.z) * fitK(); };
+    if (CAM.best) { let top = -1; for (let d = CAM.best[0]; d <= CAM.best[1] + 1e-6; d += 0.5) { place(d); const px = pfPx(); if (px > top) { top = px; deg = d; } } }
+    else if (CAM.auto) {   // the steepest tilt that still lets the width, not the height, decide the size
       const want = (r.h - 12) / (r.w - 12); let a = CAM.auto[0], b = CAM.auto[1];
       if (place(b) <= want) deg = b; else if (place(a) >= want) deg = a;
       else { for (let k = 0; k < 18; k++) { const m = (a + b) / 2; if (place(m) < want) a = m; else b = m; } deg = a; }
@@ -1748,7 +1752,7 @@ export function create(o) {
     }
     return out;
   }
-  return { layout, render, project, stats, renderer, tryPainting, get painted() { return painted; }, DECK_H, RH, occlusionAt, occlusionSweep, fire, FX, INS, insertContrast: () => INS.contrast(o.painting), insertPreview: (lit) => INS.preview(o.painting, lit) };
+  return { layout, render, project, stats, renderer, tryPainting, get painted() { return painted; }, DECK_H, RH, occlusionAt, occlusionSweep, fire, FX, INS, insertContrast: () => INS.contrast(o.painting), insertPreview: (lit) => INS.preview(o.painting, lit), CAM };
 }
 
 if (typeof window !== 'undefined') {
