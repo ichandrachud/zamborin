@@ -43,7 +43,16 @@ const SIM = (function () {
     W_UP: 30, ACC_UP: 1400, W_DOWN: 16,
     W_UP_WET: 16,         // a flipper under water swings this fast at most
     NEAR_IN: 430, NEAR_OUT: 480,      // a flipper is live near the ball, and only in the ball's room
-    BUMP_KICK: 640, SLING_KICK: 540, SLING_MIN: 70,
+    BUMP_KICK: 640, SLING_MIN: 70,
+    // A slingshot's kick. At 540 a ball kicked off one sling's face crossed to the other's face at the same height,
+    // square to it, and was kicked straight back: a loop that held for up to 30 s with nothing a flipper could do
+    // (4-7% of all bot play time, in runs of ten hits or more). Kicked softer, each crossing lands lower on the far
+    // face and the ball drops to the flippers. The sweep in tools/vpinball/ascent-rules-test.js (a ball off every
+    // face, 240 ways) finds the loops: in the dry rooms from 480 up (480: six hits, 500: 28), so 450 (one hit at most);
+    // under water the ball weighs half as much and loops from 440 to 520, so the pool's slings kick 400, damped the
+    // way the water slows its flippers.
+    SLING_KICK: 450,
+    SLING_KICK_WET: 400,
     RAIL_FRIC: 110,
     PLUNGE_V: 1900, PULL_T: 1.2,
     STUCK_T: 4, STUCK_D: 3,
@@ -592,6 +601,7 @@ const SIM = (function () {
     const lc = w.room <= 1 && (w.phase === 'ready' || (w.phase === 'play' && (w.g.inPlay || w.rail === TUBE.id))), ln = w.room === 1 ? w.g.lanesP : w.g.lanes;
     if (L && !w.keyL) { w.stats.flips++; ev(w, 'flip'); if (lc) ln.push(ln.shift()); }
     if (R && !w.keyR) { w.stats.flips++; ev(w, 'flip'); if (lc) ln.unshift(ln.pop()); }
+    if ((!L && w.keyL) || (!R && w.keyR)) ev(w, 'unflip');
     w.keyL = !!L; w.keyR = !!R;
   }
   function setPlunger(w, on) {
@@ -626,7 +636,7 @@ const SIM = (function () {
   }
 
   function collide(w) {
-    let touched = false, hit = 0;
+    let touched = false, hit = 0, hitK = '';
     const R = K.R;
     w.onFlip = false;
     stampN++;
@@ -664,12 +674,12 @@ const SIM = (function () {
           const el = steel ? K.E_WALL : kind === W_ ? (SRAD[i] > 0 ? K.E_RUBBER : K.E_WALL) : kind === STAND ? 0.3 : kind === DROP ? 0.25 : K.E_RUBBER;
           const e = -vn > K.REST ? el : 0;
           w.vx -= (1 + e) * vn * nx; w.vy -= (1 + e) * vn * ny;
-          if (-vn > hit) hit = -vn;
+          if (-vn > hit) { hit = -vn; hitK = steel ? 'steel' : kind === SLING ? 'sling' : kind === STAND || kind === DROP ? 'target' : SRAD[i] > 0 ? 'rubber' : 'wall'; }
           if (steel && -vn > 150 && w.t - w.doorT > 0.3) { w.doorT = w.t; w.stats.doorHits++; ev(w, 'door'); shot(w, 'gateHit'); }
           if (kind === SLING && -vn > K.SLING_MIN && t > 0.12 && t < 0.88) {
             // only the face fires, as on a real machine: a ball on a corner post just bounces
             const S = SLINGS[SID[i]], fnx = S.n[0], fny = S.n[1];
-            const out = w.vx * fnx + w.vy * fny, sk = K.SLING_KICK * jit(w, 0.08);
+            const out = w.vx * fnx + w.vy * fny, sk = (w.wet ? K.SLING_KICK_WET : K.SLING_KICK) * jit(w, 0.08);
             if (out < sk) { w.vx += (sk - out) * fnx; w.vy += (sk - out) * fny; }
             w.slingT[SID[i]] = w.t; score(w, 10); ev(w, 'sling');
           } else if (kind === STAND && -vn > 90 && w.t - w.standT[SID[i]] > 0.25) { const T = STANDS[SID[i]]; if (nx * T[5] + ny * T[6] > 0.2) hitStand(w, SID[i]); }
@@ -700,7 +710,7 @@ const SIM = (function () {
         const e = -vn > K.REST ? K.E_FLIP : 0;
         rvx -= (1 + e) * vn * nx; rvy -= (1 + e) * vn * ny;
         w.vx = svx + rvx; w.vy = svy + rvy;
-        if (-vn > hit) hit = -vn;
+        if (-vn > hit) { hit = -vn; hitK = 'flipper'; }
       }
       touched = true; w.onFlip = true;
     }
@@ -721,12 +731,12 @@ const SIM = (function () {
       } else if (vn < 0) {
         const e = -vn > K.REST ? K.E_RUBBER : 0;
         w.vx -= (1 + e) * vn * nx; w.vy -= (1 + e) * vn * ny;
-        if (-vn > hit) hit = -vn;
+        if (-vn > hit) { hit = -vn; hitK = 'post'; }
       }
       touched = true;
     }
     if (touched) { const k = 1 - K.ROLL * DT; w.vx *= k; w.vy *= k; }
-    if (hit > 260) ev(w, 'hit');
+    if (hit > 260) { ev(w, 'hit'); if (hit > (w.hitV || 0)) { w.hitV = hit; w.hitK = hitK; } }   // for the sound: the page reads and clears them
     return touched;
   }
 
@@ -1102,12 +1112,28 @@ function onResize() {
 // ---------- AUDIO ----------
 const sfx = root.ZSFX ? root.ZSFX.create({ storageKey: 'zam.ascent.sfx', gain: 2.5 }) : null;
 let soundOn = sfx ? sfx.isOn() : false;
+// The machine's own sounds (ascent/sounds.js): the flippers, every hit, the rolling. Three versions of each to
+// choose from by ear: ?flip=a|b|c &hit=a|b|c &roll=a|b|c (the defaults are 'a' until the owner picks).
+const SND_PICK = (() => { const q = new URLSearchParams(root.location ? root.location.search : ''), p = {};
+  for (const k of ['flip', 'hit', 'roll']) { const v = q.get(k); if (v && /^[abc]$/.test(v)) p[k] = v; } return p; })();
+const snd = sfx && root.ASCENT_SOUNDS ? root.ASCENT_SOUNDS.create(sfx, { pick: SND_PICK }) : null;
 function playEvents(w) {
-  if (!sfx || !soundOn) { w.events.length = 0; return; }
+  if (!sfx || !soundOn) { w.events.length = 0; w.hitV = 0; return; }
   let n = 0;
+  const kicked = w.events.includes('sling') || w.events.includes('bump') || w.events.includes('kick');
   for (const e of w.events) {
     if (n > 3) break;
-    if (e === 'flip') { sfx.tone(150, 0.035, 0.07, 'square'); n++; }
+    if (snd && e === 'flip') { snd.flip(true); n++; }
+    else if (snd && e === 'unflip') { snd.flip(false); n++; }
+    else if (snd && e === 'bump') { snd.hit('bumper'); n++; }
+    else if (snd && e === 'sling') { snd.hit('sling'); n++; }
+    else if (snd && e === 'kick') { snd.hit('kick'); n++; }
+    else if (snd && e === 'hit') { if (!kicked && w.hitK) { snd.hit(w.hitK, w.hitV); n++; } w.hitV = 0; }
+    else if (snd && (e === 'rail')) { snd.hit('rail', 900); n++; }
+    else if (snd && (e === 'door' || e === 'clank')) { snd.hit('steel', 1200); n++; }
+    else if (snd && (e === 'drop' || e === 'stand')) { n++; }          // the target's knock is its 'hit'
+    else if (snd && e === 'plunge') { snd.hit('plunge'); n++; }
+    else if (e === 'flip') { sfx.tone(150, 0.035, 0.07, 'square'); n++; }
     else if (e === 'bump') { sfx.tone(180, 0.07, 0.09, 'triangle'); n++; }
     else if (e === 'sling') { sfx.tone(300, 0.04, 0.07, 'square'); n++; }
     else if (e === 'drop' || e === 'hole') { sfx.play('drop'); n++; }
@@ -1130,6 +1156,13 @@ function playEvents(w) {
     else if (e === 'over') { sfx.play('fail'); n++; }
   }
   w.events.length = 0;
+}
+// the ball travelling: on the table, on a wire rail, under water; silent while it is held, waiting or behind a card
+function rollSound(w) {
+  if (!snd) return;
+  const going = soundOn && !card && w.phase === 'play' && w.hold < 0;
+  const where = !going ? '' : w.rail >= 0 ? 'rail' : w.wet ? 'water' : 'table';
+  snd.roll(w.rail >= 0 ? Math.abs(w.rv) : Math.hypot(w.vx, w.vy), where);
 }
 let spinTone = 0;
 function spinSound(w) {
@@ -1322,12 +1355,40 @@ function bar(x, y, wd, h, frac, col) {
   ctx.fillStyle = C.tint10; UI.roundRectPath(ctx, x, y, wd, h, h / 2); ctx.fill();
   if (frac > 0) { ctx.fillStyle = col; UI.roundRectPath(ctx, x, y, Math.max(h, wd * Math.min(1, frac)), h, h / 2); ctx.fill(); }
 }
-// DESKTOP: the Space Cadet panel. Height first, then the oxygen, the story beat, the points, the keys.
+// DESKTOP: the Space Cadet panel, made the machine's backbox (owner, 2026-11-25: "the theme extended to this part").
+// Its frame, its window and its lamps are the machine's own art: a chrome rim like the side rails, a window onto the
+// room's cadet from the plastics sheet (the one over the slings), engraved metal rules, and the oxygen as twelve green
+// lamps, the clock's gauge on the playfield, a quarter minute each. Every word stays chrome: house tokens on a house
+// ground, so the type passes as it did. Height first, then the oxygen, the story beat, the points, the keys.
+let panelArt = null;
+// each room's cadet on the 2 x 2 plastics sheet (1024 square), a strip 2.4 : 1 across his face
+const PANEL_CROP = [[0, 66, 512, 213], [0, 572, 512, 213], [512, 556, 512, 213]];
+const PANEL_ROOM = ['GYM', 'POOL', 'HALL'];
 function drawPanel(w) {
   const P = panel; if (!P) return;
-  ctx.fillStyle = C.card; UI.roundRectPath(ctx, P.x, P.y, P.w, P.h, 22); ctx.fill();
-  ctx.strokeStyle = C.cardLine; ctx.lineWidth = 1; UI.roundRectPath(ctx, P.x + 0.5, P.y + 0.5, P.w - 1, P.h - 1, 22); ctx.stroke();
+  if (!panelArt) { panelArt = new Image(); panelArt.decoding = 'async'; panelArt.src = './art/plastics.jpg'; }
+  const RAD = 16;
+  // the ground: the house's own Surface into Ground, and a chrome rim (lit from the top, like every rail on the machine)
+  const gg = ctx.createLinearGradient(0, P.y, 0, P.y + P.h); gg.addColorStop(0, C.bgMid); gg.addColorStop(1, C.bgBot);
+  ctx.fillStyle = gg; UI.roundRectPath(ctx, P.x, P.y, P.w, P.h, RAD); ctx.fill();
+  const rim = ctx.createLinearGradient(0, P.y, 0, P.y + P.h);
+  rim.addColorStop(0, 'rgba(232,238,246,0.95)'); rim.addColorStop(0.08, 'rgba(150,160,175,0.85)'); rim.addColorStop(0.55, 'rgba(92,102,118,0.8)'); rim.addColorStop(1, 'rgba(58,66,80,0.9)');
+  ctx.strokeStyle = rim; ctx.lineWidth = 2.5; UI.roundRectPath(ctx, P.x + 1.25, P.y + 1.25, P.w - 2.5, P.h - 2.5, RAD - 1); ctx.stroke();
+  ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 1; UI.roundRectPath(ctx, P.x + 3, P.y + 3, P.w - 6, P.h - 6, RAD - 3); ctx.stroke();
   const x0 = P.x + 22, iw = P.w - 44, xr = x0 + iw;
+  // the window: the cadet of the room the ball is in, behind a chrome bezel, the room's name across its foot
+  const WX = P.x + 12, WY = P.y + 12, WW = P.w - 24, WH = Math.round(WW / 2.4);
+  ctx.save(); UI.roundRectPath(ctx, WX, WY, WW, WH, 10); ctx.clip();
+  ctx.fillStyle = C.bgBot; ctx.fillRect(WX, WY, WW, WH);
+  const room = w.phase === 'won' ? 2 : w.room, cr = PANEL_CROP[room];
+  if (panelArt.complete && panelArt.naturalWidth) ctx.drawImage(panelArt, cr[0], cr[1], cr[2], cr[3], WX, WY, WW, WH);
+  // the scrim under the room's name is 0.8 or more from 26 above the foot: over pure white art that is (59,64,73), and
+  // white type on it 10:1, so the words read whatever the cadet is wearing
+  const sh = ctx.createLinearGradient(0, WY + WH - 46, 0, WY + WH); sh.addColorStop(0, 'rgba(10,16,28,0)'); sh.addColorStop(20 / 46, 'rgba(10,16,28,0.8)'); sh.addColorStop(1, 'rgba(10,16,28,0.88)');
+  ctx.fillStyle = sh; ctx.fillRect(WX, WY, WW, WH);
+  ctx.restore();
+  const bz = ctx.createLinearGradient(0, WY, 0, WY + WH); bz.addColorStop(0, 'rgba(236,241,248,0.9)'); bz.addColorStop(1, 'rgba(84,94,110,0.9)');
+  ctx.strokeStyle = bz; ctx.lineWidth = 2; UI.roundRectPath(ctx, WX + 1, WY + 1, WW - 2, WH - 2, 9); ctx.stroke();
   ctx.textBaseline = 'alphabetic';
   const label = (t, x, y, col, align) => {
     ctx.font = '700 13px Inter, sans-serif'; ctx.fillStyle = col || C.ink72; ctx.textAlign = align || 'left';
@@ -1336,18 +1397,25 @@ function drawPanel(w) {
     if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
     ctx.textAlign = 'left';
   };
-  const rule = (y) => { ctx.fillStyle = C.tint10; ctx.fillRect(x0, y, iw, 1); };
-  let y = P.y + 34;
+  label(PANEL_ROOM[room], WX + 12, WY + WH - 10, C.white);
+  label((room + 1) + ' OF 3', WX + WW - 12, WY + WH - 10, C.ink92, 'right');
+  // the window's two words, measured for the detector: the gap between them
+  ctx.font = '700 13px Inter, sans-serif'; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.2px';
+  const winGap = (WX + WW - 12 - ctx.measureText((room + 1) + ' OF 3').width) - (WX + 12 + ctx.measureText(PANEL_ROOM[room]).width);
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+  // an engraved rule: a dark groove with a lit lip under it
+  const rule = (y) => { ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(x0, y, iw, 1); ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fillRect(x0, y + 1, iw, 1); };
+  let y = WY + WH + 30;
   // height: the headline
   label('HEIGHT', x0, y);
   label('BEST ' + fmtH(Math.max(bestH, hM(w))), xr, y, C.ink72, 'right');
-  ctx.font = '800 40px Inter, sans-serif'; ctx.fillStyle = C.white; ctx.fillText(fmtH(hM(w)), x0, y + 10 + 38);
-  y += 10 + 40 + 28; rule(y); y += 28;
-  // oxygen: text and bar, coral when low
+  ctx.font = '800 40px Inter, sans-serif'; ctx.fillStyle = C.white; ctx.fillText(fmtH(hM(w)), x0, y + 8 + 38);
+  y += 8 + 40 + 20; rule(y); y += 26;
+  // oxygen: the seconds, and twelve lamps, coral when low, the last one breathing
   const O = o2Read(w);
   label(O.low ? 'LOW OXYGEN' : 'OXYGEN', x0, y, O.low ? C.accentText : null);
   ctx.font = '700 16px Inter, sans-serif'; ctx.fillStyle = O.low ? C.accentText : C.ink92; ctx.textAlign = 'right'; ctx.fillText(O.txt, xr, y + 1); ctx.textAlign = 'left';
-  y += 12; bar(x0, y, iw, 12, O.frac, O.col); y += 12 + 26; rule(y); y += 28;
+  y += 20; lamps(x0, y, iw, O); y += 14 + 20; rule(y); y += 26;
   // the story beat and the room
   const sf = storyForms(w);
   label('STORY', x0, y);
@@ -1355,15 +1423,33 @@ function drawPanel(w) {
   ctx.font = '500 16px Inter, sans-serif'; ctx.fillStyle = C.ink90;
   const line = sf.forms.find((f) => { ctx.font = '500 16px Inter, sans-serif'; return wrap(f, iw, ctx.font).length <= 2; }) || sf.forms[sf.forms.length - 1];
   for (const ln of wrap(line, iw, '500 16px Inter, sans-serif').slice(0, 2)) { y += 22; ctx.fillText(ln, x0, y); }
-  y += 22; rule(y); y += 28;
+  y += 20; rule(y); y += 26;
   // points
   label('POINTS', x0, y); ctx.font = '700 16px Inter, sans-serif'; ctx.fillStyle = C.ink92; ctx.textAlign = 'right';
   ctx.fillText(SIM.fmt(w.g.points), xr, y + 1); ctx.textAlign = 'left';
   y += 14;
-  const foot = P.y + P.h - 22, footTop = foot - 22 - 16, keys = y + 12 <= footTop;
+  const foot = P.y + P.h - 20, footTop = foot - 22 - 16, keys = y + 12 <= footTop;
   if (keys) { ctx.font = '500 16px Inter, sans-serif'; ctx.fillStyle = C.ink72; ctx.fillText('Flip: Z and /', x0, foot - 22); ctx.fillText('Launch: hold Space', x0, foot); }
-  panelUsed = { contentBottom: y, footTop: keys ? footTop : P.y + P.h - 16, panelBottom: P.y + P.h, keys };
+  panelUsed = { contentBottom: y, footTop: keys ? footTop : P.y + P.h - 16, panelBottom: P.y + P.h, keys, winGap };
   ctx.textBaseline = 'top';
+}
+// the oxygen lamps: the playfield clock's gauge, twelve lamps a quarter minute each, lit from the left
+function lamps(x, y, wd, O) {
+  const n = 12, step = wd / n, r = 5.2, lit = Math.ceil(O.o2 / (K.O2_MAX / n) - 1e-6);
+  const col = O.low ? C.accentText : C.green, glow = O.low ? 'rgba(255,107,92,0.55)' : 'rgba(93,211,158,0.55)';
+  const breathe = REDUCED_MOTION ? 1 : 0.55 + 0.45 * Math.cos(performance.now() / 1000 * Math.PI * 2 * 0.8);
+  // the lamps sit in a dark channel, like the playfield's inserts
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; UI.roundRectPath(ctx, x - 3, y - 2, wd + 6, 2 * r + 4, r + 2); ctx.fill();
+  for (let i = 0; i < n; i++) {
+    const cx = x + step * (i + 0.5), cy = y + r, on = i < lit, k = on ? (O.low && i === lit - 1 ? breathe : 1) : 0;
+    ctx.fillStyle = 'rgba(255,255,255,0.10)'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+    if (k > 0) {
+      ctx.save(); ctx.globalAlpha = k; ctx.shadowColor = glow; ctx.shadowBlur = 8;
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+      ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.beginPath(); ctx.arc(cx - r * 0.32, cy - r * 0.32, r * 0.38, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  }
 }
 // PHONE: the band holds the icons with height and points, then the story line, then the oxygen gauge across.
 let phoneUsed = null;
@@ -1678,7 +1764,7 @@ function advance(simDt, dt) {
     if (autoFn) autoFn(world, simDt);
     SIM.tick(world, simDt);
     if (world.events.indexOf('win') >= 0) { T().levelComplete(1); wonAt = world.t; }
-    playEvents(world); spinSound(world);
+    playEvents(world); spinSound(world); rollSound(world);
     if (world.phase === 'won' && !endShown && world.t - wonAt > 1.4) { endShown = true; card = 'won'; rulesScroll = 0; bestH = 30; }
     if (world.phase === 'over' && !endShown) { endShown = true; card = 'over'; rulesScroll = 0; bestH = Math.max(bestH, hM(world)); }
   }
@@ -1703,7 +1789,8 @@ function panelFit() {
   }
   const u = panelUsed || {};
   const overlapPx = Math.max(0, (u.contentBottom || 0) - (u.footTop || 0));
-  return { fits: overlapPx === 0 && u.panelBottom <= LH && panel.x >= view.x + view.w, overlapPx, contentBottom: u.contentBottom, footTop: u.footTop, panelBottom: u.panelBottom, frameH: LH, viewRight: view.x + view.w, panelLeft: panel.x };
+  // the window's room name and its 'N OF 3' must stand 16 apart; the keys must show
+  return { fits: overlapPx === 0 && u.panelBottom <= LH && panel.x >= view.x + view.w && u.winGap >= 16 && u.keys, overlapPx, winGap: Math.round(u.winGap), keys: u.keys, contentBottom: u.contentBottom, footTop: u.footTop, panelBottom: u.panelBottom, frameH: LH, viewRight: view.x + view.w, panelLeft: panel.x };
 }
 // Relative luminance of the frame in 25 overlapping windows a third of it each way (the WCAG area), for the flash check.
 let lumaCanvas = null;

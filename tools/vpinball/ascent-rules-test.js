@@ -11,7 +11,7 @@ if (BREAK) {
   K.DOOR = false; const b0 = S.DRILLS[0].bank; S.DRILLS[0].bank = S.DRILLS[1].bank; S.DRILLS[1].bank = b0;
   { const setKeys0 = S.setKeys; S.setKeys = (w, L, R) => { const a = w.g.lanes.slice(), b = w.g.lanesP.slice(); setKeys0(w, L, R); w.g.lanes = a; w.g.lanesP = b; }; }
   K.KICK_V = 0; K.REPS_SET = 1e9; K.RAMP_FRIC_G = 2000; S.GATES[0].n = S.GATES[0].n.map((v) => -v); S.LANE_X[1] = -999; S.PENNANTS[0][5] = -1; S.BANKS[1].ids = [3, 4, 0]; S.MARKS[1] = 2;
-  K.O2_DRAIN = 0; K.O2_CAN = 0; K.O2_FOOT = 0; K.CAN_DARK = 0; K.WATER_G = 1; K.VENT_V = 0; K.BELT_V = 0; K.CF_WIN = 0; K.NEAR_IN = 2000; K.NEAR_OUT = 2100; S.BELTS[0].v = 0;
+  K.SLING_KICK = 540; K.SLING_KICK_WET = 480; K.O2_DRAIN = 0; K.O2_CAN = 0; K.O2_FOOT = 0; K.CAN_DARK = 0; K.WATER_G = 1; K.VENT_V = 0; K.BELT_V = 0; K.CF_WIN = 0; K.NEAR_IN = 2000; K.NEAR_OUT = 2100; S.BELTS[0].v = 0;
 }
 let fails = 0, checks = 0;
 const ok = (c, m) => { checks++; if (!c) { fails++; console.log('  FAIL', m); } else console.log('  ok  ', m); };
@@ -47,6 +47,27 @@ console.log('falls and the foot');
 console.log('flippers');
 { const w = at(205, 2850); S.steps(w, 10); const live = Array.from(w.fn); ok(live[0] === 1 && live[1] === 1 && live.slice(2).every((v) => !v), 'only the ball\'s room\'s flippers are live (' + live.join('') + ')'); }
 { const w = at(300, 2060); S.steps(w, 3); ok(!w.fn[2] && !w.fn[3], 'the pool\'s flippers, 160 above through the floor, stay dead while the ball is in the gym'); }
+
+console.log('slingshots');
+{ // a ball kicked off every sling face, 240 ways a room (eight heights on the face, three kick strengths, five slides
+  // along it), nobody flipping: it must reach a flipper within three sling hits. At the old kick (540) the gym and the
+  // hall threw a ball back and forth for 30 s (57 hits); the pool's water made its own loop at 440-520.
+  for (let room = 0; room < 3; room++) {
+    let worst = 0, starts = 0;
+    S.SLINGS.forEach((Sl, si) => {
+      if (Sl.room !== room) return;
+      const a = Sl.pts[0], c = Sl.pts[2], tx = c[0] - a[0], ty = c[1] - a[1], L = Math.hypot(tx, ty);
+      for (let f = 0.15; f <= 0.851; f += 0.1) for (const ks of [0.92, 1, 1.08]) for (const vt of [-150, -75, 0, 75, 150]) {
+        const x = a[0] + tx * f + Sl.n[0] * (K.R + 3), y = a[1] + ty * f + Sl.n[1] * (K.R + 3), wet = y > S.WATER.y0 && y < S.WATER.y1;
+        const kk = (wet ? K.SLING_KICK_WET : K.SLING_KICK) * ks, w = at(x, y, Sl.n[0] * kk + tx / L * vt, Sl.n[1] * kk + ty / L * vt, 1 + si * 1000 + starts);
+        w.wet = wet; starts++;
+        let n = 0; run(w, 30, (q) => { if (q.events.includes('sling')) n++; q.events.length = 0; q.notes.length = 0; return q.onFlip || q.room !== room; });
+        worst = Math.max(worst, n);
+      }
+    });
+    ok(starts === 240 && worst <= 3, ['the gym', 'the pool', 'the hall'][room] + ': a ball between the slings reaches a flipper within ' + worst + ' sling hits (' + starts + ' starts)');
+  }
+}
 
 console.log('the climb');
 const atMouth = (v, closed) => { const r = S.RAMP_G, w = at(r.X[0] - r.t0[0] * 60, r.Y[0] - r.t0[1] * 60, r.t0[0] * v, r.t0[1] * v); return closed ? w : opened(w); };
