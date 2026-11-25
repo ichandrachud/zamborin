@@ -38,7 +38,10 @@ const VARIANTS = {
 // Cut, cleaned and levelled into one file (ascent/sounds/pinball.mp3, 44.1 kHz mono): a sync click at `sync`, then each
 // clip [first sample, length, gain]. The gain brings each clip to its family's loudness before the game's master:
 // flips and hard hits -34 dBFS (loudest 50 ms RMS), coils -32, the roll -40 at full speed. The rolls are seamless
-// loops with the machines' hum lines notched out. How to rebuild it, and the cutting tools: iCloud Claude Projects/
+// loops with the machines' hum lines notched out. The dings (bellMid0, bellHigh0, ping0, chime0, chimes0): a 1973 Bally
+// Nip-It's score bells (relwin, Freesound 172266), a chime unit (bassmosphere, 384699), an arcade ping (Stuart Bowditch
+// for Yarmonics, 441843), all CC0. The theme (sounds/theme.mp3, stereo): the opening 6.1 s of Sousa's 'Transit of Venus'
+// (1883) by the United States Marine Band, public domain (composition, and a US federal government recording). How to rebuild it, and the cutting tools: iCloud Claude Projects/
 // Zamborin/source-assets/ascent-sounds/ (README.md); the measurements: the brief (Update 25).
 const REC = { url: './sounds/pinball.mp3', sr: 44100, sync: 2205, clips: {
     flipUp0: [7499, 5072, 0.1166],
@@ -75,8 +78,13 @@ const REC = { url: './sounds/pinball.mp3', sr: 44100, sync: 2205, clips: {
     soft1: [430641, 4410, 0.0947],
     soft2: [440343, 4410, 0.0854],
     soft3: [450045, 4410, 0.0688],
-    roll0: [459747, 46305, 0.0513],
-    roll1: [511344, 26460, 0.0688],
+    bellMid0: [459747, 17640, 0.0974],
+    bellHigh0: [482679, 13230, 0.0871],
+    ping0: [501201, 12348, 0.0753],
+    chime0: [518841, 37044, 0.0714],
+    chimes0: [561177, 55125, 0.0736],
+    roll0: [621594, 46305, 0.0513],
+    roll1: [673191, 26460, 0.0688],
 } };
 
 function create(sfx, opts) {
@@ -94,7 +102,7 @@ function create(sfx, opts) {
     if (!sfx || !sfx.isOn() || !sfx.out()) return false;
     if (!ac) {
       ac = sfx.ensureAudio(); out = sfx.out();
-      bus = {}; for (const f of ['flip', 'hit', 'roll']) { bus[f] = ac.createGain(); bus[f].connect(out); }
+      bus = {}; for (const f of ['flip', 'hit', 'roll', 'ding', 'music']) { bus[f] = ac.createGain(); bus[f].connect(out); }
       const sr = ac.sampleRate, n = sr * 2;
       noiseBuf = ac.createBuffer(1, n, sr); const d = noiseBuf.getChannelData(0);
       for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
@@ -103,7 +111,7 @@ function create(sfx, opts) {
       for (let i = 0; i < n; i++) { if (Math.random() < 0.0016) amp = 0.4 + Math.random() * 0.6; amp *= 0.86; q[i] = (Math.random() * 2 - 1) * amp; }
     }
     if (ac.state === 'suspended' && ac.resume) { const pr = ac.resume(); if (pr && pr.catch) pr.catch(() => {}); }
-    loadRec();
+    loadRec(); loadTheme();
     return true;
   }
   // the recordings load once, after the first sound is asked for (so never before a gesture, and never in the way of
@@ -136,7 +144,11 @@ function create(sfx, opts) {
   // Each set's trim, measured through the game's real output (master 2.5 into the shared limiter, stereo): the limiter
   // takes about 5 dB off these sharp recorded transients that it leaves on the synthesized ones, so the clips' own
   // gains (exact without it) land short. Measured: every set within 0.7 dB of its target (brief, Update 25).
-  const REC_TRIM = { flipUp: 1.72, flipFull: 1.72, bumper: 2.99, sling: 2.21, target: 2.51, rubber: 2.95, wall: 2.24, soft: 1, roll: 1 };
+  const REC_TRIM = { flipUp: 1.72, flipFull: 1.72, bumper: 2.99, sling: 2.21, target: 2.51, rubber: 2.95, wall: 2.24, soft: 1, roll: 1,
+    bellMid: 1.1, bellHigh: 1, ping: 1.4, chime: 1, chimes: 1 };
+  // the theme: its file is -30 dBFS RMS; through the chain it measured -21 (the fanfare chord's loudest 50 ms -15), above
+  // the hits' -26: at 0.7 it sits at -24, the look-up's one sound but not a blast
+  const THEME_GAIN = 0.7;
   // a take from a set (flipUp0..4 and so on), never the same one twice running
   const lastTake = {};
   function take(set, n) { let i = Math.floor(Math.random() * n); if (n > 1 && i === lastTake[set]) i = (i + 1 + Math.floor(Math.random() * (n - 1))) % n; lastTake[set] = i; return set + i; }
@@ -300,9 +312,65 @@ function create(sfx, opts) {
     R.gRail.gain.setTargetAtTime(rail ? level * 0.3 : 0, t, tc);
   }
 
+  // ---- the dings: real bells, rung for scoring ----
+  // lane: a rollover's ping. target: the middle bell. bumper: the higher bell, softly (an old machine's pop bumper rang
+  // one). bank (a drill, a set, a bank of targets): the middle bell three times, as a major chord. o2: the ping and the
+  // long chime. gate (the gate opens, a way up made, the end): the chime unit's triple chime under the chord.
+  // Returns false until the recordings are in, so the game can play its old sound instead.
+  function ding(kind) {
+    if (!live() || recState !== 2) return false;
+    const t = ac.currentTime + 0.002; dst = bus.ding;
+    const chord = (t0, gap, g) => { [1, 1.26, 1.5].forEach((r, i) => clip('bellMid0', t0 + i * gap, g * (i === 2 ? 1.1 : 0.85), r)); };
+    switch (kind) {
+      case 'lane': clip('ping0', t, 0.8, jit(0.02)); break;
+      case 'target': clip('bellMid0', t, 0.7, jit(0.01)); break;
+      case 'bumper': clip('bellHigh0', t, 0.4, jit(0.01)); break;
+      case 'bank': chord(t, 0.11, 0.9); break;
+      case 'o2': clip('ping0', t, 0.7); clip('chime0', t + 0.05, 1); break;
+      case 'gate': clip('chimes0', t, 1); chord(t + 0.08, 0.13, 0.7); break;
+      default: return false;
+    }
+    return true;
+  }
+
+  // ---- the theme: with the camera's look up at the start of a run ----
+  // It loads with the recordings. Asked for before it has loaded, it starts late (if still within 2.5 s), so a run's
+  // first look-up after the first press still has it; skipped, it fades out in half a second.
+  let themeBuf = null, themeState = 0, themeSrc = null, themeG = null, themeWant = -1;
+  function loadTheme() {
+    if (themeState !== 0 || typeof fetch !== 'function') return; themeState = 1;
+    fetch(o.themeUrl || './sounds/theme.mp3').then((r) => { if (!r.ok) throw new Error('theme ' + r.status); return r.arrayBuffer(); })
+      .then((b) => new Promise((res, rej) => { const pr = ac.decodeAudioData(b, res, rej); if (pr && pr.then) pr.then(res, rej); }))
+      .then((buf) => { themeBuf = buf; themeState = 2; if (themeWant >= 0) { const late = ac.currentTime - themeWant; themeWant = -1; if (late < 2.5) startTheme(late); } })
+      .catch(() => { themeState = -1; });
+  }
+  function startTheme(off) {
+    stopTheme(0.05);
+    const s = ac.createBufferSource(); s.buffer = themeBuf; const g = ac.createGain(); g.gain.value = THEME_GAIN * (o.level ? o.level.music || 1 : 1);
+    s.connect(g); g.connect(bus.music); s.start(ac.currentTime + 0.01, Math.max(0, off || 0));
+    themeSrc = s; themeG = g; s.onended = () => { if (themeSrc === s) themeSrc = null; };
+  }
+  function stopTheme(fade) {
+    if (!themeSrc || !ac) return; const t = ac.currentTime, g = themeG.gain;
+    g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + fade);
+    try { themeSrc.stop(t + fade + 0.02); } catch (_) {} themeSrc = null;
+  }
+  function theme(on) {
+    if (!on) { themeWant = -1; stopTheme(0.5); return; }
+    if (!live()) return;
+    if (themeState === 2) startTheme(0); else { themeWant = ac.currentTime; loadTheme(); }
+  }
+  // a press: makes the context live (it already exists: the game made it on this press) and starts the loading
+  function warm() { live(); }
+
   // one clip by name, as cut (the Sound Lab's clip list): at its family's level, centred
-  function playClip(name) { if (!live() || recState !== 2) return false; level(/^flip/.test(name) ? 'flip' : 'hit'); clip(name, ac.currentTime + 0.002, 1, 1, 0, /^roll/.test(name) ? null : 0); return true; }
-  return { flip, hit, roll, playClip, pick, VARIANTS, setPick(p) { Object.assign(pick, p); }, recState: () => recState, REC, recInfo: () => (rec ? { shift: rec.shift, k: rec.k, sr: rec.buf.sampleRate, len: rec.buf.length } : null) };
+  function playClip(name) {
+    if (!live() || recState !== 2) return false;
+    const fam = (REC.clips[name] && /^(bell|ping|chime)/.test(name)) ? 'ding' : /^flip/.test(name) ? 'flip' : 'hit';
+    if (fam === 'ding') dst = bus.ding; else level(fam);
+    clip(name, ac.currentTime + 0.002, 1, 1, 0, /^roll|^bell|^ping|^chime/.test(name) ? null : 0); return true;
+  }
+  return { flip, hit, roll, ding, theme, warm, playClip, pick, VARIANTS, setPick(p) { Object.assign(pick, p); }, recState: () => recState, themeState: () => themeState, REC, recInfo: () => (rec ? { shift: rec.shift, k: rec.k, sr: rec.buf.sampleRate, len: rec.buf.length } : null) };
 }
 
 root.ASCENT_SOUNDS = { create, VARIANTS, REC };

@@ -1136,13 +1136,17 @@ function playEvents(w) {
     if (n > 3) break;
     if (snd && e === 'flip') { snd.flip(true); n++; }
     else if (snd && e === 'unflip') { snd.flip(false); n++; }
-    else if (snd && e === 'bump') { snd.hit('bumper', 900, w.x); n++; }
+    else if (snd && e === 'bump') { snd.hit('bumper', 900, w.x); snd.ding('bumper'); n++; }
     else if (snd && e === 'sling') { snd.hit('sling', 900, w.x); n++; }
     else if (snd && e === 'kick') { snd.hit('kick', 900, w.x); n++; }
     else if (snd && e === 'hit') { if (!kicked && w.hitK) { snd.hit(w.hitK, w.hitV, w.x); n++; } w.hitV = 0; }
     else if (snd && (e === 'rail')) { snd.hit('rail', 900); n++; }
     else if (snd && (e === 'door' || e === 'clank')) { snd.hit('steel', 1200, w.x); n++; }
-    else if (snd && (e === 'drop' || e === 'stand')) { n++; }          // the target's knock is its 'hit'
+    else if (snd && (e === 'drop' || e === 'stand') && snd.ding('target')) { n++; }   // the knock is its 'hit'; the bell scores it
+    else if (snd && (e === 'lane' || e === 'canLit') && snd.ding('lane')) { n++; }
+    else if (snd && (e === 'bank' || e === 'catch') && snd.ding('bank')) { n++; }
+    else if (snd && e === 'o2' && snd.ding('o2')) { n++; }
+    else if (snd && (e === 'gateOpen' || e === 'neck' || e === 'throw' || e === 'win') && snd.ding('gate')) { n++; }
     else if (snd && e === 'plunge') { snd.hit('plunge'); n++; }
     else if (e === 'flip') { sfx.tone(150, 0.035, 0.07, 'square'); n++; }
     else if (e === 'bump') { sfx.tone(180, 0.07, 0.09, 'triangle'); n++; }
@@ -1613,7 +1617,7 @@ function syncTo(e) {
 function applyKeys(e) {
   syncTo(e);
   const L = keyL || heldL.size > 0, R = keyR || heldR.size > 0, P = keyP || heldP.size > 0;
-  if (sfx && (L || R || P)) sfx.ensureAudio();
+  if (sfx && (L || R || P)) { sfx.ensureAudio(); if (snd && soundOn) snd.warm(); }
   if (card) { SIM.setKeys(world, false, false); SIM.setPlunger(world, false); return; }
   const wasReady = world.phase === 'ready';
   SIM.setKeys(world, L, R);
@@ -1649,7 +1653,7 @@ let drag = null, pillDown = null;
 canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   skipIntro();
-  if (sfx) sfx.ensureAudio();
+  if (sfx) { sfx.ensureAudio(); if (snd && soundOn) snd.warm(); }
   const [x, y] = toLogical(e);
   if (card) {
     if (inBox(ctaBox, x, y)) { pillDown = 'cta'; return; }
@@ -1683,7 +1687,7 @@ canvas.addEventListener('pointerup', pointerEnd);
 canvas.addEventListener('pointercancel', pointerEnd);
 canvas.addEventListener('wheel', (e) => { if (card) { e.preventDefault(); rulesScroll += e.deltaY; } }, { passive: false });
 function pressPill(id) {
-  if (id === 'sound') { soundOn = !soundOn; if (sfx) sfx.setOn(soundOn); }
+  if (id === 'sound') { soundOn = !soundOn; if (sfx) sfx.setOn(soundOn); if (!soundOn && snd) snd.theme(false); }
   else if (id === 'restart') { T().levelRestart(1); restart(); }
   else if (id === 'rules') { card = 'rules'; rulesScroll = 0; releaseAll(); }
 }
@@ -1712,8 +1716,9 @@ function restCy(room, span) {
 const INTRO = { hold0: 0.5, up: 2.6, hold1: 0.9, down: 1.9 };
 let intro = null;
 const smooth = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * u * (u * (u * 6 - 15) + 10); };
-function startIntro() { intro = REDUCED_MOTION ? null : { t: 0, skipAt: -1, skipFrom: 0 }; }
-function skipIntro() { if (intro && intro.skipAt < 0) { intro.skipAt = intro.t; intro.skipFrom = cam.cy; } }
+// the theme plays with the look-up (silent on a first visit: a browser plays nothing before the first press)
+function startIntro() { intro = REDUCED_MOTION ? null : { t: 0, skipAt: -1, skipFrom: 0 }; if (intro && snd && soundOn) snd.theme(true); }
+function skipIntro() { if (intro && intro.skipAt < 0) { intro.skipAt = intro.t; intro.skipFrom = cam.cy; if (snd) snd.theme(false); } }
 function introCy(span) {
   const I = INTRO, low = camClamp(restCy(0, span), span), high = camClamp(-1e9, span, TOP_INTRO), t = intro.t;
   if (intro.skipAt >= 0) { const u = (t - intro.skipAt) / 0.7; if (u >= 1) return null; return intro.skipFrom + (low - intro.skipFrom) * smooth(u); }
