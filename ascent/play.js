@@ -1123,9 +1123,10 @@ function onResize() {
 const sfx = root.ZSFX ? root.ZSFX.create({ storageKey: 'zam.ascent.sfx', gain: 2.5 }) : null;
 let soundOn = sfx ? sfx.isOn() : false;
 // The machine's own sounds (ascent/sounds.js): the flippers, every hit, the rolling. Three versions of each to
-// choose from by ear: ?flip=a|b|c &hit=a|b|c &roll=a|b|c (the defaults are the owner's picks: c, b, a).
+// choose from by ear: ?flip=r|f|a|b|c &hit=r|a|b|c &roll=r|a|b|c. The defaults are the recordings (r), with the
+// owner's synthesized picks (c, b, a) playing until they load.
 const SND_PICK = (() => { const q = new URLSearchParams(root.location ? root.location.search : ''), p = {};
-  for (const k of ['flip', 'hit', 'roll']) { const v = q.get(k); if (v && /^[abc]$/.test(v)) p[k] = v; } return p; })();
+  for (const k of ['flip', 'hit', 'roll']) { const v = q.get(k); if (v && /^[abcrf]$/.test(v)) p[k] = v; } return p; })();
 const snd = sfx && root.ASCENT_SOUNDS ? root.ASCENT_SOUNDS.create(sfx, { pick: SND_PICK }) : null;
 function playEvents(w) {
   if (!sfx || !soundOn) { w.events.length = 0; w.hitV = 0; return; }
@@ -1135,12 +1136,12 @@ function playEvents(w) {
     if (n > 3) break;
     if (snd && e === 'flip') { snd.flip(true); n++; }
     else if (snd && e === 'unflip') { snd.flip(false); n++; }
-    else if (snd && e === 'bump') { snd.hit('bumper'); n++; }
-    else if (snd && e === 'sling') { snd.hit('sling'); n++; }
-    else if (snd && e === 'kick') { snd.hit('kick'); n++; }
-    else if (snd && e === 'hit') { if (!kicked && w.hitK) { snd.hit(w.hitK, w.hitV); n++; } w.hitV = 0; }
+    else if (snd && e === 'bump') { snd.hit('bumper', 900, w.x); n++; }
+    else if (snd && e === 'sling') { snd.hit('sling', 900, w.x); n++; }
+    else if (snd && e === 'kick') { snd.hit('kick', 900, w.x); n++; }
+    else if (snd && e === 'hit') { if (!kicked && w.hitK) { snd.hit(w.hitK, w.hitV, w.x); n++; } w.hitV = 0; }
     else if (snd && (e === 'rail')) { snd.hit('rail', 900); n++; }
-    else if (snd && (e === 'door' || e === 'clank')) { snd.hit('steel', 1200); n++; }
+    else if (snd && (e === 'door' || e === 'clank')) { snd.hit('steel', 1200, w.x); n++; }
     else if (snd && (e === 'drop' || e === 'stand')) { n++; }          // the target's knock is its 'hit'
     else if (snd && e === 'plunge') { snd.hit('plunge'); n++; }
     else if (e === 'flip') { sfx.tone(150, 0.035, 0.07, 'square'); n++; }
@@ -1172,7 +1173,7 @@ function rollSound(w) {
   if (!snd) return;
   const going = soundOn && !card && w.phase === 'play' && w.hold < 0;
   const where = !going ? '' : w.rail >= 0 ? 'rail' : w.wet ? 'water' : 'table';
-  snd.roll(w.rail >= 0 ? Math.abs(w.rv) : Math.hypot(w.vx, w.vy), where);
+  snd.roll(w.rail >= 0 ? Math.abs(w.rv) : Math.hypot(w.vx, w.vy), where, w.x);
 }
 let spinTone = 0;
 function spinSound(w) {

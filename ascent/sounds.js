@@ -29,16 +29,64 @@
 'use strict';
 
 const VARIANTS = {
-  flip: { a: 'Solenoid clack', b: 'Heavy thunk', c: 'Tight snap' },
-  hit: { a: 'Rubber and wood', b: 'Steel ball', c: 'Soft and deep' },
-  roll: { a: 'Low rumble', b: 'Grainy roll', c: 'Hollow cabinet' },
+  flip: { r: 'Recorded snap', f: 'Recorded, with chatter', a: 'Solenoid clack', b: 'Heavy thunk', c: 'Tight snap' },
+  hit: { r: 'Recorded', a: 'Rubber and wood', b: 'Steel ball', c: 'Soft and deep' },
+  roll: { r: 'Recorded roll', a: 'Low rumble', b: 'Grainy roll', c: 'Hollow cabinet' },
 };
+// The recorded sounds: real machines, close up with the glass off (BigSoundBank, CC0, public domain; Joseph Sardin):
+// s3607 Lord of the Rings, flipper hits; s3614 and s3615 Theater of Magic, gameplay; s3609 Lord of the Rings, gameplay.
+// Cut, cleaned and levelled into one file (ascent/sounds/pinball.mp3, 44.1 kHz mono): a sync click at `sync`, then each
+// clip [first sample, length, gain]. The gain brings each clip to its family's loudness before the game's master:
+// flips and hard hits -34 dBFS (loudest 50 ms RMS), coils -32, the roll -40 at full speed. The rolls are seamless
+// loops with the machines' hum lines notched out. How to rebuild it, and the cutting tools: iCloud Claude Projects/
+// Zamborin/source-assets/ascent-sounds/ (README.md); the measurements: the brief (Update 25).
+const REC = { url: './sounds/pinball.mp3', sr: 44100, sync: 2205, clips: {
+    flipUp0: [7499, 5072, 0.1166],
+    flipFull0: [17863, 18522, 0.1173],
+    flipUp1: [41677, 5072, 0.1151],
+    flipFull1: [52041, 18522, 0.1154],
+    flipUp2: [75855, 5072, 0.1005],
+    flipFull2: [86219, 18522, 0.1011],
+    flipUp3: [110033, 5072, 0.0911],
+    flipFull3: [120397, 18522, 0.0916],
+    flipUp4: [144211, 5072, 0.1055],
+    flipFull4: [154575, 18522, 0.105],
+    bumper0: [178389, 9702, 0.1373],
+    bumper1: [193383, 9702, 0.1539],
+    bumper2: [208377, 9702, 0.1317],
+    bumper3: [223371, 9702, 0.1653],
+    sling0: [238365, 7938, 0.1648],
+    sling1: [251595, 7938, 0.1454],
+    sling2: [264825, 7938, 0.1245],
+    target0: [278055, 6615, 0.2405],
+    target1: [289962, 6615, 0.0896],
+    target2: [301869, 6615, 0.1573],
+    target3: [313776, 6615, 0.104],
+    rubber0: [325683, 5292, 0.1263],
+    rubber1: [336267, 5292, 0.1204],
+    rubber2: [346851, 5292, 0.1185],
+    rubber3: [357435, 5292, 0.1112],
+    rubber4: [368019, 5292, 0.1359],
+    wall0: [378603, 5292, 0.1085],
+    wall1: [389187, 5292, 0.091],
+    wall2: [399771, 5292, 0.0876],
+    wall3: [410355, 5292, 0.0949],
+    soft0: [420939, 4410, 0.0997],
+    soft1: [430641, 4410, 0.0947],
+    soft2: [440343, 4410, 0.0854],
+    soft3: [450045, 4410, 0.0688],
+    roll0: [459747, 46305, 0.0513],
+    roll1: [511344, 26460, 0.0688],
+} };
 
 function create(sfx, opts) {
   const o = opts || {};
-  // the owner's picks, 2026-11-25: the tight snap, the steel ball, the low rumble
-  const pick = Object.assign({ flip: 'c', hit: 'b', roll: 'a' }, o.pick || {});
+  // the owner's synthesized picks (2026-11-25: the tight snap, the steel ball, the low rumble) play until the recordings
+  // have loaded, and if they never do; the recordings are the defaults
+  const pick = Object.assign({ flip: 'r', hit: 'r', roll: 'r' }, o.pick || {});
+  const FALLBACK = { flip: 'c', hit: 'b', roll: 'a' };
   let ac = null, out = null, noiseBuf = null, grainBuf = null, R = null, dst = null, bus = null;
+  let rec = null, recState = 0, RR = null;          // the decoded recordings; 0 not asked, 1 loading, 2 ready, -1 failed
   const lastHit = {};
 
   // the context exists only after a gesture made it (sfx.ensureAudio from the game's input handlers)
@@ -55,18 +103,54 @@ function create(sfx, opts) {
       for (let i = 0; i < n; i++) { if (Math.random() < 0.0016) amp = 0.4 + Math.random() * 0.6; amp *= 0.86; q[i] = (Math.random() * 2 - 1) * amp; }
     }
     if (ac.state === 'suspended' && ac.resume) { const pr = ac.resume(); if (pr && pr.catch) pr.catch(() => {}); }
+    loadRec();
     return true;
   }
+  // the recordings load once, after the first sound is asked for (so never before a gesture, and never in the way of
+  // the first paint). The decoder may resample, and an MP3 decoder may shift the start: the sync click finds both.
+  function loadRec() {
+    if (recState !== 0 || typeof fetch !== 'function') return; recState = 1;
+    fetch(o.recUrl || REC.url).then((r) => { if (!r.ok) throw new Error('recordings ' + r.status); return r.arrayBuffer(); })
+      .then((b) => new Promise((res, rej) => { const pr = ac.decodeAudioData(b, res, rej); if (pr && pr.then) pr.then(res, rej); }))
+      .then((buf) => {
+        const k = buf.sampleRate / REC.sr, d = buf.getChannelData(0), lim = Math.min(d.length, Math.round(0.12 * buf.sampleRate));
+        let pk = 0, at = 0; for (let i = 0; i < lim; i++) { const a = Math.abs(d[i]); if (a > pk) { pk = a; at = i; } }
+        rec = { buf, k, shift: pk > 0.2 ? at - REC.sync * k : 0 }; recState = 2;
+      }).catch(() => { recState = -1; });
+  }
+  const recorded = (f) => recState === 2 && (pick[f] === 'r' || pick[f] === 'f');
+  const voiceOf = (f) => (pick[f] === 'r' || pick[f] === 'f' ? FALLBACK[f] : pick[f]);
+  // one clip from the file, at time t: its own gain times `gain`, played at `rate`, through a low-pass at lp Hz (if any),
+  // panned (if any), into the current bus
+  function clip(name, t, gain, rate, lp, pan) {
+    const c = REC.clips[name]; if (!c || !rec) return;
+    const sr = rec.buf.sampleRate, off = Math.max(0, (c[0] * rec.k + rec.shift) / sr), dur = c[1] * rec.k / sr;
+    const s = ac.createBufferSource(); s.buffer = rec.buf; s.playbackRate.value = rate || 1;
+    let node = s;
+    if (lp) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; f.Q.value = 0.5; node.connect(f); node = f; }
+    const g = ac.createGain(); g.gain.value = c[2] * gain * (REC_TRIM[name.replace(/\d+$/, '')] || 1); node.connect(g); node = g;
+    // every positioned hit goes through a panner, the centre too: a centre hit without one would be 3 dB louder
+    if (pan != null && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; node.connect(p); node = p; }
+    node.connect(dst); s.start(t, off, dur);
+  }
+  // Each set's trim, measured through the game's real output (master 2.5 into the shared limiter, stereo): the limiter
+  // takes about 5 dB off these sharp recorded transients that it leaves on the synthesized ones, so the clips' own
+  // gains (exact without it) land short. Measured: every set within 0.7 dB of its target (brief, Update 25).
+  const REC_TRIM = { flipUp: 1.72, flipFull: 1.72, bumper: 2.99, sling: 2.21, target: 2.51, rubber: 2.95, wall: 2.24, soft: 1, roll: 1 };
+  // a take from a set (flipUp0..4 and so on), never the same one twice running
+  const lastTake = {};
+  function take(set, n) { let i = Math.floor(Math.random() * n); if (n > 1 && i === lastTake[set]) i = (i + 1 + Math.floor(Math.random() * (n - 1))) % n; lastTake[set] = i; return set + i; }
+  const panOf = (x) => (x == null ? null : Math.max(-1, Math.min(1, (x - 300) / 300)) * 0.45);
   const jit = (k) => 1 + (Math.random() - 0.5) * 2 * k;
 
   // Each family plays through its own bus, levelled per version so that choosing by ear compares the sound, not its
   // loudness (measured offline through the game's master: tools in the brief). The targets, loudest 50 ms RMS:
   // a flipper -26 dBFS, a hard hit -26, a bumper -24, the ball rolling at full speed -32 (at a walk, about -40).
   // The old tones were -36 to -38: the machine is louder now and the rolling sits under every hit.
-  const LEVEL = { flip: { a: 0.42, b: 0.21, c: 0.92 }, hit: { a: 1, b: 1, c: 1 }, roll: { a: 0.21, b: 0.32, c: 0.2 } };
+  const LEVEL = { flip: { a: 0.42, b: 0.21, c: 0.92, r: 1, f: 1 }, hit: { a: 1, b: 1, c: 1, r: 1 }, roll: { a: 0.21, b: 0.32, c: 0.2 } };
   // the coils are loud by nature; these bring each one to its target
   const KIND = { bumper: 0.32, sling: 0.62, kick: 0.37, plunge: 0.42, steel: 0.75 };
-  function level(f) { dst = bus[f]; bus[f].gain.value = (LEVEL[f][pick[f]] || 1) * (o.level ? o.level[f] || 1 : 1); }
+  function level(f) { const v = recorded(f) ? pick[f] : voiceOf(f); dst = bus[f]; bus[f].gain.value = (LEVEL[f][v] || 1) * (o.level ? o.level[f] || 1 : 1); }
 
   // ---- the three building blocks ----
   // a burst of noise through one filter, a fast attack and an exponential fall
@@ -98,7 +182,16 @@ function create(sfx, opts) {
     c: { up(t) { strike(t, 0.008, 'bandpass', 3200, 3, 0.42); body(t, 172 * jit(0.04), 108, 0.045, 0.42); body(t, 1260 * jit(0.03), 1200, 0.02, 0.06, 'triangle'); },
          down(t) { strike(t, 0.006, 'bandpass', 2800, 3, 0.16); body(t, 150, 100, 0.03, 0.18); } },
   };
-  function flip(up) { if (!live()) return; level('flip'); const t = ac.currentTime + 0.002; (up ? FLIP[pick.flip].up : FLIP[pick.flip].down)(t); }
+  function flip(up) {
+    if (!live()) return; level('flip'); const t = ac.currentTime + 0.002;
+    if (recorded('flip')) {
+      // the coil's snap (with its chatter, 'f'); the release: a snap, softer and darker, the bat falling back to its stop
+      if (up) clip(take(pick.flip === 'f' ? 'flipFull' : 'flipUp', 5), t, 1, jit(0.03));
+      else clip(take('flipUp', 5), t, 0.3, 0.9 * jit(0.03), 2400);
+      return;
+    }
+    const v = voiceOf('flip'); (up ? FLIP[v].up : FLIP[v].down)(t);
+  }
 
   // ---- the ball hitting things: how hard sets the level and the brightness ----
   // kinds: rubber, wall, post, steel, target, flipper, bumper, sling, kick, rail, plunge
@@ -122,14 +215,26 @@ function create(sfx, opts) {
     // 'steel ball': the ball itself rings, faintly and briefly, on every hard contact
     if (set === 'b' && s > 0.15 && kind !== 'bumper' && kind !== 'steel') ring(t, 3650 * jit(0.02), 0.09, 0.05 * g);
   }
-  function hit(kind, speed) {
+  // the recorded takes for each kind: [set, takes, rate]. Coils play at their own loudness; a contact by how hard, and
+  // darker when soft; a gentle contact of any kind is a soft knock. Rails and the plunger stay synthesized.
+  const RK = { bumper: ['bumper', 4, 1, true], sling: ['sling', 3, 1, true], kick: ['bumper', 4, 0.82, true], target: ['target', 4, 1],
+    rubber: ['rubber', 5, 1], post: ['rubber', 5, 1.12], wall: ['wall', 4, 1], flipper: ['rubber', 5, 0.9], steel: ['target', 4, 1.25] };
+  function hit(kind, speed, x) {
     if (!live()) return;
     const now = ac.currentTime;
     if (lastHit[kind] != null && now - lastHit[kind] < 0.03) return;   // one sound a contact, not one a physics step
     lastHit[kind] = now; level('hit');
-    if (KIND[kind]) { const kg = ac.createGain(); kg.gain.value = KIND[kind]; kg.connect(bus.hit); dst = kg; }
     const s = Math.max(0, Math.min(1, ((speed || 900) - 200) / 1600)), g = 0.18 + 0.82 * s;
-    voice(pick.hit, kind, now + 0.002, g, s);
+    const r = RK[kind];
+    if (recorded('hit') && r) {
+      const t = now + 0.002, pan = panOf(x);
+      if (r[3]) clip(take(r[0], r[1]), t, 1, r[2] * jit(0.04), 0, pan);
+      else if (s < 0.2) clip(take('soft', 4), t, 0.5 + 2 * s, r[2] * jit(0.05), 2200 + 6000 * s, pan);
+      else clip(take(r[0], r[1]), t, g, r[2] * jit(0.05), 1500 + 14000 * Math.pow(s, 1.3), pan);
+      return;
+    }
+    if (KIND[kind]) { const kg = ac.createGain(); kg.gain.value = KIND[kind]; kg.connect(bus.hit); dst = kg; }
+    voice(voiceOf('hit'), kind, now + 0.002, g, s);
   }
 
   // ---- the ball travelling: noise whose colour and level follow its speed ----
@@ -139,7 +244,7 @@ function create(sfx, opts) {
     const grain = ac.createBufferSource(); grain.buffer = grainBuf; grain.loop = true;
     // the table: one filter whose cutoff rises with speed ('c' adds a hollow resonance, 'b' grain)
     const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.9; lp.frequency.value = 200;
-    const box = ac.createBiquadFilter(); box.type = 'peaking'; box.frequency.value = 260; box.Q.value = 4; box.gain.value = pick.roll === 'c' ? 12 : 0;
+    const box = ac.createBiquadFilter(); box.type = 'peaking'; box.frequency.value = 260; box.Q.value = 4; box.gain.value = voiceOf('roll') === 'c' ? 12 : 0;
     const gTable = ac.createGain(); gTable.gain.value = 0;
     const gbp = ac.createBiquadFilter(); gbp.type = 'bandpass'; gbp.frequency.value = 1000; gbp.Q.value = 1.1;
     const gGrain = ac.createGain(); gGrain.gain.value = 0;
@@ -151,18 +256,40 @@ function create(sfx, opts) {
     src.connect(lp); lp.connect(box); box.connect(gTable); gTable.connect(mix);
     grain.connect(gbp); gbp.connect(gGrain); gGrain.connect(mix);
     src.connect(r1); src.connect(r2); r1.connect(gRail); r2.connect(gRail); gRail.connect(mix);
-    level('roll'); mix.connect(bus.roll);
+    dst = bus.roll; bus.roll.gain.value = LEVEL.roll[voiceOf('roll')] * (o.level ? o.level.roll || 1 : 1); mix.connect(bus.roll);
     src.start(); grain.start();
     R = { src, grain, lp, gTable, gbp, gGrain, gRail, out: mix, v: pick.roll };
   }
+  // the recorded roll: one of the two loops, its rate, colour and level following the ball, panned with it
+  function buildRecRoll() {
+    if (RR) { try { RR.src.stop(); } catch (_) {} RR.out.disconnect(); }
+    const c = REC.clips.roll0, sr = rec.buf.sampleRate, off = (c[0] * rec.k + rec.shift) / sr, dur = c[1] * rec.k / sr;
+    const src = ac.createBufferSource(); src.buffer = rec.buf; src.loop = true; src.loopStart = off; src.loopEnd = off + dur;
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.5; lp.frequency.value = 2000;
+    const g = ac.createGain(); g.gain.value = 0;
+    let node = g; src.connect(lp); lp.connect(g);
+    let pan = null; if (ac.createStereoPanner) { pan = ac.createStereoPanner(); g.connect(pan); node = pan; }
+    node.connect(out); src.start(0, off);
+    RR = { src, lp, g, pan, out: node, base: c[2] };
+  }
   // speed in table units a second; where: 'table', 'rail', 'water' or '' (silent)
-  function roll(speed, where) {
-    if (!live()) { if (R) { R.gTable.gain.value = 0; R.gGrain.gain.value = 0; R.gRail.gain.value = 0; } return; }
+  function roll(speed, where, x) {
+    if (!live()) { if (R) { R.gTable.gain.value = 0; R.gGrain.gain.value = 0; R.gRail.gain.value = 0; } if (RR) RR.g.gain.value = 0; return; }
     if (!R || R.v !== pick.roll) buildRoll();
     const t = ac.currentTime, k = Math.max(0, Math.min(1, (speed || 0) / 1400)), tc = 0.05;
     const on = where && k > 0.02 ? 1 : 0, wet = where === 'water', rail = where === 'rail';
-    const level = on * Math.pow(k, 1.2);
-    const v = pick.roll;
+    const rv = recorded('roll');
+    if (rv && !RR) buildRecRoll();
+    if (RR) {
+      const lvl = rv ? on * Math.pow(k, 1.2) : 0;
+      RR.src.playbackRate.setTargetAtTime(rail ? 1.2 + 0.3 * k : 0.75 + 0.6 * k, t, tc);
+      RR.lp.frequency.setTargetAtTime(wet ? 500 : 1500 + 9000 * k, t, tc);
+      RR.g.gain.setTargetAtTime(RR.base * REC_TRIM.roll * lvl * (wet ? 0.6 : rail ? 0.7 : 1), t, tc);
+      if (RR.pan) RR.pan.pan.setTargetAtTime(panOf(x) * 0.9, t, 0.1);
+    }
+    // under the recorded roll, the synthesized rumble at half: the recordings were high-passed, the table's weight is this
+    const level = on * Math.pow(k, 1.2) * (rv ? 0.5 : 1);
+    const v = voiceOf('roll');
     const cut = wet ? 180 + 120 * k : v === 'c' ? 160 + 380 * k : 140 + 640 * k;
     R.lp.frequency.setTargetAtTime(cut, t, tc);
     const tableG = rail ? 0.05 : (v === 'b' ? 0.16 : v === 'c' ? 0.2 : 0.26) * (wet ? 0.6 : 1);
@@ -173,8 +300,10 @@ function create(sfx, opts) {
     R.gRail.gain.setTargetAtTime(rail ? level * 0.3 : 0, t, tc);
   }
 
-  return { flip, hit, roll, pick, VARIANTS, setPick(p) { Object.assign(pick, p); } };
+  // one clip by name, as cut (the Sound Lab's clip list): at its family's level, centred
+  function playClip(name) { if (!live() || recState !== 2) return false; level(/^flip/.test(name) ? 'flip' : 'hit'); clip(name, ac.currentTime + 0.002, 1, 1, 0, /^roll/.test(name) ? null : 0); return true; }
+  return { flip, hit, roll, playClip, pick, VARIANTS, setPick(p) { Object.assign(pick, p); }, recState: () => recState, REC, recInfo: () => (rec ? { shift: rec.shift, k: rec.k, sr: rec.buf.sampleRate, len: rec.buf.length } : null) };
 }
 
-root.ASCENT_SOUNDS = { create, VARIANTS };
+root.ASCENT_SOUNDS = { create, VARIANTS, REC };
 })(typeof window !== 'undefined' ? window : globalThis);
