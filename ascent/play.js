@@ -69,7 +69,11 @@ const SIM = (function () {
     // the gym's outlanes: a kickback at the foot of each, always ready, so an outlane is never a drain
     KICK_V: 1020, KICK_VX: 0,
     REPS_SET: 20,         // dumbbell hits to a set (a ring lamp every second hit); the first set is the amber drill
-    RAMP_MOUTH: 20,       // the gym ramp's mouth, half its width: a ball must cross it within this of its centre
+    // the gym ramp's mouth, half its width: a ball must cross it within this of its centre. It is the drawn mouth:
+    // at 20 its posts stood 14 inside the walls the player sees, and the shot from a cradle had a 12 ms window (61%
+    // of an aimer's ramp shots made it). At 34 the window is 64 ms, the easiest way up in the machine: the first
+    // room teaches the climb, the pool's way up (44 ms) and the hall's (timed to the cup) are harder.
+    RAMP_MOUTH: 34,
     RAMP_FRIC_G: 1400,     // the gym ramp's rolling loss going up, per second (the other rails: RAIL_FRIC)
     // the gym's gate: a door across the ramp's mouth, opened by three drills
     DOOR: true,           // tools only: false leaves the ramp open from the start, the way the gym played before the gate
@@ -231,9 +235,12 @@ const SIM = (function () {
     wall([[B.x0, B.y + 16], [B.x1, B.y + 16]], { kind: 'belt', draw: false });
     post(B.x0, B.y + 8, 8, false); post(B.x1, B.y + 8, 8, false);
   }
-  // the dumbbells: a cluster of three pop bumpers
+  // the dumbbells: a cluster of three pop bumpers, up and to the right, right of the treadmill's end.
+  // None stands over the centre drain (x 262-338): a ball kicked down off any of them lands on the right flipper
+  // or its sling. The first cluster had one at x 330, straight over the drain, and it threw a ball between the
+  // flippers within 0.3 s, no flipper touched, 1.2 times in every 100 hits (a perfect-reflex bot); here 0.56.
   // [x, y, r, room]: three dumbbells in the gym, three lifebuoys in the pool, three warning beacons in the hall
-  const BUMPERS = [[330, 2640, 27, 0], [432, 2572, 27, 0], [410, 2668, 27, 0], [400, 1180, 24, 1], [462, 1236, 24, 1], [400, 1290, 24, 1], [338, 600, 22, 2], [398, 596, 22, 2], [368, 648, 22, 2]];
+  const BUMPERS = [[392, 2560, 27, 0], [470, 2520, 27, 0], [450, 2610, 27, 0], [400, 1180, 24, 1], [462, 1236, 24, 1], [400, 1290, 24, 1], [338, 600, 22, 2], [398, 596, 22, 2], [368, 648, 22, 2]];
   BUMPERS.forEach(([x, y, r], i) => CIRC.push([x, y, r, BUMPER, i]));
   // the weight rack: a three-target drop bank on the rack, facing left
   function bank(centres, dir, half) { const L = Math.hypot(dir[0], dir[1]); return centres.map(([x, y]) => [x, y, dir[0] / L, dir[1] / L, half]); }

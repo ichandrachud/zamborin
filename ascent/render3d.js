@@ -959,7 +959,7 @@ export function create(o) {
   })();
   renderer.localClippingEnabled = true;
   // where each drill's light sets out from: its own lamps in the room
-  const DRILL_SRC = [[518, 2632], [104, 2479], [388, 2614]];
+  const DRILL_SRC = [[518, 2632], [104, 2479], [437, 2563]];
 
   // ============================================================
   // THE GYM'S GI BULBS, seen: warm bulbs along its walls and under its top slab. Ambient light, no rule.
@@ -1433,10 +1433,12 @@ export function create(o) {
   }
   // ---- the gym's three drills, each its own colour and its own lamp shape (colour is never the only cue) ----
   // red plates for the weight rack, blue flags for the pennants, amber dumbbells for the reps; the way up is cool white
-  // the ring of ten rep lamps round the three dumbbells: a circle about them (centre 388, 2614, radius 104), open only
-  // at the left where the ramp's arrows run, filling clockwise from the top left. Fitted to clear every bumper's skirt,
-  // the arrows and the other lamps by at least 5.
-  const REPS_C = [388, 2614], REPS_R = 104, REPS_ARC = Array.from({ length: 10 }, (_, k) => { const a = -2.55 + 4.7 * k / 9; return [REPS_C[0] + REPS_R * Math.cos(a), REPS_C[1] + REPS_R * Math.sin(a)]; });
+  // the arc of ten rep lamps round the three dumbbells (centre 412, 2592, radius 98, from 44 to 232 degrees): under them
+  // and down their left, open at the upper right where the canister and the weight rack stand; it fills from its upper
+  // left end, down and round to the right. Fitted by search: every lamp clears the bumper plates, the treadmill, the
+  // canister and its lamps, the rack and its lamps, the sling and the ramp's arrows by at least 12, the track the plates.
+  const REPS_C = [412, 2592], REPS_R = 98, REPS_A0 = 44 * Math.PI / 180, REPS_A1 = 232 * Math.PI / 180;
+  const REPS_ARC = Array.from({ length: 10 }, (_, k) => { const a = REPS_A1 - (REPS_A1 - REPS_A0) * k / 9; return [REPS_C[0] + REPS_R * Math.cos(a), REPS_C[1] + REPS_R * Math.sin(a)]; });
   // chevrons on a shot line: n lamps, the lead one `d1` along the line from `from` toward `to`, `gap` apart, pointing at `to`
   const chevs = (add, from, to, d1, n, gap, col, key, sz) => { const L = Math.hypot(to[0] - from[0], to[1] - from[1]), ux = (to[0] - from[0]) / L, uy = (to[1] - from[1]) / L, ang = Math.atan2(uy, ux);
     return Array.from({ length: n }, (_, j) => add({ shape: 'chev', x: from[0] + ux * (d1 - j * gap), y: from[1] + uy * (d1 - j * gap), ang, sz: sz || 10.5, col, light: 34, key, k: j })); };
@@ -1460,8 +1462,8 @@ export function create(o) {
     G.penChev = chevs(add, [338, 2930], [58, 2465], 380, 3, 30, DRILL.blue, 'pennant shot');
     // ---- AMBER, the dumbbells: ten dumbbell lamps on an arc round the three, one for every two reps; two amber chevrons under them ----
     G.reps = REPS_ARC.map(([x, y]) => add({ shape: 'dot', x, y, r: 8.5, col: DRILL.amber, light: 30, key: 'reps', gain: 1, rest: 0.15 }));
-    ARCS.push({ c: REPS_C, r: REPS_R, a0: -2.55, a1: -2.55 + 4.7, w: 34 });
-    G.repChev = [[356, 2768], [344, 2798]].map(([x, y], j) => add({ shape: 'chev', x, y, ang: Math.atan2(2640 - y, 380 - x), sz: 10.5, col: DRILL.amber, light: 34, key: 'reps shot', k: j }));
+    ARCS.push({ c: REPS_C, r: REPS_R, a0: REPS_A0, a1: REPS_A1, w: 34 });
+    G.repChev = chevs(add, [262, 2930], [437, 2563], 200, 2, 30, DRILL.amber, 'reps shot');
     // ---- the standups and the jackpot they light, violet ----
     G.jack = add({ shape: 'pill', x: 214, y: 2700, w: 36, h: 12, col: DRILL.violet, light: 30, key: 'jackpot' }); label('JACKPOT', 214, 2717, 5.6, 'center');
     G.marks = SIM.MARKS.map((id) => add({ shape: 'tri', x: 92, y: SIM.STANDS[id][1], ang: Math.PI, sz: 9, col: DRILL.violet, light: 26, key: 'standup' }));
