@@ -141,25 +141,26 @@ function create(sfx, opts) {
     if (pan != null && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; node.connect(p); node = p; }
     node.connect(dst); s.start(t, off, dur);
   }
-  // Each set's trim, measured through the game's real output (master 2.5 into the shared limiter, stereo): the limiter
-  // takes about 5 dB off these sharp recorded transients that it leaves on the synthesized ones, so the clips' own
-  // gains (exact without it) land short. Measured: every set within 0.7 dB of its target (brief, Update 25).
-  const REC_TRIM = { flipUp: 1.72, flipFull: 1.72, bumper: 2.99, sling: 2.21, target: 2.51, rubber: 2.95, wall: 2.24, soft: 1, roll: 1,
-    bellMid: 1.1, bellHigh: 1, ping: 1.4, chime: 1, chimes: 1 };
-  // the theme: its file is -30 dBFS RMS; through the chain it measured -21 (the fanfare chord's loudest 50 ms -15), above
-  // the hits' -26: at 0.7 it sits at -24, the look-up's one sound but not a blast
-  const THEME_GAIN = 0.7;
+  // Each set's trim to its target as heard in play (above), on top of the clip's own gain; measured, brief Update 27.
+  const REC_TRIM = { flipUp: 1.70, flipFull: 1.70, bumper: 2.37, sling: 2.42, target: 2.45, rubber: 2.34, wall: 2.40, soft: 1.29, roll: 1.54,
+    bellMid: 2.17, bellHigh: 2.16, ping: 1.94, chime: 1.8, chimes: 2.0 };
+  // the theme: its file is -30 dBFS RMS; at 1.25 it sits at -19 in play (its fanfare chord's loudest 50 ms about -11),
+  // just under the hits: the look-up's one sound, not a blast
+  const THEME_GAIN = 1.25;
   // a take from a set (flipUp0..4 and so on), never the same one twice running
   const lastTake = {};
   function take(set, n) { let i = Math.floor(Math.random() * n); if (n > 1 && i === lastTake[set]) i = (i + 1 + Math.floor(Math.random() * (n - 1))) % n; lastTake[set] = i; return set + i; }
   const panOf = (x) => (x == null ? null : Math.max(-1, Math.min(1, (x - 300) / 300)) * 0.45);
   const jit = (k) => 1 + (Math.random() - 0.5) * 2 * k;
 
-  // Each family plays through its own bus, levelled per version so that choosing by ear compares the sound, not its
-  // loudness (measured offline through the game's master: tools in the brief). The targets, loudest 50 ms RMS:
-  // a flipper -26 dBFS, a hard hit -26, a bumper -24, the ball rolling at full speed -32 (at a walk, about -40).
-  // The old tones were -36 to -38: the machine is louder now and the rolling sits under every hit.
-  const LEVEL = { flip: { a: 0.42, b: 0.21, c: 0.92, r: 1, f: 1 }, hit: { a: 1, b: 1, c: 1, r: 1 }, roll: { a: 0.21, b: 0.32, c: 0.2 } };
+  // Each family plays through its own bus, levelled so that choosing by ear compares the sound, not its loudness.
+  // Levels are as heard in play (2026-11-25, corrected): loudest 50 ms RMS through the game's master and the shared
+  // limiter, the limiter already open. A flipper -20 dBFS, a hard hit -20, a bumper or sling -18, the ball rolling at
+  // full speed -26, a target's bell -21, a drill's chord -16.5, the theme -19. (The first measurements started each sound
+  // at the very start of a render, inside the limiter's start-up dip, and read 4-10 dB low; they set these too loud
+  // for the recordings and too quiet for the rest. Every sound then plays as it measured: a game's first sound only
+  // meets the dip once.) The synthesized versions are the fallback, levelled to the same targets.
+  const LEVEL = { flip: { a: 0.22, b: 0.11, c: 0.48, r: 1, f: 1 }, hit: { a: 0.58, b: 0.58, c: 0.58, r: 1 }, roll: { a: 0.47, b: 0.70, c: 0.44 } };
   // the coils are loud by nature; these bring each one to its target
   const KIND = { bumper: 0.32, sling: 0.62, kick: 0.37, plunge: 0.42, steel: 0.75 };
   function level(f) { const v = recorded(f) ? pick[f] : voiceOf(f); dst = bus[f]; bus[f].gain.value = (LEVEL[f][v] || 1) * (o.level ? o.level[f] || 1 : 1); }
@@ -299,8 +300,9 @@ function create(sfx, opts) {
       RR.g.gain.setTargetAtTime(RR.base * REC_TRIM.roll * lvl * (wet ? 0.6 : rail ? 0.7 : 1), t, tc);
       if (RR.pan) RR.pan.pan.setTargetAtTime(panOf(x) * 0.9, t, 0.1);
     }
-    // under the recorded roll, the synthesized rumble at half: the recordings were high-passed, the table's weight is this
-    const level = on * Math.pow(k, 1.2) * (rv ? 0.5 : 1);
+    // under the recorded roll, the synthesized rumble (the recordings were high-passed: the table's weight is this), at
+    // the level that keeps the pair at its target
+    const level = on * Math.pow(k, 1.2) * (rv ? 0.77 : 1);
     const v = voiceOf('roll');
     const cut = wet ? 180 + 120 * k : v === 'c' ? 160 + 380 * k : 140 + 640 * k;
     R.lp.frequency.setTargetAtTime(cut, t, tc);
