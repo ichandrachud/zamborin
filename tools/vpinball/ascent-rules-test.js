@@ -37,6 +37,12 @@ console.log('canisters');
 { const s = S.CANS[0]; const w = at(s.x, s.y - 70, 0, 200); w.g.o2 = 40; run(w, 0.6); ok(w.stats.cans === 0, 'a ball falling onto a canister from above is not taken'); }
 { const s = S.CANS[0]; const w = at(s.x, s.y + 60, 0, -500); w.canT[s.i] = w.t - 1; w.g.o2 = 40; run(w, 0.5); ok(w.stats.cans === 0, 'a dark canister does not take the ball'); }
 
+{ // the gym's canister hangs under the treadmill: a ball shot straight up into its mouth is taken; 22 off its centre it
+  // misses the mouth and comes back off the belt
+  const s = S.CANS[0]; const w = at(s.x, s.y + 90, 0, -800); w.g.o2 = 40; run(w, 0.5, (q) => q.hold >= 0);
+  const w2 = at(s.x + 22, s.y + 90, 0, -800); w2.g.o2 = 40; run(w2, 0.6);
+  ok(s.room === 0 && w.hold === s.i && w2.stats.cans === 0 && w2.vy > 0, 'the gym\'s canister, under the treadmill: taken from straight below, missed 22 off its mouth (' + (w2.vy > 0 ? 'came back down' : 'did not') + ')'); }
+
 console.log('falls and the foot');
 { const w = at(300, 1960, 0, 200); run(w, 1.5, (q) => q.room === 0 && q.y > 2100); ok(w.room === 0 && w.stats.falls === 1 && w.stats.roomsLost === 1, 'the pool\'s centre drain drops the ball into the gym (a fall, a room lost)'); }
 { const w = at(300, 960, 0, 200); run(w, 20, (q) => q.room === 0 && q.y > 2050); ok(w.stats.falls === 2 && w.stats.roomsLost === 2, 'falls cascade with nobody flipping: the hall to the pool to the gym (' + w.stats.falls + ' falls)'); }

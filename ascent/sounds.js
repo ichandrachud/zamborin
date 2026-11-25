@@ -18,8 +18,8 @@
    follow the ball's speed, a different voice on a wire rail and under water.
 
    Three versions of each family (flip, hit, roll), 'a' 'b' 'c', so the owner
-   can choose by ear. The game takes ?flip= ?hit= ?roll= to try them; the
-   chosen ones become the defaults.
+   can choose by ear. The game takes ?flip= ?hit= ?roll= to try them. The
+   owner chose flip c, hit b, roll a (2026-11-25): those are the defaults.
 
    It rides the shared sfx's context and master (shared/sfx.js out()), so the
    sound switch, the master gain and the limiter all apply. It never creates
@@ -36,7 +36,8 @@ const VARIANTS = {
 
 function create(sfx, opts) {
   const o = opts || {};
-  const pick = Object.assign({ flip: 'a', hit: 'a', roll: 'a' }, o.pick || {});
+  // the owner's picks, 2026-11-25: the tight snap, the steel ball, the low rumble
+  const pick = Object.assign({ flip: 'c', hit: 'b', roll: 'a' }, o.pick || {});
   let ac = null, out = null, noiseBuf = null, grainBuf = null, R = null, dst = null, bus = null;
   const lastHit = {};
 

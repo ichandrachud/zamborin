@@ -57,7 +57,11 @@ const SIM = (function () {
     PLUNGE_V: 1900, PULL_T: 1.2,
     STUCK_T: 4, STUCK_D: 3,
     // oxygen (seconds of air)
-    O2_MAX: 180, O2_DRAIN: 1, O2_CAN: 60, O2_FOOT: 36, CAN_HOLD: 1.0, CAN_DARK: 30,
+    // CAN_DARK: a canister rests this long after use (the gym's relights at once off the F I T lanes, the pool's and the
+    // hall's off their flag banks). 60, not 30, since the gym's became a real shot (2026-11-25): at 30 a player who
+    // can make it refills faster than the air runs out, and oxygen stops being a way to lose (aimer: 1 run in 40 ran
+    // out; at 60, 5 in 40, against 7 when the canister could not be made at all).
+    O2_MAX: 180, O2_DRAIN: 1, O2_CAN: 60, O2_FOOT: 36, CAN_HOLD: 1.0, CAN_DARK: 60,
     O2_LOW: 30,           // the gauge turns coral, and a note says so, below this
     // the pool
     WATER_K: 0.5,         // drag toward the water's own velocity: a linear part, per second,
@@ -327,7 +331,13 @@ const SIM = (function () {
   // ---------- saucers: the oxygen canisters and the simulator capsule ----------
   // [x, y, capture radius, kick vx, kick vy, kind, room]
   const SAUCERS = [
-    { x: 514, y: 2442, cap: 18, kick: [-60, 120], kind: 'can', room: 0 },     // every canister kicks out toward its own wall,
+    // The gym's hangs under the treadmill, the belt its cover (owner, 2026-11-25: "canister a real shot"). Beside the
+    // clock it could not be made: 4-12 ms from a cradle, the dumbbells in every line to it. Here it takes the left
+    // flipper's steep shot, which used to die on the belt's underside: 60 ms in all from the left cradle (widest 28),
+    // 56 from the right (16), harder than the ramp (64 in one window). Its mouth is 14, not 18: at 18 it was easier
+    // than the ramp. It kicks out to the right, into the dumbbells.
+    { x: 315, y: 2512, cap: 14, kick: [150, 30], kind: 'can', room: 0, noTank: true },
+    // every other canister kicks out toward its own wall,
     { x: 58, y: 1470, cap: 18, kick: [-200, 0], kind: 'can', room: 1 },      // so the ball comes down the side into the inlane (over the left vent: ride the bubbles to it)
     { x: 72, y: 470, cap: 18, kick: [-120, 0], kind: 'can', room: 2 },
     { x: 468, y: 606, cap: 18, kick: [-280, 80], kind: 'scoop', room: 2 },
@@ -335,7 +345,7 @@ const SIM = (function () {
   // Each is a cup that faces down: it takes a ball shot up into it, and the
   // tank above it turns away a ball that falls onto it from above.
   SAUCERS.forEach((s, i) => {
-    s.i = i; post(s.x, s.y - 30, 13, false);
+    s.i = i; if (!s.noTank) post(s.x, s.y - 30, 13, false);
     // by a side wall, a hood from the wall over the tank, so nothing settles between them
     const R0 = ROOMS[s.room];
     if (s.x - R0.xl < 70) wall([[R0.xl, s.y - 56], [s.x + 10, s.y - 40]], { rad: 3, w: 4, kind: 'hood' });
@@ -1113,7 +1123,7 @@ function onResize() {
 const sfx = root.ZSFX ? root.ZSFX.create({ storageKey: 'zam.ascent.sfx', gain: 2.5 }) : null;
 let soundOn = sfx ? sfx.isOn() : false;
 // The machine's own sounds (ascent/sounds.js): the flippers, every hit, the rolling. Three versions of each to
-// choose from by ear: ?flip=a|b|c &hit=a|b|c &roll=a|b|c (the defaults are 'a' until the owner picks).
+// choose from by ear: ?flip=a|b|c &hit=a|b|c &roll=a|b|c (the defaults are the owner's picks: c, b, a).
 const SND_PICK = (() => { const q = new URLSearchParams(root.location ? root.location.search : ''), p = {};
   for (const k of ['flip', 'hit', 'roll']) { const v = q.get(k); if (v && /^[abc]$/.test(v)) p[k] = v; } return p; })();
 const snd = sfx && root.ASCENT_SOUNDS ? root.ASCENT_SOUNDS.create(sfx, { pick: SND_PICK }) : null;
@@ -1687,7 +1697,7 @@ function closeCard() {
 // looking ahead of a fast ball. A relaunch is a cut, never a pan down the
 // building. On a phone the view frames the ball's whole room and eases to the
 // next when the ball changes room.
-const TOP_LIMIT = -90, TOP_INTRO = -170, BOT_LIMIT = 3205;
+const TOP_LIMIT = -90, TOP_INTRO = -170, BOT_LIMIT = 3074;   // the foot: the lockdown bar (render3d APRON_Y1 3062); it was 3205 under the old apron's cards
 function camClamp(cy, span, top) { return Math.max((top == null ? TOP_LIMIT : top) + span / 2, Math.min(BOT_LIMIT - span / 2, cy)); }
 // Where the camera rests for a ball in a room: the room's floor (in the gym,
 // the apron) at the foot of the view, a strip of the room above at its top.

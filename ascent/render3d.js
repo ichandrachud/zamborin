@@ -52,7 +52,10 @@ const SLAB_H = 58;          // floors and ceilings between the rooms
 const CAB_H = 44;           // the cabinet's sides, a little prouder than the rooms' walls
 const CAB_X0 = -22, CAB_X1 = 622;          // the cabinet's outer faces
 const CAB_TOP = -150;       // the cabinet's top end, over the hall's roof
-const APRON_Y0 = 3014, APRON_Y1 = 3196;    // the apron: from the gym's floor to the lockdown bar
+// the apron: from the gym's floor to the lockdown bar. A lip, nothing on it: it was 182 tall and carried two rules
+// cards and a badge, which the camera showed every time it followed a low ball down (owner, 2026-11-25: "taking up a
+// lot of real estate"). The rules live in the Rules card.
+const APRON_Y0 = 3014, APRON_Y1 = 3062;
 const LADDER_X = 6;         // the height ladder: a lamp a metre, up the cabinet's left side
 const LX = 0.28, LY = 0.42; // a shadow's offset on the wall per unit of height: down the wall and a little right
 // The gym's painting is a bright day; a machine's lamps carry only on a moody
@@ -512,42 +515,18 @@ export function create(o) {
   }
 
   // ============================================================
-  // THE APRON at the machine's foot: a navy gunmetal plate from the gym's floor
-  // to the lockdown bar, its drain cut between the flippers, two cards
+  // THE APRON at the machine's foot: a navy gunmetal lip from the gym's floor
+  // to the lockdown bar, its drain cut between the flippers
   // ============================================================
   const APX0 = 36, APX1 = 600, APW = APX1 - APX0, APH = APRON_Y1 - APRON_Y0;
   const apronCanvas = cv(2048, Math.round(2048 * APH / APW)), apronTex = ctex(apronCanvas);
   function paintApron() {
-    const c = apronCanvas, g = c.getContext('2d'), k = c.width / APW, FONT = 'AscentInter, Inter, sans-serif';
+    const c = apronCanvas, g = c.getContext('2d'), k = c.width / APW;
     g.setTransform(1, 0, 0, 1, 0, 0);
     const bg = g.createLinearGradient(0, 0, 0, c.height); bg.addColorStop(0, '#222B3D'); bg.addColorStop(0.12, '#182032'); bg.addColorStop(1, '#0D121C');
     g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
     for (let y = 0; y < c.height; y += 3) { g.fillStyle = 'rgba(255,255,255,' + (0.012 + 0.012 * Math.sin(y * 1.7)) + ')'; g.fillRect(0, y, c.width, 1); }
     const lip = g.createLinearGradient(0, 0, 0, 10 * k); lip.addColorStop(0, 'rgba(150,170,205,0.45)'); lip.addColorStop(1, 'rgba(150,170,205,0)'); g.fillStyle = lip; g.fillRect(0, 0, c.width, 10 * k);
-    g.setTransform(k, 0, 0, k, -APX0 * k, -APRON_Y0 * k);
-    const fit = (t, cap, maxW) => { let s2 = cap; g.font = '800 ' + (s2 / 0.727) + 'px ' + FONT; while (s2 > 5.5 && g.measureText(t).width + t.length * s2 * 0.1 > maxW) { s2 -= 0.2; g.font = '800 ' + (s2 / 0.727) + 'px ' + FONT; } return s2; };
-    const say = (t, x, y, cap, col) => { g.font = '800 ' + (cap / 0.727) + 'px ' + FONT; g.fillStyle = col; g.textBaseline = 'alphabetic'; let w = 0; for (const ch of t) w += g.measureText(ch).width + cap * 0.1; let cx = x - w / 2; for (const ch of t) { g.fillText(ch, cx, y); cx += g.measureText(ch).width + cap * 0.1; } };
-    const CARDS = [
-      { x0: 50, title: 'CLIMB', lines: ['THREE DRILLS OPEN THE GATE', 'THE RAMP TAKES YOU UP', 'MISS AND YOU FALL'] },
-      { x0: 374, title: 'OXYGEN', lines: ['THE CLOCK IS YOUR AIR', 'GREEN CANISTERS REFILL', 'THE FOOT COSTS 36 S'] },
-    ];
-    for (const cd of CARDS) {
-      const x0 = cd.x0, y0 = APRON_Y0 + 40, w = 176, h = 128, cx = x0 + w / 2;
-      g.save(); g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 4 * k; g.shadowOffsetY = 1.5 * k; g.fillStyle = '#F3EBDC'; g.beginPath(); g.roundRect(x0, y0, w, h, 6); g.fill(); g.restore();
-      g.fillStyle = '#1A2438'; g.beginPath(); g.roundRect(x0 + 6, y0 + 6, w - 12, 24, 4); g.fill();
-      if (NOWORDS) continue;
-      say(cd.title, cx, y0 + 6 + 12 + 5.5, fit(cd.title, 11, w - 30), '#F3EBDC');
-      const cap = Math.min(...cd.lines.map((t) => fit(t, 8.4, w - 18)));
-      cd.lines.forEach((t, i) => say(t, cx, y0 + 52 + i * 25, cap, '#1A2438'));
-    }
-    // the centre: the machine's badge, a gold ring and a stack of chevrons pointing up (the way you go)
-    { const cx = 299, cy = APRON_Y0 + 104, r = 50;
-      const rg = g.createLinearGradient(0, cy - r, 0, cy + r); rg.addColorStop(0, '#F6D27A'); rg.addColorStop(1, '#A7782A');
-      g.fillStyle = rg; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
-      const ng = g.createRadialGradient(cx - 10, cy - 14, 4, cx, cy, r - 6); ng.addColorStop(0, '#2B3E6E'); ng.addColorStop(1, '#101A33');
-      g.fillStyle = ng; g.beginPath(); g.arc(cx, cy, r - 6, 0, Math.PI * 2); g.fill();
-      for (let i = 0; i < 3; i++) { const y = cy + 20 - i * 18, a = 1 - i * 0.22; g.fillStyle = 'rgba(255,236,196,' + a + ')'; g.beginPath(); g.moveTo(cx, y - 14); g.lineTo(cx + 22, y + 4); g.lineTo(cx + 13, y + 4); g.lineTo(cx, y - 6); g.lineTo(cx - 13, y + 4); g.lineTo(cx - 22, y + 4); g.closePath(); g.fill(); }
-      g.fillStyle = '#FFF4E2'; star(g, cx, cy - 32, 6); }
     apronTex.needsUpdate = true;
   }
   paintApron();
@@ -1088,7 +1067,21 @@ export function create(o) {
   const cans = SIM.SAUCERS.map((s) => {
     decal(HOLE, s.x, s.y, 19); put('chrome', placed(flat(new TorusGeometry(19.5, 2.2, 8, 36)), s.x, s.y, 1));
     const out = { s };
-    if (s.kind === 'can') {
+    if (s.kind === 'can' && s.noTank) {
+      // the gym's hangs under the treadmill: its tank lies across the treadmill's front, strapped to the frame, a
+      // valve down to the cup (the belt is the cup's cover; nothing of the tank is solid)
+      const g = new Group(); g.position.set(WX(s.x), 38, WZ(2476)); scene.add(g);
+      const tankMat = std({ color: 0x2F8F68, roughness: 0.28, metalness: 0.35 });
+      g.add(new Mesh(new CylinderGeometry(9, 9, 30, 24).rotateZ(Math.PI / 2), tankMat));
+      for (const d of [-1, 1]) { const dome = new Mesh(new SphereGeometry(9, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).rotateZ(-d * Math.PI / 2), tankMat); dome.position.x = d * 15; g.add(dome); }
+      const valve = new Mesh(new CylinderGeometry(3, 3, 14, 12).rotateX(Math.PI / 2), M.chrome); valve.position.set(0, -6, 14); g.add(valve);
+      for (const d of [-1, 1]) { const strap = new Mesh(new CylinderGeometry(9.5, 9.5, 3, 24, 1, true).rotateZ(Math.PI / 2), M.gun); strap.position.x = d * 10; g.add(strap); }
+      const bandMat = std({ color: 0xF4F1E8, emissive: 0x9CF2C8, emissiveIntensity: 0, roughness: 0.3 });
+      g.add(new Mesh(new CylinderGeometry(9.6, 9.6, 7, 24, 1, true).rotateZ(Math.PI / 2), bandMat));
+      const glow = new Mesh(flat(new PlaneGeometry(90, 90)), glowMat('#7FF2BE', 0)); glow.position.set(WX(s.x), 2, WZ(s.y - 4)); scene.add(glow);
+      castShadow((c) => c.fillRect(s.x - 26, 2468, 52, 20), 26, 0.5, null, 2476);
+      Object.assign(out, { g, bandMat, glow, lit: -1 });
+    } else if (s.kind === 'can') {
       const g = new Group(); g.position.set(WX(s.x), 14, WZ(s.y - 30)); scene.add(g);
       const tankMat = std({ color: 0x2F8F68, roughness: 0.28, metalness: 0.35 });
       g.add(new Mesh(new CylinderGeometry(12, 12, 34, 24).rotateX(Math.PI / 2), tankMat));
@@ -1433,11 +1426,14 @@ export function create(o) {
   }
   // ---- the gym's three drills, each its own colour and its own lamp shape (colour is never the only cue) ----
   // red plates for the weight rack, blue flags for the pennants, amber dumbbells for the reps; the way up is cool white
-  // the arc of ten rep lamps round the three dumbbells (centre 412, 2592, radius 98, from 44 to 232 degrees): under them
-  // and down their left, open at the upper right where the canister and the weight rack stand; it fills from its upper
-  // left end, down and round to the right. Fitted by search: every lamp clears the bumper plates, the treadmill, the
-  // canister and its lamps, the rack and its lamps, the sling and the ramp's arrows by at least 12, the track the plates.
-  const REPS_C = [412, 2592], REPS_R = 98, REPS_A0 = 44 * Math.PI / 180, REPS_A1 = 232 * Math.PI / 180;
+  // the arc of ten rep lamps round the three dumbbells: under them and up their left, open at the upper right where the
+  // weight rack stands; it fills from its upper left end, down and round to the right. Fitted by search: every lamp clears
+  // the bumper plates, the treadmill, the canister and its lamps, the rack, the sling and the ramp's arrows by at least 12.
+  // Refitted 2026-11-25 when the canister came under the treadmill (it was 412, 2592, 98, 44-232): the arc stops short of
+  // the canister's lamps and its chevrons. Every lamp clears everything by 12.8, the lamps 21 apart, the band 11.7 clear.
+  const REPS_C = [412, 2584], REPS_R = 102, REPS_A0 = 40 * Math.PI / 180, REPS_A1 = 148 * Math.PI / 180;
+  // the canister's chevrons stand straight under it (both flippers make it: the left 60 ms, the right 56), and its +60 S
+  const CAN_SHOT = [315, 2700], CAN_LABEL = [362, 2514];
   const REPS_ARC = Array.from({ length: 10 }, (_, k) => { const a = REPS_A1 - (REPS_A1 - REPS_A0) * k / 9; return [REPS_C[0] + REPS_R * Math.cos(a), REPS_C[1] + REPS_R * Math.sin(a)]; });
   // chevrons on a shot line: n lamps, the lead one `d1` along the line from `from` toward `to`, `gap` apart, pointing at `to`
   const chevs = (add, from, to, d1, n, gap, col, key, sz) => { const L = Math.hypot(to[0] - from[0], to[1] - from[1]), ux = (to[0] - from[0]) / L, uy = (to[1] - from[1]) / L, ang = Math.atan2(uy, ux);
@@ -1476,13 +1472,14 @@ export function create(o) {
     // ---- the slingshots: a lamp along each one's face, lit as it fires ----
     G.sling = SIM.SLINGS.map((S2, i) => ({ S2, i })).filter((q) => q.S2.room === 0).map(({ S2, i }) => { const a = S2.pts[0], c = S2.pts[2], n = S2.n;
       const o = add({ shape: 'pill', x: (a[0] + c[0]) / 2 + n[0] * 20, y: (a[1] + c[1]) / 2 + n[1] * 20, ang: Math.atan2(c[1] - a[1], c[0] - a[0]), w: 22, h: 8, col: CRM, light: 26, key: 'sling' }); o.si = i; return o; });
-    // ---- the oxygen canister: a ring lit when it will take the ball, six lamps that fill while it rests, two green chevrons under
-    // it lit when it is lit AND worth a shot (the tank would take at least half a canister) ----
+    // ---- the oxygen canister, under the treadmill: a ring lit when it will take the ball, six lamps that fill while it
+    // rests (one every ten seconds), +60 S printed beside it the way -36 S is printed at the drain, and two green chevrons
+    // under it pointing up, lit when it is lit AND worth a shot (the tank would take half a canister) ----
     { const s = SIM.SAUCERS[0];
-      G.can = add({ shape: 'ring', x: s.x, y: s.y, r: 30, r0: 25.5, col: C.green, light: 64, key: 'canister' });
-      G.recharge = [0, 1, 2, 3, 4, 5].map((i) => { const a = (25 + i * 26) * Math.PI / 180; return add({ shape: 'dot', x: s.x + Math.cos(a) * 39, y: s.y + Math.sin(a) * 39, r: 4.2, col: C.green, light: 20, key: 'recharge' }); });
-      label('OXYGEN', s.x - 50, s.y + 4, 5.6, 'center');
-      G.canChev = [2544, 2518].map((y, j) => add({ shape: 'chev', x: s.x, y, ang: -Math.PI / 2, sz: 9.5, col: C.green, light: 28, key: 'canister shot', k: j })); }
+      G.can = add({ shape: 'ring', x: s.x, y: s.y, r: 26, r0: 22, col: C.green, light: 64, key: 'canister' });
+      G.recharge = [0, 1, 2, 3, 4, 5].map((i) => { const a = (25 + i * 26) * Math.PI / 180; return add({ shape: 'dot', x: s.x + Math.cos(a) * 34, y: s.y + Math.sin(a) * 34, r: 4.2, col: C.green, light: 20, key: 'recharge' }); });
+      label('+60 S', CAN_LABEL[0], CAN_LABEL[1], 5.6, 'center');
+      G.canChev = chevs(add, CAN_SHOT, [s.x, s.y], 125, 2, 30, C.green, 'canister shot', 9.5); }
     // ---- the plunger lane: the launch's strength, lamp by lamp as the plunger is pulled ----
     G.power = [0, 1, 2, 3, 4, 5].map((i) => add({ shape: 'dot', x: 580, y: 2912 - i * 34, r: 5, col: CRM, light: 22, gain: 0.5, key: 'power' }));
     // ---- the clock is the oxygen gauge: twelve lamps round its face, a quarter minute each ----
@@ -1695,7 +1692,7 @@ export function create(o) {
   // way up has one, breathing slowly while the ball is in that room: the way up is the brightest thing there.
   const FLASH = [
     { room: 0, x: 200, y: 2578, h: 35, col: '#E6F0FF', way: true },    // the gym's ramp mouth, beside its gate (cool white: the way up)
-    { room: 0, x: 560, y: 2384, h: WALL_H, col: '#5CFFA8' },                                               // the gym's canister
+    { room: 0, x: 236, y: 2476, h: 40, col: '#5CFFA8' },                                                    // the gym's canister: on the treadmill's left roller
     { room: 1, x: 500, y: 1150, h: 35, col: '#FFC24A', way: true },                                         // the pool's neck, on its left post
     { room: 1, x: 22, y: 1420, h: WALL_H, col: '#5CFFA8' },                                                 // the pool's canister
     { room: 2, x: 368, y: 8, h: SLAB_H, col: '#FFE2A8', way: true },                                        // the roof hatch: the way out
@@ -1946,7 +1943,7 @@ export function create(o) {
     }
     // ---- the kickbacks fire ----
     for (let i = 0; i < kickers.length; i++) { const a = t - w.kickT[i], k = a >= 0 && a < 0.2 ? Math.sin(Math.PI * a / 0.2) : 0; kickers[i].g.position.z = WZ(kickers[i].Q.y + 30) - (REDUCED ? 0 : k * 16); }
-    // ---- canisters: lit, or refilling (the band fills over the 30 s) ----
+    // ---- canisters: lit, or refilling (the band fills over the dark time) ----
     for (const c of cans) {
       if (c.s.kind === 'scoop') continue;
       const since = t - w.canT[c.s.i], lit = since >= SIM.K.CAN_DARK, f = lit ? 1 : clamp(since / SIM.K.CAN_DARK, 0, 1);
