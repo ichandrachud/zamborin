@@ -1314,6 +1314,7 @@ function drawNote(nt) {
   ctx.fillText(fitText(nt.text, tw - 24), cx, cy + 1); ctx.textAlign = 'left'; ctx.textBaseline = 'top';
 }
 function drawAwards(w) {
+  if (intro && intro.wait && !card) { drawNote({ text: MODE === 'mobile' ? 'Tap to start' : 'Press any key to start', kind: 'big' }); return; }
   const nt = w.notes[w.notes.length - 1];
   if (nt && w.t - nt.t < 2.2 && !card) drawNote(nt);
 }
@@ -1629,6 +1630,7 @@ const RIGHT_KEYS = new Set(['Slash', 'ShiftRight', 'ArrowRight']);
 const PLUNGE_KEYS = new Set(['Space', 'Enter', 'NumpadEnter', 'ArrowDown']);
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (firstPress()) { e.preventDefault(); return; }
   skipIntro();
   if (card && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); if (!e.repeat) closeCard(); return; }
   if (LEFT_KEYS.has(e.code)) { e.preventDefault(); if (!e.repeat) { keyL = true; applyKeys(e); } }
@@ -1652,9 +1654,11 @@ const inBox = (b, x, y) => b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b
 let drag = null, pillDown = null;
 canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
+  const [x, y] = toLogical(e);
+  // the first press starts the waiting look-up; a press on a button still does what the button does
+  if (firstPress() && !card && !pills.some((p) => inBox(p, x, y))) return;
   skipIntro();
   if (sfx) { sfx.ensureAudio(); if (snd && soundOn) snd.warm(); }
-  const [x, y] = toLogical(e);
   if (card) {
     if (inBox(ctaBox, x, y)) { pillDown = 'cta'; return; }
     if (cardBox && x >= cardBox.x && x <= cardBox.x + cardBox.w && y >= cardBox.bodyY && y <= cardBox.bodyY + cardBox.bodyH) {
@@ -1687,7 +1691,7 @@ canvas.addEventListener('pointerup', pointerEnd);
 canvas.addEventListener('pointercancel', pointerEnd);
 canvas.addEventListener('wheel', (e) => { if (card) { e.preventDefault(); rulesScroll += e.deltaY; } }, { passive: false });
 function pressPill(id) {
-  if (id === 'sound') { soundOn = !soundOn; if (sfx) sfx.setOn(soundOn); if (!soundOn && snd) snd.theme(false); }
+  if (id === 'sound') { soundOn = !soundOn; if (sfx) sfx.setOn(soundOn); if (!soundOn && snd) snd.theme(false); if (intro) intro.wait = false; }
   else if (id === 'restart') { T().levelRestart(1); restart(); }
   else if (id === 'rules') { card = 'rules'; rulesScroll = 0; releaseAll(); }
 }
@@ -1716,9 +1720,25 @@ function restCy(room, span) {
 const INTRO = { hold0: 0.5, up: 2.6, hold1: 0.9, down: 1.9 };
 let intro = null;
 const smooth = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * u * (u * (u * 6 - 15) + 10); };
-// the theme plays with the look-up (silent on a first visit: a browser plays nothing before the first press)
-function startIntro() { intro = REDUCED_MOTION ? null : { t: 0, skipAt: -1, skipFrom: 0 }; if (intro && snd && soundOn) snd.theme(true); }
-function skipIntro() { if (intro && intro.skipAt < 0) { intro.skipAt = intro.t; intro.skipFrom = cam.cy; if (snd) snd.theme(false); } }
+// The theme plays with the look-up. A browser plays nothing before the first press, so on a first visit (sound on) the
+// look-up waits at the gym, the game on screen, with one line, 'Press any key to start' (owner, 2026-11-27: the first
+// pan should have its music). That press wakes the sound and starts the look-up and the theme, and does nothing else:
+// one press into the game (DESIGN-SYSTEM 10.1 allows one). A press during the look-up skips it, as before.
+let pressedOnce = false;
+function startIntro() {
+  intro = REDUCED_MOTION ? null : { t: 0, skipAt: -1, skipFrom: 0, wait: !pressedOnce && !!snd && soundOn };
+  if (intro && !intro.wait && snd && soundOn) snd.theme(true);
+}
+function skipIntro() { if (intro && !intro.wait && intro.skipAt < 0) { intro.skipAt = intro.t; intro.skipFrom = cam.cy; if (snd) snd.theme(false); } }
+// the first press: true if it was spent starting the waiting look-up
+function firstPress() {
+  if (pressedOnce) return false;
+  pressedOnce = true;
+  if (!intro || !intro.wait) return false;
+  intro.wait = false; intro.t = 0;
+  if (sfx) { sfx.ensureAudio(); if (snd && soundOn) { snd.warm(); snd.theme(true); } }
+  return true;
+}
 function introCy(span) {
   const I = INTRO, low = camClamp(restCy(0, span), span), high = camClamp(-1e9, span, TOP_INTRO), t = intro.t;
   if (intro.skipAt >= 0) { const u = (t - intro.skipAt) / 0.7; if (u >= 1) return null; return intro.skipFrom + (low - intro.skipFrom) * smooth(u); }
@@ -1733,7 +1753,7 @@ function stepCamera(dt) {
   const w = world, span0 = spanFor(intro ? 0 : w.room);
   let span = span0, target = cam.cy, cx = 300;
   if (intro) {
-    intro.t += dt;
+    if (!intro.wait) intro.t += dt;
     const cy = w.phase === 'ready' || w.phase === 'play' ? introCy(span0) : null;
     if (cy != null) { cam.cy = cy; cam.span = span0; cam.cx = cx; camReady = true; lastPhase = w.phase; if (r3d) r3d.setView(cam); return; }
     intro = null;
@@ -1886,7 +1906,7 @@ if (HARNESS) {
     stats: (reset) => r3d && r3d.stats(reset),
     get measure() { return r3d && r3d.measure; },
     noWords(on) { noWords = !!on; if (r3d) r3d.measure.noWords(on); },
-    get intro() { return intro && Object.assign({}, intro); }, startIntro, skipIntro, INTRO,
+    get intro() { return intro && Object.assign({}, intro); }, startIntro, skipIntro, firstPress, INTRO,
     set card(v) { card = v; rulesScroll = 0; } };
 }
 
