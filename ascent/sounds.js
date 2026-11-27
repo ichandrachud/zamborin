@@ -229,7 +229,8 @@ function create(sfx, opts) {
     if (set === 'b' && s > 0.15 && kind !== 'bumper' && kind !== 'steel') ring(t, 3650 * jit(0.02), 0.09, 0.05 * g);
   }
   // the recorded takes for each kind: [set, takes, rate]. Coils play at their own loudness; a contact by how hard, and
-  // darker when soft; a gentle contact of any kind is a soft knock. Rails and the plunger stay synthesized.
+  // darker when soft; a gentle contact of any kind is a soft knock. Rails stay synthesized; the plunger is a cue (below),
+  // with its synthesized voice here as the fallback until the recordings are in.
   const RK = { bumper: ['bumper', 4, 1, true], sling: ['sling', 3, 1, true], kick: ['bumper', 4, 0.82, true], target: ['target', 4, 1],
     rubber: ['rubber', 5, 1], post: ['rubber', 5, 1.12], wall: ['wall', 4, 1], flipper: ['rubber', 5, 0.9], steel: ['target', 4, 1.25] };
   function hit(kind, speed, x) {
@@ -335,6 +336,37 @@ function create(sfx, opts) {
     return true;
   }
 
+  // ---- the machine's other moments, from the same recordings (2026-11-27: they were the old electronic tones) ----
+  // A loss is the bells falling. A fall to the room below: the middle bell, then a fourth lower. The drain (back to the
+  // start): the ball dropping into the trough, then the same fall. Out of oxygen: a minor triad falling. Low oxygen: the
+  // bell, deep, twice. The rest is the machine's own mechanics, as on a real one: the trough's kicker feeding a ball to
+  // the plunger, the plunger's rod striking the ball (harder the further it was pulled), a canister catching the ball,
+  // a ball rolling back off the ramp. Returns false until the recordings are in, so the game can play its old sound.
+  function cue(kind, x, amt) {
+    if (!live() || recState !== 2) return false;
+    const t = ac.currentTime + 0.002, pan = panOf(x);
+    const bells = (t0, rates, gap, g) => { dst = bus.ding; rates.forEach((r, i) => clip('bellMid0', t0 + i * gap, g * (i === rates.length - 1 ? 1.15 : 1), r)); };
+    const trough = () => { level('hit'); clip(take('soft', 4), t, CUE.thud, 0.7, 1800, pan); clip(take('wall', 4), t + 0.085, CUE.thud * 0.5, 0.72, 1400, pan); };
+    switch (kind) {
+      case 'fall': bells(t, [1, 0.75], 0.24, CUE.fall); break;
+      case 'drain': trough(); bells(t + 0.22, [1, 0.75], 0.26, CUE.drain); break;
+      case 'trough': trough(); break;
+      case 'over': bells(t + 0.1, [1, 0.841, 0.667], 0.3, CUE.over); break;
+      case 'low': bells(t, [0.707, 0.707], 0.32, CUE.low); break;
+      case 'feed': level('hit'); clip(take('bumper', 4), t, CUE.feed, 0.7, 1600, 0.4); clip(take('soft', 4), t + 0.12, CUE.feed * 1.6, 0.9, 2400, 0.4); break;
+      case 'plunge': { level('hit'); const k = amt == null ? 1 : Math.max(0.2, Math.min(1, amt)); clip(take('rubber', 5), t, CUE.plunge * (0.45 + 0.55 * k), 0.78, 2500 + 6000 * k, 0.4); clip(take('soft', 4), t + 0.004, CUE.plunge * 0.8, 0.6, 1500, 0.4); break; }
+      case 'catch': level('hit'); clip(take('soft', 4), t, CUE.catch, 0.72, 2000, pan); break;
+      case 'launch': dst = bus.ding; clip('ping0', t, CUE.launch, 0.94); break;
+      case 'rampBack': level('hit'); clip(take('soft', 4), t, CUE.rampBack, 0.85, 2400, pan); break;
+      default: return false;
+    }
+    return true;
+  }
+  // their levels, as heard in play (measured like the rest, brief Update 29): a fall -20, the drain -18 (its trough -22),
+  // out of oxygen -16.5 (the chord's level), low oxygen -18, the plunger -20 at a full pull, the trough's kicker -24, a
+  // canister's catch -22, the launch's ping -24, a ball back off the ramp -24
+  const CUE = { thud: 1.23, fall: 0.67, drain: 0.84, over: 0.98, low: 0.83, feed: 0.43, plunge: 0.86, catch: 1.24, launch: 0.55, rampBack: 1.07 };
+
   // ---- the theme: with the camera's look up at the start of a run ----
   // It loads with the recordings. Asked for before it has loaded, it starts late (if still within 2.5 s), so a run's
   // first look-up after the first press still has it; skipped, it fades out in half a second.
@@ -372,7 +404,7 @@ function create(sfx, opts) {
     if (fam === 'ding') dst = bus.ding; else level(fam);
     clip(name, ac.currentTime + 0.002, 1, 1, 0, /^roll|^bell|^ping|^chime/.test(name) ? null : 0); return true;
   }
-  return { flip, hit, roll, ding, theme, warm, playClip, pick, VARIANTS, setPick(p) { Object.assign(pick, p); }, recState: () => recState, themeState: () => themeState, REC, recInfo: () => (rec ? { shift: rec.shift, k: rec.k, sr: rec.buf.sampleRate, len: rec.buf.length } : null) };
+  return { flip, hit, roll, ding, cue, theme, warm, playClip, pick, CUE, VARIANTS, setPick(p) { Object.assign(pick, p); }, recState: () => recState, themeState: () => themeState, REC, recInfo: () => (rec ? { shift: rec.shift, k: rec.k, sr: rec.buf.sampleRate, len: rec.buf.length } : null) };
 }
 
 root.ASCENT_SOUNDS = { create, VARIANTS, REC };

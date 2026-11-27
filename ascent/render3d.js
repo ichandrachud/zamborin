@@ -1196,10 +1196,13 @@ export function create(o) {
   {
     const x = SIM.TUBE.X[0], y0 = SIM.TUBE.Y[0] + R + 1;
     const tip = new Mesh(new CylinderGeometry(9, 9, 6, 20).rotateX(Math.PI / 2), M.dark); tip.position.set(WX(x), R, WZ(y0 + 3)); plunger.add(tip);
-    const rod = new Mesh(new CylinderGeometry(2.6, 2.6, APRON_Y1 + 20 - y0, 10).rotateX(Math.PI / 2), M.chrome); rod.position.set(WX(x), R, WZ((y0 + APRON_Y1 + 20) / 2)); plunger.add(rod);
+    // the rod ends inside the cabinet even at a full pull (26): its knob, out past the cabinet's front, hung under the
+    // lockdown bar like a stray bead head-on, and showed through the phone's plunger button onto its icon (2026-11-27).
+    // The pull reads from the spring and the rod, and the six power lamps.
+    const rodEnd = APRON_Y1 - 14;
+    const rod = new Mesh(new CylinderGeometry(2.6, 2.6, rodEnd - y0, 10).rotateX(Math.PI / 2), M.chrome); rod.position.set(WX(x), R, WZ((y0 + rodEnd) / 2)); plunger.add(rod);
     const sp = new GB(); const coil = []; for (let k = 0; k <= 120; k++) { const t = k / 120, a = t * Math.PI * 2 * 9; coil.push([x + Math.cos(a) * 6, y0 + 8 + t * 30, R + Math.sin(a) * 6]); }
     tube3(sp, coil, 1.1, 5); plunger.add(new Mesh(sp.geo(), M.chrome));
-    const knob = new Mesh(new SphereGeometry(8, 20, 14), std({ color: 0xC8301E, roughness: 0.18 })); knob.position.set(WX(x), R, WZ(APRON_Y1 + 22)); plunger.add(knob);
     inv('moving', x, SIM.TUBE.Y[0], 'plunger');
   }
   const ball = new Mesh(new SphereGeometry(R, 40, 28), M.ball); scene.add(ball);
@@ -1433,7 +1436,11 @@ export function create(o) {
   // the canister's lamps and its chevrons. Every lamp clears everything by 12.8, the lamps 21 apart, the band 11.7 clear.
   const REPS_C = [412, 2584], REPS_R = 102, REPS_A0 = 40 * Math.PI / 180, REPS_A1 = 148 * Math.PI / 180;
   // the canister's chevrons stand straight under it (both flippers make it: the left 60 ms, the right 56), and its +60 S
-  const CAN_SHOT = [315, 2700], CAN_LABEL = [362, 2514];
+  // in the gap between the treadmill's belt, the canister's lamps and the two dumbbells (it clears each by 5 or more)
+  const CAN_SHOT = [315, 2700], CAN_LABEL = [392, 2510];
+  // The two numbers that cost or buy oxygen (+60 S, -36 S) are printed at a cap of 15 units: 7.5 CSS px on a 360 phone and
+  // on the desktop frame, 8.7 on a 390 phone. At 5.6 (2026-11-25) they were under 3 px, print nobody could read.
+  const PRINT = 15;
   const REPS_ARC = Array.from({ length: 10 }, (_, k) => { const a = REPS_A1 - (REPS_A1 - REPS_A0) * k / 9; return [REPS_C[0] + REPS_R * Math.cos(a), REPS_C[1] + REPS_R * Math.sin(a)]; });
   // chevrons on a shot line: n lamps, the lead one `d1` along the line from `from` toward `to`, `gap` apart, pointing at `to`
   const chevs = (add, from, to, d1, n, gap, col, key, sz) => { const L = Math.hypot(to[0] - from[0], to[1] - from[1]), ux = (to[0] - from[0]) / L, uy = (to[1] - from[1]) / L, ang = Math.atan2(uy, ux);
@@ -1468,7 +1475,7 @@ export function create(o) {
     // ---- the foot: inlane stars, the outlanes' kickback shields (always ready), the drain between the flippers ----
     G.stars = SIM.INLANES.filter((p) => p.room === 0).map((p) => add({ shape: 'star', x: p.x, y: p.y - 12, r: 9, col: CRM, light: 30, key: 'inlane' }));
     G.kick = SIM.OUTLANES.filter((p) => p.room === 0).map((p) => { const o = add({ shape: 'shield', x: p.x, y: 2852, r: 8, col: CRM, light: 30, key: 'kickback' }); label('KICK', p.x, 2873, 5.6, 'center'); return o; });
-    G.foot = add({ shape: 'pill', x: 300, y: 2906, w: 34, h: 11, col: C.red, light: 30, key: 'foot' }); label('-36 S', 300, 2924, 5.6, 'center');
+    G.foot = add({ shape: 'pill', x: 300, y: 2906, w: 34, h: 11, col: C.red, light: 30, key: 'foot' }); label('-36 S', 300, 2930, PRINT, 'center');
     // ---- the slingshots: a lamp along each one's face, lit as it fires ----
     G.sling = SIM.SLINGS.map((S2, i) => ({ S2, i })).filter((q) => q.S2.room === 0).map(({ S2, i }) => { const a = S2.pts[0], c = S2.pts[2], n = S2.n;
       const o = add({ shape: 'pill', x: (a[0] + c[0]) / 2 + n[0] * 20, y: (a[1] + c[1]) / 2 + n[1] * 20, ang: Math.atan2(c[1] - a[1], c[0] - a[0]), w: 22, h: 8, col: CRM, light: 26, key: 'sling' }); o.si = i; return o; });
@@ -1478,7 +1485,7 @@ export function create(o) {
     { const s = SIM.SAUCERS[0];
       G.can = add({ shape: 'ring', x: s.x, y: s.y, r: 26, r0: 22, col: C.green, light: 64, key: 'canister' });
       G.recharge = [0, 1, 2, 3, 4, 5].map((i) => { const a = (25 + i * 26) * Math.PI / 180; return add({ shape: 'dot', x: s.x + Math.cos(a) * 34, y: s.y + Math.sin(a) * 34, r: 4.2, col: C.green, light: 20, key: 'recharge' }); });
-      label('+60 S', CAN_LABEL[0], CAN_LABEL[1], 5.6, 'center');
+      label('+60 S', CAN_LABEL[0], CAN_LABEL[1], PRINT, 'center');
       G.canChev = chevs(add, CAN_SHOT, [s.x, s.y], 125, 2, 30, C.green, 'canister shot', 9.5); }
     // ---- the plunger lane: the launch's strength, lamp by lamp as the plunger is pulled ----
     G.power = [0, 1, 2, 3, 4, 5].map((i) => add({ shape: 'dot', x: 580, y: 2912 - i * 34, r: 5, col: CRM, light: 22, gain: 0.5, key: 'power' }));
@@ -1691,7 +1698,9 @@ export function create(o) {
   // Flashers: domes that fire on the big moments and light the playfield round them, then fade. Each room's
   // way up has one, breathing slowly while the ball is in that room: the way up is the brightest thing there.
   const FLASH = [
-    { room: 0, x: 200, y: 2578, h: 35, col: '#E6F0FF', way: true },    // the gym's ramp mouth, beside its gate (cool white: the way up)
+    // the gym's ramp mouth, on its left post at the shutter's corner (cool white: the way up). It stood 26 off the post, in
+    // the air over open floor, and unlit it read as a second ball (2026-11-27): now on the post, as the pool's is
+    { room: 0, x: SIM.RAMP_G.gate[0][0], y: SIM.RAMP_G.gate[0][1], h: 35, col: '#E6F0FF', way: true },
     { room: 0, x: 236, y: 2476, h: 40, col: '#5CFFA8' },                                                    // the gym's canister: on the treadmill's left roller
     { room: 1, x: 500, y: 1150, h: 35, col: '#FFC24A', way: true },                                         // the pool's neck, on its left post
     { room: 1, x: 22, y: 1420, h: WALL_H, col: '#5CFFA8' },                                                 // the pool's canister

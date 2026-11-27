@@ -618,7 +618,7 @@ const SIM = (function () {
     if (w.phase !== 'ready') { w.keyP = false; return; }
     if (w.keyP && !on && w.pull > 0.02) {
       w.phase = 'play'; w.rail = TUBE.id; w.rs_ = 0; w.rv = K.PLUNGE_V * w.pull; w.railT = 0;
-      w.stats.launches++; ev(w, 'plunge'); w.pull = 0;
+      w.stats.launches++; w.lastPull = w.pull; ev(w, 'plunge'); w.pull = 0;
     }
     w.keyP = !!on;
   }
@@ -954,7 +954,7 @@ const SIM = (function () {
     if (w.phase === 'drain') {
       stepArm(w);
       w.timer += DT;
-      if (w.timer >= K.DRAIN_WAIT) toPlunger(w);
+      if (w.timer >= K.DRAIN_WAIT) { toPlunger(w); ev(w, 'feed'); }
       return;
     }
     // play
@@ -1147,7 +1147,15 @@ function playEvents(w) {
     else if (snd && (e === 'bank' || e === 'catch') && snd.ding('bank')) { n++; }
     else if (snd && e === 'o2' && snd.ding('o2')) { n++; }
     else if (snd && (e === 'gateOpen' || e === 'neck' || e === 'throw' || e === 'win') && snd.ding('gate')) { n++; }
+    else if (snd && e === 'plunge' && snd.cue('plunge', null, w.lastPull)) { n++; }
     else if (snd && e === 'plunge') { snd.hit('plunge'); n++; }
+    // the machine's other moments (they were the old electronic tones; the tones stay as the fallback until the
+    // recordings are in): a drain that ends the run is the trough and then the run's end, not both falls of bells
+    else if (snd && e === 'drain' && snd.cue(w.events.includes('over') ? 'trough' : 'drain', w.x)) { n++; }
+    else if (snd && (e === 'fall' || e === 'over' || e === 'low' || e === 'feed' || e === 'launch') && snd.cue(e, w.x)) { n++; }
+    else if (snd && e === 'hole' && snd.cue('catch', w.x)) { n++; }
+    else if (snd && e === 'holeOut') { snd.hit('kick', 900, w.x); n++; }
+    else if (snd && e === 'rampFail' && snd.cue('rampBack', w.x)) { n++; }
     else if (e === 'flip') { sfx.tone(150, 0.035, 0.07, 'square'); n++; }
     else if (e === 'bump') { sfx.tone(180, 0.07, 0.09, 'triangle'); n++; }
     else if (e === 'sling') { sfx.tone(300, 0.04, 0.07, 'square'); n++; }
