@@ -358,14 +358,16 @@ function create(sfx, opts) {
       case 'catch': level('hit'); clip(take('soft', 4), t, CUE.catch, 0.72, 2000, pan); break;
       case 'launch': dst = bus.ding; clip('ping0', t, CUE.launch, 0.94); break;
       case 'rampBack': level('hit'); clip(take('soft', 4), t, CUE.rampBack, 0.85, 2400, pan); break;
+      // a one-way gate's wire flap: lifted by the ball, it ticks against its stop and swings back once, lighter
+      case 'flap': level('hit'); clip(take('target', 4), t, CUE.flap, 1.6, 7000, pan); clip(take('target', 4), t + 0.085, CUE.flap * 0.45, 1.75, 6000, pan); break;
       default: return false;
     }
     return true;
   }
   // their levels, as heard in play (measured like the rest, brief Update 29): a fall -20, the drain -18 (its trough -22),
   // out of oxygen -16.5 (the chord's level), low oxygen -18, the plunger -20 at a full pull, the trough's kicker -24, a
-  // canister's catch -22, the launch's ping -24, a ball back off the ramp -24
-  const CUE = { thud: 1.23, fall: 0.67, drain: 0.84, over: 0.98, low: 0.83, feed: 0.43, plunge: 0.86, catch: 1.24, launch: 0.55, rampBack: 1.07 };
+  // canister's catch -22, the launch's ping -24, a ball back off the ramp -24, a gate's flap -27
+  const CUE = { thud: 1.23, fall: 0.67, drain: 0.84, over: 0.98, low: 0.83, feed: 0.43, plunge: 0.86, catch: 1.24, launch: 0.55, rampBack: 1.07, flap: 0.55 };
 
   // ---- the theme: with the camera's look up at the start of a run ----
   // It loads with the recordings. Asked for before it has loaded, it starts late (if still within 2.5 s), so a run's

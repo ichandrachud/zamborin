@@ -1046,6 +1046,8 @@ const SIM = (function () {
     // while it spins the catch is announced once, on the board's own line, not here too (no second place to look)
     if (w.phase === 'over') return 'Out of oxygen';
     if (w.room === 0 && !gateOpen(w)) return 'Open the gym gate';
+    // the gate open, the gym's next step is its ramp (it said 'Ride the centrifuge', two rooms up, from the gym: 2026-11-27)
+    if (w.room === 0) return 'Up to the pool';
     return 'Ride the centrifuge';
   }
   const roomText = (w) => ROOMS[w.room].name + ', room ' + (w.room + 1) + ' of 3';
@@ -1156,6 +1158,7 @@ function playEvents(w) {
     else if (snd && e === 'hole' && snd.cue('catch', w.x)) { n++; }
     else if (snd && e === 'holeOut') { snd.hit('kick', 900, w.x); n++; }
     else if (snd && e === 'rampFail' && snd.cue('rampBack', w.x)) { n++; }
+    else if (snd && e === 'gate' && snd.cue('flap', w.x)) { n++; }      // a one-way gate's flap: it was silent
     else if (e === 'flip') { sfx.tone(150, 0.035, 0.07, 'square'); n++; }
     else if (e === 'bump') { sfx.tone(180, 0.07, 0.09, 'triangle'); n++; }
     else if (e === 'sling') { sfx.tone(300, 0.04, 0.07, 'square'); n++; }
@@ -1352,7 +1355,8 @@ function drawHud() {
     drawPanel(w);
   }
   ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-  if (plungerBtn && w.phase === 'ready' && !card) {
+  // (not while the first visit waits for its first press: 'Tap to start' is then the one thing to do)
+  if (plungerBtn && w.phase === 'ready' && !card && !(intro && intro.wait)) {
     const { cx, cy: py } = plungerBtn;
     UI.drawRound(ctx, cx, py);
     ctx.fillStyle = C.ink92; const pl = w.pull;
