@@ -1695,7 +1695,7 @@ export function create(o) {
       G.canChev = chevs(add, CAN_SHOT, [s.x, s.y], 125, 2, 30, C.green, 'canister shot', 9.5); }
     // ---- the plunger lane: the launch's strength, lamp by lamp as the plunger is pulled ----
     G.power = [0, 1, 2, 3, 4, 5].map((i) => add({ shape: 'dot', x: 580, y: 2912 - i * 34, r: 5, col: CRM, light: 22, gain: 0.5, key: 'power' }));
-    // ---- the clock is the oxygen gauge: twelve lamps round its face, a quarter minute each ----
+    // ---- the clock is the oxygen gauge: twelve lamps round its face, a twelfth of a ball's tank each ----
     { const cx = 500.1, cy = 2330.3; G.o2 = Array.from({ length: 12 }, (_, i) => add({ shape: 'dot', x: cx + Math.sin(i * Math.PI / 6) * 39, y: cy - Math.cos(i * Math.PI / 6) * 39, r: 4.4, col: C.green, light: 18, key: 'oxygen' })); }
 
     // each drill's chevrons as a route, from the flippers to the target
@@ -1761,7 +1761,7 @@ export function create(o) {
     return { ring, rest, s0 };
   }
   const canSet = (Cn, set, w, t) => { const lit = SIM.canLit(w, Cn.s0.i), since = t - w.canT[Cn.s0.i]; set(Cn.ring, lit ? 1 : 0); for (let i = 0; i < 6; i++) set(Cn.rest[i], lit ? 0.35 : (since >= (i + 1) * SIM.K.CAN_DARK / 6 ? 1 : 0)); };
-  // the oxygen gauge: twelve lamps round a painted dial, a quarter minute each
+  // the oxygen gauge: twelve lamps round a painted dial, a twelfth of a ball's tank each
   const o2Ins = (add, cx, cy, rad, r) => Array.from({ length: 12 }, (_, i) => add({ shape: 'dot', x: cx + Math.sin(i * Math.PI / 6) * rad, y: cy - Math.cos(i * Math.PI / 6) * rad, r, col: C.green, light: 18, key: 'oxygen' }));
   const o2Set = (o2s, set, w) => { const o2 = Math.max(0, w.g.o2), n = Math.ceil(o2 / (SIM.K.O2_MAX / 12) - 1e-6), low = o2 <= SIM.K.O2_LOW && w.phase !== 'won', br = REDUCED ? 1 : 0.55 + 0.45 * Math.cos(clock * Math.PI * 2 * 0.8); for (let i = 0; i < 12; i++) set(o2s[i], i < n ? (low && i === n - 1 ? br : 1) : 0, low ? C.red : null); };
   const liveIn = (w, r) => w.room === r && (w.phase === 'play' || w.phase === 'ready' || w.phase === 'drain');
@@ -1794,6 +1794,10 @@ export function create(o) {
     G.buoyRoute = tb.map(([x, y]) => rt(y - 24 > SIM.WATER.y0 - 12
       ? chevs(add, [x < 300 ? 338 : 262, 1930], [x, y], 330, 2, 34, DRILL.amber, 'lifebuoy shot', TCH)
       : chevs(add, [x, 1650], [x, y], 70, 2, 34, DRILL.amber, 'lifebuoy shot', TCH)));
+    // the hanging lifebuoy is the extra ball once the hatch is open (2026-11-28, balls): printed beside it, as the
+    // canister's +60 S is, and its chevrons and lamp breathe while it is lit
+    G.hungI = tb.findIndex((b) => b[1] - 24 <= SIM.WATER.y0 - 12);
+    { const hb = tb[G.hungI]; label('EXTRA BALL', hb[0] + 72, hb[1] - 8, 11, 'center', { lines: ['EXTRA', 'BALL'] }); }
     // ---- BLUE, the capsule's hatch: three flags round it pointing at it, and two chevrons up the middle at it ----
     { const S0 = SIM.STANDS[0];
       G.egress = [[-1, 0], [0, -1], [1, 0]].map(([dx, dy]) => add({ shape: 'tri', x: S0[0] + dx * 38, y: S0[1] + dy * 38, ang: Math.atan2(-dy, -dx), sz: 11, col: DRILL.blue, light: 34, key: 'capsule', gain: 1, rest: 0.2 }));
@@ -1845,6 +1849,9 @@ export function create(o) {
         if (G.buoy[i]) set(G.buoy[i], dT[1] >= 0 || bu[i] ? done : 0);
         set(G.egress[i], dT[2] >= 0 || i < (g.egress || 0) ? done : 0);
       }
+      // the extra ball, lit once the hatch is open until it is collected: the hanging lifebuoy's chevrons and lamp
+      // breathe, as the canister's do when it is worth a shot (a side shot breathes; only the way on runs a comet)
+      if (SIM.extraLit(w) && w.phase !== 'won') { for (const o of G.buoyRoute[G.hungI]) set(o, br); set(G.buoy[G.hungI], br); }
       canSet(G.can, set, w, t);
       const worth = SIM.canLit(w, G.can.s0.i) && g.o2 < K2.O2_MAX - K2.O2_CAN / 2 && w.phase !== 'won';
       for (const o of G.canChev) set(o, worth ? br : 0);

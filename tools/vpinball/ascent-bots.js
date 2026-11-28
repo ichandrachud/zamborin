@@ -233,6 +233,48 @@ function printDrillMapT(dm) {
       console.log('  ' + name.padEnd(20) + ('total ' + tot + ' ms').padEnd(15) + ('widest ' + wid).padEnd(12) + ws.filter((x) => x[1] - x[0] >= 4).map((x) => x[0] + '-' + x[1]).join(' ')); }
   }
 }
+// THE HALL, the same way (2026-11-28, before its treatment): what each flip delay reaches in the simulator hall, the
+// loading ramp still open. Screens by id (2-5), beacon hits, the simulator scoop, the flag bank, the loading ramp.
+function drillOutcomeH(w0, side, flipAt, hold) {
+  const w = SIM.clone(w0), y0 = SIM.ROOMS[2].y0; hold = hold || 250;
+  SIM.setKeys(w, false, false); w.events.length = 0;
+  const r = { screens: [], bumps: 0, scoop: 0, flags: [], load: 0, can: 0, fall: 0 }; let up = false;
+  for (let i = 0; i < HZ * 3; i++) {
+    const tms = i * 1000 / HZ, on = tms >= flipAt && tms < flipAt + hold;
+    SIM.setKeys(w, on && side === 'L', on && side === 'R'); SIM.stepOnce(w);
+    for (let k = 2; k < 6; k++) if (w.standT[k] === w.t && !r.screens.includes(k)) r.screens.push(k);
+    for (const e of w.events) { if (e === 'bump') r.bumps++; else if (e === 'S:scoop') r.scoop = 1; else if (e === 'S:can') r.can = 1; else if (e === 'S:loadMiss' || e === 'S:centrifuge' || e === 'S:loadBack') r.load = 1; }
+    w.events.length = 0;
+    if (w.rail === SIM.LOAD.id) r.load = 1;
+    if (w.phase !== 'play') break;
+    if (w.room !== 2) { if (w.room < 2) r.fall = 1; break; }
+    if (w.hold >= 0 || w.rail >= 0) break;
+    if (w.y < y0 + 760) up = true;
+    if (up && w.y > y0 + 840 && tms > flipAt + hold) break;
+  }
+  for (let k = 9; k < 12; k++) if (!w.drops[k]) r.flags.push(k);
+  return r;
+}
+function drillMapH() {
+  const out = {};
+  for (const side of ['L', 'R']) {
+    const w = cradled(2, side), rows = [];
+    for (let tf = DSWEEP[0]; tf <= DSWEEP[1]; tf += DSTEP) rows.push(Object.assign({ tf }, drillOutcomeH(w, side, tf)));
+    out[side] = rows;
+  }
+  return out;
+}
+function printDrillMapH(dm) {
+  console.log('\nDRILL MAP, the simulator hall  (2 ms steps)');
+  const lines = [['screen 2 (left)', (r) => r.screens.includes(2)], ['screen 3', (r) => r.screens.includes(3)], ['screen 4', (r) => r.screens.includes(4)], ['screen 5 (right)', (r) => r.screens.includes(5)], ['screens, any', (r) => r.screens.length > 0],
+    ['beacons, 1+ hit', (r) => r.bumps >= 1], ['beacons, 3+ hits', (r) => r.bumps >= 3], ['simulator scoop', (r) => r.scoop], ['flags, any', (r) => r.flags.length > 0], ['loading ramp', (r) => r.load], ['canister', (r) => r.can], ['fall', (r) => r.fall]];
+  for (const side of ['L', 'R']) {
+    const tot1 = (f) => windowsOf(dm[side], f).reduce((a, b) => a + b[1] - b[0], 0);
+    console.log('\nhall ' + side + '  (mean beacon hits a flip ' + (dm[side].reduce((a, r) => a + r.bumps, 0) / dm[side].length).toFixed(2) + ')');
+    for (const [name, f] of lines) { const ws = windowsOf(dm[side], f); if (!ws.length) continue; const tot = tot1(f), wid = Math.max(...ws.map((x) => x[1] - x[0]));
+      console.log('  ' + name.padEnd(20) + ('total ' + tot + ' ms').padEnd(15) + ('widest ' + wid).padEnd(12) + ws.filter((x) => x[1] - x[0] >= 4).map((x) => x[0] + '-' + x[1]).join(' ')); }
+  }
+}
 // The tank's drills, the same way (from the map with the vents still: a flip that needs a burst is the neck shot's job):
 // a suit hit is 1/SUIT_HITS of the suit, an unlit lifebuoy a third of the lifebuoys, a capsule hit 1/EGRESS_HITS of egress.
 function drillPickT(dm, side, w) {
@@ -456,7 +498,8 @@ function play(policy, seed, maxT, aim, opts) {
     end: s.end || (w.phase === 'won' ? 'graduated' : 'timeout'), nudges: s.nudges, railNudges: s.railNudges, pockets: s.pockets,
     necks: s.necks.slice(), neckFails: s.neckFails.slice(), loads: s.loads, loadFails: s.loadFails, scoops: s.scoops, o2End: +w.g.o2.toFixed(1),
     picks: st.picks, result: st.result, gateOpened: s.gateT >= 0, gateT: s.gateT, drillT: s.drillT.slice(), drills: SIM.drillsDone(w.g), doorHits: s.doorHits, laneMoves: st.laneMoves || 0,
-    hatchOpened: s.hatchT >= 0, hatchT: s.hatchT, drillTT: s.drillTT.slice(), drillsT: SIM.drillsDoneT(w.g), hatchHits: s.hatchHits, rides: s.rides.slice() };
+    hatchOpened: s.hatchT >= 0, hatchT: s.hatchT, drillTT: s.drillTT.slice(), drillsT: SIM.drillsDoneT(w.g), hatchHits: s.hatchHits, rides: s.rides.slice(),
+    ballsLost: s.ballsLost, lostAir: s.lostAir, extraBalls: s.extraBalls };
 }
 
 // a quantile of a list (Infinity for a run that never did it), to one decimal
@@ -479,11 +522,13 @@ function summarise(label, res) {
     hatchPct: +(100 * res.filter((g) => g.hatchOpened).length / res.length).toFixed(0), hatchOfReached: +(100 * res.filter((g) => g.hatchOpened).length / Math.max(1, res.filter((g) => g.maxRoom >= 1).length)).toFixed(0),
     hatchTmed: q(res.filter((g) => g.hatchOpened).map((g) => g.hatchT), 0.5), hatchTp75: q(res.filter((g) => g.hatchOpened).map((g) => g.hatchT), 0.75),
     tankDrillTmed: [0, 1, 2].map((d) => q(res.filter((g) => g.maxRoom >= 1).map((g) => (g.drillTT[d] >= 0 ? g.drillTT[d] : Infinity)), 0.5)), hatchHits: +mean((g) => g.hatchHits).toFixed(2),
+    ballsLost: +mean((g) => g.ballsLost).toFixed(2), lostAir: +mean((g) => g.lostAir).toFixed(2), extraPct: +(100 * res.filter((g) => g.extraBalls > 0).length / res.length).toFixed(0),
+    gradLostMed: q(res.filter((g) => g.graduated).map((g) => g.ballsLost), 0.5),
     ends, nudges: +mean((g) => g.nudges).toFixed(3), railNudges: +mean((g) => g.railNudges).toFixed(3),
     pocketsAt: Object.entries(pk).sort((a, b) => b[1] - a[1]).slice(0, 5).map((e) => e[0] + ' x' + e[1]).join('  ') };
 }
 
-module.exports = { SIM, playWorld, cradled, outcome, shotMap, aimTable, play, summarise, reflexSides, printShotMap, drillMap, printDrillMap, drillPick, drillMapT, printDrillMapT, drillPickT };
+module.exports = { SIM, playWorld, cradled, outcome, shotMap, aimTable, play, summarise, reflexSides, printShotMap, drillMap, printDrillMap, drillPick, drillMapT, printDrillMapT, drillPickT, drillMapH, printDrillMapH };
 
 if (require.main === module) {
   const argv = process.argv.slice(2), cmd = argv[0] || 'shots';
@@ -491,6 +536,7 @@ if (require.main === module) {
   const args = argv.slice(1).filter((a) => !a.startsWith('--'));
   if (cmd === 'shots') { const map = shotMap(); printShotMap(map); printDrillMap(drillMap()); printDrillMapT(drillMapT()); if (argv.includes('--aim')) console.log(JSON.stringify(aimTable(map), null, 1)); }
   if (cmd === 'tankmap') printDrillMapT(drillMapT());
+  if (cmd === 'hallmap') printDrillMapH(drillMapH());
   if (argv.includes('--nohatch')) K.HATCH = false;          // the tank as it was before its hatch, for comparison
   if (cmd === 'play' || cmd === 'bots') {
     const map = shotMap(), aim = aimTable(map); aim.drill = drillMap(); aim.drillT = drillMapT(false);

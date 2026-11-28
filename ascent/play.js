@@ -61,8 +61,16 @@ const SIM = (function () {
     // hall's off their flag banks). 60, not 30, since the gym's became a real shot (2026-11-25): at 30 a player who
     // can make it refills faster than the air runs out, and oxygen stops being a way to lose (aimer: 1 run in 40 ran
     // out; at 60, 5 in 40, against 7 when the canister could not be made at all).
-    O2_MAX: 180, O2_DRAIN: 1, O2_CAN: 60, O2_FOOT: 36, CAN_HOLD: 1.0, CAN_DARK: 60,
+    // O2_MAX is each BALL's tank since balls came in (2026-11-28). At 180 a ball a strong player loses every 70 s or so
+    // never ran dry, and an aimer that never took a canister graduated MORE often (90%) than one that refilled when low
+    // (87%): the detour was a waste. At 120 refilling pays again (85% against 77%, 0.35 balls a run lost to the air).
+    O2_MAX: 120, O2_DRAIN: 1, O2_CAN: 60, CAN_HOLD: 1.0, CAN_DARK: 60,
     O2_LOW: 30,           // the gauge turns coral, and a note says so, below this
+    // BALLS (2026-11-28, the owner's long game; it reverses Update 18's "oxygen, not balls"): a game has BALLS balls.
+    // A ball is lost past the gym's flippers (it cost 36 s of air before) or when its own air runs out; the next starts
+    // at the plunger with a full tank and every drill, gate and hatch kept. The last one lost ends the game. Finishing a
+    // stage gives STAGE_BALL more; the tank's hanging lifebuoy gives one more, once, after its hatch is open.
+    BALLS: 3, STAGE_BALL: 1,
     // the pool
     WATER_K: 0.5,         // drag toward the water's own velocity: a linear part, per second,
     WATER_Q: 0.0008,      // and a part that grows with speed (per unit): a slow ball rolls, a fast shot is braked
@@ -521,7 +529,8 @@ const SIM = (function () {
       g: newGame(),
       stats: { flips: 0, nudges: 0, launches: 0, footDrains: 0, falls: 0, roomsLost: 0, cans: 0, o2Gained: 0, necks: [0, 0], neckFails: [0, 0],
                loads: 0, loadFails: 0, scoops: 0, ballTime: 0, pockets: [], railNudges: 0, maxRoom: 0, graduated: false, gradT: -1, end: '',
-               gateT: -1, doorHits: 0, drillT: [-1, -1, -1], hatchT: -1, hatchHits: 0, drillTT: [-1, -1, -1], rides: [0, 0] },
+               gateT: -1, doorHits: 0, drillT: [-1, -1, -1], hatchT: -1, hatchHits: 0, drillTT: [-1, -1, -1], rides: [0, 0],
+               ballsLost: 0, lostAir: 0, extraBalls: 0 },
     };
     for (let i = 0; i < NF; i++) w.fa[i] = FL[i].rest;
     w.cfA = (o.seed ? (o.seed * 2.39996) % (2 * Math.PI) : 0);   // every seed finds the arm somewhere else
@@ -535,7 +544,10 @@ const SIM = (function () {
       drill: [-1, -1, -1],        // when each of the gym's drills was done (rack, pennants, reps), -1 not yet
       gateAt: -1, gateNoted: false,   // when the gym's gate is down (the ramp open), -1 while a drill is left
       drillT: [-1, -1, -1],       // the tank's: suit, lifebuoys, capsule hatch
-      suitHits: 0, buoys: [0, 0, 0], egress: 0, hatchAt: -1, hatchNoted: false };
+      suitHits: 0, buoys: [0, 0, 0], egress: 0, hatchAt: -1, hatchNoted: false,
+      balls: K.BALLS,             // balls left, the one in play included
+      stage: 0,                   // the machine the game is in: 0 the training centre (the rocket will be 1)
+      extra: false };             // the tank's extra ball has been collected
   }
   function clone(w) {
     const c = Object.assign({}, w);
@@ -596,6 +608,8 @@ const SIM = (function () {
     // the tank's lifebuoys: each lights as it is struck; the three lit are the lifebuoys drill
     if (BUMPERS[i][3] === 1) {
       if (g.drillT[1] < 0 && !g.buoys[i - 3]) { g.buoys[i - 3] = 1; if (g.buoys[0] && g.buoys[1] && g.buoys[2]) completeDrillT(w, 1); }
+      // the hanging lifebuoy, once the hatch is open: an extra ball, once a game (a lifebuoy is a life saved)
+      else if (i === HUNG_BUOY && extraLit(w)) { g.extra = true; g.balls++; w.stats.extraBalls++; score(w, 25000); note(w, 'Extra ball', 'big'); ev(w, 'extra'); }
       return;
     }
     if (BUMPERS[i][3] !== 0) return;
@@ -951,6 +965,8 @@ const SIM = (function () {
   function graduate(w) {
     const g = w.g;
     w.phase = 'won'; g.minY = TOP_Y; g.o2 = K.O2_MAX; w.stats.graduated = true; w.stats.gradT = w.stats.ballTime; w.stats.end = 'graduated';
+    // the stage is done: its rank is earned for good (the page keeps it), and a ball more for the next machine
+    g.balls += K.STAGE_BALL;
     score(w, 100000); note(w, 'Training complete', 'big'); ev(w, 'win');
   }
 
@@ -1019,7 +1035,7 @@ const SIM = (function () {
     const g = w.g;
     // the gym's gate has finished dropping: say so, once
     if (g.gateAt >= 0 && !g.gateNoted && w.t >= g.gateAt) { g.gateNoted = true; note(w, 'Gate open', 'big'); ev(w, 'gateOpen'); w.stats.gateT = w.stats.ballTime; }
-    if (g.hatchAt >= 0 && !g.hatchNoted && w.t >= g.hatchAt) { g.hatchNoted = true; note(w, 'Hatch open', 'big'); ev(w, 'gateOpen'); w.stats.hatchT = w.stats.ballTime; }
+    if (g.hatchAt >= 0 && !g.hatchNoted && w.t >= g.hatchAt) { g.hatchNoted = true; note(w, g.extra ? 'Hatch open' : 'Hatch open  ·  extra ball lit', 'big'); ev(w, 'gateOpen'); w.stats.hatchT = w.stats.ballTime; }
     if (w.phase === 'ready') {
       if (w.keyP) w.pull = Math.min(1, w.pull + DT / K.PULL_T);
       w.x = TUBE.X[0]; w.y = TUBE.Y[0] + w.pull * 26;
@@ -1032,7 +1048,7 @@ const SIM = (function () {
     if (w.phase === 'drain') {
       stepArm(w);
       w.timer += DT;
-      if (w.timer >= K.DRAIN_WAIT) { toPlunger(w); ev(w, 'feed'); }
+      if (w.timer >= K.DRAIN_WAIT) { newBall(w); ev(w, 'feed'); }
       return;
     }
     // play
@@ -1040,7 +1056,7 @@ const SIM = (function () {
     if (g.inPlay) {
       g.o2 -= K.O2_DRAIN * DT; w.stats.ballTime += DT;
       if (g.o2 <= K.O2_LOW && !g.lowWarned) { g.lowWarned = true; note(w, 'Low oxygen', 'warn'); ev(w, 'low'); }
-      if (g.o2 <= 0) { g.o2 = 0; w.phase = 'over'; w.stats.end = 'oxygen'; ev(w, 'over'); return; }
+      if (g.o2 <= 0) { g.o2 = 0; loseBall(w, 'oxygen'); return; }
     }
     for (let b = 0; b < BANKS.length; b++) if (w.bankT[b] > 0 && w.t >= w.bankT[b]) { w.bankT[b] = -1; for (const k of BANKS[b].ids) w.drops[k] = 1; }
     if (w.hold >= 0) return stepHold(w);
@@ -1105,13 +1121,31 @@ const SIM = (function () {
     }
   }
   function footDrain(w) {
+    w.stats.footDrains++; shot(w, 'foot');
+    loseBall(w, 'drain');
+  }
+  // A ball lost, past the gym's flippers or out of air (it stops where its air ran out). The last one ends the game;
+  // otherwise the next is fed after DRAIN_WAIT (newBall).
+  function loseBall(w, why) {
     const g = w.g;
-    w.rail = -1; w.hold = -1; w.stats.footDrains++; shot(w, 'foot');
-    g.o2 = Math.max(0, g.o2 - K.O2_FOOT);
-    note(w, 'Back to the start: oxygen -' + K.O2_FOOT + ' s', 'warn'); ev(w, 'drain');
-    if (g.o2 <= 0) { w.phase = 'over'; w.stats.end = 'oxygen'; ev(w, 'over'); return; }
+    w.rail = -1; w.hold = -1; w.vx = 0; w.vy = 0; g.balls = Math.max(0, g.balls - 1);
+    w.stats.ballsLost++; if (why === 'oxygen') w.stats.lostAir++;
+    ev(w, 'drain');
+    if (g.balls === 0) { w.phase = 'over'; w.stats.end = why; note(w, why === 'oxygen' ? 'Out of oxygen' : 'Last ball lost', 'warn'); ev(w, 'over'); return; }
+    note(w, (why === 'oxygen' ? 'Out of oxygen. ' : 'Ball lost. ') + g.balls + (g.balls === 1 ? ' ball' : ' balls') + ' left', 'warn');
     w.phase = 'drain'; w.timer = 0;
   }
+  // The next ball: at the foot of the stage (the training centre's is the plunger), its own tank full. Everything done
+  // stays done: drills, the gate, the hatch, the points, the best height.
+  function newBall(w) {
+    const g = w.g;
+    toPlunger(w); g.o2 = K.O2_MAX; g.lowWarned = false;
+  }
+  // The stages, one machine each (the owner's long game, 2026-11-28). A stage finished is a rank earned for good: a new
+  // game starts at the stage it ended in, never further back. Only the training centre is built.
+  const STAGES = [{ key: 'training', name: 'The training centre', rooms: [0, 1, 2], rank: 'Astronaut' }];
+  const HUNG_BUOY = BUMPERS.findIndex((b) => b[3] === 1 && b[1] < WATER.y0);
+  const extraLit = (w) => hatchOpen(w) && !w.g.extra;
   function tick(w, dt) {
     w.acc += Math.min(dt, 0.1);
     while (w.acc >= DT) { stepOnce(w); w.acc -= DT; }
@@ -1122,7 +1156,7 @@ const SIM = (function () {
   function beatText(w) {
     if (w.phase === 'won') return 'Training complete';
     // while it spins the catch is announced once, on the board's own line, not here too (no second place to look)
-    if (w.phase === 'over') return 'Out of oxygen';
+    if (w.phase === 'over') return 'Game over';
     if (w.room === 0 && !gateOpen(w)) return 'Open the gym gate';
     // the gate open, the gym's next step is its ramp (it said 'Ride the centrifuge', two rooms up, from the gym: 2026-11-27)
     if (w.room === 0) return 'Up to the tank';
@@ -1137,8 +1171,8 @@ const SIM = (function () {
     PIN_FOOT, INLANES, OUTLANES, KICKS, DEFLECT, GATES, LANE_X, LANE_Y, LANES, BACKSTROKE, FLAGS,
     create, clone, setKeys, setPlunger, launch, tick, steps, stepOnce, railPos, roomOf, heightM, fmt, beatText, roomText,
     canLit, ventOn, cupPos, cupVel, cupNear, wrapA, toPlunger, DRILLS, DOOR_SEG, gateOpen, drillsDone,
-    DRILLS_T, HATCH_SEG, HATCH_Y, hatchOpen, drillsDoneT,
-    _rules: { refill, hitBumper, hitDrop, hitStand, catchBall, graduate, footDrain, railEnd, enterRail, completeDrill, passLane, completeDrillT, ride } };
+    DRILLS_T, HATCH_SEG, HATCH_Y, hatchOpen, drillsDoneT, HUNG_BUOY, extraLit, STAGES,
+    _rules: { refill, hitBumper, hitDrop, hitStand, catchBall, graduate, footDrain, railEnd, enterRail, completeDrill, passLane, completeDrillT, ride, loseBall, newBall } };
 })();
 
 if (typeof module === 'object' && module.exports) { module.exports = SIM; return; }
@@ -1232,7 +1266,7 @@ function playEvents(w) {
     else if (snd && (e === 'lane' || e === 'canLit') && snd.ding('lane')) { n++; }
     else if (snd && (e === 'bank' || e === 'catch') && snd.ding('bank')) { n++; }
     else if (snd && e === 'o2' && snd.ding('o2')) { n++; }
-    else if (snd && (e === 'gateOpen' || e === 'neck' || e === 'throw' || e === 'win') && snd.ding('gate')) { n++; }
+    else if (snd && (e === 'gateOpen' || e === 'neck' || e === 'throw' || e === 'win' || e === 'extra') && snd.ding('gate')) { n++; }
     else if (snd && e === 'plunge' && snd.cue('plunge', null, w.lastPull)) { n++; }
     else if (snd && e === 'plunge') { snd.hit('plunge'); n++; }
     // the machine's other moments (they were the old electronic tones; the tones stay as the fallback until the
@@ -1255,7 +1289,7 @@ function playEvents(w) {
     else if (e === 'launch') { sfx.play('start'); n++; }
     else if (e === 'holeOut') { sfx.play('thump'); n++; }
     else if (e === 'o2') { sfx.play('unlock'); n++; }
-    else if (e === 'neck') { sfx.play('success'); n++; }
+    else if (e === 'neck' || e === 'extra') { sfx.play('success'); n++; }
     else if (e === 'rampFail' || e === 'clank' || e === 'door') { sfx.play('land'); n++; }
     else if (e === 'gateOpen') { sfx.play('unlock'); n++; }      // (a drill done already sounds as its bank: 'bank')
     else if (e === 'splash') { sfx.tone(260, 0.12, 0.05, 'sine'); n++; }
@@ -1374,8 +1408,14 @@ let startHold = false;
 function begin() {
   startIntro(); startHold = false;
   if (START_ROOM < 0) return;
-  cradle(START_ROOM, START_ROOM === 2 ? 'R' : 'L'); world.g.inPlay = false; startHold = true; intro = null; firstLaunchDone = true;
+  holdAtStart(); intro = null; firstLaunchDone = true;
 }
+function holdAtStart() { cradle(START_ROOM, START_ROOM === 2 ? 'R' : 'L'); world.g.inPlay = false; startHold = true; }
+// The ranks earned, kept on this device: a stage finished is never lost (the owner's long game, 2026-11-28). The start
+// screen will offer them once there is a second machine to start from; until then the end card says so.
+const RANKS_KEY = 'zamborin.ascent.ranks';
+function ranksEarned() { try { const r = JSON.parse(localStorage.getItem(RANKS_KEY) || '[]'); return Array.isArray(r) ? r : []; } catch (_) { return []; } }
+function saveRank(stage) { const k = SIM.STAGES[stage].key, r = ranksEarned(); if (r.indexOf(k) >= 0) return; r.push(k); try { localStorage.setItem(RANKS_KEY, JSON.stringify(r)); } catch (_) {} }
 // A room at rest: the ball held in the cradle of one raised flipper (the start link, and the harness's scenes).
 function cradle(room, side) {
   const w = world, i = room * 2 + (side === 'L' ? 0 : 1), x = side === 'L' ? 205.6 : 394.4, y = SIM.ROOMS[room].y0 + 864.9;
@@ -1507,6 +1547,8 @@ function o2Read(w) {
   const o2 = Math.max(0, w.g.o2), low = o2 <= LOW_O2 && w.phase !== 'won';
   return { o2, low, txt: Math.ceil(o2) + ' s', frac: o2 / K.O2_MAX, col: low ? C.accentText : C.green };
 }
+// a ball in the read-out: steel, lit from the upper left, its edge made of value (no outline)
+function steelBall(cx, cy, r) { const g = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.15, cx, cy, r); g.addColorStop(0, C.white); g.addColorStop(1, C.ink72); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); }
 function bar(x, y, wd, h, frac, col) {
   ctx.fillStyle = C.tint10; UI.roundRectPath(ctx, x, y, wd, h, h / 2); ctx.fill();
   if (frac > 0) { ctx.fillStyle = col; UI.roundRectPath(ctx, x, y, Math.max(h, wd * Math.min(1, frac)), h, h / 2); ctx.fill(); }
@@ -1552,15 +1594,18 @@ function drawPanel(w) {
     return { size: sz, room: bw - 28 - ctx.measureText(text).width };
   };
   let y = ty + 34;
-  label('Points', x0, y);
-  const b1 = box(x0, y + 8, iw, 56, String(Math.round(w.g.points)).padStart(6, '0'), 24, BOX.ink);
+  // the points, and beside them the balls left (the one in play included), coral on the last
+  const bbw = 96, pw = iw - 14 - bbw;
+  label('Points', x0, y); label('Balls', x0 + pw + 14, y);
+  const b1 = box(x0, y + 8, pw, 56, String(Math.round(w.g.points)).padStart(6, '0'), 24, BOX.ink);
+  const b4 = box(x0 + pw + 14, y + 8, bbw, 56, String(Math.max(0, w.g.balls)), 24, w.g.balls <= 1 && w.phase !== 'won' ? BOX.low : BOX.ink);
   y += 8 + 56 + 32;
   const half = (iw - 14) / 2, O = o2Read(w);
   label('Height', x0, y); label('Oxygen', x0 + half + 14, y);
   const b2 = box(x0, y + 8, half, 50, hM(w).toFixed(1).padStart(4, '0'), 20, BOX.ink);
   const b3 = box(x0 + half + 14, y + 8, half, 50, String(Math.ceil(O.o2)).padStart(3, '0'), 20, O.low ? BOX.low : BOX.ink);
   ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-  panelUsed = { contentBottom: y + 8 + 50, panelBottom: P.y + P.h, title: ts, boxes: [b1, b2, b3], pixel: pixelReady };
+  panelUsed = { contentBottom: y + 8 + 50, panelBottom: P.y + P.h, title: ts, boxes: [b1, b2, b3, b4], pixel: pixelReady };
 }
 
 // PHONE: the drawer. Its content, top to bottom: the controls row (DRAWER_ROW tall), the story line with the height,
@@ -1601,8 +1646,13 @@ function drawDrawer(w) {
   ctx.textAlign = 'right'; ctx.font = '800 20px Inter, sans-serif'; ctx.fillStyle = C.white;
   const hs = fmtH(hM(w)), hw = ctx.measureText(hs).width;
   ctx.fillText(hs, right, r1 + 1);
+  // the balls left, the one in play included: small steel balls left of the height (past four, one ball and a count)
+  const nb = Math.max(0, w.g.balls), PR = 4.5, PG = 4, pipsR = right - hw - 12;
+  let pipsL = pipsR;
+  if (nb > 4) { ctx.font = '700 16px Inter, sans-serif'; ctx.textAlign = 'right'; ctx.fillStyle = C.ink92; const t = '\u00d7' + nb; ctx.fillText(t, pipsR, r1 + 1); pipsL = pipsR - ctx.measureText(t).width - 3 - PR * 2; steelBall(pipsL + PR, r1, PR); }
+  else for (let i = 0; i < nb; i++) { const cx = pipsR - PR - i * (PR * 2 + PG); steelBall(cx, r1, PR); pipsL = cx - PR; }
   ctx.textAlign = 'left'; ctx.font = '600 16px Inter, sans-serif'; ctx.fillStyle = C.ink92;
-  const sf = storyForms(w), room1 = right - hw - 16 - left;
+  const sf = storyForms(w), room1 = pipsL - 16 - left;
   const cand = sf.forms.map((f) => sf.beat + '   ·   ' + f).concat(sf.forms, [sf.beat]);
   const line = cand.find((f) => ctx.measureText(f).width <= room1) || fitText(cand[cand.length - 1], room1);
   ctx.fillText(line, left, r1 + 1);
@@ -1636,7 +1686,7 @@ function drawDrawer(w) {
   // 320 wide, too near the 3:1 floor over bright art)
   ctx.fillStyle = C.ink72; UI.roundRectPath(ctx, LW / 2 - 18, top + STRIP_H - 10, 36, 4, 2); ctx.fill();
   ctx.textBaseline = 'top';
-  phoneUsed = { storyEnd, heightLeft: right - hw, line, barW: pick.bw, secsRight: pick.sx + sw, pointsLeft: pick.pf ? right - pick.pw : null, points: pick.pf, name: pick.nm, bottom };
+  phoneUsed = { storyEnd, heightLeft: pipsL, balls: nb, line, barW: pick.bw, secsRight: pick.sx + sw, pointsLeft: pick.pf ? right - pick.pw : null, points: pick.pf, name: pick.nm, bottom };
 }
 
 // ---------- CARDS (DESIGN-SYSTEM 5) ----------
@@ -1647,9 +1697,9 @@ function rulesCopy() {
       : 'Hold Space to pull the plunger and let go to launch. Z flips left, / flips right. Only the flippers near the ball move.',
     'Climb. Each room has a way up into the room above. In the gym it is the ramp, and a gate shuts it.',
     'Three drills open the gate: knock down the red weights, knock down the blue pennants, and hit the amber dumbbells ' + K.REPS_SET + ' times. Each lights its lamp on the gate, and the gate stays open for the run.',
-    'Your oxygen runs down all the time. Green oxygen canisters refill it, but they are off the way up, and each one rests after use. In the gym, rolling through all three F I T lanes lights its canister again.',
-    'Miss, and the ball can drop between the flippers into the room below. Past the gym\'s flippers, it goes back to the plunger and costs a fifth of the tank.',
-    'In the tank the water slows everything, and a hatch shuts the way up. Hit the hanging suit three times, light the three lifebuoys and hit the capsule\'s hatch three times to open it. Then land the ball in the right bubbles while they rise and they carry it up.',
+    'Each ball has its own oxygen, and it runs down all the time. Green oxygen canisters refill it, but they are off the way up, and each one rests after use. In the gym, rolling through all three F I T lanes lights its canister again.',
+    'You have ' + K.BALLS + ' balls. Miss, and the ball can drop between the flippers into the room below. Past the gym\'s flippers, or when its oxygen runs out, the ball is lost: the next one starts at the plunger, and every drill you have done stays done. Lose them all and the game is over.',
+    'In the tank the water slows everything, and a hatch shuts the way up. Hit the hanging suit three times, light the three lifebuoys and hit the capsule\'s hatch three times to open it. Then land the ball in the right bubbles while they rise and they carry it up. Once the hatch is open, the hanging lifebuoy is lit: hit it for an extra ball.',
     'In the simulator hall, put the ball in the centrifuge\'s cup.',
   ];
 }
@@ -1658,20 +1708,20 @@ function endCopy(kind) {
   const w = world, s = w.stats;
   const where = SIM.ROOMS[s.maxRoom].name.toLowerCase();
   if (kind === 'won') return [
-    'The centrifuge threw you up through the roof: the training centre is done. Next is the rocket, the second machine of the climb.',
+    'The centrifuge threw you up through the roof: you are an astronaut, and that rank is yours to keep. Next is the rocket, the second machine of the climb.',
     'You climbed the gym, the tank and the simulator hall in ' + dur(s.gradT) + '.',
-    'Canisters used ' + s.cans + ', falls ' + s.falls + (s.footDrains ? ', back to the start ' + s.footDrains : '') + '.',
+    'Balls lost ' + s.ballsLost + (s.extraBalls ? ', extra balls ' + s.extraBalls : '') + ', canisters used ' + s.cans + ', falls ' + s.falls + '.',
   ];
   return [
-    'Your tank ran dry. The highest you got was ' + fmtH(hM(w)) + ', in ' + where + '.',
-    'Canisters used ' + s.cans + ', falls ' + s.falls + (s.footDrains ? ', back to the start ' + s.footDrains : '') + '.',
-    'Canisters are the detour that keeps you climbing: take one when the tank is low.',
+    (s.end === 'oxygen' ? 'Your last ball ran out of oxygen.' : 'Your last ball went past the gym\'s flippers.') + ' The highest you got was ' + fmtH(hM(w)) + ', in ' + where + '.',
+    'Balls lost past the flippers ' + (s.ballsLost - s.lostAir) + ', to an empty tank ' + s.lostAir + (s.extraBalls ? ', extra balls ' + s.extraBalls : '') + '. Canisters used ' + s.cans + ', falls ' + s.falls + '.',
+    s.lostAir ? 'Each ball has its own tank: take a canister when it runs low.' : 'Every drill you finish stays done for the balls after it.',
   ];
 }
 function cardText(kind) {
   if (kind === 'rules') return { title: 'How to play', titles: ['How to play', 'Rules'], sub: 'Climb the training centre and ride the centrifuge.', copy: rulesCopy(), cta: 'PLAY' };
-  if (kind === 'won') return { title: 'Training complete', titles: ['Training complete', 'Graduated'], sub: 'Height 30 m   ·   ' + SIM.fmt(world.g.points) + ' points. The rocket is next.', copy: endCopy('won'), cta: 'PLAY AGAIN' };
-  return { title: 'Out of oxygen', titles: ['Out of oxygen', 'Out of air'], sub: 'Height ' + fmtH(hM(world)) + '   ·   ' + SIM.fmt(world.g.points) + ' points', copy: endCopy('over'), cta: 'TRY AGAIN' };
+  if (kind === 'won') return { title: 'Training complete', titles: ['Training complete', 'Graduated'], sub: 'Height 30 m   ·   ' + SIM.fmt(world.g.points) + ' points', copy: endCopy('won'), cta: 'PLAY AGAIN' };
+  return { title: 'Game over', titles: ['Game over'], sub: 'Height ' + fmtH(hM(world)) + '   ·   ' + SIM.fmt(world.g.points) + ' points', copy: endCopy('over'), cta: 'TRY AGAIN' };
 }
 function cardLayout(kind) {
   const pw = Math.min(LW - 56, 470), ph = Math.min(LH - 20, 420);
@@ -1972,7 +2022,9 @@ function advance(simDt, dt) {
   if (!halted()) {
     if (autoFn) autoFn(world, simDt);
     SIM.tick(world, simDt);
-    if (world.events.indexOf('win') >= 0) { T().levelComplete(1); wonAt = world.t; }
+    if (world.events.indexOf('win') >= 0) { T().levelComplete(1); wonAt = world.t; if (START_ROOM < 0) saveRank(world.g.stage); }
+    // the test link: every new ball begins in its room too
+    if (START_ROOM >= 0 && world.events.indexOf('feed') >= 0) holdAtStart();
     playEvents(world); spinSound(world); rollSound(world);
     if (world.phase === 'won' && !endShown && world.t - wonAt > 1.4) { endShown = true; card = 'won'; rulesScroll = 0; bestH = 30; }
     if (world.phase === 'over' && !endShown) { endShown = true; card = 'over'; rulesScroll = 0; bestH = Math.max(bestH, hM(world)); }
@@ -2002,7 +2054,7 @@ function panelFit() {
   // top half so the rocket shows, the panel clear of the play rect; the band's story line clear of its last pill
   const u = panelUsed || {}, b = bandUsed || {};
   const figs = (u.boxes || []).map((q) => q.size), bandGap = Math.round((b.lineLeft || 0) - (b.left || 0) + 24);
-  const fits = u.title >= 30 && figs.length === 3 && figs[0] === 24 && figs[1] === 20 && figs[2] === 20 && u.contentBottom <= panel.y + panel.h * 0.55 && u.panelBottom <= LH && panel.x >= view.x + view.w && bandGap >= 24;
+  const fits = u.title >= 30 && figs.length === 4 && figs[0] === 24 && figs[1] === 20 && figs[2] === 20 && figs[3] === 24 && u.contentBottom <= panel.y + panel.h * 0.55 && u.panelBottom <= LH && panel.x >= view.x + view.w && bandGap >= 24;
   return { fits, title: u.title, figures: figs, contentBottom: Math.round(u.contentBottom), panelBottom: u.panelBottom, frameH: LH, viewRight: view.x + view.w, panelLeft: panel.x, bandGap, line: b.line, pixelFont: u.pixel };
 }
 // Relative luminance of the frame in 25 overlapping windows a third of it each way (the WCAG area), for the flash check.
@@ -2054,7 +2106,7 @@ function scene(name, opt) {
   else if (name === 'throw') { w.phase = 'thrown'; w.cfA = SIM.CF.throwAng - 0.3; w.cfW = 2 * Math.PI * K.CF_TURNS; const p = SIM.cupPos(SIM.CF.throwAng); const v = SIM.cupVel(SIM.CF.throwAng, w.cfW); w.x = p[0]; w.y = p[1] - 120; w.vx = v[0]; w.vy = v[1] + 300; w.throwT = 0.1; w.room = 2; w.g.minY = w.y; }
   else if (name === 'low') { at(205.6, 1864.9); w.g.o2 = 18; w.g.lowWarned = true; }
   else if (name === 'won') { at(300, 400); w.stats.cans = 2; w.stats.falls = 1; w.g.points = 168250; SIM._rules.graduate(w); w.stats.gradT = 141; w.y = -200; endShown = true; card = 'won'; }
-  else if (name === 'over') { at(205.6, 1864.9); w.g.minY = 1240; w.stats.maxRoom = 1; w.stats.cans = 1; w.stats.falls = 2; w.stats.footDrains = 1; w.g.points = 41750; w.g.o2 = 0; w.phase = 'over'; endShown = true; card = 'over'; }
+  else if (name === 'over') { at(205.6, 1864.9); w.g.minY = 1240; w.stats.maxRoom = 1; w.stats.cans = 1; w.stats.falls = 2; w.stats.footDrains = 2; w.stats.ballsLost = 3; w.stats.lostAir = 1; w.stats.end = 'oxygen'; w.g.balls = 0; w.g.points = 41750; w.g.o2 = 0; w.phase = 'over'; endShown = true; card = 'over'; }
   if (o.o2 != null) w.g.o2 = o.o2;
   if (o.points != null) w.g.points = o.points;
   intro = null; camReady = false; stepCamera(0); camReady = true;

@@ -15,7 +15,9 @@ if (BREAK) {
   // the tank's hatch: no hatch, the suit drill done in one hit, the capsule never done, a lifebuoy that does not light,
   // the suit's boots facing up (struck from below, they do not count), the A I R lanes' R out of the tank
   K.HATCH = false; K.SUIT_HITS = 1; K.EGRESS_HITS = 1e9; S.BUMPERS[4][3] = 2; S.BUMPERS[5][1] = 1290; S.STANDS[1][6] = -1; S.STANDS[8][7] = 'screen'; S.LANES[1].x[2] = -999;
-  K.SLING_KICK = 540; K.SLING_KICK_WET = 480; K.O2_DRAIN = 0; K.O2_CAN = 0; K.O2_FOOT = 0; K.CAN_DARK = 0; K.WATER_G = 1; K.VENT_V = 0; K.BELT_V = 0; K.CF_WIN = 0; K.NEAR_IN = 2000; K.NEAR_OUT = 2100; S.BELTS[0].v = 0;
+  // balls: one ball a game, and no ball for finishing the stage (the hung lifebuoy above no longer a lifebuoy breaks the extra ball)
+  K.BALLS = 1; K.STAGE_BALL = 0;
+  K.SLING_KICK = 540; K.SLING_KICK_WET = 480; K.O2_DRAIN = 0; K.O2_CAN = 0; K.CAN_DARK = 0; K.WATER_G = 1; K.VENT_V = 0; K.BELT_V = 0; K.CF_WIN = 0; K.NEAR_IN = 2000; K.NEAR_OUT = 2100; S.BELTS[0].v = 0;
 }
 let fails = 0, checks = 0;
 const ok = (c, m) => { checks++; if (!c) { fails++; console.log('  FAIL', m); } else console.log('  ok  ', m); };
@@ -34,7 +36,9 @@ console.log('oxygen');
 { const w = at(300, 2400); w.x = 300; const o = w.g.o2; for (let i = 0; i < HZ * 10; i++) { S.stepOnce(w); w.x = 300; w.y = 2400; w.vx = w.vy = 0; } ok(Math.abs((o - w.g.o2) - 10 * K.O2_DRAIN) < 0.05 && K.O2_DRAIN > 0, 'drains ' + K.O2_DRAIN + ' a second in play (' + (o - w.g.o2).toFixed(2) + ' in 10 s)'); }
 { const w = S.create({ seed: 1 }); const o = w.g.o2; S.steps(w, HZ * 5); ok(w.g.o2 === o, 'does not drain while the ball waits at the plunger'); }
 { const w = at(300, 2400); w.g.o2 = 50; R.refill(w); ok(w.g.o2 === 50 + K.O2_CAN && K.O2_CAN > 0, 'a canister gives +' + K.O2_CAN + ' s'); w.g.o2 = K.O2_MAX - 10; R.refill(w); ok(w.g.o2 === K.O2_MAX, 'capped at full (' + K.O2_MAX + ' s)'); }
-{ const w = at(300, 2400); w.g.o2 = 0.01; run(w, 0.1); ok(w.phase === 'over' && w.stats.end === 'oxygen', 'an empty tank ends the run'); }
+{ const w = at(300, 2400); w.g.o2 = 0.01; run(w, 0.1); ok(w.phase === 'drain' && w.g.balls === K.BALLS - 1 && w.stats.lostAir === 1, 'an empty tank loses that ball (' + w.g.balls + ' left), not the game');
+  for (let i = 0; i < HZ * 2; i++) S.stepOnce(w); ok(w.phase === 'ready' && w.g.o2 === K.O2_MAX, 'and the next ball waits at the plunger with its own full tank'); }
+{ const w = at(300, 2400); w.g.balls = 1; w.g.o2 = 0.01; run(w, 0.1); ok(w.phase === 'over' && w.stats.end === 'oxygen' && w.g.balls === 0, 'the last ball\'s empty tank ends the game'); }
 
 console.log('canisters');
 { const s = S.CANS[0]; const w = at(s.x, s.y + 60, 0, -500); w.g.o2 = 40; run(w, 0.5, (q) => q.hold >= 0); ok(w.hold === s.i && w.g.o2 === 40 + K.O2_CAN - 0 || (w.hold === s.i && w.g.o2 > 99), 'a ball shot up into a lit canister is held and refilled (' + w.g.o2.toFixed(1) + ')');
@@ -52,8 +56,10 @@ console.log('canisters');
 console.log('falls and the foot');
 { const w = at(300, 1960, 0, 200); run(w, 1.5, (q) => q.room === 0 && q.y > 2100); ok(w.room === 0 && w.stats.falls === 1 && w.stats.roomsLost === 1, 'the pool\'s centre drain drops the ball into the gym (a fall, a room lost)'); }
 { const w = at(300, 960, 0, 200); run(w, 20, (q) => q.room === 0 && q.y > 2050); ok(w.stats.falls === 2 && w.stats.roomsLost === 2, 'falls cascade with nobody flipping: the hall to the pool to the gym (' + w.stats.falls + ' falls)'); }
-{ const w = at(300, 2985, 0, 300); w.g.o2 = 120; let before = 0; run(w, 0.3, (q) => { if (q.phase !== 'play') return true; before = q.g.o2; }); ok(w.phase === 'drain' && Math.abs(before - w.g.o2 - K.O2_FOOT) < 0.01 && K.O2_FOOT > 0, 'past the gym\'s flippers costs ' + (before - w.g.o2).toFixed(1) + ' s');
-  for (let i = 0; i < HZ * 2; i++) S.stepOnce(w); ok(w.phase === 'ready', 'and the ball comes back to the plunger'); }
+{ const w = opened(at(300, 2985, 0, 300)); w.g.o2 = 120; w.g.points = 5000; run(w, 0.3, (q) => q.phase !== 'play');
+  ok(w.phase === 'drain' && w.g.balls === K.BALLS - 1 && w.g.o2 > 119, 'past the gym\'s flippers loses a ball (' + w.g.balls + ' left), and no air');
+  for (let i = 0; i < HZ * 2; i++) S.stepOnce(w); ok(w.phase === 'ready' && w.g.o2 === K.O2_MAX && S.gateOpen(w) && w.g.points === 5000, 'the next ball comes to the plunger with a full tank, the gate still open, the points kept'); }
+{ const w = at(300, 2985, 0, 300); w.g.balls = 1; run(w, 0.3, (q) => q.phase !== 'play'); ok(w.phase === 'over' && w.stats.end === 'drain' && w.g.balls === 0, 'the last ball past the gym\'s flippers ends the game'); }
 { const w = at(300, 2040, 0, -1400); run(w, 0.5); ok(w.room === 0 && w.y > 2012, 'a ball shot up the gym\'s chute bounces off its flap: no way up through a drain'); }
 
 console.log('flippers');
@@ -206,7 +212,7 @@ const allT = (w) => { for (let i = 0; i < 3; i++) { R.hitStand(w, 1); w.t += 0.5
 { const w = at(300, 1400); allT(w);
   const hold = (sec) => { for (let i = 0; i < Math.round(K.HZ * sec); i++) { S.stepOnce(w); w.x = 300; w.y = 1400; w.vx = w.vy = 0; } };
   const early0 = S.hatchOpen(w); hold(K.DRILL_TRAVEL + K.GATE_DROP - 0.05); const early = S.hatchOpen(w); hold(0.1);
-  ok(!early0 && !early && S.hatchOpen(w) && w.notes.some((n) => n.text === 'Hatch open'), 'the third tank drill opens the hatch ' + (K.DRILL_TRAVEL + K.GATE_DROP).toFixed(1) + ' s later, not before');
+  ok(!early0 && !early && S.hatchOpen(w) && w.notes.some((n) => n.text.startsWith('Hatch open')), 'the third tank drill opens the hatch ' + (K.DRILL_TRAVEL + K.GATE_DROP).toFixed(1) + ' s later, not before');
   w.x = 540; w.y = 1700; w.px = w.x; w.py = w.y; w.vx = 0; w.vy = 0; K.VENT_FORCE = true; run(w, 5, (q) => q.room === 2 && q.rail < 0); K.VENT_FORCE = null;
   ok(w.room === 2 && w.stats.necks[1] === 1, 'and then the right bubbles carry the ball up into the hall'); }
 { // the open hatch and the tank's drills last the run: a fall from the hall into the tank keeps them; a new run resets them
@@ -231,7 +237,15 @@ console.log('the centrifuge');
 { const w = at(255, 640); w.cfA = S.CF.loadAng + Math.PI; R.enterRail(w, S.LOAD, 900); run(w, 1.2, (q) => q.phase !== 'play'); ok(w.phase === 'play' && w.stats.loadFails === 1, 'with the cup away, the ball comes back down the ramp'); }
 { const w = at(255, 640); w.cfA = S.CF.loadAng; R.catchBall(w); let maxW = 0; run2(w); function run2(q) { for (let i = 0; i < HZ * 8 && q.phase !== 'won'; i++) { S.stepOnce(q); maxW = Math.max(maxW, q.cfW); } }
   ok(w.phase === 'won' && w.stats.graduated && w.g.o2 === K.O2_MAX, 'it spins up, throws the ball through the roof: training complete, tank full');
+  ok(w.g.balls === K.BALLS + K.STAGE_BALL && K.STAGE_BALL > 0, 'finishing the stage gives a ball for the next machine (' + w.g.balls + ')');
   ok(S.heightM(w.g.minY) === 30, 'height at graduation: 30 m'); ok(maxW <= 2 * Math.PI * K.CF_TURNS + 1e-6, 'top spin ' + (maxW / 2 / Math.PI).toFixed(2) + ' turns a second'); }
+
+console.log('balls');
+{ const w = S.create({ seed: 5 }); ok(w.g.balls === 3 && K.BALLS === 3, 'a game starts with ' + w.g.balls + ' balls'); }
+{ const b = S.BUMPERS[S.HUNG_BUOY]; const w = openedT(at(b[0], b[1] + 38, 0, -400)); w.g.buoys = [1, 1, 1]; run(w, 0.4, (q) => q.stats.extraBalls > 0);
+  ok(w.g.balls === K.BALLS + 1 && w.stats.extraBalls === 1, 'with the tank\'s hatch open, the ball off the hanging lifebuoy is an extra ball (' + w.g.balls + ')');
+  w.bumpT.fill(-9); R.hitBumper(w, S.HUNG_BUOY); ok(w.g.balls === K.BALLS + 1, 'once a game: a second hit gives nothing'); }
+{ const w = at(300, 1600); w.g.drillT = [-1, 0, -1]; R.hitBumper(w, S.HUNG_BUOY); ok(w.g.balls === K.BALLS && w.stats.extraBalls === 0 && !S.extraLit(w), 'with the hatch shut it is not lit and gives nothing'); }
 
 console.log('height');
 { const w = at(300, 2500); S.stepOnce(w); ok(Math.abs(S.heightM(w.g.minY) - 5) < 0.01, 'a ball at y 2500 has climbed 5.0 m'); }

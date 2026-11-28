@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <title>Ascent (test build) — A Zamborin Game</title>
-  <meta name="description" content="A test build: an astronaut&#39;s climb through the training centre, three rooms of upright pinball, with an oxygen tank instead of balls." />
+  <meta name="description" content="A test build: an astronaut&#39;s climb through the training centre, three rooms of upright pinball, three balls, and an oxygen tank for each." />
   <meta name="theme-color" content="#0E1726" />
   <link rel="canonical" href="https://zamborin.com/ascent/" />
   <link rel="icon" type="image/svg+xml" href="../images/zamborin-favicon.svg?v=2" />
@@ -18,10 +18,10 @@
   <meta property="og:site_name" content="Zamborin Games" />
   <meta property="og:url" content="https://zamborin.com/ascent/" />
   <meta property="og:title" content="Ascent (test build)" />
-  <meta property="og:description" content="A test build: an astronaut&#39;s climb through the training centre, three rooms of upright pinball, with an oxygen tank instead of balls." />
+  <meta property="og:description" content="A test build: an astronaut&#39;s climb through the training centre, three rooms of upright pinball, three balls, and an oxygen tank for each." />
   <meta name="twitter:card" content="summary" />
   <meta name="twitter:title" content="Ascent (test build)" />
-  <meta name="twitter:description" content="A test build: an astronaut&#39;s climb through the training centre, three rooms of upright pinball, with an oxygen tank instead of balls." />
+  <meta name="twitter:description" content="A test build: an astronaut&#39;s climb through the training centre, three rooms of upright pinball, three balls, and an oxygen tank for each." />
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -40,7 +40,7 @@
     "@context": "https://schema.org",
     "@type": "VideoGame",
     "name": "Ascent (test build)",
-    "description": "A test build: an astronaut's climb through the training centre, three rooms of upright pinball, with an oxygen tank instead of balls.",
+    "description": "A test build: an astronaut's climb through the training centre, three rooms of upright pinball, three balls, and an oxygen tank for each.",
     "url": "https://zamborin.com/ascent/",
     "playMode": "SinglePlayer",
     "gamePlatform": "Web Browser",
@@ -132,9 +132,9 @@
         <li><strong>Launch:</strong> hold Space (or Enter, or the down arrow) to pull the plunger, and let go. On a phone, hold the round button at the bottom right.</li>
         <li><strong>Flip:</strong> Z or the left arrow flips left, / or the right arrow flips right. On a phone, tap the left or right half of the screen. Only the flippers near the ball move. Hold a flipper up to catch the ball and aim.</li>
         <li><strong>Climb:</strong> each room has a narrow neck at the top. A well timed flip sends the ball through it and up a wire ramp into the room above.</li>
-        <li><strong>Breathe:</strong> there are no balls. Your oxygen runs down all the time, and green oxygen canisters refill it. They sit off the way up, so each one is a detour, and each one rests after it is used.</li>
-        <li><strong>Mind the drop:</strong> a ball that falls between the flippers drops into the room below. Past the gym&#39;s flippers it goes back to the plunger and costs a fifth of your tank.</li>
-        <li><strong>The tank:</strong> the water slows the ball and the flippers, and a hatch shuts the way up. Hit the hanging spacesuit three times, light the three lifebuoys floating on the water, and hit the capsule&#39;s hatch three times to open it. Then land the ball in the right bubbles while they rise and they carry it up.</li>
+        <li><strong>Breathe:</strong> each ball has its own oxygen, and it runs down all the time. Green oxygen canisters refill it. They sit off the way up, so each one is a detour, and each one rests after it is used.</li>
+        <li><strong>Three balls:</strong> a ball that falls between the flippers drops into the room below. Past the gym&#39;s flippers, or when its oxygen runs out, the ball is lost. The next one starts at the plunger with a full tank, and every drill you have done stays done. Lose all three and the game is over.</li>
+        <li><strong>The tank:</strong> the water slows the ball and the flippers, and a hatch shuts the way up. Hit the hanging spacesuit three times, light the three lifebuoys floating on the water, and hit the capsule&#39;s hatch three times to open it. Then land the ball in the right bubbles while they rise and they carry it up. Once the hatch is open, hit the hanging lifebuoy for an extra ball.</li>
         <li><strong>Graduate:</strong> at the top of the simulator hall, put the ball in the centrifuge&#39;s cup as it comes round. It spins you up and throws you through the roof.</li>
       </ul>
       <p>Your score is the height you reached and your points.</p>
@@ -163,9 +163,9 @@
   <script src="../shared/embed.js?v=1"></script>
   <script defer src="../shared/ads.js?v=2"></script>
   <script src="./sounds.js?v=8"></script>
-  <script src="./play.js?v=16"></script>
+  <script src="./play.js?v=17"></script>
   <!-- The world in 3D. play.js draws a flat world until this arrives, and keeps it if WebGL is missing or ?flat=1. -->
-  <script type="module" src="./render3d.js?v=8"></script>
+  <script type="module" src="./render3d.js?v=9"></script>
   <script>
     (() => {
       const btn = document.getElementById('focus-toggle');
