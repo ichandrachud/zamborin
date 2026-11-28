@@ -1186,7 +1186,7 @@ function playEvents(w) {
 // the ball travelling: on the table, on a wire rail, under water; silent while it is held, waiting or behind a card
 function rollSound(w) {
   if (!snd) return;
-  const going = soundOn && !card && w.phase === 'play' && w.hold < 0;
+  const going = soundOn && !halted() && w.phase === 'play' && w.hold < 0;
   const where = !going ? '' : w.rail >= 0 ? 'rail' : w.wet ? 'water' : 'table';
   snd.roll(w.rail >= 0 ? Math.abs(w.rv) : Math.hypot(w.vx, w.vy), where, w.x);
 }
@@ -1219,23 +1219,32 @@ const C = {
 // ---------- LAYOUT ----------
 const SIDE_PAD = () => (MODE === 'mobile' ? 16 : 30);
 const BAND = () => (MODE === 'mobile' ? 64 : 56);
-// Phone: one band, three rows: the controls with height and points, the story line, the oxygen gauge.
-const topBand = () => (MODE === 'mobile' ? BAND() + 30 + 30 : BAND());
+// Phone: a drawer from the top (owner, 2026-11-28: "can this top section become a drawer"). At rest it is a strip of
+// two rows over a grabber: the story line with the height, then the oxygen with the points. Pulled down further it
+// shows the controls row above them, and the game holds still while it is open. The bottom of the screen is the
+// machine's: no band under it, and the apron and lockdown bar under the flippers are cropped off.
+const STRIP_H = 62, DRAWER_ROW = 64;
+const topBand = () => (MODE === 'mobile' ? STRIP_H : BAND());
 const PANEL_W = 224, PANEL_GAP = 14;
-const botPad = () => (MODE === 'mobile' ? 64 : 8);
+const botPad = () => (MODE === 'mobile' ? 0 : 8);
 // How much of the wall the camera spans, top to bottom, in world units.
 // Desktop: 1240, a whole room with a strip of the room above it (the next
 // room is always in view). In the gym, 1070: the whole gym with a sliver of
 // the pool over it and the apron's lip under the flippers, so the table is
 // 16% wider in the frame than at 1240 (the apron's cards are below the frame
 // while the ball is in play there). The camera eases between the two.
-// Phone: a whole room and a strip above, the width deciding the scale, so the
-// room's 600 fit across the phone.
+// Phone: the width decides the scale. PHONE_FIT world units fill the whole
+// screen across, edge to edge: the cabinet's height ladder at the left, the
+// plunger lane at the right, its outer rails cropped. The room's floor sits
+// at the foot of the screen (PHONE_FOOT under the room's top: in the gym, the
+// top of the apron), and a short phone still shows a whole room
+// (PHONE_SPAN_MIN), narrower.
 const SPAN_DESKTOP = 1240, SPAN_GYM = 1070, GYM_FOOT = 3025;
+const PHONE_FIT = 620, PHONE_SPAN_MIN = 1080, PHONE_FOOT = 1012;
 let view = { x: 0, y: 0, w: 0, h: 0 }, pills = [], plungerBtn = null, panel = null, panelUsed = null;
 let cam = { cy: 2560, span: SPAN_DESKTOP, cx: 300 }, camReady = false;
 function spanFor(room) {
-  if (MODE === 'mobile') return Math.max(1100, 620 * view.h / view.w);
+  if (MODE === 'mobile') return Math.max(PHONE_SPAN_MIN, PHONE_FIT * view.h / LW);
   return room === 0 ? SPAN_GYM : SPAN_DESKTOP;
 }
 function layout() {
@@ -1244,7 +1253,11 @@ function layout() {
   const vh = Math.max(60, LH - topBand() - botPad());
   view = { x: vx, y: vy, w: vw, h: vh };
   panel = MODE === 'mobile' ? null : { x: LW - SIDE_PAD() - PANEL_W, y: topBand() + 2, w: PANEL_W, h: LH - topBand() - 2 - 24 };
-  plungerBtn = MODE === 'mobile' ? { cx: LW - SIDE_PAD() - UI.PILL.iconW / 2, cy: LH - botPad() / 2, r: UI.PILL.iconW / 2 } : null;
+  // the phone's plunger button stands on the machine now, at the foot of the right outlane (x 478 on the wall): right
+  // of the right flipper, left of the plunger lane where the ball waits, both empty while it waits. Placed by the
+  // phone's scale, so a short phone (a smaller table) keeps it off the flipper too.
+  const kPh = vh / spanFor(0);
+  plungerBtn = MODE === 'mobile' ? { cx: LW / 2 + (478 - 300) * kPh, cy: LH - 12 - UI.PILL.iconW / 2, r: UI.PILL.iconW / 2 } : null;
   cam.span = spanFor(world ? world.room : 0);
   if (r3d) {
     glCanvas.style.background = 'radial-gradient(110% ' + (110 * LW / LH).toFixed(3) + '% at 32% 0%, ' + C.bgTop + ' 0%, ' + C.bgMid + ' 60%, ' + C.bgBot + ' 100%)';
@@ -1334,16 +1347,11 @@ const fmtH = (m) => m.toFixed(1) + ' m';
 const LOW_O2 = K.O2_LOW;
 function drawHud() {
   const w = world;
-  ctx.fillStyle = 'rgba(14,23,38,0.86)'; ctx.fillRect(0, 0, LW, topBand());
-  const cy = BAND() / 2;
   pills = [];
-  if (MODE === 'mobile') {
-    // round icons, as climb has them: Restart, Rules, then the sound switch (the bottom right is the plunger's)
-    const items = ['restart', 'rules', 'sound'];
-    let x = SIDE_PAD() + UI.PILL.iconW / 2;
-    for (const id of items) { UI.drawRound(ctx, x, cy); UI.drawIcon(ctx, id, x, cy, { on: soundOn }); pills.push({ id, x: x - 22, y: cy - 22, w: 44, h: 44 }); x += UI.PILL.iconW + 10; }
-    drawPhoneRead(w);
-  } else {
+  if (MODE === 'mobile') drawDrawer(w);
+  else {
+    ctx.fillStyle = 'rgba(14,23,38,0.86)'; ctx.fillRect(0, 0, LW, topBand());
+    const cy = BAND() / 2;
     const items = [{ id: 'sound', w: UI.PILL.iconW }, { id: 'restart', label: 'Restart' }, { id: 'rules', label: 'Rules' }];
     for (const it of items) if (!it.w) it.w = UI.pillWidth(ctx, it.label);
     let x = SIDE_PAD();
@@ -1356,13 +1364,17 @@ function drawHud() {
   }
   ctx.textAlign = 'left'; ctx.textBaseline = 'top';
   // (not while the first visit waits for its first press: 'Tap to start' is then the one thing to do)
-  if (plungerBtn && w.phase === 'ready' && !card && !(intro && intro.wait)) {
+  if (plungerBtn && w.phase === 'ready' && !card && !(intro && intro.wait) && drawer.u === 0) {
     const { cx, cy: py } = plungerBtn;
     UI.drawRound(ctx, cx, py);
     ctx.fillStyle = C.ink92; const pl = w.pull;
     ctx.fillRect(cx - 2, py - 11 + pl * 8, 4, 16 - pl * 8); ctx.fillRect(cx - 8, py + 6, 16, 4);
-    ctx.font = '600 16px Inter, sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillStyle = C.ink72;
-    ctx.fillText('Hold to pull', cx - 34, py); ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    // its words above it, on the notes' own ground: it stands on the machine's art now, not on a band
+    ctx.font = '600 16px Inter, sans-serif'; const tw = ctx.measureText('Hold to pull').width + 24, ty = py - 22 - 10 - 15;
+    const tx = Math.min(LW - SIDE_PAD() - tw / 2, cx);
+    ctx.fillStyle = 'rgba(19,31,54,0.92)'; UI.roundRectPath(ctx, tx - tw / 2, ty - 15, tw, 30, 15); ctx.fill();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = C.ink92;
+    ctx.fillText('Hold to pull', tx, ty + 1); ctx.textAlign = 'left'; ctx.textBaseline = 'top';
   }
 }
 // The story line: the beat, and where you are, longest form first (DESIGN-SYSTEM 10.3).
@@ -1479,33 +1491,80 @@ function lamps(x, y, wd, O) {
     }
   }
 }
-// PHONE: the band holds the icons with height and points, then the story line, then the oxygen gauge across.
+// PHONE: the drawer. Its content, top to bottom: the controls row (DRAWER_ROW tall), the story line with the height,
+// the oxygen with the points, and a grabber. At rest it is drawn DRAWER_ROW higher than that, so only the strip under
+// the controls shows; pulled, it comes down by up to the controls' height. drawer.u is how far, 0 to 1; the game
+// holds while it is more than 0 (halted()).
+const drawer = { u: 0, to: 0, drag: null };
+const drawerBottom = () => STRIP_H + DRAWER_ROW * drawer.u;
+function drawerTo(to) { drawer.to = to; if (REDUCED_MOTION) drawer.u = to; if (to > 0) releaseAll(); }
+function stepDrawer(dt) {
+  if (drawer.drag || drawer.u === drawer.to) return;
+  drawer.u += (drawer.to - drawer.u) * (1 - Math.exp(-dt * 18));
+  if (Math.abs(drawer.to - drawer.u) < 0.01) drawer.u = drawer.to;
+}
+const halted = () => !!card || drawer.u > 0 || !!drawer.drag;
 let phoneUsed = null;
-function drawPhoneRead(w) {
-  const cy = BAND() / 2, rowEnd = pills.length ? Math.max(...pills.filter((p) => p.y < BAND()).map((p) => p.x + p.w)) : 0, right = LW - SIDE_PAD();
-  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-  ctx.font = '800 22px Inter, sans-serif'; ctx.fillStyle = C.white;
+function drawDrawer(w) {
+  const off = -DRAWER_ROW * (1 - drawer.u), bottom = drawerBottom(), right = LW - SIDE_PAD(), left = SIDE_PAD();
+  ctx.fillStyle = 'rgba(14,23,38,0.86)'; ctx.fillRect(0, 0, LW, bottom);
+  ctx.fillStyle = C.tint10; ctx.fillRect(0, bottom - 1, LW, 1);          // the Hairline under it (DESIGN-SYSTEM 1.1)
+  ctx.textBaseline = 'middle';
+  // the controls, while it is pulled: round icons, Restart, Rules, the sound switch; live once it is all the way down
+  if (drawer.u > 0) {
+    const cy = off + DRAWER_ROW / 2; let x = left + UI.PILL.iconW / 2;
+    for (const id of ['restart', 'rules', 'sound']) {
+      UI.drawRound(ctx, x, cy); UI.drawIcon(ctx, id, x, cy, { on: soundOn });
+      if (drawer.u >= 0.98) pills.push({ id, x: x - 22, y: cy - 22, w: 44, h: 44 });
+      x += UI.PILL.iconW + 10;
+    }
+    // what the drawer does to the game, at the row's other end
+    ctx.font = '700 13px Inter, sans-serif'; ctx.fillStyle = C.ink72; ctx.textAlign = 'right';
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '1.2px';
+    ctx.fillText('PAUSED', right, cy + 1);
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+  }
+  const top = off + DRAWER_ROW, r1 = top + 17, r2 = top + 41;
+  // row 1: the height at the right, and the story line, longest form that fits (DESIGN-SYSTEM 10.3)
+  ctx.textAlign = 'right'; ctx.font = '800 20px Inter, sans-serif'; ctx.fillStyle = C.white;
   const hs = fmtH(hM(w)), hw = ctx.measureText(hs).width;
-  ctx.fillText(hs, right, cy + 1);
-  ctx.font = '600 16px Inter, sans-serif'; ctx.fillStyle = C.ink72;
-  const room = right - hw - 14 - rowEnd - 12;
-  const pf = [SIM.fmt(w.g.points) + ' points', SIM.fmt(w.g.points)].find((f) => ctx.measureText(f).width <= room);
-  if (pf) ctx.fillText(pf, right - hw - 14, cy + 1);
-  // the story line
-  ctx.textAlign = 'left';
-  const sf = storyForms(w), room2 = LW - SIDE_PAD() * 2;
-  ctx.font = '600 16px Inter, sans-serif'; ctx.fillStyle = C.ink92;
+  ctx.fillText(hs, right, r1 + 1);
+  ctx.textAlign = 'left'; ctx.font = '600 16px Inter, sans-serif'; ctx.fillStyle = C.ink92;
+  const sf = storyForms(w), room1 = right - hw - 16 - left;
   const cand = sf.forms.map((f) => sf.beat + '   ·   ' + f).concat(sf.forms, [sf.beat]);
-  const line = cand.find((f) => ctx.measureText(f).width <= room2) || fitText(cand[cand.length - 1], room2);
-  ctx.fillText(line, SIDE_PAD(), BAND() + 14);
-  // the oxygen gauge, the whole width
-  const O = o2Read(w), gy = BAND() + 30 + 15;
-  ctx.font = '700 13px Inter, sans-serif'; ctx.fillStyle = O.low ? C.accentText : C.ink72; ctx.fillText('OXYGEN', SIDE_PAD(), gy);
-  ctx.textAlign = 'right'; ctx.font = '700 16px Inter, sans-serif'; ctx.fillStyle = O.low ? C.accentText : C.ink92; ctx.fillText(O.txt, right, gy);
-  ctx.textAlign = 'left';
-  const bx = SIDE_PAD() + 70, bw = right - 52 - bx;
-  bar(bx, gy - 5, bw, 10, O.frac, O.col);
-  phoneUsed = { heightRight: right, heightLeft: right - hw, pointsLeft: pf ? right - hw - 14 - ctx.measureText(pf).width : null, rowEnd, line };
+  const line = cand.find((f) => ctx.measureText(f).width <= room1) || fitText(cand[cand.length - 1], room1);
+  ctx.fillText(line, left, r1 + 1);
+  const storyEnd = left + ctx.measureText(line).width;
+  // row 2: the points at the right, and the oxygen across the rest: its name, its gauge, its seconds
+  const O = o2Read(w);
+  ctx.font = '700 16px Inter, sans-serif'; const sw = ctx.measureText(O.txt).width;
+  ctx.font = '600 16px Inter, sans-serif';
+  const labelW = (t) => { ctx.font = '700 13px Inter, sans-serif'; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.2px'; const v = ctx.measureText(t).width; if ('letterSpacing' in ctx) ctx.letterSpacing = '0px'; return v; };
+  const MIN_BAR = 96;
+  // the longest arrangement that leaves the gauge MIN_BAR across: the points in words, then as a figure, then none;
+  // the gauge named OXYGEN, then O2
+  let pick = null;
+  for (const pf of [SIM.fmt(w.g.points) + ' points', SIM.fmt(w.g.points), '']) {
+    ctx.font = '600 16px Inter, sans-serif'; const pw = pf ? ctx.measureText(pf).width : 0;
+    for (const nm of ['OXYGEN', 'O2']) {
+      const nw = labelW(nm), bx = left + nw + 10, sx = right - (pf ? pw + 18 : 0) - sw, bw = sx - 10 - bx;
+      if (bw >= MIN_BAR) { pick = { pf, pw, nm, bx, bw, sx }; break; }
+    }
+    if (pick) break;
+  }
+  if (!pick) { const bx = left + labelW('O2') + 10, sx = right - sw; pick = { pf: '', pw: 0, nm: 'O2', bx, bw: Math.max(20, sx - 10 - bx), sx }; }
+  ctx.font = '700 13px Inter, sans-serif'; ctx.fillStyle = O.low ? C.accentText : C.ink72;
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '1.2px';
+  ctx.fillText(pick.nm, left, r2 + 1);
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+  bar(pick.bx, r2 - 5, pick.bw, 10, O.frac, O.col);
+  ctx.font = '700 16px Inter, sans-serif'; ctx.fillStyle = O.low ? C.accentText : C.ink92; ctx.fillText(O.txt, pick.sx, r2 + 1);
+  if (pick.pf) { ctx.font = '600 16px Inter, sans-serif'; ctx.fillStyle = C.ink72; ctx.textAlign = 'right'; ctx.fillText(pick.pf, right, r2 + 1); ctx.textAlign = 'left'; }
+  // the grabber: the drawer's handle, in the read-out's ink (the controls' edge ink, Tint 40, measured 3.09:1 here at
+  // 320 wide, too near the 3:1 floor over bright art)
+  ctx.fillStyle = C.ink72; UI.roundRectPath(ctx, LW / 2 - 18, top + STRIP_H - 10, 36, 4, 2); ctx.fill();
+  ctx.textBaseline = 'top';
+  phoneUsed = { storyEnd, heightLeft: right - hw, line, barW: pick.bw, secsRight: pick.sx + sw, pointsLeft: pick.pf ? right - pick.pw : null, points: pick.pf, name: pick.nm, bottom };
 }
 
 // ---------- CARDS (DESIGN-SYSTEM 5) ----------
@@ -1623,7 +1682,7 @@ const heldL = new Set(), heldR = new Set(), heldP = new Set();
 // advanced to the event's own timestamp (climb's syncTo).
 let simClock = performance.now(), simClockVirtual = 0;
 function syncTo(e) {
-  if (card || manual || !e || !(e.timeStamp > 0)) return;
+  if (halted() || manual || !e || !(e.timeStamp > 0)) return;
   const d = e.timeStamp - simClock;
   if (d > 0 && d < 100) { SIM.tick(world, d / 1000); simClock = e.timeStamp; }
 }
@@ -1631,7 +1690,7 @@ function applyKeys(e) {
   syncTo(e);
   const L = keyL || heldL.size > 0, R = keyR || heldR.size > 0, P = keyP || heldP.size > 0;
   if (sfx && (L || R || P)) { sfx.ensureAudio(); if (snd && soundOn) snd.warm(); }
-  if (card) { SIM.setKeys(world, false, false); SIM.setPlunger(world, false); return; }
+  if (halted()) { SIM.setKeys(world, false, false); SIM.setPlunger(world, false); return; }
   const wasReady = world.phase === 'ready';
   SIM.setKeys(world, L, R);
   SIM.setPlunger(world, P);
@@ -1667,6 +1726,17 @@ let drag = null, pillDown = null;
 canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   const [x, y] = toLogical(e);
+  // PHONE: the drawer takes a press on it (a drag pulls it, a tap opens or shuts it, its buttons work once it is down),
+  // and while it is open a press on the machine only shuts it. Neither spends the first press.
+  if (MODE === 'mobile' && !card) {
+    if (y <= drawerBottom()) {
+      if (drawer.u >= 0.98) for (const p of pills) if (inBox(p, x, y)) { pillDown = p.id; return; }
+      drawer.drag = { id: e.pointerId, y0: y, u0: drawer.u, moved: false, lastY: y, lastT: e.timeStamp, v: 0 };
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+      return;
+    }
+    if (drawer.u > 0 || drawer.to > 0) { drawerTo(0); return; }
+  }
   // the first press starts the waiting look-up; a press on a button still does what the button does
   if (firstPress() && !card && !pills.some((p) => inBox(p, x, y))) return;
   skipIntro();
@@ -1687,10 +1757,26 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 canvas.addEventListener('pointermove', (e) => {
   if (drag && e.pointerId === drag.id) { const [, y] = toLogical(e); rulesScroll = drag.s - (y - drag.y); }
+  const D = drawer.drag;
+  if (D && e.pointerId === D.id) {
+    const [, y] = toLogical(e);
+    if (Math.abs(y - D.y0) > 6) D.moved = true;
+    if (D.moved) drawer.u = Math.max(0, Math.min(1, D.u0 + (y - D.y0) / DRAWER_ROW));
+    const dt = e.timeStamp - D.lastT; if (dt > 0) { D.v = (y - D.lastY) / dt; D.lastY = y; D.lastT = e.timeStamp; }
+  }
 });
 function pointerEnd(e) {
   const [x, y] = toLogical(e);
   if (drag && e.pointerId === drag.id) drag = null;
+  const D = drawer.drag;
+  if (D && e.pointerId === D.id) {
+    drawer.drag = null;
+    // a tap flips it; a drag goes where it was flung, or to the nearer end
+    if (e.type === 'pointercancel') drawerTo(D.moved ? (drawer.u > 0.5 ? 1 : 0) : D.u0);
+    else if (!D.moved) drawerTo(D.u0 > 0.5 ? 0 : 1);
+    else drawerTo(D.v > 0.3 ? 1 : D.v < -0.3 ? 0 : (drawer.u > 0.5 ? 1 : 0));
+    return;
+  }
   if (pillDown) {
     const id = pillDown; pillDown = null;
     if (id === 'cta') { if (inBox(ctaBox, x, y)) closeCard(); }
@@ -1704,8 +1790,8 @@ canvas.addEventListener('pointercancel', pointerEnd);
 canvas.addEventListener('wheel', (e) => { if (card) { e.preventDefault(); rulesScroll += e.deltaY; } }, { passive: false });
 function pressPill(id) {
   if (id === 'sound') { soundOn = !soundOn; if (sfx) sfx.setOn(soundOn); if (!soundOn && snd) snd.theme(false); if (intro) intro.wait = false; }
-  else if (id === 'restart') { T().levelRestart(1); restart(); }
-  else if (id === 'rules') { card = 'rules'; rulesScroll = 0; releaseAll(); }
+  else if (id === 'restart') { T().levelRestart(1); drawerTo(0); restart(); }
+  else if (id === 'rules') { drawerTo(0); card = 'rules'; rulesScroll = 0; releaseAll(); }
 }
 function closeCard() {
   if (card === 'over' || card === 'won') restart();
@@ -1723,7 +1809,7 @@ function camClamp(cy, span, top) { return Math.max((top == null ? TOP_LIMIT : to
 // Where the camera rests for a ball in a room: the room's floor (in the gym,
 // the apron) at the foot of the view, a strip of the room above at its top.
 function restCy(room, span) {
-  if (MODE === 'mobile') return SIM.ROOMS[room].y0 + 1046 - span / 2;
+  if (MODE === 'mobile') return SIM.ROOMS[room].y0 + PHONE_FOOT - span / 2;
   return (room === 0 ? GYM_FOOT : SIM.ROOMS[room].y0 + 1030) - span / 2;
 }
 // The look-up at the start of a run: the camera rises from the gym to the
@@ -1765,7 +1851,7 @@ function stepCamera(dt) {
   const w = world, span0 = spanFor(intro ? 0 : w.room);
   let span = span0, target = cam.cy, cx = 300;
   if (intro) {
-    if (!intro.wait) intro.t += dt;
+    if (!intro.wait && !halted()) intro.t += dt;
     const cy = w.phase === 'ready' || w.phase === 'play' ? introCy(span0) : null;
     if (cy != null) { cam.cy = cy; cam.span = span0; cam.cx = cx; camReady = true; lastPhase = w.phase; if (r3d) r3d.setView(cam); return; }
     intro = null;
@@ -1808,7 +1894,8 @@ function stepCamera(dt) {
 let last = performance.now(), manual = false;
 let autoFn = null;           // harness only: a simple player for frame-time and flash runs
 function advance(simDt, dt) {
-  if (!card) {
+  stepDrawer(dt);
+  if (!halted()) {
     if (autoFn) autoFn(world, simDt);
     SIM.tick(world, simDt);
     if (world.events.indexOf('win') >= 0) { T().levelComplete(1); wonAt = world.t; }
@@ -1831,9 +1918,11 @@ function frame(now) {
 // The side panel's own detector (DESIGN-SYSTEM 10.3): its content must end above the keys at its foot.
 function panelFit() {
   if (!panel) {
+    // the drawer's strip: the story line stops 12 short of the height, the oxygen's seconds 12 short of the points,
+    // the gauge keeps 96 across, and the strip ends above the play rect's top
     const u = phoneUsed || {};
-    const overlap = u.pointsLeft != null ? Math.max(0, u.rowEnd + 8 - u.pointsLeft) : Math.max(0, u.rowEnd + 8 - u.heightLeft);
-    return { fits: overlap === 0 && u.heightLeft > u.rowEnd, mode: MODE, overlapPx: overlap, rowEnd: u.rowEnd, heightLeft: u.heightLeft, pointsLeft: u.pointsLeft, line: u.line };
+    const overlap = Math.max(0, u.storyEnd + 12 - u.heightLeft) + (u.pointsLeft != null ? Math.max(0, u.secsRight + 12 - u.pointsLeft) : 0);
+    return { fits: overlap === 0 && u.barW >= 96 && STRIP_H <= view.y, mode: MODE, overlapPx: Math.round(overlap), storyEnd: Math.round(u.storyEnd), heightLeft: Math.round(u.heightLeft), barW: Math.round(u.barW), secsRight: Math.round(u.secsRight), pointsLeft: u.pointsLeft == null ? null : Math.round(u.pointsLeft), points: u.points, name: u.name, line: u.line, drawerBottom: u.bottom };
   }
   const u = panelUsed || {};
   const overlapPx = Math.max(0, (u.contentBottom || 0) - (u.footTop || 0));
@@ -1919,6 +2008,7 @@ if (HARNESS) {
     get measure() { return r3d && r3d.measure; },
     noWords(on) { noWords = !!on; if (r3d) r3d.measure.noWords(on); },
     get intro() { return intro && Object.assign({}, intro); }, startIntro, skipIntro, firstPress, INTRO,
+    get drawer() { return { u: drawer.u, to: drawer.to, dragging: !!drawer.drag, bottom: drawerBottom(), halted: halted() }; }, drawerTo,
     set card(v) { card = v; rulesScroll = 0; } };
 }
 
