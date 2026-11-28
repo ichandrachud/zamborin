@@ -1698,6 +1698,8 @@ export function create(o) {
     // ---- the clock is the oxygen gauge: twelve lamps round its face, a quarter minute each ----
     { const cx = 500.1, cy = 2330.3; G.o2 = Array.from({ length: 12 }, (_, i) => add({ shape: 'dot', x: cx + Math.sin(i * Math.PI / 6) * 39, y: cy - Math.cos(i * Math.PI / 6) * 39, r: 4.4, col: C.green, light: 18, key: 'oxygen' })); }
 
+    // each drill's chevrons as a route, from the flippers to the target
+    const gymRoutes = [G.rackChev, G.penChev, G.repChev].map((cs) => cs.slice().reverse());
     return (w, set, t, g) => {
       const gymLive = w.room === 0 && (w.phase === 'play' || w.phase === 'ready' || w.phase === 'drain');
       const open = SIM.gateOpen(w), K2 = SIM.K;
@@ -1706,11 +1708,11 @@ export function create(o) {
       // the way up: dark glass while the gate stands; open, the lead lit and the others in turn from the back, 2.5 times a second
       const chase = REDUCED ? -1 : Math.floor((clock * 2.5) % 1 * 3);
       for (const o of G.neck) set(o, open && gymLive ? (o.chase === 0 || chase < 0 ? 1 : (2 - o.chase === chase % 2 ? 1 : 0.45)) : 0);
-      // the drills: their chevrons breathe while the drill is to do (and the gate is closed); their progress lamps fill
-      const todo = (d) => !open && g.drill[d] < 0 && w.phase !== 'won';
-      for (const o of G.rackChev) set(o, todo(0) ? br : 0);
-      for (const o of G.penChev) set(o, todo(1) ? br : 0);
-      for (const o of G.repChev) set(o, todo(2) ? br : 0);
+      // the drills: only the NEXT one's chevrons are lit, a comet running toward it (the tank's rule, 2026-11-28; they all
+      // breathed at once before, and nothing said which). The easiest still to do, by the drill map: the dumbbells (356 ms
+      // of flip windows), then the pennants (106), then the rack (60). Their progress lamps fill as before.
+      const nextD = open || w.phase === 'won' ? -1 : [2, 1, 0].find((d) => g.drill[d] < 0);
+      for (let d = 0; d < 3; d++) routeSet(set, gymRoutes[d], nextD === d);
       // once the gate is open the drills' lamps stay lit but settle, and the ramp has the room
       const done = open ? 0.5 : 1;
       for (let i = 0; i < 3; i++) { set(G.rack[i], g.drill[0] >= 0 || !w.drops[i] ? done : 0); set(G.pen[i], g.drill[1] >= 0 || !w.drops[3 + i] ? done : 0); }
@@ -1742,6 +1744,15 @@ export function create(o) {
       return add({ shape: 'arrow', x: cx, y: cy, ang, len, w, col: C.amber, light: j ? 24 : 30, chase: j, name: j ? null : 'UP', key: 'neck' }); });
   }
   const chaseSet = (G, set, live) => { const c = REDUCED ? -1 : Math.floor((clock * 2.5) % 1 * 3); for (const o of G.neck) set(o, live ? (o.chase === 0 || c < 0 ? 1 : (2 - o.chase === c % 2 ? 1 : 0.45)) : 0); };
+  // A drill's ROUTE, its lamps listed from where the ball starts to the target (2026-11-28, owner: "the arrows of what the
+  // user should hit next"). Only the NEXT shot is lit: a comet runs along it toward the target, a step every 0.4 s as the
+  // way up's chase steps, then two steps' rest. Each lamp brightens once a pass (under 1 a second), never a blink. Every
+  // other route is unlit glass, which still shows its colour, as a real machine's does: a "to do" glow at 0.3 read as lit
+  // (amber above all), and then nothing said NEXT. `mod(o)` gives [scale, colour] for a lamp, or false to leave it alone.
+  const routeSet = (set, R, next, mod) => { const n = R.length, s = REDUCED ? -1 : Math.floor(clock / 0.4) % (n + 2);
+    R.forEach((o, i) => { const m = mod ? mod(o) : null; if (m === false) return;
+      const v = !next ? 0 : s < 0 || i === s ? 1 : i === s - 1 ? 0.7 : 0.4;
+      set(o, v * (m ? m[0] : 1), m ? m[1] : null); }); };
   // a canister's ring (lit when it will take the ball) and six lamps that fill while it rests
   function canIns(add, label, s0) {
     const ring = add({ shape: 'ring', x: s0.x, y: s0.y, r: 30, r0: 25.5, col: C.green, light: 64, key: 'canister' });
@@ -1772,13 +1783,28 @@ export function create(o) {
     G.suit = [[262, 1444], [300, 1448], [338, 1444]].map(([x, y]) => add({ shape: 'ring', x, y, r: 9.5, r0: 3.4, col: DRILL.red, light: 34, key: 'suit', rest: 0.2 }));
     // ---- AMBER, the lifebuoys: a lamp in each ring's open middle, and two chevrons on each flipper's shot at the ring
     // afloat on the far side (the hung one is straight up the middle, over the capsule's hatch) ----
-    G.buoy = SIM.BUMPERS.filter((b) => b[3] === 1).map(([x, y]) => add({ shape: 'dot', x, y, r: 8, col: DRILL.amber, light: 30, key: 'lifebuoy', gain: 1, rest: 0.2 }));
-    const fl = SIM.BUMPERS.filter((b) => b[3] === 1 && b[1] - b[2] > SIM.WATER.y0 - 12).sort((p, q) => p[0] - q[0]);
-    G.buoyChev = fl.length === 2 ? [].concat(chevs(add, [338, 1930], [fl[0][0], fl[0][1]], 330, 2, 30, DRILL.amber, 'lifebuoy shot'), chevs(add, [262, 1930], [fl[1][0], fl[1][1]], 330, 2, 30, DRILL.amber, 'lifebuoy shot')) : [];
+    const tb = SIM.BUMPERS.filter((b) => b[3] === 1);
+    G.buoy = tb.map(([x, y]) => add({ shape: 'dot', x, y, r: 8, col: DRILL.amber, light: 30, key: 'lifebuoy', gain: 1, rest: 0.2 }));
+    // each lifebuoy has its OWN chevrons (2026-11-28, owner: "the arrows of what the user should hit next"): a floater's
+    // on the far flipper's shot at it, the hung one's straight up the middle over the capsule's hatch. Every route is
+    // listed from where the ball starts to the target, so the "next" comet runs toward the thing to hit.
+    // (the tank's shot chevrons are 12.5 to the gym's 10.5: they are the only arrows in a busier room, and a phone shows
+    // the 10.5 ones about 13 px across)
+    const rt = (cs) => cs.slice().reverse(), TCH = 12.5;
+    G.buoyRoute = tb.map(([x, y]) => rt(y - 24 > SIM.WATER.y0 - 12
+      ? chevs(add, [x < 300 ? 338 : 262, 1930], [x, y], 330, 2, 34, DRILL.amber, 'lifebuoy shot', TCH)
+      : chevs(add, [x, 1650], [x, y], 70, 2, 34, DRILL.amber, 'lifebuoy shot', TCH)));
     // ---- BLUE, the capsule's hatch: three flags round it pointing at it, and two chevrons up the middle at it ----
     { const S0 = SIM.STANDS[0];
       G.egress = [[-1, 0], [0, -1], [1, 0]].map(([dx, dy]) => add({ shape: 'tri', x: S0[0] + dx * 38, y: S0[1] + dy * 38, ang: Math.atan2(-dy, -dx), sz: 11, col: DRILL.blue, light: 34, key: 'capsule', gain: 1, rest: 0.2 }));
-      G.egressChev = chevs(add, [S0[0], 1880], [S0[0], S0[1]], 130, 2, 30, DRILL.blue, 'capsule shot'); }
+      G.egressRoute = rt(chevs(add, [S0[0], 1880], [S0[0], S0[1]], 130, 2, 34, DRILL.blue, 'capsule shot', TCH)); }
+    // ---- RED, the suit's route, the trick shown as it happens: two chevrons into the foot of the right bubbles, up the
+    // column's three arrows (red while the hatch is shut), and one arrow from the hatch down onto the suit, which is
+    // where the shut hatch throws a ride ----
+    { const V = SIM.VENTS[1], hm = SIM.HATCH_SEG.m, to = [300, 1350], u = 0.45;
+      const foot = rt(chevs(add, [V.cx, V.y1 + 35], [V.cx, V.y0], 105, 2, 34, DRILL.red, 'suit shot', TCH));
+      const throwA = add({ shape: 'arrow', x: hm[0] + (to[0] - hm[0]) * u, y: hm[1] + (to[1] - hm[1]) * u, ang: Math.atan2(to[1] - hm[1], to[0] - hm[0]), len: 46, w: 26, col: DRILL.red, light: 30, key: 'suit shot' });
+      G.suitRoute = foot.concat(G.neck.slice().reverse(), [throwA]); }
     // ---- the oxygen canister over the left bubbles: its ring (lit when it will take the ball), six lamps that fill while
     // it rests, +60 S printed beside it as the gym's is, and two green chevrons up the left bubbles under it, lit when it is
     // lit AND worth a shot (the tank would take half a canister) ----
@@ -1802,13 +1828,16 @@ export function create(o) {
       const K2 = SIM.K, open = hatchOpenT(w), live = liveIn(w, 1), dT = g.drillT || [-1, -1, -1];
       // "do this next" lamps breathe, slowly (0.6 a second, a fade, never a blink)
       const br = REDUCED ? 1 : 0.72 + 0.28 * Math.cos(clock * Math.PI * 2 * 0.6);
-      const todo = (d) => !open && dT[d] < 0 && w.phase !== 'won';
-      // the right column: the white chase once open; red and breathing while the suit is to do; dark otherwise
-      if (open) chaseSet(G, set, live);
+      // what to hit NEXT: the easiest drill still to do (the drill map: the capsule's hatch has 290 ms of flip windows,
+      // a floating lifebuoy 54-66, the suit's ride 48-78), so the comet moves on only when a drill is done
+      const nextD = open || w.phase === 'won' ? -1 : [2, 1, 0].find((d) => dT[d] < 0);
+      // the right column: the white chase once open; otherwise its arrows are part of the suit's route
       // (lit red at under half: these are white glass, and at full the red light bloomed salmon-pink over them)
-      else for (const o of G.neck) set(o, todo(0) ? br * 0.42 : 0, todo(0) ? DRILL.red : null);
-      for (const o of G.buoyChev) set(o, todo(1) ? br : 0);
-      for (const o of G.egressChev) set(o, todo(2) ? br : 0);
+      if (open) chaseSet(G, set, live);
+      routeSet(set, G.suitRoute, nextD === 0, (o) => (G.neck.includes(o) ? (open ? false : [0.42, DRILL.red]) : null));
+      const bu0 = g.buoys || [0, 0, 0];
+      G.buoyRoute.forEach((R, i) => routeSet(set, R, nextD === 1 && !bu0[i]));
+      routeSet(set, G.egressRoute, nextD === 2);
       // the progress lamps fill; once the hatch is open they stay lit but settle, and the column has the room
       const done = open ? 0.5 : 1, bu = g.buoys || [0, 0, 0];
       for (let i = 0; i < 3; i++) {
