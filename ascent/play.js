@@ -1149,6 +1149,9 @@ if (typeof module === 'object' && module.exports) { module.exports = SIM; return
 const UI = root.ZAM_UI;
 const K = SIM.K;
 const HARNESS = /[?&]harness=1(&|$)/.test(location.search);
+// ?start=tank (or gym, hall): a test link. Every run on it, the restart button's included, begins with the ball held
+// on that room's flipper. It records nothing, so a tester's runs never reach the analytics.
+const START_ROOM = (() => { const m = /[?&]start=(gym|tank|hall)(&|$)/.exec(location.search); return m ? ['gym', 'tank', 'hall'].indexOf(m[1]) : -1; })();
 
 // ---------- MODE ----------
 // A zero-wide first frame must not read as a phone (DESIGN-SYSTEM 2).
@@ -1285,7 +1288,7 @@ function spinSound(w) {
 
 // ---------- ANALYTICS ----------
 const NOOP = { init(){}, gameStart(){}, levelStart(){}, levelComplete(){}, levelRestart(){}, hintUsed(){} };
-const T = () => (root.ZAM_TRACK || NOOP);
+const T = () => (START_ROOM >= 0 ? NOOP : (root.ZAM_TRACK || NOOP));
 T().init('ascent');
 
 // ---------- COLOURS ----------
@@ -1362,7 +1365,24 @@ let rulesScroll = 0, firstLaunchDone = false, endShown = false, wonAt = -1, best
 function restart() {
   world = SIM.create({ seed: (Date.now() >>> 0) });
   firstLaunchDone = false; endShown = false; wonAt = -1; heldL.clear(); heldR.clear(); heldP.clear(); keyL = keyR = keyP = false; camReady = false;
-  startIntro();
+  begin();
+}
+// A run begins with the look-up, or, on the start link, with the ball already held in that room. There the ball waits
+// on its flipper, the oxygen full and still, until the player's first press: nothing else (a lost focus, the drawer)
+// may lower that flipper.
+let startHold = false;
+function begin() {
+  startIntro(); startHold = false;
+  if (START_ROOM < 0) return;
+  cradle(START_ROOM, START_ROOM === 2 ? 'R' : 'L'); world.g.inPlay = false; startHold = true; intro = null; firstLaunchDone = true;
+}
+// A room at rest: the ball held in the cradle of one raised flipper (the start link, and the harness's scenes).
+function cradle(room, side) {
+  const w = world, i = room * 2 + (side === 'L' ? 0 : 1), x = side === 'L' ? 205.6 : 394.4, y = SIM.ROOMS[room].y0 + 864.9;
+  w.phase = 'play'; w.g.inPlay = true; w.rail = -1; w.hold = -1;
+  w.fa[i] = SIM.FL[i].up; w.fn[i] = 1;
+  w.x = w.px = w.ax = x; w.y = w.py = w.ay = y; w.vx = w.vy = 0; w.room = room; w.g.minY = Math.min(w.g.minY, y);
+  SIM.setKeys(w, side === 'L', side === 'R');
 }
 
 // ---------- THE FLAT WORLD (no WebGL, or ?flat=1) ----------
@@ -1743,6 +1763,7 @@ function applyKeys(e) {
   syncTo(e);
   const L = keyL || heldL.size > 0, R = keyR || heldR.size > 0, P = keyP || heldP.size > 0;
   if (sfx && (L || R || P)) { sfx.ensureAudio(); if (snd && soundOn) snd.warm(); }
+  if (startHold) { if (!(L || R || P) || halted()) return; startHold = false; world.g.inPlay = true; }
   if (halted()) { SIM.setKeys(world, false, false); SIM.setPlunger(world, false); return; }
   const wasReady = world.phase === 'ready';
   SIM.setKeys(world, L, R);
@@ -2011,8 +2032,6 @@ function scene(name, opt) {
   restart(); card = null;
   const w = world; w.phase = 'play'; w.g.inPlay = true; w.rail = -1; w.hold = -1; w.vx = 0; w.vy = 0;
   const at = (x, y, vx, vy) => { w.x = x; w.y = y; w.px = x; w.py = y; w.ax = x; w.ay = y; w.vx = vx || 0; w.vy = vy || 0; w.room = SIM.roomOf(y); w.g.minY = Math.min(w.g.minY, y); };
-  // a room at rest: the ball held in a cradle on a raised flipper
-  const cradle = (room, side) => { const i = room * 2 + (side === 'L' ? 0 : 1); w.fa[i] = SIM.FL[i].up; w.fn[i] = 1; at(side === 'L' ? 205.6 : 394.4, SIM.ROOMS[room].y0 + 864.9); SIM.setKeys(w, side === 'L', side === 'R'); };
   if (name === 'gym') cradle(0, 'L');
   // the gym's gate: one drill done long ago; all three done and the gate down; the third drill done this instant (the light runs, the gate drops)
   else if (name === 'gym1') { cradle(0, 'L'); w.t = 10; w.g.drill = [2, -1, -1]; w.g.reps = 6; w.drops[4] = 0; }
@@ -2101,7 +2120,7 @@ window.addEventListener('load', onResize);
 window.visualViewport?.addEventListener('resize', onResize);
 setTimeout(onResize, 0);
 setTimeout(onResize, 300);
-startIntro();
+begin();
 start3D();
 requestAnimationFrame(frame);
 })(typeof self !== 'undefined' ? self : this);
