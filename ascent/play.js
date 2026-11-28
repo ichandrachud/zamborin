@@ -4,7 +4,7 @@
    The astronaut's climb (design v17, 2026-11-24). The world stands upright
    like a wall you climb, the camera faces it head on and follows the ball up.
    Milestone 1 is the first machine only: the training centre, three rooms
-   stacked (the gym at the bottom, the pool, the simulator hall at the top).
+   stacked (the gym at the bottom, the tank (its files say pool), the simulator hall at the top).
    There are no balls: an oxygen gauge is your life. A fall costs the climb
    back; a fall past the gym's flippers costs a fifth of the tank. The machine
    ends with one story beat: ride the centrifuge.
@@ -92,6 +92,11 @@ const SIM = (function () {
     DOOR: true,           // tools only: false leaves the ramp open from the start, the way the gym played before the gate
     DRILL_TRAVEL: 0.6,    // seconds the light takes to run from a finished drill to its lamp on the gate
     GATE_DROP: 0.5,       // seconds the gate takes to drop, once its third lamp is lit; the ramp is open after that
+    // the tank's hatch (2026-11-28, the gym's treatment for the pool, which the owner calls the tank): a steel hatch
+    // across the neck's channel at the top of the right bubble column, opened by three drills
+    HATCH: true,          // tools only: false leaves the tank's way up open from the start, the way it played before
+    SUIT_HITS: 3,         // hits on the hanging suit (its body or its boots): the suit drill
+    EGRESS_HITS: 3,       // hits on the capsule's hatch: the egress drill
   };
   const DT = 1 / K.HZ;
 
@@ -138,7 +143,7 @@ const SIM = (function () {
   // ============================================================
   const ROOMS = [
     { key: 'gym', name: 'The gym', y0: 2000, xl: 40, xr: 560 },
-    { key: 'pool', name: 'The pool', y0: 1000, xl: 22, xr: 578 },
+    { key: 'pool', name: 'The tank', y0: 1000, xl: 22, xr: 578 },     // the owner's name for it (2026-11-28); its files keep 'pool'
     { key: 'sim', name: 'The simulator hall', y0: 0, xl: 40, xr: 560 },
   ];
   const TOP_Y = 0, FOOT_Y = 3000;
@@ -252,8 +257,13 @@ const SIM = (function () {
   // None stands over the centre drain (x 262-338): a ball kicked down off any of them lands on the right flipper
   // or its sling. The first cluster had one at x 330, straight over the drain, and it threw a ball between the
   // flippers within 0.3 s, no flipper touched, 1.2 times in every 100 hits (a perfect-reflex bot); here 0.56.
-  // [x, y, r, room]: three dumbbells in the gym, three lifebuoys in the pool, three warning beacons in the hall
-  const BUMPERS = [[392, 2560, 27, 0], [470, 2520, 27, 0], [450, 2610, 27, 0], [400, 1180, 24, 1], [462, 1236, 24, 1], [400, 1290, 24, 1], [338, 600, 22, 2], [398, 596, 22, 2], [368, 648, 22, 2]];
+  // [x, y, r, room]: three dumbbells in the gym, three lifebuoys in the tank, three warning beacons in the hall.
+  // The tank's lifebuoys came down to the water (2026-11-28): up under the lanes, where they were, no flip could reach
+  // them (8-62 ms windows, one by the bubbles only). Two float on it, either side of the drain; the middle one hangs on
+  // a line just over the water. Floating straight over the drain it threw the ball down onto the slow underwater
+  // flippers: a perfect-reflex bot fell to the gym 9 times a minute (1.6 with the lifebuoys up high); hung clear of
+  // the water, 1.4. Every one is a flip's shot (the drill map: 10-70 ms from the left cradle, 22-70 from the right).
+  const BUMPERS = [[392, 2560, 27, 0], [470, 2520, 27, 0], [450, 2610, 27, 0], [200, 1560, 24, 1], [300, 1500, 24, 1], [400, 1560, 24, 1], [338, 600, 22, 2], [398, 596, 22, 2], [368, 648, 22, 2]];
   BUMPERS.forEach(([x, y, r], i) => CIRC.push([x, y, r, BUMPER, i]));
   // the weight rack: a three-target drop bank on the rack, facing left
   function bank(centres, dir, half) { const L = Math.hypot(dir[0], dir[1]); return centres.map(([x, y]) => [x, y, dir[0] / L, dir[1] / L, half]); }
@@ -275,7 +285,8 @@ const SIM = (function () {
   wall([[560, 552], [536, 578]], { rad: 3, w: 4, kind: 'hood' });
   const DROPS = [].concat(WEIGHTS, PENNANTS, BACKSTROKE, FLAGS);   // ids 0-2 weights, 3-5 pennants, 6-8 backstroke, 9-11 flags
   // each bank's canister: knocking the whole bank down relights it at once (the weights have none)
-  // (the gym's two banks are drills now, below; the gym's canister is relit by the F I T lanes)
+  // (the gym's two banks are drills now, below; the gym's canister is relit by the F I T lanes; the tank's by its
+  // backstroke flags and its A I R lanes, both out of a flipper's reach: falls from the hall find them)
   const BANKS = [{ ids: [0, 1, 2], key: 'weights', can: -1, room: 0 }, { ids: [3, 4, 5], key: 'pennants', can: -1, room: 0 },
     { ids: [6, 7, 8], key: 'backstroke', can: 1, room: 1 }, { ids: [9, 10, 11], key: 'flags', can: 2, room: 2 }];
   // the top lanes under the plunger lane's exit: three rollovers, F I T (climb's comms lanes)
@@ -302,8 +313,7 @@ const SIM = (function () {
   // Both columns are open water. The way up is a late flick off the left flipper's tip into the
   // right bubbles while they burst; the canister is the easier detour, off the right flipper.
   // the capsule mock-up on the pool floor: its top is solid, its hatch a standup target
-  // the hanging spacesuit: a body the falls from the hall above glance off, and its boots a standup
-  SEG.push([300, 1296, 300, 1404, W_, -1, 17]);
+  // the hanging spacesuit: its boots a standup, and its body (made a target below, id 8) the falls from the hall glance off
   const STANDS = [];
   const stand = (x, y, dx, dy, half, fx, fy, kind, rad) => { STANDS.push([x, y, dx, dy, half, fx, fy, kind, rad || 4]); };
   stand(300, 1700, 0.97, 0.243, 6, 0, 1, 'hatch', 9);  // 0: the capsule's hatch, rounded and tilted so nothing rests on it
@@ -318,6 +328,9 @@ const SIM = (function () {
   [97, 236, 340, 397].forEach((x, i) => stand(x, 693, 0.97, i % 2 ? -0.243 : 0.243, 5, 0, 1, 'screen', 7));     // 2-5: rounded and tilted, so nothing rests on one
   stand(58, 2552, 0, 1, 12, 1, 0, 'mark'); stand(58, 2584, 0, 1, 12, 1, 0, 'mark');                               // 6-7: the gym's standups
   const MARKS = [6, 7];
+  // 8: the suit's body, hanging on its cable: a target struck from any side (no face), so the suit drill counts a hit
+  // anywhere on the suit; the boots (1) are its standup from below. The suit's body was a plain wall until the drill.
+  stand(300, 1350, 0, 1, 54, 0, 0, 'suitBody', 17);
   // the centrifuge, centred on its painting
   // It turns clockwise on screen. The cup takes the ball at eight o'clock,
   // where it is moving up and to the left, the way the loading ramp points;
@@ -430,6 +443,24 @@ const SIM = (function () {
     { key: 'pennants', name: 'Pennants', bank: 1 },
     { key: 'reps', name: 'Dumbbells', bank: -1 },
   ];
+  // ---------- the tank's hatch: a steel hatch across the neck's channel, at the top of the right bubble column ----------
+  // The gym's gate, for the tank: three drills open it, one for each thing in the tank at its own height. Hit the
+  // hanging suit SUIT_HITS times (red, the highest); light the three lifebuoys floating on the water (amber); hit
+  // the capsule's hatch on the tank floor EGRESS_HITS times (blue, the lowest). The water slows every flip, so only
+  // the bubbles and the lifebuoys' kick reach the suit: a ride up the right bubbles into the shut hatch is thrown
+  // onto it, which teaches the shot the open hatch then lets through. A ball falling from above passes the hatch.
+  // It hangs under the neck, sloping down to the right wall: a ball the bubbles throw at it is turned down and to the
+  // left, out of the column and into the lifebuoys (and from them, often, onto the hanging suit).
+  const HATCH_SEG = { a: [494, 1158], b: [ROOMS[1].xr, 1198] };
+  HATCH_SEG.m = [(HATCH_SEG.a[0] + HATCH_SEG.b[0]) / 2, (HATCH_SEG.a[1] + HATCH_SEG.b[1]) / 2];
+  const HATCH_Y = HATCH_SEG.m[1];
+  const hatchLineY = (x) => HATCH_SEG.a[1] + (x - HATCH_SEG.a[0]) * (HATCH_SEG.b[1] - HATCH_SEG.a[1]) / (HATCH_SEG.b[0] - HATCH_SEG.a[0]);
+  SEG.push([HATCH_SEG.a[0], HATCH_SEG.a[1], HATCH_SEG.b[0], HATCH_SEG.b[1], DOOR, 1, 4]);
+  const DRILLS_T = [
+    { key: 'suit', name: 'Spacesuit' },
+    { key: 'buoys', name: 'Lifebuoys' },
+    { key: 'egress', name: 'Capsule hatch' },
+  ];
 
   // ---------- the grid ----------
   const NS = SEG.length;
@@ -481,14 +512,16 @@ const SIM = (function () {
       roll: new Uint8Array(32),                                  // rollover sensors armed (0) or occupied (1): lanes 0-5, inlanes 8+, outlanes 16+
       gateT: new Float64Array(GATES.length).fill(-9), kickT: new Float64Array(KICKS.length).fill(-9), rollT: new Float64Array(32).fill(-9),
       canT: new Float64Array(SAUCERS.length).fill(-99),        // when each saucer was last used
-      doorT: -9,                                                 // when the ball last struck the gym's gate
+      doorT: -9,                                                 // when the ball last struck the gym's gate (or the tank's hatch)
+      rideB: [-1, -1],                                           // the burst of each bubble column the ball last rode
+      suitT: -9,                                                 // when the ball last struck the hanging suit
       cfA: 0, cfW: 2 * Math.PI / K.CF_PERIOD,                    // the centrifuge's angle (screen, counter-clockwise) and speed
       spinT: 0, throwT: 0,
       events: [], notes: [],
       g: newGame(),
       stats: { flips: 0, nudges: 0, launches: 0, footDrains: 0, falls: 0, roomsLost: 0, cans: 0, o2Gained: 0, necks: [0, 0], neckFails: [0, 0],
                loads: 0, loadFails: 0, scoops: 0, ballTime: 0, pockets: [], railNudges: 0, maxRoom: 0, graduated: false, gradT: -1, end: '',
-               gateT: -1, doorHits: 0, drillT: [-1, -1, -1] },
+               gateT: -1, doorHits: 0, drillT: [-1, -1, -1], hatchT: -1, hatchHits: 0, drillTT: [-1, -1, -1], rides: [0, 0] },
     };
     for (let i = 0; i < NF; i++) w.fa[i] = FL[i].rest;
     w.cfA = (o.seed ? (o.seed * 2.39996) % (2 * Math.PI) : 0);   // every seed finds the arm somewhere else
@@ -500,7 +533,9 @@ const SIM = (function () {
       lanes: [0, 0, 0], laneT: -9, marks: [0, 0], jack: false, bankDone: [0, 0, 0, 0], laneSets: 0, jackSets: 0, reps: 0, repSets: 0,
       lanesP: [0, 0, 0], laneTP: -9, laneSetsP: 0,
       drill: [-1, -1, -1],        // when each of the gym's drills was done (rack, pennants, reps), -1 not yet
-      gateAt: -1, gateNoted: false };   // when the gym's gate is down (the ramp open), -1 while a drill is left
+      gateAt: -1, gateNoted: false,   // when the gym's gate is down (the ramp open), -1 while a drill is left
+      drillT: [-1, -1, -1],       // the tank's: suit, lifebuoys, capsule hatch
+      suitHits: 0, buoys: [0, 0, 0], egress: 0, hatchAt: -1, hatchNoted: false };
   }
   function clone(w) {
     const c = Object.assign({}, w);
@@ -508,9 +543,9 @@ const SIM = (function () {
     c.drops = new Uint8Array(w.drops); c.bumpT = new Float64Array(w.bumpT); c.slingT = new Float64Array(w.slingT);
     c.standT = new Float64Array(w.standT); c.canT = new Float64Array(w.canT); c.bankT = new Float64Array(w.bankT);
     c.roll = new Uint8Array(w.roll); c.gateT = new Float64Array(w.gateT); c.kickT = new Float64Array(w.kickT); c.rollT = new Float64Array(w.rollT);
-    c.events = []; c.notes = [];
+    c.events = []; c.notes = []; c.rideB = w.rideB.slice();
     c.g = JSON.parse(JSON.stringify(w.g));
-    c.stats = Object.assign({}, w.stats, { pockets: w.stats.pockets.slice(), necks: w.stats.necks.slice(), neckFails: w.stats.neckFails.slice(), drillT: w.stats.drillT.slice() });
+    c.stats = Object.assign({}, w.stats, { pockets: w.stats.pockets.slice(), necks: w.stats.necks.slice(), neckFails: w.stats.neckFails.slice(), drillT: w.stats.drillT.slice(), drillTT: w.stats.drillTT.slice(), rides: w.stats.rides.slice() });
     return c;
   }
   const ev = (w, e) => { if (w.events.length < 48) w.events.push(e); };
@@ -543,9 +578,26 @@ const SIM = (function () {
     note(w, DRILLS[d].name + ' done' + (n < 3 ? '  ' + n + ' of 3' : ''), 'score');
     if (n === 3 && g.gateAt < 0) g.gateAt = w.t + K.DRILL_TRAVEL + K.GATE_DROP;
   }
+  // ---------- the tank's hatch ----------
+  const hatchOpen = (w) => !K.HATCH || (w.g.hatchAt >= 0 && w.t >= w.g.hatchAt);
+  const drillsDoneT = (g) => g.drillT.filter((t) => t >= 0).length;
+  function completeDrillT(w, d) {
+    const g = w.g; if (g.drillT[d] >= 0) return;
+    g.drillT[d] = w.t; w.stats.drillTT[d] = w.stats.ballTime; ev(w, 'drill');
+    const n = drillsDoneT(g);
+    note(w, DRILLS_T[d].name + ' done' + (n < 3 ? '  ' + n + ' of 3' : ''), 'score');
+    if (n === 3 && g.hatchAt < 0) g.hatchAt = w.t + K.DRILL_TRAVEL + K.GATE_DROP;
+  }
+  // a ride up a bubble column: points (the right one, the hatch shut, throws the ball onto the suit)
+  function ride(w, i) { w.stats.rides[i]++; score(w, 1000); shot(w, 'ride' + i); }
   // the dumbbells count reps: a ring lamp for every second hit, and twenty make a set (the first set is the amber drill)
   function hitBumper(w, i) {
     const g = w.g; score(w, 100); w.bumpT[i] = w.t; ev(w, 'bump'); shot(w, 'bumpers');
+    // the tank's lifebuoys: each lights as it is struck; the three lit are the lifebuoys drill
+    if (BUMPERS[i][3] === 1) {
+      if (g.drillT[1] < 0 && !g.buoys[i - 3]) { g.buoys[i - 3] = 1; if (g.buoys[0] && g.buoys[1] && g.buoys[2]) completeDrillT(w, 1); }
+      return;
+    }
     if (BUMPERS[i][3] !== 0) return;
     g.reps++;
     if (g.reps >= K.REPS_SET) {
@@ -569,11 +621,17 @@ const SIM = (function () {
     }
   }
   // the top lanes: a lane lights as the ball rolls through it; all three score and start again.
-  // In the gym the three relight its oxygen canister at once, if it is resting.
+  // In the gym the three relight its oxygen canister at once, if it is resting; in the tank, A I R relight the tank's.
   function passLane(w, i, room) {
     const g = w.g, P = room === 1; score(w, 1000); ev(w, 'lane'); shot(w, 'lanes');
     const ln = P ? g.lanesP : g.lanes; ln[i] = 1;
-    if (P && ln[0] && ln[1] && ln[2]) { g.lanesP = [0, 0, 0]; g.laneTP = w.t; g.laneSetsP++; score(w, 5000); note(w, 'A I R lanes  5,000', 'score'); ev(w, 'bank'); return; }
+    if (P && ln[0] && ln[1] && ln[2]) {
+      g.lanesP = [0, 0, 0]; g.laneTP = w.t; g.laneSetsP++; score(w, 5000); ev(w, 'bank');
+      const s = SAUCERS[1];
+      if (!canLit(w, s.i)) { w.canT[s.i] = w.t - K.CAN_DARK; note(w, 'A I R lanes: oxygen canister lit', 'o2'); ev(w, 'canLit'); }
+      else note(w, 'A I R lanes  5,000', 'score');
+      return;
+    }
     if (!P && g.lanes[0] && g.lanes[1] && g.lanes[2]) {
       g.lanes = [0, 0, 0]; g.laneT = w.t; g.laneSets++; score(w, 5000); ev(w, 'bank');
       const s = SAUCERS[0];
@@ -590,8 +648,18 @@ const SIM = (function () {
       score(w, 1000); shot(w, 'marks'); g.marks[k] = 1;
       if (g.marks[0] && g.marks[1] && !g.jack) { g.jack = true; note(w, 'Neck jackpot lit', 'score'); ev(w, 'bank'); }
     }
-    else if (kind === 'hatch') { score(w, 1000); shot(w, 'hatch'); }
-    else if (kind === 'suit') { score(w, 2500); shot(w, 'suit'); note(w, 'Spacesuit check  2,500', 'score'); }
+    else if (kind === 'hatch') {
+      // the capsule's hatch on the tank floor: the egress drill, EGRESS_HITS hits (lamps round it count them)
+      const g = w.g; score(w, 1000); shot(w, 'hatch');
+      if (g.drillT[2] < 0) { g.egress++; if (g.egress >= K.EGRESS_HITS) completeDrillT(w, 2); }
+    }
+    else if (kind === 'suit' || kind === 'suitBody') {
+      // the suit drill: SUIT_HITS on the suit, its boots or its body (the lamps under it count them); after it, a
+      // points shot. A ball that strikes the body and then the boots in one pass is one hit.
+      const g = w.g; if (w.t - w.suitT < 0.4) return; w.suitT = w.t; score(w, 2500); shot(w, 'suit');
+      if (g.drillT[0] < 0) { g.suitHits++; if (g.suitHits >= K.SUIT_HITS) completeDrillT(w, 0); }
+      else note(w, 'Spacesuit check  2,500', 'score');
+    }
     else {
       score(w, 750); shot(w, 'screens');
       const sc = [2, 3, 4, 5].every((k) => w.g.standHits[k] > 0);
@@ -668,7 +736,9 @@ const SIM = (function () {
         // the gym's gate: steel while it stands, nothing once it has dropped
         let steel = false;
         // (it stops a ball going UP into the mouth; a ball falling down the mouth from above passes, as before the gate)
-        if (kind === DOOR) { if (gateOpen(w) || (w.x - DOOR_SEG.m[0]) * RAMP_G.t0[0] + (w.y - DOOR_SEG.m[1]) * RAMP_G.t0[1] > 0) continue; kind = W_; steel = true; }
+        if (kind === DOOR && SID[i] === 0) { if (gateOpen(w) || (w.x - DOOR_SEG.m[0]) * RAMP_G.t0[0] + (w.y - DOOR_SEG.m[1]) * RAMP_G.t0[1] > 0) continue; kind = W_; steel = true; }
+        // the tank's hatch: steel to a ball from below while it is shut; a ball above it passes down
+        else if (kind === DOOR) { if (hatchOpen(w) || w.y < hatchLineY(w.x)) continue; kind = W_; steel = true; }
         // a target that is down leaves no way through: both banks stand against a wall, too close for a ball behind them
         if (kind === DROP && !w.drops[SID[i]]) kind = W_;
         if (kind === ONEWAY) { if (w.vy >= 0 || ey < 0) continue; kind = W_; }
@@ -685,14 +755,14 @@ const SIM = (function () {
           const e = -vn > K.REST ? el : 0;
           w.vx -= (1 + e) * vn * nx; w.vy -= (1 + e) * vn * ny;
           if (-vn > hit) { hit = -vn; hitK = steel ? 'steel' : kind === SLING ? 'sling' : kind === STAND || kind === DROP ? 'target' : SRAD[i] > 0 ? 'rubber' : 'wall'; }
-          if (steel && -vn > 150 && w.t - w.doorT > 0.3) { w.doorT = w.t; w.stats.doorHits++; ev(w, 'door'); shot(w, 'gateHit'); }
+          if (steel && -vn > 150 && w.t - w.doorT > 0.3) { w.doorT = w.t; if (w.room === 1) { w.stats.hatchHits++; ev(w, 'door'); shot(w, 'hatchHit'); } else { w.stats.doorHits++; ev(w, 'door'); shot(w, 'gateHit'); } }
           if (kind === SLING && -vn > K.SLING_MIN && t > 0.12 && t < 0.88) {
             // only the face fires, as on a real machine: a ball on a corner post just bounces
             const S = SLINGS[SID[i]], fnx = S.n[0], fny = S.n[1];
             const out = w.vx * fnx + w.vy * fny, sk = (w.wet ? K.SLING_KICK_WET : K.SLING_KICK) * jit(w, 0.08);
             if (out < sk) { w.vx += (sk - out) * fnx; w.vy += (sk - out) * fny; }
             w.slingT[SID[i]] = w.t; score(w, 10); ev(w, 'sling');
-          } else if (kind === STAND && -vn > 90 && w.t - w.standT[SID[i]] > 0.25) { const T = STANDS[SID[i]]; if (nx * T[5] + ny * T[6] > 0.2) hitStand(w, SID[i]); }
+          } else if (kind === STAND && -vn > 90 && w.t - w.standT[SID[i]] > 0.25) { const T = STANDS[SID[i]]; if (nx * T[5] + ny * T[6] > 0.2 || (T[5] === 0 && T[6] === 0)) hitStand(w, SID[i]); }
           else if (kind === DROP && -vn > 60) { const T = DROPS[SID[i]]; if (nx * T[5] + ny * T[6] > 0.2) hitDrop(w, SID[i]); }
         }
         touched = true;
@@ -767,6 +837,12 @@ const SIM = (function () {
     } else if (w.wet && w.y < WATER.y0 - K.R) { w.wet = false; ev(w, 'surface'); }
     // a bubble current takes hold of the ball and carries it up
     if (vent >= 0) { const V = VENTS[vent], k = Math.min(1, K.VENT_K * DT); w.vx += ((V.cx - w.x) * 4 - w.vx) * k; w.vy += (-K.VENT_V - w.vy) * k; if (w.ventWas !== vent) { ev(w, 'bubbles'); shot(w, 'vent' + vent); } }
+    // a ride: the bubbles have carried the ball out of the top of a column. Once a burst for each column, so a ball
+    // the shut hatch throws back into the same burst, to rise again, rides once.
+    else if (w.ventWas >= 0 && w.vy < -400 && w.y < VENTS[w.ventWas].y0 + 4) {
+      const i = w.ventWas, V = VENTS[i], burst = Math.floor((w.t + V.phase) / (K.VENT_ON + K.VENT_OFF));
+      if (w.rideB[i] !== burst) { w.rideB[i] = burst; ride(w, i); }
+    }
     w.ventWas = vent;
     if (touched) for (const B of BELTS) {
       if (w.x > B.x0 && w.x < B.x1 && w.y > B.y - K.R - 3 && w.y < B.y) { w.vx += (B.v - w.vx) * Math.min(1, K.BELT_K * DT); w.onBelt = true; }
@@ -820,7 +896,7 @@ const SIM = (function () {
     } else if (r === RAMP_G || r === RAMP_P) {
       const k = r === RAMP_G ? 0 : 1;
       w.stats.necks[k]++; score(w, k === 0 ? 5000 : 10000);
-      note(w, k === 0 ? 'Up into the pool' : 'Up into the simulator hall', 'big'); ev(w, 'neck'); shot(w, 'neck');
+      note(w, k === 0 ? 'Up into the tank' : 'Up into the simulator hall', 'big'); ev(w, 'neck'); shot(w, 'neck');
       // the gym's jackpot, lit by its two standups: the neck scores double, once
       if (k === 0 && g.jack) { g.jack = false; g.marks = [0, 0]; g.jackSets++; score(w, 5000); note(w, 'Neck jackpot  10,000', 'big'); }
       const v = Math.max(160, Math.min(360, sp)) * jit(w, 0.1);
@@ -892,6 +968,7 @@ const SIM = (function () {
       const gt = r.gate;
       if (Math.abs(w.y - r.Y[0]) > 60) continue;
       if (r === RAMP_G && !gateOpen(w)) continue;          // the gym's gate stands across this mouth
+      if (r === RAMP_P && !hatchOpen(w)) continue;         // and the tank's hatch under this one
       const c = crossed(gt[0][0], gt[0][1], gt[1][0], gt[1][1], w.px, w.py, w.x, w.y);
       if (!c) continue;
       const vin = w.vx * r.t0[0] + w.vy * r.t0[1];
@@ -942,6 +1019,7 @@ const SIM = (function () {
     const g = w.g;
     // the gym's gate has finished dropping: say so, once
     if (g.gateAt >= 0 && !g.gateNoted && w.t >= g.gateAt) { g.gateNoted = true; note(w, 'Gate open', 'big'); ev(w, 'gateOpen'); w.stats.gateT = w.stats.ballTime; }
+    if (g.hatchAt >= 0 && !g.hatchNoted && w.t >= g.hatchAt) { g.hatchNoted = true; note(w, 'Hatch open', 'big'); ev(w, 'gateOpen'); w.stats.hatchT = w.stats.ballTime; }
     if (w.phase === 'ready') {
       if (w.keyP) w.pull = Math.min(1, w.pull + DT / K.PULL_T);
       w.x = TUBE.X[0]; w.y = TUBE.Y[0] + w.pull * 26;
@@ -1047,7 +1125,9 @@ const SIM = (function () {
     if (w.phase === 'over') return 'Out of oxygen';
     if (w.room === 0 && !gateOpen(w)) return 'Open the gym gate';
     // the gate open, the gym's next step is its ramp (it said 'Ride the centrifuge', two rooms up, from the gym: 2026-11-27)
-    if (w.room === 0) return 'Up to the pool';
+    if (w.room === 0) return 'Up to the tank';
+    if (w.room === 1 && !hatchOpen(w)) return 'Open the tank hatch';
+    if (w.room === 1) return 'Up to the hall';
     return 'Ride the centrifuge';
   }
   const roomText = (w) => ROOMS[w.room].name + ', room ' + (w.room + 1) + ' of 3';
@@ -1057,7 +1137,8 @@ const SIM = (function () {
     PIN_FOOT, INLANES, OUTLANES, KICKS, DEFLECT, GATES, LANE_X, LANE_Y, LANES, BACKSTROKE, FLAGS,
     create, clone, setKeys, setPlunger, launch, tick, steps, stepOnce, railPos, roomOf, heightM, fmt, beatText, roomText,
     canLit, ventOn, cupPos, cupVel, cupNear, wrapA, toPlunger, DRILLS, DOOR_SEG, gateOpen, drillsDone,
-    _rules: { refill, hitBumper, hitDrop, hitStand, catchBall, graduate, footDrain, railEnd, enterRail, completeDrill, passLane } };
+    DRILLS_T, HATCH_SEG, HATCH_Y, hatchOpen, drillsDoneT,
+    _rules: { refill, hitBumper, hitDrop, hitStand, catchBall, graduate, footDrain, railEnd, enterRail, completeDrill, passLane, completeDrillT, ride } };
 })();
 
 if (typeof module === 'object' && module.exports) { module.exports = SIM; return; }
@@ -1159,6 +1240,8 @@ function playEvents(w) {
     else if (snd && e === 'holeOut') { snd.hit('kick', 900, w.x); n++; }
     else if (snd && e === 'rampFail' && snd.cue('rampBack', w.x)) { n++; }
     else if (snd && e === 'gate' && snd.cue('flap', w.x)) { n++; }      // a one-way gate's flap: it was silent
+    else if (snd && e === 'splash' && snd.cue('splash', w.x, Math.min(1, Math.hypot(w.vx, w.vy) / 900))) { n++; }   // into the tank's water: as hard as it went in
+    else if (snd && e === 'bubbles' && snd.cue('bubbles', w.x)) { n++; }
     else if (e === 'flip') { sfx.tone(150, 0.035, 0.07, 'square'); n++; }
     else if (e === 'bump') { sfx.tone(180, 0.07, 0.09, 'triangle'); n++; }
     else if (e === 'sling') { sfx.tone(300, 0.04, 0.07, 'square'); n++; }
@@ -1225,7 +1308,7 @@ const BAND = () => (MODE === 'mobile' ? 64 : 56);
 // machine's: no band under it, and the apron and lockdown bar under the flippers are cropped off.
 const STRIP_H = 62, DRAWER_ROW = 64;
 const topBand = () => (MODE === 'mobile' ? STRIP_H : BAND());
-const PANEL_W = 224, PANEL_GAP = 14;
+const PANEL_W = 340, PANEL_GAP = 14;     // the backbox: as wide as the machine leaves room for (the owner's mock puts them side by side)
 const botPad = () => (MODE === 'mobile' ? 0 : 8);
 // How much of the wall the camera spans, top to bottom, in world units.
 // Desktop: 1240, a whole room with a strip of the room above it (the next
@@ -1304,6 +1387,9 @@ function drawFlat() {
   // the gym's gate while it stands: a steel bar across the ramp's mouth, its three drill lamps lit as each drill is done
   if (!SIM.gateOpen(world)) { const D = SIM.DOOR_SEG; ctx.strokeStyle = '#3A414D'; ctx.lineWidth = 16; ctx.beginPath(); ctx.moveTo(D.a[0], D.a[1]); ctx.lineTo(D.b[0], D.b[1]); ctx.stroke();
     [1, 2, 0].forEach((d, i) => { const u = (i + 0.5) / 3, x = D.a[0] + (D.b[0] - D.a[0]) * u, y = D.a[1] + (D.b[1] - D.a[1]) * u, on = world.g.drill[d] >= 0; ctx.fillStyle = on ? ['#FF3B2E', '#3E8CFF', '#FFB21E'][d] : ['#5A1A15', '#16305A', '#5A3F0C'][d]; ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill(); }); }
+  // the tank's hatch while it is shut: a steel plate under the neck, its three drill lamps lit as each is done
+  if (!SIM.hatchOpen(world)) { const H = SIM.HATCH_SEG; ctx.strokeStyle = '#3A414D'; ctx.lineWidth = 14; ctx.beginPath(); ctx.moveTo(H.a[0], H.a[1]); ctx.lineTo(H.b[0], H.b[1]); ctx.stroke();
+    [0, 1, 2].forEach((d) => { const u = (d + 0.5) / 3, x = H.a[0] + (H.b[0] - H.a[0]) * u, y = H.a[1] + (H.b[1] - H.a[1]) * u, on = world.g.drillT[d] >= 0; ctx.fillStyle = on ? ['#FF3B2E', '#FFB21E', '#3E8CFF'][d] : ['#5A1A15', '#5A3F0C', '#16305A'][d]; ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill(); }); }
   const cp = SIM.cupPos(world.cfA); ctx.strokeStyle = '#D9DDE3'; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(SIM.CF.hx, SIM.CF.hy); ctx.lineTo(cp[0], cp[1]); ctx.stroke();
   ctx.fillStyle = '#E8B22E'; ctx.beginPath(); ctx.arc(cp[0], cp[1], 20, 0, Math.PI * 2); ctx.fill();
   for (let i = 0; i < SIM.FL.length; i++) { const f = SIM.FL[i], a = world.fa[i]; ctx.strokeStyle = world.fn[i] ? '#FFFFFF' : '#C9C3B6'; ctx.lineWidth = 22; ctx.beginPath(); ctx.moveTo(f.px, f.py); ctx.lineTo(f.px + Math.cos(a) * f.len, f.py + Math.sin(a) * f.len); ctx.stroke(); }
@@ -1361,6 +1447,15 @@ function drawHud() {
       pills.push(Object.assign({ id: it.id }, box)); x += it.w + UI.PILL.gap;
     }
     drawPanel(w);
+    // the story line, at the band's right end, longest form that fits between the last pill and the edge (in the
+    // site's full screen the page's exit button floats over that end: the line stops short of it)
+    const sf = storyForms(w), last = pills[pills.length - 1], left = last.x + last.w + 24;
+    const right = LW - SIDE_PAD() - (document.body.classList.contains('focus-mode') ? 56 : 0);
+    ctx.font = '600 16px Inter, sans-serif';
+    const cand = sf.forms.map((f) => sf.beat + '   ·   ' + f).concat(sf.forms, [sf.beat]);
+    const line = cand.find((f) => ctx.measureText(f).width <= right - left) || fitText(cand[cand.length - 1], right - left);
+    ctx.fillStyle = C.ink92; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(line, right, cy + 1);
+    bandUsed = { left, lineLeft: right - ctx.measureText(line).width, right, line };
   }
   ctx.textAlign = 'left'; ctx.textBaseline = 'top';
   // (not while the first visit waits for its first press: 'Tap to start' is then the one thing to do)
@@ -1385,6 +1480,7 @@ function storyForms(w) {
     return { beat, forms: [how, 'Launch the ball'] };
   }
   if (w.room === 0 && !SIM.gateOpen(w)) { const n = SIM.drillsDone(w.g); return { beat, forms: ['Drills done: ' + n + ' of 3', n + ' of 3 drills', n + ' of 3'] }; }
+  if (w.room === 1 && !SIM.hatchOpen(w)) { const n = SIM.drillsDoneT(w.g); return { beat, forms: ['Drills done: ' + n + ' of 3', n + ' of 3 drills', n + ' of 3'] }; }
   return { beat, forms: [R0.name + ', room ' + (w.room + 1) + ' of 3', R0.name + ', ' + (w.room + 1) + ' of 3', 'Room ' + (w.room + 1) + ' of 3'] };
 }
 function o2Read(w) {
@@ -1395,102 +1491,58 @@ function bar(x, y, wd, h, frac, col) {
   ctx.fillStyle = C.tint10; UI.roundRectPath(ctx, x, y, wd, h, h / 2); ctx.fill();
   if (frac > 0) { ctx.fillStyle = col; UI.roundRectPath(ctx, x, y, Math.max(h, wd * Math.min(1, frac)), h, h / 2); ctx.fill(); }
 }
-// DESKTOP: the Space Cadet panel, made the machine's backbox (owner, 2026-11-25: "the theme extended to this part").
-// Its frame, its window and its lamps are the machine's own art: a chrome rim like the side rails, a window onto the
-// room's cadet from the plastics sheet (the one over the slings), engraved metal rules, and the oxygen as twelve green
-// lamps, the clock's gauge on the playfield, a quarter minute each. Every word stays chrome: house tokens on a house
-// ground, so the type passes as it did. Height first, then the oxygen, the story beat, the points, the keys.
-let panelArt = null;
-// each room's cadet on the 2 x 2 plastics sheet (1024 square), a strip 2.4 : 1 across his face
-const PANEL_CROP = [[0, 66, 512, 213], [0, 572, 512, 213], [512, 556, 512, 213]];
-const PANEL_ROOM = ['GYM', 'POOL', 'HALL'];
+// DESKTOP: the backbox (owner, 2026-11-28, from their mock lacerta.psd). The painting of the rocket on its pad (their
+// Layer 2, toned down as their Hue/Saturation layer does: each pixel 45% of the way from its lightness to its colour,
+// art/backbox.jpg), the title, and three displays: navy glass with a thin grey rim, yellow figures in Press Start 2P,
+// the points in the big one, the height and the oxygen in the two under it. It is the machine's own art, so it takes
+// the owner's type and colours, not the house's: Press Start 2P is the owner's choice, an exception to DESIGN-SYSTEM 8
+// for this panel only; the labels stay Inter. The story line moved to the top band's right end (DESIGN-SYSTEM 2.1, as
+// Litmus has its read-out), so the panel is the owner's mock and nothing else.
+let panelArt = null, pixelReady = false;
+const PIXEL = '"Press Start 2P", ui-monospace, monospace';
+const BOX = { fill: '#020B41', rim: '#676767', ink: '#E2D907', low: '#FF6B5C', title: '#FF9C00', titleEdge: '#FFFFFF' };
+if (root.document && document.fonts && document.fonts.load) document.fonts.load('24px "Press Start 2P"').then(() => { pixelReady = true; if (manual) render(); }).catch(() => {});
 function drawPanel(w) {
   const P = panel; if (!P) return;
-  if (!panelArt) { panelArt = new Image(); panelArt.decoding = 'async'; panelArt.src = './art/plastics.jpg'; }
-  const RAD = 16;
-  // the ground: the house's own Surface into Ground, and a chrome rim (lit from the top, like every rail on the machine)
-  const gg = ctx.createLinearGradient(0, P.y, 0, P.y + P.h); gg.addColorStop(0, C.bgMid); gg.addColorStop(1, C.bgBot);
-  ctx.fillStyle = gg; UI.roundRectPath(ctx, P.x, P.y, P.w, P.h, RAD); ctx.fill();
-  const rim = ctx.createLinearGradient(0, P.y, 0, P.y + P.h);
-  rim.addColorStop(0, 'rgba(232,238,246,0.95)'); rim.addColorStop(0.08, 'rgba(150,160,175,0.85)'); rim.addColorStop(0.55, 'rgba(92,102,118,0.8)'); rim.addColorStop(1, 'rgba(58,66,80,0.9)');
-  ctx.strokeStyle = rim; ctx.lineWidth = 2.5; UI.roundRectPath(ctx, P.x + 1.25, P.y + 1.25, P.w - 2.5, P.h - 2.5, RAD - 1); ctx.stroke();
-  ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 1; UI.roundRectPath(ctx, P.x + 3, P.y + 3, P.w - 6, P.h - 6, RAD - 3); ctx.stroke();
-  const x0 = P.x + 22, iw = P.w - 44, xr = x0 + iw;
-  // the window: the cadet of the room the ball is in, behind a chrome bezel, the room's name across its foot
-  const WX = P.x + 12, WY = P.y + 12, WW = P.w - 24, WH = Math.round(WW / 2.4);
-  ctx.save(); UI.roundRectPath(ctx, WX, WY, WW, WH, 10); ctx.clip();
-  ctx.fillStyle = C.bgBot; ctx.fillRect(WX, WY, WW, WH);
-  const room = w.phase === 'won' ? 2 : w.room, cr = PANEL_CROP[room];
-  if (panelArt.complete && panelArt.naturalWidth) ctx.drawImage(panelArt, cr[0], cr[1], cr[2], cr[3], WX, WY, WW, WH);
-  // the scrim under the room's name is 0.8 or more from 26 above the foot: over pure white art that is (59,64,73), and
-  // white type on it 10:1, so the words read whatever the cadet is wearing
-  const sh = ctx.createLinearGradient(0, WY + WH - 46, 0, WY + WH); sh.addColorStop(0, 'rgba(10,16,28,0)'); sh.addColorStop(20 / 46, 'rgba(10,16,28,0.8)'); sh.addColorStop(1, 'rgba(10,16,28,0.88)');
-  ctx.fillStyle = sh; ctx.fillRect(WX, WY, WW, WH);
-  ctx.restore();
-  const bz = ctx.createLinearGradient(0, WY, 0, WY + WH); bz.addColorStop(0, 'rgba(236,241,248,0.9)'); bz.addColorStop(1, 'rgba(84,94,110,0.9)');
-  ctx.strokeStyle = bz; ctx.lineWidth = 2; UI.roundRectPath(ctx, WX + 1, WY + 1, WW - 2, WH - 2, 9); ctx.stroke();
-  ctx.textBaseline = 'alphabetic';
-  const label = (t, x, y, col, align) => {
-    ctx.font = '700 13px Inter, sans-serif'; ctx.fillStyle = col || C.ink72; ctx.textAlign = align || 'left';
-    if ('letterSpacing' in ctx) ctx.letterSpacing = '1.2px';
-    ctx.fillText(t, x, y);
-    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-    ctx.textAlign = 'left';
-  };
-  label(PANEL_ROOM[room], WX + 12, WY + WH - 10, C.white);
-  label((room + 1) + ' OF 3', WX + WW - 12, WY + WH - 10, C.ink92, 'right');
-  // the window's two words, measured for the detector: the gap between them
-  ctx.font = '700 13px Inter, sans-serif'; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.2px';
-  const winGap = (WX + WW - 12 - ctx.measureText((room + 1) + ' OF 3').width) - (WX + 12 + ctx.measureText(PANEL_ROOM[room]).width);
-  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-  // an engraved rule: a dark groove with a lit lip under it
-  const rule = (y) => { ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(x0, y, iw, 1); ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fillRect(x0, y + 1, iw, 1); };
-  let y = WY + WH + 30;
-  // height: the headline
-  label('HEIGHT', x0, y);
-  label('BEST ' + fmtH(Math.max(bestH, hM(w))), xr, y, C.ink72, 'right');
-  ctx.font = '800 40px Inter, sans-serif'; ctx.fillStyle = C.white; ctx.fillText(fmtH(hM(w)), x0, y + 8 + 38);
-  y += 8 + 40 + 20; rule(y); y += 26;
-  // oxygen: the seconds, and twelve lamps, coral when low, the last one breathing
-  const O = o2Read(w);
-  label(O.low ? 'LOW OXYGEN' : 'OXYGEN', x0, y, O.low ? C.accentText : null);
-  ctx.font = '700 16px Inter, sans-serif'; ctx.fillStyle = O.low ? C.accentText : C.ink92; ctx.textAlign = 'right'; ctx.fillText(O.txt, xr, y + 1); ctx.textAlign = 'left';
-  y += 20; lamps(x0, y, iw, O); y += 14 + 20; rule(y); y += 26;
-  // the story beat and the room
-  const sf = storyForms(w);
-  label('STORY', x0, y);
-  for (const ln of wrap(sf.beat, iw, '800 18px Inter, sans-serif').slice(0, 2)) { y += 24; ctx.font = '800 18px Inter, sans-serif'; ctx.fillStyle = C.white; ctx.fillText(fitText(ln, iw), x0, y); }
-  ctx.font = '500 16px Inter, sans-serif'; ctx.fillStyle = C.ink90;
-  const line = sf.forms.find((f) => { ctx.font = '500 16px Inter, sans-serif'; return wrap(f, iw, ctx.font).length <= 2; }) || sf.forms[sf.forms.length - 1];
-  for (const ln of wrap(line, iw, '500 16px Inter, sans-serif').slice(0, 2)) { y += 22; ctx.fillText(ln, x0, y); }
-  y += 20; rule(y); y += 26;
-  // points
-  label('POINTS', x0, y); ctx.font = '700 16px Inter, sans-serif'; ctx.fillStyle = C.ink92; ctx.textAlign = 'right';
-  ctx.fillText(SIM.fmt(w.g.points), xr, y + 1); ctx.textAlign = 'left';
-  y += 14;
-  const foot = P.y + P.h - 20, footTop = foot - 22 - 16, keys = y + 12 <= footTop;
-  if (keys) { ctx.font = '500 16px Inter, sans-serif'; ctx.fillStyle = C.ink72; ctx.fillText('Flip: Z and /', x0, foot - 22); ctx.fillText('Launch: hold Space', x0, foot); }
-  panelUsed = { contentBottom: y, footTop: keys ? footTop : P.y + P.h - 16, panelBottom: P.y + P.h, keys, winGap };
-  ctx.textBaseline = 'top';
-}
-// the oxygen lamps: the playfield clock's gauge, twelve lamps a quarter minute each, lit from the left
-function lamps(x, y, wd, O) {
-  const n = 12, step = wd / n, r = 5.2, lit = Math.ceil(O.o2 / (K.O2_MAX / n) - 1e-6);
-  const col = O.low ? C.accentText : C.green, glow = O.low ? 'rgba(255,107,92,0.55)' : 'rgba(93,211,158,0.55)';
-  const breathe = REDUCED_MOTION ? 1 : 0.55 + 0.45 * Math.cos(performance.now() / 1000 * Math.PI * 2 * 0.8);
-  // the lamps sit in a dark channel, like the playfield's inserts
-  ctx.fillStyle = 'rgba(0,0,0,0.35)'; UI.roundRectPath(ctx, x - 3, y - 2, wd + 6, 2 * r + 4, r + 2); ctx.fill();
-  for (let i = 0; i < n; i++) {
-    const cx = x + step * (i + 0.5), cy = y + r, on = i < lit, k = on ? (O.low && i === lit - 1 ? breathe : 1) : 0;
-    ctx.fillStyle = 'rgba(255,255,255,0.10)'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
-    if (k > 0) {
-      ctx.save(); ctx.globalAlpha = k; ctx.shadowColor = glow; ctx.shadowBlur = 8;
-      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
-      ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.beginPath(); ctx.arc(cx - r * 0.32, cy - r * 0.32, r * 0.38, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
-    }
+  if (!panelArt) { panelArt = new Image(); panelArt.decoding = 'async'; panelArt.src = './art/backbox.jpg'; }
+  const RAD = 14;
+  // the painting, cover-fitted, its corners rounded; Ground behind it while it loads
+  ctx.save(); UI.roundRectPath(ctx, P.x, P.y, P.w, P.h, RAD); ctx.clip();
+  ctx.fillStyle = C.bgBot; ctx.fillRect(P.x, P.y, P.w, P.h);
+  if (panelArt.complete && panelArt.naturalWidth) {
+    const k = Math.max(P.w / panelArt.naturalWidth, P.h / panelArt.naturalHeight), dw = panelArt.naturalWidth * k, dh = panelArt.naturalHeight * k;
+    ctx.drawImage(panelArt, P.x + (P.w - dw) / 2, P.y + (P.h - dh) / 2, dw, dh);
   }
+  ctx.restore();
+  const x0 = P.x + 22, iw = P.w - 44, cx = P.x + P.w / 2;
+  // the title: orange pixel capitals with a white edge, as large as the width allows
+  let ts = 38; ctx.font = ts + 'px ' + PIXEL; while (ts > 18 && ctx.measureText('LACERTA').width + 6 > iw) { ts -= 1; ctx.font = ts + 'px ' + PIXEL; }
+  const ty = P.y + 26 + ts;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round';
+  ctx.lineWidth = 4; ctx.strokeStyle = BOX.titleEdge; ctx.strokeText('LACERTA', cx, ty);
+  ctx.fillStyle = BOX.title; ctx.fillText('LACERTA', cx, ty);
+  // a label over the painting: white Inter on a soft dark shadow, so it reads whatever the sky behind it
+  const label = (t, x, y) => { ctx.save(); ctx.font = '800 15px Inter, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.shadowColor = 'rgba(0,0,0,0.95)'; ctx.shadowBlur = 5; ctx.shadowOffsetY = 1; ctx.fillStyle = C.white; ctx.fillText(t, x, y); ctx.fillText(t, x, y); ctx.restore(); };
+  // a display: navy glass, a thin grey rim, its figures as large as its width allows (down to 12)
+  const box = (x, y, bw, bh, text, size, col) => {
+    ctx.fillStyle = BOX.fill; UI.roundRectPath(ctx, x, y, bw, bh, 7); ctx.fill();
+    ctx.strokeStyle = BOX.rim; ctx.lineWidth = 1.5; UI.roundRectPath(ctx, x + 0.75, y + 0.75, bw - 1.5, bh - 1.5, 6.5); ctx.stroke();
+    let sz = size; ctx.font = sz + 'px ' + PIXEL; while (sz > 12 && ctx.measureText(text).width > bw - 28) { sz -= 1; ctx.font = sz + 'px ' + PIXEL; }
+    ctx.fillStyle = col; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(text, x + 14, y + bh / 2 + 1);
+    return { size: sz, room: bw - 28 - ctx.measureText(text).width };
+  };
+  let y = ty + 34;
+  label('Points', x0, y);
+  const b1 = box(x0, y + 8, iw, 56, String(Math.round(w.g.points)).padStart(6, '0'), 24, BOX.ink);
+  y += 8 + 56 + 32;
+  const half = (iw - 14) / 2, O = o2Read(w);
+  label('Height', x0, y); label('Oxygen', x0 + half + 14, y);
+  const b2 = box(x0, y + 8, half, 50, hM(w).toFixed(1).padStart(4, '0'), 20, BOX.ink);
+  const b3 = box(x0 + half + 14, y + 8, half, 50, String(Math.ceil(O.o2)).padStart(3, '0'), 20, O.low ? BOX.low : BOX.ink);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  panelUsed = { contentBottom: y + 8 + 50, panelBottom: P.y + P.h, title: ts, boxes: [b1, b2, b3], pixel: pixelReady };
 }
+
 // PHONE: the drawer. Its content, top to bottom: the controls row (DRAWER_ROW tall), the story line with the height,
 // the oxygen with the points, and a grabber. At rest it is drawn DRAWER_ROW higher than that, so only the strip under
 // the controls shows; pulled, it comes down by up to the controls' height. drawer.u is how far, 0 to 1; the game
@@ -1504,7 +1556,7 @@ function stepDrawer(dt) {
   if (Math.abs(drawer.to - drawer.u) < 0.01) drawer.u = drawer.to;
 }
 const halted = () => !!card || drawer.u > 0 || !!drawer.drag;
-let phoneUsed = null;
+let phoneUsed = null, bandUsed = null;
 function drawDrawer(w) {
   const off = -DRAWER_ROW * (1 - drawer.u), bottom = drawerBottom(), right = LW - SIDE_PAD(), left = SIDE_PAD();
   ctx.fillStyle = 'rgba(14,23,38,0.86)'; ctx.fillRect(0, 0, LW, bottom);
@@ -1577,7 +1629,8 @@ function rulesCopy() {
     'Three drills open the gate: knock down the red weights, knock down the blue pennants, and hit the amber dumbbells ' + K.REPS_SET + ' times. Each lights its lamp on the gate, and the gate stays open for the run.',
     'Your oxygen runs down all the time. Green oxygen canisters refill it, but they are off the way up, and each one rests after use. In the gym, rolling through all three F I T lanes lights its canister again.',
     'Miss, and the ball can drop between the flippers into the room below. Past the gym\'s flippers, it goes back to the plunger and costs a fifth of the tank.',
-    'In the pool the water slows everything: land the ball in the bubbles while they rise and they carry it up. In the simulator hall, put the ball in the centrifuge\'s cup.',
+    'In the tank the water slows everything, and a hatch shuts the way up. Hit the hanging suit three times, light the three lifebuoys and hit the capsule\'s hatch three times to open it. Then land the ball in the right bubbles while they rise and they carry it up.',
+    'In the simulator hall, put the ball in the centrifuge\'s cup.',
   ];
 }
 const dur = (sec) => { const m = Math.floor(sec / 60), q = Math.round(sec - m * 60); return (m ? m + (m === 1 ? ' minute ' : ' minutes ') : '') + q + (q === 1 ? ' second' : ' seconds'); };
@@ -1586,7 +1639,7 @@ function endCopy(kind) {
   const where = SIM.ROOMS[s.maxRoom].name.toLowerCase();
   if (kind === 'won') return [
     'The centrifuge threw you up through the roof: the training centre is done. Next is the rocket, the second machine of the climb.',
-    'You climbed the gym, the pool and the simulator hall in ' + dur(s.gradT) + '.',
+    'You climbed the gym, the tank and the simulator hall in ' + dur(s.gradT) + '.',
     'Canisters used ' + s.cans + ', falls ' + s.falls + (s.footDrains ? ', back to the start ' + s.footDrains : '') + '.',
   ];
   return [
@@ -1924,10 +1977,12 @@ function panelFit() {
     const overlap = Math.max(0, u.storyEnd + 12 - u.heightLeft) + (u.pointsLeft != null ? Math.max(0, u.secsRight + 12 - u.pointsLeft) : 0);
     return { fits: overlap === 0 && u.barW >= 96 && STRIP_H <= view.y, mode: MODE, overlapPx: Math.round(overlap), storyEnd: Math.round(u.storyEnd), heightLeft: Math.round(u.heightLeft), barW: Math.round(u.barW), secsRight: Math.round(u.secsRight), pointsLeft: u.pointsLeft == null ? null : Math.round(u.pointsLeft), points: u.points, name: u.name, line: u.line, drawerBottom: u.bottom };
   }
-  const u = panelUsed || {};
-  const overlapPx = Math.max(0, (u.contentBottom || 0) - (u.footTop || 0));
-  // the window's room name and its 'N OF 3' must stand 16 apart; the keys must show
-  return { fits: overlapPx === 0 && u.panelBottom <= LH && panel.x >= view.x + view.w && u.winGap >= 16 && u.keys, overlapPx, winGap: Math.round(u.winGap), keys: u.keys, contentBottom: u.contentBottom, footTop: u.footTop, panelBottom: u.panelBottom, frameH: LH, viewRight: view.x + view.w, panelLeft: panel.x };
+  // the backbox: the title at its design size or near it, every figure at its design size, the displays ending in the
+  // top half so the rocket shows, the panel clear of the play rect; the band's story line clear of its last pill
+  const u = panelUsed || {}, b = bandUsed || {};
+  const figs = (u.boxes || []).map((q) => q.size), bandGap = Math.round((b.lineLeft || 0) - (b.left || 0) + 24);
+  const fits = u.title >= 30 && figs.length === 3 && figs[0] === 24 && figs[1] === 20 && figs[2] === 20 && u.contentBottom <= panel.y + panel.h * 0.55 && u.panelBottom <= LH && panel.x >= view.x + view.w && bandGap >= 24;
+  return { fits, title: u.title, figures: figs, contentBottom: Math.round(u.contentBottom), panelBottom: u.panelBottom, frameH: LH, viewRight: view.x + view.w, panelLeft: panel.x, bandGap, line: b.line, pixelFont: u.pixel };
 }
 // Relative luminance of the frame in 25 overlapping windows a third of it each way (the WCAG area), for the flash check.
 let lumaCanvas = null;
@@ -1964,7 +2019,12 @@ function scene(name, opt) {
   else if (name === 'gym2') { cradle(0, 'L'); w.t = 10; w.g.drill = [2, 3, -1]; w.g.reps = 12; }
   else if (name === 'gymOpen') { cradle(0, 'L'); w.t = 10; w.g.drill = [2, 3, 4]; w.g.gateAt = 5; w.g.gateNoted = true; }
   else if (name === 'gymOpening') { cradle(0, 'L'); w.t = 10; w.g.drill = [3, 4, -1]; w.g.reps = K.REPS_SET - 1; SIM._rules.hitBumper(w, 0); w.bumpT[0] = -9; }
-  else if (name === 'pool') cradle(1, 'L');
+  else if (name === 'pool' || name === 'tank') cradle(1, 'L');
+  // the tank's hatch: two drills on their way (one suit hit, two lifebuoys, the capsule done); all three done and the
+  // hatch open; the third drill done this instant (the light runs, the hatch opens)
+  else if (name === 'tank1') { cradle(1, 'L'); w.t = 10; w.g.suitHits = 1; w.g.buoys = [1, 0, 1]; w.g.egress = K.EGRESS_HITS; w.g.drillT = [-1, -1, 4]; }
+  else if (name === 'tankOpen') { cradle(1, 'L'); w.t = 10; w.g.suitHits = K.SUIT_HITS; w.g.buoys = [1, 1, 1]; w.g.egress = K.EGRESS_HITS; w.g.drillT = [2, 3, 4]; w.g.hatchAt = 5; w.g.hatchNoted = true; }
+  else if (name === 'tankOpening') { cradle(1, 'L'); w.t = 10; w.g.suitHits = K.SUIT_HITS; w.g.buoys = [1, 1, 1]; w.g.drillT = [3, 4, -1]; w.g.egress = K.EGRESS_HITS - 1; SIM._rules.hitStand(w, 0); w.standT[0] = -9; }
   else if (name === 'sim') cradle(2, 'R');
   else if (name === 'water') { w.t = 0.3; at(212, 1640, -30, 60); }
   else if (name === 'vent') { w.t = 2.45; at(541, 1690, 0, -500); }

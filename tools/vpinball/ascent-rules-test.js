@@ -11,6 +11,10 @@ if (BREAK) {
   K.DOOR = false; const b0 = S.DRILLS[0].bank; S.DRILLS[0].bank = S.DRILLS[1].bank; S.DRILLS[1].bank = b0;
   { const setKeys0 = S.setKeys; S.setKeys = (w, L, R) => { const a = w.g.lanes.slice(), b = w.g.lanesP.slice(); setKeys0(w, L, R); w.g.lanes = a; w.g.lanesP = b; }; }
   K.KICK_V = 0; K.REPS_SET = 1e9; K.RAMP_FRIC_G = 2000; S.GATES[0].n = S.GATES[0].n.map((v) => -v); S.LANE_X[1] = -999; S.PENNANTS[0][5] = -1; S.BANKS[1].ids = [3, 4, 0]; S.MARKS[1] = 2;
+  // the tank's hatch: no hatch, the suit drill done in one hit, bubbles that never finish, the backstroke flags lighting the pennants' lamp
+  // the tank's hatch: no hatch, the suit drill done in one hit, the capsule never done, a lifebuoy that does not light,
+  // the suit's boots facing up (struck from below, they do not count), the A I R lanes' R out of the tank
+  K.HATCH = false; K.SUIT_HITS = 1; K.EGRESS_HITS = 1e9; S.BUMPERS[4][3] = 2; S.BUMPERS[5][1] = 1290; S.STANDS[1][6] = -1; S.STANDS[8][7] = 'screen'; S.LANES[1].x[2] = -999;
   K.SLING_KICK = 540; K.SLING_KICK_WET = 480; K.O2_DRAIN = 0; K.O2_CAN = 0; K.O2_FOOT = 0; K.CAN_DARK = 0; K.WATER_G = 1; K.VENT_V = 0; K.BELT_V = 0; K.CF_WIN = 0; K.NEAR_IN = 2000; K.NEAR_OUT = 2100; S.BELTS[0].v = 0;
 }
 let fails = 0, checks = 0;
@@ -22,6 +26,8 @@ function at(x, y, vx, vy, seed) {
 }
 // the gym's gate opened, as if all three drills were done long ago
 const opened = (w) => { w.g.drill = [0, 0, 0]; w.g.gateAt = 0; w.g.gateNoted = true; return w; };
+// the tank's hatch opened, the same way
+const openedT = (w) => { w.g.drillT = [0, 0, 0]; w.g.hatchAt = 0; w.g.hatchNoted = true; return w; };
 const run = (w, sec, f) => { for (let i = 0; i < HZ * sec; i++) { S.stepOnce(w); if (f && f(w)) return true; if (w.phase !== 'play') break; } return false; };
 
 console.log('oxygen');
@@ -80,7 +86,7 @@ const atMouth = (v, closed) => { const r = S.RAMP_G, w = at(r.X[0] - r.t0[0] * 6
 { const w = atMouth(2600); run(w, 5, (q) => q.room === 1 && q.rail < 0); ok(w.room === 1 && w.stats.necks[0] === 1, 'the gym\'s way up (its gate open): the long plastic ramp, the neck and the corkscrew into the pool'); }
 { const w = atMouth(900); let rode = false; run(w, 5, (q) => { if (q.rail === S.RAMP_G.id) rode = true; }); ok(rode && w.stats.necks[0] === 0 && w.room === 0, 'a slow ball onto the ramp rolls back out of its mouth'); }
 { const N = S.NECKS[0], w = at(167.5, 2300, 0, -1600); run(w, 1.5); ok(w.rail < 0 && w.y > N.y0 + N.bot && w.stats.necks[0] === 0, 'the neck under the bridge is closed: a ball thrown up into it bounces back'); }
-{ const w = at(540, 1700); K.VENT_FORCE = true; run(w, 5, (q) => q.room === 2 && q.rail < 0); K.VENT_FORCE = null; ok(w.stats.necks[1] === 1 && w.room === 2, 'the right bubbles carry the ball to the pool\'s neck and up the bubble line into the hall'); }
+{ const w = openedT(at(540, 1700)); K.VENT_FORCE = true; run(w, 5, (q) => q.room === 2 && q.rail < 0); K.VENT_FORCE = null; ok(w.stats.necks[1] === 1 && w.room === 2, 'the right bubbles carry the ball to the tank\'s neck (its hatch open) and up the bubble line into the hall'); }
 { const w = at(540, 1700); K.VENT_FORCE = false; run(w, 2); K.VENT_FORCE = null; ok(w.stats.necks[1] === 0 && w.y > 1600, 'still water: it sinks'); }
 { const w = at(58, 1700); K.VENT_FORCE = true; w.g.o2 = 30; run(w, 2, (q) => q.hold >= 0); K.VENT_FORCE = null; ok(w.stats.cans === 1, 'the left bubbles carry the ball to the pool\'s canister'); }
 { const w = at(300, 1600, 0, 900); let minV = 1e9; run(w, 0.5, (q) => { minV = Math.min(minV, Math.abs(q.vy)); }); ok(Math.abs(w.vy) < 500 && K.WATER_G < 1, 'water slows a falling ball (' + Math.round(w.vy) + ' u/s after 0.5 s)'); }
@@ -123,9 +129,9 @@ console.log('the gym\'s furniture');
   const w3 = atMouth(2600); w3.g.jack = true; const p = w3.g.points; run(w3, 4, (q) => q.room === 1 && q.rail < 0); ok(w3.g.points - p >= 10000 && !w3.g.jack, 'the next neck shot scores 10,000 and spends it'); }
 { // the dumbbells count reps: twenty hits make a set
   const w = at(300, 2400); const p = w.g.points, n = K.REPS_SET; for (let i = 0; i < n; i++) R.hitBumper(w, i % 3); ok(n === 20 && w.g.repSets === 1 && w.g.reps === 0 && w.g.points - p === n * 100 + 10000, 'twenty dumbbell hits: 10,000 and the reps start again'); }
-{ // the pool's backstroke flags and the hall's flags relight their own room's canister
+{ // the tank's backstroke flags and the hall's flags relight their own room's canister
   let ok2 = 0; for (const [b, can] of [[2, 1], [3, 2]]) { const B = S.BANKS[b], T = S.DROPS[B.ids[1]], w = at(T[0] + T[5] * 90, T[1], -T[5] * 700, 0); w.drops[B.ids[0]] = 0; w.drops[B.ids[2]] = 0; w.canT[can] = w.t; run(w, 0.5); if (S.canLit(w, can) && w.g.bankDone[b] === 1) ok2++; }
-  ok(ok2 === 2, 'the pool\'s backstroke flags and the hall\'s flags each relight their own canister (' + ok2 + ' of 2)'); }
+  ok(ok2 === 2, 'the tank\'s backstroke flags and the hall\'s flags each relight their own canister (' + ok2 + ' of 2)'); }
 { // the pool's top lanes light under the hall's chute
   const L = S.LANES[1], w = at(L.x[1], L.y - 40, 0, 80); run(w, 0.8); ok(w.g.lanesP[1] === 1, 'a ball dropping through the pool\'s middle top lane lights it'); }
 { // every room's pop bumpers kick
@@ -171,6 +177,50 @@ const allDrills = (w) => { try { for (const k of [0, 1, 2, 3, 4, 5]) R.hitDrop(w
   const w2 = S.create({ seed: 2 }); w2.g.lanes = [0, 1, 0]; S.setKeys(w2, false, true); S.setKeys(w2, false, false); const l2 = w2.g.lanes.join('');
   S.launch(w2, 1); S.steps(w2, 60); const onTube = w2.rail === S.TUBE.id; S.setKeys(w2, true, false); S.setKeys(w2, false, false); const l3 = w2.g.lanes.join('');
   ok(l1 === '001' && l2 === '001' && onTube && l3 === '010', 'lane change: left flip ' + l1 + ', right flip at the plunger ' + l2 + ', left flip in the tube ' + l3); }
+
+console.log('the tank\'s hatch');
+{ const w = S.create({ seed: 5 }); ok(!S.hatchOpen(w) && w.g.drillT.every((t) => t < 0) && w.g.suitHits === 0 && w.g.egress === 0 && w.g.buoys.join('') === '000', 'a new run starts with the hatch shut and no tank drill lit'); }
+{ // the right bubbles, the shot that climbs once the hatch is open, sent at the shut hatch: it rides, bangs the hatch and is thrown onto the suit
+  const w = at(540, 1700); K.VENT_FORCE = true; let rode = false, suitAt = -1; run(w, 3, (q) => { if (q.rail === S.RAMP_P.id) rode = true; if (q.t > 0.6) K.VENT_FORCE = null; if (suitAt < 0 && q.g.suitHits) suitAt = q.t; return q.y > 1780; }); K.VENT_FORCE = null;
+  ok(!rode && w.stats.necks[1] === 0 && w.stats.hatchHits >= 1 && w.room === 1, 'the shut hatch turns the bubbles away: the ball bangs it (' + w.stats.hatchHits + ') and never rides the bubble line');
+  ok(w.stats.rides[1] === 1 && w.g.suitHits === 1, 'and the hatch throws it onto the hanging suit (' + w.g.suitHits + ' suit hit)'); }
+{ // that throw, from every place across the column: the hatch is a reliable way onto the suit
+  let n = 0, hit = 0; for (let x = 512; x <= 570; x += 4) for (const vx of [-60, 0, 60]) { const w = at(x, 1700, vx, 0, 11 + x + vx); K.VENT_FORCE = true; run(w, 4, (q) => { if (q.t > 0.6) K.VENT_FORCE = null; return q.y > 1760; }); K.VENT_FORCE = null; n++; if (w.g.suitHits) hit++; }
+  ok(hit >= n * 0.75, 'a ride up the right bubbles, the hatch shut, finds the suit ' + hit + ' times in ' + n); }
+{ const w = at(300, 1462, 0, -500); run(w, 0.4); ok(w.g.suitHits === 1, 'a ball shot up into the suit\'s boots (from over the hanging lifebuoy) is a suit hit (' + w.g.suitHits + ')'); }
+{ const w = at(240, 1350, 600, 0); run(w, 0.4); ok(w.g.suitHits === 1, 'so is a ball striking the suit\'s body from the side (' + w.g.suitHits + ')'); }
+{ // the lifebuoys float on the water: a flip reaches them
+  let k = 0; for (let i = 3; i < 6; i++) { const [x, y, r] = S.BUMPERS[i], w = at(x, y + r + 40, 0, -500); run(w, 0.5); if (w.bumpT[i] > 0) k++; }
+  const B3 = S.BUMPERS.slice(3, 6), fl = (b) => b[1] > S.WATER.y0 && b[1] < S.WATER.y0 + 30;
+  ok(k === 3 && fl(B3[0]) && fl(B3[2]) && B3[1][1] + B3[1][2] < S.WATER.y0 && B3[1][1] + B3[1][2] > S.WATER.y0 - 30, 'two lifebuoys float on the water and the middle one hangs just over it; all three kick a ball from below (' + k + ' of 3)'); }
+const drillsT = (f) => { const w = at(300, 1400); try { f(w); } catch (e) { return 'error'; } return w.g.drillT.map((t) => (t >= 0 ? 1 : 0)).join('') + '/' + w.g.drill.map((t) => (t >= 0 ? 1 : 0)).join(''); };
+{ const a = drillsT((w) => { for (let i = 0; i < K.SUIT_HITS - 1; i++) { R.hitStand(w, 1); w.t += 0.5; } }), b = drillsT((w) => { for (let i = 0; i < 3; i++) { R.hitStand(w, i % 2 ? 8 : 1); w.t += 0.5; } }), c = drillsT((w) => { for (let i = 0; i < 3; i++) R.hitStand(w, 1); });
+  ok(K.SUIT_HITS === 3 && a === '000/000' && b === '100/000' && c === '000/000', 'three hits on the suit (boots or body) light the suit lamp, and only that one; two do not, nor three in one instant (' + [a, b, c].join(' ') + ')'); }
+{ const a = drillsT((w) => { R.hitBumper(w, 3); R.hitBumper(w, 4); R.hitBumper(w, 4); }), b = drillsT((w) => { for (const i of [3, 4, 5]) R.hitBumper(w, i); }), c = drillsT((w) => { for (let i = 0; i < 40; i++) R.hitBumper(w, i % 3); });
+  ok(a === '000/000' && b === '010/000' && c === '000/001', 'the three lifebuoys struck light the lifebuoys lamp, and only that one; two do not; the gym\'s dumbbells light only the gym\'s (' + [a, b, c].join(' ') + ')'); }
+{ const a = drillsT((w) => { for (let i = 0; i < 2; i++) R.hitStand(w, 0); }), b = drillsT((w) => { for (let i = 0; i < 3; i++) R.hitStand(w, 0); });
+  ok(K.EGRESS_HITS === 3 && a === '000/000' && b === '001/000', 'three hits on the capsule\'s hatch light the egress lamp, and only that one; two do not (' + a + ' ' + b + ')'); }
+{ const a = drillsT((w) => { for (const k of [0, 1, 2, 3, 4, 5]) R.hitDrop(w, k); for (let i = 0; i < 20; i++) R.hitBumper(w, i % 3); });
+  ok(a === '000/111', 'the gym\'s three drills open the gym\'s gate and light nothing on the tank\'s hatch (' + a + ')'); }
+const allT = (w) => { for (let i = 0; i < 3; i++) { R.hitStand(w, 1); w.t += 0.5; } try { for (const i of [3, 4, 5]) R.hitBumper(w, i); } catch (e) { /* a broken lifebuoy */ } for (let i = 0; i < 3; i++) R.hitStand(w, 0); };
+{ const w = at(300, 1400); allT(w);
+  const hold = (sec) => { for (let i = 0; i < Math.round(K.HZ * sec); i++) { S.stepOnce(w); w.x = 300; w.y = 1400; w.vx = w.vy = 0; } };
+  const early0 = S.hatchOpen(w); hold(K.DRILL_TRAVEL + K.GATE_DROP - 0.05); const early = S.hatchOpen(w); hold(0.1);
+  ok(!early0 && !early && S.hatchOpen(w) && w.notes.some((n) => n.text === 'Hatch open'), 'the third tank drill opens the hatch ' + (K.DRILL_TRAVEL + K.GATE_DROP).toFixed(1) + ' s later, not before');
+  w.x = 540; w.y = 1700; w.px = w.x; w.py = w.y; w.vx = 0; w.vy = 0; K.VENT_FORCE = true; run(w, 5, (q) => q.room === 2 && q.rail < 0); K.VENT_FORCE = null;
+  ok(w.room === 2 && w.stats.necks[1] === 1, 'and then the right bubbles carry the ball up into the hall'); }
+{ // the open hatch and the tank's drills last the run: a fall from the hall into the tank keeps them; a new run resets them
+  const w = at(300, 960, 0, 200); allT(w); w.t += 5; run(w, 1.5, (q) => q.room === 1 && q.y > 1100);
+  const w2 = S.create({ seed: 5 });
+  ok(w.room === 1 && w.stats.falls === 1 && S.hatchOpen(w) && S.drillsDoneT(w.g) === 3 && !S.hatchOpen(w2) && S.drillsDoneT(w2.g) === 0, 'the hatch stays open after a fall from the hall; a new run shuts it'); }
+{ // nothing rests on the shut hatch: a ball dropped onto it from the neck above falls through
+  const w = at(539, 1100, 0, 0); run(w, 2); ok(!S.hatchOpen(w) && w.y > S.HATCH_Y + 40 && w.stats.nudges === 0, 'a ball dropping onto the shut hatch from above falls on through'); }
+{ // the A I R lanes relight the tank's resting canister too
+  const L = S.LANES[1], w = at(340, L.y - 40, 0, 80); w.g.lanesP = [1, 1, 0]; w.canT[1] = w.t; run(w, 0.8);      // where R is drawn, not where the SIM says (a broken SIM moves it)
+  ok(S.canLit(w, 1) && w.g.laneSetsP === 1, 'the third A I R lane relights the tank\'s resting oxygen canister'); }
+{ // the story line follows the hatch
+  const w = at(300, 1400); const a = S.beatText(w); allT(w); w.t += 5; const b = S.beatText(w);
+  ok(a === 'Open the tank hatch' && b === 'Up to the hall', 'the story line: "' + a + '", then "' + b + '"'); }
 
 console.log('the centrifuge');
 { // the same shot up the loading ramp, with the arm started at every angle: the cup must take it only inside its window

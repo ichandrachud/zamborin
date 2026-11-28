@@ -25,7 +25,7 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Press+Start+2P&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../shared/tokens.css?v=1" />
   <link rel="stylesheet" href="../shared/chrome.css?v=20" />
   <link rel="stylesheet" href="./play.css?v=1" />
@@ -125,7 +125,7 @@
          bloom/ or kaleido/ for the shape and the length. -->
     <section class="game-info">
       <h1>Ascent: test build</h1>
-      <p>A test build, not a finished game. It is the first machine of an astronaut&#39;s climb, the training centre: three rooms of pinball stood upright, the gym, the pool and the simulator hall, one on top of the other. It is here to answer one question: is climbing a pinball machine fun?</p>
+      <p>A test build, not a finished game. It is the first machine of an astronaut&#39;s climb, the training centre: three rooms of pinball stood upright, the gym, the tank and the simulator hall, one on top of the other. It is here to answer one question: is climbing a pinball machine fun?</p>
 
       <h2>How to play</h2>
       <ul>
@@ -134,7 +134,7 @@
         <li><strong>Climb:</strong> each room has a narrow neck at the top. A well timed flip sends the ball through it and up a wire ramp into the room above.</li>
         <li><strong>Breathe:</strong> there are no balls. Your oxygen runs down all the time, and green oxygen canisters refill it. They sit off the way up, so each one is a detour, and each one rests after it is used.</li>
         <li><strong>Mind the drop:</strong> a ball that falls between the flippers drops into the room below. Past the gym&#39;s flippers it goes back to the plunger and costs a fifth of your tank.</li>
-        <li><strong>The pool:</strong> the water slows the ball and the flippers. Land the ball in the bubbles while they rise and they carry it up.</li>
+        <li><strong>The tank:</strong> the water slows the ball and the flippers, and a hatch shuts the way up. Hit the hanging spacesuit three times, light the three lifebuoys floating on the water, and hit the capsule&#39;s hatch three times to open it. Then land the ball in the right bubbles while they rise and they carry it up.</li>
         <li><strong>Graduate:</strong> at the top of the simulator hall, put the ball in the centrifuge&#39;s cup as it comes round. It spins you up and throws you through the roof.</li>
       </ul>
       <p>Your score is the height you reached and your points.</p>
@@ -162,10 +162,10 @@
   <script src="../shared/analytics.js?v=3"></script>
   <script src="../shared/embed.js?v=1"></script>
   <script defer src="../shared/ads.js?v=2"></script>
-  <script src="./sounds.js?v=7"></script>
-  <script src="./play.js?v=12"></script>
+  <script src="./sounds.js?v=8"></script>
+  <script src="./play.js?v=14"></script>
   <!-- The world in 3D. play.js draws a flat world until this arrives, and keeps it if WebGL is missing or ?flat=1. -->
-  <script type="module" src="./render3d.js?v=6"></script>
+  <script type="module" src="./render3d.js?v=7"></script>
   <script>
     (() => {
       const btn = document.getElementById('focus-toggle');

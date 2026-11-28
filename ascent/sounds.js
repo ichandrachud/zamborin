@@ -360,6 +360,20 @@ function create(sfx, opts) {
       case 'rampBack': level('hit'); clip(take('soft', 4), t, CUE.rampBack, 0.85, 2400, pan); break;
       // a one-way gate's wire flap: lifted by the ball, it ticks against its stop and swings back once, lighter
       case 'flap': level('hit'); clip(take('target', 4), t, CUE.flap, 1.6, 7000, pan); clip(take('target', 4), t + 0.085, CUE.flap * 0.45, 1.75, 6000, pan); break;
+    // the tank (2026-11-28; they were a plain sine beep each): the ball going into the water is a soft dull thump and a
+    // wash of spray that dies away; a bubble column taking it is a handful of small rising plops, never the same twice
+    case 'splash': {
+      level('hit'); const k = amt == null ? 1 : Math.max(0.35, Math.min(1, amt));
+      clip(take('soft', 4), t, CUE.splash * k, 0.55, 900, pan);
+      strike(t + 0.006, 0.32, 'bandpass', 1300 * jit(0.12), 0.7, CUE.splash * 0.55 * k); strike(t + 0.012, 0.16, 'bandpass', 3400 * jit(0.1), 1.1, CUE.splash * 0.32 * k);
+      break;
+    }
+    case 'bubbles': {
+      level('hit');
+      for (let i = 0; i < 6; i++) { const ti = t + i * 0.055 + Math.random() * 0.04, f = 330 * jit(0.3) * (1 + i * 0.08); body(ti, f, f * 2.4, 0.045 + Math.random() * 0.02, CUE.bubbles * (1 - i * 0.1)); }
+      strike(t, 0.36, 'bandpass', 900, 0.6, CUE.bubbles * 0.25);
+      break;
+    }
       default: return false;
     }
     return true;
@@ -367,7 +381,7 @@ function create(sfx, opts) {
   // their levels, as heard in play (measured like the rest, brief Update 29): a fall -20, the drain -18 (its trough -22),
   // out of oxygen -16.5 (the chord's level), low oxygen -18, the plunger -20 at a full pull, the trough's kicker -24, a
   // canister's catch -22, the launch's ping -24, a ball back off the ramp -24, a gate's flap -27
-  const CUE = { thud: 1.23, fall: 0.67, drain: 0.84, over: 0.98, low: 0.83, feed: 0.43, plunge: 0.86, catch: 1.24, launch: 0.55, rampBack: 1.07, flap: 0.55 };
+  const CUE = { thud: 1.23, fall: 0.67, drain: 0.84, over: 0.98, low: 0.83, feed: 0.43, plunge: 0.86, catch: 1.24, launch: 0.55, rampBack: 1.07, flap: 0.55, splash: 0.32, bubbles: 0.063 };
 
   // ---- the theme: with the camera's look up at the start of a run ----
   // It loads with the recordings. Asked for before it has loaded, it starts late (if still within 2.5 s), so a run's

@@ -62,10 +62,11 @@ function cradled(room, side, gate) {
   const y0 = SIM.ROOMS[room].y0;
   const w = playWorld(side === 'L' ? 232 : 368, y0 + 820);
   if (room === 0 && gate !== 'closed') { w.g.drill = [0, 0, 0]; w.g.gateAt = 0; w.g.gateNoted = true; }
+  if (room === 1 && gate !== 'closed') { w.g.drillT = [0, 0, 0]; w.g.hatchAt = 0; w.g.hatchNoted = true; }
   SIM.setKeys(w, side === 'L', side === 'R'); SIM.steps(w, HZ * 2.5);
   return w;
 }
-const NAMED = new Set(['neck', 'neckFail', 'can', 'centrifuge', 'loadMiss', 'loadBack', 'scoop', 'weights', 'bumpers', 'suit', 'hatch', 'screens', 'fall', 'foot', 'gateHit']);
+const NAMED = new Set(['neck', 'neckFail', 'can', 'centrifuge', 'loadMiss', 'loadBack', 'scoop', 'weights', 'bumpers', 'suit', 'hatch', 'screens', 'fall', 'foot', 'gateHit', 'backstroke', 'hatchHit']);
 // The outcome of one flip: the first named thing after it.
 function outcome(w0, side, flipAt, holdMs) {
   const w = SIM.clone(w0), room = w.room, y0 = SIM.ROOMS[room].y0;
@@ -190,6 +191,68 @@ function printDrillMap(dm) {
       console.log('  ' + name.padEnd(20) + ('total ' + tot + ' ms').padEnd(15) + ('widest ' + wid).padEnd(12) + ws.filter((x) => x[1] - x[0] >= 4).map((x) => x[0] + '-' + x[1]).join(' ')); }
   }
 }
+// ---------- the tank's drill map: the hatch shut, the vents held on, 2 ms steps ----------
+// For each flip from each tank cradle: which backstroke flags go down (6-8), how many hits on the suit's boots, the
+// rides up each bubble column, whether it bangs the hatch, whether it falls to the gym, all before the ball is back down.
+function drillOutcomeT(w0, side, flipAt, hold) {
+  const w = SIM.clone(w0), y0 = SIM.ROOMS[1].y0; hold = hold || 250;
+  SIM.setKeys(w, false, false); w.events.length = 0;
+  const r = { drops: [], suit: 0, rides: [0, 0], hatch: 0, fall: 0, lanes: 0, can: 0, bumps: 0, buoys: [0, 0, 0], capsule: 0 }; let up = false;
+  for (let i = 0; i < HZ * 3; i++) {
+    const tms = i * 1000 / HZ, on = tms >= flipAt && tms < flipAt + hold;
+    SIM.setKeys(w, on && side === 'L', on && side === 'R'); SIM.stepOnce(w);
+    for (let k = 3; k < 6; k++) if (w.bumpT[k] === w.t) r.buoys[k - 3] = 1;
+    for (const e of w.events) { if (e === 'S:suit') r.suit++; else if (e === 'bump') r.bumps++; else if (e === 'S:hatch') r.capsule++; else if (e === 'S:ride0') r.rides[0]++; else if (e === 'S:ride1') r.rides[1]++; else if (e === 'S:hatchHit') r.hatch = 1; else if (e === 'S:lanes') r.lanes++; else if (e === 'S:can') r.can = 1; }
+    w.events.length = 0;
+    if (w.phase !== 'play') break;
+    if (w.room !== 1) { if (w.room === 0) r.fall = 1; break; }
+    if (w.hold >= 0) break;
+    if (w.y < y0 + 760) up = true;
+    if (up && w.rail < 0 && w.y > y0 + 840 && tms > flipAt + hold) break;
+  }
+  for (let k = 6; k < 9; k++) if (!w.drops[k]) r.drops.push(k);
+  return r;
+}
+function drillMapT(vents) {
+  const out = {}, save = K.VENT_FORCE; K.VENT_FORCE = vents == null ? true : vents;
+  for (const side of ['L', 'R']) {
+    const w = cradled(1, side, 'closed'), rows = [];
+    for (let tf = DSWEEP[0]; tf <= DSWEEP[1]; tf += DSTEP) rows.push(Object.assign({ tf }, drillOutcomeT(w, side, tf)));
+    out[side] = rows;
+  }
+  K.VENT_FORCE = save;
+  return out;
+}
+function printDrillMapT(dm) {
+  console.log('\nDRILL MAP, the tank with its hatch shut, the vents held on  (2 ms steps)');
+  const lines = [['backstroke 6 (top)', (r) => r.drops.includes(6)], ['backstroke 7', (r) => r.drops.includes(7)], ['backstroke 8', (r) => r.drops.includes(8)], ['backstroke, any', (r) => r.drops.length > 0],
+    ['suit', (r) => r.suit > 0], ['capsule hatch', (r) => r.capsule > 0], ['lifebuoy 1', (r) => r.buoys[0]], ['lifebuoy 2', (r) => r.buoys[1]], ['lifebuoy 3', (r) => r.buoys[2]], ['lifebuoys 3+ hits', (r) => r.bumps >= 3], ['ride, left column', (r) => r.rides[0] > 0], ['ride, right column', (r) => r.rides[1] > 0], ['the hatch', (r) => r.hatch], ['canister', (r) => r.can], ['lanes', (r) => r.lanes], ['fall', (r) => r.fall]];
+  for (const side of ['L', 'R']) {
+    console.log('\ntank ' + side);
+    for (const [name, f] of lines) { const ws = windowsOf(dm[side], f); if (!ws.length) continue; const tot = ws.reduce((a, b) => a + b[1] - b[0], 0), wid = Math.max(...ws.map((x) => x[1] - x[0]));
+      console.log('  ' + name.padEnd(20) + ('total ' + tot + ' ms').padEnd(15) + ('widest ' + wid).padEnd(12) + ws.filter((x) => x[1] - x[0] >= 4).map((x) => x[0] + '-' + x[1]).join(' ')); }
+  }
+}
+// The tank's drills, the same way (from the map with the vents still: a flip that needs a burst is the neck shot's job):
+// a suit hit is 1/SUIT_HITS of the suit, an unlit lifebuoy a third of the lifebuoys, a capsule hit 1/EGRESS_HITS of egress.
+function drillPickT(dm, side, w) {
+  const g = w.g, rows = dm[side];
+  const val = rows.map((r) => {
+    let v = 0;
+    if (g.drillT[0] < 0) v += Math.min(r.suit, K.SUIT_HITS - g.suitHits) / K.SUIT_HITS;
+    if (g.drillT[1] < 0) v += [0, 1, 2].filter((k) => r.buoys[k] && !g.buoys[k]).length / 3;
+    if (g.drillT[2] < 0) v += Math.min(r.capsule, K.EGRESS_HITS - g.egress) / K.EGRESS_HITS;
+    if (r.fall) v -= 0.25;
+    return v;
+  });
+  let best = null;
+  for (let i = 0; i < rows.length; i++) {
+    let s2 = 0, n = 0;
+    for (let j = 0; j < rows.length; j++) { const d = (rows[j].tf - rows[i].tf) / AIM_S; if (Math.abs(d) > 3) continue; const k = Math.exp(-0.5 * d * d); s2 += k * val[j]; n += k; }
+    const e = s2 / n; if (!best || e > best.e) best = { tf: rows[i].tf, e };
+  }
+  return best;
+}
 // What a flip at each delay is worth to the drills still to do, smoothed over a player's timing (AIM_S ms):
 // a standing target of a drill's bank is a third of that drill; a dumbbell hit is 1/REPS_SET of it (capped at what is left).
 const AIM_S = 10;
@@ -288,6 +351,16 @@ function aimerKeys(w, st, aim, sigma, r, refill) {
         if (bt && bh && bt.e > 1.6 * bh.e && usable(here, 'pass') && !st.passed) pick = 'pass';
         else if (bh && bh.e > 0) { pick = 'drill'; drillAt = bh.tf; }
       }
+      // the tank with its hatch shut: the suit by the right bubbles (the neck shot: the shut hatch throws the ball onto
+      // the suit), and the lifebuoys and the capsule by the drill map
+      if (!pick && w.room === 1 && !SIM.hatchOpen(w) && aim.drillT && !(want[0] === 'can' && usable(here, 'can'))) {
+        if (w.g.hatchAt >= 0) return [side === 'L', side === 'R'];          // the third drill is done: hold while the hatch opens
+        const other = side === 'L' ? 'R' : 'L', bh = drillPickT(aim.drillT, side, w), bt = drillPickT(aim.drillT, other, w);
+        const suitByBubbles = w.g.drillT[0] < 0 && usable(here, 'neck') ? 1 / K.SUIT_HITS : 0;
+        if (suitByBubbles && (!bh || suitByBubbles >= bh.e)) pick = 'neck';
+        else if (bt && bh && bt.e > 1.6 * bh.e && usable(here, 'pass') && !st.passed) pick = 'pass';
+        else if (bh && bh.e > 0) { pick = 'drill'; drillAt = bh.tf; }
+      }
       if (!pick) for (const s of want) {
         if (usable(here, s)) { pick = s; break; }
         if (usable(there, s) && usable(here, 'pass') && !st.passed) { pick = 'pass'; break; }
@@ -382,7 +455,8 @@ function play(policy, seed, maxT, aim, opts) {
     falls: s.falls, roomsLost: s.roomsLost, footDrains: s.footDrains, cans: s.cans, o2Gained: s.o2Gained, playT: +s.ballTime.toFixed(1),
     end: s.end || (w.phase === 'won' ? 'graduated' : 'timeout'), nudges: s.nudges, railNudges: s.railNudges, pockets: s.pockets,
     necks: s.necks.slice(), neckFails: s.neckFails.slice(), loads: s.loads, loadFails: s.loadFails, scoops: s.scoops, o2End: +w.g.o2.toFixed(1),
-    picks: st.picks, result: st.result, gateOpened: s.gateT >= 0, gateT: s.gateT, drillT: s.drillT.slice(), drills: SIM.drillsDone(w.g), doorHits: s.doorHits, laneMoves: st.laneMoves || 0 };
+    picks: st.picks, result: st.result, gateOpened: s.gateT >= 0, gateT: s.gateT, drillT: s.drillT.slice(), drills: SIM.drillsDone(w.g), doorHits: s.doorHits, laneMoves: st.laneMoves || 0,
+    hatchOpened: s.hatchT >= 0, hatchT: s.hatchT, drillTT: s.drillTT.slice(), drillsT: SIM.drillsDoneT(w.g), hatchHits: s.hatchHits, rides: s.rides.slice() };
 }
 
 // a quantile of a list (Infinity for a run that never did it), to one decimal
@@ -402,19 +476,24 @@ function summarise(label, res) {
     gateTmed: q(res.filter((g) => g.gateOpened).map((g) => g.gateT), 0.5), gateTp75: q(res.filter((g) => g.gateOpened).map((g) => g.gateT), 0.75),
     gateTp75all: q(res.map((g) => (g.gateOpened ? g.gateT : Infinity)), 0.75), doorHits: +mean((g) => g.doorHits).toFixed(2),
     drillTmed: [0, 1, 2].map((d) => q(res.map((g) => (g.drillT[d] >= 0 ? g.drillT[d] : Infinity)), 0.5)),
+    hatchPct: +(100 * res.filter((g) => g.hatchOpened).length / res.length).toFixed(0), hatchOfReached: +(100 * res.filter((g) => g.hatchOpened).length / Math.max(1, res.filter((g) => g.maxRoom >= 1).length)).toFixed(0),
+    hatchTmed: q(res.filter((g) => g.hatchOpened).map((g) => g.hatchT), 0.5), hatchTp75: q(res.filter((g) => g.hatchOpened).map((g) => g.hatchT), 0.75),
+    tankDrillTmed: [0, 1, 2].map((d) => q(res.filter((g) => g.maxRoom >= 1).map((g) => (g.drillTT[d] >= 0 ? g.drillTT[d] : Infinity)), 0.5)), hatchHits: +mean((g) => g.hatchHits).toFixed(2),
     ends, nudges: +mean((g) => g.nudges).toFixed(3), railNudges: +mean((g) => g.railNudges).toFixed(3),
     pocketsAt: Object.entries(pk).sort((a, b) => b[1] - a[1]).slice(0, 5).map((e) => e[0] + ' x' + e[1]).join('  ') };
 }
 
-module.exports = { SIM, playWorld, cradled, outcome, shotMap, aimTable, play, summarise, reflexSides, printShotMap, drillMap, printDrillMap, drillPick };
+module.exports = { SIM, playWorld, cradled, outcome, shotMap, aimTable, play, summarise, reflexSides, printShotMap, drillMap, printDrillMap, drillPick, drillMapT, printDrillMapT, drillPickT };
 
 if (require.main === module) {
   const argv = process.argv.slice(2), cmd = argv[0] || 'shots';
   const flag = (k, d) => { const a = argv.find((x) => x.startsWith('--' + k + '=')); return a ? a.split('=')[1] : d; };
   const args = argv.slice(1).filter((a) => !a.startsWith('--'));
-  if (cmd === 'shots') { const map = shotMap(); printShotMap(map); printDrillMap(drillMap()); if (argv.includes('--aim')) console.log(JSON.stringify(aimTable(map), null, 1)); }
+  if (cmd === 'shots') { const map = shotMap(); printShotMap(map); printDrillMap(drillMap()); printDrillMapT(drillMapT()); if (argv.includes('--aim')) console.log(JSON.stringify(aimTable(map), null, 1)); }
+  if (cmd === 'tankmap') printDrillMapT(drillMapT());
+  if (argv.includes('--nohatch')) K.HATCH = false;          // the tank as it was before its hatch, for comparison
   if (cmd === 'play' || cmd === 'bots') {
-    const map = shotMap(), aim = aimTable(map); aim.drill = drillMap();
+    const map = shotMap(), aim = aimTable(map); aim.drill = drillMap(); aim.drillT = drillMapT(false);
     const n = +(cmd === 'bots' ? args[0] || 100 : args[1] || 100), first = cmd === 'bots' ? 1 : +(args[2] || 1), maxT = +(cmd === 'bots' ? args[1] || 900 : args[3] || 900);
     const runs = cmd === 'bots'
       ? [['idle', 0, 'low'], ['masher', 0, 'low'], ['reflex', 0, 'low'], ['aimer', 0, 'low'], ['aimer', 10, 'low'], ['aimer', 15, 'low'], ['aimer', 20, 'low'], ['aimer', 15, 'never'], ['aimer', 15, 'always']]
