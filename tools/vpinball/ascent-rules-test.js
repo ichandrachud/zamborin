@@ -17,6 +17,8 @@ if (BREAK) {
   K.HATCH = false; K.SUIT_HITS = 1; K.EGRESS_HITS = 1e9; S.BUMPERS[4][3] = 2; S.BUMPERS[5][1] = 1290; S.STANDS[1][6] = -1; S.STANDS[8][7] = 'screen'; S.LANES[1].x[2] = -999;
   // balls: one ball a game, and no ball for finishing the stage (the hung lifebuoy above no longer a lifebuoy breaks the extra ball)
   K.BALLS = 1; K.STAGE_BALL = 0;
+  // the hall: no gate, a simulator that never finishes, the middle beacon no longer a beacon, the leftmost screen a mark
+  K.HALL_DOOR = false; K.SIM_RUNS = 1e9; S.BUMPERS[8][3] = 0; S.STANDS[2][7] = 'mark';
   K.SLING_KICK = 540; K.SLING_KICK_WET = 480; K.O2_DRAIN = 0; K.O2_CAN = 0; K.CAN_DARK = 0; K.WATER_G = 1; K.VENT_V = 0; K.BELT_V = 0; K.CF_WIN = 0; K.NEAR_IN = 2000; K.NEAR_OUT = 2100; S.BELTS[0].v = 0;
 }
 let fails = 0, checks = 0;
@@ -30,6 +32,8 @@ function at(x, y, vx, vy, seed) {
 const opened = (w) => { w.g.drill = [0, 0, 0]; w.g.gateAt = 0; w.g.gateNoted = true; return w; };
 // the tank's hatch opened, the same way
 const openedT = (w) => { w.g.drillT = [0, 0, 0]; w.g.hatchAt = 0; w.g.hatchNoted = true; return w; };
+// and the hall's gate
+const openedH = (w) => { w.g.drillH = [0, 0, 0]; w.g.gateHAt = 0; w.g.gateHNoted = true; return w; };
 const run = (w, sec, f) => { for (let i = 0; i < HZ * sec; i++) { S.stepOnce(w); if (f && f(w)) return true; if (w.phase !== 'play') break; } return false; };
 
 console.log('oxygen');
@@ -239,6 +243,19 @@ console.log('the centrifuge');
   ok(w.phase === 'won' && w.stats.graduated && w.g.o2 === K.O2_MAX, 'it spins up, throws the ball through the roof: training complete, tank full');
   ok(w.g.balls === K.BALLS + K.STAGE_BALL && K.STAGE_BALL > 0, 'finishing the stage gives a ball for the next machine (' + w.g.balls + ')');
   ok(S.heightM(w.g.minY) === 30, 'height at graduation: 30 m'); ok(maxW <= 2 * Math.PI * K.CF_TURNS + 1e-6, 'top spin ' + (maxW / 2 / Math.PI).toFixed(2) + ' turns a second'); }
+
+console.log('the hall\'s gate');
+{ const L = S.LOAD, mk = () => at(L.X[0] - L.t0[0] * 50, L.Y[0] - L.t0[1] * 50, L.t0[0] * 900, L.t0[1] * 900);
+  const w = mk(); run(w, 0.4, (q) => q.rail >= 0); ok(w.rail < 0 && (w.stats.hallHits || 0) >= 1 && !S.hallOpen(w), 'the shut gate turns a ball away from the loading ramp');
+  const w2 = openedH(mk()); run(w2, 0.4, (q) => q.rail >= 0); ok(w2.rail === L.id, 'open, the same shot rides the loading ramp'); }
+{ const w = at(300, 500); R.hitBumper(w, S.BEACONS[0]); R.hitBumper(w, S.BEACONS[0]); R.hitBumper(w, S.BEACONS[1]); ok(w.g.drillH[2] < 0 && w.g.beacons.filter(Boolean).length === 2, 'two beacons lit (one struck twice) is not the drill');
+  R.hitBumper(w, S.BEACONS[2]); ok(w.g.drillH[2] >= 0, 'the third beacon lit: the beacons drill is done'); }
+{ const w = at(300, 500); for (const k of [3, 4, 5, 3, 4]) R.hitStand(w, k); ok(w.g.drillH[1] < 0, 'three screens lit, struck again and again, is not the systems check');
+  R.hitStand(w, 2); ok(w.g.drillH[1] >= 0, 'the fourth screen lit: the systems check is done'); }
+{ const s0 = S.SAUCERS[3]; const w = at(s0.x, s0.y + 60, 0, -500); run(w, 0.6, (q) => q.hold >= 0); ok(w.hold === s0.i && w.g.drillH[0] >= 0 && K.SIM_RUNS === 1, 'a ball in the simulator is a run: the simulator drill is done'); }
+{ const w = at(300, 500); R.completeDrillH(w, 0); R.completeDrillH(w, 1); ok(S.beatText(w) === 'Open the centrifuge', 'the story line, gate shut: ' + S.beatText(w));
+  R.completeDrillH(w, 2); const early = S.hallOpen(w); for (let i = 0; i < HZ * (K.DRILL_TRAVEL + K.GATE_DROP + 0.05); i++) { S.stepOnce(w); w.x = 300; w.y = 500; w.vx = w.vy = 0; }
+  ok(!early && S.hallOpen(w) && w.notes.some((n) => n.text === 'Centrifuge open') && S.beatText(w) === 'Ride the centrifuge', 'the third hall drill opens the gate ' + (K.DRILL_TRAVEL + K.GATE_DROP).toFixed(1) + ' s later; then: ' + S.beatText(w)); }
 
 console.log('balls');
 { const w = S.create({ seed: 5 }); ok(w.g.balls === 3 && K.BALLS === 3, 'a game starts with ' + w.g.balls + ' balls'); }
