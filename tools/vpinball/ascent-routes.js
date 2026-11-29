@@ -1,0 +1,46 @@
+// The rocket's shot routes, off the real shots (2026-11-29, owner on the pad: "there are no indicators/arrows on what to
+// do next. So that needs to be a rule throughout"). From each cradle, every flip delay (2 ms steps) that strikes a
+// drill target (or sinks a canister); the side with more hitting flips is the route's; the ball's path back from the
+// strike, at arc lengths 30, 62 ... 190 from it: the median point. Prints the table render3d.js reads as ROCKET_ROUTES
+// (room-local y, the target end first). Run it again whenever a rocket room's parts move.
+//   node tools/vpinball/ascent-routes.js            (the table)
+//   node tools/vpinball/ascent-routes.js --spread   (also each point's spread and how many flips it rests on)
+const B = require('./ascent-bots.js'), SIM = B.SIM, HZ = SIM.K.HZ;
+const D = [30, 62, 94, 126, 158, 190];
+const med = (a) => { const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1]; };
+// the point at arc length d along P, from its end (back from the strike)
+const back = (P, d) => { let acc = 0; for (let i = P.length - 1; i > 0; i--) { const a = P[i], b = P[i - 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (acc + L >= d) { const u = (d - acc) / (L || 1); return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]; } acc += L; } return null; };
+const table = [], notes = [];
+for (const room of SIM.ROOMS.map((R, i) => i).filter((i) => SIM.ROOMS[i].stage === 1)) {
+  const y0 = SIM.ROOMS[room].y0;
+  const T = SIM.RCHECKS.filter((q) => q.room === room).sort((a, b) => a.d - b.d).map((q) => ({ n: ['red', 'blue', 'amber'][q.d], f: (w) => w.standT[q.id] === w.t }));
+  const can = SIM.SAUCERS.find((s) => s.room === room && s.kind === 'can');
+  T.push({ n: 'can', f: can ? (w) => w.hold >= 0 && Math.hypot(w.x - can.x, w.y - can.y) < 30 : () => false });
+  const hits = {}; for (const t of T) hits[t.n] = { L: [], R: [] };
+  for (const side of ['L', 'R']) {
+    const w0 = B.cradled(room, side, 'closed');
+    for (let tf = 150; tf <= 720; tf += 2) {
+      const w = SIM.clone(w0); SIM.setKeys(w, false, false); const path = [], seen = new Set();
+      for (let i = 0; i < HZ * 2.5; i++) {
+        const tms = i * 1000 / HZ, on = tms >= tf && tms < tf + 250;
+        SIM.setKeys(w, on && side === 'L', on && side === 'R'); SIM.stepOnce(w);
+        if (tms >= tf) path.push([w.x, w.y - y0]);
+        for (const t of T) if (!seen.has(t.n) && t.f(w)) { seen.add(t.n); hits[t.n][side].push(path.slice()); }
+        if (w.phase !== 'play' || w.room !== room || w.hold >= 0 || w.rail >= 0 || tms > tf + 1500) break;
+      }
+    }
+  }
+  const row = [];
+  for (const t of T) {
+    const side = hits[t.n].L.length >= hits[t.n].R.length ? 'L' : 'R', H = hits[t.n][side];
+    const pts = [];
+    for (const d of D) { const ps = H.map((p) => back(p, d)).filter(Boolean); if (ps.length < Math.max(3, H.length * 0.6)) break;
+      const mx = med(ps.map((p) => p[0])), my = med(ps.map((p) => p[1])), spread = Math.max(...ps.map((p) => Math.hypot(p[0] - mx, p[1] - my)));
+      pts.push([Math.round(mx), Math.round(my)]); if (process.argv.includes('--spread')) notes.push(SIM.ROOMS[room].key + ' ' + t.n + ' d' + d + ' spread ' + Math.round(spread) + ' n ' + ps.length); }
+    row.push(pts);
+    notes.push(SIM.ROOMS[room].key.padEnd(8) + t.n.padEnd(6) + ' ' + side + ' ' + (H.length * 2) + ' ms of flips (the other side ' + hits[t.n][side === 'L' ? 'R' : 'L'].length * 2 + ')' + (pts.length ? '' : ': NO ROUTE'));
+  }
+  table.push(row);
+}
+console.log(notes.join('\n'));
+console.log('\nconst ROCKET_ROUTES = ' + JSON.stringify(table) + ';');

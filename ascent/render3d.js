@@ -94,11 +94,24 @@ const TANK_LOOK = { emissive: 0.72, clearcoat: 0.2, env: 0.06, lampA: 0.3, insGa
 // painting is already steel blue: no duotone, its saturation lifted, its shadows pushed blue), a little deeper under
 // the roof. Its GI is a cool steel white: under the gym's warm GI the steel blue read as brown. Its amber is its lamps'.
 const HALL_LOOK = { emissive: 0.72, clearcoat: 0.2, env: 0.06, lampA: 0.3, insGain: 2.8 };
-const ROOM_LOOK = [GYM_LOOK, TANK_LOOK, HALL_LOOK];
+// The rocket (2026-11-29, owner on the pad: "the contrast ratio on everything is too low. The game needs to be much more
+// saturated with colour"). Its paintings went in ungraded under milestone 1's high clear coat (0.75, env 0.38), the
+// grey veil the gym lost in its third pass: measured on screen the pad was 36 colourful (Hasler-Susstrunk) and 5.7:1
+// (95th over 5th percentile luminance), the training rooms 44-49 and 9.4-10. Now the training rooms' low sheen, and a
+// grade each (TONE): the coloured things saturated hard (the engines' fire, the copper, the red stripe, the windows'
+// blue, the oxygen tank's orange, the Earth), cream and steel left near neutral (`satLo`: saturated evenly, they turned
+// yellow), a contrast curve, the blacks left black. The pad's GI is a cool white: its warm GI turned the cream panel
+// yellow. Measured the same way, on a phone: the engines 64 colourful and 11.4:1, the fuel tanks 120-130 and 9.9:1,
+// the capsule 62 and 12:1.
+const ROCKET_LOOK = { emissive: 0.72, clearcoat: 0.2, env: 0.06, lampA: 0.3, insGain: 2.8 };
+const ROOM_LOOK = [GYM_LOOK, TANK_LOOK, HALL_LOOK, ROCKET_LOOK, ROCKET_LOOK, ROCKET_LOOK];
 const TONE = [
   { exp: [[0, 0.07], [0.16, 0.095], [0.5, 0.14], [0.86, 0.13], [1, 0.13]], sat: 2.1, shadow: [0.8, 0.5, 0.8], hi: [1.16, 0.95, 0.72], con: 0.52, vignette: 0.55 },   // the gym: warm amber
   { exp: [[0, 0.062], [0.45, 0.076], [0.55, 0.22], [1, 0.21]], sat: 4.2, duo: [0.0, 0.6, 0.8], duoK: 0.5, duoY: [[0, 0.85], [0.5, 0.85], [0.56, 0.45], [1, 0.45]], shadow: [0.3, 0.8, 1.0], hi: [0.75, 1.0, 1.0], con: 0.7, vignette: 0.55 },   // the tank: deep aqua-teal at night, the water its richest colour
   { exp: [[0, 0.16], [0.3, 0.22], [0.62, 0.3], [1, 0.3]], sat: 3.8, shadow: [0.38, 0.68, 1.45], con: 0.5, vignette: 0.5 },   // the hall: steel blue at night, its bulbs amber
+  { exp: [[0, 0.66], [0.6, 0.66], [0.85, 0.76], [1, 0.82]], sat: 3.4, satLo: 1.15, satC: [0.35, 0.7], shadow: [0.7, 0.86, 1.2], con: 0.38, vignette: 0.35 },   // the engines: steel and cream, the fire and the copper vivid
+  { exp: [[0, 0.66], [1, 0.66]], sat: 2.2, satLo: 1.15, satC: [0.35, 0.7], shadow: [0.75, 0.88, 1.15], con: 0.38, vignette: 0.35 },   // the fuel tanks: the oxygen tank orange (not red: the red drill reads on it), the fuel blue
+  { exp: [[0, 0.66], [1, 0.73]], sat: 4.4, satLo: 1.15, satC: [0.35, 0.7], shadow: [0.6, 0.95, 1.12], con: 0.38, vignette: 0.35 },   // the capsule: teal panels, cream dials, the Earth and space deep
 ];
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1711,6 +1724,16 @@ export function create(o) {
         const rim = gU.createLinearGradient(0, yy, 0, yy + h); rim.addColorStop(0, 'rgba(255,240,220,0.16)'); rim.addColorStop(0.12, 'rgba(255,240,220,0)'); rim.addColorStop(0.9, 'rgba(0,0,0,0)'); rim.addColorStop(1, 'rgba(0,0,0,0.35)');
         gU.fillStyle = rim; gU.beginPath(); gU.roundRect(x, yy, w, h, 5); gU.fill();
         if (!NOWORDS) for (const o of S2.items) { let cap = 5.2; while (cap > 4 && textW(gU, o.label, cap) > 42) cap -= 0.2; gU.fillStyle = INK; textAt(gU, o.label, o.x - textW(gU, o.label, cap) / 2, yy + h / 2, cap); } }
+      // a printed dark lane under a route's chevrons (the rocket's), so a lit chevron carries on the bright water and cream
+      // as on the dark machinery (a lit amber chevron measured 1.9:1 over the fuel tanks' water without it). One stroke
+      // through their centres: a round seat under each read as three holes. Painted under every insert.
+      { const done = new Set();
+        for (const o of list) if (o.lane && o.lane.length > 1 && !done.has(o.lane)) { done.add(o.lane);
+          gU.save(); gU.shadowColor = 'rgba(4,6,14,0.8)'; gU.shadowBlur = 5 * k; gU.strokeStyle = 'rgba(7,10,20,0.86)'; gU.lineWidth = (o.sz || 15) * 2.9; gU.lineCap = 'round'; gU.lineJoin = 'round';
+          gU.beginPath(); o.lane.forEach(([x, y], i) => (i ? gU.lineTo(x, y - GY0) : gU.moveTo(x, y - GY0))); gU.stroke(); gU.restore();
+          // its edge made of value: a faint light rim along the lane's upper side
+          gU.save(); gU.strokeStyle = 'rgba(255,240,220,0.07)'; gU.lineWidth = (o.sz || 15) * 2.9; gU.lineCap = 'round'; gU.lineJoin = 'round'; gU.translate(0, -0.8);
+          gU.globalCompositeOperation = 'source-atop'; gU.beginPath(); o.lane.forEach(([x, y], i) => (i ? gU.lineTo(x, y - GY0) : gU.moveTo(x, y - GY0))); gU.stroke(); gU.restore(); } }
       for (const o of list) {
         // the ID map: a little larger than the shape, so every pixel of it is covered
         place(gI, o, kI); gI.fillStyle = 'rgb(' + o.id + ',0,0)'; shapePath(gI, o, 2.2); gI.fill(o.shape === 'ring' ? 'evenodd' : 'nonzero');
@@ -1724,7 +1747,7 @@ export function create(o) {
         place(gU, o, k);
         gU.save(); gU.shadowColor = 'rgba(0,0,0,0.55)'; gU.shadowBlur = 2.4 * k; gU.fillStyle = 'rgba(0,0,0,0.38)'; shapePath(gU, o, 0.8); gU.fill(o.shape === 'ring' ? 'evenodd' : 'nonzero'); gU.restore();
         // unlit still shows its colour, as a real insert does (0.36 of its brightest channel keeps a cream name at 6.4:1 or better)
-        const pale = Math.max(...['r', 'g', 'b'].map((q) => new Color(o.col).convertLinearToSRGB()[q])), m = Math.min(0.5, 0.36 / pale);
+        const pale = Math.max(...['r', 'g', 'b'].map((q) => new Color(o.col).convertLinearToSRGB()[q])), m = o.lane ? Math.min(0.62, 0.5 / pale) : Math.min(0.5, 0.36 / pale);   // (in a dark lane, brighter glass: unlit, it still reads as a chevron)
         const g2 = gU.createLinearGradient(-R2, -R2, R2, R2); g2.addColorStop(0, rgb(o.col, m)); g2.addColorStop(1, rgb(o.col, m * 0.68));
         gU.fillStyle = g2; shapePath(gU, o); gU.fill(o.shape === 'ring' ? 'evenodd' : 'nonzero');
         { const ux = -Math.sin(o.ang || 0), uy = -Math.cos(o.ang || 0), RR = Math.max(R2, (o.len || 0) / 2, (o.w || 0) / 2);
@@ -1886,7 +1909,10 @@ export function create(o) {
       const br = REDUCED ? 1 : 0.72 + 0.28 * Math.cos(clock * Math.PI * 2 * 0.6);
       // the way up: dark glass while the gate stands; open, the lead lit and the others in turn from the back, 2.5 times a second
       const chase = REDUCED ? -1 : Math.floor((clock * 2.5) % 1 * 3);
-      for (const o of G.neck) set(o, open && gymLive ? (o.chase === 0 || chase < 0 ? 1 : (2 - o.chase === chase % 2 ? 1 : 0.45)) : 0);
+      // (the third drill done and the gate on its way down: the arrows lit and waiting, steady, so the beat is never dark;
+      // the rule, 2026-11-29, found missing in all three training rooms by the next-shot check)
+      const going = !open && g.drill.every((v) => v >= 0) && w.phase !== 'won';
+      for (const o of G.neck) set(o, open && gymLive ? (o.chase === 0 || chase < 0 ? 1 : (2 - o.chase === chase % 2 ? 1 : 0.45)) : going ? 0.55 : 0);
       // the drills: only the NEXT one's chevrons are lit, a comet running toward it (the tank's rule, 2026-11-28; they all
       // breathed at once before, and nothing said which). The easiest still to do, by the drill map: the dumbbells (356 ms
       // of flip windows), then the pennants (106), then the rack (60). Their progress lamps fill as before.
@@ -2014,6 +2040,8 @@ export function create(o) {
       const bu0 = g.buoys || [0, 0, 0];
       G.buoyRoute.forEach((R, i) => routeSet(set, R, nextD === 1 && !bu0[i]));
       routeSet(set, G.egressRoute, nextD === 2);
+      // the third drill done and the hatch on its way: the column's arrows lit and waiting, steady (the rule)
+      if (!open && dT.every((v) => v >= 0) && w.phase !== 'won') for (const o of G.neck) set(o, 0.55);
       // the progress lamps fill; once the hatch is open they stay lit but settle, and the column has the room
       const done = open ? 0.5 : 1, bu = g.buoys || [0, 0, 0];
       for (let i = 0; i < 3; i++) {
@@ -2101,6 +2129,8 @@ export function create(o) {
       G.scrRoute.forEach((R, i) => routeSet(set, R, nextD === 1 && !sc[i]));
       G.beaRoute.forEach((R, k) => routeSet(set, R, nextD === 2 && !be[k], (o) => (G.neck.includes(o) ? (open ? false : [0.42, DRILL.amber]) : null)));
       routeSet(set, G.simRoute, nextD === 0);
+      // the third drill done and the shutter on its way: the way up's arrows lit and waiting, steady, white (the rule)
+      if (!open && dH.every((v) => v >= 0) && w.phase !== 'won') for (const o of G.neck) set(o, 0.55, DRILL.white);
       // the simulator's lamp fills; once the shutter is open it stays lit but settles, and the ramp has the room
       const done = open ? 0.5 : 1;
       for (let i = 0; i < G.sim.length; i++) set(G.sim[i], dH[0] >= 0 || i < (g.simRuns || 0) ? done : 0);
@@ -2115,8 +2145,31 @@ export function create(o) {
   // lamps under its standup in its colour, one lit a hit, and its name; the NEXT drill's lamps breathe (easiest first,
   // amber, blue, red), under once a second. The canister's ring and rest lamps, and the inlanes' stars. R3-R5 give each
   // room its own routes off its drill map.
+  //
+  // WHAT TO DO NEXT, THE RULE (2026-11-29, owner on the pad: "There are no indicators/arrows on what to do next. So that
+  // needs to be a rule throughout"). In every room, at every beat, one shot is lit as the next: a drill's route (its
+  // chevrons on the ball's real way to it, a comet running toward the target, the target's own face breathing), then,
+  // the third drill done, the way up's arrows lit and waiting while the gate goes, then their white chase. The canister's
+  // chevrons breathe when it is worth a shot. The routes are the real shots (tools/vpinball/ascent-routes.js: from each
+  // cradle, every flip that strikes the target, the median of the ball's paths back from the strike, the target end
+  // first, at 30, 62 ... 190 from it; per room red, blue, amber, the canister). Run the tool again when a room changes.
+  const ROCKET_ROUTES = [[[[463,342],[464,372],[452,402],[440,433],[428,463],[416,493]],[[161,603],[182,630],[197,657],[213,686],[229,713],[244,741]],[[417,604],[402,633],[388,661],[373,690],[359,718],[344,747]],[[65,499],[62,529],[72,556],[91,582],[110,608],[128,633]]],[[[293,218],[286,250],[280,281],[275,313],[269,344],[263,376]],[[208,479],[218,510],[228,540],[238,570],[248,601],[258,631]],[[449,602],[433,629],[417,655],[400,682],[383,710],[367,738]],[[75,497],[67,528],[69,557],[88,583],[108,608],[127,634]]],[[[298,378],[305,410],[311,441],[316,472],[322,504],[328,535]],[[147,603],[163,630],[180,657],[196,684],[212,712],[229,739]],[[412,565],[399,594],[392,623],[376,652],[359,680],[345,709]],[]]];
+  const ROUTE_D0 = 30, RCH = 15;
+  // chevrons along a route at these distances from its target, listed far to near (where the ball starts, to the target)
+  const routeChevs = (add, P, y0, ds, col, key) => { const lane = [];
+    const cs = ds.slice().sort((a, b) => b - a).map((d) => { let acc = ROUTE_D0;
+      for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (acc + L >= d) { const u = (d - acc) / (L || 1); return add({ shape: 'chev', x: a[0] + (b[0] - a[0]) * u, y: y0 + a[1] + (b[1] - a[1]) * u, ang: Math.atan2(a[1] - b[1], a[0] - b[0]), sz: RCH, col, light: 36, key, lane }); }
+        acc += L; }
+      return null; }).filter(Boolean);
+    // the lane: through the chevrons' centres, run on past the first and the last by half a gap
+    if (cs.length > 1) { const f = cs[0], s2 = cs[1], l = cs[cs.length - 1], p2 = cs[cs.length - 2];
+      lane.push([f.x + (f.x - s2.x) * 0.5, f.y + (f.y - s2.y) * 0.5], ...cs.map((o) => [o.x, o.y]), [l.x + (l.x - p2.x) * 0.5, l.y + (l.y - p2.y) * 0.5]); }
+    return cs; };
+  // a rocket room's next drill: the easiest still to do (amber, blue, red), none once its gate is going
+  const rocketNext = (w, k) => { const g = w.g; if (!g.drillR || w.phase === 'won') return -1; const dR = g.drillR[k]; if (dR.every((v) => v >= 0)) return -1; return [2, 1, 0].find((q) => dR[q] < 0); };
   const buildRocket = (k) => function ({ add, label, G, CRM }) {
-    const room = 3 + k, r0 = SIM.RAMPS_R[k], y0 = SIM.ROOMS[room].y0;
+    const room = 3 + k, r0 = SIM.RAMPS_R[k], y0 = SIM.ROOMS[room].y0, RT = ROCKET_ROUTES[k] || [];
     { const tip = [r0.X[0] - r0.t0[0] * 24, r0.Y[0] - r0.t0[1] * 24], from = r0.t0[0] < 0 ? [337, y0 + 884] : [263, y0 + 884], lens = [56, 44, 36], w0 = 26;
       const L = Math.hypot(from[0] - tip[0], from[1] - tip[1]), ux = (tip[0] - from[0]) / L, uy = (tip[1] - from[1]) / L, ang = Math.atan2(uy, ux);
       let back = 0;
@@ -2127,14 +2180,23 @@ export function create(o) {
     G.drills = SIM.RCHECKS.filter((q) => q.room === room).map((q) => { const T = SIM.STANDS[q.id], n = SIM.K.R_HITS;
       const dots = Array.from({ length: n }, (_, i) => add({ shape: 'dot', x: T[0] + (i - (n - 1) / 2) * 17, y: T[1] + 24, r: 5.5, col: DRILL_COL[q.d], light: 24, key: 'drill' }));
       label(SIM.R_DRILLS[k][q.d].name.toUpperCase(), T[0], T[1] + 44, 5.6, 'center');
-      return { q, dots }; });
+      // its route: three chevrons on the ball's way to it, 70, 112 and 154 short of it (clear of its lamps and its name)
+      const route = RT[q.d] && RT[q.d].length ? routeChevs(add, RT[q.d], y0, [70, 112, 154], DRILL_COL[q.d], 'drill shot') : [];
+      return { q, dots, route }; });
+    // the canister's: two green chevrons, breathing when it is worth a shot (as the gym's)
+    G.canChev = G.can && RT[3] && RT[3].length ? routeChevs(add, RT[3], y0, [66, 104], C.green, 'canister shot') : [];
     G.stars = SIM.INLANES.filter((p) => p.room === room).map((p) => add({ shape: 'star', x: p.x, y: p.y - 12, r: 9, col: CRM, light: 30, key: 'inlane' }));
     return (w, set, t, g) => {
       const open = SIM.rocketOpen(w, k), live = w.room === room && (w.phase === 'play' || w.phase === 'held' || w.phase === 'drain'), dR = g.drillR ? g.drillR[k] : [-1, -1, -1], hR = g.hitsR ? g.hitsR[k] : [0, 0, 0];
-      if (open) chaseSet(G, set, live); else for (const o of G.neck) set(o, 0);
-      const nextD = open || w.phase === 'won' ? -1 : [2, 1, 0].find((d) => dR[d] < 0), br = REDUCED ? 1 : 0.55 + 0.45 * Math.cos(clock * Math.PI * 2 * 0.8);
-      for (const D of G.drills) { const d = D.q.d, done = dR[d] >= 0; D.dots.forEach((o, i) => set(o, done ? (open ? 0.5 : 1) : i < hR[d] ? 1 : d === nextD && live ? 0.3 + 0.45 * br : 0)); }
+      // the way up: the white chase once open; with the third drill done and the gate on its way (the pad's ignition),
+      // its arrows lit and waiting, steady; dark before
+      const going = !open && dR.every((v) => v >= 0);
+      if (open) chaseSet(G, set, live); else for (const o of G.neck) set(o, going && w.phase !== 'won' ? 0.55 : 0);
+      const nextD = open ? -1 : rocketNext(w, k), br = REDUCED ? 1 : 0.55 + 0.45 * Math.cos(clock * Math.PI * 2 * 0.8);
+      for (const D of G.drills) { const d = D.q.d, done = dR[d] >= 0; D.dots.forEach((o, i) => set(o, done ? (open ? 0.5 : 1) : i < hR[d] ? 1 : d === nextD ? 0.3 + 0.45 * br : 0)); routeSet(set, D.route, d === nextD); }
       if (G.can) canSet(G.can, set, w, t);
+      const worth = G.can && SIM.canLit(w, G.can.s0.i) && g.o2 < SIM.K.O2_MAX - SIM.K.O2_CAN / 2 && w.phase !== 'won';
+      for (const o of G.canChev) set(o, worth ? br : 0);
       for (let k2 = 0; k2 < G.stars.length; k2++) set(G.stars[k2], t - w.rollT[8 + room * 2 + k2] < 1.0 ? 1 : 0);
     };
   };
@@ -2194,7 +2256,13 @@ export function create(o) {
         const fx = x / W, vig = 1 - T.vignette * Math.min(1, ((fx - 0.5) * (fx - 0.5) * 1.6 + vy) * 2.2), e = ey * vig, j = (y * W + x) * 4;
         let r = toL[d[j]], gg = toL[d[j + 1]], b = toL[d[j + 2]];
         const L = 0.2126 * r + 0.7152 * gg + 0.0722 * b;
-        r = L + (r - L) * SAT; gg = L + (gg - L) * SAT; b = L + (b - L) * SAT;
+        // (`satLo`, the rocket's: a pixel near neutral takes satLo, a coloured one SAT, by its own chroma between satC[0]
+        // and satC[1]: the copper, the red stripe, the windows and the tanks deepen, and cream and steel do not turn yellow)
+        // (and the rocket's is done in a gamma space, square roots of the light: done in linear light, saturating pushed the
+        // oxygen tank's orange and the pad's copper to red, the red drill's own colour)
+        if (T.satLo == null) { r = L + (r - L) * SAT; gg = L + (gg - L) * SAT; b = L + (b - L) * SAT; }
+        else { let qr = Math.sqrt(r), qg = Math.sqrt(gg), qb = Math.sqrt(b); const mx = Math.max(qr, qg, qb), cs = mx > 1e-5 ? (mx - Math.min(qr, qg, qb)) / mx : 0, SP = T.satLo + (SAT - T.satLo) * ss(T.satC[0], T.satC[1], cs), Lq = 0.2126 * qr + 0.7152 * qg + 0.0722 * qb;
+          qr = Math.max(0, Lq + (qr - Lq) * SP); qg = Math.max(0, Lq + (qg - Lq) * SP); qb = Math.max(0, Lq + (qb - Lq) * SP); r = qr * qr; gg = qg * qg; b = qb * qb; }
         if (dk) { const Lc = Math.max(0, 0.2126 * r + 0.7152 * gg + 0.0722 * b); r = Math.max(0, r * (1 - dk) + Lc * dr * dk); gg = Math.max(0, gg * (1 - dk) + Lc * dg * dk); b = Math.max(0, b * (1 - dk) + Lc * db * dk); }
         const sh = 1 - Math.min(1, L / 0.36), hl = 1 - sh;
         r *= e * (1 + (sr - 1) * sh) * (1 + (hr - 1) * hl); gg *= e * (1 + (sg - 1) * sh) * (1 + (hg - 1) * hl); b *= e * (1 + (sb - 1) * sh) * (1 + (hb - 1) * hl);
@@ -2288,7 +2356,7 @@ export function create(o) {
     g.fillStyle = '#000'; g.fillRect(0, 0, LMW, LMH); g.globalCompositeOperation = 'lighter';
     const blob = (x, y, rr, rgb, a) => { const yl = y - y0, gr = g.createRadialGradient(x / 2, yl / 2, 0, x / 2, yl / 2, rr / 2); gr.addColorStop(0, 'rgba(' + rgb + ',' + a + ')'); gr.addColorStop(1, 'rgba(' + rgb + ',0)'); g.fillStyle = gr; g.fillRect(x / 2 - rr / 2, yl / 2 - rr / 2, rr, rr); };
     // (the hall's is a cool steel white: its amber is its lamps', and a warm wash over its steel blue read as brown)
-    const giCol = ['255,184,112', '150,230,235', '175,205,255', '255,190,130', '170,220,255', '200,225,255'][r] || '255,220,180';
+    const giCol = ['255,184,112', '150,230,235', '175,205,255', '215,225,255', '170,220,255', '200,225,255'][r] || '255,220,180';
     for (const [x, y] of GI[r]) blob(x, y, 64, giCol, 0.26);
     // (the gym's dumbbells throw a tighter pool: the ring of rep lamps round them has to read against the paint)
     // (the tank's lifebuoys are rings, not lit bumpers: no pools under them; their light is their lamps'. The hall's
@@ -2474,7 +2542,11 @@ export function create(o) {
       d.body.position.y = -(1 - d.p) * d.depth; d.body.visible = d.p > 0.001;
     }
     // ---- standups: a soft pulse when struck (a fade up and down, never a blink) ----
-    for (let i = 0; i < stands.length; i++) { const S = stands[i], a = t - w.standT[i], k = a >= 0 && a < 0.5 ? Math.sin(Math.PI * a / 0.5) : 0, base = S.check && g.drillR && g.drillR[S.check.room - 3][S.check.d] >= 0 ? 1.1 : S.base; S.faceMat.emissiveIntensity = base + (REDUCED ? 0 : k * S.gain); }
+    // (a rocket drill's face: lit once done; the NEXT drill's breathes, its route's comet running to it)
+    const faceBr = REDUCED ? 1 : 0.55 + 0.45 * Math.cos(clock * Math.PI * 2 * 0.8);
+    for (let i = 0; i < stands.length; i++) { const S = stands[i], a = t - w.standT[i], k = a >= 0 && a < 0.5 ? Math.sin(Math.PI * a / 0.5) : 0, Q = S.check;
+      const base = Q && g.drillR && g.drillR[Q.room - 3][Q.d] >= 0 ? 1.1 : Q && !SIM.rocketOpen(w, Q.room - 3) && rocketNext(w, Q.room - 3) === Q.d ? 0.3 + 0.6 * faceBr : S.base;
+      S.faceMat.emissiveIntensity = base + (REDUCED ? 0 : k * S.gain); }
     // ---- dumbbells: their bodies lit, a 150 ms flash when hit, and their light on the paint ----
     const hallLights = [];          // the hall's lamps' light on its paint: its beacons, its screens, its shutter's lamps
     for (let i = 0; i < bumps.length; i++) {
@@ -2740,6 +2812,10 @@ export function create(o) {
     inserts: (room) => INSS[room || 0].list.map((o) => ({ id: o.id, key: o.key, shape: o.shape, x: o.x, y: o.y, ang: o.ang || 0, len: o.len || 0, w: o.w || 0, r: o.r || o.sz || 0, cur: +o.cur.toFixed(3), col: '#' + o.c.getHexString() })),
     mouth: (room) => [[SIM.RAMP_G.X[0], SIM.RAMP_G.Y[0]], [SIM.RAMP_P.X[0], SIM.RAMP_P.Y[0]], [SIM.LOAD.X[0], SIM.LOAD.Y[0]]][room || 0],
     contrast: (room) => INSS[room || 0].contrast(baseCanvas[room || 0]),
+    // the rule (2026-11-29): what is lit as the next shot in a room right now: its arrows and chevrons SET to 0.35 or more
+    // (what the rules light, not how far a lamp's fade has got: fades run on the wall clock, so a harness stepping frames
+    // back to back reads the last scene's lamps still lit). The canister's are left out: a side shot, not the next.
+    nextShot: (room) => INSS[room || 0].list.filter((o) => (o.shape === 'chev' || o.shape === 'arrow') && o.key !== 'canister shot' && o.tgt >= 0.35).map((o) => ({ key: o.key, x: Math.round(o.x), y: Math.round(o.y), tgt: +o.tgt.toFixed(2) })),
     // the gym's gate lamps and the ramp's lamps, where they are and how lit (the no-words test ranks them)
     gate: () => ({ lamps: GATE.lamps.map((L) => ({ d: L.d, x: L.wx, y: L.wy, h: L.h, r: GATE_R, cur: +L.cur.toFixed(3) })), down: !GATE.body.visible,
       ramp: RAMPLAMPS.s.map((sv) => { const p = SIM.railPos(SIM.RAMP_G, sv); return { x: p[0], y: p[1], h: p[2] }; }) }),
