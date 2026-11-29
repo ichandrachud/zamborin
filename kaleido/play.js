@@ -915,8 +915,10 @@
 
   // The repulsion pulses, so while any rule is broken the loop has to keep
   // running rather than settling after the placement animation.
-  const needsAnim = (t) => t < animEnd || phase === 'menu' || winSpinning(t) ||
-    (!REDUCED && (seamBad.length > 0 || (phase === 'play' && placed() < blanks())));
+  // Nothing runs under an ad in the app: the loop stops at onPause and onResume
+  // starts it again.
+  const needsAnim = (t) => !adPaused && (t < animEnd || phase === 'menu' || winSpinning(t) ||
+    (!REDUCED && (seamBad.length > 0 || (phase === 'play' && placed() < blanks()))));
   function ensureAnim(now) {
     render(now);
     if (!raf) { raf = 1; requestAnimationFrame(tick); }
@@ -980,12 +982,100 @@
   };
 
   // ---------- ANALYTICS ----------
-  const NOOP = { init(){}, gameStart(){}, levelStart(){}, levelComplete(){}, levelRestart(){}, hintUsed(){} };
+  const NOOP = { init(){}, gameStart(){}, levelStart(){}, levelComplete(){}, levelRestart(){}, hintUsed(){}, track(){} };
   const T = () => (window.ZAM_TRACK || NOOP);
+
+  // ---------- THE APP ----------
+  /* Zamborin on the App Store (2026-11-29). Everything here runs only where
+     ZAM_PORTAL is the app's own (its shared/app-ads.js, name 'app'), so
+     zamborin.com and the portal packages behave exactly as before. What the
+     App Review notes promise, and nothing more:
+       SKIP     a rewarded video, in the top row from level 2, offered only
+                while one is ready. Watched to the end, the level's own answer is
+                laid into the gaps and the level is won like any other. Closed
+                early, nothing changes. A tap that finds no video since the
+                button was drawn gets the game's refusal sound and nothing free.
+       BETWEEN  an interstitial may show on the tap that leaves a won level:
+                never before level 4, every third level SOLVED this session, at
+                least three minutes apart. Behind a tap, never over play. A level
+                passed by video is not counted, as in Comb.
+       PAUSE    the app silences and pauses the game for every ad.
+     The app's ads arrive a few seconds after the game, so a poll redraws when
+     a video becomes ready or is used, or the privacy answer arrives. */
+  function inApp() { const P = window.ZAM_PORTAL; return !!P && P.name === 'app'; }
+  function appSkip() { return inApp() && phase === 'play' && level >= 2 && window.ZAM_PORTAL.canReward(); }
+  function appPrivacy() { return inApp() && !!window.ZAM_PORTAL.privacyNeeded(); }
+  let adPaused = false, adBusy = false, skipped = false, solvedThisSession = 0, lastAd = 0;
+  if (inApp()) {
+    window.ZAM_PORTAL.init({
+      onPause: () => { adPaused = true; },
+      onResume: () => { adPaused = false; ensureAnim(performance.now()); },
+      isMuted: () => (sfx ? !sfx.isOn() : false),
+      setMuted: (m) => { if (sfx) sfx.setOn(!m); },
+    });
+    let had = null;
+    setInterval(() => {
+      const now = appSkip() + ':' + appPrivacy();
+      if (now !== had) { had = now; if (!adPaused) render(performance.now()); }
+    }, 1000);
+  }
+  function skipByVideo() {
+    if (phase !== 'play' || adBusy) return;
+    if (!appSkip()) { snd.blocked(); render(performance.now()); return; }
+    const at = level;
+    adBusy = true;
+    T().track('rewarded_offered', { kind: 'skip', level });
+    window.ZAM_PORTAL.rewarded(() => {
+      adBusy = false;
+      if (level !== at || phase !== 'play') { render(performance.now()); return; }
+      T().track('rewarded_watched', { kind: 'skip', level });
+      skipSolve();
+    }, () => { adBusy = false; render(performance.now()); });
+  }
+  // The answer goes into every gap the player has not got right, in a quick
+  // sweep round the wedge, and the level is won through after() exactly as a
+  // solved one is: saved, reported, the chime, the turn of the wheel.
+  function skipSolve() {
+    const now = performance.now(), todo = [];
+    for (let d = 0; d < NDOM; d++) if (!givenDom.has(d) && dom[d] !== solved[d]) todo.push(d);
+    const step = todo.length ? Math.min(60, 240 / todo.length) : 0;
+    todo.forEach((d, j) => { dom[d] = solved[d]; placeT[d] = now + j * step; });
+    history = []; skipped = true;
+    T().track('skip_used', { level });
+    after(now);
+  }
+  // The tap that leaves a won level. On the site, straight on as it always was.
+  function moveOn() {
+    if (!inApp()) { genLevel(level + 1, false); return; }
+    if (adBusy) return;
+    const next = () => { adBusy = false; skipped = false; genLevel(level + 1, false); };
+    if (skipped) { next(); return; }
+    solvedThisSession++;
+    const now = Date.now();
+    if (level >= 4 && solvedThisSession % 3 === 0 && now - lastAd > 180000) {
+      lastAd = now; adBusy = true;
+      T().track('interstitial_shown', { level });
+      window.ZAM_PORTAL.interstitial(next);
+    } else next();
+  }
+  // The app's way home, a round button the app lays over the bottom band
+  // between the read-out and the sound switch. Measured from the page, so the
+  // read-out takes a shorter form rather than running under it.
+  function houseBox() {
+    if (!inApp() || MODE !== 'mobile') return null;
+    const el = document.querySelector('a[aria-label="All games"]');
+    if (!el) return null;
+    const b = el.getBoundingClientRect(), c = canvas.getBoundingClientRect();
+    if (!b.width || !c.width) return null;
+    const k = LW / c.width;
+    const box = { x: (b.left - c.left) * k, y: (b.top - c.top) * k, w: b.width * k, h: b.height * k };
+    return box.y + box.h > LH - botBand() && box.y < LH ? box : null;
+  }
 
   // ---------- INPUT ----------
   function onTap(e) {
     e.preventDefault();
+    if (adBusy || adPaused) return;          // an ad is up (the app only)
     snd.ready();
     const rect = canvas.getBoundingClientRect();
     const px = (e.clientX ?? e.changedTouches?.[0]?.clientX);
@@ -994,7 +1084,7 @@
     const y = (py - rect.top) * (LH / rect.height);   // LH, not LW. They differ on mobile.
     for (const b of uiButtons) if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) { b.act(); return; }
     if (phase === 'menu') { phase = 'play'; T().gameStart(); render(performance.now()); return; }
-    if (phase === 'won') { genLevel(level + 1, false); return; }
+    if (phase === 'won') { moveOn(); return; }
     const i = hitCell(x, y);
     if (i >= 0) place(i, performance.now());
   }
@@ -1653,7 +1743,8 @@
   function drawHUD() {
     // Not behind the rules card, and not over the win.
     if (phase === 'won' || phase === 'menu') return;
-    const right = MODE === 'mobile' ? soundBox().x - 8 : LW - SIDE_PAD;
+    const hb = houseBox();
+    const right = MODE === 'mobile' ? Math.min(soundBox().x, hb ? hb.x : LW) - 8 : LW - SIDE_PAD;
     ctx.font = '600 16px Inter, sans-serif';
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillStyle = 'rgba(255,255,255,0.72)';                       // Ink 72
@@ -1709,17 +1800,22 @@
   // right end, 12 short of the full-screen exit button when that is showing.
   // A dimmed Undo still takes the tap; undo() itself refuses an empty history.
   function drawControls() {
-    const ACTS = { undo, hint, restart, rules: () => { phase = 'menu'; ensureAnim(performance.now()); } };
+    const ACTS = { undo, hint, restart, skip: skipByVideo, rules: () => { phase = 'menu'; ensureAnim(performance.now()); } };
     const dimOf = (id) => id === 'undo' && !history.length;
     const toggleSound = () => { snd.ready(); snd.toggle(); render(performance.now()); };
     if (MODE === 'mobile') {
-      const row = ['undo', 'restart', 'hint', 'rules'], D = ZUI.PILL.iconW, cy = topBand() / 2;
+      // Skip, in the app only and only while a video is ready, takes the
+      // fleet's place between Hint and Rules. Not drawn, not tappable.
+      const row = ['undo', 'restart', 'hint', ...(appSkip() ? ['skip'] : []), 'rules'];
+      const D = ZUI.PILL.iconW, cy = topBand() / 2;
       const gap = Math.max(4, Math.min(28, (LW - SIDE_PAD * 2 - row.length * D) / (row.length - 1)));
       row.forEach((id, i) => {
         const cx = SIDE_PAD + D / 2 + i * (D + gap);
         const hit = ZUI.drawRound(ctx, cx, cy);
         ZUI.drawIcon(ctx, id, cx, cy, { dim: dimOf(id) });
-        uiButtons.push({ ...hit, act: ACTS[id] });
+        // The rewarded mark rides Skip's top-right edge, so the button keeps its size.
+        if (id === 'skip') ZUI.drawVideoMark(ctx, cx + D / 2 - 6, cy - D / 2 + 3, 20, false);
+        uiButtons.push({ ...hit, id, act: ACTS[id] });
       });
       const sb = soundBox();
       ZUI.drawIcon(ctx, 'sound', sb.cx, sb.cy, { on: snd.on() });
@@ -1933,8 +2029,26 @@
      write-up claimed all six had one and it was wrong. Everything below is a
      verbatim move of what menuOverlay already computed. */
   const MENU_FLOOR = 0.72;
+  let privacyBox = null;            // where the app's "Privacy choices" was last drawn, if tappable
   function menuLayout() {
     const rules = rulesFor();
+    /* THE APP, where Google says the player must be able to change their ad
+       choices (Europe and the UK): a "Privacy choices" pill straight after the
+       last rule. This card has no scrolling body; it is sized to what it holds,
+       so the pill is counted in like a rule and the card's own ladder makes the
+       room (the demo gives way first). The pill itself is a house size and
+       never scales. */
+    const privacy = appPrivacy();
+    /* In the app the way home floats over the bottom band, and on a short
+       phone a card grown by that pill would put the bottom of PLAY under it
+       (9px at 375x667). There the card rises until PLAY clears it by 6, and
+       never above 4 from the top. Nowhere else does it move. */
+    const clearHouse = (py, ph) => {
+      const hb = houseBox();
+      if (!hb) return py;
+      const over = (py + ph - 22) - (hb.y - 6);
+      return over > 0 ? Math.max(4, py - over) : py;
+    };
     /* padTop and padBot are the CARD's internal padding, so they go to almost
        nothing once there is no card. */
     const metricsFor = (pw, padT, padB, bodyW, leadW) => (s) => {
@@ -1946,9 +2060,10 @@
       ctx.font = '500 ' + m.bodyF.toFixed(2) + 'px Inter, sans-serif';
       m.bodyH = 0;
       for (const r of rules) m.bodyH += measureWrapped(r, bodyW, m.bodyStep) + m.ruleGap;
+      m.privH = privacy ? ZUI.PILL.h : 0;
       ctx.font = '600 ' + m.leadF.toFixed(2) + 'px Inter, sans-serif';
       m.leadH = measureWrapped(MENU_LEAD, leadW, m.leadStep);
-      m.chrome = m.padTop + m.titleAdv + m.leadH + m.afterLead + m.bodyH + m.afterBody
+      m.chrome = m.padTop + m.titleAdv + m.leadH + m.afterLead + m.bodyH + m.privH + m.afterBody
                + ZUI.PILL.h + 12 + ZUI.CTA.h + m.padBot;
       return m;
     };
@@ -1982,17 +2097,17 @@
        always done this and Tessera got it the same night. */
     if (card.needed <= card.maxH + 0.5) {
       const ph = Math.min(card.maxH, card.needed);
-      return { rules, fullFrame: false, pw: cardPw, M: card.M, ts: card.ts,
+      return { rules, privacy, fullFrame: false, pw: cardPw, M: card.M, ts: card.ts,
                demoR: card.demoR, demoH: card.demoH, needed: card.needed,
-               maxH: card.maxH, ph, px: (LW - cardPw) / 2, py: (LH - ph) / 2,
+               maxH: card.maxH, ph, px: (LW - cardPw) / 2, py: clearHouse((LH - ph) / 2, ph),
                bodyW: card.bodyW, leadW: card.leadW, inset: card.inset, dotGutter: card.dotGutter };
     }
     const framePw = Math.min(LW - 16, 560);
     const frame = settle(framePw, LH - 8, 10, 12, false, 14, 30);
     const ph = Math.min(LH - 8, frame.needed);
-    return { rules, fullFrame: true, pw: framePw, M: frame.M, ts: frame.ts,
+    return { rules, privacy, fullFrame: true, pw: framePw, M: frame.M, ts: frame.ts,
              demoR: 0, demoH: 0, needed: frame.needed, maxH: LH - 8, ph,
-             px: (LW - framePw) / 2, py: Math.max(4, (LH - ph) / 2),
+             px: (LW - framePw) / 2, py: clearHouse(Math.max(4, (LH - ph) / 2), ph),
              bodyW: frame.bodyW, leadW: frame.leadW, inset: frame.inset, dotGutter: frame.dotGutter };
   }
 
@@ -2038,6 +2153,18 @@
       ctx.fillText(String(i + 1), rx + 11, y + M.dotR + 1);
       ctx.fillStyle = Z.textDim; ctx.font = '500 ' + M.bodyF.toFixed(2) + 'px Inter, sans-serif';
       y = wrapText(rules[i], rx + L.dotGutter - 4, y, L.bodyW, M.bodyStep, 'left') + M.ruleGap;
+    }
+    // The app's "Privacy choices", lined up with the rules' copy (see
+    // menuLayout). Tappable only where it can be seen whole.
+    privacyBox = null;
+    if (L.privacy) {
+      const pwid = ZUI.pillWidth(ctx, 'Privacy choices');
+      const box = ZUI.drawPill(ctx, 'Privacy choices', rx + L.dotGutter - 4 + pwid / 2, y + ZUI.PILL.h / 2, { w: pwid });
+      if (box.y >= Math.max(0, py) && box.y + box.h <= Math.min(LH, py + ph)) {
+        privacyBox = box;
+        uiButtons.push({ ...box, id: 'privacy', act: () => { if (inApp()) window.ZAM_PORTAL.privacyChoices(); } });
+      }
+      y += M.privH;
     }
     // The colourblind switch, and it needs to be HERE rather than nowhere. The
     // mode was built, the FAQ on the page promises it, and the only ways to
@@ -2115,7 +2242,9 @@
     // drawn through the last rule.
     rulesFit() {
       const L = menuLayout(), M = L.M;
-      const copyBottom = L.py + M.padTop + M.titleAdv + M.leadH + M.afterLead + L.demoH + M.bodyH;
+      // The app's privacy pill counts as copy: it must clear the switch too.
+      const privTop = L.py + M.padTop + M.titleAdv + M.leadH + M.afterLead + L.demoH + M.bodyH;
+      const copyBottom = privTop + M.privH;
       const pillTop = L.py + L.ph - 22 - ZUI.CTA.h - 12 - ZUI.PILL.h;
       const ctaBottom = L.py + L.ph - 22;
       return {
@@ -2130,8 +2259,24 @@
         cardTop: Math.round(L.py),
         cardBottom: Math.round(L.py + L.ph),
         ctaOnCanvas: ctaBottom <= LH && L.py >= 0,
-        fits: pillTop - copyBottom >= 0 && L.needed <= L.ph + 0.5 && L.py >= 0,
+        // The app only: PLAY's bottom to the top of the app's house button.
+        ctaClearOfHouse: houseBox() ? Math.round(houseBox().y - ctaBottom) : null,
+        fits: pillTop - copyBottom >= 0 && L.needed <= L.ph + 0.5 && L.py >= 0 &&
+              (!houseBox() || ctaBottom <= houseBox().y),
+        // The app only. `top` is where the layout puts it; `drawn` is where the
+        // last frame drew it, null if it was not tappable.
+        privacy: L.privacy ? { top: Math.round(privTop), bottom: Math.round(copyBottom),
+                               inCard: privTop >= L.py && copyBottom <= L.py + L.ph,
+                               drawn: privacyBox && { ...privacyBox } } : null,
       };
+    },
+    // The app's ads, as this game sees them.
+    get app() {
+      const skip = uiButtons.find((b) => b.id === 'skip');
+      return { inApp: inApp(), skipOffered: appSkip(), skipBox: skip ? { x: skip.x, y: skip.y, w: skip.w, h: skip.h } : null,
+               privacyNeeded: appPrivacy(), adPaused, adBusy, skipped, solvedThisSession, lastAd, loop: !!raf,
+               house: houseBox(), sound: snd.on(),
+               row: uiButtons.filter((b) => b.id).map((b) => b.id + '@' + b.x + ',' + b.y) };
     },
     // What the window is doing right now, ring by ring: which ornament, how
     // big a cell's short side is, how wide its jewel comes out, and how the
