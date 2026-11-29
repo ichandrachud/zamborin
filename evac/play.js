@@ -129,6 +129,58 @@
   const TR = () => (window.ZAM_TRACK || NOOP);
   TR().init('evac');
 
+  /* ---------- THE APP (Zamborin on the App Store, 2026-11-29) ----------
+     Everything here happens only where ZAM_PORTAL is the app's own
+     (shared/app-ads.js in zamborin-android, name 'app'), so zamborin.com and
+     the portal packages run exactly as they did. Evac has no levels: a run is
+     one building that keeps filling until five guests are overcome. So the
+     app's two ads map onto the run:
+       - ONE MORE GO, a rewarded video on the run-over card, once a run. Watched
+         to the end, the same run carries on (continueRun, below).
+       - An interstitial may come when the player moves on to a new run from a
+         finished one: never before the fourth, then at most every third, and
+         three minutes apart. Never on One more go, never over play.
+     While an ad is up the fire, the car and the clock stand still and the game
+     is silent, and the player's own sound setting comes back after it. */
+  function inApp() { const P = window.ZAM_PORTAL; return !!P && P.name === 'app'; }
+  let adPaused = false, adBusy = false;
+  /* The building's sound bed is held graphs steered every frame, and the
+     horns are scheduled seconds ahead, so a frozen game would hold its roar
+     through the ad. The master gain is pulled down under the ad and put back
+     after it, which silences everything at once without touching the switch. */
+  let hushedFrom = null;
+  function hush(on) {
+    const o = sfx && sfx.out();
+    if (!o || !o.gain || !o.context) return;
+    const t = o.context.currentTime;
+    if (hushedFrom == null) hushedFrom = o.gain.value;
+    o.gain.cancelScheduledValues(t);
+    o.gain.setTargetAtTime(on ? 0 : hushedFrom, t, 0.02);
+  }
+  if (inApp()) {
+    window.ZAM_PORTAL.init({
+      onPause: () => { adPaused = true; hush(true); },
+      onResume: () => { adPaused = false; hush(false); },
+      isMuted: () => (sfx ? !sfx.isOn() : false),
+      setMuted: (m) => { if (sfx) sfx.setOn(!m); },
+    });
+  }
+  /* Interstitials, counted in breaks between runs this session. */
+  let breaks = 0, lastAd = 0;
+  function moveOn() {
+    if (!inApp()) { startRun(); return; }
+    if (adBusy) return;
+    breaks++;
+    const now = Date.now();
+    if (breaks >= 4 && breaks % 3 === 0 && now - lastAd > 180000) {
+      lastAd = now; adBusy = true;
+      TR().track('interstitial_shown', { breaks });
+      window.ZAM_PORTAL.interstitial(() => { adBusy = false; startRun(); });
+      return;
+    }
+    startRun();
+  }
+
   /* ---------- COLOUR ----------
      Chrome takes tokens (shared/tokens.css). The hotel is game art and carries
      its own palette. Canvas cannot read CSS variables, so this is the one place
@@ -392,6 +444,10 @@
   const SAVED_AT = 0.72, HINT_S = 14, END_HOLD = 1.1;
   let savedAt = -99, lostAt = -99;
   let rulesOpen = false, rulesScroll = 0;
+  /* THE APP: whether this run has had its One more go, which phase the run was
+     in when it ended (so a continue puts the car back exactly as it was), and
+     which run a video's answer belongs to. */
+  let continued = false, overFrom = 'play', runNo = 0;
   let rng = M.makeRng(1);
 
   function loadBest() {
@@ -440,6 +496,7 @@
     departed = false; stopsMade = 0; nextId = 0;
     puffs = []; runners = []; tNow = 0; endT = 0; wave = 1; waveFlash = 0; fullT = 0; fullFlash = 0;
     savedAt = -99; lostAt = -99;
+    continued = false; overFrom = 'play'; runNo++;
     best = loadBest();
     /* Doors keep clear of EVERY standing position, not just the occupied ones,
        because in a run people arrive where they like and a door cannot appear
@@ -635,11 +692,14 @@
   function onCtrl(id) {
     if (id === 'sound') { if (sfx) sfx.setOn(!sfx.isOn()); return; }
     if (id === 'alarm') { alarmOn = !alarmOn; try { localStorage.setItem(ALARM_KEY, alarmOn ? '1' : '0'); } catch (e) {} return; }
-    if (id === 'restart') { startRun(); return; }
+    if (id === 'restart') { if (phase === 'over') advanceFromCard(); else startRun(); return; }
     if (id === 'rules') { rulesOpen = !rulesOpen; rulesScroll = 0; return; }
   }
+  /* Moving on from a finished run, by PLAY AGAIN, Enter or Restart on the
+     card: the break between runs where the app may show an interstitial
+     (moveOn). Anywhere else it is simply a new run, as it always was. */
   function advanceFromCard() {
-    startRun();
+    moveOn();
   }
 
   /* ---------- THE WORLD ---------- */
@@ -711,6 +771,7 @@
 
   function finish() {
     if (phase === 'over') return;
+    overFrom = phase;
     phase = 'over'; endT = 0;
     if (out > best) { best = out; putBest(); }
     if (snd) snd.runEnd();
@@ -1863,7 +1924,7 @@
      everybody out the card says how many you did and NAMES THE FLOOR that was
      still waiting, because that is the thing worth remembering and it is what
      brings you back. */
-  let endCTA = null;
+  let endCTA = null, endMore = null;
   function endBox() {
     const pw = Math.min(LW - 56, 430), ph = Math.min(LH - 20, 300);
     return { px: Math.round((LW - pw) / 2), py: Math.max(10, Math.round((LH - ph) / 2)), pw, ph };
@@ -1878,7 +1939,7 @@
     const dim = REDUCED ? 1 : ease(Math.min(1, endT / END_HOLD));
     ctx.fillStyle = 'rgba(10,8,16,' + (0.34 * dim).toFixed(3) + ')';
     rr(geo.x, geo.y - 8, geo.w, geo.h + 8, 8); ctx.fill();
-    if (!endShown()) { endCTA = null; return; }
+    if (!endShown()) { endCTA = null; endMore = null; return; }
     const a = REDUCED ? 1 : ease(Math.min(1, (endT - END_HOLD) / 0.35));
     const b = endBox();
     ctx.save();
@@ -1906,7 +1967,94 @@
 
     const label = 'PLAY AGAIN';
     endCTA = UI.drawCTA(ctx, label, b.px + b.pw / 2, b.py + b.ph - 40 - 25, CORAL);
+    /* THE APP'S ONE MORE GO: a pill, not a second CTA, in the room between
+       the best line and PLAY AGAIN, shown only while a video is ready. */
+    endMore = null;
+    if (moreOffered()) {
+      const m = morePlace(b);
+      endMore = rewardPill('One more go', m.x, m.w, m.cy);
+    }
     ctx.restore();
+  }
+  /* Where One more go sits: centred, 16 above PLAY AGAIN, which leaves 16
+     under the best line on the standard 300-tall card. */
+  function morePlace(b) {
+    ctx.save();
+    const w = UI.pillWidth(ctx, 'One more go') + 38;          // the label, then the video mark
+    ctx.restore();
+    const ctaTop = b.py + b.ph - 40 - UI.CTA.h;
+    const cy = ctaTop - 16 - UI.PILL.h / 2;
+    return { x: Math.round(b.px + b.pw / 2 - w / 2), w, cy, y: cy - UI.PILL.h / 2, h: UI.PILL.h, ctaTop };
+  }
+  const moreOffered = () => inApp() && !continued && phase === 'over' && !adBusy && window.ZAM_PORTAL.canReward();
+  /* A pill whose label and video mark are centred TOGETHER (Comb's
+     rewardPill): the label centred in the padded pill with the mark at its
+     right edge read as one cramped word. The hit box is the whole pill. */
+  function rewardPill(label, x, w, cy) {
+    const box = UI.drawPill(ctx, '', x + w / 2, cy, { w });
+    const BW = 22, GAP = 9;
+    ctx.font = '700 ' + UI.PILL.font + 'px Inter, sans-serif';
+    const lw = ctx.measureText(label).width;
+    const lx = x + w / 2 - (lw + GAP + BW) / 2;
+    ctx.fillStyle = UI.PILL.text;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(label, lx, cy + 1);
+    ctx.textBaseline = 'top';
+    UI.drawVideoMark(ctx, lx + lw + GAP + BW / 2, cy, BW, false);
+    return box;
+  }
+
+  /* ONE MORE GO, and what it gives back. A run ends on the fifth guest
+     overcome, and by then the building is in the state that did it: the
+     floors above the fire full to the far wall, and somebody with a bar
+     nearly gone. Handing back strikes alone returns the player to exactly
+     that: measured over 30 runs with a bot that reacts one stop at a time,
+     16 of 30 continues lost a guest inside three seconds, before a button
+     could do anything. So a watched video does four things, and nothing else
+     changes:
+       - TWO OF THE FIVE STRIKES COME BACK (lost 5 -> 3). The run still ends on
+         the fifth, so it is one more go, not a second life.
+       - THE SMOKE IS KNOCKED BACK TO HALF, on every floor and in the car. Half
+         a full corridor stops short of where people queue for the car, and
+         the fire floor takes about eighteen seconds to fill again: time to
+         reach the people in trouble, on the same clock, already running.
+       - NOBODY COMES BACK IN THE RED. Anyone past the line where a bar turns
+         to trouble (FIRE.warnAt) gets back to that line, no further: still the
+         first person to fetch, with about five seconds of smoke in hand.
+       - EVERYTHING ELSE IS THE SAME RUN: guests saved, the wave and its
+         arrival rate, who is waiting where, who is in the car, the car itself
+         and its calls. The fallen stay where they fell.
+     Measured the same way (rig evac-fair.mjs, 30 runs): no guest lost inside
+     five seconds of a continue in any of them, the first loss at a median of
+     26 s, and the go itself lasting 12 to 62 s (median 37) for a median 20
+     more guests, against a whole run of about 167 s and 68 guests. */
+  const CONTINUE = { strikesBack: 2, smokeKeep: 0.5, expCap: FIRE.warnAt };
+  function continueRun() {
+    if (phase !== 'over') return;
+    continued = true;
+    lost = Math.min(lost, STRIKES - CONTINUE.strikesBack);
+    for (let f = 1; f <= level.floors; f++) smoke[f] *= CONTINUE.smokeKeep;
+    carSmoke *= CONTINUE.smokeKeep;
+    for (const p of waiting) p.exp = Math.min(p.exp, CONTINUE.expCap);
+    for (const p of aboard) p.exp = Math.min(p.exp, CONTINUE.expCap);
+    phase = overFrom; endT = 0; endCTA = null; endMore = null;
+    /* The step that ended the run still drove the car once after finish(),
+       which is nothing at the end of a run but would leave a serve or a
+       levelling resuming with the car creeping. Put it back at rest. */
+    if (phase === 'serve' || phase === 'level') { car.v = 0; departed = false; if (phase === 'serve') car.y = serveFloor; }
+    TR().track('run_continued', { out, wave, seconds: Math.round(tNow) });
+  }
+  function oneMoreGo() {
+    const P = window.ZAM_PORTAL;
+    // Nothing for free: no video ready since the pill was drawn, no go.
+    if (!moreOffered()) return;
+    const run = runNo;
+    adBusy = true;
+    TR().track('rewarded_offered', { kind: 'continue', out });
+    P.rewarded(() => {
+      adBusy = false;
+      if (run === runNo) continueRun();
+    }, () => { adBusy = false; });                            // closed early: the card stays as it was
   }
   /* THE CARD'S WORDS ARE MEASURED. A three-figure score made the title wider
      than a phone's card, and three floors made the line under it wider than
@@ -1941,6 +2089,7 @@
   }
   function onEndPointer(p) {
     if (endCTA && p.x >= endCTA.x && p.x <= endCTA.x + endCTA.w && p.y >= endCTA.y && p.y <= endCTA.y + endCTA.h) advanceFromCard();
+    else if (endMore && inApp() && p.x >= endMore.x && p.x <= endMore.x + endMore.w && p.y >= endMore.y && p.y <= endMore.y + endMore.h) oneMoreGo();
   }
 
   /* ---------- RULES ---------- */
@@ -1955,7 +2104,7 @@
   ];
 
 
-  let rulesGeom = null, rulesCTA = null;
+  let rulesGeom = null, rulesCTA = null, rulesPrivacy = null, rulesDrag = null;
   function rulesBox() {
     const pw = Math.min(LW - 56, 470), ph = Math.min(LH - 20, 420);
     return { px: Math.round((LW - pw) / 2), py: Math.max(10, Math.round((LH - ph) / 2)),
@@ -1990,12 +2139,25 @@
       ctx.fillStyle = 'rgba(255,255,255,0.90)'; ctx.font = '500 16px Inter, sans-serif';
       y = wrap(line, b.px + 66, y, b.pw - 100, 22) + 13;
     });
+    /* THE APP, where Google says the player must be able to change their ad
+       choices (Europe and the UK): a pill after the last rule, in the body,
+       so the card keeps its standard size and scrolls to it (Comb's place). */
+    let privacy = null;
+    if (inApp() && window.ZAM_PORTAL.privacyNeeded()) {
+      const w = UI.pillWidth(ctx, 'Privacy choices');
+      privacy = UI.drawPill(ctx, 'Privacy choices', b.px + 66 + w / 2, y + 6 + UI.PILL.h / 2);
+      y += 6 + UI.PILL.h + 13;
+    }
     rulesGeom = { contentH: (y + rulesScroll) - bodyY, viewportH: bodyH, bodyY };
     ctx.restore();
 
     const max = Math.max(0, rulesGeom.contentH - bodyH);
-    if (rulesScroll > 1) fade(b.px, bodyY, b.pw, 20, true);
-    if (rulesScroll < max - 1) fade(b.px, bodyY + bodyH - 20, b.pw, 20, false);
+    const fadeTop = rulesScroll > 1, fadeBot = rulesScroll < max - 1;
+    if (fadeTop) fade(b.px, bodyY, b.pw, 20, true);
+    if (fadeBot) fade(b.px, bodyY + bodyH - 20, b.pw, 20, false);
+    // Tappable only where it can be seen whole: inside the body and clear of either fade.
+    rulesPrivacy = privacy && privacy.y >= bodyY + (fadeTop ? 20 : 0) &&
+                   privacy.y + privacy.h <= bodyY + bodyH - (fadeBot ? 20 : 0) ? privacy : null;
     rulesCTA = UI.drawCTA(ctx, 'GOT IT', b.px + b.pw / 2, b.py + b.ph - 32 - 25, CORAL);
   }
   function fade(x, y, w, h, top) {
@@ -2074,8 +2236,33 @@
     if (rulesCTA && p.x >= rulesCTA.x && p.x <= rulesCTA.x + rulesCTA.w &&
         p.y >= rulesCTA.y && p.y <= rulesCTA.y + rulesCTA.h) { rulesOpen = false; return; }
     const b = rulesBox();
-    if (p.x < b.px || p.x > b.px + b.pw || p.y < b.py || p.y > b.py + b.ph) rulesOpen = false;
+    if (p.x < b.px || p.x > b.px + b.pw || p.y < b.py || p.y > b.py + b.ph) { rulesOpen = false; return; }
+    /* THE BODY SCROLLED ONLY BY A WHEEL, so on a phone, the site's or the
+       app's, a finger could never get past the first rule (or, in the app, to
+       Privacy choices after the last). A drag on the body scrolls it
+       (DESIGN-SYSTEM 5.3), and a touch that does not move is a tap, which is
+       how Privacy choices opens: on the way up, so a scroll that starts on the
+       pill does not open it. */
+    if (rulesGeom && p.y >= rulesGeom.bodyY && p.y <= rulesGeom.bodyY + rulesGeom.viewportH) {
+      rulesDrag = { y0: p.y, s0: rulesScroll, moved: false };
+    }
   }
+  canvas.addEventListener('pointermove', (e) => {
+    if (!rulesDrag || !rulesOpen || !rulesGeom) return;
+    const dy = toLocal(e).y - rulesDrag.y0;
+    if (Math.abs(dy) > 6) rulesDrag.moved = true;
+    if (!rulesDrag.moved) return;
+    const max = Math.max(0, rulesGeom.contentH - rulesGeom.viewportH);
+    rulesScroll = Math.max(0, Math.min(max, rulesDrag.s0 - dy));
+  });
+  const endRulesDrag = (e) => {
+    const d = rulesDrag; rulesDrag = null;
+    if (!d || d.moved || !rulesOpen || e.type !== 'pointerup') return;
+    const p = toLocal(e), q = rulesPrivacy;
+    if (q && inApp() && p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h) window.ZAM_PORTAL.privacyChoices();
+  };
+  canvas.addEventListener('pointerup', endRulesDrag);
+  canvas.addEventListener('pointercancel', endRulesDrag);
   canvas.addEventListener('wheel', (e) => {
     if (!rulesOpen || !rulesGeom) return;
     e.preventDefault();
@@ -2090,9 +2277,20 @@
     rulesOpen = was;
     const b = rulesBox();
     const contentH = rulesGeom ? rulesGeom.contentH : 0;
-    return { fits: (b.header + b.body + b.footer === b.ph) && b.py >= 0 && b.py + b.ph <= LH,
+    /* The app's Privacy choices, when it is offered: scrolled to the end, it
+       must stand whole in the body and be tappable there. */
+    let privacy = null;
+    if (inApp() && window.ZAM_PORTAL.privacyNeeded()) {
+      const s0 = rulesScroll; rulesScroll = Math.max(0, contentH - b.body);
+      rulesOpen = true; drawRulesCard(performance.now()); rulesOpen = was;
+      privacy = { atEnd: rulesPrivacy ? { x: rulesPrivacy.x, y: rulesPrivacy.y, w: rulesPrivacy.w, h: rulesPrivacy.h } : null,
+                  inCard: !!rulesPrivacy && rulesPrivacy.x + rulesPrivacy.w <= b.px + b.pw - 20 };
+      rulesScroll = s0;
+      if (was) drawRulesCard(performance.now());
+    }
+    return { fits: (b.header + b.body + b.footer === b.ph) && b.py >= 0 && b.py + b.ph <= LH && (!privacy || privacy.inCard),
              cardH: b.ph, frameH: LH, viewportH: b.body, contentH,
-             scrollMax: Math.max(0, contentH - b.body), overlapPx: Math.max(0, (b.py + b.ph) - LH) };
+             scrollMax: Math.max(0, contentH - b.body), overlapPx: Math.max(0, (b.py + b.ph) - LH), privacy };
   };
   window.layoutFit = function () {
     const top = topBand() + ROOF, bot = LH - botBand() - statusLane();
@@ -2150,9 +2348,16 @@
     ctx.font = '600 17px Inter, sans-serif';
     const subW = ctx.measureText(sub).width;
     ctx.restore();
-    return { fits: b.py >= 0 && b.py + b.ph <= LH && t.w <= inner && subW <= inner,
+    /* THE APP'S ONE MORE GO, measured whether or not a video is ready: the
+       pill inside the card's width, clear of the best line above it (its text
+       ends 20 under py + 118) and of PLAY AGAIN below it, at least 8 each way. */
+    const m = morePlace(b), bestBottom = b.py + 118 + 20;
+    const more = { x: m.x, y: m.y, w: m.w, h: m.h, gapAbove: m.y - bestBottom, gapBelow: m.ctaTop - (m.y + m.h),
+                   fits: m.x >= b.px + 20 && m.x + m.w <= b.px + b.pw - 20 && m.y - bestBottom >= 8 && m.ctaTop - (m.y + m.h) >= 8 };
+    return { fits: b.py >= 0 && b.py + b.ph <= LH && t.w <= inner && subW <= inner && (!inApp() || more.fits),
              cardH: b.ph, frameH: LH, overlapPx: Math.max(0, (b.py + b.ph) - LH),
-             cardW: b.pw, title: t.text, titleFs: t.fs, sub };
+             cardW: b.pw, title: t.text, titleFs: t.fs, sub, more,
+             moreShown: !!endMore, moreDrawn: endMore };
   };
   window.evac = {
     get car() { return car; }, get phase() { return phase; }, get out() { return out; },
@@ -2160,7 +2365,7 @@
     get smoke() { return Array.from(smoke || []); }, get carSmoke() { return carSmoke; },
     get level() { return level; }, get fallen() { return fallen; },
     get calls() { return calls.slice(); }, call(f) { pressCall(f); },
-    geo, RUN, PARTY, start: startRun, snd, FIRE, get runners() { return runners; },
+    geo, RUN, PARTY, CONTINUE, start: startRun, snd, FIRE, get runners() { return runners; },
     /* STILLS, behind ?harness=1: a named building, the clock advanced with no
        one at the controls, and the picture held while it is drawn, so two
        looks can be compared on the same moment of the same run. */
@@ -2169,12 +2374,19 @@
       freeze(on) { frozen = on !== false; acc = 0; return frozen; },
       advance(secs) { for (let t = 0; t < secs; t += DT) step(DT); return { t: tNow, out, lost, waiting: waiting.length }; },
       paint(now) { render(now == null ? performance.now() : now); },
+      /* The app's One more go: end the run with nobody at the controls, and
+         continue it without a video (for measuring what a continue gives). */
+      endRun(maxS = 900) { for (let i = 0; i < maxS / DT && phase !== 'over'; i++) step(DT); return { t: tNow, out, lost, phase }; },
+      cont() { continueRun(); return { phase, lost, smoke: Array.from(smoke), carSmoke }; },
     } : {}),
     get hud() { return hud; }, get ctrl() { return ctrl; },
     /* Live getters live here, not in the harness block above: spreading an
        object copies what a getter returns once, at startup. */
     get doorOpen() { return doorOpen; }, get serveFloor() { return serveFloor; },
     get fullT() { return fullT; }, get best() { return best; },
+    get continued() { return continued; }, get adPaused() { return adPaused; }, get breaks() { return breaks; },
+    get endT() { return endT; }, get rulesScroll() { return rulesScroll; }, get rulesOpen() { return rulesOpen; },
+    get masterGain() { const o = sfx && sfx.out(); return o && o.gain ? o.gain.value : null; },
     get renderMs() { return renderMs; }, get t() { return tNow; }, get wave() { return wave; },
     /* Drive headlessly, for verification: hold a direction, then let go and let
        it brake to rest and serve. */
@@ -2193,7 +2405,7 @@
   function frame(now) {
     if (!last) last = now;
     const raw = Math.min(0.25, (now - last) / 1000); last = now;
-    if (!document.hidden && !rulesOpen && !frozen) {
+    if (!document.hidden && !rulesOpen && !frozen && !adPaused) {   // adPaused: an app ad is up
       acc += raw;
       let guard = 0;
       while (acc >= DT && guard++ < 60) { step(DT); acc -= DT; }
