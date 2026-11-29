@@ -123,7 +123,7 @@ const TONE = [
   // dark (cream went to mud): the pad deep blue round its red pipes and fire, the capsule teal. The parts' edges against
   // the clutter: the engines 9.9, the fuel tanks 19.7, the capsule 13.0 (desktop, drawn smaller: 6.5, 9.8, 6.8, from 1.8, 2.9, 2.2);
   // no painting as bright as the parts' bright quarter; colourful 63, 121, 48.
-  { exp: [[0, 0.38], [0.6, 0.38], [0.85, 0.426], [1, 0.464]], sat: 5.0, satLo: 1.6, satC: [0.35, 0.7], soft: [14, 0.25], duo: [0.2, 0.35, 0.95], duoK: 0.75, duoC: [0.35, 0.6], cap: [0.06, 0.13], shadow: [0.85, 0.75, 0.9], con: 0.45, vignette: 0.45 },   // the engines: deep blue steel, the red pipes and the fire
+  { exp: [[0, 0.38], [0.6, 0.38], [0.85, 0.426], [1, 0.464]], sat: 5.0, satLo: 1.6, satC: [0.35, 0.7], soft: [14, 0.22], duo: [0.2, 0.35, 0.95], duoK: 0.75, duoC: [0.35, 0.6], cap: [0.06, 0.13], shadow: [0.85, 0.75, 0.9], con: 0.45, vignette: 0.45 },   // the engines: deep blue steel, the red pipes and the fire (detail 0.22 since R3: 25 parts, 9.74 at 0.25, 10.8 now)
   { exp: [[0, 0.45], [1, 0.45]], sat: 2.6, satLo: 1.3, satC: [0.35, 0.7], soft: [12, 0.3], cap: [0.06, 0.12], shadow: [0.75, 0.88, 1.15], con: 0.45, vignette: 0.5 },   // the fuel tanks: the oxygen tank orange (not red: the red drill reads on it), the fuel blue
   { exp: [[0, 0.4], [1, 0.44]], sat: 4.6, satLo: 1.5, satC: [0.35, 0.7], soft: [12, 0.3], duo: [0.1, 0.6, 0.7], duoK: 0.4, duoC: [0.25, 0.5], cap: [0.06, 0.12], shadow: [0.6, 0.95, 1.12], con: 0.45, vignette: 0.45 },   // the capsule: teal panels, the Earth and space deep
 ];
@@ -395,7 +395,8 @@ function beaconLensTex() {
 function faceTex(kind) {
   const w = 256, h = 160, c = cv(w, h), g = c.getContext('2d');
   const F = { weight: ['#C8342A', '#6A150E', '#FFF1D8'], screen: ['#1D3B2B', '#0C1A12', '#57D38C'], suit: ['#F2EEE6', '#B9B2A4', '#C8301E'], hatch: ['#F2EEE6', '#B9B2A4', '#C8301E'],
-    pennant: ['#2F6FE0', '#143A8A', '#FFF1D8'], mark: ['#FBF6EA', '#D9D0BD', '#C8301E'], backstroke: ['#2E7FD0', '#164A8A', '#FFF1D8'], flag: ['#F2BE3A', '#B37A12', '#1C1C1E'] }[kind];
+    pennant: ['#2F6FE0', '#143A8A', '#FFF1D8'], mark: ['#FBF6EA', '#D9D0BD', '#C8301E'], backstroke: ['#2E7FD0', '#164A8A', '#FFF1D8'], flag: ['#F2BE3A', '#B37A12', '#1C1C1E'],
+    umbilical: ['#3E8CFF', '#173E86', '#F2BE3A'], throttle: ['#D8DEE8', '#6E7888', '#1C1C1E'], vent: ['#3A414C', '#181C22', '#8FA0B4'] }[kind];
   const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, F[0]); gr.addColorStop(1, F[1]); g.fillStyle = gr; g.fillRect(0, 0, w, h);
   g.fillStyle = 'rgba(255,255,255,0.28)'; g.fillRect(0, 0, w, 12);
   g.fillStyle = F[2];
@@ -405,7 +406,36 @@ function faceTex(kind) {
   else if (kind === 'backstroke') { for (let k = 0; k < 3; k++) { g.fillStyle = k === 1 ? '#D8382A' : '#FFF1D8'; g.fillRect(0, h * (0.2 + k * 0.22), w, h * 0.11); } }
   else if (kind === 'flag') { g.fillStyle = '#1C1C1E'; for (let x = -h; x < w; x += 48) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + 24, h); g.lineTo(x + 24 + h, 0); g.lineTo(x + h, 0); g.closePath(); g.fill(); } }
   else if (kind === 'mark') { for (const [r, col] of [[56, F[2]], [40, F[0]], [24, F[2]]]) { g.fillStyle = col; g.beginPath(); g.arc(w / 2, h / 2 + 4, r, 0, Math.PI * 2); g.fill(); } }
+  // the engines': an umbilical arm's plate (blue, the drill's colour, a hazard band across it); the throttle's lever; a vent's grille
+  else if (kind === 'umbilical') { g.save(); g.beginPath(); g.rect(0, h * 0.38, w, h * 0.3); g.clip(); g.fillStyle = '#1C1C1E'; g.fillRect(0, h * 0.38, w, h * 0.3); g.fillStyle = F[2]; for (let x = -h; x < w; x += 40) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + 20, h); g.lineTo(x + 20 + h, 0); g.lineTo(x + h, 0); g.closePath(); g.fill(); } g.restore(); }
+  else if (kind === 'throttle') { g.fillRect(w * 0.18, h * 0.42, w * 0.64, h * 0.16); g.beginPath(); g.arc(w * 0.82, h * 0.5, 22, 0, Math.PI * 2); g.fill(); }
+  else if (kind === 'vent') { for (let y = 24; y < h - 10; y += 22) { const sl = g.createLinearGradient(0, y, 0, y + 14); sl.addColorStop(0, F[2]); sl.addColorStop(1, '#2A3038'); g.fillStyle = sl; g.fillRect(16, y, w - 32, 12); } }
   else { g.fillRect(0, h * 0.62, w, h * 0.16); }
+  return ctex(c);
+}
+// THE ENGINES' (R3): a valve's handwheel (the valve bumpers' cap): red spokes round a steel hub
+function valveTex() {
+  const n = 256, c = cv(n, n), g = c.getContext('2d');
+  const gr = g.createRadialGradient(100, 92, 10, 128, 128, 128); gr.addColorStop(0, '#5A6270'); gr.addColorStop(0.75, '#2C313A'); gr.addColorStop(1, '#161A20');
+  g.fillStyle = gr; g.fillRect(0, 0, n, n);
+  const rim = g.createRadialGradient(110, 104, 60, 128, 128, 118); rim.addColorStop(0, '#E8574A'); rim.addColorStop(1, '#8E1A12');
+  g.fillStyle = rim; g.beginPath(); g.arc(128, 128, 116, 0, Math.PI * 2); g.arc(128, 128, 92, 0, Math.PI * 2, true); g.fill('evenodd');
+  for (let i = 0; i < 5; i++) { g.save(); g.translate(128, 128); g.rotate(i * Math.PI * 2 / 5); g.fillStyle = '#C8342A'; g.beginPath(); g.roundRect(-9, -98, 18, 70, 6); g.fill(); g.restore(); }
+  const hub = g.createRadialGradient(118, 116, 4, 128, 128, 34); hub.addColorStop(0, '#F4F6F9'); hub.addColorStop(1, '#8C939E');
+  g.fillStyle = hub; g.beginPath(); g.arc(128, 128, 30, 0, Math.PI * 2); g.fill();
+  return ctex(c);
+}
+// a pressure gauge's dial (the gauges' faces): cream, ticks, a red sector, a needle
+function dialTex() {
+  const n = 256, c = cv(n, n), g = c.getContext('2d');
+  const gr = g.createRadialGradient(110, 104, 10, 128, 128, 128); gr.addColorStop(0, '#FFF8EC'); gr.addColorStop(0.85, '#E4DCCB'); gr.addColorStop(1, '#9C9484');
+  g.fillStyle = gr; g.beginPath(); g.arc(128, 128, 126, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#C8301E'; g.beginPath(); g.moveTo(128, 128); g.arc(128, 128, 104, -0.25 * Math.PI, 0.25 * Math.PI); g.closePath(); g.fill();
+  g.fillStyle = '#FFF4E2'; g.beginPath(); g.arc(128, 128, 86, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#1C1C1E';
+  for (let i = 0; i <= 10; i++) { const a = Math.PI * 0.75 + i * Math.PI * 1.5 / 10; g.save(); g.translate(128, 128); g.rotate(a); g.fillRect(84, -3, i % 5 ? 14 : 22, 6); g.restore(); }
+  g.save(); g.translate(128, 128); g.rotate(-0.35 * Math.PI); g.fillStyle = '#1C1C1E'; g.beginPath(); g.moveTo(-6, 6); g.lineTo(80, 0); g.lineTo(-6, -6); g.closePath(); g.fill(); g.restore();
+  g.fillStyle = '#3A3E46'; g.beginPath(); g.arc(128, 128, 12, 0, Math.PI * 2); g.fill();
   return ctex(c);
 }
 function chevronTex() {   // pointing +x
@@ -700,6 +730,17 @@ export function create(o) {
   // rollover buttons in the inlanes and outlanes, and in the top lanes
   for (const p of SIM.INLANES.concat(SIM.OUTLANES)) put('satin', placed(new CylinderGeometry(5, 5.5, 1.2, 16), p.x, p.y, 0.6));
   for (const x of SIM.LANE_X) put('satin', placed(new CylinderGeometry(5, 5.5, 1.2, 16), x, SIM.LANE_Y - 14, 0.6));
+  for (const Ln of SIM.LANES.filter((q) => q.room >= 3)) for (const x of Ln.x) put('satin', placed(new CylinderGeometry(5, 5.5, 1.2, 16), x, Ln.y - 14, 0.6));
+  // the rocket's centre posts (R3): a chrome post with a red rubber ring, sunk flush while down; it rises when earned
+  const posts = (SIM.POSTS || []).map((p) => {
+    const g = new Group(); g.position.set(WX(p.x), 0, WZ(p.y)); scene.add(g);
+    const body = new Group(); g.add(body);
+    body.add(atPos(new Mesh(new CylinderGeometry(p.r - 2, p.r - 2, 24, 18), M.chrome), 0, 12, 0));
+    const ring = new Mesh(flat(new TorusGeometry(p.r - 1, 2.6, 8, 24)), M.rubberRed || M.rubber); ring.position.y = 16; body.add(ring);
+    put('dark', placed(new CylinderGeometry(p.r + 2, p.r + 2, 0.8, 18), p.x, p.y, 0.4));
+    inv('moving', p.x, p.y, 'centre post');
+    return { p, body, u: 0 };
+  });
 
   // ============================================================
   // PLASTICS: printed on die-cut clear plastic, on chrome stand-offs (climb's).
@@ -791,6 +832,8 @@ export function create(o) {
   cage(SIM.RAMP_P, 0, 34);
   // the rocket's ways up (the grey box): pumped lines as wire cages, the capsule's orbit loop round its window
   for (const r of SIM.RAMPS_R || []) cage(r, 0, 34);
+  // the engines' fuel line (R3): a wire cage up the right hose's S and round under the dome into the lanes
+  if (SIM.RAMP_F) cage(SIM.RAMP_F, 0, 30);
   // --- the gym's neck: a clear plastic bridge up the neck (climb's LAUNCH ramp), then the chrome corkscrew ---
   const RG = SIM.RAMP_G;
   let sPlastic = RG.L; for (let i = 0; i < RG.n; i++) if (RG.Y[i] < 2032) { sPlastic = RG.S[i]; break; }
@@ -1195,8 +1238,10 @@ export function create(o) {
   }
   // pop bumpers (climb's: a lit skirt, a lit body, a chrome ring, a lit cap), each room's own: dumbbells standing on a
   // cast-iron plate in the gym, lifebuoys in the pool, warning beacons in the hall
-  const PLATE = plateTex(), CAPS = [capTex('#E8A22E'), buoyTex(), beaconTex()], BEACON_LENS = beaconLensTex();
-  const BSTYLE = [{ skirt: 0xE8941E, side: 0xF0A824, sideE: 0x7A4808, glow: '#FFB070' }, { skirt: 0x2E9FD8, side: 0xF4EFE6, sideE: 0x30506A, glow: '#9FE6FF' }, { skirt: 0xE8B22E, side: 0xC8301E, sideE: 0x6A1008, glow: '#FFB84A' }];
+  // (the engines', R3: the valves are red handwheels on a steel body; their turbopumps are turbines, built below)
+  const PLATE = plateTex(), CAPS = [capTex('#E8A22E'), buoyTex(), beaconTex(), valveTex()], BEACON_LENS = beaconLensTex();
+  const BSTYLE = [{ skirt: 0xE8941E, side: 0xF0A824, sideE: 0x7A4808, glow: '#FFB070' }, { skirt: 0x2E9FD8, side: 0xF4EFE6, sideE: 0x30506A, glow: '#9FE6FF' }, { skirt: 0xE8B22E, side: 0xC8301E, sideE: 0x6A1008, glow: '#FFB84A' },
+    { skirt: 0xD8402E, side: 0xB8C2CE, sideE: 0x30343A, glow: '#FF9A7A' }];
   // ---- the tank's lifebuoys are rescue rings, not pop bumpers on a floor (2026-11-28). The outer two float on the water:
   // they ride a slow swell and dip when struck, their lower part seen through the water (tinted in the ring's own shader,
   // on a soft line, and the water's surface is drawn down to meet it), and they are drawn after the water so its plane
@@ -1269,8 +1314,25 @@ export function create(o) {
     } else b.pivot.rotation.y = hit ? 0.06 * Math.exp(-age / 0.35) * Math.sin(age * Math.PI * 2 * 1.5) : 0;
     const PP = PFS[1]; PP.pts.set([WX(b.x), WZ(b.y), 80, fl * 1.1 * FX.lampK], b.slot * 4); PP.cols.set([1, 0.69, 0.44], b.slot * 3);
   }
+  // THE ENGINES' TURBOPUMPS (R3): a turbine, not a pop bumper (they do not kick): a steel housing ring round a dark well, a
+  // fan of blades that spins while the pump does (SIM.pumpOn: a hit spins it PUMP_SPIN s), and a hub. Its edges are value:
+  // a light band on the ring's top, the well's shadow.
+  function turbine(x, y, r, i) {
+    const g = new Group(); g.position.set(WX(x), 0, WZ(y)); scene.add(g);
+    g.add(atPos(new Mesh(new CylinderGeometry(r * 1.05, r * 1.1, 10, 40), [M.steel, M.dark, M.steel]), 0, 5, 0));
+    const ring = new Mesh(flat(new TorusGeometry(r * 0.98, 3.2, 10, 40)), M.chrome); ring.position.y = 11; g.add(ring);
+    const fan = new Group(); fan.position.y = 12; g.add(fan);
+    const bladeMat = std({ color: 0xD8DEE8, metalness: 0.8, roughness: 0.25, emissive: 0xFF8A4A, emissiveIntensity: 0 });
+    for (let k = 0; k < 9; k++) { const b = new Mesh(new BoxGeometry(r * 0.78, 1.6, 6.5), bladeMat); b.position.set(Math.cos(k * Math.PI * 2 / 9) * r * 0.45, 0, Math.sin(k * Math.PI * 2 / 9) * r * 0.45); b.rotation.y = -k * Math.PI * 2 / 9; b.rotation.x = 0.5; fan.add(b); }
+    fan.add(atPos(new Mesh(new CylinderGeometry(r * 0.22, r * 0.26, 6, 24), M.chrome), 0, 1, 0));
+    const glow = new Mesh(flat(new PlaneGeometry(r * 4.4, r * 4.4)), glowMat('#FF9A5A', 0)); glow.position.y = 0.6; g.add(glow);
+    castShadow((c) => { c.beginPath(); c.arc(x, y, r * 1.1, 0, Math.PI * 2); c.fill(); }, 14, 0.5, null, y);
+    inv('moving', x, y, 'turbine');
+    return { g, fan, bladeMat, glow, room: 3, turbine: true, k: (SIM.PUMPS || []).indexOf(i), spin: 0, beacon: -1, cur: 0 };
+  }
   const bumps = SIM.BUMPERS.map(([x, y, r, room], i) => {
     if (room === 1) return lifebuoy(x, y, r, i);
+    if (room === 3 && (SIM.PUMPS || []).includes(i)) return turbine(x, y, r, i);
     const B = BSTYLE[room], g = new Group(); g.position.set(WX(x), 0, WZ(y)); scene.add(g);
     const baseTop = room === 0 ? std({ map: PLATE, roughness: 0.45, metalness: 0.55 }) : room === 1 ? M.white : M.steel;
     g.add(atPos(new Mesh(new CylinderGeometry(r * 1.2, r * 1.24, 4, 40), [room === 1 ? M.white : M.iron, baseTop, room === 1 ? M.white : M.iron]), 0, 2, 0));
@@ -1293,15 +1355,16 @@ export function create(o) {
   // ============================================================
   // TARGETS: the weights and the pennants (drop banks), and the standups
   // ============================================================
-  const FACES = { weight: faceTex('weight'), screen: faceTex('screen'), suit: faceTex('suit'), hatch: faceTex('hatch'), pennant: faceTex('pennant'), mark: faceTex('mark'), backstroke: faceTex('backstroke'), flag: faceTex('flag') };
+  const FACES = { weight: faceTex('weight'), screen: faceTex('screen'), suit: faceTex('suit'), hatch: faceTex('hatch'), pennant: faceTex('pennant'), mark: faceTex('mark'), backstroke: faceTex('backstroke'), flag: faceTex('flag'),
+    umbilical: faceTex('umbilical'), throttle: faceTex('throttle'), vent: faceTex('vent'), gauge: dialTex() };
   const frame3 = (T) => { let a = Math.atan2(T[3], T[2]); const zx = -Math.sin(a), zz = Math.cos(a); if (zx * T[5] + zz * T[6] < 0) a += Math.PI; return -a; };
   const drops = SIM.DROPS.map((T, i) => {
-    const [x, y, , , half] = T, kind = i < 3 ? 'weight' : ['pennant', 'pennant', 'backstroke', 'flag'][SIM.BANKS.findIndex((b) => b.ids.indexOf(i) >= 0)];
+    const [x, y, , , half] = T, kind = i < 3 ? 'weight' : ['pennant', 'pennant', 'backstroke', 'flag', 'umbilical', 'umbilical', 'throttle'][SIM.BANKS.findIndex((b) => b.ids.indexOf(i) >= 0)];
     const g = new Group(); g.position.set(WX(x), 0, WZ(y)); g.rotation.y = frame3(T); scene.add(g);
     const body = new Group(); g.add(body);
     let depth = 34;
-    if (kind === 'weight') {
-      const len = half * 2 + 8, faceMat = std({ map: FACES.weight, roughness: 0.4, metalness: 0.4, emissive: 0xFFFFFF, emissiveMap: FACES.weight, emissiveIntensity: 0.1 });
+    if (kind === 'weight' || kind === 'umbilical' || kind === 'throttle') {
+      const len = half * 2 + 8, faceMat = std({ map: FACES[kind], roughness: 0.4, metalness: 0.4, emissive: 0xFFFFFF, emissiveMap: FACES[kind], emissiveIntensity: 0.1 });
       body.add(atPos(new Mesh(new BoxGeometry(len, 30, 10), [M.iron, M.iron, faceMat, M.iron, M.iron, M.iron]), 0, 16, 0));
       Object.assign(body.userData, { faceMat });
     } else {
@@ -1337,6 +1400,22 @@ export function create(o) {
       castShadow((c) => { c.save(); c.translate(x, y); c.fillRect(-half - 6, -8, half * 2 + 12, 16); c.restore(); }, 24, 0.4, null, y);
       inv('moving', x, y, 'standup');
       return { faceMat, base: 0.12, gain: 0.9, check: Q };
+    }
+    // THE ENGINES' (R3): a gauge is a round dial on a short steel post, its face toward the player (lit once its gauge is
+    // lit, AMBER); a vent a grille plate (lit while it is lit: air)
+    if (kind === 'gauge' || kind === 'vent') {
+      const g = new Group(); g.position.set(WX(x), 0, WZ(y)); scene.add(g);
+      const faceMat = std({ map: FACES[kind], roughness: 0.3, emissive: 0xFFFFFF, emissiveMap: FACES[kind], emissiveIntensity: 0.08 });
+      if (kind === 'gauge') {
+        g.add(atPos(new Mesh(new CylinderGeometry(15, 16, 18, 36), [M.steel, faceMat, M.steel]), 0, 9, 0));
+        const bezel = new Mesh(flat(new TorusGeometry(15.5, 2.2, 8, 36)), M.chrome); bezel.position.y = 18.5; g.add(bezel);
+        castShadow((c) => { c.beginPath(); c.arc(x, y, 17, 0, Math.PI * 2); c.fill(); }, 20, 0.45, null, y);
+      } else {
+        g.add(atPos(new Mesh(new BoxGeometry(half * 2 + 10, 16, 18), [M.gun, M.gun, faceMat, M.gun, M.gun, M.gun]), 0, 8, 0));
+        castShadow((c) => c.fillRect(x - half - 7, y - 10, half * 2 + 14, 20), 16, 0.4, null, y);
+      }
+      inv('moving', x, y, kind);
+      return { faceMat, base: 0.08, gain: 0.7, gauge: kind === 'gauge' ? (SIM.GAUGES || []).indexOf(si) : -1, vent: kind === 'vent' ? (SIM.VENTS_E || []).indexOf(si) : -1 };
     }
     const g = new Group(); g.position.set(WX(x), 0, WZ(y)); g.rotation.y = frame3(T); scene.add(g);
     const len = half * 2 + rad * 2, faceMat = std({ map: FACES[kind], roughness: 0.25, emissive: 0xFFFFFF, emissiveMap: FACES[kind], emissiveIntensity: kind === 'screen' ? 0.55 : 0.15 });
@@ -1966,10 +2045,13 @@ export function create(o) {
       const v = !next ? 0 : s < 0 || i === s ? 1 : i === s - 1 ? 0.7 : 0.4;
       set(o, v * (m ? m[0] : 1), m ? m[1] : null); }); };
   // a canister's ring (lit when it will take the ball) and six lamps that fill while it rests
-  function canIns(add, label, s0) {
+  // (a0: where its six rest lamps start round it, degrees; lab: where OXYGEN is printed, from its centre. The engines' sits on
+  // the left wall, so its lamps go round its room side and its name above it)
+  function canIns(add, label, s0, a0, lab) {
     const ring = add({ shape: 'ring', x: s0.x, y: s0.y, r: 30, r0: 25.5, col: C.green, light: 64, key: 'canister' });
-    const rest = [0, 1, 2, 3, 4, 5].map((i) => { const a = (25 + i * 26) * Math.PI / 180; return add({ shape: 'dot', x: s0.x + Math.cos(a) * 39, y: s0.y + Math.sin(a) * 39, r: 4.2, col: C.green, light: 20, key: 'recharge' }); });
-    label('OXYGEN', s0.x + (s0.x < 300 ? 8 : 0), s0.y + 52, 5.6, 'center');
+    const rest = [0, 1, 2, 3, 4, 5].map((i) => { const a = ((a0 == null ? 25 : a0) + i * 26) * Math.PI / 180; return add({ shape: 'dot', x: s0.x + Math.cos(a) * 39, y: s0.y + Math.sin(a) * 39, r: 4.2, col: C.green, light: 20, key: 'recharge' }); });
+    const lp = lab || [s0.x < 300 ? 8 : 0, 52];
+    label('OXYGEN', s0.x + lp[0], s0.y + lp[1], 5.6, 'center');
     return { ring, rest, s0 };
   }
   const canSet = (Cn, set, w, t) => { const lit = SIM.canLit(w, Cn.s0.i), since = t - w.canT[Cn.s0.i]; set(Cn.ring, lit ? 1 : 0); for (let i = 0; i < 6; i++) set(Cn.rest[i], lit ? 0.35 : (since >= (i + 1) * SIM.K.CAN_DARK / 6 ? 1 : 0)); };
@@ -2170,10 +2252,11 @@ export function create(o) {
   const ROCKET_ROUTES = [[[[463,342],[464,372],[452,402],[440,433],[428,463],[416,493]],[[161,603],[182,630],[197,657],[213,686],[229,713],[244,741]],[[417,604],[402,633],[388,661],[373,690],[359,718],[344,747]],[[65,499],[62,529],[72,556],[91,582],[110,608],[128,633]]],[[[293,218],[286,250],[280,281],[275,313],[269,344],[263,376]],[[208,479],[218,510],[228,540],[238,570],[248,601],[258,631]],[[449,602],[433,629],[417,655],[400,682],[383,710],[367,738]],[[75,497],[67,528],[69,557],[88,583],[108,608],[127,634]]],[[[298,378],[305,410],[311,441],[316,472],[322,504],[328,535]],[[147,603],[163,630],[180,657],[196,684],[212,712],[229,739]],[[412,565],[399,594],[392,623],[376,652],[359,680],[345,709]],[]]];
   const ROUTE_D0 = 30, RCH = 15;
   // chevrons along a route at these distances from its target, listed far to near (where the ball starts, to the target)
-  const routeChevs = (add, P, y0, ds, col, key) => { const lane = [];
+  // (noLane: no printed dark lane under them: the engines' painting is dark already, and ten routes' lanes streaked it)
+  const routeChevs = (add, P, y0, ds, col, key, noLane) => { const lane = [];
     const cs = ds.slice().sort((a, b) => b - a).map((d) => { let acc = ROUTE_D0;
       for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        if (acc + L >= d) { const u = (d - acc) / (L || 1); return add({ shape: 'chev', x: a[0] + (b[0] - a[0]) * u, y: y0 + a[1] + (b[1] - a[1]) * u, ang: Math.atan2(a[1] - b[1], a[0] - b[0]), sz: RCH, col, light: 36, key, lane }); }
+        if (acc + L >= d) { const u = (d - acc) / (L || 1); return add({ shape: 'chev', x: a[0] + (b[0] - a[0]) * u, y: y0 + a[1] + (b[1] - a[1]) * u, ang: Math.atan2(a[1] - b[1], a[0] - b[0]), sz: RCH, col, light: 36, key, lane: noLane ? null : lane }); }
         acc += L; }
       return null; }).filter(Boolean);
     // the lane: through the chevrons' centres, run on past the first and the last by half a gap
@@ -2214,7 +2297,103 @@ export function create(o) {
       for (let k2 = 0; k2 < G.stars.length; k2++) set(G.stars[k2], t - w.rollT[8 + room * 2 + k2] < 1.0 ? 1 : 0);
     };
   };
-  const INSS = [makeINS(0, buildGym), makeINS(1, buildPool), makeINS(2, buildHall)].concat(SIM.ROOMS.slice(3).map((Rm, k) => makeINS(3 + k, buildRocket(k)))), INS = INSS[0];
+  // THE ENGINES (R3, 2026-11-29): the rules kit's lamps, each at its own shot, each drill in its colour (colour is never
+  // the only cue: its shape and its print too). HAS TO BE DONE: AMBER a ring round each gauge, lit once lit; BLUE a pill
+  // by each umbilical arm (while the window runs the other arm's breathes, its light falling as the time runs out);
+  // RED a ring round each turbopump, lit while it spins, and two lamps by the fuel line's mouth, one a pumped ride. The
+  // next shot (the rule): the routes off the real shots to a gauge still dark, then the arms (in the window, the other
+  // one), then the pumps while none spins and the fuel line while one does; the third drill done, the way up's arrows
+  // lit and waiting; after liftoff their chase. CAN BE DONE, each by its own shot: the fuel line's ladder (five lamps,
+  // named), the throttle's multiplier (2X 3X 5X), the bumpers' level (four under the valves), the I G N lanes, the vents
+  // (lit, with the air they give), the kickbacks (shields at the outlanes, lit while armed), ball save (SAVE between the
+  // flippers), the extra ball (a white ring round the canister). Routes: tools/vpinball/ascent-routes.js on the final
+  // layout; the two arms' straightened (their median paths ran through rebounds), on their shots' line from the cradle.
+  const ENGINE_ROUTES = {"gauge0":[[109,454],[123,483],[138,511],[152,539],[167,568],[182,596]],"gauge1":[[298,464],[305,496],[311,527],[315,559],[321,590],[326,622]],"gauge2":[[368,377],[372,408],[359,439],[348,470],[336,501],[327,532]],"gauge3":[[426,476],[418,505],[406,534],[394,559],[382,589],[369,619]],
+    "umb0":[[84,473],[102,503],[115,532],[131,559],[147,587],[163,614]],"umb1":[[510,233],[497,260],[483,289],[469,318],[455,347],[441,375]],"pump0":[[164,662],[179,690],[199,717],[218,744],[237,771],[255,799]],"pump1":[[399,620],[384,649],[369,678],[355,707],[340,736],[326,765]],"fuel":[[451,671],[433,699],[414,725],[396,750],[377,776],[358,802]],"can":[[78,416],[96,441],[111,469],[126,498],[141,526],[156,554]]};
+  function buildEngines({ add, label, G, CRM }) {
+    const room = 3, r0 = SIM.RAMPS_R[0], y0 = SIM.ROOMS[room].y0, ER = ENGINE_ROUTES, Y = (ly) => y0 + ly, K = SIM.K, EP = SIM.EP;
+    { const tip = [r0.X[0] - r0.t0[0] * 24, r0.Y[0] - r0.t0[1] * 24], from = [337, y0 + 884], lens = [56, 44, 36], w0 = 26;
+      const L = Math.hypot(from[0] - tip[0], from[1] - tip[1]), ux = (tip[0] - from[0]) / L, uy = (tip[1] - from[1]) / L, ang = Math.atan2(uy, ux);
+      let back = 0;
+      G.neck = lens.map((len, j) => { const w = j ? w0 * (0.62 + 0.3 * len / lens[0]) : w0, cx = tip[0] - ux * (back + len / 2), cy = tip[1] - uy * (back + len / 2); back += len + 6;
+        return add({ shape: 'arrow', x: cx, y: cy, ang, len, w, col: DRILL.white, light: j ? 26 : 32, chase: j, name: j ? null : 'UP', key: 'neck' }); }); }
+    // the canister on the left wall, and the extra ball: a white ring round it, lit once the ladder has lit it
+    const s0 = SIM.SAUCERS.find((q) => q.room === room && q.kind === 'can');
+    G.can = canIns(add, label, s0, -65, [36, -62]);
+    G.extra = add({ shape: 'ring', x: s0.x, y: s0.y, r: 37, r0: 33.5, col: DRILL.white, light: 40, key: 'extra ball' });
+    label('EXTRA BALL', s0.x + 36, s0.y - 78, 5.6, 'center');
+    G.canChev = routeChevs(add, ER.can, y0, [70, 104], C.green, 'canister shot', true);
+    // AMBER: a ring round each gauge; the skill shot's gauge is named
+    G.gauges = EP.gauges.map(([x, ly]) => add({ shape: 'ring', x, y: Y(ly), r: 24, r0: 20.5, col: DRILL.amber, light: 30, key: 'gauge' }));
+    label('PRESSURE', EP.gauges[1][0], Y(EP.gauges[1][1] + 36), 5.6, 'center');
+    label('SKILL SHOT', EP.gauges[SIM.SKILL_GAUGE][0], Y(EP.gauges[SIM.SKILL_GAUGE][1] + 36), 5.6, 'center');
+    G.gRoutes = EP.gauges.map((p, k) => routeChevs(add, ER['gauge' + k], y0, [58, 94, 130], DRILL.amber, 'drill shot', true));
+    // BLUE: a pill by each umbilical arm (stood on end along the bank), and its shields: the kickbacks at the outlanes
+    G.arms = EP.umb.map((U) => add({ shape: 'pill', x: U.x + U.face * 34, y: Y(U.ys[1]), w: 11, h: 52, col: DRILL.blue, light: 30, key: 'arm' }));
+    EP.umb.forEach((U) => label('ARM', U.x + U.face * 34, Y(U.ys[2] + 38), 5.6, 'center'));
+    G.uRoutes = [0, 1].map((s) => routeChevs(add, ER['umb' + s], y0, [50, 82, 114], DRILL.blue, 'drill shot', true));
+    G.kickIdx = SIM.KICKS.map((Q, i) => (Q.room === room ? i : -1)).filter((i) => i >= 0);
+    G.kick = SIM.OUTLANES.filter((p) => p.room === room).map((p) => { const o = add({ shape: 'shield', x: p.x, y: Y(852), r: 8, col: CRM, light: 30, key: 'kickback' }); label('KICK', p.x, Y(873), 5.6, 'center'); return o; });
+    // RED: a ring round each turbopump while it spins; two lamps by the fuel line's mouth, a pumped ride each
+    G.pumpRings = EP.pumps.map(([x, ly, r]) => add({ shape: 'ring', x, y: Y(ly), r: r + 9, r0: r + 5.5, col: DRILL.red, light: 36, key: 'pump' }));
+    const fm = SIM.RAMP_F.gate, fx = (fm[0][0] + fm[1][0]) / 2, fy = (fm[0][1] + fm[1][1]) / 2;
+    G.fuelRuns = Array.from({ length: K.FUEL_RUNS }, (_, i) => add({ shape: 'dot', x: fx + 34 + i * 18, y: fy + 26, r: 5.5, col: DRILL.red, light: 24, key: 'fuel run' }));
+    label('FUEL', fx + 34 + 9 * (K.FUEL_RUNS - 1), fy + 44, 5.6, 'center');
+    G.pRoutes = [0, 1].map((k) => routeChevs(add, ER['pump' + k], y0, [64, 100, 136], DRILL.red, 'drill shot', true));
+    G.fRoute = routeChevs(add, ER.fuel, y0, [58, 94, 130], DRILL.red, 'drill shot', true);
+    // the fuel line's ladder: five lamps up a column, each named, lit to the rung reached
+    const LAD = ['10K', 'JACKPOT', 'POST', 'EXTRA BALL', '250K'];
+    G.ladder = LAD.map((nm, i) => { const x = 392, y = Y(570 - i * 24); label(nm, x - 11, y, 5.2, 'right'); return add({ shape: 'dot', x, y, r: 5.5, col: CRM, light: 22, key: 'ladder' }); });
+    label('FUEL LINE', 392, Y(570 - 4 * 24 - 22), 5.2, 'center');
+    // the throttle's multiplier, by its bank on the right wall
+    const TH = EP.throttle;
+    G.mult = ['2X', '3X', '5X'].map((nm, i) => { const x = TH.x - 36, y = Y(TH.ys[2 - i]); label(nm, x - 11, y, 5.2, 'right'); return add({ shape: 'dot', x, y, r: 5.5, col: CRM, light: 22, key: 'multiplier' }); });
+    // the bumpers' level: four lamps under the valves
+    const vc = EP.valves[2];
+    G.level = [-1.5, -0.5, 0.5, 1.5].map((u) => add({ shape: 'dot', x: vc[0] + u * 24, y: Y(vc[1] + 44 - Math.abs(u) * 6), r: 5, col: CRM, light: 20, key: 'level' }));
+    label('LEVEL', vc[0], Y(vc[1] + 62), 5.2, 'center');
+    // the I G N lanes: a lamp in each, its letter under it
+    const LN = SIM.LANES.find((q) => q.room === room);
+    G.ign = LN.x.map((x, i) => { label('IGN'[i], x, LN.y + 36, 5.6, 'center'); return add({ shape: 'dot', x, y: LN.y + 18, r: 5.5, col: CRM, light: 22, key: 'lane' }); });
+    // the vents: a ring round each, and the air a lit one gives
+    G.vents = EP.vents.map(([x, ly]) => { label('+' + K.VENT_O2 + ' S AIR', x, Y(ly + 30), 5.6, 'center'); return add({ shape: 'ring', x, y: Y(ly), r: 24, r0: 20.5, col: C.green, light: 30, key: 'vent' }); });
+    // ball save, between the flippers
+    G.save = add({ shape: 'pill', x: 300, y: Y(906), w: 34, h: 11, col: CRM, light: 30, key: 'ball save' }); label('SAVE', 300, Y(924), 5.6, 'center');
+    G.stars = SIM.INLANES.filter((p) => p.room === room).map((p) => add({ shape: 'star', x: p.x, y: p.y - 12, r: 9, col: CRM, light: 30, key: 'inlane' }));
+    return (w, set, t, g) => {
+      const E = g.E, open = SIM.rocketOpen(w, 0), live = w.room === room && (w.phase === 'play' || w.phase === 'held' || w.phase === 'drain'), dR = g.drillR ? g.drillR[0] : [-1, -1, -1];
+      const going = !open && dR.every((v) => v >= 0), done = open ? 0.5 : 1;
+      if (open) chaseSet(G, set, live); else for (const o of G.neck) set(o, going && w.phase !== 'won' ? 0.55 : 0);
+      const nextD = open ? -1 : rocketNext(w, 0), br = REDUCED ? 1 : 0.55 + 0.45 * Math.cos(clock * Math.PI * 2 * 0.8);
+      // AMBER
+      G.gauges.forEach((o, k) => set(o, dR[2] >= 0 || E.gauges[k] ? done : 0));
+      G.gRoutes.forEach((R, k) => routeSet(set, R, nextD === 2 && !E.gauges[k]));
+      // BLUE: in the window, the arm hit lit, the other breathing, its light falling with the time left
+      const win = dR[1] < 0 && E.umbSide >= 0 && t - E.umbT <= K.UMB_WIN, left = win ? 1 - (t - E.umbT) / K.UMB_WIN : 0;
+      G.arms.forEach((o, s) => set(o, dR[1] >= 0 ? done : win ? (s === E.umbSide ? 1 : Math.max(0.35, left) * br) : 0));
+      G.uRoutes.forEach((R, s) => routeSet(set, R, nextD === 1 && (!win || s === 1 - E.umbSide)));
+      // RED
+      const pumping = SIM.pumpOn(w);
+      G.pumpRings.forEach((o, k) => set(o, t < E.pumpUntil[k] ? 1 : 0));
+      G.fuelRuns.forEach((o, i) => set(o, dR[0] >= 0 || i < E.fuelRuns ? done : 0));
+      G.pRoutes.forEach((R) => routeSet(set, R, nextD === 0 && !pumping));
+      routeSet(set, G.fRoute, nextD === 0 && pumping);
+      // what can be done, each at its own shot
+      G.ladder.forEach((o, i) => set(o, i < E.rung ? 1 : 0));
+      G.mult.forEach((o, i) => set(o, i < E.multI ? 1 : 0));
+      G.level.forEach((o, i) => set(o, i < E.lvl ? 1 : 0));
+      G.ign.forEach((o, i) => set(o, E.lanes[i] ? 1 : 0));
+      G.vents.forEach((o, k) => set(o, SIM.ventLit(w, k) ? 0.55 + 0.45 * br : 0));
+      G.kick.forEach((o, s) => set(o, g.kick[s] ? 1 : t - w.kickT[G.kickIdx[s]] < 0.5 ? 1 : 0.12));
+      set(G.save, t < g.saveUntil ? (g.saveUntil - t < 2 ? br : 1) : 0);
+      set(G.extra, E.extraLit ? 0.55 + 0.45 * br : 0);
+      canSet(G.can, set, w, t);
+      const worth = SIM.canLit(w, s0.i) && g.o2 < K.O2_MAX - K.O2_CAN / 2 && w.phase !== 'won';
+      for (const o of G.canChev) set(o, worth ? br : 0);
+      for (let k2 = 0; k2 < G.stars.length; k2++) set(G.stars[k2], t - w.rollT[8 + room * 2 + k2] < 1.0 ? 1 : 0);
+    };
+  }
+  const INSS = [makeINS(0, buildGym), makeINS(1, buildPool), makeINS(2, buildHall)].concat(SIM.ROOMS.slice(3).map((Rm, k) => makeINS(3 + k, k === 0 ? buildEngines : buildRocket(k)))), INS = INSS[0];
   // the labels are set in the site's own Inter (shared/fonts), and painted again once it has arrived
   if (typeof FontFace !== 'undefined' && document.fonts) {
     try {
@@ -2574,13 +2753,25 @@ export function create(o) {
     // (a rocket drill's face: lit once done; the NEXT drill's breathes, its route's comet running to it)
     const faceBr = REDUCED ? 1 : 0.55 + 0.45 * Math.cos(clock * Math.PI * 2 * 0.8);
     for (let i = 0; i < stands.length; i++) { const S = stands[i], a = t - w.standT[i], k = a >= 0 && a < 0.5 ? Math.sin(Math.PI * a / 0.5) : 0, Q = S.check;
-      const base = Q && g.drillR && g.drillR[Q.room - 3][Q.d] >= 0 ? 1.1 : Q && !SIM.rocketOpen(w, Q.room - 3) && rocketNext(w, Q.room - 3) === Q.d ? 0.3 + 0.6 * faceBr : S.base;
+      const E = g.E, base = Q && g.drillR && g.drillR[Q.room - 3][Q.d] >= 0 ? 1.1 : Q && !SIM.rocketOpen(w, Q.room - 3) && rocketNext(w, Q.room - 3) === Q.d ? 0.3 + 0.6 * faceBr
+        // the engines' gauges: lit once lit (AMBER); the skill shot's breathes while its window is open. A vent: lit while lit.
+        : S.gauge >= 0 && E ? (E.gauges[S.gauge] ? 1.0 : S.gauge === SIM.SKILL_GAUGE && t < E.skillUntil ? 0.3 + 0.6 * faceBr : S.base)
+        : S.vent >= 0 && E ? (SIM.ventLit(w, S.vent) ? 0.45 + 0.4 * faceBr : S.base) : S.base;
       S.faceMat.emissiveIntensity = base + (REDUCED ? 0 : k * S.gain); }
     // ---- dumbbells: their bodies lit, a 150 ms flash when hit, and their light on the paint ----
     const hallLights = [];          // the hall's lamps' light on its paint: its beacons, its screens, its shutter's lamps
     for (let i = 0; i < bumps.length; i++) {
       const b = bumps[i], fl = REDUCED ? 0 : Math.max(0, 1 - (t - w.bumpT[i]) / 0.15);
       if (b.isRing) { ringUpdate(b, i, w, t, fl, rdt); continue; }
+      // a turbopump: it spins up while it pumps (no flash: it is not a bumper), its blades warm, a little light under it
+      if (b.turbine) {
+        const on = g.E && t < g.E.pumpUntil[b.k] ? 1 : 0;
+        b.cur = REDUCED ? on : b.cur < on ? Math.min(on, b.cur + rdt / 0.25) : Math.max(on, b.cur - rdt / 0.8);
+        if (!REDUCED) b.fan.rotation.y -= b.cur * 16 * rdt;
+        b.bladeMat.emissiveIntensity = 0.55 * b.cur; b.glow.material.opacity = 0.32 * b.cur;
+        const P = SIM.BUMPERS[i], PP = PFS[b.room]; PP.pts.set([WX(P[0]), WZ(P[1]), 70, b.cur * 0.7 * FX.lampK], b.slot * 4); PP.cols.set([1, 0.6, 0.35], b.slot * 3);
+        continue;
+      }
       if (b.beacon >= 0) {
         // a hall beacon is the amber drill's lamp: dark until it is struck, then its lens and body lit and its light on the
         // floor; settled once the shutter is open (the flash when struck, as every bumper's)
@@ -2593,6 +2784,8 @@ export function create(o) {
     }
     // ---- slingshots: the face flashes when it fires, and the plastic over it ----
     for (let i = 0; i < SIM.SLINGS.length; i++) { const a = t - w.slingT[i], k = REDUCED ? 0 : (a >= 0 && a < 0.35 ? Math.sin(Math.PI * a / 0.35) : 0); if (slingFaces[i]) slingFaces[i].material.emissiveIntensity = k * 0.45; if (i < 2 && plasticMats[i]) plasticMats[i].emissiveIntensity = 0.42 + k * 0.6; }
+    // ---- the rocket's centre posts rise when earned (0.15 s) and sink once they have saved a ball ----
+    for (const Pt of posts) { const want = g.post && w.room === Pt.p.room ? 1 : 0; Pt.u = REDUCED ? want : Pt.u < want ? Math.min(want, Pt.u + rdt / 0.15) : Math.max(want, Pt.u - rdt / 0.15); Pt.body.position.y = -26 * (1 - Pt.u); Pt.body.visible = Pt.u > 0.01; }
     // ---- the treadmill runs ----
     for (const b of belts) b.tex.offset.x = (b.tex.offset.x - b.B.v * dt / 48) % 1;
     // ---- gates swing as the ball pushes through ----

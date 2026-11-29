@@ -2646,7 +2646,7 @@ function lumaGrid() {
   return out;
 }
 // Scenes for stills: the world put in a given state (for the harness only)
-const ROCKET_SCENES = { pad: 3, ignition: 3, padOpen: 3, tanks: 4, tanks1: 4, tanksOpen: 4, capsule: 5, capsuleOpen: 5, staging: 4, float: 5, orbit: 5, rocketOver: 4 };
+const ROCKET_SCENES = { pad: 3, pad1: 3, padUmb: 3, padPump: 3, padKit: 3, ignition: 3, padOpen: 3, tanks: 4, tanks1: 4, tanksOpen: 4, capsule: 5, capsuleOpen: 5, staging: 4, float: 5, orbit: 5, rocketOver: 4 };
 function scene(name, opt) {
   const o = opt || {};
   restart(name in ROCKET_SCENES ? 1 : 0); card = null;
@@ -2682,8 +2682,14 @@ function scene(name, opt) {
   // the rocket: each room at rest (the rooms below done long ago); the pad's third drill this instant (the light runs to its
   // lamp, ignition, liftoff); each gate open; the ball riding up into the capsule (staging); the float; orbit; game over
   else if (name in ROCKET_SCENES) {
-    const r = ROCKET_SCENES[name], g = w.g, R_ = SIM.RCHECKS; SIM.skipTo(w, r); cradle(r, 'L');
-    if (name === 'ignition') { w.t = 10; g.drillR[0] = [3, 4, -1]; g.hitsR[0] = [K.R_HITS, K.R_HITS, K.R_HITS - 1]; SIM._rules.hitStand(w, R_[2].id); w.standT[R_[2].id] = -9; }
+    const r = ROCKET_SCENES[name], g = w.g; SIM.skipTo(w, r); cradle(r, 'L');
+    // the engines (R3): two gauges lit; the umbilical window running (the left arm hit 4 s ago); a turbopump spinning, the
+    // other two drills done; the rules kit's rewards all lit at once; the third drill (the last gauge) this instant
+    if (name === 'pad1') { w.t = 10; g.E.gauges = [1, 0, 1, 0]; }
+    else if (name === 'padUmb') { w.t = 10; g.drillR[0] = [-1, -1, 4]; g.E.gauges = [1, 1, 1, 1]; g.E.umbSide = 0; g.E.umbT = 6; w.drops[13] = 0; }
+    else if (name === 'padPump') { w.t = 10; g.drillR[0] = [-1, 5, 4]; g.E.gauges = [1, 1, 1, 1]; g.E.fuelRuns = 1; g.E.pumpUntil = [-9, 14]; }
+    else if (name === 'padKit') { w.t = 1000 * K.VENT_PER + 2; g.E.gauges = [1, 0, 0, 1]; g.E.rung = 3; g.E.multI = 1; g.E.lvl = 2; g.E.lanes = [1, 0, 1]; g.kick = [1, 1]; g.post = true; g.E.extraLit = true; g.saveUntil = w.t + 6; g.E.pumpUntil = [w.t + 4, -9]; }
+    else if (name === 'ignition') { w.t = 10; g.drillR[0] = [3, 4, -1]; g.E.gauges = [1, 1, 1, 0]; SIM._rules.gaugeE(w, 3); w.standT[SIM.GAUGES[3]] = -9; }
     else if (name === 'padOpen') { w.t = 10; g.drillR[0] = [2, 3, 4]; g.igniteAt = 4.6; g.liftAt = g.gateRAt[0] = 7; g.igniteNoted = g.liftNoted = true; }
     else if (name === 'tanks1') { w.t = 10; g.drillR[1] = [4, -1, -1]; g.hitsR[1] = [K.R_HITS, 1, 0]; }
     else if (name === 'tanksOpen') { w.t = 10; g.drillR[1] = [2, 3, 4]; g.gateRAt[1] = 5; g.gateRNoted[1] = true; }
