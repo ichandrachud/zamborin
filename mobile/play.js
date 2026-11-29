@@ -82,6 +82,41 @@
     win() { if (sfx) sfx.arpeggio(392, 0.13, 3); },
   };
 
+  /* ---------- THE APP ----------
+     Zamborin on the App Store (2026-11-29). shared/app-ads.js replaces
+     ZAM_PORTAL with one named 'app', and everything that asks inApp() runs only
+     there: zamborin.com and the portal packages never see any of it. In the app
+     Skip is a rewarded video and nothing else, an interstitial may come when the
+     player moves on after a level, and the rules card offers Google's privacy
+     choices where they apply. The ad silences the game and stops the rods: the
+     sway is the only thing here that runs on time. No poll is needed for the
+     ads arriving late, because this game draws every frame anyway. */
+  function inApp() { const P = window.ZAM_PORTAL; return !!P && P.name === 'app'; }
+  let adPaused = false;
+  if (inApp()) {
+    window.ZAM_PORTAL.init({
+      onPause: () => { adPaused = true; },
+      onResume: () => { adPaused = false; },
+      isMuted: () => !snd.on(),
+      setMuted: (m) => { if (sfx) sfx.setOn(!m); },
+    });
+  }
+  /* ZAM_UI's buttons at ZAM_UI's sizes, in this game's ink. The house's colours
+     are white for a dark board and would vanish on this paper, which is why the
+     rules card draws its own (see lightPill). The fill and the ink are the ones
+     this game already uses on paper (the ? mark's white, the chosen pill's ink);
+     the ring is the ink at 0.55, which clears 3:1 for a graphical object on
+     the painted pixel: 3.20 on the iPad frame's darkest paper, 3.25 on a phone,
+     3.98 on the card (about 0.51 is where it would drop under). */
+  const PAPER_ROUND = { fill: 'rgba(255,255,255,0.82)', border: 'rgba(35,31,32,0.55)', text: 'rgba(35,31,32,0.90)' };
+  const PAPER_PILL  = { fill: 'rgba(35,31,32,0.05)',    border: 'rgba(35,31,32,0.55)', text: 'rgba(35,31,32,0.90)' };
+  const INK_CHIP = 'rgba(35,31,32,0.90)';   // under the video mark, whose own chip and glyph are white
+  function onPaper(look, draw) {
+    const P = UI.PILL, keep = { fill: P.fill, border: P.border, text: P.text };
+    Object.assign(P, look);
+    try { return draw(); } finally { Object.assign(P, keep); }
+  }
+
   // ---------- MODE + CANVAS ----------
   // A touchscreen is not a phone. The old test was `coarse pointer OR narrow`,
   // which sends every touch-capable laptop and every desktop monitor with a
@@ -89,7 +124,10 @@
   // Width decides; a coarse pointer only tips the balance for mid-size screens
   // like a tablet in landscape.
   const COARSE = matchMedia('(pointer: coarse)').matches;
-  const MODE = (window.innerWidth < 768 || (COARSE && window.innerWidth < 1024)) ? 'mobile' : 'desktop';
+  // The app (Zamborin on the App Store) is upright only, on iPhone and iPad, so
+  // there it is always the phone layout: a 13-inch iPad is 1032 wide and drew
+  // the 760x600 landscape frame small in the middle of a dark page.
+  const MODE = (inApp() || window.innerWidth < 768 || (COARSE && window.innerWidth < 1024)) ? 'mobile' : 'desktop';
   document.body.classList.add('mode-' + MODE);
   function setCanvasVars() {
     if (MODE === 'mobile') { LW = window.innerWidth || 390; LH = window.innerHeight || 844; }
@@ -149,7 +187,23 @@
     const ch = Math.min(LH, avail), cw = ch * a;
     setBox(cw, ch);
   }
-  function onResize() { if (MODE === 'mobile') setCanvasVars(); fitFullscreen(); resizeCanvas(); layout(); }
+  /* The app's house button sits at the top right of a phone, 10 under the
+     cutout (top: safe-area-inset-top + 10px). Skip takes the left end of that
+     band, so it has to know the same inset, which only CSS can say. */
+  let bandCy = 32, safeProbe = null;
+  function measureBand() {
+    const D = UI.PILL.iconW;
+    if (!inApp() || MODE !== 'mobile') { bandCy = 10 + D / 2; return; }
+    if (!safeProbe) {
+      safeProbe = document.createElement('div');
+      safeProbe.setAttribute('data-safe-top', '');
+      safeProbe.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:env(safe-area-inset-top,0px);visibility:hidden;pointer-events:none';
+      document.body.appendChild(safeProbe);
+    }
+    const inset = safeProbe.getBoundingClientRect().height || 0;
+    bandCy = inset + 10 + D / 2 - (canvas.getBoundingClientRect().top || 0);
+  }
+  function onResize() { if (MODE === 'mobile') setCanvasVars(); fitFullscreen(); resizeCanvas(); measureBand(); layout(); }
   window.addEventListener('resize', onResize);
   window.addEventListener('orientationchange', () => setTimeout(onResize, 100));
   window.addEventListener('splash-done', onResize);
@@ -367,7 +421,7 @@
   // ---------- render ----------
   function frame(t) {
     const dt = Math.min(0.05, (t - lastT) / 1000 || 0.016); lastT = t;
-    if (board && phase !== 'menu') step(dt);
+    if (board && phase !== 'menu' && !adPaused) step(dt);   // an ad holds the rods still
     render(t);
     // The verdict is delivered on the last piece being hung, not on the
     // sculpture coming to rest, so nothing is decided here any more.
@@ -389,6 +443,7 @@
     const s = scene();
     if (phase === 'play') drawTray();
     drawSculpture(s);
+    drawSkip();
     if (held) drawHeld();
     if (phase === 'won') drawNext();
     if (phase === 'unbalanced') drawUnbalanced(t);
@@ -616,14 +671,22 @@
     const labelY = copyTop + copyH + 14 * ts;
     const rowY = labelY + 26 * ts;
     const sndY = rowY + 42 * ts;
+    /* The app, where Google says the player must be able to change their ad
+       choices (Europe and the UK): "Privacy choices" is one more row under
+       Sound, a house pill at the house size, and PLAY moves down by its height.
+       This card does not scroll; it is measured from its content, so it grows
+       by the row instead. Without it, every number here is what it was. */
+    const privY = privShown() ? sndY + 17 + 9 * ts + UI.PILL.h / 2 : 0;
+    const lastBottom = privY ? privY + UI.PILL.h / 2 : sndY + 17;
     // The BUTTON never scales. It is a house size and a touch target, and every
     // other card on this site holds that line; only the type above it gives.
-    const ctaY = sndY + 30 * ts + UI.CTA.h / 2;
+    const ctaY = lastBottom + 30 * ts - 17 + UI.CTA.h / 2;
     const ch = Math.round(ctaY + UI.CTA.h / 2 + 22 * ts);
     const cx = LW / 2, cy = LH / 2;
     const x = Math.round(cx - cw / 2), y = Math.round(cy - ch / 2);
-    return { ts, cw, ch, cx, cy, x, y, titleY, copyTop, lineH, labelY, rowY, sndY, ctaY };
+    return { ts, cw, ch, cx, cy, x, y, titleY, copyTop, lineH, labelY, rowY, sndY, privY, ctaY };
   }
+  const privShown = () => inApp() && !!window.ZAM_PORTAL.privacyNeeded();
   function menuLayout() {
     // Shrink the type until the card is inside the frame, floor 0.72, which is
     // the same floor the other six cards on the site use.
@@ -660,6 +723,11 @@
       { act: () => { setPalette(true); } }));
     uiButtons.push(Object.assign(lightPill(snd.on() ? 'Sound on' : 'Sound off', cx, y + L.sndY, 150, snd.on()),
       { act: () => { snd.ready(); snd.toggle(); } }));
+    if (L.privY) {
+      const pb = onPaper(PAPER_PILL, () => UI.drawPill(ctx, 'Privacy choices', cx, y + L.privY));
+      ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      uiButtons.push(Object.assign(pb, { privacy: true, act: () => { if (inApp()) window.ZAM_PORTAL.privacyChoices(); } }));
+    }
     ctx.save();
     const b = UI.drawCTA(ctx, 'PLAY', cx, y + L.ctaY, NEXT_RED);
     ctx.restore();
@@ -750,6 +818,68 @@
     phase = 'won'; settledAt = performance.now(); T().levelComplete(level, 0); snd.win(); layout();
   }
 
+  /* SKIP, in the app only: a rewarded video, from level 2, while a level is
+     being played (not on the verdict, where SOLVE is free) and only while a
+     video is ready; otherwise it is not drawn and has no hit box. Watched to
+     the end, the level is laid out solved and NEXT comes up, exactly as SOLVE
+     does, and the next level is saved at once so a video already watched is not
+     lost if the app closes before NEXT. Closed early, nothing changes. A tap
+     that finds no video since the button was drawn gets nothing.
+     On a phone it is the left end of the band under the cutout, level with the
+     app's house button at the right end. In the 760 x 600 frame (the 13-inch
+     iPad lays Mobile out as desktop) it is the top band's right end, where
+     DESIGN-SYSTEM 4.2 puts Skip. */
+  function appSkip() {
+    return inApp() && phase === 'play' && level >= 2 && !allHung() && !adPaused &&
+           window.ZAM_PORTAL.canReward();
+  }
+  function skipAt() {
+    const D = UI.PILL.iconW;
+    return MODE === 'mobile' ? { x: 16, cy: bandCy, D } : { x: LW - 30 - D, cy: 28, D };
+  }
+  function drawSkip() {
+    if (!appSkip()) return;
+    const { x, cy, D } = skipAt();
+    const box = onPaper(PAPER_ROUND, () => {
+      const b = UI.drawRound(ctx, x + D / 2, cy);
+      UI.drawIcon(ctx, 'skip', x + D / 2, cy);
+      return b;
+    });
+    // The video mark rides the top-right edge, so the button keeps its size.
+    // Its own chip and glyph are white, so on paper it sits on a chip of ink.
+    const mx = x + D - 6, my = cy - D / 2 + 3;
+    ctx.fillStyle = INK_CHIP; UI.roundRectPath(ctx, mx - 10, my - 8, 20, 16, 4.5); ctx.fill();
+    UI.drawVideoMark(ctx, mx, my, 20, false);
+    uiButtons.push(Object.assign(box, { skip: true, act: skipTapped }));
+  }
+  function skipTapped() {
+    if (!appSkip()) return;                      // no video ready: no skip for free
+    const at = level;
+    window.ZAM_PORTAL.rewarded(() => {
+      if (level !== at || (phase !== 'play' && phase !== 'unbalanced')) return;
+      held = null;
+      solveIt();
+      try { localStorage.setItem(LS, String(Math.min(PACK.length, level + 1))); } catch (e) {}
+    }, () => {});
+  }
+
+  /* NEXT. In the app an interstitial may come first, behind this tap and never
+     over play: from level 4, every third level finished this session, three
+     minutes apart at least, as the app's App Review notes promise. interstitial()
+     always calls back, ad or not, and a second tap while it is out is ignored. */
+  let finished = 0, lastAd = 0, movingOn = false;
+  function moveOn() {
+    const next = level + 1;
+    if (!inApp()) { start(next); return; }
+    if (movingOn) return;
+    finished++;
+    const now = Date.now();
+    if (level >= 4 && finished % 3 === 0 && now - lastAd > 180000) {
+      lastAd = now; movingOn = true;
+      window.ZAM_PORTAL.interstitial(() => { movingOn = false; start(next); });
+    } else start(next);
+  }
+
   function drawNext() {
     // These used to be fractions of the 393x852 phone mockup — 89/393 wide by
     // 30/852 tall. That is fine on a phone and absurd in the 760x600 desktop
@@ -760,7 +890,7 @@
     ctx.save(); ctx.globalAlpha = verdictFade(lastT);
     const b = UI.drawCTA(ctx, 'NEXT', LW / 2, cy, NEXT_RED);
     ctx.restore();
-    uiButtons.push({ x: b.x - 12, y: b.y - 12, w: b.w + 24, h: b.h + 24, act: () => start(level + 1) });
+    uiButtons.push({ x: b.x - 12, y: b.y - 12, w: b.w + 24, h: b.h + 24, next: true, act: moveOn });
   }
 
   // ---------- interaction ----------
@@ -787,6 +917,7 @@
     return { x: (e.clientX - r.left) * (LW / r.width), y: (e.clientY - r.top) * (LH / r.height) };
   }
   canvas.addEventListener('pointerdown', (e) => {
+    if (adPaused) return;          // the app: an ad is up
     snd.ready();
     const { x, y } = pick(e);
     for (let i = uiButtons.length - 1; i >= 0; i--) {
@@ -826,7 +957,8 @@
   canvas.addEventListener('pointerup', release);
   canvas.addEventListener('pointercancel', release);
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'n') start(level + 1);
+    // Not in the app, where moving on is NEXT (and its ad) or a watched video.
+    if (e.key === 'n' && !inApp()) start(level + 1);
     if (e.key === 'r') start(level);
   });
 
@@ -863,19 +995,59 @@
       const copyBottom = L.y + L.copyTop + MENU_LINES.length * L.lineH;
       const ctaTop = L.y + L.ctaY - UI.CTA.h / 2;
       const cardBottom = L.y + L.ch;
+      /* The control rows, at their DRAWN heights (the pills never scale, the
+         spacing does), each clear of the next, and the app's Privacy pill
+         among them where it shows. */
+      const rows = [['colour', L.rowY, 34], ['sound', L.sndY, 34]];
+      if (L.privY) rows.push(['privacy', L.privY, UI.PILL.h]);
+      rows.push(['play', L.ctaY, UI.CTA.h]);
+      const edges = rows.map(([k, c, h]) => ({ k, top: Math.round(L.y + c - h / 2), bottom: Math.round(L.y + c + h / 2) }));
+      const gaps = {};
+      for (let i = 1; i < edges.length; i++) gaps[edges[i - 1].k + '-' + edges[i].k] = edges[i].top - edges[i - 1].bottom;
+      const rowsClear = Object.values(gaps).every((g) => g >= 0);
+      const priv = edges.find((e) => e.k === 'privacy') || null;
       return { LW, LH, scale: Math.round(L.ts * 100) / 100, cardW: L.cw, cardH: L.ch,
                cardTop: L.y, cardBottom,
                copyBottom: Math.round(copyBottom), ctaTop: Math.round(ctaTop),
                gapCopyToButton: Math.round(ctaTop - copyBottom),
+               privacy: priv && { top: priv.top, bottom: priv.bottom, insideCard: priv.top >= L.y && priv.bottom <= cardBottom },
+               rowGaps: gaps, rowsClear,
                buttonInsideCard: ctaTop >= L.y && (L.y + L.ctaY + UI.CTA.h / 2) <= cardBottom + 0.5,
                cardOnCanvas: L.y >= 0 && cardBottom <= LH + 0.5 && L.x >= 0 && L.x + L.cw <= LW + 0.5,
-               fits: ctaTop > copyBottom && L.y >= 0 && cardBottom <= LH + 0.5 };
+               fits: ctaTop > copyBottom && L.y >= 0 && cardBottom <= LH + 0.5 && rowsClear &&
+                     (!priv || (priv.top >= L.y && priv.bottom <= cardBottom)) };
     },
     // the win flips inside the animation loop, which a hidden tab throttles to
     // nothing, so this is how the finished state gets looked at
     forceWin() { for (let t = 0; t < 15000; t += 16) step(0.016); phase = 'won'; layout(); render(0); return phase; },
     goto: (n) => start(n), levels: PACK.length,
-    get buttons() { render(0); return uiButtons.map(b => ({ x: b.x, y: b.y, w: b.w, h: b.h, hook: b.hook, tray: b.tray })); },
+    get buttons() { render(0); return uiButtons.map(b => ({ x: b.x, y: b.y, w: b.w, h: b.h, hook: b.hook, tray: b.tray, skip: b.skip, privacy: b.privacy, next: b.next })); },
+    // The app: whether Skip is offered now, where it goes, and the ad bookkeeping.
+    get app() { return { inApp: inApp(), skip: appSkip(), at: skipAt(), bandCy, paused: adPaused, finished, lastAd, saved: loadLevel() }; },
+    /* Where the sculpture reaches with every rod leant by `lean` radians (0 at
+       rest, MAX_LEAN the most it ever leans): each rod's box, arc included, and
+       each hook's box with the widest shape on it. For measuring it against the
+       Skip button and the app's house button. */
+    reach(lean) {
+      const keep = rods, tilt = {};
+      forEachRod(board.tree, (n) => tilt[n.id] = { a: lean || 0, w: 0 });
+      rods = tilt;
+      const s = scene();
+      rods = keep;
+      const big = Math.max(...board.shapes);
+      let hw = 0;
+      for (let i = 0; i < board.shapes.length; i++) hw = Math.max(hw, shapeHalfW(i, big));
+      const out = [];
+      for (const r of s.rods) {
+        const span = Math.hypot(r.rx - r.lx, r.ry - r.ly);
+        out.push({ x0: Math.min(r.lx, r.rx), x1: Math.max(r.lx, r.rx), y0: Math.min(r.ly, r.ry) - span * 0.11, y1: Math.max(r.ly, r.ry) });
+      }
+      for (const id in s.hooks) {
+        const p = s.hooks[id];
+        out.push({ x0: p.x - hw, x1: p.x + hw, y0: p.y, y1: p.y + shapeR(0, big) * 2.2 });
+      }
+      return out;
+    },
   };
 
   // ---------- boot ----------
