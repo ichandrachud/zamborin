@@ -567,8 +567,27 @@
      goes for the rest of the session: offered again, it could only fail again. */
   let videosOff = false;
 
+  /* THE APP (Zamborin on the App Store, 2026-11-29). There Skip is a rewarded
+     video and nothing else: it is offered from level 2, only while a video is
+     ready, and a tap that finds none since the button was drawn is told so
+     rather than skipped for free. The app's ads arrive a few seconds after the
+     game, so a poll redraws the row when one becomes ready or is used. */
+  function inApp() { const P = window.ZAM_PORTAL; return !!P && P.name === 'app'; }
+  function appSkip() { return inApp() && (isDaily || levelNo >= 2) && window.ZAM_PORTAL.canReward(); }
+  if (inApp()) {
+    let had = null;
+    setInterval(() => {
+      const now = appSkip() + ':' + !!window.ZAM_PORTAL.privacyNeeded();
+      if (now !== had) { had = now; draw(); }
+    }, 1000);
+  }
+
   function withReward(kind, act) {
     const P = window.ZAM_PORTAL;
+    if (inApp() && !P.canReward()) {
+      toast = { msg: 'No video available right now', t: performance.now() };
+      draw(); return;
+    }
     if (!P || !P.canReward()) { act(); draw(); return; }
     T().track('rewarded_offered', { kind: kind, level: isDaily ? 0 : levelNo });
     P.rewarded(function () {
@@ -612,8 +631,9 @@
     if (onGD()) { then(); return; }
     const P = window.ZAM_PORTAL;
     const now = Date.now();
+    // Three minutes apart in the app, as its App Review notes promise.
     const eligible = P && P.name && !isDaily && levelNo >= 4 &&
-                     completions % 3 === 0 && (now - lastInterstitial) > 120000;
+                     completions % 3 === 0 && (now - lastInterstitial) > (inApp() ? 180000 : 120000);
     if (!eligible) { then(); return; }
     lastInterstitial = now;
     T().track('interstitial_shown', { level: levelNo });
@@ -1569,11 +1589,13 @@
     }
     const D = UI.PILL.iconW, cy = topBand() / 2;   // 44 across: a circle, and the touch target
     const P = window.ZAM_PORTAL;
+    L.hit.skip = null;                             // Skip comes and goes in the app
     const items = [{ key: 'map' },
                    { key: 'undo', dim: history.length === 0 },
                    { key: 'restart', dim: history.length === 0 },
                    { key: 'hint', dim: hintsUsed >= HINT_CAP },
-                   ...(videosOff ? [] : [{ key: 'skip', badged: !!(P && P.canReward()) }]),
+                   ...(inApp() ? (appSkip() ? [{ key: 'skip', badged: true }] : [])
+                     : videosOff ? [] : [{ key: 'skip', badged: !!(P && P.canReward()) }]),
                    { key: 'rules' }];
     const room = LW - PHONE_PAD * 2;
     const gap = Math.max(4, Math.min(28, (room - items.length * D) / (items.length - 1)));
@@ -1893,6 +1915,10 @@
         const lines = wrapText(r, pw - 100, 16);
         items.push({ t: 'rule', lines, h: lines.length * 22 + 13 });
       }
+      /* The app, where Google says the player must be able to change their ad
+         choices (Europe and the UK): a pill after the last rule, in the body,
+         so the card keeps its standard size and scrolls to it. */
+      if (inApp() && window.ZAM_PORTAL.privacyNeeded()) items.push({ t: 'privacy', h: 6 + UI.PILL.h + 13 });
     } else {
       items.push({ t: 'won', h: 128 });
     }
@@ -1951,9 +1977,18 @@
     ctx.beginPath(); ctx.rect(c.px, c.viewTop, c.pw, c.viewH); ctx.clip();
     let yy = c.viewTop - cardScroll;
     let n = 0;
+    L.hit.privacy = null;
     for (const it of c.items) {
+      if (it.t === 'rule') n++;   // counted whether drawn or not: scrolled, rule 4 was numbered 2
       if (yy + it.h > c.viewTop - 60 && yy < c.viewTop + c.viewH + 60) {
         if (it.t === 'art') drawCardArt(c.px + 34, yy, c.pw - 68, it.h - 12);
+        else if (it.t === 'privacy') {
+          const w = UI.pillWidth(ctx, 'Privacy choices');
+          const box = UI.drawPill(ctx, 'Privacy choices', c.px + 66 + w / 2, yy + 6 + UI.PILL.h / 2);
+          ctx.textBaseline = 'alphabetic';
+          // Tappable only where it can be seen whole, never through the fade.
+          if (box.y >= c.viewTop && box.y + box.h <= c.viewTop + c.viewH) L.hit.privacy = box;
+        }
         else if (it.t === 'won') {
           const mid = c.px + c.pw / 2;
           ctx.textAlign = 'center';
@@ -1965,7 +2000,6 @@
                        mid, yy + 104);
           ctx.textAlign = 'left';
         } else {
-          n++;
           ctx.beginPath(); ctx.arc(c.px + 43, yy + 11, 12, 0, Math.PI * 2);
           ctx.fillStyle = TOK.accentText; ctx.fill();
           ctx.fillStyle = TOK.bg; ctx.font = '800 14px Inter, sans-serif';
@@ -2191,6 +2225,7 @@
     const p = toLocal(e);
 
     if (phase === 'rules') {
+      if (inBox(p, L.hit.privacy) && inApp()) { window.ZAM_PORTAL.privacyChoices(); return; }
       if (inBox(p, L.hit.close)) {
         phase = rulesFrom;
         /* THE FIRST PLAY OF A SESSION COMES THROUGH HERE, NOT openLevel().
