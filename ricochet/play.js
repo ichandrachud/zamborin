@@ -167,6 +167,31 @@
     try { sfx.play(name); } catch (_) { /* audio is never allowed to break play */ }
   }
 
+  /* ---------- THE APP (Zamborin on the App Store, 2026-11-29) ----------
+     Everything ad-shaped in this file runs only where ZAM_PORTAL is the app's
+     (shared/app-ads.js in the app, name 'app'), so zamborin.com and the portal
+     packages behave exactly as before. What the App Review notes promise:
+     "One more go" on the run-over card, once per run, only while a video is
+     ready; an interstitial on moving on, never before the fourth run, at most
+     every third, three minutes apart; "Privacy choices" on the rules card.
+     The game redraws every frame, so it needs no poll to notice the app's ads
+     arriving a few seconds after it starts. */
+  function inApp() { const P = window.ZAM_PORTAL; return !!P && P.name === 'app'; }
+  let adPaused = false;           // an ad is on screen: nothing moves, nothing answers
+  let adBusy = false;             // an ad has been asked for and has not answered yet
+  let continued = false;          // this run has had its One more go
+  let runsEnded = 0;              // runs finished and moved on from, this session
+  let lastInterstitial = 0;
+  if (inApp()) {
+    // Silent and frozen for the whole ad, then back to the PLAYER's own setting.
+    window.ZAM_PORTAL.init({
+      onPause: () => { adPaused = true; },
+      onResume: () => { adPaused = false; frame.last = performance.now(); },
+      isMuted: () => (sfx ? !sfx.isOn() : false),
+      setMuted: (m) => { if (sfx) sfx.setOn(!m); },
+    });
+  }
+
   // ---------- ANALYTICS ----------
   const NOOP = { init(){}, gameStart(){}, levelStart(){}, levelComplete(){}, levelRestart(){}, hintUsed(){}, track(){} };
   const TR = () => (window.ZAM_TRACK || NOOP);
@@ -232,7 +257,7 @@
       : (((Date.now() ^ (Math.random() * 0xFFFFFFFF)) >>> 0) || 1);
     state = S.newState(seed);
     botRng = S.makeRng(seed ^ 0x5EED1E);
-    turn = null; acc = 0; descend = 0; card = null;
+    turn = null; acc = 0; descend = 0; card = null; continued = false;
     aiming = false; aimShown = false; aimA = 90 * S.DEG;
     aimShown = false; aimReady = false;
     shards.length = 0; flashes.length = 0; trails.clear();
@@ -353,15 +378,28 @@
 
 
   const NOT_A_BUTTON = { lvlPill: 1 };
+  /* A CARD'S BUTTONS ANSWER ONLY WHILE THAT CARD IS OPEN (the bug, 2026-11-29).
+     L.hit is only emptied on a resize, and the cards wrote their buttons into
+     it, so PLAY AGAIN's box outlived its card: a finger landing there to aim,
+     mid-run, started a new run and wiped the one being played. Card boxes are
+     now dropped at the top of every paint and re-made only by an open card,
+     and this checks which card owns a box as well, so a touch between a card
+     closing and the next paint cannot reach one either. The converse holds
+     too: a bar control the open card covers is hidden, so it does not answer
+     (the phone's rules card sits over the top of RULES and RESTART). */
+  const CARD_HIT = { close: 'rules', privacy: 'rules', again: 'over', more: 'over' };
   function hitControls(p) {
     for (const id in L.hit) {
       if (NOT_A_BUTTON[id]) continue;
+      if (CARD_HIT[id]) { if (CARD_HIT[id] !== card) continue; }
+      else if (card && inBox(p, L.cardRect)) continue;
       if (inBox(p, L.hit[id])) return id;
     }
     return null;
   }
 
   function act(id) {
+    if (adBusy || adPaused) return;
     if (id === 'mute') {
       if (!sfx) return;
       const on = !sfx.isOn();
@@ -369,25 +407,104 @@
       if (on) play('tick');
       return;
     }
-    if (id === 'rules')   { card = card === 'rules' ? null : 'rules'; cardScroll = 0; return; }
-    if (id === 'close')   { card = null; markSeen(); return; }
-    if (id === 'restart') { TR().levelRestart(state ? state.level : 1); newRun(); return; }
-    if (id === 'again')   { newRun(); return; }
+    // Rules opened over a finished run close back onto its card, not onto a
+    // dead board with no way on but RESTART.
+    const under = () => (state && state.over ? 'over' : null);
+    if (id === 'rules')   { card = card === 'rules' ? under() : 'rules'; cardScroll = 0; return; }
+    if (id === 'close')   { if (card !== 'rules') return; card = under(); cardScroll = 0; markSeen(); return; }
+    if (id === 'privacy') { if (card === 'rules' && inApp()) window.ZAM_PORTAL.privacyChoices(); return; }
+    if (id === 'more')    { oneMoreGo(); return; }
+    if (id === 'restart') {
+      if (state && state.over) { TR().levelRestart(state.level); moveOn(); return; }   // moving on from a finished run
+      TR().levelRestart(state ? state.level : 1); newRun(); return;
+    }
+    if (id === 'again')   { if (card === 'over') moveOn(); return; }
+  }
+
+  /* From a finished run to a new one: PLAY AGAIN, RESTART or Enter. The one
+     place an interstitial may come, and only in the app: never before the
+     fourth run, then at most every third, and three minutes apart. The new run
+     starts in its callback, which always comes, ad or no ad. */
+  function moveOn() {
+    if (adBusy) return;
+    runsEnded++;
+    const now = Date.now();
+    if (inApp() && runsEnded >= 4 && runsEnded % 3 === 0 && now - lastInterstitial > 180000) {
+      lastInterstitial = now;
+      adBusy = true;
+      TR().track('interstitial_shown', { runs: runsEnded });
+      window.ZAM_PORTAL.interstitial(() => { adBusy = false; newRun(); });
+      return;
+    }
+    newRun();
+  }
+
+  /* ONE MORE GO. A rewarded video, opt-in, once per run, offered only while one
+     is ready. A tap that finds none since the pill was drawn gives nothing. */
+  function oneMoreGo() {
+    const P = window.ZAM_PORTAL;
+    if (!inApp() || continued || card !== 'over' || !state || !state.over || !P.canReward()) return;
+    adBusy = true;
+    TR().track('rewarded_offered', { kind: 'one_more_go', level: state.level });
+    P.rewarded(() => {
+      adBusy = false;
+      TR().track('rewarded_granted', { kind: 'one_more_go', level: state.level });
+      continueRun();
+    }, () => { adBusy = false; });      // closed early: the card stays as it was
+  }
+
+  /* WHAT ONE MORE GO RESTORES. A run ends when a block or a mirror is pushed
+     past the line, and by then the rows just above it are the ones that did
+     it. The three rows nearest the line are cleared (they shatter on screen),
+     so the nearest block is at least four turns away: out of the warning band,
+     where the counter turns amber and the doomed pieces are marked at three.
+     Everything else is the same run: score, best, level, balls, the launch
+     point and the rows above. It buys runway, not points, and a new row still
+     arrives every turn, so it is one more go and not a reset. */
+  const CONTINUE_ROWS = 3;
+  function continueRun() {
+    if (!state || !state.over || continued) return;
+    const keep = TUNE.rows - CONTINUE_ROWS;
+    for (let r = keep; r < state.rows.length; r++) {
+      const row = state.rows[r];
+      if (!row) continue;
+      for (let c = 0; c < TUNE.cols; c++) {
+        const v = row[c];
+        if (!v || v.t === 'p') continue;
+        const x = (c + 0.5) * TUNE.cell, y = (r + 0.5) * TUNE.cell;
+        if (v.t === 'b') spawnShards({ x: x, y: y, hp0: v.hp0 });
+        else flashes.push({ x: x, y: y, t: 1, kind: 'm' });
+      }
+    }
+    if (state.rows.length > keep) state.rows.length = keep;
+    state.over = false;
+    continued = true;
+    card = null; cardScroll = 0; descend = 0; turn = null;
+    aiming = false; aimShown = false; aimReady = false;
+    play('pop');
   }
 
   function markSeen() { try { localStorage.setItem(SEEN_KEY, '1'); } catch (_) {} }
 
   canvas.addEventListener('pointerdown', (e) => {
     e.preventDefault();
+    if (adPaused) return;
     if (sfx) sfx.ensureAudio();
     const p = pt(e);
     const id = hitControls(p);
-    if (id) { canvas.setPointerCapture?.(e.pointerId); L.armed = id; return; }
+    const b = L.cardBody;
+    const inBody = card && b && b.max > 0 && p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
+    if (id) {
+      canvas.setPointerCapture?.(e.pointerId); L.armed = id;
+      // A pill inside a scrolling body still scrolls it under a drag; only a
+      // touch that does not travel presses it.
+      if (inBody) scrollDrag = { y: p.y, from: cardScroll, moved: false };
+      return;
+    }
     if (card) {
       // A card swallows the board, but its own body scrolls under a drag.
-      const b = L.cardBody;
-      if (b && b.max > 0 && p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) {
-        scrollDrag = { y: p.y, from: cardScroll };
+      if (inBody) {
+        scrollDrag = { y: p.y, from: cardScroll, moved: false };
         canvas.setPointerCapture?.(e.pointerId);
       }
       return;
@@ -412,6 +529,7 @@
     if (scrollDrag) {
       e.preventDefault();
       const p = pt(e);
+      if (Math.abs(p.y - scrollDrag.y) > 6) scrollDrag.moved = true;
       cardScroll = scrollDrag.from - (p.y - scrollDrag.y);
       render(performance.now());
       return;
@@ -438,7 +556,10 @@
   });
 
   function endPointer(e) {
-    if (scrollDrag) { scrollDrag = null; return; }
+    if (scrollDrag) {
+      const moved = scrollDrag.moved; scrollDrag = null;
+      if (moved || !L.armed) { L.armed = null; return; }
+    }
     const armed = L.armed; L.armed = null;
     if (armed) {
       const p = pt(e);
@@ -484,6 +605,7 @@
       render(performance.now());
       return;
     }
+    if (adPaused || adBusy) return;
     if (card) {
       if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
         e.preventDefault(); act(card === 'over' ? 'again' : 'close'); return;
@@ -547,12 +669,15 @@
       best = state.score;
       try { localStorage.setItem(BEST_KEY, String(best)); } catch (_) {}
     }
-    if (state.over) {
-      descend = 0;
-      card = 'over';
-      play('fail');
-      TR().track && TR().track('run_end', { level: lvl, score: state.score, cause: 'crossed_line' });
-    }
+    if (state.over) runOver(lvl);
+  }
+
+  // The one way a run ends on screen: a real turn, or the QC hook below.
+  function runOver(lvl) {
+    descend = 0;
+    card = 'over'; cardScroll = 0;
+    play('fail');
+    TR().track && TR().track('run_end', { level: lvl, score: state.score, cause: 'crossed_line' });
   }
 
   function drainEvents() {
@@ -833,6 +958,9 @@
     drawField(dt);
     if (MODE === 'mobile') drawHudMobile(); else drawSideDesktop();
     drawControls();
+    // A card's buttons exist only while it is drawn (see hitControls).
+    for (const id in CARD_HIT) delete L.hit[id];
+    L.cardRect = null; L.drawn = {};
     if (card) drawCard(card, now);
     drawStyleToast(now);
   }
@@ -1283,12 +1411,21 @@
           const sub = wrap(row[2], innerW - 52, 13);
           items.push({ t: 'piece', row: row, sub: sub, h: Math.max(40, 20 + sub.length * 17) + 10 });
         }
+        /* The app, where Google says the player must be able to change their ad
+           choices (Europe and the UK): a pill after the last piece, in the
+           body. `extra`: it does not size the card, so the card keeps its size
+           and its button never moves; the body scrolls to it. */
+        if (inApp() && window.ZAM_PORTAL.privacyNeeded()) items.push({ t: 'privacy', h: 6 + UI.PILL.h + 10, extra: true });
       } else {
         items.push({ t: 'stats', h: 118 });
+        /* The app's One more go. Its row is kept for the whole of the card's
+           life, video or not, so PLAY AGAIN never jumps when a video arrives or
+           goes; the pill is drawn in it only while one is ready. */
+        if (inApp() && !continued) items.push({ t: 'more', h: 14 + UI.PILL.h + 8 });
       }
-      let contentH = 0;
-      for (const it of items) contentH += it.h;
-      return { items: items, contentH: contentH, lh: lh,
+      let contentH = 0, sizeH = 0;
+      for (const it of items) { contentH += it.h; if (!it.extra) sizeH += it.h; }
+      return { items: items, contentH: contentH, sizeH: sizeH, lh: lh,
                titleH: 22, ctaH: UI.CTA.h, gapBefore: 18 };
     };
 
@@ -1312,7 +1449,7 @@
     }
     void MIN_BODY;   // the floor is now guaranteed by never shrinking at all
 
-    const H = Math.min(chrome() + b.contentH, availH);
+    const H = Math.min(chrome() + b.sizeH, availH);
     const x = Math.round((LW - W) / 2);
     const y = Math.round((LH - H) / 2);
     const viewTop = y + padT + b.titleH;
@@ -1336,6 +1473,7 @@
     const c = cardLayout(kind);
     cardScroll = Math.max(0, Math.min(cardScroll, c.maxScroll));
     L.cardBody = { x: c.x, y: c.viewTop, w: c.w, h: c.viewH, max: c.maxScroll };
+    L.cardRect = { x: c.x, y: c.y, w: c.w, h: c.h };
 
     ctx.save();
     ctx.fillStyle = 'rgba(14,23,38,0.72)';        // --bg
@@ -1353,6 +1491,12 @@
     ctx.beginPath(); ctx.rect(c.x, c.viewTop, c.w, c.viewH); ctx.clip();
     let yy = c.viewTop - cardScroll;
     const ix = c.x + c.padX;
+    // The One more go row is kept even with no video to show; the score then
+    // sits in the middle of the room instead of over an empty row. Only type
+    // moves, nothing pressable.
+    const moreRow = c.items.find(it => it.t === 'more');
+    const moreOn = !!moreRow && !adBusy && window.ZAM_PORTAL.canReward();
+    const statsShift = moreRow && !moreOn ? moreRow.h / 2 : 0;
     for (const it of c.items) {
       if (yy + it.h > c.viewTop - 40 && yy < c.viewTop + c.viewH + 40) {
         if (it.t === 'demo') drawMirrorDemo(ix, yy, c.w - c.padX * 2, it.h - 14, now);
@@ -1373,6 +1517,7 @@
           for (let i = 0; i < it.sub.length; i++) ctx.fillText(it.sub[i], ix + 48, yy + 31 + i * 17);
         } else if (it.t === 'stats') {
           const cx = c.x + c.w / 2;
+          yy += statsShift;
           ctx.textAlign = 'center';
           tracked('SCORE', cx, yy + 14, 11, T.textMute, 'center');
           label(commas(state.score), cx, yy + 56, 38, T.text, 'center');
@@ -1381,6 +1526,19 @@
             isBest ? T.accent2 : T.textMute, 'center');
           label('Reached level ' + state.level, cx, yy + 108, 16, T.textDim, 'center');
           ctx.textAlign = 'left';
+          yy -= statsShift;
+        } else if (it.t === 'more') {
+          if (moreOn) {
+            const box = rewardPill('One more go', c.x + c.w / 2, yy + 14 + UI.PILL.h / 2);
+            L.drawn.more = box;
+            if (fullyIn(box, c)) L.hit.more = box;
+          }
+        } else if (it.t === 'privacy') {
+          const w = UI.pillWidth(ctx, 'Privacy choices');
+          const box = UI.drawPill(ctx, 'Privacy choices', ix + w / 2, yy + 6 + UI.PILL.h / 2, { w: w });
+          ctx.textBaseline = 'alphabetic';
+          L.drawn.privacy = box;
+          if (fullyIn(box, c)) L.hit.privacy = box;
         }
       }
       yy += it.h;
@@ -1404,6 +1562,28 @@
       UI.drawCTA(ctx, lab, c.x + c.w / 2, c.ctaCy, T.accent);
     ctx.restore();
     return c;
+  }
+
+  // A pill in a scrolling body is pressable only where it can be seen whole,
+  // never through the clip.
+  function fullyIn(box, c) { return box.y >= c.viewTop && box.y + box.h <= c.viewTop + c.viewH; }
+
+  /* A pill whose label and video mark are centred TOGETHER, as Comb's is: the
+     pair is measured and the group centred, so the mark never crowds the word.
+     The hit box is the whole pill. House sizes; nothing here is scaled. */
+  function rewardPill(text, cx, cy) {
+    const BW = 22, GAP = 9;
+    const w = UI.pillWidth(ctx, text) + 38;
+    const box = UI.drawPill(ctx, '', cx, cy, { w: w });
+    ctx.font = '700 ' + UI.PILL.font + 'px Inter, sans-serif';
+    const lw = ctx.measureText(text).width;
+    const lx = cx - (lw + GAP + BW) / 2;
+    ctx.fillStyle = UI.PILL.text;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, lx, cy + 1);
+    ctx.textBaseline = 'alphabetic';
+    UI.drawVideoMark(ctx, lx + lw + GAP + BW / 2, cy, BW, false);
+    return box;
   }
 
   /* The mirror rule is the one thing in this game that a still picture cannot
@@ -1466,6 +1646,9 @@
 
   // ---------- LOOP ----------
   function frame(now) {
+    // An ad is on screen (the app only): balls, the descent, the shards and
+    // the demo all stop where they are, and the clock does not jump on resume.
+    if (adPaused) { frame.last = now; lastNow = now; requestAnimationFrame(frame); return; }
     if (state) {
       const dt = Math.min(0.05, Math.max(0, (now - (frame.last || now)) / 1000));
       frame.last = now;
@@ -1553,7 +1736,76 @@
         scrolls: c.maxScroll > 0,
         // Everything is reachable either because it fits or because it scrolls.
         allContentReachable: c.contentH <= c.viewH || c.maxScroll > 0,
+        // The app's rows: present or not, and the CTA's room still measured.
+        items: c.items.map(it => it.t),
       };
+    },
+    /* THE CARD AS DRAWN, not as planned: the boxes the last paint made. Reports
+       only while that card is open (anything else is a fiction), with every
+       pressable thing inside the card, nothing overlapping, the type at its
+       size and the pill clear of the CTA. Used at 320x568, 393x852, 1032x1376. */
+    cardFit: () => {
+      if (!card) return { open: null };
+      const c = cardLayout(card);
+      const r = L.cardRect, cta = L.hit[card === 'over' ? 'again' : 'close'];
+      const key = card === 'over' ? 'more' : 'privacy';
+      const drawn = (L.drawn && L.drawn[key]) || null;     // the pill as painted
+      const pill = L.hit[key] || null;                      // the pill as pressable
+      const problems = [];
+      const inside = (b) => b.x >= r.x && b.y >= r.y && b.x + b.w <= r.x + r.w && b.y + b.h <= r.y + r.h;
+      if (r.x < 0 || r.y < 0 || r.x + r.w > LW || r.y + r.h > LH) problems.push('card-off-frame');
+      if (!cta) problems.push('no-cta');
+      else { if (!inside(cta)) problems.push('cta-outside-card'); if (cta.h !== UI.CTA.h) problems.push('cta-resized'); }
+      if (c.body < 16) problems.push('type-under-16');
+      const row = c.items.find(it => it.t === key);
+      if (card === 'over') {
+        // The run-over card must show its pill whole, without scrolling,
+        // whenever a video is ready, and never when one is not.
+        const want = !!row && !adBusy && inApp() && window.ZAM_PORTAL.canReward();
+        if (c.maxScroll > 0) problems.push('over-card-scrolls');
+        if (want && !drawn) problems.push('pill-missing');
+        if (want && !pill) problems.push('pill-not-pressable');
+        if (!want && (drawn || pill)) problems.push('pill-without-video');
+      } else if (row) {
+        // The rules card: the pill must come whole into view at the end of the scroll.
+        let off = 0; for (const it of c.items) { if (it === row) break; off += it.h; }
+        const top = c.viewTop - c.maxScroll + off + 6;
+        if (top < c.viewTop || top + UI.PILL.h > c.viewTop + c.viewH) problems.push('privacy-unreachable');
+      }
+      let gap = null, overlapPx = 0;
+      if (drawn) {
+        if (!inside(drawn)) problems.push('pill-outside-card');
+        if (drawn.h !== UI.PILL.h) problems.push('pill-resized');
+        if (cta) {
+          gap = cta.y - (drawn.y + drawn.h);
+          const ox = Math.min(drawn.x + drawn.w, cta.x + cta.w) - Math.max(drawn.x, cta.x);
+          const oy = Math.min(drawn.y + drawn.h, cta.y + cta.h) - Math.max(drawn.y, cta.y);
+          overlapPx = ox > 0 && oy > 0 ? Math.round(oy) : 0;
+          if (overlapPx > 0) problems.push('pill-overlaps-cta');
+          else if (gap < 8) problems.push('pill-crowds-cta');
+        }
+        const whole = drawn.y >= c.viewTop && drawn.y + drawn.h <= c.viewTop + c.viewH;
+        if (whole && !pill) problems.push('pill-visible-not-pressable');
+      }
+      if (pill && (pill.y < c.viewTop || pill.y + pill.h > c.viewTop + c.viewH)) problems.push('pill-pressable-while-clipped');
+      return { open: card, fits: problems.length === 0, problems, frame: [LW, LH],
+               card: [r.x, r.y, r.w, r.h], cta: cta && [cta.x, cta.y, cta.w, cta.h],
+               pill: drawn && [drawn.x, drawn.y, drawn.w, drawn.h], pressable: !!pill, gapPx: gap, overlapPx,
+               viewH: c.viewH, contentH: c.contentH, scrollMax: c.maxScroll, scroll: cardScroll };
+    },
+    // The app's ad state, for the rig.
+    ads: () => ({ inApp: inApp(), runsEnded, lastInterstitial, continued, adBusy, adPaused,
+                  more: !!L.hit.more, privacy: !!L.hit.privacy }),
+    // Pretend the last interstitial was `ms` earlier, to test the three-minute gap.
+    adClock: (ms) => { lastInterstitial -= ms; return lastInterstitial; },
+    // End the run on demand: random turns of the real simulation until a block
+    // crosses the line, then the same run-over path a real turn takes.
+    endRun: () => {
+      if (!state || card) return window.__RICOCHET_QC.state();
+      fastForward(600);
+      if (state.over) runOver(state.level - 1);
+      render(performance.now());
+      return window.__RICOCHET_QC.state();
     },
     // Does anything the player must press, or read, land outside the canvas or
     // under something else? One assertion, run over a swept grid of viewports.
@@ -1600,7 +1852,8 @@
       return { ok: problems.length === 0, problems, cell: L.cell };
     },
     state: () => state && ({ seed: state.seed, level: state.level, score: state.score, balls: state.balls, over: state.over,
-                             rows: state.rows.length, turn: turn ? { t: turn.t, done: turn.done, hp: turn.hpDestroyed } : null }),
+                             rows: state.rows.length, tl: S.turnsToLine(state),
+                             turn: turn ? { t: turn.t, done: turn.done, hp: turn.hpDestroyed } : null }),
     // A hidden preview pane reports innerWidth 0 and never fires rAF, so a
     // check that waits for the game to play itself waits for ever. These two
     // advance and paint on demand, with no animation frame involved.
