@@ -96,6 +96,27 @@
   const T = () => (window.ZAM_TRACK || NOOP);
   T().init('ballast');
 
+  /* ---------- THE APP ----------
+     Zamborin on the App Store (2026-11-29) puts its own ZAM_PORTAL in front of
+     this file, named 'app' (zamborin-android/shared/app-ads.js). Everything
+     that asks inApp() exists only there. zamborin.com and the portal packages
+     have no ZAM_PORTAL for Ballast at all, so they behave exactly as before.
+     In the app: One more go on the run-over card is a rewarded video, an
+     interstitial may come between runs, any ad pauses the game and silences
+     it, and the rules card carries Privacy choices where Google requires it. */
+  function inApp() { const P = window.ZAM_PORTAL; return !!P && P.name === 'app'; }
+  let adPaused = false;     // an ad is on screen: nothing that runs on time moves
+  let adBusy = false;       // an ad has been asked for and has not answered yet
+  if (inApp()) {
+    window.ZAM_PORTAL.init({
+      onPause: () => { adPaused = true; },
+      // lastT = 0: the first frame back steps 1/60 s, not the length of the ad.
+      onResume: () => { adPaused = false; lastT = 0; },
+      isMuted: () => (sfx ? !sfx.isOn() : false),
+      setMuted: (m) => { if (sfx) sfx.setOn(!m); }
+    });
+  }
+
   /* ---------- COLOUR ----------
      Two different things, and the line between them decides every
      colour question here.
@@ -181,8 +202,137 @@
     world = run.world;
     aimLocalX = 0; flashes = []; shake = 0;
     runStart = performance.now();
+    snaps = []; snapT = -1; continued = false;
   }
   let runStart = 0;
+
+  /* ============================================================
+     ONE MORE GO (the app only)
+     ------------------------------------------------------------
+     A run ends when the bowl rolls past 35 degrees or an orb leaves it,
+     and by then the pile is already on its way out. Carrying on from that
+     frame would be a second ending, not a second go. So the fair state is
+     the last moment the bowl STOOD:
+
+     - Four times a second while you play, that moment is kept if the bowl
+       is standing: barely turning, within the 7 degrees of lean the frame
+       is built for, its load in the green (it rights itself), and every orb
+       on the pile settled with its centre below the rim. The game's green
+       alone allows 22 degrees, and a bowl handed back at 22 degrees with
+       the pile against the low rim spills on the next drop (measured in
+       the rig, 2026-11-29): that is a second ending, not a second go.
+     - One more go goes back to the newest kept moment. Orbs that were
+       still in the air then are taken back: they are the drops that did it.
+     - Before handing it over, the physics runs that moment three seconds
+       ahead with no drop. If the bowl would still go over or spill on its
+       own, the moment before is tried instead; failing 24 of them, the
+       bowl starts empty.
+     - The score, the biggest size, the sizes collected and the orb in the
+       claw are kept exactly as they were when the run ended. Only the bowl
+       goes back.
+     ============================================================ */
+  const SNAP_EVERY = 0.25;          // s of run time between kept moments
+  const SNAP_KEEP = 40;             // the newest forty kept moments, however old
+  const STEADY_SPIN = 0.05;         // rad/s: the bowl is barely turning
+  const SETTLED_V = 40;             // px/s: an orb on the pile has stopped
+  let snaps = [], snapT = -1, continued = false;
+  const _sl = {};
+
+  function noteSteady() {
+    if (run.time - snapT < SNAP_EVERY) return;
+    const w = world, bal = w.balance;
+    if (Math.abs(w.thetaDot) > STEADY_SPIN || Math.abs(w.theta) > w.P.LAYOUT_THETA ||
+        !bal.stable || Math.abs(bal.frac) >= VIEW.GAUGE_DANGER) return;
+    const keep = [];
+    for (const b of w.bodies) {
+      if (!(b.sleeping || b.resting)) continue;       // still in the air: taken back
+      if (b.vx * b.vx + b.vy * b.vy > SETTLED_V * SETTLED_V) return;
+      w.toLocal(b.x, b.y, _sl);
+      if (_sl.y < w.rimY) return;                     // heaped over the rim
+      keep.push(Object.assign({}, b));
+    }
+    snapT = run.time;
+    snaps.push({
+      t: run.time, bodies: keep,
+      theta: w.theta, thetaDot: w.thetaDot, thetaTarget: w.thetaTarget, thetaSleepRef: w.thetaSleepRef,
+      acc: w.acc, epoch: w.epoch,
+      cache: Array.from(w.cache, ([k, v]) => [k, Object.assign({}, v)]),
+      balance: Object.assign({}, bal), com: Object.assign({}, w.com)
+    });
+    if (snaps.length > SNAP_KEEP) snaps.shift();
+  }
+
+  // Put the world back to a kept moment. Copies, so a moment can be tried
+  // and then put back again for real.
+  function restoreSnap(s) {
+    const w = world;
+    w.bodies.length = 0;
+    for (const b of s.bodies) w.bodies.push(Object.assign({}, b));
+    w.theta = s.theta; w.thetaDot = s.thetaDot; w.thetaTarget = s.thetaTarget;
+    w.thetaSleepRef = s.thetaSleepRef; w.acc = s.acc; w.epoch = s.epoch;
+    w.cache = new Map(s.cache.map(([k, v]) => [k, Object.assign({}, v)]));
+    w.pairs.length = 0; w.contacts.length = 0;
+    w.toppled = false; w.atRest = false; w.allAsleep = false; w.edge = 0;
+    Object.assign(w.balance, s.balance); Object.assign(w.com, s.com);
+  }
+  const EMPTY_BOWL = { t: 0, bodies: [], theta: 0, thetaDot: 0, thetaTarget: 0, thetaSleepRef: 0, acc: 0, epoch: 0,
+                       cache: [], balance: { cx: 0, cy: 0, mass: 0, h: 0, hOverR: 0, eq: 0, stable: true, frac: 0 },
+                       com: { x: 0, y: 0, mass: 0 } };
+
+  // Three seconds ahead, no drop: does the bowl stay up on its own?
+  function standsUp(s) {
+    restoreSnap(s);
+    run.over = false; run.cause = '';
+    for (let i = 0; i < 180; i++) { run.advance(1 / 60); if (run.over) return false; }
+    return world.balance.stable && Math.abs(world.balance.frac) < 1;
+  }
+
+  function continueRun() {
+    const keep = { score: run.score, biggest: run.biggest, everReached: run.everReached, dropped: run.dropped,
+                   merges: run.merges, time: run.time, nextTier: run.nextTier };
+    let pick = EMPTY_BOWL, tried = 0;
+    for (let i = snaps.length - 1; i >= 0 && tried < 24; i--) {
+      tried++;
+      if (standsUp(snaps[i])) { pick = snaps[i]; break; }
+    }
+    restoreSnap(pick);
+    Object.assign(run, keep);
+    run.over = false; run.cause = ''; run.cooldown = 0; run.events.length = 0;
+    lastContinue = { from: +(keep.time - pick.t).toFixed(2), tried: tried, empty: pick === EMPTY_BOWL,
+                     bodies: world.bodies.length, theta: +world.theta.toFixed(3) };
+    continued = true; flashes = []; shake = 0;
+    phase = 'playing';
+    if (sfx) sfx.play('start');
+  }
+  let lastContinue = null;          // what the last One more go did, for the harness
+
+  // Offered on the run-over card while a video is ready, once per run.
+  function offerMore() {
+    return inApp() && phase === 'over' && !continued && !adBusy && window.ZAM_PORTAL.canReward();
+  }
+  function oneMoreGo() {
+    if (!offerMore()) return;       // no video, no go: nothing for free
+    adBusy = true;
+    window.ZAM_PORTAL.rewarded(() => {
+      adBusy = false;
+      if (phase === 'over' && !continued) continueRun();
+    }, () => { adBusy = false; });  // closed early: the card stays as it was
+  }
+
+  /* Between runs: the App Review notes promise never before the fourth run in
+     a game, then at most every third, and at least three minutes apart. A run
+     that was carried on with One more go is still one run. */
+  let runsEnded = 0, lastInterstitial = 0;
+  function playAgain() {
+    if (adBusy) return;
+    const now = Date.now();
+    if (inApp() && runsEnded >= 4 && runsEnded % 3 === 0 && now - lastInterstitial > 180000) {
+      lastInterstitial = now; adBusy = true;
+      window.ZAM_PORTAL.interstitial(() => { adBusy = false; startRun(); });   // it always calls back
+      return;
+    }
+    startRun();
+  }
 
   // ============================================================
   // LAYOUT
@@ -350,7 +500,7 @@
 
   window.addEventListener('keydown', (e) => {
     if (phase !== 'playing') {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); startRun(); }
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (phase === 'over') playAgain(); else startRun(); }
       return;
     }
     const step = e.shiftKey ? 24 : 8;
@@ -371,6 +521,7 @@
 
   function endRun(cause) {
     phase = 'over';
+    if (!continued) runsEnded++;
     if (run.score > best) {
       best = run.score;
       try { localStorage.setItem(STORE_BEST, String(best)); } catch (e) {}
@@ -424,6 +575,7 @@
       }
     }
     if (run.over) endRun(run.cause);
+    else if (inApp() && !continued) noteSteady();
   }
 
   // ============================================================
@@ -1007,6 +1159,14 @@
     ctx.textAlign = 'left';
   }
 
+  /* The app, where Google says the player must be able to change their ad
+     choices (Europe and the UK): a Privacy choices pill as the card's last
+     item, under the ladder. This card does not scroll, it gives up copy, so
+     the pill is counted in the height like everything else and a card that
+     is short of room drops to a shorter copy set rather than overlap. */
+  const PRIV_H = 8 + UI.PILL.h + 2;
+  const privacyShown = () => inApp() && !!window.ZAM_PORTAL.privacyNeeded();
+
   function introLayout() {
     const availW = Math.min(430, LW - 40), availH = Math.min(460, LH - 40);
     const k = cardScale(availW, availH);
@@ -1015,15 +1175,39 @@
     let demoH = Math.round(108 * k);
     const budget = availH - CARD_PAD * 2 - 18 - UI.CTA.h;
     const head = 30 * k;
-    for (const lines of COPY_SETS) {
-      const h = head + demoH + 12 * k + lines.length * lineH + LADDER_H;
-      if (h <= budget) return { k, fs, lineH, demoH, lines, contentH: h };
+    const priv = privacyShown() ? PRIV_H : 0;
+    const room = availW - 16;            // 8px of air inside each side of the card
+    for (const set of COPY_SETS) {
+      const lines = fitWidth(set, fs, room);
+      const h = head + demoH + 12 * k + lines.length * lineH + LADDER_H + priv;
+      if (h <= budget) return { k, fs, lineH, demoH, lines, priv, room, contentH: h };
     }
     // Nothing fits even at the shortest copy: the picture gives way last.
-    const lines = COPY_SETS[COPY_SETS.length - 1];
-    demoH = Math.max(40, budget - head - 12 * k - lines.length * lineH - LADDER_H);
-    return { k, fs, lineH, demoH, lines,
-             contentH: head + demoH + 12 * k + lines.length * lineH + LADDER_H };
+    const lines = fitWidth(COPY_SETS[COPY_SETS.length - 1], fs, room);
+    demoH = Math.max(40, budget - head - 12 * k - lines.length * lineH - LADDER_H - priv);
+    return { k, fs, lineH, demoH, lines, priv, room,
+             contentH: head + demoH + 12 * k + lines.length * lineH + LADDER_H + priv };
+  }
+
+  /* The copy sets are broken by hand, and kept exactly as written wherever
+     every line fits. On a frame too narrow for one of them (a 320-wide
+     phone, where 311px lines ran out past both sides of a 280px card) that
+     set is wrapped again to the room it actually has, first sentence on its
+     own line as written. */
+  function fitWidth(set, fs, room) {
+    ctx.font = '500 ' + fs + 'px Inter, sans-serif';
+    if (set.every((ln) => ctx.measureText(ln).width <= room)) return set;
+    const out = [];
+    for (const para of [set[0], set.slice(1).join(' ')]) {
+      let line = '';
+      for (const word of para.split(' ')) {
+        const next = line ? line + ' ' + word : word;
+        if (line && ctx.measureText(next).width > room) { out.push(line); line = word; }
+        else line = next;
+      }
+      if (line) out.push(line);
+    }
+    return out;
   }
 
   function drawIntro(now) {
@@ -1050,19 +1234,42 @@
 
     ctx.fillStyle = TOK.dim;
     ctx.font = '500 ' + fs + 'px Inter, sans-serif';
-    for (const ln of M.lines) { ctx.fillText(ln, cx, y); y += M.lineH; }
+    let copyW = 0;
+    for (const ln of M.lines) { copyW = Math.max(copyW, ctx.measureText(ln).width); ctx.fillText(ln, cx, y); y += M.lineH; }
     y += 6;
     drawLadderStrip(cx, y + 8, box.w - 40);
     y += LADDER_H;
+    let priv = null;
+    if (M.priv) {
+      priv = UI.drawPill(ctx, 'Privacy choices', cx, y + 8 + UI.PILL.h / 2);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      y += M.priv;
+    }
     const copyEnd = y;
 
     // The button keeps its size at every frame size. Only the type above
     // it moved, which is the rule.
     const btnY = box.y + box.h - 24 - UI.CTA.h / 2;
     const gap = Math.round(btnY - UI.CTA.h / 2 - copyEnd);
-    cardMetrics = { gap: gap, demoGap: demoGap,
-                    fits: copyEnd < btnY - UI.CTA.h / 2 && demoGap >= 0 };
+    /* Width as well as height: the copy has to sit inside the card. Before
+       2026-11-29 this measured only the height, and passed at 320 wide with
+       every line running out past the card's sides. */
+    const copyIn = copyW <= box.w - 16;
+    const privIn = !priv || (priv.y >= box.y && priv.y + priv.h < btnY - UI.CTA.h / 2 &&
+                             priv.x >= box.x && priv.x + priv.w <= box.x + box.w);
+    cardMetrics = { card: 'rules', gap: gap, demoGap: demoGap, copyW: Math.round(copyW), cardW: Math.round(box.w),
+                    lines: M.lines.length, fs: fs,
+                    privacy: priv ? { x: priv.x, y: priv.y, w: priv.w, h: priv.h } : null,
+                    frame: { w: LW, h: LH }, box: { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.w), h: Math.round(box.h) },
+                    fits: copyEnd < btnY - UI.CTA.h / 2 && demoGap >= 0 && copyIn && privIn && fs >= MIN_COPY &&
+                          box.y >= 0 && box.y + box.h <= LH };
     L.buttons.length = 0;
+    // Tappable only where it is drawn whole, inside the card and above START.
+    if (priv && privIn && copyEnd < btnY - UI.CTA.h / 2) {
+      priv.id = 'privacy';
+      priv.act = () => { if (inApp()) window.ZAM_PORTAL.privacyChoices(); };
+      L.buttons.push(priv);
+    }
     const b = UI.drawCTA(ctx, run.dropped > 0 ? 'RESUME' : 'START', cx, btnY, TOK.accent);
     b.id = 'cta';
     b.act = () => { if (run.dropped > 0 && !run.over) phase = 'playing'; else startRun(); };
@@ -1074,7 +1281,10 @@
     const availW = Math.min(430, LW - 40), availH = Math.min(460, LH - 40);
     const k = cardScale(availW, availH);
     const bigFs = Math.max(MIN_COPY, Math.round(16 * k));
-    const contentH = 22 * k + 54 * k + 26 * k + 34 * k + bigFs + 14 * k;
+    // The app's One more go stands over PLAY AGAIN, and the card grows to hold it.
+    const more = offerMore();
+    const MORE_GAP = 16, moreH = more ? UI.PILL.h + MORE_GAP : 0;
+    const contentH = 22 * k + 54 * k + 26 * k + 34 * k + bigFs + 14 * k + moreH;
     const box = cardBox(contentH);
     drawCardShell(box);
     const cx = box.x + box.w / 2;
@@ -1116,13 +1326,50 @@
     const copyEnd = y + bigFs + 4;
 
     const btnY = box.y + box.h - 24 - UI.CTA.h / 2;
-    cardMetrics = { gap: Math.round(btnY - UI.CTA.h / 2 - copyEnd), fits: copyEnd < btnY - UI.CTA.h / 2 };
+    const ctaTop = btnY - UI.CTA.h / 2;
+    let morePill = null;
+    if (more) {
+      const w = UI.pillWidth(ctx, 'One more go') + 38;
+      morePill = rewardPill('One more go', cx - w / 2, w, ctaTop - MORE_GAP - UI.PILL.h / 2);
+    }
+    const nextTop = morePill ? morePill.y : ctaTop;
+    /* Measured, so a detector can fail: the copy above the pill, the pill
+       above PLAY AGAIN, everything inside the card, the card inside the frame. */
+    const inside = (r) => r.x >= box.x && r.x + r.w <= box.x + box.w && r.y >= box.y && r.y + r.h <= box.y + box.h;
+    const ctaBox = { x: cx - UI.ctaWidth(ctx, 'PLAY AGAIN') / 2, y: ctaTop, w: UI.ctaWidth(ctx, 'PLAY AGAIN'), h: UI.CTA.h };
+    const pillGap = morePill ? Math.round(ctaTop - (morePill.y + morePill.h)) : null;
+    cardMetrics = {
+      card: 'over', gap: Math.round(nextTop - copyEnd), pillGap: pillGap,
+      fits: copyEnd < nextTop && (!morePill || (pillGap > 0 && inside(morePill))) && inside(ctaBox) &&
+            box.y >= 0 && box.y + box.h <= LH && box.x >= 0 && box.x + box.w <= LW,
+      frame: { w: LW, h: LH }, box: { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.w), h: Math.round(box.h) },
+      copyEnd: Math.round(copyEnd), more: morePill ? { x: morePill.x, y: morePill.y, w: morePill.w, h: morePill.h } : null,
+      cta: { x: Math.round(ctaBox.x), y: Math.round(ctaBox.y), w: ctaBox.w, h: ctaBox.h }
+    };
     L.buttons.length = 0;
+    if (morePill) { morePill.id = 'more'; morePill.act = oneMoreGo; L.buttons.push(morePill); }
     const b = UI.drawCTA(ctx, 'PLAY AGAIN', cx, btnY, TOK.accent);
     b.id = 'cta';
-    b.act = () => startRun();
+    b.act = () => playAgain();
     L.buttons.push(b);
     ctx.textAlign = 'left';
+  }
+
+  /* A pill whose label and video mark are centred TOGETHER, as Comb's is: a
+     label centred in the pill with the mark pushed to its edge read as one
+     cramped word. The hit box is still the whole pill. */
+  function rewardPill(label, x, w, cy) {
+    const box = UI.drawPill(ctx, '', x + w / 2, cy, { w });
+    const BW = 22, GAP = 9;
+    ctx.font = '700 ' + UI.PILL.font + 'px Inter, sans-serif';
+    const lw = ctx.measureText(label).width;
+    const lx = x + w / 2 - (lw + GAP + BW) / 2;
+    ctx.fillStyle = UI.PILL.text;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(label, lx, cy + 1);
+    UI.drawVideoMark(ctx, lx + lw + GAP + BW / 2, cy, BW, false);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    return box;
   }
 
   // ---------- TUNING HARNESS ----------
@@ -1190,7 +1437,7 @@
     lastT = now;
     fpsN++; fpsT += dt;
     if (fpsT >= 0.5) { fps = fpsN / fpsT; fpsN = 0; fpsT = 0; }
-    update(dt);
+    if (!adPaused) update(dt);
     render(now);
     requestAnimationFrame(frame);
   }
@@ -1223,6 +1470,13 @@
     get world() { return world; }, get L() { return L; },
     get phase() { return phase; }, set phase(v) { phase = v; },
     get cardMetrics() { return cardMetrics; },
+    // Each card's detector reports only while its own card is up.
+    rulesFit() { return phase === 'intro' && cardMetrics.card === 'rules' ? cardMetrics : null; },
+    overFit() { return phase === 'over' && cardMetrics.card === 'over' ? cardMetrics : null; },
+    // The app: kept moments, what One more go did, and the run count for ads.
+    get app() { return { inApp: inApp(), snaps: snaps.length, continued, lastContinue, runsEnded,
+                         lastInterstitial, adPaused, adBusy, offer: phase === 'over' && offerMore() }; },
+    set lastInterstitial(v) { lastInterstitial = v; },
     get demoState() { return demoState; },
     get mode() { return MODE; }, TUNE: TUNE, TIER_COL: TIER_COL, ART: ART, TOK: TOK,
     start: startRun, drop: dropPiece,
