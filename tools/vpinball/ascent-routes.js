@@ -44,3 +44,39 @@ for (const room of SIM.ROOMS.map((R, i) => i).filter((i) => SIM.ROOMS[i].stage =
 }
 console.log(notes.join('\n'));
 console.log('\nconst ROCKET_ROUTES = ' + JSON.stringify(table) + ';');
+
+// THE ENGINES (R3): their own targets. The next shot there is a gauge still dark (AMBER), an umbilical arm (BLUE), a
+// turbopump and then the fuel line while it spins (RED), and the canister. Each target's route as above: from the side with
+// more flips that strike it, the median of the ball's paths back from the strike. Prints ENGINE_ROUTES for render3d.js.
+{
+  const room = 3, y0 = SIM.ROOMS[room].y0;
+  const T = [];
+  SIM.GAUGES.forEach((id, k) => T.push({ n: 'gauge' + k, f: (w) => w.standT[id] === w.t }));
+  [0, 1].forEach((s) => T.push({ n: 'umb' + s, f: (w) => SIM.BANKS[4 + s].ids.some((id) => !w.drops[id]) }));
+  SIM.PUMPS.forEach((b, k) => T.push({ n: 'pump' + k, f: (w) => w.bumpT[b] === w.t }));
+  T.push({ n: 'fuel', f: (w) => w.rail === SIM.RAMP_F.id });
+  const can = SIM.SAUCERS.find((s) => s.room === room && s.kind === 'can');
+  T.push({ n: 'can', f: (w) => w.hold >= 0 && Math.hypot(w.x - can.x, w.y - can.y) < 30 });
+  const hits = {}; for (const t of T) hits[t.n] = { L: [], R: [] };
+  for (const side of ['L', 'R']) for (const pumped of [false, true]) {
+    const w0 = B.cradled(room, side, 'closed'); w0.g.saveUntil = -1; if (pumped) w0.g.E.pumpUntil = [1e9, 1e9];
+    for (let tf = 150; tf <= 720; tf += 2) {
+      const w = SIM.clone(w0); SIM.setKeys(w, false, false); const path = [], seen = new Set();
+      for (let i = 0; i < HZ * 2.5; i++) {
+        const tms = i * 1000 / HZ, on = tms >= tf && tms < tf + 250;
+        SIM.setKeys(w, on && side === 'L', on && side === 'R'); SIM.stepOnce(w);
+        if (tms >= tf) path.push([w.x, w.y - y0]);
+        for (const t of T) if (!seen.has(t.n) && (t.n === 'fuel') === pumped && t.f(w)) { seen.add(t.n); hits[t.n][side].push(path.slice()); }
+        if (w.phase !== 'play' || w.room !== room || w.hold >= 0 || (w.rail >= 0) || tms > tf + 1500) break;
+      }
+    }
+  }
+  const out = {}, en = [];
+  for (const t of T) {
+    const side = hits[t.n].L.length >= hits[t.n].R.length ? 'L' : 'R', H = hits[t.n][side], pts = [];
+    for (const d of D) { const ps = H.map((p) => back(p, d)).filter(Boolean); if (ps.length < Math.max(3, H.length * 0.6)) break; pts.push([Math.round(med(ps.map((p) => p[0]))), Math.round(med(ps.map((p) => p[1])))]); }
+    out[t.n] = pts; en.push('pad   ' + t.n.padEnd(7) + side + ' ' + (H.length * 2) + ' ms of flips (the other side ' + hits[t.n][side === 'L' ? 'R' : 'L'].length * 2 + ')' + (pts.length ? '' : ': NO ROUTE'));
+  }
+  console.log('\n' + en.join('\n'));
+  console.log('\nconst ENGINE_ROUTES = ' + JSON.stringify(out) + ';');
+}

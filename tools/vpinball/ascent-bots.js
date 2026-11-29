@@ -369,6 +369,114 @@ function printDrillMapR(dm, room) {
       console.log('  ' + name.padEnd(20) + ('total ' + tot + ' ms').padEnd(15) + ('widest ' + wid).padEnd(12) + ws.filter((x) => x[1] - x[0] >= 4).map((x) => x[0] + '-' + x[1]).join(' ')); }
   }
 }
+// ---------- THE ENGINES' MAP (R3): every flip from each cradle, 2 ms steps, and what it does ----------
+// The engines' drills are chains over many parts, so the map records each part a flip reaches before the ball comes back
+// to the flippers: the gauges lit, the umbilical and throttle targets knocked down, the pumps and valves struck, the fuel
+// line (ridden to its end, or in and rolled back), the way up, the canister, the vents, the lanes, and how it ended (an
+// outlane, the drain, the door). `pumped`: made with a turbopump spinning (the fuel line then carries the ball);
+// `open`: with the gate open (liftoff done), for the way up.
+function engOutcome(w0, side, flipAt, hold) {
+  const w = SIM.clone(w0), y0 = SIM.ROOMS[3].y0; hold = hold || 250;
+  SIM.setKeys(w, false, false); w.events.length = 0;
+  const r = { gauges: [0, 0, 0, 0], umb: [0, 0], thr: 0, pumps: [0, 0], valves: 0, fuel: 0, fuelIn: 0, neck: 0, can: 0, vents: [0, 0], lanes: 0, out: 0, foot: 0, door: 0, t: -1 };
+  const d0 = w.drops.slice(); let up = false;
+  for (let i = 0; i < HZ * 3.5; i++) {
+    const tms = i * 1000 / HZ, on = tms >= flipAt && tms < flipAt + hold;
+    SIM.setKeys(w, on && side === 'L', on && side === 'R'); SIM.stepOnce(w);
+    SIM.GAUGES.forEach((id, k) => { if (w.standT[id] === w.t) r.gauges[k]++; });
+    SIM.VENTS_E.forEach((id, k) => { if (w.standT[id] === w.t) r.vents[k]++; });
+    SIM.PUMPS.forEach((b, k) => { if (w.bumpT[b] === w.t) r.pumps[k]++; });
+    SIM.VALVES.forEach((b) => { if (w.bumpT[b] === w.t) r.valves++; });
+    for (const e of w.events) {
+      if (e === 'S:fuel') { r.fuel = 1; if (r.t < 0) r.t = tms - flipAt; } else if (e === 'S:fuelFail') r.fuelIn = 1; else if (e === 'S:neck') { r.neck = 1; if (r.t < 0) r.t = tms - flipAt; }
+      else if (e === 'S:can') r.can = 1; else if (e === 'S:rocketHit') r.door = 1; else if (e === 'S:lanes') r.lanes++;
+    }
+    w.events.length = 0;
+    if (w.phase !== 'play') { if (w.phase === 'drain' || w.phase === 'over') r[w.stats.E.outDrains ? 'out' : 'foot'] = 1; break; }
+    if (w.rail === SIM.RAMP_E.id) { r.neck = 1; if (r.t < 0) r.t = tms - flipAt; break; }
+    if (w.hold >= 0 || (w.rail >= 0 && w.rail !== SIM.RAMP_F.id)) break;
+    if (w.y < y0 + 760) up = true;
+    if (up && w.rail < 0 && w.y > y0 + 840 && tms > flipAt + hold) break;
+  }
+  r.umb = [[12, 13, 14], [15, 16, 17]].map((ids) => ids.filter((k) => d0[k] && !w.drops[k]).length);
+  r.thr = [18, 19, 20].filter((k) => d0[k] && !w.drops[k]).length;
+  return r;
+}
+function engMap(opt) {
+  const o = opt || {}, out = {};
+  for (const side of ['L', 'R']) {
+    const w = cradled(3, side, o.open ? 'open' : 'closed');
+    w.g.saveUntil = -1;
+    if (o.pumped) w.g.E.pumpUntil = [1e9, 1e9];
+    const rows = [];
+    for (let tf = DSWEEP[0]; tf <= DSWEEP[1]; tf += DSTEP) rows.push(Object.assign({ tf }, engOutcome(w, side, tf)));
+    out[side] = rows;
+  }
+  return out;
+}
+function printEngMap(dm, label) {
+  console.log('\nTHE ENGINES\' MAP, ' + label + '  (2 ms steps)');
+  const gl = (k) => 'gauge ' + (k + 1) + ' (' + SIM.EP.gauges[k].join(',') + ')';
+  const lines = [[gl(0), (r) => r.gauges[0]], [gl(1), (r) => r.gauges[1]], [gl(2), (r) => r.gauges[2]], [gl(3), (r) => r.gauges[3]],
+    ['umbilical, left', (r) => r.umb[0]], ['umbilical, right', (r) => r.umb[1]], ['throttle', (r) => r.thr], ['pump, left', (r) => r.pumps[0]], ['pump, right', (r) => r.pumps[1]], ['valves', (r) => r.valves],
+    ['fuel line, ridden', (r) => r.fuel], ['fuel line, rolled back', (r) => r.fuelIn && !r.fuel], ['way up', (r) => r.neck], ['the gate (shut)', (r) => r.door], ['canister', (r) => r.can],
+    ['vent, left', (r) => r.vents[0]], ['vent, right', (r) => r.vents[1]], ['I G N lanes', (r) => r.lanes], ['outlane', (r) => r.out], ['drain', (r) => r.foot]];
+  const sum = {};
+  for (const side of ['L', 'R']) {
+    console.log('\npad ' + side);
+    for (const [name, f] of lines) { const ws = windowsOf(dm[side], f); if (!ws.length) continue; const tot = ws.reduce((a, b) => a + b[1] - b[0], 0), wid = Math.max(...ws.map((x) => x[1] - x[0]));
+      (sum[name] = sum[name] || {})[side] = wid;
+      console.log('  ' + name.padEnd(24) + ('total ' + tot + ' ms').padEnd(15) + ('widest ' + wid).padEnd(12) + ws.filter((x) => x[1] - x[0] >= 4).map((x) => x[0] + '-' + x[1]).join(' ')); }
+  }
+  return sum;
+}
+// What a flip at each delay is worth in the engines now: the drills while the gate is shut (a gauge still dark a quarter of
+// AMBER; a standing umbilical target a third of half of BLUE, or of all of it while the first arm's window is open; a
+// pumped ride half of RED, a pump hit a fifth while no pump spins); after liftoff, by POLICY: 'rush' goes straight up,
+// 'arm' first earns what comes up with it (a kickback a side, the ladder to the centre post and the extra ball, the
+// extra ball itself at the canister), for up to ARM_T s. A drain (or an outlane with no kickback) costs half.
+const ARM_T = 90;
+function engGoal(w, pol) {
+  const g = w.g, E = g.E;
+  if (!SIM.rocketOpen(w, 0)) return 'drills';
+  if (pol !== 'arm' || w.t - g.liftAt > ARM_T) return 'up';
+  const need = !g.kick[0] || !g.kick[1] || E.extraLit || (!E.extraGot && E.rung < 4) || (!g.post && E.rung < 3);
+  return need ? 'arm' : 'up';
+}
+function engValue(w, rs, rp, goal) {
+  const g = w.g, E = g.E, D = g.drillR[0], pumping = SIM.pumpOn(w) && Math.max(E.pumpUntil[0], E.pumpUntil[1]) - w.t > 1.2;
+  const r = pumping ? rp : rs;
+  let v = 0;
+  if (goal === 'drills') {
+    if (D[2] < 0) for (let k = 0; k < 4; k++) if (r.gauges[k] && !E.gauges[k]) v += 0.25;
+    if (D[1] < 0) {
+      // BLUE: a target on one arm, then one on the other within UMB_WIN: while the window runs, the other arm is worth it all
+      const urgent = E.umbSide >= 0 && w.t - E.umbT < K.UMB_WIN - 1.5;
+      for (const s of [0, 1]) { const up = SIM.BANKS[4 + s].ids.filter((k) => w.drops[k]).length;
+        if (r.umb[s] && up) v += urgent ? (s === 1 - E.umbSide ? 1 : 0) : 0.4; }
+    }
+    if (D[0] < 0) v += pumping ? (r.fuel ? 0.5 : 0) : (r.pumps[0] || r.pumps[1] ? 0.2 : 0);
+  } else if (goal === 'arm') {
+    if (E.extraLit && r.can) v += 1;
+    for (const s of [0, 1]) if (!g.kick[s]) { const up = SIM.BANKS[4 + s].ids.filter((k) => w.drops[k]).length; v += Math.min(r.umb[s], up) / 3 * 0.4; }
+    if (E.rung < 4 || !E.extraGot) v += pumping ? (r.fuel ? 0.6 : 0) : (r.fuel ? 0.6 : r.pumps[0] || r.pumps[1] ? 0.15 : 0);
+  } else if (r.neck) v += 1;
+  if (r.foot || (r.out && !(g.kick[0] && g.kick[1]))) v -= 0.5;
+  // the shut gate throws the ball straight back down the middle: a quarter of the engines' drains came off it
+  if (goal === 'drills' && r.door) v -= 0.15;
+  return v;
+}
+function engPick(aim, side, w, goal) {
+  const rs = (goal === 'drills' ? aim.eng.shut : aim.eng.open)[side], rp = (goal === 'drills' ? aim.eng.pumped : aim.eng.openP)[side];
+  const val = rs.map((r, i) => engValue(w, r, rp[i], goal));
+  let best = null;
+  for (let i = 0; i < rs.length; i++) {
+    let s2 = 0, n = 0;
+    for (let j = 0; j < rs.length; j++) { const d = (rs[j].tf - rs[i].tf) / AIM_S; if (Math.abs(d) > 3) continue; const kk = Math.exp(-0.5 * d * d); s2 += kk * val[j]; n += kk; }
+    const e = s2 / n; if (!best || e > best.e) best = { tf: rs[i].tf, e };
+  }
+  return best;
+}
 // a hit on a drill still to do is 1/R_HITS of it (capped at what is left); a drain costs a ball
 function drillPickR(dm, side, w) {
   const g = w.g, k = w.room - 3, rows = dm[side];
@@ -498,7 +606,21 @@ function aimerKeys(w, st, aim, sigma, r, refill) {
       }
       // the rocket with this room's gate shut: its drills by the room's drill map; on the pad, once the third is done,
       // hold the cradle through ignition until the rocket has lifted off
-      if (!pick && w.room >= 3 && aim.drillR && !SIM.rocketOpen(w, w.room - 3) && !(want[0] === 'can' && usable(here, 'can'))) {
+      // the engines (R3): its drills, then by policy (rush, or arm first), by the engines' map
+      if (!pick && w.room === 3 && aim.eng && !(want[0] === 'can' && usable(here, 'can') && !(w.g.E.extraLit))) {
+        if (w.g.gateRAt[0] >= 0 && !SIM.rocketOpen(w, 0)) return [side === 'L', side === 'R'];       // ignition: hold the cradle
+        const goal = engGoal(w, st.policy);
+        if (goal !== 'up') {
+          const other = side === 'L' ? 'R' : 'L', bh = engPick(aim, side, w, goal), bt = engPick(aim, other, w, goal);
+          if (bt && bh && bt.e > 1.6 * bh.e && bt.e > 0.05 && usable(here, 'pass') && !st.passed) pick = 'pass';
+          else if (bh && bh.e > 0) { pick = 'drill'; drillAt = bh.tf; }
+        } else {
+          const other = side === 'L' ? 'R' : 'L', bh = engPick(aim, side, w, 'up'), bt = engPick(aim, other, w, 'up');
+          if (bt && bh && bt.e > 1.6 * bh.e && bt.e > 0.05 && usable(here, 'pass') && !st.passed) pick = 'pass';
+          else if (bh && bh.e > 0) { pick = 'drill'; drillAt = bh.tf; }
+        }
+      }
+      if (!pick && w.room >= 4 && aim.drillR && !SIM.rocketOpen(w, w.room - 3) && !(want[0] === 'can' && usable(here, 'can'))) {
         if (w.g.gateRAt[w.room - 3] >= 0) return [side === 'L', side === 'R'];
         const dm = aim.drillR[w.room], other = side === 'L' ? 'R' : 'L', bh = drillPickR(dm, side, w), bt = drillPickR(dm, other, w);
         if (bt && bh && bt.e > 1.6 * bh.e && usable(here, 'pass') && !st.passed) pick = 'pass';
@@ -556,7 +678,7 @@ function play(policy, seed, maxT, aim, opts) {
   const o = opts || {};
   const w = SIM.create({ seed, stage: o.stage || 0 });
   const r = rngFrom(seed * 7919 + 13);
-  const st = { rx: newReflex(), mL: { on: false, until: 0 }, mR: { on: false, until: 0 }, shot: null, still: 0, cool: 0, picks: {}, passed: false, result: {}, release: null };
+  const st = { rx: newReflex(), mL: { on: false, until: 0 }, mR: { on: false, until: 0 }, shot: null, still: 0, cool: 0, picks: {}, passed: false, result: {}, release: null, policy: o.arm || 'rush' };
   const sigma = o.sigma || 0, refill = o.refill || 'low';
   let readySince = -1;
   while (w.phase !== 'over' && w.phase !== 'won' && w.t < maxT) {
@@ -604,6 +726,7 @@ function play(policy, seed, maxT, aim, opts) {
     hallOpened: s.gateHT >= 0, hallT: s.gateHT, drillHT: s.drillHT.slice(),
     hatchOpened: s.hatchT >= 0, hatchT: s.hatchT, drillTT: s.drillTT.slice(), drillsT: SIM.drillsDoneT(w.g), hatchHits: s.hatchHits, rides: s.rides.slice(),
     ballsLost: s.ballsLost, lostAir: s.lostAir, extraBalls: s.extraBalls,
+    E: Object.assign({}, s.E), engT: s.liftT >= 0 ? s.liftT - (s.rocketT0 > 0 ? s.rocketT0 : 0) : -1,
     stage: w.g.stage, orbited: s.orbited, orbitT: s.orbitT, liftT: s.liftT, stageT: s.stageT, drillRT: s.drillRT.map((a) => a.slice()), roomDrains: s.roomDrains, drainsR: s.drainsR.slice(), necksR: s.necksR.slice(), rocketHits: s.rocketHits };
 }
 
@@ -639,11 +762,12 @@ function summarise(label, res) {
     roomDrains: +mean((g) => g.roomDrains || 0).toFixed(2), drainsR: [0, 1, 2].map((k) => +mean((g) => (g.drainsR ? g.drainsR[k] : 0)).toFixed(2)),
     // time spent in each rocket room (to the room's way up, or the end), per run that reached it
     reachedR: [3, 4, 5].map((r) => +(100 * res.filter((g) => g.maxRoom >= r).length / res.length).toFixed(0)),
+    E: Object.fromEntries(Object.keys(res[0].E || {}).map((k) => [k, +mean((g) => g.E[k]).toFixed(2)])),
     ends, nudges: +mean((g) => g.nudges).toFixed(3), railNudges: +mean((g) => g.railNudges).toFixed(3),
     pocketsAt: Object.entries(pk).sort((a, b) => b[1] - a[1]).slice(0, 5).map((e) => e[0] + ' x' + e[1]).join('  ') };
 }
 
-module.exports = { SIM, playWorld, cradled, outcome, shotMap, aimTable, play, summarise, reflexSides, printShotMap, drillMap, printDrillMap, drillPick, drillMapT, printDrillMapT, drillPickT, drillMapH, printDrillMapH, drillPickH, drillMapR, printDrillMapR, drillPickR };
+module.exports = { engMap, printEngMap, engOutcome, SIM, playWorld, cradled, outcome, shotMap, aimTable, play, summarise, reflexSides, printShotMap, drillMap, printDrillMap, drillPick, drillMapT, printDrillMapT, drillPickT, drillMapH, printDrillMapH, drillPickH, drillMapR, printDrillMapR, drillPickR };
 
 if (require.main === module) {
   const argv = process.argv.slice(2), cmd = argv[0] || 'shots';
@@ -652,6 +776,7 @@ if (require.main === module) {
   if (cmd === 'shots') { const map = shotMap(); printShotMap(map); printDrillMap(drillMap()); printDrillMapT(drillMapT()); if (argv.includes('--aim')) console.log(JSON.stringify(aimTable(map), null, 1)); }
   if (cmd === 'tankmap') printDrillMapT(drillMapT());
   if (cmd === 'hallmap') printDrillMapH(drillMapH());
+  if (cmd === 'engmap') { printEngMap(engMap(), 'gate shut, no pump spinning'); printEngMap(engMap({ pumped: true }), 'a pump spinning'); printEngMap(engMap({ open: true }), 'gate open (after liftoff)'); }
   if (cmd === 'rocketmap') { const map = shotMap().filter((c) => c.room >= 3); printShotMap(map); for (const room of [3, 4, 5]) printDrillMapR(drillMapR(room), room); }
   if (argv.includes('--nohatch')) K.HATCH = false;          // the tank as it was before its hatch, for comparison
   if (cmd === 'play' || cmd === 'bots') {
@@ -659,6 +784,7 @@ if (require.main === module) {
     if (flag('gburn')) K.G_BURN = +flag('gburn'); if (flag('gupper')) K.G_UPPER = +flag('gupper');
     const map = shotMap(), aim = aimTable(map); aim.drill = drillMap(); aim.drillT = drillMapT(false); aim.drillH = drillMapH('closed');
     aim.drillR = { 3: drillMapR(3), 4: drillMapR(4), 5: drillMapR(5) };
+    aim.eng = { shut: engMap(), pumped: engMap({ pumped: true }), open: engMap({ open: true }), openP: engMap({ open: true, pumped: true }) };
     const stage = +flag('stage', 0);
     const n = +(cmd === 'bots' ? args[0] || 100 : args[1] || 100), first = cmd === 'bots' ? 1 : +(args[2] || 1), maxT = +(cmd === 'bots' ? args[1] || 900 : args[3] || 900);
     const runs = cmd === 'bots'
@@ -667,7 +793,7 @@ if (require.main === module) {
     for (const [policy, sigma, refill] of runs) {
       const res = [];
       for (let i = 0; i < n; i++) {
-        const g = play(policy, first + i, maxT, aim, { sigma, refill, stage });
+        const g = play(policy, first + i, maxT, aim, { sigma, refill, stage, arm: flag('arm', 'rush') });
         res.push(g);
         if (argv.includes('--each')) console.log(JSON.stringify(Object.assign({ policy }, g, { pockets: g.pockets.slice(0, 3) })));
       }
