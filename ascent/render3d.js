@@ -102,16 +102,30 @@ const HALL_LOOK = { emissive: 0.72, clearcoat: 0.2, env: 0.06, lampA: 0.3, insGa
 // blue, the oxygen tank's orange, the Earth), cream and steel left near neutral (`satLo`: saturated evenly, they turned
 // yellow), a contrast curve, the blacks left black. The pad's GI is a cool white: its warm GI turned the cream panel
 // yellow. Measured the same way, on a phone: the engines 64 colourful and 11.4:1, the fuel tanks 120-130 and 9.9:1,
-// the capsule 62 and 12:1.
+// the capsule 62 and 12:1. (That pass made the painting as loud as the parts: the second, the same day, is in TONE.)
 const ROCKET_LOOK = { emissive: 0.72, clearcoat: 0.2, env: 0.06, lampA: 0.3, insGain: 2.8 };
 const ROOM_LOOK = [GYM_LOOK, TANK_LOOK, HALL_LOOK, ROCKET_LOOK, ROCKET_LOOK, ROCKET_LOOK];
 const TONE = [
-  { exp: [[0, 0.07], [0.16, 0.095], [0.5, 0.14], [0.86, 0.13], [1, 0.13]], sat: 2.1, shadow: [0.8, 0.5, 0.8], hi: [1.16, 0.95, 0.72], con: 0.52, vignette: 0.55 },   // the gym: warm amber
-  { exp: [[0, 0.062], [0.45, 0.076], [0.55, 0.22], [1, 0.21]], sat: 4.2, duo: [0.0, 0.6, 0.8], duoK: 0.5, duoY: [[0, 0.85], [0.5, 0.85], [0.56, 0.45], [1, 0.45]], shadow: [0.3, 0.8, 1.0], hi: [0.75, 1.0, 1.0], con: 0.7, vignette: 0.55 },   // the tank: deep aqua-teal at night, the water its richest colour
-  { exp: [[0, 0.16], [0.3, 0.22], [0.62, 0.3], [1, 0.3]], sat: 3.8, shadow: [0.38, 0.68, 1.45], con: 0.5, vignette: 0.5 },   // the hall: steel blue at night, its bulbs amber
-  { exp: [[0, 0.66], [0.6, 0.66], [0.85, 0.76], [1, 0.82]], sat: 3.4, satLo: 1.15, satC: [0.35, 0.7], shadow: [0.7, 0.86, 1.2], con: 0.38, vignette: 0.35 },   // the engines: steel and cream, the fire and the copper vivid
-  { exp: [[0, 0.66], [1, 0.66]], sat: 2.2, satLo: 1.15, satC: [0.35, 0.7], shadow: [0.75, 0.88, 1.15], con: 0.38, vignette: 0.35 },   // the fuel tanks: the oxygen tank orange (not red: the red drill reads on it), the fuel blue
-  { exp: [[0, 0.66], [1, 0.73]], sat: 4.4, satLo: 1.15, satC: [0.35, 0.7], shadow: [0.6, 0.95, 1.12], con: 0.38, vignette: 0.35 },   // the capsule: teal panels, cream dials, the Earth and space deep
+  // (2026-11-29, the training rooms' colour lifted to meet the rocket's, in the gamma space, and their paintings softened
+  // (`soft`) so the lift does not cost the parts their edge: colourful 49/50/45 -> 56/73/51, the parts' edges against
+  // the painting's clutter 12.2/8.6/6.0 -> 20.3/12.9/10.2, on a phone)
+  { exp: [[0, 0.07], [0.16, 0.095], [0.5, 0.14], [0.86, 0.13], [1, 0.13]], sat: 3.8, satLo: 1.5, satC: [0.2, 0.6], soft: [10, 0.4], shadow: [0.8, 0.5, 0.8], hi: [1.16, 0.95, 0.72], con: 0.52, vignette: 0.55 },   // the gym: warm amber
+  { exp: [[0, 0.062], [0.45, 0.076], [0.55, 0.22], [1, 0.21]], sat: 5.4, satLo: 1.6, satC: [0.2, 0.6], soft: [10, 0.4], duo: [0.0, 0.6, 0.8], duoK: 0.5, duoY: [[0, 0.85], [0.5, 0.85], [0.56, 0.45], [1, 0.45]], shadow: [0.3, 0.8, 1.0], hi: [0.75, 1.0, 1.0], con: 0.7, vignette: 0.55 },   // the tank: deep aqua-teal at night, the water its richest colour
+  { exp: [[0, 0.16], [0.3, 0.22], [0.62, 0.3], [1, 0.3]], sat: 5.0, satLo: 2.6, satC: [0.08, 0.4], soft: [10, 0.4], shadow: [0.38, 0.68, 1.45], con: 0.5, vignette: 0.5 },   // the hall: steel blue at night, its bulbs amber
+  // the rocket, second pass (owner on the pad, 2026-11-29: "hard to differentiate which is the painting on the table and
+  // which are the objects to hit. They all have equal prominence and they are all equally lit. Especially the machinery
+  // on the background"). The first pass graded the paintings bright (0.66 of their light): measured on a phone, 26% of
+  // the pad's painting was as bright as its parts' median, 67% of the fuel tanks' (the training rooms: 2-6%), and the
+  // parts' edges stood out of the painting's own clutter 2.1x (the fuel tanks 4.4, the capsule 3.0; the training rooms
+  // 6.0-12.2). Now each is a deep room lit by its machine, as the training rooms are: darker, its fine detail softened
+  // (`soft`: the painted turbopumps and dials go quiet), its brightest light rolled off under the parts' (`cap`), and the
+  // pad's and the capsule's near-neutral cream and steel recoloured (`duo`, `duoC`) to a colour that stays rich in the
+  // dark (cream went to mud): the pad deep blue round its red pipes and fire, the capsule teal. The parts' edges against
+  // the clutter: the engines 9.9, the fuel tanks 19.7, the capsule 13.0 (desktop, drawn smaller: 6.5, 9.8, 6.8, from 1.8, 2.9, 2.2);
+  // no painting as bright as the parts' bright quarter; colourful 63, 121, 48.
+  { exp: [[0, 0.38], [0.6, 0.38], [0.85, 0.426], [1, 0.464]], sat: 5.0, satLo: 1.6, satC: [0.35, 0.7], soft: [14, 0.25], duo: [0.2, 0.35, 0.95], duoK: 0.75, duoC: [0.35, 0.6], cap: [0.06, 0.13], shadow: [0.85, 0.75, 0.9], con: 0.45, vignette: 0.45 },   // the engines: deep blue steel, the red pipes and the fire
+  { exp: [[0, 0.45], [1, 0.45]], sat: 2.6, satLo: 1.3, satC: [0.35, 0.7], soft: [12, 0.3], cap: [0.06, 0.12], shadow: [0.75, 0.88, 1.15], con: 0.45, vignette: 0.5 },   // the fuel tanks: the oxygen tank orange (not red: the red drill reads on it), the fuel blue
+  { exp: [[0, 0.4], [1, 0.44]], sat: 4.6, satLo: 1.5, satC: [0.35, 0.7], soft: [12, 0.3], duo: [0.1, 0.6, 0.7], duoK: 0.4, duoC: [0.25, 0.5], cap: [0.06, 0.12], shadow: [0.6, 0.95, 1.12], con: 0.45, vignette: 0.45 },   // the capsule: teal panels, the Earth and space deep
 ];
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -2250,12 +2264,22 @@ export function create(o) {
     const [sr, sg, sb] = T.shadow, [hr, hg, hb] = T.hi || [1, 1, 1], SAT = T.sat, CON = T.con || 0.22, enc = (v) => toS[v <= 0 ? 0 : v >= 1 ? N : (v * N + 0.5) | 0];
     // the tank's duotone: its teal at unit luminance, and how much of each pixel's colour it replaces (none in the gym)
     const DK = T.duo ? T.duoK : 0, DL = T.duo ? 0.2126 * T.duo[0] + 0.7152 * T.duo[1] + 0.0722 * T.duo[2] : 1, [dr, dg, db] = T.duo ? T.duo.map((v) => v / DL) : [0, 0, 0];
+    // `soft`: [blur in painting pixels, the share of fine detail kept]: each pixel is a blur of the painting plus that share
+    // of its own difference from it, in linear light, so the painting's big shapes and colours stay and its rivets, pipes
+    // and dials go quiet: printed machinery behind the parts, not parts. (Owner on the pad, 2026-11-29: "hard to
+    // differentiate which is the painting on the table and which are the objects to hit".)
+    let sd = null; const SK = T.soft ? T.soft[1] : 1;
+    if (T.soft) { const bc = cv(W, H), bg = bc.getContext('2d', { willReadFrequently: true }); bg.filter = 'blur(' + T.soft[0] + 'px)'; bg.drawImage(g.canvas, 0, 0); sd = bg.getImageData(0, 0, W, H).data; }
     for (let y = 0; y < H; y++) {
       const fy = y / H, ey = expAt(fy), vy = (fy - 0.55) * (fy - 0.55), dk = T.duoY ? curveAt(T.duoY, fy) : DK;
       for (let x = 0; x < W; x++) {
         const fx = x / W, vig = 1 - T.vignette * Math.min(1, ((fx - 0.5) * (fx - 0.5) * 1.6 + vy) * 2.2), e = ey * vig, j = (y * W + x) * 4;
         let r = toL[d[j]], gg = toL[d[j + 1]], b = toL[d[j + 2]];
+        if (sd) { const br = toL[sd[j]], bgg = toL[sd[j + 1]], bb = toL[sd[j + 2]]; r = br + (r - br) * SK; gg = bgg + (gg - bgg) * SK; b = bb + (b - bb) * SK; }
         const L = 0.2126 * r + 0.7152 * gg + 0.0722 * b;
+        // (`duoC`: the duotone takes only the near-neutral pixels, by their own chroma in the gamma space, between duoC[0]
+        // and duoC[1]: the gym's sage wall turns teal and the orange wall bars painted across it keep their orange)
+        let c0 = 0; if (T.duoC) { const qr = Math.sqrt(r), qg = Math.sqrt(gg), qb = Math.sqrt(b), mx = Math.max(qr, qg, qb); c0 = mx > 1e-5 ? (mx - Math.min(qr, qg, qb)) / mx : 0; }
         // (`satLo`, the rocket's: a pixel near neutral takes satLo, a coloured one SAT, by its own chroma between satC[0]
         // and satC[1]: the copper, the red stripe, the windows and the tanks deepen, and cream and steel do not turn yellow)
         // (and the rocket's is done in a gamma space, square roots of the light: done in linear light, saturating pushed the
@@ -2263,11 +2287,16 @@ export function create(o) {
         if (T.satLo == null) { r = L + (r - L) * SAT; gg = L + (gg - L) * SAT; b = L + (b - L) * SAT; }
         else { let qr = Math.sqrt(r), qg = Math.sqrt(gg), qb = Math.sqrt(b); const mx = Math.max(qr, qg, qb), cs = mx > 1e-5 ? (mx - Math.min(qr, qg, qb)) / mx : 0, SP = T.satLo + (SAT - T.satLo) * ss(T.satC[0], T.satC[1], cs), Lq = 0.2126 * qr + 0.7152 * qg + 0.0722 * qb;
           qr = Math.max(0, Lq + (qr - Lq) * SP); qg = Math.max(0, Lq + (qg - Lq) * SP); qb = Math.max(0, Lq + (qb - Lq) * SP); r = qr * qr; gg = qg * qg; b = qb * qb; }
-        if (dk) { const Lc = Math.max(0, 0.2126 * r + 0.7152 * gg + 0.0722 * b); r = Math.max(0, r * (1 - dk) + Lc * dr * dk); gg = Math.max(0, gg * (1 - dk) + Lc * dg * dk); b = Math.max(0, b * (1 - dk) + Lc * db * dk); }
+        const dkc = T.duoC ? dk * (1 - ss(T.duoC[0], T.duoC[1], c0)) : dk;
+        if (dkc) { const dk = dkc, Lc = Math.max(0, 0.2126 * r + 0.7152 * gg + 0.0722 * b); r = Math.max(0, r * (1 - dk) + Lc * dr * dk); gg = Math.max(0, gg * (1 - dk) + Lc * dg * dk); b = Math.max(0, b * (1 - dk) + Lc * db * dk); }
         const sh = 1 - Math.min(1, L / 0.36), hl = 1 - sh;
         r *= e * (1 + (sr - 1) * sh) * (1 + (hr - 1) * hl); gg *= e * (1 + (sg - 1) * sh) * (1 + (hg - 1) * hl); b *= e * (1 + (sb - 1) * sh) * (1 + (hb - 1) * hl);
         // contrast about a mid grey (deeper darks, the same middle): depth, not fog
         const L2 = 0.2126 * r + 0.7152 * gg + 0.0722 * b; if (L2 > 1e-5) { const q = Math.pow(L2 / 0.08, CON); r *= q; gg *= q; b *= q; }
+        // `cap`: [knee, ceiling]: the painting's light rolls off above the knee toward the ceiling (its colour kept, all
+        // three channels scaled), so nothing printed is as bright as a lit part: the parts own the top of the range
+        if (T.cap) { const L3 = 0.2126 * r + 0.7152 * gg + 0.0722 * b, k0 = T.cap[0], c1 = T.cap[1];
+          if (L3 > k0) { const q = (k0 + (c1 - k0) * (1 - Math.exp(-(L3 - k0) / (c1 - k0)))) / L3; r *= q; gg *= q; b *= q; } }
         d[j] = enc(r); d[j + 1] = enc(gg); d[j + 2] = enc(b);
       }
     }
