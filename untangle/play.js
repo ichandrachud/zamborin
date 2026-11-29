@@ -23,6 +23,16 @@
   // drift the module was written to end starts again.
   const UI = window.ZAM_UI;
 
+  /* THE APP (Zamborin on the App Store, 2026-11-29). Its shared/app-ads.js
+     replaces ZAM_PORTAL with one named 'app'. Everything the app adds (Skip as a
+     rewarded video, an interstitial after a finished level, Privacy choices on
+     the start card) is behind this, so zamborin.com and the portal packages
+     behave exactly as before. */
+  function inApp() { const P = window.ZAM_PORTAL; return !!P && P.name === 'app'; }
+  // A touch screen never gets asked to press a key.
+  const TOUCH = matchMedia('(pointer: coarse)').matches;
+  const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
   // The band under the playfield that holds the control row. It used to be a
   // 36px strip of hint text, which is one line of instruction the rules card
   // has already given, and 36 is shorter than a house pill anyway.
@@ -409,6 +419,20 @@
     setTimeout(() => tone(1047, 0.22, 0.07,'triangle'), 280);
   }
 
+  /* The app's ads: silent and still for the whole ad, then back to the
+     PLAYER's own sound setting. Untangle has no clock, so pausing means taking
+     no input (a held dot is dropped) until the ad has gone. The mute is not
+     saved: an app closed mid-ad must not come back silent. */
+  let adPaused = false;
+  if (inApp()) {
+    window.ZAM_PORTAL.init({
+      onPause: () => { adPaused = true; dragIdx = -1; dragOrigin = null; dragMovedFar = false; },
+      onResume: () => { adPaused = false; },
+      isMuted: () => !soundOn,
+      setMuted: (m) => { soundOn = !m; },
+    });
+  }
+
   // ---------- STATE ----------
   let scene = 'instructions';   // 'instructions' | 'playing' | 'won'
   let awaitingStart = true;
@@ -443,6 +467,10 @@
   const START_BTN = { x: 0, y: 0, w: 0, h: 0 };
   const SHARE_BTN = { x: 0, y: 0, w: 0, h: 0 };
   const NEXT_BTN  = { x: 0, y: 0, w: 0, h: 0 };
+  const PRIV_BTN  = { x: 0, y: 0, w: 0, h: 0 };   // the app's "Privacy choices", on the start card
+  let completions = 0;        // levels finished this session, for the app's interstitial
+  let lastInterstitial = 0;
+  let skipAnim = null;        // the app's Skip: the dots going home before the next level
   function inRect(r, lx, ly) { return r.w > 0 && lx >= r.x && lx <= r.x + r.w && ly >= r.y && ly <= r.y + r.h; }
 
   // ---------- INIT ----------
@@ -486,6 +514,7 @@
     par = perturbCount;
     moves = 0;
     history = [];
+    skipAnim = null;
     scene = 'playing';
     if (!isRestart) T().gameStart();
     dragIdx = -1;
@@ -540,6 +569,7 @@
 
   canvas.addEventListener('pointerdown', (e) => {
     e.preventDefault();
+    if (adPaused) return;
     ensureAudio();
     const { lx, ly } = logical(e.clientX, e.clientY);
 
@@ -550,6 +580,7 @@
     }
 
     if (awaitingStart) {
+      if (inApp() && inRect(PRIV_BTN, lx, ly)) { window.ZAM_PORTAL.privacyChoices(); return; }
       if (inRect(START_BTN, lx, ly)) {
         awaitingStart = false;
         sfxStart();
@@ -558,7 +589,7 @@
       return;
     }
     if (scene === 'won') {
-      if (inRect(NEXT_BTN, lx, ly))  { initLevel(runLevel + 1); return; }
+      if (inRect(NEXT_BTN, lx, ly))  { nextLevel(); return; }
       if (SHARE_BTN.w > 0 && inRect(SHARE_BTN, lx, ly)) { copyShareString(); return; }
       return;
     }
@@ -618,10 +649,60 @@
     if (awaitingStart && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault(); ensureAudio(); awaitingStart = false; sfxStart(); initLevel(runLevel); return;
     }
-    if (scene === 'won' && (e.key === 'Enter' || e.key === ' ')) {
-      e.preventDefault(); initLevel(runLevel + 1);
+    if (scene === 'won' && !adPaused && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault(); nextLevel();
     }
   });
+
+  /* On from a finished level. In the app, a short interstitial may come first,
+     behind this tap and never over play: not before level 4, every third
+     finished level of the session, at least three minutes apart, as the App
+     Review notes promise. interstitial() always calls back, ad or no ad. */
+  function nextLevel() {
+    const go = () => initLevel(runLevel + 1);
+    if (!inApp()) { go(); return; }
+    const now = Date.now();
+    if (runLevel >= 4 && completions % 3 === 0 && now - lastInterstitial > 180000) {
+      lastInterstitial = now;
+      window.ZAM_PORTAL.interstitial(go);
+    } else go();
+  }
+
+  /* THE APP'S SKIP, a rewarded video, from level 2 and only while one is ready.
+     Watched to the end, the level is passed with no best recorded: the dots go
+     back to the layout every level is scrambled from, the next level is saved
+     as a win saves it, and it opens. Closed early, nothing changes. */
+  function appSkip() {
+    return inApp() && !awaitingStart && scene === 'playing' && runLevel >= 2 && window.ZAM_PORTAL.canReward();
+  }
+  function skipLevel() {
+    if (!appSkip()) return;          // no video ready: nothing for free
+    window.ZAM_PORTAL.rewarded(() => {
+      if (awaitingStart || scene !== 'playing') return;
+      dragIdx = -1; dragOrigin = null; dragMovedFar = false;
+      if (runLevel + 1 > highestLevel) {
+        highestLevel = runLevel + 1;
+        try { localStorage.setItem('zamborin-untangle.highest', String(highestLevel)); } catch (_) {}
+      }
+      try { localStorage.setItem('zamborin-untangle.level', String(runLevel + 1)); } catch (_) {}
+      scene = 'skipped';
+      skipAnim = { from: pos.map((p) => ({ x: p.x, y: p.y })), t0: performance.now() };
+      sfxResolve();
+    }, () => {});
+  }
+  const SKIP_MS = 600, SKIP_HOLD = 500;
+  function stepSkip(now) {
+    if (!skipAnim) return;
+    const t = Math.max(0, now - skipAnim.t0);
+    const k = REDUCED ? 1 : Math.min(1, t / SKIP_MS);
+    const e = 1 - Math.pow(1 - k, 3);
+    for (let i = 0; i < N; i++) {
+      const a = skipAnim.from[i], b = truePositions[i];
+      pos[i].x = a.x + (b.x - a.x) * e;
+      pos[i].y = a.y + (b.y - a.y) * e;
+    }
+    if (t >= SKIP_MS + SKIP_HOLD) { skipAnim = null; initLevel(runLevel + 1); }
+  }
 
   // An undo COSTS a move, which is the rule Prism, Sluice, Bloom and Orbit all
   // settled on for a game with a scored counter. It is also the honest price:
@@ -643,6 +724,7 @@
 
   function onWin() {
     scene = 'won';
+    completions++;
     T().levelComplete(runLevel, moves);
     if (bestThisLevel == null || moves < bestThisLevel) {
       bestThisLevel = moves;
@@ -719,7 +801,11 @@
     const playing = !awaitingStart && scene === 'playing';
     const gap = UI.PILL.gap, wS = UI.PILL.iconW;
     const wU = UI.pillWidth(ctx, 'Undo'), wR = UI.pillWidth(ctx, 'Restart');
-    const total = playing ? wS + gap + wU + gap + wR : wS;
+    // The app's Skip joins the row's end, a round button 44 across, only while
+    // a video is ready. This loop draws every frame, so it comes and goes with
+    // the app's ads on its own, and its hit box with it.
+    const D = UI.PILL.iconW, skip = playing && appSkip();
+    const total = playing ? wS + gap + wU + gap + wR + (skip ? gap + D : 0) : wS;
     const cy = ctrlCY();
     let x = Math.round(W / 2 - total / 2);
 
@@ -734,6 +820,13 @@
     uiButtons.push(Object.assign({}, UI.drawPill(ctx, 'Undo', x + wU / 2, cy, { w: wU, dim: !history.length }), { act: undo }));
     x += wU + gap;
     uiButtons.push(Object.assign({}, UI.drawPill(ctx, 'Restart', x + wR / 2, cy, { w: wR, dim: !moves }), { act: restart }));
+    if (!skip) return;
+    x += wR + gap;
+    const box = UI.drawRound(ctx, x + D / 2, cy);
+    UI.drawIcon(ctx, 'skip', x + D / 2, cy);
+    // The rewarded mark rides the button's top-right edge, so it keeps its size.
+    UI.drawVideoMark(ctx, x + D - 6, cy - D / 2 + 3, 20, false);
+    uiButtons.push(Object.assign({}, box, { key: 'skip', act: skipLevel }));
   }
 
   function drawHUD() {
@@ -903,7 +996,14 @@
     // leaves the top on the frame edge, where floating point decides whether it
     // is on or off and a half-pixel of antialiasing is clipped either way.
     const PAD = 1;
-    const fitFor = (topNat) => Math.min(1, (midY - PAD) / topNat, (midY - btnH - PAD) / 78);
+    /* The app, where Google says the player must be able to change their ad
+       choices (Europe and the UK): a "Privacy choices" pill after the last
+       rule, before the resume line and the CTA. A pill never scales, so it
+       adds its fixed height plus 16 scaled units to what sits under the
+       centre (78 scaled units and the CTA without it). */
+    const priv = inApp() && !!window.ZAM_PORTAL.privacyNeeded();
+    const below = priv ? 94 : 78, belowFixed = btnH + (priv ? UI.PILL.h : 0);
+    const fitFor = (topNat) => Math.min(1, (midY - PAD) / topNat, (midY - belowFixed - PAD) / below);
 
     let showEyebrow = true;
     let s = fitFor(topWithEyebrow);
@@ -912,9 +1012,11 @@
 
     const lineH    = 26 * s;
     const rulesTop = midY - 60 * s;
-    const resumeY  = rulesTop + RULES.length * lineH + 12 * s;
+    const privTop  = priv ? rulesTop + RULES.length * lineH + 4 * s : null;
+    const resumeY  = priv ? privTop + UI.PILL.h + 24 * s
+                          : rulesTop + RULES.length * lineH + 12 * s;
     return {
-      midX, playBot, midY, lineH, rulesTop, resumeY,
+      midX, playBot, midY, lineH, rulesTop, resumeY, privTop,
       scale: s,
       showEyebrow,
       eyebrowY: midY - 170 * s,
@@ -949,6 +1051,14 @@
     ctx.font = '500 ' + L.ruleSize + 'px Inter, sans-serif';
     ctx.fillStyle = C.textDim;
     for (let i = 0; i < RULES.length; i++) ctx.fillText(RULES[i], midX, L.rulesTop + i * L.lineH);
+
+    // Tappable only while it is whole on the card, above the control band.
+    PRIV_BTN.w = 0;
+    if (L.privTop != null) {
+      const b = UI.drawPill(ctx, 'Privacy choices', midX, L.privTop + UI.PILL.h / 2);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      if (b.y >= 0 && b.y + b.h <= L.playBot) Object.assign(PRIV_BTN, b);
+    }
 
     // Show resume / new label
     ctx.font = '700 ' + L.labelSize + 'px Inter, sans-serif';
@@ -1078,12 +1188,16 @@
       SHARE_BTN.w = 0;
     }
 
-    const pulse = 0.55 + 0.45 * Math.sin(now / 350);
-    ctx.globalAlpha = pulse;
-    ctx.font = '700 ' + px(11, s) + 'px Inter, sans-serif';
-    ctx.fillStyle = C.textMute;
-    ctx.fillText('PRESS ENTER FOR NEXT LEVEL', midX, L.hintY);
-    ctx.globalAlpha = 1;
+    // The keyboard hint, only where there is a keyboard: a phone or tablet has
+    // the NEXT LEVEL button above it and no Enter key to press.
+    if (!TOUCH) {
+      const pulse = 0.55 + 0.45 * Math.sin(now / 350);
+      ctx.globalAlpha = pulse;
+      ctx.font = '700 ' + px(11, s) + 'px Inter, sans-serif';
+      ctx.fillStyle = C.textMute;
+      ctx.fillText('PRESS ENTER FOR NEXT LEVEL', midX, L.hintY);
+      ctx.globalAlpha = 1;
+    }
   }
 
   // ---------- SHARE ----------
@@ -1134,6 +1248,7 @@
       return;
     }
 
+    stepSkip(now);
     drawHUD();
     drawPlayfield();
     const crossInfo = detectCrossings();
@@ -1169,16 +1284,34 @@
       const titleTop = L.titleY - ascentAbove(L.titleSize, '800', 'Untangle');
       const top = Math.min(eyeTop, titleTop);
       const bottom = L.btnY + L.btnH;
+      // The app's Privacy choices pill, when it is in: it must clear the last
+      // rule above it and the resume line below it.
+      const lastRuleBot = L.rulesTop + (RULES.length - 1) * L.lineH + L.ruleSize / 2;
+      const privacy = L.privTop == null ? null : {
+        top: Math.round(L.privTop), bottom: Math.round(L.privTop + UI.PILL.h),
+        clearAbove: Math.round(L.privTop - lastRuleBot),
+        clearBelow: Math.round(L.resumeY - L.labelSize / 2 - (L.privTop + UI.PILL.h)),
+      };
       return {
         W: W, H: H, mode: MODE, playBot: L.playBot,
         scale: Math.round(L.scale * 1000) / 1000,
         eyebrow: L.showEyebrow,
         ruleSize: L.ruleSize,
+        privacy: privacy,
         top: Math.round(top), bottom: Math.round(bottom),
         overTop:    Math.round(Math.max(0, -top)),
         overBottom: Math.round(Math.max(0, bottom - L.playBot)),
-        fits: top >= 0 && bottom <= L.playBot,
+        fits: top >= 0 && bottom <= L.playBot &&
+              (!privacy || (privacy.clearAbove > 0 && privacy.clearBelow > 0)),
       };
+    },
+    // The app's ads, for the rig: the interstitial's count and clock, whether
+    // an ad has the game paused, and the start card's and win card's buttons.
+    get ads() { return { completions: completions, lastInterstitial: lastInterstitial, paused: adPaused, soundOn: soundOn, skipping: !!skipAnim }; },
+    adClock(msAgo) { lastInterstitial = Date.now() - msAgo; return lastInterstitial; },
+    buttons() {
+      const r = (b) => (b.w > 0 ? { x: b.x, y: b.y, w: b.w, h: b.h } : null);
+      return { start: r(START_BTN), next: r(NEXT_BTN), privacy: r(PRIV_BTN) };
     },
     get moveHistory() { return history.length; },
     goto(n) {
@@ -1198,7 +1331,7 @@
     controls() {
       drawControls();
       return uiButtons.map(function (b) {
-        return { x: b.x, y: b.y, w: b.w, h: b.h,
+        return { key: b.key || null, x: b.x, y: b.y, w: b.w, h: b.h,
                  onCanvas: b.x >= 0 && b.y >= 0 && b.x + b.w <= W && b.y + b.h <= H };
       });
     },
