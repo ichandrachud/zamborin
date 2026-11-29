@@ -111,7 +111,7 @@ const TONE = [
   // the painting's clutter 12.2/8.6/6.0 -> 20.3/12.9/10.2, on a phone)
   { exp: [[0, 0.07], [0.16, 0.095], [0.5, 0.14], [0.86, 0.13], [1, 0.13]], sat: 3.8, satLo: 1.5, satC: [0.2, 0.6], soft: [10, 0.4], shadow: [0.8, 0.5, 0.8], hi: [1.16, 0.95, 0.72], con: 0.52, vignette: 0.55 },   // the gym: warm amber
   { exp: [[0, 0.062], [0.45, 0.076], [0.55, 0.22], [1, 0.21]], sat: 5.4, satLo: 1.6, satC: [0.2, 0.6], soft: [10, 0.4], duo: [0.0, 0.6, 0.8], duoK: 0.5, duoY: [[0, 0.85], [0.5, 0.85], [0.56, 0.45], [1, 0.45]], shadow: [0.3, 0.8, 1.0], hi: [0.75, 1.0, 1.0], con: 0.7, vignette: 0.55 },   // the tank: deep aqua-teal at night, the water its richest colour
-  { exp: [[0, 0.16], [0.3, 0.22], [0.62, 0.3], [1, 0.3]], sat: 5.0, satLo: 2.6, satC: [0.08, 0.4], soft: [10, 0.4], shadow: [0.38, 0.68, 1.45], con: 0.5, vignette: 0.5 },   // the hall: steel blue at night, its bulbs amber
+  { exp: [[0, 0.16], [0.3, 0.22], [0.62, 0.3], [1, 0.3]], sat: 5.0, satLo: 2.6, satC: [0.08, 0.4], soft: [10, 0.34], shadow: [0.38, 0.68, 1.45], con: 0.5, vignette: 0.5 },   // the hall: steel blue at night, its bulbs amber (detail 0.34 since the camera's tilt: 9.28 at 0.4, 10.5 now)
   // the rocket, second pass (owner on the pad, 2026-11-29: "hard to differentiate which is the painting on the table and
   // which are the objects to hit. They all have equal prominence and they are all equally lit. Especially the machinery
   // on the background"). The first pass graded the paintings bright (0.66 of their light): measured on a phone, 26% of
@@ -1318,15 +1318,23 @@ export function create(o) {
   // fan of blades that spins while the pump does (SIM.pumpOn: a hit spins it PUMP_SPIN s), and a hub. Its edges are value:
   // a light band on the ring's top, the well's shadow.
   function turbine(x, y, r, i) {
+    // (rebuilt 2026-11-29: the first was a flat fan in a ring, "very amateurish". Now a cowling with depth: a steel drum
+    // flaring to a rolled chrome intake lip with rivets round it, a red band, a dark well inside, and the fan sunk in it,
+    // its blades pitched, round a chrome nose cone. Seen from the tilted camera the drum's side and the well both show.)
     const g = new Group(); g.position.set(WX(x), 0, WZ(y)); scene.add(g);
-    g.add(atPos(new Mesh(new CylinderGeometry(r * 1.05, r * 1.1, 10, 40), [M.steel, M.dark, M.steel]), 0, 5, 0));
-    const ring = new Mesh(flat(new TorusGeometry(r * 0.98, 3.2, 10, 40)), M.chrome); ring.position.y = 11; g.add(ring);
-    const fan = new Group(); fan.position.y = 12; g.add(fan);
-    const bladeMat = std({ color: 0xD8DEE8, metalness: 0.8, roughness: 0.25, emissive: 0xFF8A4A, emissiveIntensity: 0 });
-    for (let k = 0; k < 9; k++) { const b = new Mesh(new BoxGeometry(r * 0.78, 1.6, 6.5), bladeMat); b.position.set(Math.cos(k * Math.PI * 2 / 9) * r * 0.45, 0, Math.sin(k * Math.PI * 2 / 9) * r * 0.45); b.rotation.y = -k * Math.PI * 2 / 9; b.rotation.x = 0.5; fan.add(b); }
-    fan.add(atPos(new Mesh(new CylinderGeometry(r * 0.22, r * 0.26, 6, 24), M.chrome), 0, 1, 0));
+    const out = [[1.14, 0], [1.14, 4], [1.04, 7], [1.0, 16], [1.03, 24], [1.1, 29], [1.12, 31]].map(([q, h]) => new Vector2(q * r, h));
+    g.add(new Mesh(new LatheGeometry(out, 44), M.steel));
+    const lip = new Mesh(flat(new TorusGeometry(r * 1.04, 2.6, 10, 44)), M.chrome); lip.position.y = 31; g.add(lip);
+    const well = new Mesh(new LatheGeometry([[0.97, 31], [0.94, 26], [0.92, 14]].map(([q, h]) => new Vector2(q * r, h)), 44), std({ color: 0x14181E, roughness: 0.6, metalness: 0.3, side: DoubleSide })); g.add(well);
+    g.add(atPos(new Mesh(flat(new CircleGeometry(r * 0.93, 44)), std({ color: 0x0B0E12, roughness: 0.8 })), 0, 14.2, 0));
+    const band = new Mesh(new CylinderGeometry(r * 1.015, r * 1.015, 4, 44, 1, true), M.rubberRed || M.rubber); band.position.y = 12; g.add(band);
+    for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, rv = new Mesh(new SphereGeometry(1.5, 8, 6), M.chrome); rv.position.set(Math.cos(a) * r * 1.12, 31.5, Math.sin(a) * r * 1.12); g.add(rv); }
+    const fan = new Group(); fan.position.y = 22; g.add(fan);
+    const bladeMat = std({ color: 0xD8DEE8, metalness: 0.85, roughness: 0.22, emissive: 0xFF8A4A, emissiveIntensity: 0 });
+    for (let k = 0; k < 9; k++) { const a = k * Math.PI * 2 / 9, bl = new Mesh(new BoxGeometry(r * 0.62, 1.4, 7), bladeMat); bl.position.set(Math.cos(a) * r * 0.5, 0, Math.sin(a) * r * 0.5); bl.rotation.set(0, -a, 0.55, 'YXZ'); fan.add(bl); }
+    fan.add(new Mesh(new LatheGeometry([[0.3, -3], [0.28, 1], [0.18, 5], [0.04, 7.5], [0, 7.6]].map(([q, h]) => new Vector2(q * r, h)), 28), M.chrome));
     const glow = new Mesh(flat(new PlaneGeometry(r * 4.4, r * 4.4)), glowMat('#FF9A5A', 0)); glow.position.y = 0.6; g.add(glow);
-    castShadow((c) => { c.beginPath(); c.arc(x, y, r * 1.1, 0, Math.PI * 2); c.fill(); }, 14, 0.5, null, y);
+    castShadow((c) => { c.beginPath(); c.arc(x, y, r * 1.15, 0, Math.PI * 2); c.fill(); }, 31, 0.55, null, y);
     inv('moving', x, y, 'turbine');
     return { g, fan, bladeMat, glow, room: 3, turbine: true, k: (SIM.PUMPS || []).indexOf(i), spin: 0, beacon: -1, cur: 0 };
   }
@@ -1336,18 +1344,24 @@ export function create(o) {
     const B = BSTYLE[room], g = new Group(); g.position.set(WX(x), 0, WZ(y)); scene.add(g);
     const baseTop = room === 0 ? std({ map: PLATE, roughness: 0.45, metalness: 0.55 }) : room === 1 ? M.white : M.steel;
     g.add(atPos(new Mesh(new CylinderGeometry(r * 1.2, r * 1.24, 4, 40), [room === 1 ? M.white : M.iron, baseTop, room === 1 ? M.white : M.iron]), 0, 2, 0));
-    const skirtMat = std({ color: B.skirt, roughness: 0.18, transparent: true, opacity: 0.85, emissive: new Color(B.skirt).multiplyScalar(0.4), emissiveIntensity: 0.6 });
-    g.add(atPos(new Mesh(new CylinderGeometry(r * 1.0, r * 1.04, 3, 40), skirtMat), 0, 5.5, 0));
+    // MOULDED, as a real pop bumper is (2026-11-29, owner: the pieces looked "like a flat 2d game"): a scalloped skirt of
+    // coloured plastic, a waisted white body lit from inside, the chrome ring, and a cap with a rounded lip and a domed
+    // edge round its printed top. Seen from the tilted camera every one of them shows.
+    const skirtMat = std({ color: B.skirt, roughness: 0.18, transparent: true, opacity: 0.88, emissive: new Color(B.skirt).multiplyScalar(0.4), emissiveIntensity: 0.6 });
+    { const N = 12, poly = []; for (let k = 0; k < N * 6; k++) { const a = k / (N * 6) * Math.PI * 2, rr = r * (1.06 + 0.1 * Math.max(0, Math.cos(a * N))); poly.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]); }
+      const sg = new GB(); prism(sg, poly, 4, 8.5, { smooth: true }); const geo = sg.geo(); geo.translate(-WX(x), 0, -WZ(y)); g.add(new Mesh(geo, skirtMat)); }
     const bodyMat = std({ color: 0xFFF1DE, emissive: 0xFFC27A, emissiveIntensity: 1.2, roughness: 0.25 });
-    const body = new Mesh(new CylinderGeometry(r * 0.66, r * 0.66, r * 0.7, 32, 1, true), bodyMat); body.position.y = 7 + r * 0.35; g.add(body);
+    const body = new Mesh(new LatheGeometry([[0.64, 6.5], [0.6, 7 + 0.12 * r], [0.57, 7 + 0.4 * r], [0.62, 7 + 0.62 * r], [0.68, 7 + 0.72 * r]].map(([q, h]) => new Vector2(q * r, h)), 36), bodyMat); g.add(body);
     const ring = new Mesh(flat(new TorusGeometry(r * 0.9, Math.max(1.4, r * 0.07), 10, 40)), M.chrome); ring.position.y = R; g.add(ring);
     const capY = 7 + r * 0.7 + 2;
     // (the hall's beacons are its amber drill's lamps: only the lens gives light, and only once the beacon is lit)
     const capMat = std({ map: CAPS[room], emissiveMap: room === 2 ? BEACON_LENS : CAPS[room], emissive: 0xFFFFFF, emissiveIntensity: 0.62, roughness: 0.14 });
     const sideMat = std({ color: B.side, roughness: 0.16, emissive: B.sideE, emissiveIntensity: 0.5 });
-    const cap = new Mesh(new CylinderGeometry(r * 0.86, r * 0.84, 6, 40), [sideMat, capMat, sideMat]); cap.position.y = capY + 3; g.add(cap);
+    const R0 = r * 0.86, capTop = capY + 7;
+    g.add(new Mesh(new LatheGeometry([[0.62, 0], [0.97, 0], [1.0, 1.2], [1.03, 3], [1.0, 5.2], [0.95, 6.4], [0.86, 7]].map(([q, h]) => new Vector2(q * R0, capY + h)), 40), sideMat));
+    const cap = new Mesh(flat(new CircleGeometry(R0 * 0.86, 40)), capMat); cap.position.y = capTop + 0.05; g.add(cap);
     const glow = new Mesh(flat(new PlaneGeometry(r * 4.4, r * 4.4)), glowMat(B.glow, 0.3)); glow.position.y = 0.6; g.add(glow);
-    castShadow((c) => { c.beginPath(); c.arc(x, y, r * 1.1, 0, Math.PI * 2); c.fill(); }, capY + 6, 0.5, null, y);
+    castShadow((c) => { c.beginPath(); c.arc(x, y, r * 1.1, 0, Math.PI * 2); c.fill(); }, capTop, 0.5, null, y);
     inv('moving', x, y, 'pop bumper');
     return { g, bodyMat, capMat, skirtMat, glow, room, B, beacon: room === 2 ? (SIM.BEACONS || []).indexOf(i) : -1, cur: 0 };
   });
@@ -1407,8 +1421,12 @@ export function create(o) {
       const g = new Group(); g.position.set(WX(x), 0, WZ(y)); scene.add(g);
       const faceMat = std({ map: FACES[kind], roughness: 0.3, emissive: 0xFFFFFF, emissiveMap: FACES[kind], emissiveIntensity: 0.08 });
       if (kind === 'gauge') {
-        g.add(atPos(new Mesh(new CylinderGeometry(15, 16, 18, 36), [M.steel, faceMat, M.steel]), 0, 9, 0));
-        const bezel = new Mesh(flat(new TorusGeometry(15.5, 2.2, 8, 36)), M.chrome); bezel.position.y = 18.5; g.add(bezel);
+        // a gauge with body: a steel case on a short neck, a chrome bezel, a glass dome over the dial catching the light
+        g.add(atPos(new Mesh(new CylinderGeometry(9, 11, 8, 24), M.gun), 0, 4, 0));
+        g.add(atPos(new Mesh(new CylinderGeometry(15.5, 15.5, 16, 36), [M.steel, faceMat, M.steel]), 0, 16, 0));
+        const bezel = new Mesh(flat(new TorusGeometry(15.6, 2.6, 10, 36)), M.chrome); bezel.position.y = 24.2; g.add(bezel);
+        const dome = new Mesh(new SphereGeometry(15, 32, 10, 0, Math.PI * 2, 0, 0.62), std({ color: 0xFFFFFF, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.18, depthWrite: false }));
+        dome.scale.y = 0.45; dome.position.y = 24; dome.renderOrder = 4; g.add(dome);
         castShadow((c) => { c.beginPath(); c.arc(x, y, 17, 0, Math.PI * 2); c.fill(); }, 20, 0.45, null, y);
       } else {
         g.add(atPos(new Mesh(new BoxGeometry(half * 2 + 10, 16, 18), [M.gun, M.gun, faceMat, M.gun, M.gun, M.gun]), 0, 8, 0));
@@ -2661,12 +2679,21 @@ export function create(o) {
   function sizeBuffer() { renderer.setPixelRatio(Math.max(1, prWant - prDrop)); renderer.setSize(canvas.clientWidth || LW, canvas.clientHeight || LH, false); sizeFX(); }
   function layout(lw, lh, r, dpr) { LW = lw; LH = lh; rect = r; prWant = Math.min(DPR_CAP, dpr || window.devicePixelRatio || 1); sizeBuffer(); placeCamera(); }
   const proj = new Matrix4();
+  // TILT (2026-11-29, owner: "the game pieces in general look like a flat 2d game rather than something 3 dimensional"):
+  // the camera stood square to the wall, so every part was seen from straight above, its top and nothing else. Tilted,
+  // it stands toward the flippers' end and looks up the table, as a player does: a bumper's body, a target's face, a
+  // ramp's height and a post's side show. view.tilt in degrees (0 square on); view.fov the lens. The frustum is fitted so
+  // the wall from cy - span/2 to cy + span/2 fills the view rect top to bottom exactly, as square on: every framing rule
+  // in the page (the room's floor at the view's foot, the strip of the room above) holds at any tilt. Pixels stay square,
+  // so the table is wider at its near end, as a real one is.
+  const tmpV = new Vector3();
   function placeCamera() {
-    const span = view.span, k = rect.h / span;
-    const D = (span / 2) / Math.tan(FOV / 2);
-    camera.position.set(WX(view.cx), D, WZ(view.cy)); camera.up.set(0, 0, -1); camera.lookAt(WX(view.cx), 0, WZ(view.cy)); camera.updateMatrixWorld(true);
-    const n = camera.near, rcx = rect.x + rect.w / 2, rcy = rect.y + rect.h / 2, s = n / D / k;
-    proj.makePerspective(-rcx * s, (LW - rcx) * s, rcy * s, -(LH - rcy) * s, n, camera.far);
+    const span = view.span, tilt = (view.tilt || 0) * Math.PI / 180, fov = (view.fov || 30) * Math.PI / 180;
+    const D = (span / 2) / Math.tan(fov / 2);
+    camera.position.set(WX(view.cx), D * Math.cos(tilt), WZ(view.cy) + D * Math.sin(tilt)); camera.up.set(0, 0, -1); camera.lookAt(WX(view.cx), 0, WZ(view.cy)); camera.updateMatrixWorld(true);
+    const tan = (y) => { tmpV.set(WX(view.cx), 0, WZ(y)).applyMatrix4(camera.matrixWorldInverse); return tmpV.y / -tmpV.z; };
+    const tTop = tan(view.cy - span / 2), tBot = tan(view.cy + span / 2), s = (tTop - tBot) / rect.h, n = camera.near, rcx = rect.x + rect.w / 2;
+    proj.makePerspective(-rcx * s * n, (LW - rcx) * s * n, (tTop + rect.y * s) * n, (tTop - (LH - rect.y) * s) * n, n, camera.far);
     camera.projectionMatrix.copy(proj); camera.projectionMatrixInverse.copy(proj).invert();
   }
   const pv = new Vector3();

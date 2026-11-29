@@ -1783,7 +1783,9 @@ const BAND = () => (MODE === 'mobile' ? 64 : 56);
 // machine's: no band under it, and the apron and lockdown bar under the flippers are cropped off.
 const STRIP_H = 62, DRAWER_ROW = 64;
 const topBand = () => (MODE === 'mobile' ? STRIP_H : BAND());
-const PANEL_W = 340, PANEL_GAP = 14;     // the backbox: as wide as the machine leaves room for (the owner's mock puts them side by side)
+// the backbox, beside the machine. 340 across until 2026-11-29, when the owner found it as big as the game: "the game
+// should have more real estate than the scoring side". At 248 the table's column is 438 across (it was 346).
+const PANEL_W = 248, PANEL_GAP = 14;
 const botPad = () => (MODE === 'mobile' ? 0 : 8);
 // How much of the wall the camera spans, top to bottom, in world units.
 // Desktop: 1240, a whole room with a strip of the room above it (the next
@@ -1797,10 +1799,16 @@ const botPad = () => (MODE === 'mobile' ? 0 : 8);
 // at the foot of the screen (PHONE_FOOT under the room's top: in the gym, the
 // top of the apron), and a short phone still shows a whole room
 // (PHONE_SPAN_MIN), narrower.
-const SPAN_DESKTOP = 1240, SPAN_GYM = 1070, GYM_FOOT = 3025;
+// (Desktop, 2026-11-29: the camera came in with the wider column, 1240 to 900 and the gym's 1070 to 860, so the table fills
+// it; the room's floor stays at the view's foot and the camera rises with the ball, as before.)
+// THE CAMERA'S TILT (2026-11-29, the owner: the pieces "look like a flat 2d game rather than something 3 dimensional"):
+// square to the wall the camera saw every part from straight above. It stands toward the flippers' end now and looks up
+// the table, CAM_TILT degrees, through a CAM_FOV lens: bumpers' bodies, targets' faces, ramps' heights and walls' sides
+// show. render3d fits the frustum so the same span of wall fills the view, so every framing rule here holds.
+const SPAN_DESKTOP = 900, SPAN_GYM = 860, GYM_FOOT = 3025, CAM_TILT = 24, CAM_FOV = 36;
 const PHONE_FIT = 620, PHONE_SPAN_MIN = 1080, PHONE_FOOT = 1012;
 let view = { x: 0, y: 0, w: 0, h: 0 }, pills = [], plungerBtn = null, panel = null, panelUsed = null;
-let cam = { cy: 2560, span: SPAN_DESKTOP, cx: 300 }, camReady = false;
+let cam = { cy: 2560, span: SPAN_DESKTOP, cx: 300, tilt: CAM_TILT, fov: CAM_FOV }, camReady = false;
 function spanFor(room) {
   if (MODE === 'mobile') return Math.max(PHONE_SPAN_MIN, PHONE_FIT * view.h / LW);
   return room === 0 ? SPAN_GYM : SPAN_DESKTOP;
@@ -1971,6 +1979,8 @@ function drawHud() {
   ctx.textAlign = 'left'; ctx.textBaseline = 'top';
   // (not while the first visit waits for its first press: 'Tap to start' is then the one thing to do)
   if (plungerBtn && w.phase === 'ready' && !card && !(intro && intro.wait) && drawer.u === 0) {
+    // (the camera is tilted since 2026-11-29, so the outlane's foot is found through it: the button stays on it)
+    if (r3d) plungerBtn.cx = Math.max(UI.PILL.iconW / 2 + 8, Math.min(LW - UI.PILL.iconW / 2 - 8, W2S(478, 2990, 0)[0]));
     const { cx, cy: py } = plungerBtn;
     UI.drawRound(ctx, cx, py);
     ctx.fillStyle = C.ink92; const pl = w.pull;
@@ -2033,7 +2043,7 @@ function drawPanel(w) {
     ctx.drawImage(panelArt, P.x + (P.w - dw) / 2, P.y + (P.h - dh) / 2, dw, dh);
   }
   ctx.restore();
-  const x0 = P.x + 22, iw = P.w - 44, cx = P.x + P.w / 2;
+  const x0 = P.x + 18, iw = P.w - 36, cx = P.x + P.w / 2;
   // the title: orange pixel capitals with a white edge, as large as the width allows
   let ts = 38; ctx.font = ts + 'px ' + PIXEL; while (ts > 18 && ctx.measureText('LACERTA').width + 6 > iw) { ts -= 1; ctx.font = ts + 'px ' + PIXEL; }
   const ty = P.y + 26 + ts;
@@ -2050,19 +2060,21 @@ function drawPanel(w) {
     ctx.fillStyle = col; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(text, x + 14, y + bh / 2 + 1);
     return { size: sz, room: bw - 28 - ctx.measureText(text).width };
   };
-  let y = ty + 34;
-  // the points, and beside them the balls left (the one in play included), coral on the last
-  const bbw = 96, pw = iw - 14 - bbw;
-  label('Points', x0, y); label('Balls', x0 + pw + 14, y);
-  const b1 = box(x0, y + 8, pw, 56, String(Math.round(w.g.points)).padStart(6, '0'), 24, BOX.ink);
-  const b4 = box(x0 + pw + 14, y + 8, bbw, 56, String(Math.max(0, w.g.balls)), 24, w.g.balls <= 1 && w.phase !== 'won' ? BOX.low : BOX.ink);
-  y += 8 + 56 + 32;
-  const half = (iw - 14) / 2, O = o2Read(w);
-  label('Height', x0, y); label('Oxygen', x0 + half + 14, y);
-  const b2 = box(x0, y + 8, half, 50, hM(w).toFixed(1).padStart(4, '0'), 20, BOX.ink);
-  const b3 = box(x0 + half + 14, y + 8, half, 50, String(Math.ceil(O.o2)).padStart(3, '0'), 20, O.low ? BOX.low : BOX.ink);
+  // (248 across since 2026-11-29: the points across the top, then the height with the balls left beside it, then the
+  // oxygen; every figure at its design size)
+  let y = ty + 30;
+  label('Points', x0, y);
+  const b1 = box(x0, y + 8, iw, 52, String(Math.round(w.g.points)).padStart(6, '0'), 24, BOX.ink);
+  y += 8 + 52 + 28;
+  const bbw = 64, hw = iw - 12 - bbw, O = o2Read(w);
+  label('Height', x0, y); label('Balls', x0 + hw + 12, y);
+  const b2 = box(x0, y + 8, hw, 46, hM(w).toFixed(1).padStart(4, '0'), 20, BOX.ink);
+  const b4 = box(x0 + hw + 12, y + 8, bbw, 46, String(Math.max(0, w.g.balls)), 24, w.g.balls <= 1 && w.phase !== 'won' ? BOX.low : BOX.ink);
+  y += 8 + 46 + 28;
+  label('Oxygen', x0, y);
+  const b3 = box(x0, y + 8, iw, 46, String(Math.ceil(O.o2)).padStart(3, '0'), 20, O.low ? BOX.low : BOX.ink);
   ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-  panelUsed = { contentBottom: y + 8 + 50, panelBottom: P.y + P.h, title: ts, boxes: [b1, b2, b3, b4], pixel: pixelReady };
+  panelUsed = { contentBottom: y + 8 + 46, panelBottom: P.y + P.h, title: ts, boxes: [b1, b2, b3, b4], pixel: pixelReady };
 }
 
 // PHONE: the drawer. Its content, top to bottom: the controls row (DRAWER_ROW tall), the story line with the height,
@@ -2617,11 +2629,11 @@ function panelFit() {
     const overlap = Math.max(0, u.storyEnd + 12 - u.heightLeft) + (u.pointsLeft != null ? Math.max(0, u.secsRight + 12 - u.pointsLeft) : 0);
     return { fits: overlap === 0 && u.barW >= 96 && STRIP_H <= view.y, mode: MODE, overlapPx: Math.round(overlap), storyEnd: Math.round(u.storyEnd), heightLeft: Math.round(u.heightLeft), barW: Math.round(u.barW), secsRight: Math.round(u.secsRight), pointsLeft: u.pointsLeft == null ? null : Math.round(u.pointsLeft), points: u.points, name: u.name, line: u.line, drawerBottom: u.bottom };
   }
-  // the backbox: the title at its design size or near it, every figure at its design size, the displays ending in the
-  // top half so the rocket shows, the panel clear of the play rect; the band's story line clear of its last pill
+  // the backbox: the title at 24 or more, every figure at its design size, the displays ending above 62% of it so the
+  // rocket shows, the panel clear of the play rect; the band's story line clear of its last pill
   const u = panelUsed || {}, b = bandUsed || {};
   const figs = (u.boxes || []).map((q) => q.size), bandGap = Math.round((b.lineLeft || 0) - (b.left || 0) + 24);
-  const fits = u.title >= 30 && figs.length === 4 && figs[0] === 24 && figs[1] === 20 && figs[2] === 20 && figs[3] === 24 && u.contentBottom <= panel.y + panel.h * 0.55 && u.panelBottom <= LH && panel.x >= view.x + view.w && bandGap >= 24;
+  const fits = u.title >= 24 && figs.length === 4 && figs[0] === 24 && figs[1] === 20 && figs[2] === 20 && figs[3] === 24 && u.contentBottom <= panel.y + panel.h * 0.62 && u.panelBottom <= LH && panel.x >= view.x + view.w && bandGap >= 24;
   return { fits, title: u.title, figures: figs, contentBottom: Math.round(u.contentBottom), panelBottom: u.panelBottom, frameH: LH, viewRight: view.x + view.w, panelLeft: panel.x, bandGap, line: b.line, pixelFont: u.pixel };
 }
 // Relative luminance of the frame in 25 overlapping windows a third of it each way (the WCAG area), for the flash check.
