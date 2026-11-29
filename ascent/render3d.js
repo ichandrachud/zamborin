@@ -60,13 +60,13 @@ import {
 } from './assets/three-r186.min.js';
 const ACES = 4, HALF_FLOAT = 1016, LINEAR = 1006, NEAREST = 1003;
 
-const ART = { gym: './art/gym.jpg', pool: './art/pool.jpg', sim: './art/sim.jpg' };
+const ART = { gym: './art/gym.jpg', pool: './art/pool.jpg', sim: './art/sim.jpg', pad: './art/pad.jpg', tanks: './art/tanks.jpg', capsule: './art/capsule.jpg' };
 const WALL_H = 40;          // the rooms' side walls stand this far out from the back wall
 const GUIDE_H = 24;         // inner guides: metal bands on posts
 const SLAB_H = 58;          // floors and ceilings between the rooms
 const CAB_H = 44;           // the cabinet's sides, a little prouder than the rooms' walls
 const CAB_X0 = -22, CAB_X1 = 622;          // the cabinet's outer faces
-const CAB_TOP = -150;       // the cabinet's top end, over the hall's roof
+const CAB_TOP = -3150;      // the cabinet's top end, over the rocket's capsule (it was -150, over the hall's roof, before the rocket)
 // the apron: from the gym's floor to the lockdown bar. A lip, nothing on it: it was 182 tall and carried two rules
 // cards and a badge, which the camera showed every time it followed a low ball down (owner, 2026-11-25: "taking up a
 // lot of real estate"). The rules live in the Rules card.
@@ -492,7 +492,7 @@ export function create(o) {
   // spilling round it, a 300 x 500 canvas redrawn only when a lamp changes)
   // and up to nine point flashes (the flashers and the bumpers), and the
   // inserts are printed into it. The pool and the hall are still milestone 1's.
-  const PFS = [0, 1, 2].map((r) => ({ lampTex: null, pts: new Float32Array(9 * 4), cols: new Float32Array(9 * 3), ins: null, lampK: { value: 1 }, lampA: { value: ROOM_LOOK[r] ? ROOM_LOOK[r].lampA : 0.22 } }));
+  const PFS = SIM.ROOMS.map((Rm, r) => ({ lampTex: null, pts: new Float32Array(9 * 4), cols: new Float32Array(9 * 3), ins: null, lampK: { value: 1 }, lampA: { value: ROOM_LOOK[r] ? ROOM_LOOK[r].lampA : 0.22 } }));
   const roomMats = SIM.ROOMS.map((Rm, i) => {
     const PF = PFS[i];
     const G0 = ROOM_LOOK[i];
@@ -528,7 +528,6 @@ export function create(o) {
     const g = new GB(), bx = (x0, y0, x1, y1, h) => prism(g, [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], 0, h || CAB_H);
     // the left side: from the cabinet's outer face to each room's wall (the pool's walls stand wider)
     SIM.ROOMS.forEach((Rm, i) => { bx(CAB_X0, Rm.y0, Rm.xl - 4, Rm.y0 + 1000); bx(i === 0 ? 600 : Rm.xr + 4, Rm.y0, CAB_X1, Rm.y0 + 1000); });
-    bx(CAB_X0, CAB_TOP, 36, -2); bx(564, CAB_TOP, CAB_X1, -2);
     // the gym's right side is the plunger lane's outer wall; below the gym, the cabinet round the apron
     bx(CAB_X0, 3000, 36, APRON_Y1 + 12); bx(600, 3000, CAB_X1, APRON_Y1 + 12);
     // the top end, over the hall's roof: a crosspiece, the sky open under it
@@ -541,13 +540,15 @@ export function create(o) {
     put('rail', cg.geo());
     for (const x of [CAB_X0 + 8, CAB_X1 - 8]) inv('guide', x, 1500, 'side rail');
   }
-  // the sky over the machine, seen through the roof hatch: a dawn, bright at the hatch
+  // the sky over the machine, over the capsule: space, deepening upward (the training centre's dawn was over the hall's
+  // roof, where the rocket's engines stand now)
   {
     const c = cv(64, 256), g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
-    gr.addColorStop(0, '#2A3A6A'); gr.addColorStop(0.55, '#E39A6A'); gr.addColorStop(1, '#FFE2B0');
+    gr.addColorStop(0, '#05081A'); gr.addColorStop(0.6, '#101A40'); gr.addColorStop(1, '#2A3A6A');
     g.fillStyle = gr; g.fillRect(0, 0, 64, 256);
-    const sky = new Mesh(flat(new PlaneGeometry(CAB_X1 - CAB_X0, -CAB_TOP + 2)), new MeshBasicMaterial({ map: ctex(c), toneMapped: false, color: new Color(0.92, 0.92, 0.92) }));
-    sky.position.set(WX(300), -1, WZ(CAB_TOP / 2 - 1)); sky.renderOrder = -3; scene.add(sky);
+    const top = SIM.ROCKET_TOP != null ? SIM.ROCKET_TOP : 0;
+    const sky = new Mesh(flat(new PlaneGeometry(CAB_X1 - CAB_X0, top - CAB_TOP + 2)), new MeshBasicMaterial({ map: ctex(c), toneMapped: false, color: new Color(0.92, 0.92, 0.92) }));
+    sky.position.set(WX(300), -1, WZ((CAB_TOP + top) / 2 - 1)); sky.renderOrder = -3; scene.add(sky);
     // the light falling through the hatch onto the hall's top
     const shaft = new Mesh(flat(new PlaneGeometry(SIM.HATCH[1] - SIM.HATCH[0] + 40, 120)), new MeshBasicMaterial({ map: radialTex([[0, 'rgba(255,226,176,0.55)'], [1, 'rgba(255,226,176,0)']], 64), transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false }));
     shaft.position.set(WX((SIM.HATCH[0] + SIM.HATCH[1]) / 2), 0.8, WZ(40)); scene.add(shaft);
@@ -630,8 +631,11 @@ export function create(o) {
   slab(1000, [[262, 338], rampCross(1000)]);
   slab(2000, [[262, 338], rampCross(2000)]);
   slab(-2, [[SIM.HATCH[0], SIM.HATCH[1]]]);
+  // the rocket's: between its rooms, open at the drain and where a way up passes through; whole over the capsule
+  for (let r = 4; r < SIM.ROOMS.length; r++) slab(SIM.ROOMS[r].y0 + 1000, [[262, 338], rampCross(SIM.ROOMS[r].y0 + 1000)]);
+  if (SIM.ROOMS.length > 3) slab(SIM.ROOMS[SIM.ROOMS.length - 1].y0, []);
   // the chute through each floor: a dark throat between its walls
-  for (const yb of [1000, 2000]) { const m = new Mesh(flat(new PlaneGeometry(76, 30)), M.dark); m.position.set(WX(300), 0.3, WZ(yb)); scene.add(m); }
+  for (const yb of [1000, 2000].concat(SIM.ROOMS.slice(4).map((Rm) => Rm.y0 + 1000))) { const m = new Mesh(flat(new PlaneGeometry(76, 30)), M.dark); m.position.set(WX(300), 0.3, WZ(yb)); scene.add(m); }
 
   // ---------- star posts: a fluted chrome post, a red rubber ring, a nut and a dome on top (climb's) ----------
   const starPoly = (x, y, ro, ri) => Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? ri : ro; return [x + Math.cos(a) * rr, y + Math.sin(a) * rr]; });
@@ -758,6 +762,8 @@ export function create(o) {
   clearTube(SIM.TUBE, 0, SIM.TUBE.L, 19);
   // the pool's way up: the bubble line, a chrome corkscrew the bubbles push the ball up (its bubbles rise inside it)
   cage(SIM.RAMP_P, 0, 34);
+  // the rocket's ways up (the grey box): pumped lines as wire cages, the capsule's orbit loop round its window
+  for (const r of SIM.RAMPS_R || []) cage(r, 0, 34);
   // --- the gym's neck: a clear plastic bridge up the neck (climb's LAUNCH ramp), then the chrome corkscrew ---
   const RG = SIM.RAMP_G;
   let sPlastic = RG.L; for (let i = 0; i < RG.n; i++) if (RG.Y[i] < 2032) { sPlastic = RG.S[i]; break; }
@@ -1071,6 +1077,28 @@ export function create(o) {
   })();
   // where each hall drill's light sets out from: the simulator's scoop, the middle of the console's screens, the beacons
   const DRILL_SRC_H = [[468, 606], [300, 700], [368, 615]];
+  // ============================================================
+  // THE ROCKET'S GATES (the grey box, 2026-11-29): a steel block across each way up's mouth, its three drill lamps on its
+  // top (red, blue, amber, left to right), each lit as its drill is done; the third sinks it into the floor (GATE_DROP;
+  // on the pad it sinks as the rocket lifts off). R3-R5 give each room its own.
+  // ============================================================
+  const ROCKET_GATES = (SIM.GATES_R || []).map((G, k) => {
+    const len = Math.hypot(G.b[0] - G.a[0], G.b[1] - G.a[1]), ang = Math.atan2(G.b[1] - G.a[1], G.b[0] - G.a[0]);
+    const body = new Group(); body.position.set(WX(G.m[0]), 0, WZ(G.m[1])); body.rotation.y = -ang; scene.add(body);
+    const blk = new Mesh(new BoxGeometry(len + 10, 24, 16), [M.gun, M.gun, std({ color: 0x4A525E, metalness: 0.7, roughness: 0.3 }), M.gun, M.gun, M.gun]); blk.position.y = 12; body.add(blk);
+    const lamps = [0, 1, 2].map((d) => {
+      const col = new Color(DRILL_COL[d]), lum = 0.2126 * col.r + 0.7152 * col.g + 0.0722 * col.b, dim = 0.165 / lum, u = (d - 1) * len / 3.1;
+      const mat = new MeshBasicMaterial({ color: col.clone().multiplyScalar(dim), toneMapped: false });
+      const lens = new Mesh(flat(new CircleGeometry(6.5, 32)), mat); lens.position.set(u, 24.4, 0); body.add(lens);
+      const glow = new Mesh(flat(new PlaneGeometry(32, 32)), new MeshBasicMaterial({ map: HALO, color: col.clone(), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false })); glow.position.set(u, 25, 0); glow.renderOrder = 6; body.add(glow);
+      const wx = G.m[0] + Math.cos(ang) * u, wy = G.m[1] + Math.sin(ang) * u;
+      inv('lamp', wx, wy, 'gate lamp');
+      return { d, mat, glow, col, dim, cur: 0, wx, wy };
+    });
+    const shadow = new Mesh(flat(new PlaneGeometry(len + 40, 60)), M.blob.clone()); shadow.position.set(WX(G.m[0]) + LX * 16, 0.6, WZ(G.m[1]) + LY * 16); shadow.rotation.y = -ang; scene.add(shadow);
+    inv('moving', G.m[0], G.m[1], 'gate');
+    return { k, room: 3 + k, body, lamps, shadow, G };
+  });
   const BLUE_C = new Color(DRILL.blue), AMBER_C = new Color(DRILL.amber);
 
   // ============================================================
@@ -1272,6 +1300,17 @@ export function create(o) {
     // the hanging suit's body is a target in the world (the suit drill counts a hit anywhere on it) but nothing to build:
     // the suit is the painting's own
     if (kind === 'suitBody') return { faceMat: { emissiveIntensity: 0 }, base: 0, gain: 0 };
+    // the rocket's grey-box drills: a standup in its drill's colour, dim glass until the drill is done, then lit
+    if (kind === 'check') {
+      const Q = SIM.RCHECKS.find((q) => q.id === si), col = new Color(DRILL_COL[Q.d]);
+      const g = new Group(); g.position.set(WX(x), 0, WZ(y)); g.rotation.y = frame3(T); scene.add(g);
+      const faceMat = std({ color: col.clone().multiplyScalar(0.35), emissive: col, emissiveIntensity: 0.12, roughness: 0.2 });
+      const face = new Mesh(new BoxGeometry(half * 2 + 8, 22, 12), [M.gun, M.gun, faceMat, M.gun, M.gun, M.gun]); face.position.set(0, 14, 0); g.add(face);
+      g.add(atPos(new Mesh(new BoxGeometry(5, 14, 5), M.satin), 0, 7, -7));
+      castShadow((c) => { c.save(); c.translate(x, y); c.fillRect(-half - 6, -8, half * 2 + 12, 16); c.restore(); }, 24, 0.4, null, y);
+      inv('moving', x, y, 'standup');
+      return { faceMat, base: 0.12, gain: 0.9, check: Q };
+    }
     const g = new Group(); g.position.set(WX(x), 0, WZ(y)); g.rotation.y = frame3(T); scene.add(g);
     const len = half * 2 + rad * 2, faceMat = std({ map: FACES[kind], roughness: 0.25, emissive: 0xFFFFFF, emissiveMap: FACES[kind], emissiveIntensity: kind === 'screen' ? 0.55 : 0.15 });
     inv('moving', x, y, 'standup');
@@ -1561,19 +1600,20 @@ export function create(o) {
   // machine, lit to the best height reached; the top is a gold lamp at the
   // hatch. It reads like a thermometer: how far you have come, how far to go.
   // ============================================================
-  const NLAD = 30, ladY = (m) => 3000 - m * 100, TOPY = -48;
+  // (to 60 m since the rocket, 2026-11-29: the training centre's top, 30 m, is a gold lamp of its own, the Astronaut's)
+  const NLAD = Math.round((SIM.FOOT_Y - (SIM.ROCKET_TOP != null ? SIM.ROCKET_TOP : 0)) / 100), ladY = (m) => 3000 - m * 100, TOPY = ladY(NLAD) - 48, RANK_M = 30;
   const ladGeo = flat(new CircleGeometry(1, 28)), ladGlowGeo = flat(new PlaneGeometry(2, 2));
   const ladOn = new InstancedMesh(ladGeo, new MeshBasicMaterial({ map: JEWEL, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), NLAD + 1);
   const ladGlow = new InstancedMesh(ladGlowGeo, new MeshBasicMaterial({ map: GLOW, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false }), NLAD + 1);
   ladOn.frustumCulled = ladGlow.frustumCulled = false; ladGlow.renderOrder = 2; scene.add(ladOn, ladGlow);
   const LAD = [];
   for (let m = 1; m <= NLAD + 1; m++) {
-    const top = m === NLAD + 1, y = top ? TOPY : ladY(m), r = top ? 10 : m % 5 === 0 ? 6.4 : 5;
+    const top = m === NLAD + 1, rank = !top && m === RANK_M && NLAD > RANK_M, y = top ? TOPY : ladY(m), r = top || rank ? 10 : m % 5 === 0 ? 6.4 : 5;
     ladOn.setMatrixAt(m - 1, new Matrix4().compose(new Vector3(WX(LADDER_X), CAB_H + 0.4, WZ(y)), new Quaternion(), new Vector3(r, 1, r)));
     ladGlow.setMatrixAt(m - 1, new Matrix4().compose(new Vector3(WX(LADDER_X), CAB_H + 0.6, WZ(y)), new Quaternion(), new Vector3(r * 2.3, 1, r * 2.3)));
     put('chrome', placed(flat(new TorusGeometry(r + 1.2, 1.1, 6, 20)), LADDER_X, y, CAB_H + 0.3));
-    const col = top ? new Color('#F2B83A') : new Color('#57D38C');
-    LAD.push({ y, top, col, off: col.clone().multiplyScalar(0.12).lerp(new Color('#202326'), 0.4), cur: -1, tgt: 0, done: -1 });
+    const col = top || rank ? new Color('#F2B83A') : new Color('#57D38C');
+    LAD.push({ y, top, rank, col, off: col.clone().multiplyScalar(0.12).lerp(new Color('#202326'), 0.4), cur: -1, tgt: 0, done: -1 });
     inv('lamp', LADDER_X, y, 'height ladder');
   }
   // the thermometer's tube: a dark channel set into the cabinet's top, the lamps in it, a gold plate at the top for the goal
@@ -2070,7 +2110,35 @@ export function create(o) {
       set(G.foot, w.room === 2 && w.phase === 'play' ? 0.5 : 0);
     };
   }
-  const INSS = [makeINS(0, buildGym), makeINS(1, buildPool), makeINS(2, buildHall)], INS = INSS[0];
+  // THE ROCKET (the grey box, 2026-11-29): each room's inserts. The way up: three arrows on the shot into its mouth, UP in
+  // the lead, dark while the gate stands and the cool white chase once it is open, as every room's. Each drill: R_HITS
+  // lamps under its standup in its colour, one lit a hit, and its name; the NEXT drill's lamps breathe (easiest first,
+  // amber, blue, red), under once a second. The canister's ring and rest lamps, and the inlanes' stars. R3-R5 give each
+  // room its own routes off its drill map.
+  const buildRocket = (k) => function ({ add, label, G, CRM }) {
+    const room = 3 + k, r0 = SIM.RAMPS_R[k], y0 = SIM.ROOMS[room].y0;
+    { const tip = [r0.X[0] - r0.t0[0] * 24, r0.Y[0] - r0.t0[1] * 24], from = r0.t0[0] < 0 ? [337, y0 + 884] : [263, y0 + 884], lens = [56, 44, 36], w0 = 26;
+      const L = Math.hypot(from[0] - tip[0], from[1] - tip[1]), ux = (tip[0] - from[0]) / L, uy = (tip[1] - from[1]) / L, ang = Math.atan2(uy, ux);
+      let back = 0;
+      G.neck = lens.map((len, j) => { const w = j ? w0 * (0.62 + 0.3 * len / lens[0]) : w0, cx = tip[0] - ux * (back + len / 2), cy = tip[1] - uy * (back + len / 2); back += len + 6;
+        return add({ shape: 'arrow', x: cx, y: cy, ang, len, w, col: DRILL.white, light: j ? 26 : 32, chase: j, name: j ? null : (k === 2 ? 'ORBIT' : 'UP'), key: 'neck' }); }); }
+    const s0 = SIM.SAUCERS.find((q) => q.room === room && q.kind === 'can');
+    G.can = s0 ? canIns(add, label, s0) : null;
+    G.drills = SIM.RCHECKS.filter((q) => q.room === room).map((q) => { const T = SIM.STANDS[q.id], n = SIM.K.R_HITS;
+      const dots = Array.from({ length: n }, (_, i) => add({ shape: 'dot', x: T[0] + (i - (n - 1) / 2) * 17, y: T[1] + 24, r: 5.5, col: DRILL_COL[q.d], light: 24, key: 'drill' }));
+      label(SIM.R_DRILLS[k][q.d].name.toUpperCase(), T[0], T[1] + 44, 5.6, 'center');
+      return { q, dots }; });
+    G.stars = SIM.INLANES.filter((p) => p.room === room).map((p) => add({ shape: 'star', x: p.x, y: p.y - 12, r: 9, col: CRM, light: 30, key: 'inlane' }));
+    return (w, set, t, g) => {
+      const open = SIM.rocketOpen(w, k), live = w.room === room && (w.phase === 'play' || w.phase === 'held' || w.phase === 'drain'), dR = g.drillR ? g.drillR[k] : [-1, -1, -1], hR = g.hitsR ? g.hitsR[k] : [0, 0, 0];
+      if (open) chaseSet(G, set, live); else for (const o of G.neck) set(o, 0);
+      const nextD = open || w.phase === 'won' ? -1 : [2, 1, 0].find((d) => dR[d] < 0), br = REDUCED ? 1 : 0.55 + 0.45 * Math.cos(clock * Math.PI * 2 * 0.8);
+      for (const D of G.drills) { const d = D.q.d, done = dR[d] >= 0; D.dots.forEach((o, i) => set(o, done ? (open ? 0.5 : 1) : i < hR[d] ? 1 : d === nextD && live ? 0.3 + 0.45 * br : 0)); }
+      if (G.can) canSet(G.can, set, w, t);
+      for (let k2 = 0; k2 < G.stars.length; k2++) set(G.stars[k2], t - w.rollT[8 + room * 2 + k2] < 1.0 ? 1 : 0);
+    };
+  };
+  const INSS = [makeINS(0, buildGym), makeINS(1, buildPool), makeINS(2, buildHall)].concat(SIM.ROOMS.slice(3).map((Rm, k) => makeINS(3 + k, buildRocket(k)))), INS = INSS[0];
   // the labels are set in the site's own Inter (shared/fonts), and painted again once it has arrived
   if (typeof FontFace !== 'undefined' && document.fonts) {
     try {
@@ -2104,7 +2172,7 @@ export function create(o) {
   }
   function placeholder(room) {
     const c = cv(300, 500), g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 500);
-    const tone = [['#4A4A52', '#2E4048'], ['#E9E2D0', '#2F8FB0'], ['#33465E', '#1D2838']][room];
+    const tone = [['#4A4A52', '#2E4048'], ['#E9E2D0', '#2F8FB0'], ['#33465E', '#1D2838'], ['#3A3430', '#5A3420'], ['#3A2A1A', '#1E4A6A'], ['#1E3442', '#15303A']][room] || ['#33465E', '#1D2838'];
     gr.addColorStop(0, tone[0]); gr.addColorStop(1, tone[1]); g.fillStyle = gr; g.fillRect(0, 0, 300, 500);
     return c;
   }
@@ -2138,7 +2206,7 @@ export function create(o) {
     g.putImageData(id, 0, 0);
   }
   const lumOf = (src) => { const c = cv(src.width >> 1, src.height >> 1), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(src, 0, 0, c.width, c.height); const d = g.getImageData(0, 0, c.width, c.height).data, f = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; let s = 0, n = 0; for (let i = 0; i < d.length; i += 4 * 3) { s += 0.2126 * f(d[i]) + 0.7152 * f(d[i + 1]) + 0.0722 * f(d[i + 2]); n++; } return s / n; };
-  const painted = [false, false, false], baseCanvas = [null, null, null];
+  const painted = SIM.ROOMS.map(() => false), baseCanvas = SIM.ROOMS.map(() => null);
   function applyBase(room, img) {
     const isP = !!img;
     const W = isP ? 1117 : 300, H = isP ? 1862 : 500;
@@ -2151,11 +2219,18 @@ export function create(o) {
     const mat = roomMats[room], old = mat.map; mat.map = t; mat.emissiveMap = t; mat.needsUpdate = true; if (old) old.dispose();
   }
   SIM.ROOMS.forEach((Rm, i) => applyBase(i, null));
-  const artImg = [null, null, null];
-  for (const i of [0, 1, 2]) {
-    const im = new Image(); try { im.fetchPriority = i === 0 ? 'high' : 'low'; } catch (_) {} im.decoding = 'async';
-    im.onload = () => { (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => { applyBase(i, im); painted[i] = true; artImg[i] = im; }); };
+  const artImg = SIM.ROOMS.map(() => null);
+  // the machine the game starts in first (its first room at high priority), the other once those have arrived: a player
+  // in the training centre does not wait on the rocket's paintings (slow connections: load ORDER, not file size)
+  const loadArt = (i, hi, then) => {
+    const im = new Image(); try { im.fetchPriority = hi ? 'high' : 'low'; } catch (_) {} im.decoding = 'async';
+    im.onload = () => { (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => { applyBase(i, im); painted[i] = true; artImg[i] = im; if (then) then(); }); };
     im.src = new URL(ART[SIM.ROOMS[i].key], import.meta.url).href;
+  };
+  {
+    const first = SIM.ROOMS.map((Rm, i) => i).filter((i) => SIM.ROOMS[i].stage === (o.stage || 0)), rest = SIM.ROOMS.map((Rm, i) => i).filter((i) => first.indexOf(i) < 0);
+    let left = first.length; const more = () => { if (--left === 0) rest.forEach((i) => loadArt(i, false)); };
+    first.forEach((i, j) => loadArt(i, j === 0, more));
   }
 
   // ============================================================
@@ -2163,7 +2238,7 @@ export function create(o) {
   // ============================================================
   // General illumination: warm bulbs tucked under each room's walls and its
   // inlane guides. Only their light shows, in the lamp map's base layer.
-  const GI = [[], [], []];
+  const GI = SIM.ROOMS.map(() => []);
   {
     const along = (r, pts, every) => {
       let acc = 0, next = every / 2;
@@ -2193,7 +2268,10 @@ export function create(o) {
     { room: 2, x: 40, y: 420, h: WALL_H, col: '#5CFFA8' },                                                  // the hall's canister
     // the hall's way up (cool white, as the gym's and the tank's): on the shutter's housing, at its end away from the arm
     { room: 2, x: HALL_GATE.flash[0], y: HALL_GATE.flash[1], h: HALL_GATE.flash[2], col: '#E6F0FF', way: true },
-  ].map((f) => {
+    // the rocket's (7-10): each way up's (cool white) on its gate's outer post; the engines' ignition (a hot orange) on the
+    // pad's left wall, over the engine bells
+  ].concat(ROCKET_GATES.map((RG) => ({ room: RG.room, x: RG.G.a[0], y: RG.G.a[1], h: 30, col: '#E6F0FF', way: true })),
+    SIM.ROOMS.length > 3 ? [{ room: 3, x: 40, y: SIM.ROOMS[3].y0 + 700, h: WALL_H, col: '#FFB070' }] : []).map((f) => {
     const g = new Group(); g.position.set(WX(f.x), f.h, WZ(f.y)); scene.add(g);
     g.add(new Mesh(new CylinderGeometry(6.2, 6.8, 3, 20).translate(0, 1.5, 0), M.chrome));
     const mat = std({ color: new Color(f.col).multiplyScalar(0.55), emissive: new Color(f.col), emissiveIntensity: 0.25, roughness: 0.12, transparent: true, opacity: 0.9 });
@@ -2201,7 +2279,7 @@ export function create(o) {
     inv('lamp', f.x, f.y, 'flasher');
     return Object.assign(f, { mat, t0: -9, q: [], c: new Color(f.col) });
   });
-  { const slots = [0, 0, 0]; for (const f of FLASH) f.slot = slots[f.room]++; bumps.forEach((b) => { b.slot = slots[b.room]++; }); TANK_HATCH.slot = slots[1]++; }
+  { const slots = SIM.ROOMS.map(() => 0); for (const f of FLASH) f.slot = slots[f.room]++; bumps.forEach((b) => { b.slot = slots[b.room]++; }); TANK_HATCH.slot = slots[1]++; }
   const fire = (ids, delay) => { for (const i of ids) FLASH[i].q.push(clock + (delay || 0)); };
   const LMW = 300, LMH = 500;
   const LMS = SIM.ROOMS.map((Rm, r) => {
@@ -2210,7 +2288,7 @@ export function create(o) {
     g.fillStyle = '#000'; g.fillRect(0, 0, LMW, LMH); g.globalCompositeOperation = 'lighter';
     const blob = (x, y, rr, rgb, a) => { const yl = y - y0, gr = g.createRadialGradient(x / 2, yl / 2, 0, x / 2, yl / 2, rr / 2); gr.addColorStop(0, 'rgba(' + rgb + ',' + a + ')'); gr.addColorStop(1, 'rgba(' + rgb + ',0)'); g.fillStyle = gr; g.fillRect(x / 2 - rr / 2, yl / 2 - rr / 2, rr, rr); };
     // (the hall's is a cool steel white: its amber is its lamps', and a warm wash over its steel blue read as brown)
-    const giCol = ['255,184,112', '150,230,235', '175,205,255'][r];
+    const giCol = ['255,184,112', '150,230,235', '175,205,255', '255,190,130', '170,220,255', '200,225,255'][r] || '255,220,180';
     for (const [x, y] of GI[r]) blob(x, y, 64, giCol, 0.26);
     // (the gym's dumbbells throw a tighter pool: the ring of rep lamps round them has to read against the paint)
     // (the tank's lifebuoys are rings, not lit bumpers: no pools under them; their light is their lamps'. The hall's
@@ -2231,7 +2309,7 @@ export function create(o) {
     }
     PFS[r].lampTex.needsUpdate = true;
   }
-  for (let r = 0; r < 3; r++) drawLampMap(r, []);
+  for (let r = 0; r < SIM.ROOMS.length; r++) drawLampMap(r, []);
 
   // ============================================================
   // BLOOM: a bright pass at half size, separable blurs, added back (climb's)
@@ -2330,7 +2408,14 @@ export function create(o) {
     const s = w.stats, g = w.g;
     const gOpen = SIM.gateOpen(w);
     const hOpen = hatchOpenT(w), lOpen = hallOpenT(w);
-    if (EV.w !== w) { Object.assign(EV, { w, neck: s.necks[0], neck1: s.necks[1], phase: w.phase, cans: s.cans, banks: g.bankDone.slice(), lanes: g.laneT, jack: g.jack, open: gOpen, hOpen, lOpen, canLit: SIM.canLit(w, 0) }); return; }
+    const rOpen = [0, 1, 2].map((k) => !!(SIM.rocketOpen && SIM.rocketOpen(w, k))), ign = !!g.igniteNoted, staged = !!g.staged, necksR = (s.necksR || [0, 0]).slice();
+    if (EV.w !== w) { Object.assign(EV, { w, neck: s.necks[0], neck1: s.necks[1], phase: w.phase, cans: s.cans, banks: g.bankDone.slice(), lanes: g.laneT, jack: g.jack, open: gOpen, hOpen, lOpen, canLit: SIM.canLit(w, 0), rOpen, ign, staged, necksR }); return; }
+    // the rocket: ignition (the engines' flasher fires twice, a hot sweep up the pad), each gate opening (its way-up
+    // flasher twice and a white sweep; the pad's is LIFTOFF), staging (a white sweep up the capsule), each ride up
+    if (ign && !EV.ign) { fire([10]); fire([10], 0.45); INSS[3].show('sweep', 0.9, '#FFB070'); }
+    for (let k = 0; k < 3; k++) if (rOpen[k] && !EV.rOpen[k] && INSS[3 + k]) { fire([7 + k]); fire([7 + k], 0.45); INSS[3 + k].show('sweep', 0.9, '#E6F0FF'); }
+    if (staged && !EV.staged && INSS[5]) INSS[5].show('sweep', 1.2, '#E6F0FF');
+    for (let k = 0; k < 2; k++) if (necksR[k] > (EV.necksR[k] || 0) && INSS[4 + k]) INSS[4 + k].show('sweep', 0.9, '#FFF4E2');
     // the hall's shutter rolls up: its way-up flasher fires twice and a white sweep runs up the room (the ramp then chases)
     if (lOpen && !EV.lOpen) { fire([6]); fire([6], 0.45); INSS[2].show('sweep', 0.9, '#E6F0FF'); }
     // the tank's hatch opens: its way-up flasher fires twice and a white sweep runs up the room (the column then chases)
@@ -2342,10 +2427,10 @@ export function create(o) {
     if (s.necks[0] > EV.neck) { fire([0]); fire([0], 0.45); INSS[0].show('sweep', 0.9, '#FFF4E2'); }
     if (s.necks[1] > EV.neck1) { fire([2]); fire([2], 0.45); INSS[1].show('sweep', 0.9, '#FFF4E2'); }
     if (w.phase === 'spin' && EV.phase !== 'spin') { fire([4]); fire([4], 0.5); INSS[2].show('sweep', 0.9, '#FFF4E2'); }
-    if (s.cans > EV.cans) fire([[1, 3, 5][w.room]]);
+    if (s.cans > EV.cans && w.room < 3) fire([[1, 3, 5][w.room]]);
     for (const [b, f] of [[2, 3], [3, 5]]) if (g.bankDone[b] > EV.banks[b]) fire([f]);
     if (g.jack && !EV.jack) fire([0]);
-    Object.assign(EV, { neck: s.necks[0], neck1: s.necks[1], phase: w.phase, cans: s.cans, banks: g.bankDone.slice(), lanes: g.laneT, jack: g.jack, open: gOpen, hOpen, lOpen, canLit: SIM.canLit(w, 0) });
+    Object.assign(EV, { neck: s.necks[0], neck1: s.necks[1], phase: w.phase, cans: s.cans, banks: g.bankDone.slice(), lanes: g.laneT, jack: g.jack, open: gOpen, hOpen, lOpen, canLit: SIM.canLit(w, 0), rOpen, ign, staged, necksR });
   }
   function render(w, v) {
     const c0 = performance.now();
@@ -2358,7 +2443,7 @@ export function create(o) {
       const f = FLASH[i], P = PFS[f.room];
       while (f.q.length && f.q[0] <= clock) { f.t0 = f.q.shift(); }
       const age = clock - f.t0, burst = REDUCED ? (age < 0.3 ? 0.6 : 0) : (age < 0 ? 0 : Math.exp(-age / 0.16) * (age < 0.04 ? age / 0.04 : 1));
-      const here = f.way && w.room === f.room && (w.phase === 'play' || w.phase === 'ready' || w.phase === 'spin') && (f.room === 0 ? SIM.gateOpen(w) : f.room === 1 ? hatchOpenT(w) : hallOpenT(w));
+      const here = f.way && w.room === f.room && (w.phase === 'play' || w.phase === 'ready' || w.phase === 'spin') && (f.room === 0 ? SIM.gateOpen(w) : f.room === 1 ? hatchOpenT(w) : f.room === 2 ? hallOpenT(w) : SIM.rocketOpen(w, f.room - 3));
       const breathe = here ? 0.22 + (REDUCED ? 0.1 : 0.12 * (1 - Math.cos(clock * Math.PI * 2 / 2.4))) : 0;
       const k = Math.max(burst, breathe);
       f.mat.emissiveIntensity = 0.25 + k * 7;
@@ -2389,7 +2474,7 @@ export function create(o) {
       d.body.position.y = -(1 - d.p) * d.depth; d.body.visible = d.p > 0.001;
     }
     // ---- standups: a soft pulse when struck (a fade up and down, never a blink) ----
-    for (let i = 0; i < stands.length; i++) { const a = t - w.standT[i], k = a >= 0 && a < 0.5 ? Math.sin(Math.PI * a / 0.5) : 0; stands[i].faceMat.emissiveIntensity = stands[i].base + (REDUCED ? 0 : k * stands[i].gain); }
+    for (let i = 0; i < stands.length; i++) { const S = stands[i], a = t - w.standT[i], k = a >= 0 && a < 0.5 ? Math.sin(Math.PI * a / 0.5) : 0, base = S.check && g.drillR && g.drillR[S.check.room - 3][S.check.d] >= 0 ? 1.1 : S.base; S.faceMat.emissiveIntensity = base + (REDUCED ? 0 : k * S.gain); }
     // ---- dumbbells: their bodies lit, a 150 ms flash when hit, and their light on the paint ----
     const hallLights = [];          // the hall's lamps' light on its paint: its beacons, its screens, its shutter's lamps
     for (let i = 0; i < bumps.length; i++) {
@@ -2581,10 +2666,10 @@ export function create(o) {
     plunger.position.z = w.pull * 26;
     // ---- the height ladder: lit to the best height reached; the gold lamp at the top is the goal ----
     {
-      const best = SIM.heightM(g.minY), won = w.phase === 'won' || w.phase === 'thrown';
+      const best = SIM.heightM(g.minY), won = (w.phase === 'won' || w.phase === 'thrown') && g.stage === SIM.STAGES.length - 1;
       let dirty = false;
       for (let m = 0; m < LAD.length; m++) {
-        const L = LAD[m], tgt = L.top ? (won ? 1 : 0.5) : (m + 1 <= best + 1e-6 ? 1 : 0);
+        const L = LAD[m], tgt = L.top ? (won ? 1 : 0.5) : L.rank ? (m + 1 <= best + 1e-6 ? 1 : 0.5) : (m + 1 <= best + 1e-6 ? 1 : 0);
         L.cur = L.cur < 0 || REDUCED ? tgt : L.cur + clamp(tgt - L.cur, -rdt / 0.5, rdt / 0.25);
         const q = Math.round(L.cur * 40);
         if (q === L.done) continue; L.done = q; dirty = true;
@@ -2593,8 +2678,24 @@ export function create(o) {
       }
       if (dirty) { ladOn.instanceColor.needsUpdate = true; ladGlow.instanceColor.needsUpdate = true; }
     }
+    // ---- the rocket's gates: each lamp lights as its drill's light arrives (DRILL_TRAVEL); the third sinks the block
+    // into the floor over GATE_DROP (on the pad, as the rocket lifts off) ----
+    const rocketLights = SIM.ROOMS.map(() => []);
+    for (const RG of ROCKET_GATES) {
+      const K2 = SIM.K, dR = g.drillR ? g.drillR[RG.k] : [-1, -1, -1], at = g.gateRAt ? g.gateRAt[RG.k] : -1, open = SIM.rocketOpen(w, RG.k);
+      let drop = K2.ROCKET_DOOR === false || open ? 1 : at >= 0 ? clamp(1 - (at - t) / K2.GATE_DROP, 0, 1) : 0;
+      if (REDUCED && at >= 0 && t >= at - K2.GATE_DROP) drop = 1;
+      const e = drop * drop * (3 - 2 * drop);
+      RG.body.position.y = -34 * e; RG.body.visible = drop < 1; RG.shadow.material.opacity = 0.7 * (1 - e); RG.shadow.visible = drop < 1;
+      for (const L of RG.lamps) {
+        const on = dR[L.d] >= 0 && t - dR[L.d] >= (REDUCED ? 0 : K2.DRILL_TRAVEL) ? 1 : 0;
+        L.cur = REDUCED ? on : L.cur < on ? Math.min(on, L.cur + rdt / 0.08) : Math.max(on, L.cur - rdt / 0.2);
+        L.mat.color.copy(L.col).multiplyScalar(L.dim + (1.3 - L.dim) * L.cur); L.glow.material.opacity = 0.95 * L.cur * (1 - e);
+        if (L.cur > 0.05 && drop < 1) rocketLights[RG.room].push([Math.round(L.wx), Math.round(L.wy - SIM.ROOMS[RG.room].y0), 44, L.col, L.cur * 0.8]);
+      }
+    }
     // ---- inserts, and their light on the paint ----
-    for (let r = 0; r < 3; r++) { const Ls = INSS[r].update(w, rdt); drawLampMap(r, r === 0 && gateLights.length ? Ls.concat(gateLights) : r === 1 && hatchLights.length ? Ls.concat(hatchLights) : r === 2 && hallLights.length ? Ls.concat(hallLights) : Ls); }
+    for (let r = 0; r < INSS.length; r++) { const Ls = INSS[r].update(w, rdt); drawLampMap(r, r === 0 && gateLights.length ? Ls.concat(gateLights) : r === 1 && hatchLights.length ? Ls.concat(hatchLights) : r === 2 && hallLights.length ? Ls.concat(hallLights) : rocketLights[r] && rocketLights[r].length ? Ls.concat(rocketLights[r]) : Ls); }
     draw();
     const c1 = performance.now(), cpu = c1 - c0;
     st.frames++; st.cpu += cpu; st.cpuMax = Math.max(st.cpuMax, cpu);

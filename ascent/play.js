@@ -107,6 +107,17 @@ const SIM = (function () {
     SIM_RUNS: 1,          // the hall's red drill: runs in the simulator (its scoop is a 22 ms shot, the hardest of the three)
     SUIT_HITS: 3,         // hits on the hanging suit (its body or its boots): the suit drill
     EGRESS_HITS: 3,       // hits on the capsule's hatch: the egress drill
+    // THE ROCKET (stage 2, 2026-11-29, the owner's pick: launch g-forces). The ball's weight is the flight's: 1 g on the
+    // pad; heavier once it lifts off, while the first stage burns (the engines and the fuel tanks); nearly weightless for
+    // a few seconds at staging (the first stage falls away); lighter in the upper stage (the capsule). Shares of G.
+    G_BURN: 1.3, G_FLOAT: 0.04, G_UPPER: 0.6,
+    IGNITE_T: 2.4,        // seconds from ignition (the pad's third drill, its light arrived) to liftoff
+    LIFT_RAMP: 2.0,       // seconds the weight takes to build at liftoff
+    FLOAT_T: 3.0,         // seconds of the float at staging
+    UPPER_RAMP: 1.0,      // seconds the upper stage takes to come up to its weight
+    ROCKET_DOOR: true,    // tools only: false leaves the rocket's three ways up open from the start
+    R_HITS: 2,            // the grey box's drills: hits on a drill's standup (each room's three; R3-R5 give them real parts)
+    R_LIFT: 520,          // the rocket's ways up are pumped lines (the tank's bubble line): once in the mouth, the ball rides
   };
   const DT = 1 / K.HZ;
 
@@ -149,15 +160,20 @@ const SIM = (function () {
   }
 
   // ============================================================
-  // THE WORLD: three rooms, bottom to top
+  // THE WORLD: two machines (stages), three rooms each, bottom to top. The rocket stands on the training centre: the
+  // centrifuge throws the new astronaut up through the hall's roof, and the rocket's pad is the room above.
   // ============================================================
   const ROOMS = [
-    { key: 'gym', name: 'The gym', y0: 2000, xl: 40, xr: 560 },
-    { key: 'pool', name: 'The tank', y0: 1000, xl: 22, xr: 578 },     // the owner's name for it (2026-11-28); its files keep 'pool'
-    { key: 'sim', name: 'The simulator hall', y0: 0, xl: 40, xr: 560 },
+    { key: 'gym', name: 'The gym', y0: 2000, xl: 40, xr: 560, stage: 0 },
+    { key: 'pool', name: 'The tank', y0: 1000, xl: 22, xr: 578, stage: 0 },     // the owner's name for it (2026-11-28); its files keep 'pool'
+    { key: 'sim', name: 'The simulator hall', y0: 0, xl: 40, xr: 560, stage: 0 },
+    { key: 'pad', name: 'The engines', y0: -1000, xl: 40, xr: 560, stage: 1 },
+    { key: 'tanks', name: 'The fuel tanks', y0: -2000, xl: 40, xr: 560, stage: 1 },
+    { key: 'capsule', name: 'The capsule', y0: -3000, xl: 40, xr: 560, stage: 1 },
   ];
-  const TOP_Y = 0, FOOT_Y = 3000;
-  const roomOf = (y) => (y >= 2000 ? 0 : y >= 1000 ? 1 : 2);
+  const TOP_Y = 0, FOOT_Y = 3000, ROCKET_TOP = -3000;
+  const ROCKET_DRAIN = 990;      // in a rocket room a ball this far down the room (in its drain, past the funnel) is lost
+  const roomOf = (y) => (y >= 2000 ? 0 : y >= 1000 ? 1 : y >= 0 ? 2 : y >= -1000 ? 3 : y >= -2000 ? 4 : 5);
   const P = (r, x, ly) => [x, ROOMS[r].y0 + ly];
 
   const SEG = [];      // [ax, ay, bx, by, kind, id, rad]
@@ -182,9 +198,10 @@ const SIM = (function () {
   // The pool and the hall keep the closed foot for now (milestone 2's look pass, gym first).
   // The pool keeps its closed foot: its bubble columns stand where outlanes and deflectors would go, and a
   // kickback there would throw the ball into the right column, a free way up to the neck.
-  const PIN_FOOT = [true, false, true];
+  // The rocket's rooms keep the closed foot too (the grey box, 2026-11-29): in flight the centre drain loses the ball.
+  const PIN_FOOT = [true, false, true, false, false, false];
   const FLIPPERS = [], SLINGS = [], GUIDES = [], FOOTS = [], INLANES = [], OUTLANES = [], KICKS = [], DEFLECT = [];
-  for (let r = 0; r < 3; r++) {
+  for (let r = 0; r < ROOMS.length; r++) {
     const R0 = ROOMS[r], y0 = R0.y0, xl = R0.xl, xr = R0.xr;
     const L = (x, ly) => [x, y0 + ly], M = (x, ly) => [600 - x, y0 + ly];
     for (const S of [L, M]) {
@@ -223,13 +240,16 @@ const SIM = (function () {
     }
     // six units wider apart than climb's: the centre drain is a real threat (tuned with the bots)
     FLIPPERS.push([192, y0 + 900, 261.6, y0 + 947, 16, 7, 'L', r], [408, y0 + 900, 338.4, y0 + 947, 16, 7, 'R', r]);
-    // the drain chute through the floor slab: into the room below's top, or (the gym) out of the machine's foot
-    wall([L(262, 990), L(262, 1022)], { kind: 'chute' }); wall([L(338, 990), L(338, 1022)], { kind: 'chute' });
-    // a flap across the chute: a falling ball pushes through it, a ball shot up from the room below bounces off
-    if (r < 2) SEG.push([262, y0 + 1012, 338, y0 + 1012, ONEWAY, -1, 3]);
-    else SEG.push([262, y0 + 1012, 338, y0 + 1012, ONEWAY, -1, 3]);
+    // the drain chute through the floor slab: into the room below's top, or (the gym) out of the machine's foot. In the
+    // rocket nothing falls to a lower room: past its flippers a ball is lost (the drain line, ROCKET_DRAIN), so its
+    // chutes have no walls to poke through the ceiling of the room below.
+    if (R0.stage === 0) {
+      wall([L(262, 990), L(262, 1022)], { kind: 'chute' }); wall([L(338, 990), L(338, 1022)], { kind: 'chute' });
+      // a flap across the chute: a falling ball pushes through it, a ball shot up from the room below bounces off
+      SEG.push([262, y0 + 1012, 338, y0 + 1012, ONEWAY, -1, 3]);
+    }
     FOOTS.push({ room: r, y: y0 + 1000 });
-    // the ceiling: the slab under the room above, open where the chute comes through; the simulator hall's roof is whole
+    // the ceiling: the slab under the room above, open where the chute comes through; the hall's roof and the rocket's are whole
     if (r < 2) { wall([L(xl, 12), L(262, 12)], { kind: 'ceiling', w: 7 }); wall([L(338, 12), L(xr, 12)], { kind: 'ceiling', w: 7 }); }
     else wall([L(xl, 12), L(xr, 12)], { kind: 'ceiling', w: 7 });
   }
@@ -341,6 +361,22 @@ const SIM = (function () {
   // 8: the suit's body, hanging on its cable: a target struck from any side (no face), so the suit drill counts a hit
   // anywhere on the suit; the boots (1) are its standup from below. The suit's body was a plain wall until the drill.
   stand(300, 1350, 0, 1, 54, 0, 0, 'suitBody', 17);
+  // 9-17: THE ROCKET's grey box (2026-11-29): each room's three drills, red/blue/amber, a standup each that takes R_HITS
+  // hits. Red stands highest, the hardest. R3-R5 replace them with each room's real parts, from its drill map.
+  const RCHECKS = [];
+  // (tools may try other spots: ASCENT_RSPOTS, a JSON copy of this table, read only under Node)
+  const RSPOTS = typeof process !== 'undefined' && process.env && process.env.ASCENT_RSPOTS ? JSON.parse(process.env.ASCENT_RSPOTS) : null;
+  (RSPOTS || [[[470, 300], [140, 560], [440, 560]],      // the engines: the fuel line (high on the right hose), the left pump, the right pump
+   [[300, 170], [170, 440], [470, 560]],      // the fuel tanks: the oxygen tank, the frame, the fuel feed
+   [[300, 330], [110, 560], [430, 520]]])     // the capsule: guidance (in the window), the radio, life support
+  // (placed off the drill maps, 2026-11-29, so red is the hardest in each room: widest windows from a cradle, red / blue /
+  // amber, the engines 48 / 66 / 48 ms, the fuel tanks 28 / 34 / 54, the capsule 36 / 44 / 64)
+    .forEach((spots, k) => spots.forEach(([x, ly], d) => { RCHECKS.push({ id: STANDS.length, room: 3 + k, d }); stand(x, ROOMS[3 + k].y0 + ly, 1, 0, 14, 0, 1, 'check'); }));
+  const R_DRILLS = [
+    [{ key: 'line', name: 'Fuel line' }, { key: 'pumpL', name: 'Pump one' }, { key: 'pumpR', name: 'Pump two' }],
+    [{ key: 'lox', name: 'Oxygen tank' }, { key: 'frame', name: 'Frame' }, { key: 'feed', name: 'Fuel feed' }],
+    [{ key: 'guide', name: 'Guidance' }, { key: 'radio', name: 'Radio' }, { key: 'life', name: 'Life support' }],
+  ];
   // the centrifuge, centred on its painting
   // It turns clockwise on screen. The cup takes the ball at eight o'clock,
   // where it is moving up and to the left, the way the loading ramp points;
@@ -364,6 +400,10 @@ const SIM = (function () {
     { x: 58, y: 1470, cap: 18, kick: [-200, 0], kind: 'can', room: 1 },      // so the ball comes down the side into the inlane (over the left vent: ride the bubbles to it)
     { x: 72, y: 470, cap: 18, kick: [-120, 0], kind: 'can', room: 2 },
     { x: 468, y: 606, cap: 18, kick: [-280, 80], kind: 'scoop', room: 2 },
+    // the rocket's (the grey box): one a room, by a side wall, off its way up
+    { x: 72, y: -530, cap: 18, kick: [-120, 0], kind: 'can', room: 3 },
+    { x: 72, y: -1530, cap: 18, kick: [-120, 0], kind: 'can', room: 4 },
+    { x: 528, y: -2360, cap: 18, kick: [120, 0], kind: 'can', room: 5 },
   ];
   // Each is a cup that faces down: it takes a ball shot up into it, and the
   // tank above it turns away a ball that falls onto it from above.
@@ -425,8 +465,23 @@ const SIM = (function () {
     .concat([[520, 766, 70], [496, 742, 54], [488, 726, 30]]) });
   // the loading ramp: up through the screens to the centrifuge's loading point
   const LOAD = rail({ name: 'load', mouth: 26, pts: [[255, 625, 0], [232, 586, 14], [196, 524, 26], [166, 472, 26], [CF.load[0] + 2, CF.load[1] + 3, 22]] });
-  RAMP_G.dest = 1; RAMP_P.dest = 2;
-  const RAMPS = [RAMP_G, RAMP_P];
+  // THE ROCKET's ways up (the grey box, 2026-11-29): pumped lines (R_LIFT, the tank's bubble line), each from a mouth
+  // where the gym's ramp has its, on the right flipper's shot up and to the left (the fuel tanks' mirrored, on the
+  // left flipper's), up the room's side and through the ceiling into the room above. The capsule's is the ORBIT: a loop
+  // round the window and the Earth in it.
+  const RY = (r, ly) => ROOMS[r].y0 + ly;
+  const RAMP_E = rail({ name: 'rampE', mouth: 30, lift: K.R_LIFT, pts: [[255, RY(3, 585), 0], [246, RY(3, 546), 12], [228, RY(3, 470), 26], [190, RY(3, 380), 36], [140, RY(3, 280), 44], [112, RY(3, 160), 48], [104, RY(3, 40), 50],
+    [104, RY(4, 900), 50], [106, RY(4, 770), 46], [122, RY(4, 706), 38], [150, RY(4, 684), 30], [176, RY(4, 680), 24]] });
+  const RAMP_T = rail({ name: 'rampT', mouth: 30, lift: K.R_LIFT, pts: [[345, RY(4, 585), 0], [354, RY(4, 546), 12], [372, RY(4, 470), 26], [410, RY(4, 380), 36], [460, RY(4, 280), 44], [488, RY(4, 160), 48], [496, RY(4, 40), 50],
+    [496, RY(5, 900), 50], [494, RY(5, 770), 46], [478, RY(5, 706), 38], [450, RY(5, 684), 30], [424, RY(5, 680), 24]] });
+  const RAMP_O = rail({ name: 'orbit', mouth: 30, lift: K.R_LIFT, pts: [[255, RY(5, 585), 0], [246, RY(5, 546), 12], [222, RY(5, 470), 26], [178, RY(5, 380), 36], [152, RY(5, 270), 44], [168, RY(5, 175), 50],
+    [222, RY(5, 118), 54], [300, RY(5, 100), 56], [378, RY(5, 118), 54], [432, RY(5, 175), 50], [448, RY(5, 270), 44], [430, RY(5, 370), 36], [396, RY(5, 440), 28]] });
+  const RAMPS_R = [RAMP_E, RAMP_T, RAMP_O];
+  RAMP_G.dest = 1; RAMP_P.dest = 2; RAMP_E.dest = 4; RAMP_T.dest = 5;
+  const RAMPS = [RAMP_G, RAMP_P, RAMP_E, RAMP_T];
+  // every mouth the sensors watch; rk: which of the rocket's gates stands across it
+  RAMP_G.rk = RAMP_P.rk = LOAD.rk = -1; RAMPS_R.forEach((r, k) => { r.rk = k; });
+  const RAMPS_SENSE = [RAMP_G, RAMP_P, LOAD, RAMP_E, RAMP_T, RAMP_O];
   // one-way gates: a hinged flap the ball pushes through one way and bounces off the other.
   // The plunger lane's exit: out of the tube into the gym, never back up into its mouth.
   const GATES = [];
@@ -437,7 +492,7 @@ const SIM = (function () {
   }
   gate(TUBE.X[TUBE.n - 1] + TUBE.t1[0] * 20, TUBE.Y[TUBE.n - 1] + TUBE.t1[1] * 20, TUBE.t1, 22, 0);
   // and at each way up's far end: the ball pushes out into the room above, and nothing goes back down into the ramp
-  for (const r of [RAMP_G, RAMP_P]) gate(r.X[r.n - 1] + r.t1[0] * 22, r.Y[r.n - 1] + r.t1[1] * 22, r.t1, 22, r.dest);
+  for (const r of [RAMP_G, RAMP_P, RAMP_E, RAMP_T]) gate(r.X[r.n - 1] + r.t1[0] * 22, r.Y[r.n - 1] + r.t1[1] * 22, r.t1, 22, r.dest);
 
   // ---------- the gym's gate: a steel door across the ramp's mouth, post to post ----------
   // While it stands the ball bounces off it (a wall that is there or not by the run's state, like the
@@ -479,19 +534,26 @@ const SIM = (function () {
     { key: 'buoys', name: 'Lifebuoys' },
     { key: 'egress', name: 'Capsule hatch' },
   ];
+  // ---------- the rocket's gates: a steel door across each way up's mouth, the gym's ----------
+  // The engines' opens at LIFTOFF (its three drills light the engines; the rocket lifts IGNITE_T later); the fuel
+  // tanks' when the separation is armed (the way up is STAGING); the capsule's when the orbit is go.
+  const GATES_R = RAMPS_R.map((r, k) => {
+    const G = { a: r.gate[0].slice(), b: r.gate[1].slice() }; G.m = [(G.a[0] + G.b[0]) / 2, (G.a[1] + G.b[1]) / 2];
+    SEG.push([G.a[0], G.a[1], G.b[0], G.b[1], DOOR, 3 + k, 3]); return G;
+  });
 
-  // ---------- the grid ----------
+  // ---------- the grid (the rocket's rooms stand above y 0: the grid starts at GY0) ----------
   const NS = SEG.length;
   const SAX = new Float64Array(NS), SAY = new Float64Array(NS), SDX = new Float64Array(NS), SDY = new Float64Array(NS),
         SL2 = new Float64Array(NS), SRAD = new Float64Array(NS), SKIND = new Int8Array(NS), SID = new Int16Array(NS);
   SEG.forEach((s, i) => { SAX[i] = s[0]; SAY[i] = s[1]; SDX[i] = s[2] - s[0]; SDY[i] = s[3] - s[1];
     SL2[i] = SDX[i] * SDX[i] + SDY[i] * SDY[i] || 1e-9; SKIND[i] = s[4]; SID[i] = s[5]; SRAD[i] = s[6]; });
-  const CELL = 40, GX = Math.ceil(640 / CELL), GY = Math.ceil(3080 / CELL);
+  const CELL = 40, GY0 = ROCKET_TOP - 80, GX = Math.ceil(640 / CELL), GY = Math.ceil((FOOT_Y + 80 - GY0) / CELL);
   const GRID = Array.from({ length: GX * GY }, () => []);
   SEG.forEach((s, i) => {
     const pad = K.R + s[6] + 4;
     const x0 = Math.max(0, Math.floor((Math.min(s[0], s[2]) - pad) / CELL)), x1 = Math.min(GX - 1, Math.floor((Math.max(s[0], s[2]) + pad) / CELL));
-    const y0 = Math.max(0, Math.floor((Math.min(s[1], s[3]) - pad) / CELL)), y1 = Math.min(GY - 1, Math.floor((Math.max(s[1], s[3]) + pad) / CELL));
+    const y0 = Math.max(0, Math.floor((Math.min(s[1], s[3]) - pad - GY0) / CELL)), y1 = Math.min(GY - 1, Math.floor((Math.max(s[1], s[3]) + pad - GY0) / CELL));
     for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) GRID[gy * GX + gx].push(i);
   });
   const STAMP = new Int32Array(NS); let stampN = 0;
@@ -527,7 +589,7 @@ const SIM = (function () {
       ax: 0, ay: 0, at: 0, px: 0, py: 0, room: 0, onFlip: false,
       drops: new Uint8Array(DROPS.length).fill(1), bankT: new Float64Array(BANKS.length).fill(-1),
       bumpT: new Float64Array(BUMPERS.length).fill(-9), slingT: new Float64Array(SLINGS.length).fill(-9), standT: new Float64Array(STANDS.length).fill(-9),
-      roll: new Uint8Array(32),                                  // rollover sensors armed (0) or occupied (1): lanes 0-5, inlanes 8+, outlanes 16+
+      roll: new Uint8Array(32),                                  // rollover sensors armed (0) or occupied (1): lanes 0-5, inlanes 8-19 (two a room), outlanes 24+
       gateT: new Float64Array(GATES.length).fill(-9), kickT: new Float64Array(KICKS.length).fill(-9), rollT: new Float64Array(32).fill(-9),
       canT: new Float64Array(SAUCERS.length).fill(-99),        // when each saucer was last used
       doorT: -9,                                                 // when the ball last struck the gym's gate (or the tank's hatch)
@@ -540,11 +602,16 @@ const SIM = (function () {
       stats: { flips: 0, nudges: 0, launches: 0, footDrains: 0, falls: 0, roomsLost: 0, cans: 0, o2Gained: 0, necks: [0, 0], neckFails: [0, 0],
                loads: 0, loadFails: 0, scoops: 0, ballTime: 0, pockets: [], railNudges: 0, maxRoom: 0, graduated: false, gradT: -1, end: '',
                gateT: -1, doorHits: 0, drillT: [-1, -1, -1], hatchT: -1, hatchHits: 0, drillTT: [-1, -1, -1], rides: [0, 0],
-               ballsLost: 0, lostAir: 0, extraBalls: 0, gateHT: -1, drillHT: [-1, -1, -1] },
+               ballsLost: 0, lostAir: 0, extraBalls: 0, gateHT: -1, drillHT: [-1, -1, -1],
+               // the rocket
+               roomDrains: 0, drainsR: [0, 0, 0], rocketHits: 0, necksR: [0, 0], liftT: -1, stageT: -1, orbitT: -1, orbited: false, rocketT0: -1,
+               drillRT: [[-1, -1, -1], [-1, -1, -1], [-1, -1, -1]] },
     };
     for (let i = 0; i < NF; i++) w.fa[i] = FL[i].rest;
     w.cfA = (o.seed ? (o.seed * 2.39996) % (2 * Math.PI) : 0);   // every seed finds the arm somewhere else
     toPlunger(w);
+    // a game begun at a later stage (a rank earned: the start screen offers it): its first room's ball waits on the flipper
+    if (o.stage > 0) { w.g.stage = o.stage; w.g.minY = Math.min(w.g.minY, ROOMS[STAGES[o.stage].rooms[0]].y0 + 1000); w.stats.rocketT0 = 0; holdBall(w, STAGES[o.stage].rooms[0]); }
     return w;
   }
   function newGame() {
@@ -558,8 +625,12 @@ const SIM = (function () {
       drillH: [-1, -1, -1],       // the hall's: simulator, screens, beacons
       simRuns: 0, screens: [0, 0, 0, 0], beacons: [0, 0, 0], gateHAt: -1, gateHNoted: false,
       balls: K.BALLS,             // balls left, the one in play included
-      stage: 0,                   // the machine the game is in: 0 the training centre (the rocket will be 1)
-      extra: false };             // the tank's extra ball has been collected
+      stage: 0,                   // the machine the game is in: 0 the training centre, 1 the rocket
+      extra: false,               // the tank's extra ball has been collected
+      // the rocket: each room's drills (when done) and hits toward them, when each room's gate opens, the flight
+      drillR: [[-1, -1, -1], [-1, -1, -1], [-1, -1, -1]], hitsR: [[0, 0, 0], [0, 0, 0], [0, 0, 0]],
+      gateRAt: [-1, -1, -1], gateRNoted: [false, false, false],
+      igniteAt: -1, liftAt: -1, igniteNoted: false, liftNoted: false, staged: false, stageAt: -1 };
   }
   function clone(w) {
     const c = Object.assign({}, w);
@@ -569,7 +640,8 @@ const SIM = (function () {
     c.roll = new Uint8Array(w.roll); c.gateT = new Float64Array(w.gateT); c.kickT = new Float64Array(w.kickT); c.rollT = new Float64Array(w.rollT);
     c.events = []; c.notes = []; c.rideB = w.rideB.slice();
     c.g = JSON.parse(JSON.stringify(w.g));
-    c.stats = Object.assign({}, w.stats, { pockets: w.stats.pockets.slice(), necks: w.stats.necks.slice(), neckFails: w.stats.neckFails.slice(), drillT: w.stats.drillT.slice(), drillTT: w.stats.drillTT.slice(), rides: w.stats.rides.slice(), drillHT: w.stats.drillHT.slice() });
+    c.stats = Object.assign({}, w.stats, { pockets: w.stats.pockets.slice(), necks: w.stats.necks.slice(), neckFails: w.stats.neckFails.slice(), drillT: w.stats.drillT.slice(), drillTT: w.stats.drillTT.slice(), rides: w.stats.rides.slice(), drillHT: w.stats.drillHT.slice(),
+      necksR: w.stats.necksR.slice(), drainsR: w.stats.drainsR.slice(), drillRT: w.stats.drillRT.map((a) => a.slice()) });
     return c;
   }
   const ev = (w, e) => { if (w.events.length < 48) w.events.push(e); };
@@ -577,7 +649,7 @@ const SIM = (function () {
   const note = (w, text, kind) => { w.notes.push({ text, kind: kind || 'score', t: w.t }); if (w.notes.length > 6) w.notes.shift(); };
   const fmt = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   function score(w, pts) { w.g.points += pts; }
-  const heightM = (y) => Math.max(0, Math.min(30, (FOOT_Y - y) / 100));
+  const heightM = (y) => Math.max(0, Math.min((FOOT_Y - ROCKET_TOP) / 100, (FOOT_Y - y) / 100));
 
   // ============================================================
   // RULES
@@ -621,6 +693,57 @@ const SIM = (function () {
     const n = drillsDoneH(g);
     note(w, DRILLS_H[d].name + ' done' + (n < 3 ? '  ' + n + ' of 3' : ''), 'score');
     if (n === 3 && g.gateHAt < 0) g.gateHAt = w.t + K.DRILL_TRAVEL + K.GATE_DROP;
+  }
+  // ---------- the rocket ----------
+  const rocketOpen = (w, k) => !K.ROCKET_DOOR || (w.g.gateRAt[k] >= 0 && w.t >= w.g.gateRAt[k]);
+  const drillsDoneR = (g, k) => g.drillR[k].filter((t) => t >= 0).length;
+  // a drill done in rocket room k (0 the engines, 1 the fuel tanks, 2 the capsule); the third opens the room's gate,
+  // in the engines by way of ignition and liftoff
+  function completeDrillR(w, k, d) {
+    const g = w.g; if (g.drillR[k][d] >= 0) return;
+    g.drillR[k][d] = w.t; w.stats.drillRT[k][d] = w.stats.ballTime; ev(w, 'drill');
+    const n = drillsDoneR(g, k);
+    note(w, R_DRILLS[k][d].name + ' done' + (n < 3 ? '  ' + n + ' of 3' : ''), 'score');
+    if (n < 3 || g.gateRAt[k] >= 0) return;
+    if (k === 0) { g.igniteAt = w.t + K.DRILL_TRAVEL; g.liftAt = g.igniteAt + K.IGNITE_T; g.gateRAt[0] = g.liftAt; }
+    else g.gateRAt[k] = w.t + K.DRILL_TRAVEL + K.GATE_DROP;
+  }
+  // The ball's weight, a share of G: 1 in the training centre and on the pad; the flight's after liftoff (heavier while
+  // the first stage burns, a float at staging, lighter in the upper stage). It builds and eases, never a step.
+  const smoothU = (u) => { u = u < 0 ? 0 : u > 1 ? 1 : u; return u * u * (3 - 2 * u); };
+  function weight(w) {
+    const r = w.room, g = w.g;
+    if (r < 3) return 1;
+    if (r === 3) return g.liftAt < 0 || w.t < g.liftAt ? 1 : 1 + (K.G_BURN - 1) * smoothU((w.t - g.liftAt) / K.LIFT_RAMP);
+    if (r === 4) return K.G_BURN;
+    if (!g.staged) return K.G_UPPER;
+    const u = w.t - g.stageAt;
+    return u < K.FLOAT_T ? K.G_FLOAT : K.G_FLOAT + (K.G_UPPER - K.G_FLOAT) * smoothU((u - K.FLOAT_T) / K.UPPER_RAMP);
+  }
+  // STAGING: the ball passes up into the capsule for the first time, and the first stage falls away
+  function staging(w) {
+    const g = w.g; if (g.staged) return;
+    g.staged = true; g.stageAt = w.t; w.stats.stageT = w.stats.ballTime; score(w, 50000); note(w, 'Staging', 'big'); ev(w, 'staging');
+  }
+  // ORBIT: the capsule's loop made, the stage done: its rank is earned for good, and a ball more for the next machine
+  function orbit(w) {
+    const g = w.g;
+    w.phase = 'won'; w.rail = -1; g.minY = ROCKET_TOP; g.o2 = K.O2_MAX; w.stats.orbited = true; w.stats.orbitT = w.stats.ballTime; w.stats.end = 'orbit';
+    g.balls += K.STAGE_BALL;
+    score(w, 250000); note(w, 'Orbit', 'big'); shot(w, 'neck'); ev(w, 'win');
+  }
+  // the next machine, in the same game: its first room's ball waits on the left flipper, a full tank
+  function nextStage(w) {
+    const g = w.g; if (g.stage + 1 >= STAGES.length) return false;
+    g.stage++; g.o2 = K.O2_MAX; g.lowWarned = false; w.stats.rocketT0 = w.stats.ballTime;
+    holdBall(w, STAGES[g.stage].rooms[0]);
+    return true;
+  }
+  // tools (the start link, the harness, the bots): the rocket's rooms below this one were done long ago
+  function skipTo(w, room) {
+    const g = w.g;
+    if (room >= 4) { g.drillR[0] = [0, 0, 0]; g.igniteAt = g.liftAt = g.gateRAt[0] = 0; g.igniteNoted = g.liftNoted = true; }
+    if (room >= 5) { g.drillR[1] = [0, 0, 0]; g.gateRAt[1] = 0; g.gateRNoted[1] = true; g.staged = true; g.stageAt = -100; }
   }
   // a ride up a bubble column: points (the right one, the hatch shut, throws the ball onto the suit)
   function ride(w, i) { w.stats.rides[i]++; score(w, 1000); shot(w, 'ride' + i); }
@@ -698,6 +821,11 @@ const SIM = (function () {
       if (g.drillT[0] < 0) { g.suitHits++; if (g.suitHits >= K.SUIT_HITS) completeDrillT(w, 0); }
       else note(w, 'Spacesuit check  2,500', 'score');
     }
+    else if (kind === 'check') {
+      // the rocket's grey-box drills: R_HITS hits on a drill's standup
+      const g = w.g, C = RCHECKS[id - RCHECKS[0].id], k = C.room - 3; score(w, 1500); shot(w, 'check' + C.room + C.d);
+      if (g.drillR[k][C.d] < 0) { g.hitsR[k][C.d]++; if (g.hitsR[k][C.d] >= K.R_HITS) completeDrillR(w, k, C.d); }
+    }
     else {
       // the hall's console screens: each lights as it is struck; the four lit are the systems check
       const g = w.g, k = id - 2; score(w, 750); shot(w, 'screens');
@@ -710,7 +838,17 @@ const SIM = (function () {
     w.phase = 'ready'; w.rail = -1; w.rs_ = 0; w.rv = 0; w.hold = -1; w.pull = 0;
     w.x = TUBE.X[0]; w.y = TUBE.Y[0]; w.vx = 0; w.vy = 0; w.g.inPlay = false; w.room = 0;
   }
+  // A ball held on a room's left flipper, raised, until the player's first flip (the rocket's every ball, and a game
+  // begun at a later stage): its tank stays full and the world waits for it.
+  function holdBall(w, room) {
+    const i = room * 2;
+    w.phase = 'held'; w.rail = -1; w.hold = -1; w.room = room; w.g.inPlay = false; w.keyL = w.keyR = w.keyP = false; w.pull = 0;
+    w.x = w.px = w.ax = 205.6; w.y = w.py = w.ay = ROOMS[room].y0 + 864.9; w.vx = w.vy = 0; w.at = w.t; w.box = null;
+    w.fa[i] = FL[i].up; w.fw[i] = 0; w.fn[i] = 1;
+  }
   function setKeys(w, L, R) {
+    // the held ball: the first flip sets it going (the left one keeps it cradled)
+    if (w.phase === 'held' && (L || R)) { w.phase = 'play'; w.g.inPlay = true; w.ax = w.x; w.ay = w.y; w.at = w.t; ev(w, 'launch'); }
     // a flip in the gym moves the lit top lanes, left or right (climb's lane change); in the gym it works
     // while the ball waits at the plunger and while it rides up the tube too, so a launch can be steered
     // into an unlit lane (the tube lets the ball out over the lanes)
@@ -757,7 +895,7 @@ const SIM = (function () {
     w.onFlip = false;
     stampN++;
     const gx0 = Math.max(0, Math.floor((w.x - R) / CELL)), gx1 = Math.min(GX - 1, Math.floor((w.x + R) / CELL));
-    const gy0 = Math.max(0, Math.floor((w.y - R) / CELL)), gy1 = Math.min(GY - 1, Math.floor((w.y + R) / CELL));
+    const gy0 = Math.max(0, Math.floor((w.y - R - GY0) / CELL)), gy1 = Math.min(GY - 1, Math.floor((w.y + R - GY0) / CELL));
     for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
       const cell = GRID[gy * GX + gx];
       for (let k = 0; k < cell.length; k++) {
@@ -777,6 +915,8 @@ const SIM = (function () {
         if (kind === DOOR && SID[i] === 0) { if (gateOpen(w) || (w.x - DOOR_SEG.m[0]) * RAMP_G.t0[0] + (w.y - DOOR_SEG.m[1]) * RAMP_G.t0[1] > 0) continue; kind = W_; steel = true; }
         // the hall's gate: as the gym's, across the loading ramp's mouth
         else if (kind === DOOR && SID[i] === 2) { if (hallOpen(w) || (w.x - GATE_H.m[0]) * LOAD.t0[0] + (w.y - GATE_H.m[1]) * LOAD.t0[1] > 0) continue; kind = W_; steel = true; }
+        // the rocket's: as the gym's, across each way up's mouth
+        else if (kind === DOOR && SID[i] >= 3) { const k = SID[i] - 3, G = GATES_R[k], r = RAMPS_R[k]; if (rocketOpen(w, k) || (w.x - G.m[0]) * r.t0[0] + (w.y - G.m[1]) * r.t0[1] > 0) continue; kind = W_; steel = true; }
         // the tank's hatch: steel to a ball from below while it is shut; a ball above it passes down
         else if (kind === DOOR) { if (hatchOpen(w) || w.y < hatchLineY(w.x)) continue; kind = W_; steel = true; }
         // a target that is down leaves no way through: both banks stand against a wall, too close for a ball behind them
@@ -795,7 +935,7 @@ const SIM = (function () {
           const e = -vn > K.REST ? el : 0;
           w.vx -= (1 + e) * vn * nx; w.vy -= (1 + e) * vn * ny;
           if (-vn > hit) { hit = -vn; hitK = steel ? 'steel' : kind === SLING ? 'sling' : kind === STAND || kind === DROP ? 'target' : SRAD[i] > 0 ? 'rubber' : 'wall'; }
-          if (steel && -vn > 150 && w.t - w.doorT > 0.3) { w.doorT = w.t; if (w.room === 1) { w.stats.hatchHits++; ev(w, 'door'); shot(w, 'hatchHit'); } else if (w.room === 2) { w.stats.hallHits = (w.stats.hallHits || 0) + 1; ev(w, 'door'); shot(w, 'hallHit'); } else { w.stats.doorHits++; ev(w, 'door'); shot(w, 'gateHit'); } }
+          if (steel && -vn > 150 && w.t - w.doorT > 0.3) { w.doorT = w.t; if (w.room >= 3) { w.stats.rocketHits++; ev(w, 'door'); shot(w, 'rocketHit'); } else if (w.room === 1) { w.stats.hatchHits++; ev(w, 'door'); shot(w, 'hatchHit'); } else if (w.room === 2) { w.stats.hallHits = (w.stats.hallHits || 0) + 1; ev(w, 'door'); shot(w, 'hallHit'); } else { w.stats.doorHits++; ev(w, 'door'); shot(w, 'gateHit'); } }
           if (kind === SLING && -vn > K.SLING_MIN && t > 0.12 && t < 0.88) {
             // only the face fires, as on a real machine: a ball on a corner post just bounces
             const S = SLINGS[SID[i]], fnx = S.n[0], fny = S.n[1];
@@ -909,11 +1049,12 @@ const SIM = (function () {
     w.railT += DT;
     const i = railPos(r, w.rs_)[3];
     const slope = (r.Y[i + 1] - r.Y[i]) / (r.S[i + 1] - r.S[i] || 1);       // + when the path goes DOWN the screen
-    let a = K.G * slope;
+    const wk = weight(w);
+    let a = K.G * wk * slope;
     // rolling loss: going up it slows the ball; rolling back it never holds the ball on a shallow
     // stretch (it may cost at most half the pull back), so a ball on a ramp always comes home
     const fric = r === RAMP_G ? K.RAMP_FRIC_G : K.RAIL_FRIC;
-    if (w.rv > 0) a -= fric; else if (w.rv < 0) a += Math.min(fric, 0.5 * Math.abs(K.G * slope));
+    if (w.rv > 0) a -= fric; else if (w.rv < 0) a += Math.min(fric, 0.5 * Math.abs(K.G * wk * slope));
     const v0 = w.rv;
     w.rv += a * DT;
     // a bubble line: the pool's way up is a pipe the bubbles push the ball along
@@ -941,6 +1082,15 @@ const SIM = (function () {
       if (k === 0 && g.jack) { g.jack = false; g.marks = [0, 0]; g.jackSets++; score(w, 5000); note(w, 'Neck jackpot  10,000', 'big'); }
       const v = Math.max(160, Math.min(360, sp)) * jit(w, 0.1);
       release(w, r.X[r.n - 1], r.Y[r.n - 1], r.t1[0] * v, Math.max(40, r.t1[1] * v));
+    } else if (r === RAMP_E || r === RAMP_T) {
+      // the rocket's ways up: into the fuel tanks, and (STAGING, as the ball passed into the capsule) into the capsule
+      const k = r === RAMP_E ? 0 : 1;
+      w.stats.necksR[k]++; score(w, 10000);
+      note(w, k === 0 ? 'Up into the fuel tanks' : 'Up into the capsule', 'big'); ev(w, 'neck'); shot(w, 'neck');
+      const v = Math.max(160, Math.min(360, sp)) * jit(w, 0.1);
+      release(w, r.X[r.n - 1], r.Y[r.n - 1], r.t1[0] * v, Math.max(40, r.t1[1] * v));
+    } else if (r === RAMP_O) {
+      orbit(w);
     } else if (r === LOAD) {
       // the cup takes the ball only if it is passing the loading point now
       if (cupNear(w)) return catchBall(w);
@@ -1006,12 +1156,13 @@ const SIM = (function () {
   }
   function sensors(w) {
     // the rail mouths: in the right way, and it rides
-    for (const r of [RAMP_G, RAMP_P, LOAD]) {
+    for (const r of RAMPS_SENSE) {
       const gt = r.gate;
       if (Math.abs(w.y - r.Y[0]) > 60) continue;
       if (r === RAMP_G && !gateOpen(w)) continue;          // the gym's gate stands across this mouth
       if (r === RAMP_P && !hatchOpen(w)) continue;         // and the tank's hatch under this one
       if (r === LOAD && !hallOpen(w)) continue;            // and the hall's gate across the loading ramp
+      if (r.rk >= 0 && !rocketOpen(w, r.rk)) continue;      // and the rocket's across theirs
       const c = crossed(gt[0][0], gt[0][1], gt[1][0], gt[1][1], w.px, w.py, w.x, w.y);
       if (!c) continue;
       const vin = w.vx * r.t0[0] + w.vy * r.t0[1];
@@ -1035,7 +1186,7 @@ const SIM = (function () {
     // the top lanes (gym and pool), the inlanes and the outlanes of the ball's room
     for (let q = 0; q < LANES.length; q++) { const Ln = LANES[q]; if (Ln.room !== w.room) continue; for (let i = 0; i < 3; i++) if (rollover(w, q * 3 + i, Ln.x[i], Ln.y, 14)) passLane(w, i, Ln.room); }
     for (let k = 0; k < INLANES.length; k++) { const I = INLANES[k]; if (I.room === w.room && rollover(w, 8 + k, I.x, I.y, 16)) { score(w, 1000); ev(w, 'lane'); shot(w, 'inlane'); } }
-    for (let k = 0; k < OUTLANES.length; k++) { const O = OUTLANES[k]; if (O.room === w.room && rollover(w, 16 + k, O.x, O.y, 18)) { score(w, 500); ev(w, 'lane'); shot(w, 'outlane'); } }
+    for (let k = 0; k < OUTLANES.length; k++) { const O = OUTLANES[k]; if (O.room === w.room && rollover(w, 24 + k, O.x, O.y, 18)) { score(w, 500); ev(w, 'lane'); shot(w, 'outlane'); } }
     // the kickbacks at the outlanes' feet: always ready, they throw the ball back up the outlane and in
     for (let k = 0; k < KICKS.length; k++) {
       const Q = KICKS[k];
@@ -1059,8 +1210,14 @@ const SIM = (function () {
   // ---------- one step ----------
   function stepOnce(w) {
     w.t += DT;
-    stepFlippers(w);
     const g = w.g;
+    // the rocket's flight: ignition, liftoff, the separation armed, the orbit go (each said once)
+    if (g.igniteAt >= 0 && !g.igniteNoted && w.t >= g.igniteAt) { g.igniteNoted = true; note(w, 'Ignition', 'big'); ev(w, 'ignite'); }
+    if (g.liftAt >= 0 && !g.liftNoted && w.t >= g.liftAt) { g.liftNoted = true; g.gateRNoted[0] = true; note(w, 'Liftoff', 'big'); ev(w, 'liftoff'); ev(w, 'gateOpen'); w.stats.liftT = w.stats.ballTime; }
+    for (let k = 1; k < 3; k++) if (g.gateRAt[k] >= 0 && !g.gateRNoted[k] && w.t >= g.gateRAt[k]) { g.gateRNoted[k] = true; note(w, k === 1 ? 'Separation armed' : 'Go for orbit', 'big'); ev(w, 'gateOpen'); }
+    // the held ball: on its raised flipper until the first flip
+    if (w.phase === 'held') { const i = w.room * 2; w.fa[i] = FL[i].up; w.fw[i] = 0; w.fn[i] = 1; stepArm(w); return; }
+    stepFlippers(w);
     // the gym's gate has finished dropping: say so, once
     if (g.gateAt >= 0 && !g.gateNoted && w.t >= g.gateAt) { g.gateNoted = true; note(w, 'Gate open', 'big'); ev(w, 'gateOpen'); w.stats.gateT = w.stats.ballTime; }
     if (g.gateHAt >= 0 && !g.gateHNoted && w.t >= g.gateHAt) { g.gateHNoted = true; note(w, 'Centrifuge open', 'big'); ev(w, 'gateOpen'); w.stats.gateHT = w.stats.ballTime; }
@@ -1093,7 +1250,7 @@ const SIM = (function () {
     w.px = w.x; w.py = w.y;
     w.onBelt = false; w.inVent = -1;
     const gk = zones(w, w.lastTouch);
-    w.vy += K.G * gk * DT;
+    w.vy += K.G * gk * weight(w) * DT;
     const a = 1 - K.AIR * DT; w.vx *= a; w.vy *= a;
     const sp = Math.hypot(w.vx, w.vy);
     if (sp > K.VMAX) { w.vx *= K.VMAX / sp; w.vy *= K.VMAX / sp; }
@@ -1103,6 +1260,8 @@ const SIM = (function () {
     if (sensors(w)) return;
     // the machine's foot: past the gym's flippers and out
     if (w.y > FOOT_Y + K.R) return footDrain(w);
+    // in flight, past a room's flippers: lost (nothing falls to a lower room)
+    if (w.room >= 3 && w.y - ROOMS[w.room].y0 > ROCKET_DRAIN) return roomDrain(w);
     // A ball that has not moved for STUCK_T is in a pocket the world should
     // not have; count it and nudge it out. A ball held on a raised flipper is
     // a cradle, the player's choice, and is left alone.
@@ -1129,7 +1288,8 @@ const SIM = (function () {
   function trackRoom(w) {
     const g = w.g;
     if (w.y < g.minY) g.minY = w.y;
-    const r = Math.max(0, Math.min(2, roomOf(w.y)));
+    // a ball stays in its own machine's rooms (the rocket's drain takes a ball before it could reach the hall)
+    const r = ROOMS[w.room].stage === 1 ? Math.max(3, roomOf(w.y)) : Math.max(0, Math.min(2, roomOf(w.y)));
     if (r !== w.room) {
       if (r < w.room && w.rail < 0) {
         // a fall: out of the chute and into the room below (it can cascade)
@@ -1139,6 +1299,7 @@ const SIM = (function () {
       }
       w.room = r;
       if (r > w.stats.maxRoom) w.stats.maxRoom = r;
+      if (r === 5) staging(w);
     }
   }
   function stepHold(w) {
@@ -1148,6 +1309,10 @@ const SIM = (function () {
       const kx = s.kick[0] * jit(w, 0.15), ky = s.kick[1] * jit(w, 0.3);
       w.hold = -1; release(w, s.x + Math.sign(kx) * 4, s.y, kx, ky); ev(w, 'holeOut');
     }
+  }
+  function roomDrain(w) {
+    w.stats.roomDrains++; w.stats.drainsR[w.room - 3]++; shot(w, 'foot');
+    loseBall(w, 'drain');
   }
   function footDrain(w) {
     w.stats.footDrains++; shot(w, 'foot');
@@ -1168,11 +1333,13 @@ const SIM = (function () {
   // stays done: drills, the gate, the hatch, the points, the best height.
   function newBall(w) {
     const g = w.g;
-    toPlunger(w); g.o2 = K.O2_MAX; g.lowWarned = false;
+    if (g.stage === 0) toPlunger(w); else holdBall(w, w.room);
+    g.o2 = K.O2_MAX; g.lowWarned = false;
   }
   // The stages, one machine each (the owner's long game, 2026-11-28). A stage finished is a rank earned for good: a new
   // game starts at the stage it ended in, never further back. Only the training centre is built.
-  const STAGES = [{ key: 'training', name: 'The training centre', rooms: [0, 1, 2], rank: 'Astronaut' }];
+  const STAGES = [{ key: 'training', name: 'The training centre', rooms: [0, 1, 2], rank: 'Astronaut' },
+    { key: 'rocket', name: 'The rocket', rooms: [3, 4, 5], rank: 'Pilot' }];
   const HUNG_BUOY = BUMPERS.findIndex((b) => b[3] === 1 && b[1] < WATER.y0);
   BUMPERS.forEach((b, i) => { if (b[3] === 2) BEACONS.push(i); });
   const extraLit = (w) => hatchOpen(w) && !w.g.extra;
@@ -1184,9 +1351,14 @@ const SIM = (function () {
 
   // The story beat line and the room line.
   function beatText(w) {
-    if (w.phase === 'won') return 'Training complete';
+    if (w.phase === 'won') return w.g.stage === 0 ? 'Training complete' : 'Orbit';
     // while it spins the catch is announced once, on the board's own line, not here too (no second place to look)
     if (w.phase === 'over') return 'Game over';
+    if (w.phase === 'held') return 'Flip to start';
+    // the rocket
+    if (w.room === 3) return w.g.igniteAt < 0 ? 'Ready the engines' : w.t < w.g.liftAt ? 'Ignition' : 'Up to the fuel tanks';
+    if (w.room === 4) return rocketOpen(w, 1) ? 'Up to the capsule' : 'Arm the separation';
+    if (w.room === 5) return rocketOpen(w, 2) ? 'Ride into orbit' : 'Ready for orbit';
     if (w.room === 0 && !gateOpen(w)) return 'Open the gym gate';
     // the gate open, the gym's next step is its ramp (it said 'Ride the centrifuge', two rooms up, from the gym: 2026-11-27)
     if (w.room === 0) return 'Up to the tank';
@@ -1195,7 +1367,7 @@ const SIM = (function () {
     if (!hallOpen(w)) return 'Open the centrifuge';
     return 'Ride the centrifuge';
   }
-  const roomText = (w) => ROOMS[w.room].name + ', room ' + (w.room + 1) + ' of 3';
+  const roomText = (w) => ROOMS[w.room].name + ', room ' + (STAGES[ROOMS[w.room].stage].rooms.indexOf(w.room) + 1) + ' of 3';
 
   return { K, DT, FL, SEG, CIRC, RAILS, TUBE, RAMP_G, RAMP_P, LOAD, RAMPS, DRAW, ROOMS, NECKS, BELTS, BUMPERS, WEIGHTS, PENNANTS, DROPS, BANKS, STANDS, MARKS,
     WATER, VENTS, CF, HATCH, SAUCERS, CANS, SLINGS, GUIDES, FOOTS, TOP_Y, FOOT_Y,
@@ -1204,7 +1376,9 @@ const SIM = (function () {
     canLit, ventOn, cupPos, cupVel, cupNear, wrapA, toPlunger, DRILLS, DOOR_SEG, gateOpen, drillsDone,
     DRILLS_T, HATCH_SEG, HATCH_Y, hatchOpen, drillsDoneT, HUNG_BUOY, extraLit, STAGES,
     DRILLS_H, GATE_H, BEACONS, hallOpen, drillsDoneH,
-    _rules: { refill, hitBumper, hitDrop, hitStand, catchBall, graduate, footDrain, railEnd, enterRail, completeDrill, passLane, completeDrillT, ride, loseBall, newBall, completeDrillH } };
+    ROCKET_TOP, ROCKET_DRAIN, RAMP_E, RAMP_T, RAMP_O, RAMPS_R, GATES_R, RCHECKS, R_DRILLS, rocketOpen, drillsDoneR, weight, nextStage, holdBall, skipTo,
+    _rules: { refill, hitBumper, hitDrop, hitStand, catchBall, graduate, footDrain, railEnd, enterRail, completeDrill, passLane, completeDrillT, ride, loseBall, newBall, completeDrillH,
+      completeDrillR, staging, orbit, roomDrain } };
 })();
 
 if (typeof module === 'object' && module.exports) { module.exports = SIM; return; }
@@ -1217,7 +1391,7 @@ const K = SIM.K;
 const HARNESS = /[?&]harness=1(&|$)/.test(location.search);
 // ?start=tank (or gym, hall): a test link. Every run on it, the restart button's included, begins with the ball held
 // on that room's flipper. It records nothing, so a tester's runs never reach the analytics.
-const START_ROOM = (() => { const m = /[?&]start=(gym|tank|hall)(&|$)/.exec(location.search); return m ? ['gym', 'tank', 'hall'].indexOf(m[1]) : -1; })();
+const START_ROOM = (() => { const m = /[?&]start=(gym|tank|hall|pad|tanks|capsule)(&|$)/.exec(location.search); return m ? ['gym', 'tank', 'hall', 'pad', 'tanks', 'capsule'].indexOf(m[1]) : -1; })();
 
 // ---------- MODE ----------
 // A zero-wide first frame must not read as a phone (DESIGN-SYSTEM 2).
@@ -1425,11 +1599,22 @@ function W2S(x, y, h) {
 }
 
 // ---------- STATE ----------
-let world = SIM.create({ seed: (Date.now() >>> 0) });
-let card = null;             // 'rules' | 'over' | 'won' | null: the first screen is the game
+// The ranks earned, kept on this device: a stage finished is never lost (the owner's long game, 2026-11-28). A returning
+// player lands in the furthest stage they have reached (DESIGN-SYSTEM 10.1: the next thing they were going to do, never a
+// menu); the map (its button appears once a rank is earned) starts any stage they have reached.
+const RANKS_KEY = 'zamborin.ascent.ranks';
+function ranksEarned() { try { const r = JSON.parse(localStorage.getItem(RANKS_KEY) || '[]'); return Array.isArray(r) ? r : []; } catch (_) { return []; } }
+function saveRank(stage) { const k = SIM.STAGES[stage].key, r = ranksEarned(); if (r.indexOf(k) >= 0) return; r.push(k); try { localStorage.setItem(RANKS_KEY, JSON.stringify(r)); } catch (_) {} }
+// the furthest stage reached: past every stage whose rank is earned, to the last one built
+function furthestStage() { const r = ranksEarned(); let s = 0; while (s < SIM.STAGES.length - 1 && r.indexOf(SIM.STAGES[s].key) >= 0) s++; return s; }
+const linkStage = () => (START_ROOM >= 3 ? 1 : START_ROOM >= 0 ? 0 : -1);
+let world = SIM.create({ seed: (Date.now() >>> 0), stage: linkStage() >= 0 ? linkStage() : furthestStage() });
+let card = null;             // 'rules' | 'over' | 'won' | 'map' | null: the first screen is the game
 let rulesScroll = 0, firstLaunchDone = false, endShown = false, wonAt = -1, bestH = 0;
-function restart() {
-  world = SIM.create({ seed: (Date.now() >>> 0) });
+// a new game, at a stage (by default the one this game was in: game over restarts the stage, never the climb)
+function restart(stage) {
+  const st = linkStage() >= 0 ? linkStage() : stage == null ? world.g.stage : stage;
+  world = SIM.create({ seed: (Date.now() >>> 0), stage: st });
   firstLaunchDone = false; endShown = false; wonAt = -1; heldL.clear(); heldR.clear(); heldP.clear(); keyL = keyR = keyP = false; camReady = false;
   begin();
 }
@@ -1442,12 +1627,7 @@ function begin() {
   if (START_ROOM < 0) return;
   holdAtStart(); intro = null; firstLaunchDone = true;
 }
-function holdAtStart() { cradle(START_ROOM, START_ROOM === 2 ? 'R' : 'L'); world.g.inPlay = false; startHold = true; }
-// The ranks earned, kept on this device: a stage finished is never lost (the owner's long game, 2026-11-28). The start
-// screen will offer them once there is a second machine to start from; until then the end card says so.
-const RANKS_KEY = 'zamborin.ascent.ranks';
-function ranksEarned() { try { const r = JSON.parse(localStorage.getItem(RANKS_KEY) || '[]'); return Array.isArray(r) ? r : []; } catch (_) { return []; } }
-function saveRank(stage) { const k = SIM.STAGES[stage].key, r = ranksEarned(); if (r.indexOf(k) >= 0) return; r.push(k); try { localStorage.setItem(RANKS_KEY, JSON.stringify(r)); } catch (_) {} }
+function holdAtStart() { if (START_ROOM >= 3) SIM.skipTo(world, START_ROOM); cradle(START_ROOM, START_ROOM === 2 ? 'R' : 'L'); world.g.inPlay = false; startHold = true; }
 // A room at rest: the ball held in the cradle of one raised flipper (the start link, and the harness's scenes).
 function cradle(room, side) {
   const w = world, i = room * 2 + (side === 'L' ? 0 : 1), x = side === 'L' ? 205.6 : 394.4, y = SIM.ROOMS[room].y0 + 864.9;
@@ -1484,6 +1664,10 @@ function drawFlat() {
     [0, 1, 2].forEach((d) => { const u = (d + 0.5) / 3, x = H.a[0] + (H.b[0] - H.a[0]) * u, y = H.a[1] + (H.b[1] - H.a[1]) * u, on = world.g.drillT[d] >= 0; ctx.fillStyle = on ? ['#FF3B2E', '#FFB21E', '#3E8CFF'][d] : ['#5A1A15', '#5A3F0C', '#16305A'][d]; ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill(); }); }
   if (!SIM.hallOpen(world)) { const H = SIM.GATE_H; ctx.strokeStyle = '#3A414D'; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(H.a[0], H.a[1]); ctx.lineTo(H.b[0], H.b[1]); ctx.stroke();
     [0, 1, 2].forEach((d) => { const u = (d + 0.5) / 3, x = H.a[0] + (H.b[0] - H.a[0]) * u, y = H.a[1] + (H.b[1] - H.a[1]) * u, on = world.g.drillH[d] >= 0; ctx.fillStyle = on ? ['#FF3B2E', '#3E8CFF', '#FFB21E'][d] : ['#5A1A15', '#16305A', '#5A3F0C'][d]; ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill(); }); }
+  // the rocket's: each gate while it stands, its lamps lit as its room's drills are done; each drill's standup, lit when done
+  SIM.GATES_R.forEach((H, k) => { if (SIM.rocketOpen(world, k)) return; ctx.strokeStyle = '#3A414D'; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(H.a[0], H.a[1]); ctx.lineTo(H.b[0], H.b[1]); ctx.stroke();
+    [0, 1, 2].forEach((d) => { const u = (d + 0.5) / 3, x = H.a[0] + (H.b[0] - H.a[0]) * u, y = H.a[1] + (H.b[1] - H.a[1]) * u, on = world.g.drillR[k][d] >= 0; ctx.fillStyle = on ? ['#FF3B2E', '#3E8CFF', '#FFB21E'][d] : ['#5A1A15', '#16305A', '#5A3F0C'][d]; ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill(); }); });
+  for (const Q of SIM.RCHECKS) { const T = SIM.STANDS[Q.id], on = world.g.drillR[Q.room - 3][Q.d] >= 0; ctx.fillStyle = on ? ['#FF3B2E', '#3E8CFF', '#FFB21E'][Q.d] : ['#5A1A15', '#16305A', '#5A3F0C'][Q.d]; ctx.fillRect(T[0] - T[4] - 4, T[1] - 5, T[4] * 2 + 8, 10); }
   const cp = SIM.cupPos(world.cfA); ctx.strokeStyle = '#D9DDE3'; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(SIM.CF.hx, SIM.CF.hy); ctx.lineTo(cp[0], cp[1]); ctx.stroke();
   ctx.fillStyle = '#E8B22E'; ctx.beginPath(); ctx.arc(cp[0], cp[1], 20, 0, Math.PI * 2); ctx.fill();
   for (let i = 0; i < SIM.FL.length; i++) { const f = SIM.FL[i], a = world.fa[i]; ctx.strokeStyle = world.fn[i] ? '#FFFFFF' : '#C9C3B6'; ctx.lineWidth = 22; ctx.beginPath(); ctx.moveTo(f.px, f.py); ctx.lineTo(f.px + Math.cos(a) * f.len, f.py + Math.sin(a) * f.len); ctx.stroke(); }
@@ -1532,12 +1716,13 @@ function drawHud() {
   else {
     ctx.fillStyle = 'rgba(14,23,38,0.86)'; ctx.fillRect(0, 0, LW, topBand());
     const cy = BAND() / 2;
-    const items = [{ id: 'sound', w: UI.PILL.iconW }, { id: 'restart', label: 'Restart' }, { id: 'rules', label: 'Rules' }];
+    const items = (hasMap() ? [{ id: 'map', w: UI.PILL.iconW }] : []).concat([{ id: 'sound', w: UI.PILL.iconW }, { id: 'restart', label: 'Restart' }, { id: 'rules', label: 'Rules' }]);
     for (const it of items) if (!it.w) it.w = UI.pillWidth(ctx, it.label);
     let x = SIDE_PAD();
     for (const it of items) {
       const box = UI.drawPill(ctx, it.label || '', x + it.w / 2, cy, { w: it.w });
       if (it.id === 'sound') UI.drawIcon(ctx, 'sound', x + it.w / 2, cy, { on: soundOn });
+      if (it.id === 'map') UI.drawIcon(ctx, 'map', x + it.w / 2, cy, { on: card === 'map' });
       pills.push(Object.assign({ id: it.id }, box)); x += it.w + UI.PILL.gap;
     }
     drawPanel(w);
@@ -1576,7 +1761,12 @@ function storyForms(w) {
   if (w.room === 0 && !SIM.gateOpen(w)) { const n = SIM.drillsDone(w.g); return { beat, forms: ['Drills done: ' + n + ' of 3', n + ' of 3 drills', n + ' of 3'] }; }
   if (w.room === 1 && !SIM.hatchOpen(w)) { const n = SIM.drillsDoneT(w.g); return { beat, forms: ['Drills done: ' + n + ' of 3', n + ' of 3 drills', n + ' of 3'] }; }
   if (w.room === 2 && !SIM.hallOpen(w) && w.phase !== 'won') { const n = SIM.drillsDoneH(w.g); return { beat, forms: ['Drills done: ' + n + ' of 3', n + ' of 3 drills', n + ' of 3'] }; }
-  return { beat, forms: [R0.name + ', room ' + (w.room + 1) + ' of 3', R0.name + ', ' + (w.room + 1) + ' of 3', 'Room ' + (w.room + 1) + ' of 3'] };
+  // the rocket: a ball held on its flipper says how to start it; a room with its gate shut counts its drills
+  if (w.phase === 'held') return { beat, forms: MODE === 'mobile' ? ['Tap a side to flip', 'Tap to flip'] : ['Z or / flips', 'Z or /'] };
+  const counting = w.room >= 3 && w.phase !== 'won' && (w.room === 3 ? w.g.igniteAt < 0 : !SIM.rocketOpen(w, w.room - 3));
+  if (counting) { const n = SIM.drillsDoneR(w.g, w.room - 3); return { beat, forms: ['Drills done: ' + n + ' of 3', n + ' of 3 drills', n + ' of 3'] }; }
+  const k = SIM.STAGES[R0.stage].rooms.indexOf(w.room) + 1;
+  return { beat, forms: [R0.name + ', room ' + k + ' of 3', R0.name + ', ' + k + ' of 3', 'Room ' + k + ' of 3'] };
 }
 function o2Read(w) {
   const o2 = Math.max(0, w.g.o2), low = o2 <= LOW_O2 && w.phase !== 'won';
@@ -1665,7 +1855,7 @@ function drawDrawer(w) {
   // the controls, while it is pulled: round icons, Restart, Rules, the sound switch; live once it is all the way down
   if (drawer.u > 0) {
     const cy = off + DRAWER_ROW / 2; let x = left + UI.PILL.iconW / 2;
-    for (const id of ['restart', 'rules', 'sound']) {
+    for (const id of (hasMap() ? ['map'] : []).concat(['restart', 'rules', 'sound'])) {
       UI.drawRound(ctx, x, cy); UI.drawIcon(ctx, id, x, cy, { on: soundOn });
       if (drawer.u >= 0.98) pills.push({ id, x: x - 22, y: cy - 22, w: 44, h: 44 });
       x += UI.PILL.iconW + 10;
@@ -1736,16 +1926,29 @@ function rulesCopy() {
     'You have ' + K.BALLS + ' balls. Miss, and the ball can drop between the flippers into the room below. Past the gym\'s flippers, or when its oxygen runs out, the ball is lost: the next one starts at the plunger, and every drill you have done stays done. Lose them all and the game is over.',
     'In the tank the water slows everything, and a hatch shuts the way up. Hit the hanging suit three times, light the three lifebuoys and hit the capsule\'s hatch three times to open it. Then land the ball in the right bubbles while they rise and they carry it up. Once the hatch is open, the hanging lifebuoy is lit: hit it for an extra ball.',
     'In the simulator hall a shutter closes the loading ramp to the centrifuge. Put the ball in the simulator capsule, light the four console screens and light the three beacons to open it. Then send the ball up the ramp as the centrifuge\'s cup comes round.',
+    'The centrifuge throws you into the rocket on its pad, the next machine, and your rank is yours to keep. Each of its three rooms has three drills and a gate. On the pad they light the engines, and the rocket lifts off.',
+    'In flight the ball is heavier while the first stage burns. Going up into the capsule is staging: the ball floats for three seconds, and after that it is lighter. Loop the capsule\'s orbit ramp round the window to reach orbit.',
+    'In the rocket there is no room below. A ball past the flippers is lost, and the next one waits on that room\'s left flipper: flip to start it. Game over starts the rocket again from the pad, not the climb.',
   ];
 }
 const dur = (sec) => { const m = Math.floor(sec / 60), q = Math.round(sec - m * 60); return (m ? m + (m === 1 ? ' minute ' : ' minutes ') : '') + q + (q === 1 ? ' second' : ' seconds'); };
 function endCopy(kind) {
   const w = world, s = w.stats;
   const where = SIM.ROOMS[s.maxRoom].name.toLowerCase();
-  if (kind === 'won') return [
-    'The centrifuge threw you up through the roof: you are an astronaut, and that rank is yours to keep. Next is the rocket, the second machine of the climb.',
+  if (kind === 'won' && w.g.stage === 0) return [
+    'The centrifuge threw you up through the roof: you are an astronaut, and that rank is yours to keep. The rocket stands on its pad right above you, three rooms from the ground to orbit.',
     'You climbed the gym, the tank and the simulator hall in ' + dur(s.gradT) + '.',
     'Balls lost ' + s.ballsLost + (s.extraBalls ? ', extra balls ' + s.extraBalls : '') + ', canisters used ' + s.cans + ', falls ' + s.falls + '.',
+  ];
+  if (kind === 'won') return [
+    'You flew the rocket off its pad, through staging and into orbit: you are a pilot, and that rank is yours to keep.',
+    'From the pad to orbit in ' + dur(Math.max(0, s.orbitT - Math.max(0, s.rocketT0))) + '.',
+    'Balls lost ' + s.ballsLost + ', canisters used ' + s.cans + '.',
+  ];
+  if (w.g.stage === 1) return [
+    (s.end === 'oxygen' ? 'Your last ball ran out of oxygen' : 'Your last ball fell past the flippers') + ' in ' + SIM.ROOMS[w.room].name.toLowerCase() + '. The highest you got was ' + fmtH(hM(w)) + '.',
+    'Try again starts the rocket from the pad. Your astronaut rank stays yours.',
+    'Balls lost past the flippers ' + (s.ballsLost - s.lostAir) + ', to an empty tank ' + s.lostAir + '. Canisters used ' + s.cans + '.',
   ];
   return [
     (s.end === 'oxygen' ? 'Your last ball ran out of oxygen.' : 'Your last ball went past the gym\'s flippers.') + ' The highest you got was ' + fmtH(hM(w)) + ', in ' + where + '.',
@@ -1754,8 +1957,9 @@ function endCopy(kind) {
   ];
 }
 function cardText(kind) {
-  if (kind === 'rules') return { title: 'How to play', titles: ['How to play', 'Rules'], sub: 'Climb the training centre and ride the centrifuge.', copy: rulesCopy(), cta: 'PLAY' };
-  if (kind === 'won') return { title: 'Training complete', titles: ['Training complete', 'Graduated'], sub: 'Height 30 m   ·   ' + SIM.fmt(world.g.points) + ' points', copy: endCopy('won'), cta: 'PLAY AGAIN' };
+  if (kind === 'rules') return { title: 'How to play', titles: ['How to play', 'Rules'], sub: world.g.stage === 0 ? 'Climb the training centre and ride the centrifuge.' : 'Fly the rocket from its pad to orbit.', copy: rulesCopy(), cta: 'PLAY' };
+  if (kind === 'won' && world.g.stage === 0) return { title: 'Training complete', titles: ['Training complete', 'Graduated'], sub: 'Rank: Astronaut   ·   ' + SIM.fmt(world.g.points) + ' points', copy: endCopy('won'), cta: START_ROOM < 0 ? 'CONTINUE' : 'PLAY AGAIN' };
+  if (kind === 'won') return { title: 'In orbit', titles: ['In orbit', 'Orbit'], sub: 'Rank: Pilot   ·   ' + SIM.fmt(world.g.points) + ' points', copy: endCopy('won'), cta: 'PLAY AGAIN' };
   return { title: 'Game over', titles: ['Game over'], sub: 'Height ' + fmtH(hM(world)) + '   ·   ' + SIM.fmt(world.g.points) + ' points', copy: endCopy('over'), cta: 'TRY AGAIN' };
 }
 function cardLayout(kind) {
@@ -1786,6 +1990,7 @@ function cardTitle(tx, pw) {
 const rulesFit = () => cardFit('rules');
 let ctaBox = null, cardBox = null;
 function drawCard() {
+  if (card === 'map') { ctaBox = cardBox = null; drawMap(); return; }
   if (!card) { ctaBox = cardBox = null; return; }
   const L = cardLayout(card), tx = cardText(card);
   ctx.fillStyle = C.scrim + (card === 'rules' ? '0.88' : '0.82') + ')'; ctx.fillRect(0, 0, LW, LH);
@@ -1822,6 +2027,80 @@ function fade(x, y, w, h, top) {
   ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
 }
 
+// ---------- THE MAP (DESIGN-SYSTEM 4.4): the stages, a cell each; a player picks one to leave it ----------
+// Its button appears once a rank is earned (a new player has one stage and no map). Each cell is its machine's first
+// painting, its name, its rank (the badge once earned) and, on the one being played, PLAYING NOW. Picking that one goes
+// back to the game; picking another starts a new game there. On a phone the cells fill the screen and nothing else is
+// drawn; on desktop the top band stays (its map button shuts the map again).
+const hasMap = () => START_ROOM < 0 && ranksEarned().length > 0;
+const stageOpen = (i) => i === 0 || ranksEarned().indexOf(SIM.STAGES[i - 1].key) >= 0;
+const MAP_ART = [];
+const MAP_NAMES = [['The training centre', 'Training centre', 'Training'], ['The rocket', 'Rocket']];
+let mapCells = [], mapUsed = null;
+function mapLayout() {
+  const n = SIM.STAGES.length, gap = MODE === 'mobile' ? 16 : 20;
+  const top = MODE === 'mobile' ? 16 : topBand() + 14, bottom = LH - (MODE === 'mobile' ? 16 : 20), left = SIDE_PAD(), right = LW - SIDE_PAD();
+  const cells = [];
+  for (let i = 0; i < n; i++) {
+    if (MODE === 'mobile') { const h = (bottom - top - gap * (n - 1)) / n; cells.push({ x: left, y: top + i * (h + gap), w: right - left, h }); }
+    else { const w = (right - left - gap * (n - 1)) / n; cells.push({ x: left + i * (w + gap), y: top, w, h: bottom - top }); }
+  }
+  return cells;
+}
+function drawMap() {
+  if (!MAP_ART.length) SIM.STAGES.forEach((S) => { const im = new Image(); im.decoding = 'async'; im.src = './art/' + SIM.ROOMS[S.rooms[0]].key + '.jpg'; MAP_ART.push(im); });
+  if (MODE === 'mobile') drawWash();
+  else { ctx.fillStyle = C.scrim + '0.88)'; ctx.fillRect(0, topBand(), LW, LH - topBand()); }
+  const cells = mapLayout(), ranks = ranksEarned(), TEXT_H = 92;
+  mapCells = []; const used = [];
+  cells.forEach((cl, i) => {
+    const S = SIM.STAGES[i], open = stageOpen(i), here = i === world.g.stage, earned = ranks.indexOf(S.key) >= 0, im = MAP_ART[i];
+    ctx.save(); UI.roundRectPath(ctx, cl.x, cl.y, cl.w, cl.h, 22); ctx.clip();
+    ctx.fillStyle = C.card; ctx.fillRect(cl.x, cl.y, cl.w, cl.h);
+    const ih = cl.h - TEXT_H;
+    if (im && im.complete && im.naturalWidth && ih > 0) {
+      // the painting, cover-fitted, from its foot up (where each machine starts)
+      const k = Math.max(cl.w / im.naturalWidth, ih / im.naturalHeight), dw = im.naturalWidth * k, dh = im.naturalHeight * k;
+      ctx.globalAlpha = open ? 1 : 0.35; ctx.drawImage(im, cl.x + (cl.w - dw) / 2, cl.y + ih - dh, dw, dh); ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+    ctx.strokeStyle = C.cardLine; ctx.lineWidth = 1; UI.roundRectPath(ctx, cl.x + 0.5, cl.y + 0.5, cl.w - 1, cl.h - 1, 22); ctx.stroke();
+    // the words, on the card's own Surface under the painting: name, rank (with its badge once earned), the state
+    const tx = cl.x + 20, room = cl.w - 40, by = cl.y + cl.h - TEXT_H;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.font = '800 22px Inter, sans-serif'; ctx.fillStyle = open ? C.white : C.ink72;
+    const name = MAP_NAMES[i].find((f) => ctx.measureText(f).width <= room) || MAP_NAMES[i][MAP_NAMES[i].length - 1];
+    ctx.fillText(name, tx, by + 30);
+    const nameW = ctx.measureText(name).width;
+    let rx = tx;
+    if (earned) { mapBadge(tx + 9, by + 52, 9); rx = tx + 26; }
+    ctx.font = '600 16px Inter, sans-serif'; ctx.fillStyle = earned ? C.ink92 : C.ink72;
+    const rank = (earned ? '' : 'Earn: ') + S.rank, rankW = ctx.measureText(rank).width; ctx.fillText(rank, rx, by + 58);
+    const state = here ? 'PLAYING NOW' : open ? 'PLAY' : 'LOCKED';
+    ctx.font = '700 13px Inter, sans-serif'; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.2px';
+    ctx.fillStyle = here ? C.green : C.ink72; ctx.fillText(state, tx, by + 80); const stateW = ctx.measureText(state).width;
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+    ctx.textBaseline = 'top';
+    if (open) mapCells.push(Object.assign({ id: 'stage' + i }, cl));
+    used.push({ fits: nameW <= room && rx - tx + rankW <= room && stateW <= room && ih >= 0 && cl.y >= 0 && cl.y + cl.h <= LH && cl.x >= 0 && cl.x + cl.w <= LW, name, imageH: Math.round(ih), cellH: Math.round(cl.h) });
+  });
+  mapUsed = used;
+}
+// a rank's badge: a gold medal (the house's sunshine token) with a star in Ground, its edge made of value
+function mapBadge(cx, cy, r) {
+  const g = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.2, cx, cy, r); g.addColorStop(0, C.sun); g.addColorStop(1, C.sun); ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = C.bgBot; ctx.beginPath();
+  for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * 0.26 : r * 0.62; (k ? ctx.lineTo : ctx.moveTo).call(ctx, cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+  ctx.closePath(); ctx.fill();
+}
+function mapFit() { return { fits: !!mapUsed && mapUsed.every((u) => u.fits), cells: mapUsed, LW, LH, mode: MODE }; }
+function pickStage(i) {
+  card = null; releaseAll();
+  if (i === world.g.stage && world.phase !== 'over' && world.phase !== 'won') return;   // the one being played: back to it
+  T().levelRestart(world.g.stage + 1); restart(i);
+}
+
 let strobe = 0;          // harness only: a deliberate full-frame strobe, to prove the flash check can fail
 let noWords = false;     // harness only: the no-words test draws the machine and nothing over it
 function render() {
@@ -1829,7 +2108,7 @@ function render() {
     try { r3d.render(world, cam); } catch (e) { drop3D(e); return render(); }
     ctx.clearRect(0, 0, LW, LH);
   } else { drawWash(); drawFlat(); }
-  if (!noWords) { drawAwards(world); drawHud(); drawCard(); }
+  if (!noWords) { if (card === 'map' && MODE === 'mobile') { pills = []; drawCard(); } else { drawAwards(world); drawHud(); drawCard(); } }
   if (strobe) { const on = Math.floor(simClockVirtual * strobe * 2) % 2 === 0; ctx.fillStyle = on ? '#FFFFFF' : '#000000'; ctx.fillRect(0, 0, LW, LH); }
 }
 
@@ -1850,10 +2129,11 @@ function applyKeys(e) {
   if (sfx && (L || R || P)) { sfx.ensureAudio(); if (snd && soundOn) snd.warm(); }
   if (startHold) { if (!(L || R || P) || halted()) return; startHold = false; world.g.inPlay = true; }
   if (halted()) { SIM.setKeys(world, false, false); SIM.setPlunger(world, false); return; }
-  const wasReady = world.phase === 'ready';
+  const wasReady = world.phase === 'ready' || world.phase === 'held';
+  // (a ball held on its flipper waits for a flip: the plunger key does nothing to it, as the story line says)
   SIM.setKeys(world, L, R);
   SIM.setPlunger(world, P);
-  if (wasReady && world.phase === 'play' && !firstLaunchDone) { firstLaunchDone = true; T().gameStart(); T().levelStart(1); }
+  if (wasReady && world.phase === 'play' && !firstLaunchDone) { firstLaunchDone = true; T().gameStart(); T().levelStart(world.g.stage + 1); }
 }
 const LEFT_KEYS = new Set(['KeyZ', 'ShiftLeft', 'ArrowLeft']);
 const RIGHT_KEYS = new Set(['Slash', 'ShiftRight', 'ArrowRight']);
@@ -1861,8 +2141,9 @@ const PLUNGE_KEYS = new Set(['Space', 'Enter', 'NumpadEnter', 'ArrowDown']);
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (firstPress()) { e.preventDefault(); return; }
-  skipIntro();
-  if (card && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); if (!e.repeat) closeCard(); return; }
+  // the press that skips the look-up does only that while a ball waits on its flipper (it would let the ball go)
+  if (skipIntro() && world.phase === 'held' && !card) { e.preventDefault(); return; }
+  if (card && (e.code === 'Space' || e.code === 'Enter' || (card === 'map' && e.code === 'Escape'))) { e.preventDefault(); if (!e.repeat) closeCard(); return; }
   if (LEFT_KEYS.has(e.code)) { e.preventDefault(); if (!e.repeat) { keyL = true; applyKeys(e); } }
   else if (RIGHT_KEYS.has(e.code)) { e.preventDefault(); if (!e.repeat) { keyR = true; applyKeys(e); } }
   else if (PLUNGE_KEYS.has(e.code)) { e.preventDefault(); if (!e.repeat) { keyP = true; applyKeys(e); } }
@@ -1898,8 +2179,13 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   // the first press starts the waiting look-up; a press on a button still does what the button does
   if (firstPress() && !card && !pills.some((p) => inBox(p, x, y))) return;
-  skipIntro();
+  const skipped = skipIntro();
   if (sfx) { sfx.ensureAudio(); if (snd && soundOn) snd.warm(); }
+  if (card === 'map') {
+    for (const c of mapCells) if (inBox(c, x, y)) { pillDown = c.id; return; }
+    if (MODE !== 'mobile') for (const p of pills) if (inBox(p, x, y)) { pillDown = p.id; return; }
+    return;
+  }
   if (card) {
     if (inBox(ctaBox, x, y)) { pillDown = 'cta'; return; }
     if (cardBox && x >= cardBox.x && x <= cardBox.x + cardBox.w && y >= cardBox.bodyY && y <= cardBox.bodyY + cardBox.bodyH) {
@@ -1908,6 +2194,7 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   for (const p of pills) if (inBox(p, x, y)) { pillDown = p.id; return; }
+  if (skipped && world.phase === 'held') return;
   try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
   const onPlungerBtn = plungerBtn && Math.hypot(x - plungerBtn.cx, y - plungerBtn.cy) < 30;
   if (world.phase === 'ready' && (onPlungerBtn || x >= LW / 2)) heldP.add(e.pointerId);
@@ -1939,6 +2226,7 @@ function pointerEnd(e) {
   if (pillDown) {
     const id = pillDown; pillDown = null;
     if (id === 'cta') { if (inBox(ctaBox, x, y)) closeCard(); }
+    else if (id.startsWith('stage')) { const c = mapCells.find((q) => q.id === id); if (c && inBox(c, x, y)) pickStage(+id.slice(5)); }
     else { const p = pills.find((q) => q.id === id); if (p && inBox(p, x, y)) pressPill(id); }
   }
   const had = heldL.delete(e.pointerId) | heldR.delete(e.pointerId) | heldP.delete(e.pointerId);
@@ -1949,11 +2237,16 @@ canvas.addEventListener('pointercancel', pointerEnd);
 canvas.addEventListener('wheel', (e) => { if (card) { e.preventDefault(); rulesScroll += e.deltaY; } }, { passive: false });
 function pressPill(id) {
   if (id === 'sound') { soundOn = !soundOn; if (sfx) sfx.setOn(soundOn); if (!soundOn && snd) snd.theme(false); if (intro) intro.wait = false; }
-  else if (id === 'restart') { T().levelRestart(1); drawerTo(0); restart(); }
+  else if (id === 'restart') { T().levelRestart(world.g.stage + 1); drawerTo(0); card = null; restart(); }
+  else if (id === 'map') { drawerTo(0); card = card === 'map' ? null : 'map'; releaseAll(); }
   else if (id === 'rules') { drawerTo(0); card = 'rules'; rulesScroll = 0; releaseAll(); }
 }
 function closeCard() {
-  if (card === 'over' || card === 'won') restart();
+  if (card === 'map') { card = null; releaseAll(); return; }
+  // the end of a stage with another built after it: on into the next machine, the same game (its look-up first)
+  // (the finished stage's rank is saved here too, before the stage moves on: the win's event may still be waiting to be read)
+  if (card === 'won' && world.g.stage + 1 < SIM.STAGES.length && START_ROOM < 0) { saveRank(world.g.stage); SIM.nextStage(world); world.events.length = 0; endShown = false; wonAt = -1; firstLaunchDone = false; startIntro(); }
+  else if (card === 'over' || card === 'won') restart();
   card = null; releaseAll();
 }
 
@@ -1963,8 +2256,12 @@ function closeCard() {
 // looking ahead of a fast ball. A relaunch is a cut, never a pan down the
 // building. On a phone the view frames the ball's whole room and eases to the
 // next when the ball changes room.
-const TOP_LIMIT = -90, TOP_INTRO = -170, BOT_LIMIT = 3074;   // the foot: the lockdown bar (render3d APRON_Y1 3062); it was 3205 under the old apron's cards
-function camClamp(cy, span, top) { return Math.max((top == null ? TOP_LIMIT : top) + span / 2, Math.min(BOT_LIMIT - span / 2, cy)); }
+// Each machine's frame: the training centre's foot is the lockdown bar (render3d APRON_Y1 3062; it was 3205 under the old
+// apron's cards), its top the hall's roof (the rocket's engines show above it); the rocket's foot is the slab on the hall's
+// roof, its top the cabinet's top end over the capsule.
+const LIMITS = [{ top: -90, intro: -170, bot: 3074 }, { top: -3090, intro: -3170, bot: 30 }];
+const lim = () => LIMITS[world ? world.g.stage : 0];
+function camClamp(cy, span, top) { return Math.max((top == null ? lim().top : top) + span / 2, Math.min(lim().bot - span / 2, cy)); }
 // Where the camera rests for a ball in a room: the room's floor (in the gym,
 // the apron) at the foot of the view, a strip of the room above at its top.
 function restCy(room, span) {
@@ -1986,7 +2283,7 @@ function startIntro() {
   intro = REDUCED_MOTION ? null : { t: 0, skipAt: -1, skipFrom: 0, wait: !pressedOnce && !!snd && soundOn };
   if (intro && !intro.wait && snd && soundOn) snd.theme(true);
 }
-function skipIntro() { if (intro && !intro.wait && intro.skipAt < 0) { intro.skipAt = intro.t; intro.skipFrom = cam.cy; if (snd) snd.theme(false); } }
+function skipIntro() { if (intro && !intro.wait && intro.skipAt < 0) { intro.skipAt = intro.t; intro.skipFrom = cam.cy; if (snd) snd.theme(false); return true; } return false; }
 // the first press: true if it was spent starting the waiting look-up
 function firstPress() {
   if (pressedOnce) return false;
@@ -1997,7 +2294,7 @@ function firstPress() {
   return true;
 }
 function introCy(span) {
-  const I = INTRO, low = camClamp(restCy(0, span), span), high = camClamp(-1e9, span, TOP_INTRO), t = intro.t;
+  const I = INTRO, low = camClamp(restCy(SIM.STAGES[world.g.stage].rooms[0], span), span), high = camClamp(-1e9, span, lim().intro), t = intro.t;
   if (intro.skipAt >= 0) { const u = (t - intro.skipAt) / 0.7; if (u >= 1) return null; return intro.skipFrom + (low - intro.skipFrom) * smooth(u); }
   if (t < I.hold0) return low;
   if (t < I.hold0 + I.up) return low + (high - low) * smooth((t - I.hold0) / I.up);
@@ -2005,20 +2302,21 @@ function introCy(span) {
   const u = (t - I.hold0 - I.up - I.hold1) / I.down; if (u >= 1) return null;
   return high + (low - high) * smooth(u);
 }
-let lastPhase = '';
+let lastPhase = '', lastStage = -1;
 function stepCamera(dt) {
-  const w = world, span0 = spanFor(intro ? 0 : w.room);
+  const w = world, span0 = spanFor(intro ? SIM.STAGES[w.g.stage].rooms[0] : w.room);
   let span = span0, target = cam.cy, cx = 300;
   if (intro) {
     if (!intro.wait && !halted()) intro.t += dt;
-    const cy = w.phase === 'ready' || w.phase === 'play' ? introCy(span0) : null;
-    if (cy != null) { cam.cy = cy; cam.span = span0; cam.cx = cx; camReady = true; lastPhase = w.phase; if (r3d) r3d.setView(cam); return; }
+    const cy = w.phase === 'ready' || w.phase === 'play' || w.phase === 'held' ? introCy(span0) : null;
+    if (cy != null) { cam.cy = cy; cam.span = span0; cam.cx = cx; camReady = true; lastPhase = w.phase; lastStage = w.g.stage; if (r3d) r3d.setView(cam); return; }
     intro = null;
   }
+  const cfBeat = w.g.stage === 0;      // the centrifuge's story beat is the training centre's ending
   if (w.phase === 'spin' || (w.phase === 'thrown' && w.y > 120)) {
     // the story beat: the view settles on the centrifuge and draws in a little
     span = span0 * 0.86; target = SIM.CF.hy + 40;
-  } else if (w.phase === 'thrown' || w.phase === 'won') {
+  } else if (w.phase === 'thrown' || (w.phase === 'won' && cfBeat)) {
     span = span0 * 0.86; target = Math.min(SIM.CF.hy, w.y);
   } else if (MODE === 'mobile') {
     target = restCy(w.room, span);
@@ -2034,8 +2332,9 @@ function stepCamera(dt) {
     target = Math.min(base, by + span / 2 - span * 0.16);
   }
   target = camClamp(target, span);
-  const cut = !camReady || (w.phase === 'ready' && lastPhase !== 'ready');
-  lastPhase = w.phase;
+  // a relaunch is a cut, and so is a new machine
+  const cut = !camReady || (w.phase === 'ready' && lastPhase !== 'ready') || lastStage !== w.g.stage;
+  lastPhase = w.phase; lastStage = w.g.stage;
   if (cut) { cam.cy = target; cam.span = span; camReady = true; }
   else {
     const k = 1 - Math.exp(-dt * (MODE === 'mobile' ? 4 : 5));
@@ -2057,11 +2356,11 @@ function advance(simDt, dt) {
   if (!halted()) {
     if (autoFn) autoFn(world, simDt);
     SIM.tick(world, simDt);
-    if (world.events.indexOf('win') >= 0) { T().levelComplete(1); wonAt = world.t; if (START_ROOM < 0) saveRank(world.g.stage); }
+    if (world.events.indexOf('win') >= 0) { T().levelComplete(world.g.stage + 1); wonAt = world.t; if (START_ROOM < 0) saveRank(world.g.stage); }
     // the test link: every new ball begins in its room too
     if (START_ROOM >= 0 && world.events.indexOf('feed') >= 0) holdAtStart();
     playEvents(world); spinSound(world); rollSound(world);
-    if (world.phase === 'won' && !endShown && world.t - wonAt > 1.4) { endShown = true; card = 'won'; rulesScroll = 0; bestH = 30; }
+    if (world.phase === 'won' && !endShown && world.t - wonAt > 1.4) { endShown = true; card = 'won'; rulesScroll = 0; bestH = Math.max(bestH, hM(world)); }
     if (world.phase === 'over' && !endShown) { endShown = true; card = 'over'; rulesScroll = 0; bestH = Math.max(bestH, hM(world)); }
   }
   stepCamera(dt);
@@ -2114,9 +2413,10 @@ function lumaGrid() {
   return out;
 }
 // Scenes for stills: the world put in a given state (for the harness only)
+const ROCKET_SCENES = { pad: 3, ignition: 3, padOpen: 3, tanks: 4, tanks1: 4, tanksOpen: 4, capsule: 5, capsuleOpen: 5, staging: 4, float: 5, orbit: 5, rocketOver: 4 };
 function scene(name, opt) {
   const o = opt || {};
-  restart(); card = null;
+  restart(name in ROCKET_SCENES ? 1 : 0); card = null;
   const w = world; w.phase = 'play'; w.g.inPlay = true; w.rail = -1; w.hold = -1; w.vx = 0; w.vy = 0;
   const at = (x, y, vx, vy) => { w.x = x; w.y = y; w.px = x; w.py = y; w.ax = x; w.ay = y; w.vx = vx || 0; w.vy = vy || 0; w.room = SIM.roomOf(y); w.g.minY = Math.min(w.g.minY, y); };
   if (name === 'gym') cradle(0, 'L');
@@ -2146,6 +2446,21 @@ function scene(name, opt) {
   else if (name === 'throw') { w.phase = 'thrown'; w.cfA = SIM.CF.throwAng - 0.3; w.cfW = 2 * Math.PI * K.CF_TURNS; const p = SIM.cupPos(SIM.CF.throwAng); const v = SIM.cupVel(SIM.CF.throwAng, w.cfW); w.x = p[0]; w.y = p[1] - 120; w.vx = v[0]; w.vy = v[1] + 300; w.throwT = 0.1; w.room = 2; w.g.minY = w.y; }
   else if (name === 'low') { at(205.6, 1864.9); w.g.o2 = 18; w.g.lowWarned = true; }
   else if (name === 'won') { at(300, 400); w.stats.cans = 2; w.stats.falls = 1; w.g.points = 168250; SIM._rules.graduate(w); w.stats.gradT = 141; w.y = -200; endShown = true; card = 'won'; }
+  // the rocket: each room at rest (the rooms below done long ago); the pad's third drill this instant (the light runs to its
+  // lamp, ignition, liftoff); each gate open; the ball riding up into the capsule (staging); the float; orbit; game over
+  else if (name in ROCKET_SCENES) {
+    const r = ROCKET_SCENES[name], g = w.g, R_ = SIM.RCHECKS; SIM.skipTo(w, r); cradle(r, 'L');
+    if (name === 'ignition') { w.t = 10; g.drillR[0] = [3, 4, -1]; g.hitsR[0] = [K.R_HITS, K.R_HITS, K.R_HITS - 1]; SIM._rules.hitStand(w, R_[2].id); w.standT[R_[2].id] = -9; }
+    else if (name === 'padOpen') { w.t = 10; g.drillR[0] = [2, 3, 4]; g.igniteAt = 4.6; g.liftAt = g.gateRAt[0] = 7; g.igniteNoted = g.liftNoted = true; }
+    else if (name === 'tanks1') { w.t = 10; g.drillR[1] = [4, -1, -1]; g.hitsR[1] = [K.R_HITS, 1, 0]; }
+    else if (name === 'tanksOpen') { w.t = 10; g.drillR[1] = [2, 3, 4]; g.gateRAt[1] = 5; g.gateRNoted[1] = true; }
+    else if (name === 'capsuleOpen') { w.t = 10; g.drillR[2] = [2, 3, 4]; g.gateRAt[2] = 5; g.gateRNoted[2] = true; }
+    else if (name === 'staging') { w.t = 10; g.drillR[1] = [2, 3, 4]; g.gateRAt[1] = 5; g.gateRNoted[1] = true; const rr = SIM.RAMP_T; w.rail = rr.id; w.rs_ = rr.L * (o.u || 0.5); w.rv = 520; const p = SIM.railPos(rr, w.rs_); w.x = p[0]; w.y = p[1]; w.z = p[2]; w.room = SIM.roomOf(w.y); }
+    else if (name === 'float') { w.t = 10; g.stageAt = 9.5; at(300, SIM.ROOMS[5].y0 + 480, 40, -60); }
+    else if (name === 'orbit') { w.t = 10; at(300, SIM.ROOMS[5].y0 + 100); w.stats.cans = 1; w.stats.rocketT0 = 0; g.points = 612400; SIM._rules.orbit(w); w.stats.orbitT = 214; endShown = true; card = 'won'; }
+    else if (name === 'rocketOver') { at(205.6, SIM.ROOMS[4].y0 + 864.9); w.stats.ballsLost = 3; w.stats.lostAir = 0; w.stats.end = 'drain'; g.balls = 0; g.points = 98500; w.phase = 'over'; endShown = true; card = 'over'; }
+  }
+  else if (name === 'map') { if (o.stage != null) { restart(o.stage); } card = 'map'; }
   else if (name === 'over') { at(205.6, 1864.9); w.g.minY = 1240; w.stats.maxRoom = 1; w.stats.cans = 1; w.stats.falls = 2; w.stats.footDrains = 2; w.stats.ballsLost = 3; w.stats.lostAir = 1; w.stats.end = 'oxygen'; w.g.balls = 0; w.g.points = 41750; w.g.o2 = 0; w.phase = 'over'; endShown = true; card = 'over'; }
   if (o.o2 != null) w.g.o2 = o.o2;
   if (o.points != null) w.g.points = o.points;
@@ -2153,7 +2468,8 @@ function scene(name, opt) {
   return true;
 }
 if (HARNESS) {
-  root.__ascent = { SIM, get world() { return world; }, rulesFit, cardFit, panelFit, get card() { return card; }, closeCard, pressPill, restart, scene,
+  root.__ascent = { SIM, get world() { return world; }, rulesFit, cardFit, panelFit, mapFit, pickStage, furthestStage, get card() { return card; }, closeCard, pressPill, restart, scene,
+    ranks: { get: ranksEarned, set(a) { try { localStorage.setItem(RANKS_KEY, JSON.stringify(a || [])); } catch (_) {} } },
     view: () => Object.assign({}, view, { cam: Object.assign({}, cam), LW, LH, MODE, renderer: r3d ? '3d' : 'flat' }), get r3d() { return r3d; },
     project: (x, y, h) => W2S(x, y, h), render: () => render(), lumaGrid,
     hits: () => ({ pills: pills.map((p) => Object.assign({}, p)), cta: ctaBox && Object.assign({}, ctaBox), plunger: plungerBtn && Object.assign({}, plungerBtn), card: cardBox && Object.assign({}, cardBox) }),
@@ -2186,7 +2502,7 @@ if (HARNESS) {
 // ---------- THE 3D WORLD: start it when its module has arrived ----------
 function start3D() {
   if (FLAT || r3d || !glCanvas || !root.AscentR3D) return;
-  try { r3d = root.AscentR3D.create({ canvas: glCanvas, SIM, mode: MODE, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches }); }
+  try { r3d = root.AscentR3D.create({ canvas: glCanvas, SIM, mode: MODE, stage: world.g.stage, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches }); }
   catch (e) { r3d = null; glCanvas.style.display = 'none'; return; }
   glCanvas.style.display = 'block';
   glCanvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); drop3D(); });

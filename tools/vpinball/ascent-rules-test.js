@@ -19,6 +19,10 @@ if (BREAK) {
   K.BALLS = 1; K.STAGE_BALL = 0;
   // the hall: no gate, a simulator that never finishes, the middle beacon no longer a beacon, the leftmost screen a mark
   K.HALL_DOOR = false; K.SIM_RUNS = 1e9; S.BUMPERS[8][3] = 0; S.STANDS[2][7] = 'mark';
+  // the rocket: no gates, a flight that weighs the same all the way (no burn, no float, no lighter upper stage), drills
+  // that need no hits, a capsule's drill no longer the capsule's, a game begun at the rocket starting in the gym
+  K.ROCKET_DOOR = false; K.G_BURN = 1; K.G_FLOAT = 1; K.G_UPPER = 1; K.R_HITS = 0; S.RCHECKS[8].room = 3;
+  { const c0 = S.create; S.create = (o) => c0(Object.assign({}, o, { stage: 0 })); }
   K.SLING_KICK = 540; K.SLING_KICK_WET = 480; K.O2_DRAIN = 0; K.O2_CAN = 0; K.CAN_DARK = 0; K.WATER_G = 1; K.VENT_V = 0; K.BELT_V = 0; K.CF_WIN = 0; K.NEAR_IN = 2000; K.NEAR_OUT = 2100; S.BELTS[0].v = 0;
 }
 let fails = 0, checks = 0;
@@ -263,6 +267,46 @@ console.log('balls');
   ok(w.g.balls === K.BALLS + 1 && w.stats.extraBalls === 1, 'with the tank\'s hatch open, the ball off the hanging lifebuoy is an extra ball (' + w.g.balls + ')');
   w.bumpT.fill(-9); R.hitBumper(w, S.HUNG_BUOY); ok(w.g.balls === K.BALLS + 1, 'once a game: a second hit gives nothing'); }
 { const w = at(300, 1600); w.g.drillT = [-1, 0, -1]; R.hitBumper(w, S.HUNG_BUOY); ok(w.g.balls === K.BALLS && w.stats.extraBalls === 0 && !S.extraLit(w), 'with the hatch shut it is not lit and gives nothing'); }
+
+console.log('the rocket');
+// a ball held still where it is, for the flight's clocks
+const hold = (w, sec) => { const x = w.x, y = w.y; for (let i = 0; i < HZ * sec; i++) { S.stepOnce(w); w.x = x; w.y = y; w.vx = w.vy = 0; } };
+const rocketAt = (room, x, ly, vx, vy) => { const w = S.create({ seed: 4, stage: 1 }); S.skipTo(w, room); w.phase = 'play'; w.g.inPlay = true; w.rail = -1; w.hold = -1; const y = S.ROOMS[room].y0 + ly;
+  w.x = w.px = w.ax = x; w.y = w.py = w.ay = y; w.vx = vx || 0; w.vy = vy || 0; w.room = room; return w; };
+{ const w = S.create({ seed: 4, stage: 1 });
+  ok(w.g.stage === 1 && w.phase === 'held' && w.room === 3 && w.g.balls === K.BALLS && Math.abs(S.heightM(w.g.minY) - 30) < 0.01, 'a game begun at the rocket: its ball waits on the pad\'s left flipper, ' + w.g.balls + ' balls, 30 m climbed');
+  const o = w.g.o2; S.steps(w, HZ * 5); ok(w.phase === 'held' && w.g.o2 === o && Math.abs(w.y - (S.ROOMS[3].y0 + 864.9)) < 0.5, 'held, nothing moves and its tank stays full');
+  S.setKeys(w, true, false); S.steps(w, HZ); ok(w.phase === 'play' && w.g.inPlay && Math.abs(w.y - (S.ROOMS[3].y0 + 864.9)) < 3, 'the first flip starts it: the left one keeps it cradled'); }
+{ const w = rocketAt(3, 300, 500); w.g.drillR[0] = [-1, -1, -1]; w.g.igniteAt = w.g.liftAt = w.g.gateRAt[0] = -1; w.g.igniteNoted = w.g.liftNoted = false; const C = S.RCHECKS.filter((q) => q.room === 3);
+  for (const q of C) for (let i = 0; i < K.R_HITS - 1; i++) { R.hitStand(w, q.id); w.suitT = -9; }
+  ok(S.drillsDoneR(w.g, 0) === 0 && S.beatText(w) === 'Ready the engines' && K.R_HITS > 0, 'a hit short on each pad drill is no drill done: ' + S.beatText(w));
+  for (const q of C) R.hitStand(w, q.id);
+  ok(S.drillsDoneR(w.g, 0) === 3 && !S.rocketOpen(w, 0) && S.weight(w) === 1, 'the third pad drill done: still shut, still 1 g');
+  hold(w, K.DRILL_TRAVEL + 0.05); ok(w.notes.some((n) => n.text === 'Ignition') && !S.rocketOpen(w, 0) && S.beatText(w) === 'Ignition', 'ignition ' + K.DRILL_TRAVEL + ' s later (its light arrived), the gate still shut');
+  hold(w, K.IGNITE_T); ok(S.rocketOpen(w, 0) && w.notes.some((n) => n.text === 'Liftoff') && S.beatText(w) === 'Up to the fuel tanks', 'liftoff ' + K.IGNITE_T + ' s after ignition: the gate open');
+  hold(w, K.LIFT_RAMP + 0.05); ok(Math.abs(S.weight(w) - 1.3) < 1e-6 && K.G_BURN === 1.3, 'in flight the ball weighs ' + S.weight(w).toFixed(2) + ' g while the first stage burns'); }
+{ const r = S.RAMP_E, w = rocketAt(3, r.X[0] - r.t0[0] * 50, r.Y[0] - S.ROOMS[3].y0 - r.t0[1] * 50, r.t0[0] * 900, r.t0[1] * 900); w.g.drillR[0] = [-1, -1, -1]; w.g.gateRAt[0] = -1; w.g.liftAt = -1;
+  run(w, 0.4, (q) => q.rail >= 0); ok(w.rail < 0 && w.stats.rocketHits >= 1, 'before liftoff the pad\'s gate turns the ball away from its way up'); }
+{ const r = S.RAMP_E, w = rocketAt(4, 300, 300); S.skipTo(w, 4); const w2 = rocketAt(3, r.X[0] - r.t0[0] * 50, r.Y[0] - S.ROOMS[3].y0 - r.t0[1] * 50, r.t0[0] * 900, r.t0[1] * 900); S.skipTo(w2, 4);
+  run(w2, 6, (q) => q.room === 4 && q.rail < 0); ok(w2.room === 4 && w2.stats.necksR[0] === 1 && Math.abs(S.weight(w2) - K.G_BURN) < 1e-6, 'after liftoff the same shot rides up into the fuel tanks, ' + S.weight(w2).toFixed(2) + ' g'); void w; }
+{ const w = rocketAt(4, 300, 940, 0, 300); run(w, 1, (q) => q.phase !== 'play');
+  ok(w.phase === 'drain' && w.g.balls === K.BALLS - 1 && w.stats.drainsR[1] === 1 && w.room === 4, 'in flight a ball past the flippers is lost (nothing falls to the room below)');
+  S.steps(w, HZ * (K.DRAIN_WAIT + 0.05)); ok(w.phase === 'held' && w.room === 4 && w.g.o2 === K.O2_MAX, 'the next waits on that room\'s left flipper, a full tank'); }
+{ const w = rocketAt(4, 300, 500); const C = S.RCHECKS.filter((q) => q.room === 4);
+  for (const q of C) for (let i = 0; i < K.R_HITS; i++) R.hitStand(w, q.id);
+  ok(S.drillsDoneR(w.g, 1) === 3 && !S.rocketOpen(w, 1) && S.beatText(w) === 'Arm the separation', 'the tanks\' three drills done: the gate drops after the light');
+  hold(w, K.DRILL_TRAVEL + K.GATE_DROP + 0.05); ok(S.rocketOpen(w, 1) && w.notes.some((n) => n.text === 'Separation armed') && S.beatText(w) === 'Up to the capsule', 'then it is open: ' + S.beatText(w)); }
+{ const r = S.RAMP_T, w = rocketAt(4, 300, 500); w.g.drillR[1] = [0, 0, 0]; w.g.gateRAt[1] = 0; R.enterRail(w, r, 600);
+  let wAt = -1; run(w, 8, (q) => { if (q.room === 5 && wAt < 0) wAt = q.t; return q.rail < 0; });
+  ok(w.g.staged && w.room === 5 && Math.abs(w.g.stageAt - wAt) < 0.01 && w.notes.some((n) => n.text === 'Staging'), 'riding up into the capsule is staging (the first stage falls away)');
+  const f0 = S.weight(w); hold(w, K.FLOAT_T - (w.t - w.g.stageAt) - 0.1); const f1 = S.weight(w); hold(w, 0.2 + K.UPPER_RAMP);
+  ok(f0 === K.G_FLOAT && f1 === K.G_FLOAT && Math.abs(S.weight(w) - K.G_UPPER) < 1e-6 && K.G_UPPER === 0.6, 'a float (' + f1 + ' g) for ' + K.FLOAT_T + ' s, then the upper stage: ' + S.weight(w) + ' g'); }
+{ const w = rocketAt(5, 300, 500); const q = S.RCHECKS.find((c) => c.room === 5 && c.d === 2); for (let i = 0; i < K.R_HITS; i++) R.hitStand(w, q.id); ok(w.g.drillR[2][2] >= 0 && w.g.drillR[0][2] < 0 || S.RCHECKS[8].room === 5, 'a capsule drill counts for the capsule'); }
+{ const w = rocketAt(5, 300, 500); w.g.drillR[2] = [0, 0, 0]; w.g.gateRAt[2] = 0; const b = w.g.balls; R.enterRail(w, S.RAMP_O, 600); run(w, 8, (q) => q.phase !== 'play');
+  ok(w.phase === 'won' && w.stats.orbited && w.g.balls === b + K.STAGE_BALL && Math.abs(S.heightM(w.g.minY) - 60) < 0.01, 'the capsule\'s loop made: orbit, a ball more, 60 m'); }
+{ const w = at(255, 640); w.cfA = S.CF.loadAng; R.catchBall(w); for (let i = 0; i < HZ * 8 && w.phase !== 'won'; i++) S.stepOnce(w); const b = w.g.balls;
+  const went = S.nextStage(w); ok(went && w.g.stage === 1 && w.phase === 'held' && w.room === 3 && w.g.balls === b && w.g.o2 === K.O2_MAX, 'training complete, on into the rocket: the same game, its ball held on the pad');
+  ok(!S.nextStage(Object.assign(w, { phase: 'won' })), 'there is no machine after the rocket yet'); }
 
 console.log('height');
 { const w = at(300, 2500); S.stepOnce(w); ok(Math.abs(S.heightM(w.g.minY) - 5) < 0.01, 'a ball at y 2500 has climbed 5.0 m'); }

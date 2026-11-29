@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <title>Ascent (test build) — A Zamborin Game</title>
-  <meta name="description" content="A test build: an astronaut&#39;s climb through the training centre, three rooms of upright pinball, three balls, and an oxygen tank for each." />
+  <meta name="description" content="A test build: an astronaut&#39;s climb through the training centre and up the rocket to orbit, upright pinball room by room, three balls, and an oxygen tank for each." />
   <meta name="theme-color" content="#0E1726" />
   <link rel="canonical" href="https://zamborin.com/ascent/" />
   <link rel="icon" type="image/svg+xml" href="../images/zamborin-favicon.svg?v=2" />
@@ -18,10 +18,10 @@
   <meta property="og:site_name" content="Zamborin Games" />
   <meta property="og:url" content="https://zamborin.com/ascent/" />
   <meta property="og:title" content="Ascent (test build)" />
-  <meta property="og:description" content="A test build: an astronaut&#39;s climb through the training centre, three rooms of upright pinball, three balls, and an oxygen tank for each." />
+  <meta property="og:description" content="A test build: an astronaut&#39;s climb through the training centre and up the rocket to orbit, upright pinball room by room, three balls, and an oxygen tank for each." />
   <meta name="twitter:card" content="summary" />
   <meta name="twitter:title" content="Ascent (test build)" />
-  <meta name="twitter:description" content="A test build: an astronaut&#39;s climb through the training centre, three rooms of upright pinball, three balls, and an oxygen tank for each." />
+  <meta name="twitter:description" content="A test build: an astronaut&#39;s climb through the training centre and up the rocket to orbit, upright pinball room by room, three balls, and an oxygen tank for each." />
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -40,7 +40,7 @@
     "@context": "https://schema.org",
     "@type": "VideoGame",
     "name": "Ascent (test build)",
-    "description": "A test build: an astronaut's climb through the training centre, three rooms of upright pinball, three balls, and an oxygen tank for each.",
+    "description": "A test build: an astronaut's climb through the training centre and up the rocket to orbit, upright pinball room by room, three balls, and an oxygen tank for each.",
     "url": "https://zamborin.com/ascent/",
     "playMode": "SinglePlayer",
     "gamePlatform": "Web Browser",
@@ -136,7 +136,8 @@
         <li><strong>Three balls:</strong> a ball that falls between the flippers drops into the room below. Past the gym&#39;s flippers, or when its oxygen runs out, the ball is lost. The next one starts at the plunger with a full tank, and every drill you have done stays done. Lose all three and the game is over.</li>
         <li><strong>The tank:</strong> the water slows the ball and the flippers, and a hatch shuts the way up. Hit the hanging spacesuit three times, light the three lifebuoys floating on the water, and hit the capsule&#39;s hatch three times to open it. Then land the ball in the right bubbles while they rise and they carry it up. Once the hatch is open, hit the hanging lifebuoy for an extra ball.</li>
         <li><strong>The hall:</strong> a shutter closes the loading ramp to the centrifuge. Put the ball in the simulator capsule, light the four console screens and light the three beacons to open it.</li>
-        <li><strong>Graduate:</strong> send the ball up the loading ramp as the centrifuge&#39;s cup comes round. It spins you up and throws you through the roof.</li>
+        <li><strong>Graduate:</strong> send the ball up the loading ramp as the centrifuge&#39;s cup comes round. It spins you up and throws you through the roof, into the rocket on its pad. The astronaut rank is yours to keep: next time the game starts in the rocket, and the map button starts either machine.</li>
+        <li><strong>The rocket:</strong> three drills in each of its three rooms open its gates. On the pad they light the engines and the rocket lifts off. After liftoff the ball is heavier while the first stage burns, it floats for three seconds at staging, and in the capsule it is lighter. In flight a ball past the flippers is lost, and the next one waits on that room&#39;s left flipper. Loop the capsule&#39;s orbit ramp round the window to reach orbit.</li>
       </ul>
       <p>Your score is the height you reached and your points.</p>
     </section>
@@ -164,9 +165,9 @@
   <script src="../shared/embed.js?v=1"></script>
   <script defer src="../shared/ads.js?v=2"></script>
   <script src="./sounds.js?v=8"></script>
-  <script src="./play.js?v=18"></script>
+  <script src="./play.js?v=19"></script>
   <!-- The world in 3D. play.js draws a flat world until this arrives, and keeps it if WebGL is missing or ?flat=1. -->
-  <script type="module" src="./render3d.js?v=10"></script>
+  <script type="module" src="./render3d.js?v=11"></script>
   <script>
     (() => {
       const btn = document.getElementById('focus-toggle');
