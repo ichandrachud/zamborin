@@ -89,6 +89,7 @@
     }
   }
   function onResize() {
+    safeB = null;                       // the app's foot Skip re-measures the home-indicator inset
     if (MODE === 'mobile') setCanvasVars();
     fitFullscreen(); resizeCanvas(); layout(); render(performance.now());
   }
@@ -428,6 +429,122 @@
   const T = () => (window.ZAM_TRACK || NOOP);
   T().init('orbit');
 
+  // ---------- the app ----------
+  /* THE APP (Zamborin on the App Store, build 3, 2026-11-29). Everything here,
+     and every line that asks inApp(), runs only where ZAM_PORTAL is the app's
+     (zamborin-android/shared/app-ads.js, name 'app'). zamborin.com and the
+     portal packages never get past inApp(), so they play exactly as before.
+     - Skip is a rewarded video and nothing else: from level 2, in play, only
+       while a video is ready. Watched to the end, the rings turn into true,
+       the level is banked unscored and the next one opens. Closed early,
+       nothing changes. No video, no skip.
+     - An interstitial may be asked for on NEXT LEVEL after a solved level:
+       never before level 4, every third solved level of the session, three
+       minutes apart (the App Review notes).
+     - The ads arrive a few seconds after the game, so a poll redraws when a
+       video becomes ready or is used, or the privacy answer changes.
+     `ZP`, never `P`: P is the board's period. */
+  function inApp() { const ZP = window.ZAM_PORTAL; return !!ZP && ZP.name === 'app'; }
+  function appSkip() {
+    return inApp() && !!window.ZAM_UI && phase === 'play' && level >= 2 && !!window.ZAM_PORTAL.canReward();
+  }
+  function privacyOffer() { return inApp() && !!window.ZAM_UI && !!window.ZAM_PORTAL.privacyNeeded(); }
+  let adPaused = false;                 // an ad is on screen: the animation loop stands still
+  let skipped = false, skipT = 0;       // this level was bought past with a video, not solved
+  let finished = 0, lastAd = 0, adBusy = false;   // solved levels this session; the last interstitial
+  const SKIP_HOLD = BULB_DUR + 1600;    // the solution on show before the next level opens
+  if (inApp()) {
+    // Silent and still for the whole ad; app-ads.js puts the PLAYER's own sound setting back after it.
+    window.ZAM_PORTAL.init({
+      onPause: () => { adPaused = true; if (raf) { cancelAnimationFrame(raf); raf = 0; } clearTimeout(fb); },
+      onResume: () => { adPaused = false; ensureAnim(); render(performance.now()); },
+      isMuted: () => !(sfx && sfx.isOn()),
+      setMuted: (m) => { if (sfx) sfx.setOn(!m); },
+    });
+    let had = null;
+    setInterval(() => {
+      const now = appSkip() + ':' + privacyOffer();
+      if (now !== had) { had = now; render(performance.now()); }
+    }, 1000);
+  }
+  function askSkip() {
+    // Drawn only while a video is ready; one gone since the draw gives nothing, and the row redraws without Skip.
+    if (!appSkip()) { render(performance.now()); return; }
+    const lvl = level;
+    window.ZAM_PORTAL.rewarded(
+      () => { if (level === lvl) skipLevel(); render(performance.now()); },   // watched to the end
+      () => { render(performance.now()); });                                  // closed early: nothing changes
+  }
+  /* The video was watched: lay the solution out, then go on as a finished level
+     does, unlocking and saving the next one, but with nothing scored. Each
+     control turns to its nearest solved angle (a whole period, P sectors, maps
+     a ring onto itself), a geared pair together, so the partner counter-turns
+     into true as it does in play. Phase 'won' from here on, so the rings take
+     no input while they settle; a tap moves on early. */
+  function skipLevel() {
+    if (phase !== 'play') return;
+    skipped = true; drag = null; pendingBtn = null; hoverRing = -1;
+    const per = P * STEP;
+    for (const d of dofList()) {
+      const k = d[0], to = Math.round(targAng[k] / per) * per, delta = to - targAng[k];
+      targAng[k] = to;
+      if (d.length > 1) targAng[d[1]] = Math.round((targAng[d[1]] - delta) / STEP) * STEP;
+    }
+    phase = 'won'; wonT = performance.now(); cardAt = Infinity; clearTimeout(cardFB);
+    saveLevel(level + 1);
+    clearTimeout(skipT); skipT = setTimeout(skipOn, SKIP_HOLD);
+    ensureAnim();
+  }
+  function skipOn() { clearTimeout(skipT); if (phase === 'won' && skipped) genLevel(level + 1); }
+  // NEXT LEVEL on the scorecard: behind that tap, never over play.
+  function nextLevel() {
+    if (!inApp()) { genLevel(level + 1); return; }
+    if (adBusy) return;
+    const now = Date.now();
+    if (level >= 4 && finished > 0 && finished % 3 === 0 && now - lastAd > 180000) {
+      lastAd = now; adBusy = true;
+      window.ZAM_PORTAL.interstitial(() => { adBusy = false; genLevel(level + 1); });   // it always calls back
+    } else genLevel(level + 1);
+  }
+  /* Where Skip goes on a phone. It joins the pill row before Rules (DESIGN-SYSTEM
+     4.2's order), the row's gaps sharing out the width as 4.2 does, from 12 down
+     to its floor of 4. The labelled pills alone are 284 across, so the row can
+     hold Skip only from about 375 wide (every iPhone and iPad at standard zoom;
+     375 asks for a 3.75 gap, which takes the floor of 4 at half a pixel off each
+     margin). Narrower (320, Display Zoom on an SE or a mini) it stands at the
+     foot's right end, level with the app's house button, which is centred there. */
+  let safeB = null;
+  function safeBottom() {
+    if (safeB !== null) return safeB;
+    try {
+      const d = document.createElement('div');
+      d.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none;';
+      document.body.appendChild(d); safeB = d.getBoundingClientRect().height || 0; d.remove();
+    } catch (e) { safeB = 0; }
+    return safeB;
+  }
+  function controlRow() {
+    const c = controlsWidth(), base = c.wS + c.wU + c.wR + c.wH;
+    const row = { gap: c.gap, x: MODE === 'mobile' ? Math.round(LW / 2 - (base + c.gap * 3) / 2) : 28, skip: null };
+    if (!appSkip()) return row;
+    if (MODE !== 'mobile') { row.skip = 'row'; return row; }     // desktop: one more pill-height circle, gap 12
+    const D = window.ZAM_UI.PILL.iconW, W = base + D, want = (LW - 2 * SIDE_PAD() - W) / 4;
+    if (want >= 3.5) {
+      row.gap = clamp(want, 4, c.gap); row.x = Math.round(LW / 2 - (W + row.gap * 4) / 2); row.skip = 'row';
+    } else {
+      // The canvas is the viewport on a phone, so the house's bottom (inset + 6) is the canvas's.
+      row.skip = 'foot'; row.footX = LW - SIDE_PAD() - D / 2; row.footY = LH - safeBottom() - 6 - D / 2;
+    }
+    return row;
+  }
+  function drawSkip(cx, cy) {
+    const UI = window.ZAM_UI, D = UI.PILL.iconW;
+    const box = UI.drawRound(ctx, cx, cy);
+    UI.drawIcon(ctx, 'skip', cx, cy);
+    UI.drawVideoMark(ctx, cx - D / 2 + D - 6, cy - D / 2 + 3, 20, false);   // on its top-right edge
+    uiButtons.push({ ...box, id: 'skip', act: askSkip });
+  }
+
   function genLevel(lvl, asMenu) {
     level = clamp(lvl, 1, 999); saveLevel();
     const spec = specOverride || levelSpec(level);
@@ -477,6 +594,7 @@
     visAng = off.map(o => o * STEP); targAng = visAng.slice();
     bulbT = new Array(S).fill(-1e9);
     moves = 0; history = []; wonT = -1e9; cardAt = Infinity; clearTimeout(cardFB); drag = null; hoverRing = -1;
+    skipped = false; clearTimeout(skipT);
     phase = asMenu ? 'menu' : 'play';
     layout(); computeLit(); render(performance.now());
     // Seed the counters from the new board, or the first relight would replay a
@@ -538,6 +656,7 @@
       score.cleared += 1;
       score.best = Math.max(score.best, award.levelScore);
       saveScore();
+      if (inApp()) finished++;                      // solved, not skipped: the interstitial cadence counts these
       // Bank the NEXT level straight away, so reloading on the scorecard carries
       // on rather than replaying a board that has already been scored.
       saveLevel(level + 1);
@@ -574,6 +693,7 @@
     if (moved) { relight(performance.now()); checkWin(); render(performance.now()); }
   }
   function ensureAnim() {
+    if (adPaused) return;               // the app's ad is up; its onResume starts the loop again
     if (!raf) { lastT = performance.now(); raf = requestAnimationFrame(tick); }
     clearTimeout(fb); fb = setTimeout(settle, 500);
   }
@@ -676,6 +796,7 @@
     // seen it" and brings the scorecard forward. Once the card is actually up,
     // only its own button moves on — a stray tap should not skip the breakdown.
     if (phase === 'won') {
+      if (skipped) { skipOn(); return; }            // the app's Skip: no card, a tap just goes on
       const now = performance.now();
       if (now < cardAt) { cardAt = now; render(now); }
     }
@@ -1070,17 +1191,23 @@
     const wU = Math.round(ctx.measureText('Undo').width + 36);
     const wR = Math.round(ctx.measureText('Restart').width + 36);
     const wH = Math.round(ctx.measureText('Rules').width + 36);
-    return { gap, wS, wU, wR, wH, total: wS + wU + wR + wH + gap * 3 };
+    // The app's Skip joins the desktop row too (the app is a phone layout, but the read-out must never be told wrong).
+    const skipW = (MODE !== 'mobile' && appSkip()) ? 44 + gap : 0;
+    return { gap, wS, wU, wR, wH, total: wS + wU + wR + wH + gap * 3 + skipW };
   }
   function drawControls() {
-    const gap = 12, wS = 44;
+    const wS = 44;
     ctx.font = '700 15px Inter, sans-serif';
     const wU = Math.round(ctx.measureText('Undo').width + 36), wR = Math.round(ctx.measureText('Restart').width + 36), wH = Math.round(ctx.measureText('Rules').width + 36);
-    let x = MODE === 'mobile' ? Math.round(LW / 2 - (wS + wU + wR + wH + gap * 3) / 2) : 28;
+    // Without the app's Skip this is the row as it always was: gap 12, centred on a phone, from 28 on desktop.
+    const row = controlRow(), gap = row.gap;
+    let x = row.x;
     uiButtons.push({ ...iconPill(x + wS / 2, ctrlY, snd.on()), id: 'sound', act: () => { snd.ready(); snd.toggle(); render(performance.now()); } }); x += wS + gap;
     uiButtons.push({ ...pill('Undo', x + wU / 2, ctrlY, !history.length), id: 'undo', act: undo }); x += wU + gap;
     uiButtons.push({ ...pill('Restart', x + wR / 2, ctrlY, false), id: 'restart', act: restart }); x += wR + gap;
+    if (row.skip === 'row') { drawSkip(x + 22, ctrlY); x += 44 + gap; }
     uiButtons.push({ ...pill('Rules', x + wH / 2, ctrlY, false), id: 'rules', act: () => { phase = 'menu'; render(performance.now()); } });
+    if (row.skip === 'foot') drawSkip(row.footX, row.footY);
   }
   // Scorecard modal. Held back until the mandala has finished lighting so the
   // reveal the player earned is never cut short, and the scrim is left partly
@@ -1137,6 +1264,7 @@
     return y + Math.round(14 * ms);
   }
   function winOverlay(now) {
+    if (skipped) return;                          // bought past, not solved: nothing to score
     const t = Math.max(0, Math.min(1, (now - cardAt) / CARD_FADE));
     if (t <= 0) return;
     ctx.globalAlpha = t;
@@ -1160,7 +1288,7 @@
     ctx.globalAlpha = 1;
     // Registered only once the card is actually on screen, so the tap that
     // finished the board cannot fall straight through onto this button.
-    uiButtons.push({ x: bx, y: by, w: bw, h: bh, id: 'next', act: () => genLevel(level + 1) });
+    uiButtons.push({ x: bx, y: by, w: bw, h: bh, id: 'next', act: nextLevel });
   }
   function wrapText(text, x, y, maxW, lh, align, measureOnly) {
     const words = text.split(' '); let line = '';
@@ -1210,14 +1338,37 @@
       ctx.font = '500 ' + Math.round(16 * ms) + 'px Inter, sans-serif';
       y = wrapText(RULES[i], rx + 32, y, pw - 94, 22 * ms, 'left', !draw) + 12 * ms;
     }
+    if (draw) menuMarks = { rulesBottom: y - 12 * ms, privacy: null };
+    /* The app, where Google says the player must be able to change their ad
+       choices (Europe and the UK): a house pill after the last rule, under the
+       rule copy. This card is not a scrolling body; it is sized to what it
+       holds, so it grows by the pill (menuOverlay keeps it off the app's house
+       button). Measured by rulesFit(). */
+    if (privacyOffer()) {
+      const UI = window.ZAM_UI, label = 'Privacy choices', w = UI.pillWidth(ctx, label), h = UI.PILL.h;
+      if (draw) {
+        const box = UI.drawPill(ctx, label, rx + 32 + w / 2, y + h / 2);
+        menuMarks.privacy = box;
+        // Tappable only where it can be seen whole.
+        if (box.y >= 0 && box.y + box.h <= LH) uiButtons.push({ ...box, id: 'privacy', act: () => window.ZAM_PORTAL.privacyChoices() });
+      }
+      y += h + 12 * ms;
+    }
     return y + 18 * ms;
   }
+  let menuMarks = null, lastMenu = null;    // what the rules card last drew, for rulesFit()
   function menuOverlay() {
     ctx.fillStyle = 'rgba(10,16,28,0.88)'; ctx.fillRect(0, 0, LW, LH);
     const ms = Math.max(0.78, Math.min(1, LH / 700));       // shrink on short screens
     const pw = Math.min(LW - 36, 470), bh = 50 * ms;
     const ph = menuBody(pw, 0, 0, ms, false) + bh + 24 * ms;
-    const px = (LW - pw) / 2, py = Math.max(10, (LH - ph) / 2);
+    const px = (LW - pw) / 2;
+    let py = Math.max(10, (LH - ph) / 2);
+    /* The app's house button is centred at the foot (44 across, 6 above the
+       home-indicator inset). At 320 x 568 the longest card (a geared level, with
+       Privacy choices) reached 15 into it, so in the app the card rises just
+       far enough to end 6 above it; everywhere else it stays centred. */
+    if (inApp() && MODE === 'mobile') py = Math.max(10, Math.min(py, LH - safeBottom() - 6 - 44 - 6 - ph));
     ctx.fillStyle = '#16233a'; roundRect(px, py, pw, ph, 22); ctx.fill();
     ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255,255,255,0.12)'; roundRect(px, py, pw, ph, 22); ctx.stroke();
     const by = menuBody(pw, px, py, ms, true);
@@ -1227,6 +1378,8 @@
     ctx.fillStyle = '#3DDC84'; roundRect(bx, by, bw, bh, bh / 2); ctx.fill();
     ctx.fillStyle = '#0E1726'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, LW / 2, by + bh / 2 + 1);
     uiButtons.push({ x: bx, y: by, w: bw, h: bh, id: 'play', act: () => { phase = 'play'; T().gameStart(); render(performance.now()); } });
+    lastMenu = { card: { x: px, y: py, w: pw, h: ph }, cta: { x: bx, y: by, w: bw, h: bh },
+                 rulesBottom: menuMarks.rulesBottom, privacy: menuMarks.privacy };
   }
 
   // ---------- debug ----------
@@ -1262,6 +1415,48 @@
                gap: Math.round(readoutLeft - controlsRight),
                fits: readoutLeft >= controlsRight };
     },
+    /* The rules card, measured on the frame it is drawn in. Orbit's card is sized
+       to what it holds rather than scrolling, so the questions are: is the whole
+       card on screen, does the app's Privacy choices pill sit between the last
+       rule and the CTA without touching either, and does the app's house button
+       (a page element over the canvas) land on anything tappable. `fits` is null
+       when the card is not open: a detector does not report on a card it cannot see. */
+    rulesFit() {
+      if (phase !== 'menu') return { open: false, fits: null, note: 'the rules card is not open' };
+      render(performance.now());
+      const m = lastMenu, c = m.card, r = (v) => Math.round(v * 10) / 10;
+      const hit = (a, b) => !!a && !!b && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+      const inside = (a, b) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
+      const frame = { x: 0, y: 0, w: LW, h: LH };
+      let house = null;
+      const el = document.querySelector('a[aria-label="All games"]'), cr = canvas.getBoundingClientRect();
+      if (el && cr.width) {
+        const b = el.getBoundingClientRect(), k = LW / cr.width;
+        house = { x: r((b.left - cr.left) * k), y: r((b.top - cr.top) * k), w: r(b.width * k), h: r(b.height * k) };
+      }
+      const p = m.privacy;
+      const out = {
+        open: true, frameW: LW, frameH: LH, card: { x: r(c.x), y: r(c.y), w: r(c.w), h: r(c.h) },
+        cardInFrame: inside(c, frame), ctaInCard: inside(m.cta, c),
+        privacy: p ? { x: p.x, y: p.y, w: p.w, h: p.h } : null,
+        privacyInCard: p ? inside(p, c) : null,
+        gapRuleToPill: p ? r(p.y - m.rulesBottom) : null,           // >= 0: clear of the last rule's copy
+        gapPillToCta: p ? r(m.cta.y - (p.y + p.h)) : null,          // >= 8: clear of PLAY
+        tappable: p ? !!uiButtons.find(b => b.id === 'privacy') : null,
+        house, houseOnCard: hit(house, c), houseOnCta: hit(house, m.cta), houseOnPill: hit(house, p),
+      };
+      out.fits = out.cardInFrame && out.ctaInCard && !out.houseOnCard &&
+        (!p || (out.privacyInCard && out.gapRuleToPill >= 0 && out.gapPillToCta >= 8 && out.tappable));
+      return out;
+    },
+    // The app's state, for the rig: where Skip is drawn (row, foot or nowhere), the ad pause, the interstitial count.
+    get app() {
+      const s = uiButtons.find(b => b.id === 'skip');
+      return { inApp: inApp(), skip: s ? { x: s.x, y: s.y, w: s.w, h: s.h, cx: s.x + s.w / 2, cy: s.y + s.h / 2 } : null,
+               where: phase === 'play' && appSkip() ? controlRow().skip : null, gap: controlRow().gap,
+               adPaused, skipped, finished, lastAd, adBusy, raf: !!raf, safeBottom: safeBottom() };
+    },
+    setApp(o) { if ('finished' in o) finished = o.finished; if ('lastAd' in o) lastAd = o.lastAd; return this.app; },
     get geom() { return { MODE, LW, LH, BOARD, CX, CY, ctrlY, hubR, bulbR, ringR: ringR.slice() }; },
     get buttons() { return uiButtons.map(b => ({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h, cx: b.x + b.w / 2, cy: b.y + b.h / 2 })); },
     // Screen point (CSS px) on a given ring, for driving synthetic pointer events.
