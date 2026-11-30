@@ -920,6 +920,58 @@ export function create(o) {
   for (const r of SIM.RAMPS_R || []) { cage(r, cage0(r), 34); solidRamp(r, { endWall: r === SIM.RAMPS_R[2] }); }
   // the engines' fuel line (R3): a wire cage up the right hose's S and round under the dome into the lanes
   if (SIM.RAMP_F) { cage(SIM.RAMP_F, cage0(SIM.RAMP_F), 30); solidRamp(SIM.RAMP_F); }
+  // THE TANK's HOIST (2026-11-30): a chain lift from the basket on the waterline up beside the suit to the A I R lanes. A
+  // steel channel (two side rails and a dark spine behind), its chain's links running up it while it carries the ball, a
+  // pulley at its foot (the basket's cover in the physics) and a hanger from the ceiling at its head; nothing stands in
+  // the table under it (a ball on the table passes under the lift). The basket is a wire ring on the waterline. The
+  // capsule hatch's feed runs in a slot sunk in the floor, so a ball on the table rolls over it.
+  const hoist = { links: [], s: 0, spin: null };
+  if (SIM.HOIST) {
+    const r = SIM.HOIST, pts = railPts(r, 5), W = pts.map((q) => new Vector3(WX(q[0]), q[2], WZ(q[1]))), F = frames(W), rad = R + 4;
+    for (const [a, th, mat] of [[1.2, 2.1, 'steel'], [5.08, 2.1, 'steel'], [Math.PI, 2.8, 'gun']]) {
+      const g = new GB(), P = [];
+      for (let i = 0; i < W.length; i++) { const { N, B } = F[i], off = N.clone().multiplyScalar(Math.cos(a) * rad).add(B.clone().multiplyScalar(Math.sin(a) * rad)), q = W[i].clone().add(off); P.push([q.x + 300, q.z + 1500, q.y]); }
+      tube3(g, P, th, 6, { caps: true }); put(mat, g.geo());
+    }
+    for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; shadowSeg.push([a[0], a[1], b[0], b[1], (a[2] + b[2]) / 2, 34, 0.22]); }
+    const linkGeo = new BoxGeometry(3.4, 2.2, 6), NL = Math.floor(r.L / 13);
+    for (let k = 0; k < NL; k++) { const m = new Mesh(linkGeo, M.gun); scene.add(m); hoist.links.push(m); }
+    hoist.place = (s0) => {
+      for (let k = 0; k < hoist.links.length; k++) {
+        const sv = ((k * 13 + s0) % r.L + r.L) % r.L, a = SIM.railPos(r, sv), b = SIM.railPos(r, Math.min(r.L, sv + 3)), m = hoist.links[k];
+        m.position.set(WX(a[0]), a[2] + R - rad + 1.5, WZ(a[1])); m.lookAt(WX(b[0]) + (sv + 3 > r.L ? 0.01 : 0), b[2] + R - rad + 1.5, WZ(b[1]) + 0.001);
+      }
+    };
+    hoist.place(0);
+    const bk = SIM.SAUCERS.find((q) => q.kind === 'basket');
+    if (bk) {
+      // the pulley at the foot: the basket's cover post in the physics, drawn where it stands
+      put('steel', placed(new CylinderGeometry(13, 13, 18, 24), bk.x, bk.y - 30, 9)); put('chrome', placed(new CylinderGeometry(4, 4, 20, 12), bk.x, bk.y - 30, 10));
+      // the basket: a wire ring round the ball's place, two hangers up to the chain
+      const ring = new Mesh(flat(new TorusGeometry(bk.cap - 6, 1.6, 8, 40)), M.wire); ring.position.set(WX(bk.x), R + 6, WZ(bk.y)); scene.add(ring);
+      const ring2 = new Mesh(flat(new TorusGeometry(bk.cap - 12, 1.3, 8, 32)), M.wire); ring2.position.set(WX(bk.x), 3, WZ(bk.y)); scene.add(ring2);
+      for (const sd of [-1, 1]) { const g = new GB(); tube3(g, [[bk.x + sd * (bk.cap - 6), bk.y, R + 6], [bk.x + sd * (bk.cap - 12), bk.y, 3]], 1.2, 6, { caps: true }); put('wire', g.geo()); }
+    }
+    // the hanger at the head
+    { const e = SIM.railPos(r, r.L - 8); const g = new GB(); tube3(g, [[e[0], e[1], e[2] + R + rad], [e[0], SIM.ROOMS[1].y0 + 12, e[2] + R + rad]], 2.2, 8, { caps: true }); put('chrome', g.geo()); }
+    // the feed's slot, sunk in the floor from the capsule's hatch up to the basket
+    { const f = SIM.FEED, a = SIM.railPos(f, 0), b = SIM.railPos(f, f.L), L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      put('dark', placed(new BoxGeometry(22, 0.6, L), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0.2));
+      for (const sd of [-1, 1]) put('chrome', placed(new BoxGeometry(2, 1.2, L), (a[0] + b[0]) / 2 + sd * 12, (a[1] + b[1]) / 2, 0.6)); }
+  }
+  // THE HALL's LOOP (2026-11-30): a wire ramp in high on the left, up the wall, over the top of the centrifuge and down into
+  // the S I M lanes, with its spinner: a chrome flag on an axle across the wire that turns as the ball passes
+  if (SIM.LOOP) {
+    const r = SIM.LOOP; cage(r, cage0(r), 30); solidRamp(r);
+    const a = SIM.railPos(r, r.spinS), b = SIM.railPos(r, r.spinS + 4), grp = new Group(); scene.add(grp);
+    grp.position.set(WX(a[0]), a[2] + R, WZ(a[1])); grp.lookAt(WX(b[0]), b[2] + R, WZ(b[1]));
+    const piv = new Group(); piv.position.y = R + 5; grp.add(piv);
+    const axle = new Mesh(new CylinderGeometry(1.2, 1.2, 2 * R + 14, 8), M.chrome); axle.rotation.z = Math.PI / 2; piv.add(axle);
+    const flagMat = std({ color: 0xE8E2D6, metalness: 0.6, roughness: 0.25, emissive: 0xFFC27A, emissiveIntensity: 0 });
+    const flag = new Mesh(new BoxGeometry(2 * R + 6, 2 * R, 1.4), flagMat); flag.position.y = -R; piv.add(flag);
+    const band = new Mesh(new BoxGeometry(2 * R + 6.2, 5, 1.6), std({ color: 0xC8301E, roughness: 0.3 })); band.position.y = -R * 0.55; piv.add(band);
+    hoist.spin = { piv, flagMat, ang: 0, t0: -9, n: 0 };
+  }
   // --- the gym's neck: a clear plastic bridge up the neck (climb's LAUNCH ramp), then the chrome corkscrew ---
   const RG = SIM.RAMP_G;
   let sPlastic = RG.L; for (let i = 0; i < RG.n; i++) if (RG.Y[i] < 2032) { sPlastic = RG.S[i]; break; }
@@ -1256,7 +1308,7 @@ export function create(o) {
     inv('moving', G.m[0], G.m[1], 'gate');
     return { k, room: 3 + k, body, lamps, shadow, G };
   });
-  const BLUE_C = new Color(DRILL.blue), AMBER_C = new Color(DRILL.amber);
+  const BLUE_C = new Color(DRILL.blue), AMBER_C = new Color(DRILL.amber), RED_SCREEN = new Color(DRILL.red);
 
   // ============================================================
   // THE GYM'S GI BULBS, seen: warm bulbs along its walls and under its top slab. Ambient light, no rule.
@@ -1326,9 +1378,10 @@ export function create(o) {
   // pop bumpers (climb's: a lit skirt, a lit body, a chrome ring, a lit cap), each room's own: dumbbells standing on a
   // cast-iron plate in the gym, lifebuoys in the pool, warning beacons in the hall
   // (the engines', R3: the valves are red handwheels on a steel body; their turbopumps are turbines, built below)
-  const PLATE = plateTex(), CAPS = [capTex('#E8A22E'), buoyTex(), beaconTex(), valveTex()], BEACON_LENS = beaconLensTex();
+  const PLATE = plateTex(), CAPS = [capTex('#E8A22E'), buoyTex(), beaconTex(), valveTex(), capTex('#D9A21E')], BEACON_LENS = beaconLensTex();
   const BSTYLE = [{ skirt: 0xE8941E, side: 0xF0A824, sideE: 0x7A4808, glow: '#FFB070' }, { skirt: 0x2E9FD8, side: 0xF4EFE6, sideE: 0x30506A, glow: '#9FE6FF' }, { skirt: 0xE8B22E, side: 0xC8301E, sideE: 0x6A1008, glow: '#FFB84A' },
-    { skirt: 0xD8402E, side: 0xB8C2CE, sideE: 0x30343A, glow: '#FF9A7A' }];
+    { skirt: 0xD8402E, side: 0xB8C2CE, sideE: 0x30343A, glow: '#FF9A7A' },
+    { skirt: 0xE8B22E, side: 0x9AA4B0, sideE: 0x2A3038, glow: '#FFD27A' }];     // 4: the tank's gantry bumpers (2026-11-30)
   // ---- the tank's lifebuoys are rescue rings, not pop bumpers on a floor (2026-11-28). The outer two float on the water:
   // they ride a slow swell and dip when struck, their lower part seen through the water (tinted in the ring's own shader,
   // on a soft line, and the water's surface is drawn down to meet it), and they are drawn after the water so its plane
@@ -1345,7 +1398,7 @@ export function create(o) {
   const RING_H = 13;            // the ring's centre, off the wall: the ball (its centre 15 out) strikes its outer edge
   let ringsAfloat = 0;
   function lifebuoy(x, y, r, i) {
-    const float = y - r > SIM.WATER.y0 - 12;              // its top at or under the surface: afloat; well above it: hung
+    const float = y > SIM.WATER.y0;                       // its middle in the water: afloat; above it: hung (2026-11-30: they moved)
     const wl = { value: float ? WZ(y - r * 0.42) : 1e6 };   // the waterline on a floating ring: about a third of it above the water
     const mat = std({ map: RINGTEX, emissiveMap: RINGTEX, emissive: new Color(DRILL.amber), emissiveIntensity: 0.06, roughness: 0.38, metalness: 0, transparent: true });
     mat.onBeforeCompile = (sh) => {
@@ -1357,7 +1410,7 @@ export function create(o) {
           gl_FragColor.rgb = gl_FragColor.rgb * mix(vec3(1.0), vec3(0.2, 0.46, 0.55), sub) + vec3(0.16, 0.34, 0.38) * exp(-abs(vRW.z - uWL) * 0.7) * 0.6;`);
     };
     const pivot = new Group(); scene.add(pivot);              // the hung ring swings about its hook; a floating one is its own pivot
-    const hookY = 1460, g = new Group(); pivot.add(g);
+    const hookY = y - r - 16, g = new Group(); pivot.add(g);
     if (float) { pivot.position.set(WX(x), 0, WZ(y)); }
     else { pivot.position.set(WX(x), 0, WZ(hookY)); g.position.z = y - hookY; }
     const R0 = r * 0.73, TB = r * 0.27;
@@ -1385,8 +1438,8 @@ export function create(o) {
   // surface going with them; the hung one swings a little about its hook when struck, and is otherwise still.
   // Reduced motion: they stay still, the light is kept.
   function ringUpdate(b, i, w, t, fl, rdt) {
-    const g = w.g, dT = g.drillT || [-1, -1, -1], bu = g.buoys || [0, 0, 0];
-    const on = dT[1] >= 0 || bu[b.k] ? 1 : 0;
+    const M = w.g.M && w.g.M[1];
+    const on = M && (M.passed[3] >= 0 || (M.run === 3 && M.seen.includes(b.k))) ? 1 : 0;      // (lit when found in the exam)
     b.cur = REDUCED ? on : b.cur + clamp(on - b.cur, -rdt / 0.25, rdt / 0.12);
     b.mat.emissiveIntensity = 0.06 + 0.95 * b.cur + fl * 0.9;
     b.glow.material.opacity = 0.22 * b.cur + fl * 0.3;
@@ -1426,11 +1479,12 @@ export function create(o) {
     return { g, fan, bladeMat, glow, room: 3, turbine: true, k: (SIM.PUMPS || []).indexOf(i), spin: 0, beacon: -1, cur: 0 };
   }
   const bumps = SIM.BUMPERS.map(([x, y, r, room], i) => {
-    if (room === 1) return lifebuoy(x, y, r, i);
+    const gantry = (SIM.GANTRY || []).includes(i), st = gantry ? 4 : room;
+    if (room === 1 && !gantry) return lifebuoy(x, y, r, i);
     if (room === 3 && (SIM.PUMPS || []).includes(i)) return turbine(x, y, r, i);
-    const B = BSTYLE[room], g = new Group(); g.position.set(WX(x), 0, WZ(y)); scene.add(g);
-    const baseTop = room === 0 ? std({ map: PLATE, roughness: 0.45, metalness: 0.55 }) : room === 1 ? M.white : M.steel;
-    g.add(atPos(new Mesh(new CylinderGeometry(r * 1.2, r * 1.24, 4, 40), [room === 1 ? M.white : M.iron, baseTop, room === 1 ? M.white : M.iron]), 0, 2, 0));
+    const B = BSTYLE[st], g = new Group(); g.position.set(WX(x), 0, WZ(y)); scene.add(g);
+    const baseTop = room === 0 ? std({ map: PLATE, roughness: 0.45, metalness: 0.55 }) : st === 1 ? M.white : M.steel;
+    g.add(atPos(new Mesh(new CylinderGeometry(r * 1.2, r * 1.24, 4, 40), [st === 1 ? M.white : M.iron, baseTop, st === 1 ? M.white : M.iron]), 0, 2, 0));
     // MOULDED, as a real pop bumper is (2026-11-29, owner: the pieces looked "like a flat 2d game"): a scalloped skirt of
     // coloured plastic, a waisted white body lit from inside, the chrome ring, and a cap with a rounded lip and a domed
     // edge round its printed top. Seen from the tilted camera every one of them shows.
@@ -1442,15 +1496,15 @@ export function create(o) {
     const ring = new Mesh(flat(new TorusGeometry(r * 0.9, Math.max(1.4, r * 0.07), 10, 40)), M.chrome); ring.position.y = R; g.add(ring);
     const capY = 7 + r * 0.7 + 2;
     // (the hall's beacons are its amber drill's lamps: only the lens gives light, and only once the beacon is lit)
-    const capMat = std({ map: CAPS[room], emissiveMap: room === 2 ? BEACON_LENS : CAPS[room], emissive: 0xFFFFFF, emissiveIntensity: 0.62, roughness: 0.14 });
+    const capMat = std({ map: CAPS[st], emissiveMap: room === 2 ? BEACON_LENS : CAPS[st], emissive: 0xFFFFFF, emissiveIntensity: 0.62, roughness: 0.14 });
     const sideMat = std({ color: B.side, roughness: 0.16, emissive: B.sideE, emissiveIntensity: 0.5 });
     const R0 = r * 0.86, capTop = capY + 7;
     g.add(new Mesh(new LatheGeometry([[0.62, 0], [0.97, 0], [1.0, 1.2], [1.03, 3], [1.0, 5.2], [0.95, 6.4], [0.86, 7]].map(([q, h]) => new Vector2(q * R0, capY + h)), 40), sideMat));
     const cap = new Mesh(flat(new CircleGeometry(R0 * 0.86, 40)), capMat); cap.position.y = capTop + 0.05; g.add(cap);
     const glow = new Mesh(flat(new PlaneGeometry(r * 4.4, r * 4.4)), glowMat(B.glow, 0.3)); glow.position.y = 0.6; g.add(glow);
     castShadow((c) => { c.beginPath(); c.arc(x, y, r * 1.1, 0, Math.PI * 2); c.fill(); }, capTop, 0.5, null, y);
-    inv('moving', x, y, 'pop bumper');
-    return { g, bodyMat, capMat, skirtMat, glow, room, B, beacon: room === 2 ? (SIM.BEACONS || []).indexOf(i) : -1, cur: 0 };
+    inv('moving', x, y, gantry ? 'gantry bumper' : 'pop bumper');
+    return { g, bodyMat, capMat, skirtMat, glow, room, B, beacon: room === 2 ? (SIM.BEACONS || []).indexOf(i) : -1, cur: 0, gantry };
   });
 
   // ============================================================
@@ -2191,96 +2245,111 @@ export function create(o) {
   // drills open, each its own colour and lamp shape (colour is never the only cue), as the gym's are: RED rings under the
   // hanging suit's boots (SUIT_HITS hits), an AMBER lamp in each lifebuoy's ring (lit once struck), BLUE flags round the
   // capsule's hatch on the tank floor (EGRESS_HITS hits). The painted lifebuoy on the railing is the oxygen gauge.
+  // THE MISSIONS' LAMPS (the tank and the hall, 2026-11-30; play.js MISSIONS). Each room: a MISSION BOARD of four lamps,
+  // one a mission, its grade in small pips over it and its name printed under it (lit steady once passed, breathing
+  // while it runs); a CLOCK of five lamps over the board that go out as a clocked step or the exam runs down; each
+  // part's own count where that part is; and, the owner's rule, ONE shot lit as the next at every beat: the start shot
+  // while nothing runs, the running step's part, the way up when it is open (or the exam's last part).
+  const GRADE_COL = [C.green, DRILL.blue, DRILL.amber, DRILL.red];
+  const misOf = (w, r) => (w.g.M ? w.g.M[r] : null);
+  const misStepOf = (w, r) => (SIM.misStep ? SIM.misStep(w, r) : null);
+  // the three lamps on a way up's gate: the first and second mission passed, and the exam
+  const misDone = (w, r) => { const M = misOf(w, r); if (!M) return [-1, -1, -1]; const p = M.passed.slice(0, 3).filter((v) => v >= 0).sort((a, b) => a - b); return [p.length > 0 ? p[0] : -1, p.length > 1 ? p[1] : -1, M.passed[3]]; };
+  function misBoard(add, label, room, xs, y, names) {
+    const B = SIM.MISSIONS[room].map((m, k) => {
+      const lamp = add({ shape: 'ring', x: xs[k], y, r: 10.5, r0: 4.2, col: GRADE_COL[m.grade - 1], light: 34, key: 'mission' });
+      const pips = Array.from({ length: m.grade }, (_, j) => add({ shape: 'dot', x: xs[k] + (j - (m.grade - 1) / 2) * 7, y: y - 17, r: 2.4, col: GRADE_COL[m.grade - 1], light: 12, key: 'grade' }));
+      label(names[k], xs[k], y + 18, 5.6, 'center');
+      return { lamp, pips };
+    });
+    const clk = Array.from({ length: 5 }, (_, j) => add({ shape: 'dot', x: (xs[0] + xs[3]) / 2 + (j - 2) * 13, y: y - 34, r: 3.4, col: DRILL.white, light: 16, key: 'clock' }));
+    return { B, clk };
+  }
+  function misBoardSet(K, set, w, room, br) {
+    const M = misOf(w, room); if (!M) return;
+    K.B.forEach((o, k) => {
+      const v = M.passed[k] >= 0 ? 1 : M.run === k ? br : M.menu && M.sel === k ? 0.6 : 0;
+      set(o.lamp, v); for (const q of o.pips) set(q, M.passed[k] >= 0 || M.run === k ? 0.8 : 0.25);
+    });
+    // the clock: a clocked step (grade 2's second part) or the exam, in five lamps that go out as it runs down
+    let frac = -1;
+    if (M.run >= 0) { const m = SIM.MISSIONS[room][M.run], st = m.steps[M.step];
+      if (m.clock) frac = 1 - (w.t - M.t0) / m.clock; else if (st.clock) frac = 1 - (w.t - M.stepT) / st.clock; }
+    K.clk.forEach((o, j) => set(o, frac < 0 ? 0 : frac > j / 5 ? 0.9 : 0));
+  }
+  // THE TANK (2026-11-30, its missions): the way up is the right bubbles into the neck under the hatch; the start shot is the
+  // hoist's basket on the waterline (the capsule's hatch below it feeds it too); the control booth, the tank's canister, at
+  // the top of the left bubbles.
   function buildPool({ add, label, G, CRM }) {
-    // ---- the right column: three arrows up it to the hatch, UP in the lead. While the hatch is shut and the suit is to
-    // do they breathe RED (a ride up these bubbles bangs the shut hatch and is thrown onto the suit); once it is open they
-    // are the way up's cool white chase, as the gym's ramp arrows are; otherwise dark glass ----
+    const TCH = 12.5, rt = (cs) => cs.slice().reverse();
+    // ---- the right column: three arrows up it to the hatch, UP in the lead: the way up's white chase once open ----
     {
       const tip = [541, 1198], ang = -Math.PI / 2, lens = [62, 50, 40];
       let back = 0;
       G.neck = lens.map((len, j) => { const w = j ? 34 * (0.62 + 0.3 * len / lens[0]) : 34, cy = tip[1] + back + len / 2; back += len + 6;
         return add({ shape: 'arrow', x: tip[0], y: cy, ang, len, w, col: DRILL.white, light: j ? 26 : 32, chase: j, name: j ? null : 'UP', key: 'neck' }); });
     }
-    // ---- RED, the suit: three rings in an arc under its boots, one for each hit (they keep a faint backlight, `rest`) ----
-    G.suit = [[262, 1444], [300, 1448], [338, 1444]].map(([x, y]) => add({ shape: 'ring', x, y, r: 9.5, r0: 3.4, col: DRILL.red, light: 34, key: 'suit', rest: 0.2 }));
-    // ---- AMBER, the lifebuoys: a lamp in each ring's open middle, and two chevrons on each flipper's shot at the ring
-    // afloat on the far side (the hung one is straight up the middle, over the capsule's hatch) ----
-    const tb = SIM.BUMPERS.filter((b) => b[3] === 1);
-    G.buoy = tb.map(([x, y]) => add({ shape: 'dot', x, y, r: 8, col: DRILL.amber, light: 30, key: 'lifebuoy', gain: 1, rest: 0.2 }));
-    // each lifebuoy has its OWN chevrons (2026-11-28, owner: "the arrows of what the user should hit next"): a floater's
-    // on the far flipper's shot at it, the hung one's straight up the middle over the capsule's hatch. Every route is
-    // listed from where the ball starts to the target, so the "next" comet runs toward the thing to hit.
-    // (the tank's shot chevrons are 12.5 to the gym's 10.5: they are the only arrows in a busier room, and a phone shows
-    // the 10.5 ones about 13 px across)
-    const rt = (cs) => cs.slice().reverse(), TCH = 12.5;
-    G.buoyRoute = tb.map(([x, y]) => rt(y - 24 > SIM.WATER.y0 - 12
-      ? chevs(add, [x < 300 ? 338 : 262, 1930], [x, y], 330, 2, 34, DRILL.amber, 'lifebuoy shot', TCH)
-      : chevs(add, [x, 1650], [x, y], 70, 2, 34, DRILL.amber, 'lifebuoy shot', TCH)));
-    // the hanging lifebuoy is the extra ball once the hatch is open (2026-11-28, balls): printed beside it, as the
-    // canister's +60 S is, and its chevrons and lamp breathe while it is lit
-    G.hungI = tb.findIndex((b) => b[1] - 24 <= SIM.WATER.y0 - 12);
-    { const hb = tb[G.hungI]; label('EXTRA BALL', hb[0] + 72, hb[1] - 8, 11, 'center', { lines: ['EXTRA', 'BALL'] }); }
-    // ---- BLUE, the capsule's hatch: three flags round it pointing at it, and two chevrons up the middle at it ----
-    { const S0 = SIM.STANDS[0];
-      G.egress = [[-1, 0], [0, -1], [1, 0]].map(([dx, dy]) => add({ shape: 'tri', x: S0[0] + dx * 38, y: S0[1] + dy * 38, ang: Math.atan2(-dy, -dx), sz: 11, col: DRILL.blue, light: 34, key: 'capsule', gain: 1, rest: 0.2 }));
-      G.egressRoute = rt(chevs(add, [S0[0], 1880], [S0[0], S0[1]], 130, 2, 34, DRILL.blue, 'capsule shot', TCH)); }
-    // ---- RED, the suit's route, the trick shown as it happens: two chevrons into the foot of the right bubbles, up the
-    // column's three arrows (red while the hatch is shut), and one arrow from the hatch down onto the suit, which is
-    // where the shut hatch throws a ride ----
-    { const V = SIM.VENTS[1], hm = SIM.HATCH_SEG.m, to = [300, 1350], u = 0.45;
-      const foot = rt(chevs(add, [V.cx, V.y1 + 35], [V.cx, V.y0], 105, 2, 34, DRILL.red, 'suit shot', TCH));
-      const throwA = add({ shape: 'arrow', x: hm[0] + (to[0] - hm[0]) * u, y: hm[1] + (to[1] - hm[1]) * u, ang: Math.atan2(to[1] - hm[1], to[0] - hm[0]), len: 46, w: 26, col: DRILL.red, light: 30, key: 'suit shot' });
-      G.suitRoute = foot.concat(G.neck.slice().reverse(), [throwA]); }
-    // ---- the oxygen canister over the left bubbles: its ring (lit when it will take the ball), six lamps that fill while
-    // it rests, +60 S printed beside it as the gym's is, and two green chevrons up the left bubbles under it, lit when it is
-    // lit AND worth a shot (the tank would take half a canister) ----
+    // ---- the start shot: the basket, up the middle (its chevrons between the capsule's hatch and the basket); the capsule's
+    // hatch, its own pair below it ----
+    const bk = SIM.SAUCERS.find((q) => q.kind === 'basket'), fd = SIM.SAUCERS.find((q) => q.kind === 'feed');
+    // (beside the feed's slot, not on it: the slot is drawn over the floor's inserts)
+    G.basketRoute = rt(chevs(add, [bk.x + 30, fd.y - 30], [bk.x + 12, bk.y + 26], 80, 2, 36, DRILL.white, 'basket shot', TCH));
+    G.hatchRoute = rt(chevs(add, [fd.x, 1880], [fd.x, fd.y + 22], 110, 2, 34, DRILL.blue, 'hatch shot', TCH));
+    label('HOIST', bk.x + 52, bk.y + 4, 7.2, 'center');
+    // ---- Suit check's count: three rings under the suit ----
+    G.suit = [[262, 1444], [300, 1448], [338, 1444]].map(([x, y]) => add({ shape: 'ring', x, y, r: 9.5, r0: 3.4, col: C.green, light: 34, key: 'suit' }));
+    // ---- Spacewalk repair's bolts: five lamps under the right gantry bumper ----
+    { const gb = SIM.BUMPERS[SIM.GANTRY[2]]; G.bolts = [0, 1, 2, 3, 4].map((j) => add({ shape: 'dot', x: gb[0] + (j - 2) * 14, y: gb[1] + 44, r: 4.2, col: DRILL.amber, light: 18, key: 'bolt' })); label('BOLTS', gb[0], gb[1] + 60, 5.6, 'center'); }
+    // ---- the lifebuoys: a lamp in each ring's middle (lit as struck during the exam), and each one's chevrons ----
+    const tb = SIM.BUMPERS.filter((b, i) => b[3] === 1 && !(SIM.GANTRY || []).includes(i));
+    G.buoy = tb.map(([x, y]) => add({ shape: 'dot', x, y, r: 7, col: DRILL.red, light: 30, key: 'lifebuoy', gain: 1 }));
+    G.buoyRoute = tb.map(([x, y]) => rt(y > SIM.WATER.y0
+      ? chevs(add, [x < 300 ? 338 : 262, 1900], [x, y], 300, 2, 36, DRILL.red, 'lifebuoy shot', TCH)
+      : chevs(add, [x, 1650], [x, y], 110, 2, 34, DRILL.red, 'lifebuoy shot', TCH)));
+    // ---- the control booth, the tank's canister: its ring and rest lamps, +60 S, and two routes up the left bubbles: green
+    // (the canister, worth a shot when the tank is low) in the water, blue (the booth, a mission's part) above it ----
     { const s0 = SIM.SAUCERS[1];
       const ring = add({ shape: 'ring', x: s0.x, y: s0.y, r: 30, r0: 25.5, col: C.green, light: 64, key: 'canister' });
-      const rest = [0, 1, 2, 3, 4, 5].map((i) => { const a = (25 + i * 26) * Math.PI / 180; return add({ shape: 'dot', x: s0.x + Math.cos(a) * 39, y: s0.y + Math.sin(a) * 39, r: 4.2, col: C.green, light: 20, key: 'recharge' }); });
+      const rest = [0, 1, 2, 3, 4, 5].map((i) => { const a = (-60 + i * 26) * Math.PI / 180; return add({ shape: 'dot', x: s0.x + Math.cos(a) * 39, y: s0.y + Math.sin(a) * 39, r: 4.2, col: C.green, light: 20, key: 'recharge' }); });
       G.can = { ring, rest, s0 };
-      label('+60 S', 134, 1462, PRINT, 'center');
-      G.canChev = chevs(add, [s0.x + 1, 1760], [s0.x, s0.y], 190, 2, 30, C.green, 'canister shot', 9.5); }
-    // ---- what relights it, green as the gym's F I T lanes are: the backstroke flags on the left wall, the A I R lanes ----
-    G.flags = SIM.BACKSTROKE.map((T) => add({ shape: 'tri', x: 96, y: T[1], ang: Math.PI, sz: 9, col: C.green, light: 26, key: 'flag' }));
+      label('+60 S', s0.x + 78, s0.y + 4, PRINT, 'center'); label('BOOTH', s0.x + 78, s0.y - 18, 5.6, 'center');
+      const V = SIM.VENTS[0];
+      G.canChev = chevs(add, [V.cx, 1760], [V.cx, V.y0], 150, 2, 34, C.green, 'canister shot', 9.5);
+      G.boothRoute = rt(chevs(add, [V.cx, V.y0 - 20], [s0.x, s0.y + 34], 250, 3, 70, DRILL.blue, 'booth shot', TCH)); }
+    // ---- the tool bank's lamps (lit when a target is down), the A I R lanes ----
+    G.flags = SIM.BACKSTROKE.map((T) => add({ shape: 'tri', x: 96, y: T[1], ang: Math.PI, sz: 9, col: DRILL.amber, light: 26, key: 'flag' }));
+    label('TOOLS', 96, SIM.BACKSTROKE[2][1] + 24, 5.6, 'center');
     const LN = SIM.LANES[1];
     G.lanes = LN.x.map((x, i) => { const o = add({ shape: 'dot', x, y: LN.y, r: 7.5, col: C.green, light: 34, key: 'lane' }); label(LN.word[i], x, LN.y + 16, 7.2, 'center'); return o; });
-    // ---- the foot: inlane stars, a lamp along each sling's face (lit as it fires), the drain ----
+    // ---- the mission board, on the capsule's hull under its hatch ----
+    G.board = misBoard(add, label, 1, [222, 274, 326, 378], 1772, ['SUIT', 'AIRLOCK', 'REPAIR', 'RESCUE']);
+    // ---- the foot ----
     G.stars = SIM.INLANES.filter((p) => p.room === 1).map((p) => add({ shape: 'star', x: p.x, y: p.y - 12, r: 9, col: CRM, light: 30, key: 'inlane' }));
     G.sling = SIM.SLINGS.map((S2, i) => ({ S2, i })).filter((q) => q.S2.room === 1).map(({ S2, i }) => { const a = S2.pts[0], c = S2.pts[2], n = S2.n;
       const o = add({ shape: 'pill', x: (a[0] + c[0]) / 2 + n[0] * 20, y: (a[1] + c[1]) / 2 + n[1] * 20, ang: Math.atan2(c[1] - a[1], c[0] - a[0]), w: 22, h: 8, col: CRM, light: 26, key: 'sling' }); o.si = i; return o; });
-    G.o2 = o2Ins(add, 486, 1464.5, 21, 3.4);
+    G.o2 = o2Ins(add, 404, 1476, 21, 3.4);
     G.foot = add({ shape: 'pill', x: 300, y: 1906, w: 34, h: 11, col: C.red, light: 30, key: 'foot' }); label('FALL', 300, 1924, 5.6, 'center');
     return (w, set, t, g) => {
-      const K2 = SIM.K, open = hatchOpenT(w), live = liveIn(w, 1), dT = g.drillT || [-1, -1, -1];
-      // "do this next" lamps breathe, slowly (0.6 a second, a fade, never a blink)
+      const K2 = SIM.K, open = hatchOpenT(w), live = liveIn(w, 1), M = misOf(w, 1), st = misStepOf(w, 1), won = w.phase === 'won';
       const br = REDUCED ? 1 : 0.72 + 0.28 * Math.cos(clock * Math.PI * 2 * 0.6);
-      // what to hit NEXT: the easiest drill still to do (the drill map: the capsule's hatch has 290 ms of flip windows,
-      // a floating lifebuoy 54-66, the suit's ride 48-78), so the comet moves on only when a drill is done
-      const nextD = open || w.phase === 'won' ? -1 : [2, 1, 0].find((d) => dT[d] < 0);
-      // the right column: the white chase once open; otherwise its arrows are part of the suit's route
-      // (lit red at under half: these are white glass, and at full the red light bloomed salmon-pink over them)
-      if (open) chaseSet(G, set, live);
-      routeSet(set, G.suitRoute, nextD === 0, (o) => (G.neck.includes(o) ? (open ? false : [0.42, DRILL.red]) : null));
-      const bu0 = g.buoys || [0, 0, 0];
-      G.buoyRoute.forEach((R, i) => routeSet(set, R, nextD === 1 && !bu0[i]));
-      routeSet(set, G.egressRoute, nextD === 2);
-      // the third drill done and the hatch on its way: the column's arrows lit and waiting, steady (the rule)
-      if (!open && dT.every((v) => v >= 0) && w.phase !== 'won') for (const o of G.neck) set(o, 0.55);
-      // the progress lamps fill; once the hatch is open they stay lit but settle, and the column has the room
-      const done = open ? 0.5 : 1, bu = g.buoys || [0, 0, 0];
-      for (let i = 0; i < 3; i++) {
-        set(G.suit[i], dT[0] >= 0 || i < (g.suitHits || 0) ? done : 0);
-        if (G.buoy[i]) set(G.buoy[i], dT[1] >= 0 || bu[i] ? done : 0);
-        set(G.egress[i], dT[2] >= 0 || i < (g.egress || 0) ? done : 0);
-      }
-      // the extra ball, lit once the hatch is open until it is collected: the hanging lifebuoy's chevrons and lamp
-      // breathe, as the canister's do when it is worth a shot (a side shot breathes; only the way on runs a comet)
-      if (SIM.extraLit(w) && w.phase !== 'won') { for (const o of G.buoyRoute[G.hungI]) set(o, br); set(G.buoy[G.hungI], br); }
+      // NEXT: the way up (open and nothing running, or the exam's last part); else the step's part; else the start shot
+      const part = won || !M || M.menu ? '' : st ? st.part : open ? 'up' : 'start';
+      if (part === 'up') chaseSet(G, set, live); else for (const o of G.neck) set(o, 0);
+      routeSet(set, G.basketRoute, ['start', 'suit', 'lanes', 'gantry', 'tool', 'hoist'].includes(part));
+      routeSet(set, G.hatchRoute, part === 'hatch');
+      routeSet(set, G.boothRoute, part === 'booth');
+      tb.forEach((b, i) => routeSet(set, G.buoyRoute[i], part === 'buoys' && !M.seen.includes(i)));
+      // the counts
+      const cnt = M ? M.cnt : 0;
+      for (let i = 0; i < 3; i++) set(G.suit[i], part === 'suit' ? (i < cnt ? 1 : 0.15) : 0);
+      for (let i = 0; i < 5; i++) set(G.bolts[i], part === 'gantry' ? (i < cnt ? 1 : 0.15) : 0);
+      for (let i = 0; i < tb.length; i++) set(G.buoy[i], M && M.run === 3 && M.seen.includes(i) ? 1 : 0);
       canSet(G.can, set, w, t);
-      const worth = SIM.canLit(w, G.can.s0.i) && g.o2 < K2.O2_MAX - K2.O2_CAN / 2 && w.phase !== 'won';
+      const worth = SIM.canLit(w, G.can.s0.i) && g.o2 < K2.O2_MAX - K2.O2_CAN / 2 && !won && part !== 'booth';
       for (const o of G.canChev) set(o, worth ? br : 0);
       o2Set(G.o2, set, w);
-      for (let i = 0; i < 3; i++) { set(G.flags[i], w.drops[6 + i] ? 0 : 1); set(G.lanes[i], g.lanesP[i] || t - g.laneTP < 0.9 ? 1 : 0); }
+      for (let i = 0; i < 3; i++) { set(G.flags[i], w.drops[6 + i] ? (part === 'tool' ? 0.3 * br : 0) : 1); set(G.lanes[i], g.lanesP[i] || t - g.laneTP < 0.9 ? 1 : part === 'lanes' ? 0.3 * br : 0); }
+      misBoardSet(G.board, set, w, 1, br);
       for (let k2 = 0; k2 < 2; k2++) set(G.stars[k2], t - w.rollT[10 + k2] < 1.0 ? 1 : 0);
       for (const o of G.sling) set(o, t - w.slingT[o.si] < 0.3 ? 1 : 0);
       set(G.foot, w.room === 1 && w.phase === 'play' ? 0.5 : 0);
@@ -2291,75 +2360,59 @@ export function create(o) {
   // round its scoop for each run); BLUE, the four console screens (each screen's own glass, in the standups); AMBER, the
   // three beacons (their lenses). The g gauge carries the oxygen.
   function buildHall({ add, label, G, CRM }) {
-    const r0 = SIM.LOAD, TCH = 12.5;
-    // ---- the way up: three arrows on the right flipper's shot into the ramp's mouth, UP in the lead: dark glass while the
-    // shutter stands (but for the lower beacon's route, below), the cool white chase once it is open, as the gym's and the
-    // tank's are. On the shot as the bots play it (from 337, 884) and 26 across (32 before), so the routes beside it
-    // clear it ----
+    const r0 = SIM.LOAD, TCH = 12.5, rt = (cs) => cs.slice().reverse();
+    // ---- the way up: three arrows on the right flipper's shot into the loading ramp's mouth, UP in the lead ----
     { const tip = [r0.X[0] - r0.t0[0] * 24, r0.Y[0] - r0.t0[1] * 24], from = [337, 884], lens = [56, 44, 36], w0 = 26;
       const L = Math.hypot(from[0] - tip[0], from[1] - tip[1]), ux = (tip[0] - from[0]) / L, uy = (tip[1] - from[1]) / L, ang = Math.atan2(uy, ux);
       let back = 0;
       G.neck = lens.map((len, j) => { const w = j ? w0 * (0.62 + 0.3 * len / lens[0]) : w0, cx = tip[0] - ux * (back + len / 2), cy = tip[1] - uy * (back + len / 2); back += len + 6;
         return add({ shape: 'arrow', x: cx, y: cy, ang, len, w, col: DRILL.white, light: j ? 26 : 32, chase: j, name: j ? null : 'UP', key: 'neck' }); }); }
     G.can = canIns(add, label, SIM.SAUCERS[2]);
-    // ---- RED, the simulator: a ring round its scoop, lit once the run is done (it keeps a faint backlight, `rest`). If
-    // SIM_RUNS is ever more than one, a little ring for each run in a row over the scoop instead ----
-    { const sc = SIM.SAUCERS[3], n = Math.max(1, SIM.K.SIM_RUNS || 1);
-      G.sim = n === 1 ? [add({ shape: 'ring', x: sc.x, y: sc.y, r: 26.5, r0: 23, col: DRILL.red, light: 40, key: 'simulator', rest: 0.2 })]
-        : Array.from({ length: n }, (_, i) => add({ shape: 'ring', x: sc.x + (i - (n - 1) / 2) * 22, y: sc.y - 46, r: 8.5, r0: 3.4, col: DRILL.red, light: 30, key: 'simulator', rest: 0.2 })); }
-    // ---- the routes: what to hit NEXT (routeSet), each target's own, on the ball's real way to it (the hall's traces:
-    // from each cradle, every flip that strikes it and the way it arrives). Listed start to target; each goes dark once
-    // its target is lit. Chevrons 12.5, as the tank's. Edge to edge, every chevron clears every part and every other
-    // insert by 19.6 or more (median 21.3), but for the simulator's two (10.9 from the pool's exit flap, 17 from its ring:
-    // its last leg runs 90 between the scoop and the flap) and the throw arrow (16.6 from the way up's lead arrow) ----
-    const onY = (a, b, ys, col, key) => ys.map((y) => { const u = (y - a[1]) / (b[1] - a[1]); return add({ shape: 'chev', x: a[0] + (b[0] - a[0]) * u, y, ang: Math.atan2(b[1] - a[1], b[0] - a[0]), sz: TCH, col, light: 34, key }); });
-    const back = (P, ds, col, key) => ds.map((d) => { let acc = 0;
-      for (let i = P.length - 1; i > 0; i--) { const a = P[i - 1], b = P[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        if (acc + L >= d) { const u = (d - acc) / L; return add({ shape: 'chev', x: b[0] + (a[0] - b[0]) * u, y: b[1] + (a[1] - b[1]) * u, ang: Math.atan2(b[1] - a[1], b[0] - a[0]), sz: TCH, col, light: 34, key }); } acc += L; }
-      return null; });
-    // BLUE, the screens, each up its own lane: the leftmost along the console from the right (it is struck on rebounds,
-    // the ball running left under the screens); 236 on the left flipper's shot; 340 on the right flipper's (176 ms of
-    // flips, its best); 397 straight up its own lane (the left flipper's shot at it crosses 340's just under the screens)
-    G.scrRoute = [
-      back([[235, 662], [197, 674], [159, 686], [123, 702]], [60, 30], DRILL.blue, 'screen shot'),
-      onY([229, 793], [245, 714], [765, 736], DRILL.blue, 'screen shot'),
-      onY([355, 792], [332, 713], [763, 736], DRILL.blue, 'screen shot'),
-      onY([394, 900], [392, 714], [766, 738], DRILL.blue, 'screen shot'),
-    ];
-    // AMBER, the beacons (SIM.BEACONS order: 338, 398, 368): the top left one up the gap left of the way up, on the left
-    // flipper's shot (its 132 ms); the top right one up the gap between the screens' lanes, on the right flipper's shot
-    // past the lower one; the lower one by the way up itself, which the shut shutter throws into it (the right flipper's
-    // 74 ms; the tank's suit route again): the three arrows lit amber, and one off the shutter's lip at the beacon
-    { const thr = [312, 645], to = SIM.BUMPERS[SIM.BEACONS[2]];
-      const throwA = add({ shape: 'arrow', x: thr[0], y: thr[1], ang: Math.atan2(to[1] - thr[1], to[0] - thr[0]), len: 24, w: 14, col: DRILL.amber, light: 26, key: 'beacon shot' });
-      G.beaRoute = [onY([237, 866], [301, 603], [840, 812], DRILL.amber, 'beacon shot'), onY([345, 875], [398, 596], [840, 810], DRILL.amber, 'beacon shot'), G.neck.slice().reverse().concat([throwA])]; }
-    // RED, the simulator: a late left flip glances off the right sling's top and runs up into the scoop: its last leg
-    G.simRoute = back([[425, 746], [459, 636], [468, 606]], [84, 56], DRILL.red, 'simulator shot');
-    // the flags' lamps, each in its flag's notch (at 490 the top two lay under the scoop's ring; moved with the ring)
+    // ---- the start shot, the simulator: a ring round its scoop, and the left flipper's late shot up the right at it ----
+    const sc = SIM.SAUCERS[3];
+    G.sim = add({ shape: 'ring', x: sc.x, y: sc.y, r: 28, r0: 24, col: DRILL.white, light: 40, key: 'simulator' });
+    G.simRoute = rt(chevs(add, [300, 812], [sc.x, sc.y + 28], 150, 2, 36, DRILL.white, 'simulator shot', TCH));
+    label('SIMULATOR', sc.x, sc.y + 44, 5.6, 'center');
+    // ---- the loop: the right flipper's early shot at its mouth; its count (1G 2G 3G) up the left wall beside it ----
+    { const L0 = SIM.LOOP, m = [(L0.gate[0][0] + L0.gate[1][0]) / 2, (L0.gate[0][1] + L0.gate[1][1]) / 2];
+      G.loopRoute = rt(chevs(add, [372, 840], [m[0] + 6, m[1] + 18], 300, 3, 70, DRILL.blue, 'loop shot', TCH));
+      G.loops = [0, 1, 2].map((j) => { const o = add({ shape: 'dot', x: 64, y: 300 - j * 52, r: 6.5, col: C.green, light: 26, key: 'g' }); label((j + 1) + 'G', 64, 300 - j * 52 + 15, 5.6, 'center'); return o; });
+      // the spinner's turns: ten little lamps in a ladder beside it, a turn each
+      const p = SIM.railPos(L0, L0.spinS);
+      G.turns = Array.from({ length: 10 }, (_, j) => add({ shape: 'dot', x: p[0] + 44, y: p[1] + 36 - j * 8, r: 2.8, col: DRILL.amber, light: 12, key: 'turns' }));
+      label('SPIN', p[0] + 44, p[1] + 50, 5.6, 'center'); }
+    // ---- the S I M lanes ----
+    { const LN = SIM.LANES.find((q) => q.room === 2);
+      G.lanes = LN.x.map((x, i) => { const o = add({ shape: 'dot', x, y: LN.y, r: 7, col: C.green, light: 30, key: 'lane' }); label(LN.word[i], x, LN.y + 22, 7.2, 'center'); return o; }); }
+    // ---- the beacons: the left flipper's natural shot up the right at them ----
+    { const bc = SIM.BUMPERS[SIM.BEACONS[2]]; G.beaRoute = rt(chevs(add, [258, 820], [bc[0] - 10, bc[1] + 30], 260, 3, 70, DRILL.amber, 'beacon shot', TCH)); }
+    // ---- the flags: their lamps in their notches, and a short route to them ----
     G.flags = SIM.FLAGS.map((T) => add({ shape: 'tri', x: 503, y: T[1], ang: 0, sz: 8, col: CRM, light: 26, key: 'flag' }));
+    G.flagRoute = rt(chevs(add, [330, 800], [500, 650], 150, 2, 40, DRILL.amber, 'flag shot', TCH));
     G.stars = SIM.INLANES.filter((p) => p.room === 2).map((p) => add({ shape: 'star', x: p.x, y: p.y - 12, r: 9, col: CRM, light: 30, key: 'inlane' }));
-    // the kickbacks' shields as the gym's: cream, glowing low (a promise, not a shot); red is the simulator's now
     G.kick = SIM.OUTLANES.filter((p) => p.room === 2).map((p) => { const o = add({ shape: 'shield', x: p.x, y: 852, r: 8, col: CRM, light: 30, key: 'kickback' }); label('KICK', p.x, 873, 5.6, 'center'); return o; });
+    // ---- the mission board, low on the console ----
+    G.board = misBoard(add, label, 2, [204, 268, 332, 396], 742, ['CENTRIFUGE', 'DOCKING', 'POWER', 'RE-ENTRY']);
     G.o2 = o2Ins(add, 538, 157, 43, 4);
     G.foot = add({ shape: 'pill', x: 300, y: 906, w: 34, h: 11, col: C.red, light: 30, key: 'foot' }); label('FALL', 300, 924, 5.6, 'center');
     return (w, set, t, g) => {
-      const open = hallOpenT(w), live = liveIn(w, 2), dH = g.drillH || [-1, -1, -1];
-      // what to hit NEXT: the easiest drill still to do (the hall's drill map: the beacons, then the screens, then the
-      // simulator's 22 ms), so the comet moves on only when a drill is done; none once the shutter is open
-      const nextD = open || w.phase === 'won' ? -1 : [2, 1, 0].find((d) => dH[d] < 0);
-      // the way up: the white chase once open; while shut its arrows are the lower beacon's route (amber at under half)
-      if (open) chaseSet(G, set, live);
-      const sc = g.screens || [0, 0, 0, 0], be = g.beacons || [0, 0, 0];
-      G.scrRoute.forEach((R, i) => routeSet(set, R, nextD === 1 && !sc[i]));
-      G.beaRoute.forEach((R, k) => routeSet(set, R, nextD === 2 && !be[k], (o) => (G.neck.includes(o) ? (open ? false : [0.42, DRILL.amber]) : null)));
-      routeSet(set, G.simRoute, nextD === 0);
-      // the third drill done and the shutter on its way: the way up's arrows lit and waiting, steady, white (the rule)
-      if (!open && dH.every((v) => v >= 0) && w.phase !== 'won') for (const o of G.neck) set(o, 0.55, DRILL.white);
-      // the simulator's lamp fills; once the shutter is open it stays lit but settles, and the ramp has the room
-      const done = open ? 0.5 : 1;
-      for (let i = 0; i < G.sim.length; i++) set(G.sim[i], dH[0] >= 0 || i < (g.simRuns || 0) ? done : 0);
+      const open = hallOpenT(w), live = liveIn(w, 2), M = misOf(w, 2), st = misStepOf(w, 2), won = w.phase === 'won';
+      const br = REDUCED ? 1 : 0.72 + 0.28 * Math.cos(clock * Math.PI * 2 * 0.6);
+      const part = won || !M || M.menu ? '' : st ? st.part : open ? 'up' : 'start';
+      if (part === 'up') chaseSet(G, set, live); else for (const o of G.neck) set(o, 0);
+      routeSet(set, G.simRoute, part === 'start');
+      routeSet(set, G.loopRoute, part === 'loop' || part === 'spin' || part === 'lanes');
+      routeSet(set, G.beaRoute, part === 'beacons');
+      routeSet(set, G.flagRoute, part === 'flag');
+      // (the red screen is lit on the screen itself, below in the stands' loop: the next shot then is the screen)
+      set(G.sim, part === 'start' ? br : M && M.menu ? 1 : 0);
+      const cnt = M ? M.cnt : 0;
+      for (let j = 0; j < 3; j++) set(G.loops[j], part === 'loop' ? (j < cnt ? 1 : 0.15) : 0);
+      for (let j = 0; j < 10; j++) set(G.turns[j], part === 'spin' ? (j < cnt ? 1 : 0.15) : 0);
+      for (let i = 0; i < 3; i++) set(G.lanes[i], g.lanesH && g.lanesH[i] ? 1 : part === 'lanes' ? 0.3 * br : 0);
       canSet(G.can, set, w, t); o2Set(G.o2, set, w);
-      for (let i = 0; i < 3; i++) set(G.flags[i], w.drops[9 + i] ? 0 : 1);
+      for (let i = 0; i < 3; i++) set(G.flags[i], w.drops[9 + i] ? (part === 'flag' ? 0.3 * br : 0) : 1);
+      misBoardSet(G.board, set, w, 2, br);
       for (let k2 = 0; k2 < 2; k2++) { set(G.stars[k2], t - w.rollT[12 + k2] < 1.0 ? 1 : 0); set(G.kick[k2], t - w.kickT[2 + k2] < 0.5 ? 1 : 0.28); }
       set(G.foot, w.room === 2 && w.phase === 'play' ? 0.5 : 0);
     };
@@ -2914,12 +2967,21 @@ export function create(o) {
       if (b.beacon >= 0) {
         // a hall beacon is the amber drill's lamp: dark until it is struck, then its lens and body lit and its light on the
         // floor; settled once the shutter is open (the flash when struck, as every bumper's)
-        const be = g.beacons || [0, 0, 0], dH = g.drillH || [-1, -1, -1], tgt = dH[2] >= 0 || be[b.beacon] ? (hallOpenT(w) ? 0.5 : 1) : 0;
+        const M2 = g.M && g.M[2], st2 = SIM.misStep ? SIM.misStep(w, 2) : null, tgt = st2 && st2.part === 'beacons' ? (b.beacon < M2.cnt ? 1 : 0.3) : 0.12;
         b.cur = REDUCED ? tgt : b.cur < tgt ? Math.min(tgt, b.cur + rdt / 0.1) : Math.max(tgt, b.cur - rdt / 0.25);
         b.bodyMat.emissiveIntensity = 0.06 + 1.14 * b.cur + fl * 2.6; b.capMat.emissiveIntensity = 0.05 + 1.17 * b.cur + fl * 0.6; b.capMat.color.setScalar(0.3 + 0.7 * Math.min(1, b.cur * 2)); b.glow.material.opacity = 0.32 * b.cur + fl * 0.4; b.skirtMat.emissiveIntensity = 0.08 + 0.54 * b.cur + fl * 1.4;
         if (b.cur > 0.05) { const P = SIM.BUMPERS[i]; hallLights.push([P[0], P[1] - SIM.ROOMS[2].y0 + 4, 50, AMBER_C, b.cur * 0.8]); }
       } else { b.bodyMat.emissiveIntensity = 1.2 + fl * 2.6; b.capMat.emissiveIntensity = 0.62 + fl * 0.6; b.glow.material.opacity = 0.3 + fl * 0.4; b.skirtMat.emissiveIntensity = 0.6 + fl * 1.4; }
       const P = SIM.BUMPERS[i], PP = PFS[b.room]; PP.pts.set([WX(P[0]), WZ(P[1]), 80, fl * 1.1 * FX.lampK], b.slot * 4); PP.cols.set([1, 0.69, 0.44], b.slot * 3);
+    }
+    // ---- the tank's hoist: its chain runs while it carries the ball (or the feed does); the hall's spinner turns ----
+    if (hoist.place && (w.rail === SIM.HOIST.id || w.rail === SIM.FEED.id) && !REDUCED) { hoist.s += SIM.K.HOIST_V * rdt; hoist.place(hoist.s); }
+    if (hoist.spin) {
+      const sp = hoist.spin;
+      if (w.spinT != null && w.spinT !== sp.t0) { sp.t0 = w.spinT; sp.base = sp.ang; sp.n = w.spinN || 1; }
+      const u = clamp((t - sp.t0) / (0.35 + 0.12 * sp.n), 0, 1);
+      sp.ang = REDUCED ? 0 : (sp.base || 0) + Math.PI * 2 * sp.n * (1 - (1 - u) * (1 - u));
+      sp.piv.rotation.x = sp.ang; sp.flagMat.emissiveIntensity = u < 1 && !REDUCED ? 0.25 * (1 - u) : 0;
     }
     // ---- slingshots: the face flashes when it fires, and the plastic over it ----
     for (let i = 0; i < SIM.SLINGS.length; i++) { const a = t - w.slingT[i], k = REDUCED ? 0 : (a >= 0 && a < 0.35 ? Math.sin(Math.PI * a / 0.35) : 0); if (slingFaces[i]) slingFaces[i].material.emissiveIntensity = k * 0.45; if (i < 2 && plasticMats[i]) plasticMats[i].emissiveIntensity = 0.42 + k * 0.6; }
@@ -2976,7 +3038,7 @@ export function create(o) {
     // side (GATE_DROP); a bang on the shut hatch lights its lip for a moment (a fade, never a blink) ----
     const hatchLights = [];
     {
-      const K2 = SIM.K, TR = K2.DRILL_TRAVEL, H = TANK_HATCH, dT = g.drillT || [-1, -1, -1], hAt = g.hatchAt == null ? -1 : g.hatchAt, open = hatchOpenT(w);
+      const K2 = SIM.K, TR = K2.DRILL_TRAVEL, H = TANK_HATCH, dT = misDone(w, 1), hAt = g.hatchAt == null ? -1 : g.hatchAt, open = hatchOpenT(w);
       let drop = K2.HATCH === false ? 1 : hAt >= 0 ? clamp(1 - (hAt - t) / K2.GATE_DROP, 0, 1) : 0;
       if (open) drop = 1;
       if (REDUCED && hAt >= 0 && t >= hAt - K2.GATE_DROP) drop = 1;
@@ -3010,7 +3072,7 @@ export function create(o) {
     // ---- the hall's shutter: its lamps light as each drill's light arrives; the third rolls it up the ramp into its housing
     // (GATE_DROP); the ramp's chevrons, its lit edges and its RIDE sign then light, as the gym's do ----
     {
-      const K2 = SIM.K, TR = K2.DRILL_TRAVEL, HG = HALL_GATE, dH = g.drillH || [-1, -1, -1], hAt = g.gateHAt == null ? -1 : g.gateHAt, open = hallOpenT(w), y0 = SIM.ROOMS[2].y0;
+      const K2 = SIM.K, TR = K2.DRILL_TRAVEL, HG = HALL_GATE, dH = misDone(w, 2), hAt = g.gateHAt == null ? -1 : g.gateHAt, open = hallOpenT(w), y0 = SIM.ROOMS[2].y0;
       let drop = K2.HALL_DOOR === false ? 1 : hAt >= 0 ? clamp(1 - (hAt - t) / K2.GATE_DROP, 0, 1) : 0;
       if (open) drop = 1;
       if (REDUCED && hAt >= 0 && t >= hAt - K2.GATE_DROP) drop = 1;
@@ -3047,25 +3109,26 @@ export function create(o) {
       }
       // the drills' lamps in the room: a console screen's glass lights blue once it is lit, a beacon's lens amber (in the
       // bumpers' loop, below); once the shutter is open they stay lit but settle, as the gym's and the tank's do
-      const done = open ? 0.5 : 1, sc = g.screens || [0, 0, 0, 0];
+      // (the missions, 2026-11-30: the screens are dim glass; Power failure's red screen breathes red, the next shot)
+      const M2 = g.M && g.M[2], redOn = M2 && M2.run === 2 && M2.step === 0, brr = REDUCED ? 1 : 0.72 + 0.28 * Math.cos(clock * Math.PI * 2 * 0.6);
       for (let i = 0; i < stands.length; i++) {
         const S = stands[i]; if (S.screen == null || S.screen < 0) continue;
-        const tgt = dH[1] >= 0 || sc[S.screen] ? done : 0;
+        const isRed = redOn && S.screen === M2.red, tgt = isRed ? brr : 0.12;
         S.cur = REDUCED ? tgt : S.cur < tgt ? Math.min(tgt, S.cur + rdt / 0.1) : Math.max(tgt, S.cur - rdt / 0.25);
         const a = t - w.standT[i], pulse = REDUCED ? 0 : a >= 0 && a < 0.5 ? Math.sin(Math.PI * a / 0.5) : 0;
-        S.faceMat.emissiveIntensity = 0.05 + 1.3 * S.cur + pulse * S.gain; S.faceMat.opacity = 0.3 + 0.3 * S.cur; S.faceMat.color.copy(BLUE_C).multiplyScalar(0.35 + 0.65 * Math.min(1, S.cur * 2));
+        S.faceMat.emissiveIntensity = 0.05 + 1.3 * S.cur + pulse * S.gain; S.faceMat.opacity = 0.3 + 0.3 * S.cur; S.faceMat.color.copy(isRed ? RED_SCREEN : BLUE_C).multiplyScalar(0.35 + 0.65 * Math.min(1, S.cur * 2));
         S.glow.material.opacity = 0.3 * S.cur;
-        if (S.cur > 0.05) hallLights.push([S.x, S.y - y0 + 6, 40, BLUE_C, S.cur * 0.6]);
+        if (S.cur > 0.05) hallLights.push([S.x, S.y - y0 + 6, 40, isRed ? RED_SCREEN : BLUE_C, S.cur * 0.6]);
       }
     }
     // ---- the tank's targets glow while their drill is to do (breathing with its lamps), as the gym's do ----
-    { const dT = g.drillT || [-1, -1, -1], open = hatchOpenT(w), br = REDUCED ? 1 : 0.72 + 0.28 * Math.cos(clock * Math.PI * 2 * 0.6);
-      for (const [id, d] of [[1, 0], [0, 2]]) { const S = stands[id]; if (!S || !S.faceMat) continue; if (!open && dT[d] < 0 && w.phase !== 'won') S.faceMat.emissiveIntensity = Math.max(S.faceMat.emissiveIntensity, 0.12 + 0.3 * br); } }
+    { const st1 = SIM.misStep ? SIM.misStep(w, 1) : null, br = REDUCED ? 1 : 0.72 + 0.28 * Math.cos(clock * Math.PI * 2 * 0.6);
+      const S = stands[1]; if (S && S.faceMat && st1 && st1.part === 'suit' && w.phase !== 'won') S.faceMat.emissiveIntensity = Math.max(S.faceMat.emissiveIntensity, 0.12 + 0.3 * br); }
     // ---- the kickbacks fire ----
     for (let i = 0; i < kickers.length; i++) { const a = t - w.kickT[i], k = a >= 0 && a < 0.2 ? Math.sin(Math.PI * a / 0.2) : 0; kickers[i].g.position.z = WZ(kickers[i].Q.y + 30) - (REDUCED ? 0 : k * 16); }
     // ---- canisters: lit, or refilling (the band fills over the dark time) ----
     for (const c of cans) {
-      if (c.s.kind === 'scoop') continue;
+      if (!c.bandMat) continue;      // (the scoops, the tank's basket and its capsule hatch have no canister to light)
       const since = t - w.canT[c.s.i], lit = since >= SIM.K.CAN_DARK, f = lit ? 1 : clamp(since / SIM.K.CAN_DARK, 0, 1);
       const target = lit ? 1 : 0.12;
       c.lit = c.lit < 0 ? target : c.lit + clamp(target - c.lit, -rdt / 0.6, rdt / 0.6);

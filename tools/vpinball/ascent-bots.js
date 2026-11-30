@@ -330,6 +330,72 @@ function drillPickH(dm, side, w) {
   }
   return best;
 }
+// ---------- THE MISSIONS' map (the tank and the hall, 2026-11-30): for each flip from each cradle, every part it reaches
+// in 3 s (a ride up the hoist or round the loop counts as the parts a ride goes on to), 2 ms steps, the way up shut ----------
+function misOutcome(w0, side, flipAt) {
+  const w = SIM.clone(w0), room = w.room, y0 = SIM.ROOMS[room].y0, r = new Set(); let up = false;
+  SIM.setKeys(w, false, false); w.events.length = 0;
+  for (let i = 0; i < HZ * 3; i++) {
+    const tms = i * 1000 / HZ, on = tms >= flipAt && tms < flipAt + 250;
+    SIM.setKeys(w, on && side === 'L', on && side === 'R'); SIM.stepOnce(w);
+    for (const e of w.events) if (e.startsWith('S:')) r.add(e.slice(2));
+    SIM.BUMPERS.forEach((b, k) => { if (w.bumpT[k] === w.t && b[3] === room) r.add(SIM.GANTRY.includes(k) ? 'gantry' : room === 1 ? 'buoy' + (k - 3) : 'beacon'); });
+    w.events.length = 0;
+    if (w.rail === SIM.HOIST.id || w.rail === SIM.FEED.id) { r.add('hoistRide'); break; }
+    if (w.rail === SIM.LOOP.id && w.rs_ > SIM.LOOP.L * 0.6) { r.add('loopRide'); break; }
+    if (w.hold >= 0 && SIM.SAUCERS[w.hold].kind === 'scoop') { r.add('scoop'); break; }
+    if (w.phase !== 'play') break;
+    if (w.room !== room) { r.add(w.room < room ? 'fall' : 'up'); break; }
+    if (w.y < y0 + 760) up = true;
+    if (up && w.rail < 0 && w.hold < 0 && w.y > y0 + 840 && tms > flipAt + 250) break;
+  }
+  return r;
+}
+function misMap(room) {
+  const out = {}, save = K.VENT_FORCE; K.VENT_FORCE = false;
+  for (const side of ['L', 'R']) { const w = cradled(room, side, 'closed'), rows = []; for (let tf = DSWEEP[0]; tf <= DSWEEP[1]; tf += DSTEP) rows.push({ tf, r: misOutcome(w, side, tf) }); out[side] = rows; }
+  K.VENT_FORCE = save;
+  return out;
+}
+// What a flip is worth to the mission running (or, none running, to starting one): the parts a ride goes on to count
+// as the ride itself. The way up is the aimer's own shot (the vents' and the cup's timing): 'up' returns null.
+function misValue(room, w, r) {
+  const M = w.g.M[room], st = SIMmisStep(w, room); let v = 0;
+  const ride = room === 1 ? r.has('hoistRide') : r.has('loopRide') || r.has('loop');
+  if (!st) v = room === 1 ? (r.has('hoistRide') ? 1 : 0) : (r.has('scoop') ? 1 : 0);
+  else if (room === 1) {
+    if (['suit', 'lanes', 'gantry', 'tool', 'hoist'].includes(st.part)) v = ride ? 1 : (r.has(st.part === 'tool' ? 'backstroke' : st.part) ? 1 : 0);
+    else if (st.part === 'hatch') v = r.has('hatch') ? 1 : 0;
+    else if (st.part === 'buoys') v = [0, 1, 2].filter((k) => r.has('buoy' + k) && !M.seen.includes(k)).length / 3 + (ride ? 0.15 : 0);
+  } else {
+    if (['loop', 'spin', 'lanes'].includes(st.part)) v = ride ? 1 : 0;
+    else if (st.part === 'beacons') v = r.has('beacon') ? 1 : ride ? 0.6 : 0;
+    else if (st.part === 'screen') v = r.has('screens') ? 0.5 : ride ? 0.4 : 0;
+    else if (st.part === 'flags') v = r.has('flags') ? 1 : 0;
+  }
+  if (r.has('fall')) v -= 0.25;
+  return v;
+}
+const SIMmisStep = (w, room) => SIM.misStep(w, room);
+function misPick(dm, side, w) {
+  const rows = dm[side], val = rows.map((q) => misValue(w.room, w, q.r));
+  let best = null;
+  for (let i = 0; i < rows.length; i++) {
+    let s2 = 0, n = 0;
+    for (let j = 0; j < rows.length; j++) { const d = (rows[j].tf - rows[i].tf) / AIM_S; if (Math.abs(d) > 3) continue; const k = Math.exp(-0.5 * d * d); s2 += k * val[j]; n += k; }
+    const e = s2 / n; if (!best || e > best.e) best = { tf: rows[i].tf, e };
+  }
+  return best;
+}
+// The menu: which mission the bot chooses (policy: 'order' the lowest grade not passed; 'exam' the exam first; a number,
+// that mission every time, for measuring one grade)
+function misChoice(w, room, pol) {
+  const M = w.g.M[room], open = [0, 1, 2, 3].filter((k) => M.passed[k] < 0);
+  if (typeof pol === 'number') return open.includes(pol) ? pol : open[0];
+  if (pol === 'exam' && open.includes(3)) return 3;
+  return open[0];
+}
+
 // ---------- the rocket's drill map (the grey box): each room with its gate shut, 2 ms steps ----------
 // For each flip from each cradle: which of the room's three drill standups it strikes (and how often), whether it takes
 // the canister, strikes the gate, or drains (a ball lost: in flight nothing falls to a room below).
@@ -587,22 +653,21 @@ function aimerKeys(w, st, aim, sigma, r, refill) {
         if (bt && bh && bt.e > 1.6 * bh.e && usable(here, 'pass') && !st.passed) pick = 'pass';
         else if (bh && bh.e > 0) { pick = 'drill'; drillAt = bh.tf; }
       }
-      // the tank with its hatch shut: the suit by the right bubbles (the neck shot: the shut hatch throws the ball onto
-      // the suit), and the lifebuoys and the capsule by the drill map
-      if (!pick && w.room === 1 && !SIM.hatchOpen(w) && aim.drillT && !(want[0] === 'can' && usable(here, 'can'))) {
-        if (w.g.hatchAt >= 0) return [side === 'L', side === 'R'];          // the third drill is done: hold while the hatch opens
-        const other = side === 'L' ? 'R' : 'L', bh = drillPickT(aim.drillT, side, w), bt = drillPickT(aim.drillT, other, w);
-        const suitByBubbles = w.g.drillT[0] < 0 && usable(here, 'neck') ? 1 / K.SUIT_HITS : 0;
-        if (suitByBubbles && (!bh || suitByBubbles >= bh.e)) pick = 'neck';
-        else if (bt && bh && bt.e > 1.6 * bh.e && usable(here, 'pass') && !st.passed) pick = 'pass';
-        else if (bh && bh.e > 0) { pick = 'drill'; drillAt = bh.tf; }
-      }
-      // the hall with its gate closed: its drills by the hall's drill map (a low tank still goes to a lit canister first)
-      if (!pick && w.room === 2 && !SIM.hallOpen(w) && aim.drillH && !(want[0] === 'can' && usable(here, 'can'))) {
-        if (w.g.gateHAt >= 0) return [side === 'L', side === 'R'];         // the third drill is done: hold while the gate drops
-        const other = side === 'L' ? 'R' : 'L', bh = drillPickH(aim.drillH, side, w), bt = drillPickH(aim.drillH, other, w);
-        if (bt && bh && bt.e > 1.6 * bh.e && usable(here, 'pass') && !st.passed) pick = 'pass';
-        else if (bh && bh.e > 0) { pick = 'drill'; drillAt = bh.tf; }
+      // THE MISSIONS (the tank and the hall): the mission running, by the missions' map; none running, its start shot.
+      // The way up is the aimer's own shot below (the vents' and the cup's timing): taken when it is the exam's last part,
+      // or when it is open and nothing is running (unless the bot is set to pass every mission first: misAll).
+      if (!pick && (w.room === 1 || w.room === 2) && aim.mis && !(want[0] === 'can' && usable(here, 'can'))) {
+        const ms = SIM.misStep(w, w.room), open = w.room === 1 ? SIM.hatchOpen(w) : SIM.hallOpen(w);
+        const allDone = SIM.misPassed(w.g.M[w.room]) === 4;
+        const goUp = open && (ms ? ms.part === 'up' : (!st.misAll || allDone));
+        // the control booth (the tank's canister) is the left bubbles' shot: the aimer's own, timed to a burst
+        if (ms && ms.part === 'booth' && usable(here, 'can')) pick = 'can';
+        else if (ms && ms.part === 'booth' && usable(there, 'can') && usable(here, 'pass') && !st.passed) pick = 'pass';
+        else if (!goUp) {
+          const dm = aim.mis[w.room], other = side === 'L' ? 'R' : 'L', bh = misPick(dm, side, w), bt = misPick(dm, other, w);
+          if (bt && bh && bt.e > 1.6 * bh.e && bt.e > 0.05 && usable(here, 'pass') && !st.passed) pick = 'pass';
+          else if (bh && bh.e > 0) { pick = 'drill'; drillAt = bh.tf; }
+        }
       }
       // the rocket with this room's gate shut: its drills by the room's drill map; on the pad, once the third is done,
       // hold the cradle through ignition until the rocket has lifted off
@@ -677,8 +742,9 @@ function aimerKeys(w, st, aim, sigma, r, refill) {
 function play(policy, seed, maxT, aim, opts) {
   const o = opts || {};
   const w = SIM.create({ seed, stage: o.stage || 0 });
+  if (o.room != null) SIM.holdBall(w, o.room);          // (tools: a game begun with the ball held in a training room)
   const r = rngFrom(seed * 7919 + 13);
-  const st = { rx: newReflex(), mL: { on: false, until: 0 }, mR: { on: false, until: 0 }, shot: null, still: 0, cool: 0, picks: {}, passed: false, result: {}, release: null, policy: o.arm || 'rush' };
+  const st = { rx: newReflex(), mL: { on: false, until: 0 }, mR: { on: false, until: 0 }, shot: null, still: 0, cool: 0, picks: {}, passed: false, result: {}, release: null, policy: o.arm || 'rush', misAll: !!o.misAll };
   const sigma = o.sigma || 0, refill = o.refill || 'low';
   let readySince = -1;
   while (w.phase !== 'over' && w.phase !== 'won' && w.t < maxT) {
@@ -696,6 +762,13 @@ function play(policy, seed, maxT, aim, opts) {
     // a ball held on its flipper (the rocket's every ball): every bot starts it by raising that flipper (a cradle)
     if (w.phase === 'held') { SIM.setKeys(w, policy !== 'idle', false); SIM.stepOnce(w); continue; }
     let keys = [false, false];
+    // a mission menu open (the hoist or the simulator has the ball): tap toward the mission the policy wants
+    const Mn = (w.room === 1 || w.room === 2) && w.g.M[w.room];
+    if (w.phase === 'play' && Mn && Mn.menu && policy === 'aimer') {
+      const want = misChoice(w, w.room, o.mis == null ? 'order' : o.mis);
+      const tap = Mn.sel !== want && !w.keyR && !w.keyL;
+      SIM.setKeys(w, false, tap); SIM.stepOnce(w); w.events.length = 0; w.notes.length = 0; continue;
+    }
     if (w.phase === 'play') {
       if (policy === 'masher') {
         for (const m of [st.mL, st.mR]) if (w.t >= m.until) { m.on = !m.on; m.until = w.t + (m.on ? 0.06 + r() * 0.06 : 0.06 + r() * 0.14); }
@@ -725,7 +798,7 @@ function play(policy, seed, maxT, aim, opts) {
     picks: st.picks, result: st.result, gateOpened: s.gateT >= 0, gateT: s.gateT, drillT: s.drillT.slice(), drills: SIM.drillsDone(w.g), doorHits: s.doorHits, laneMoves: st.laneMoves || 0,
     hallOpened: s.gateHT >= 0, hallT: s.gateHT, drillHT: s.drillHT.slice(),
     hatchOpened: s.hatchT >= 0, hatchT: s.hatchT, drillTT: s.drillTT.slice(), drillsT: SIM.drillsDoneT(w.g), hatchHits: s.hatchHits, rides: s.rides.slice(),
-    ballsLost: s.ballsLost, lostAir: s.lostAir, extraBalls: s.extraBalls,
+    ballsLost: s.ballsLost, lostAir: s.lostAir, extraBalls: s.extraBalls, misTries: s.misTries, misPass: s.misPass, misFail: s.misFail,
     E: Object.assign({}, s.E), engT: s.liftT >= 0 ? s.liftT - (s.rocketT0 > 0 ? s.rocketT0 : 0) : -1,
     stage: w.g.stage, orbited: s.orbited, orbitT: s.orbitT, liftT: s.liftT, stageT: s.stageT, drillRT: s.drillRT.map((a) => a.slice()), roomDrains: s.roomDrains, drainsR: s.drainsR.slice(), necksR: s.necksR.slice(), rocketHits: s.rocketHits };
 }
@@ -763,11 +836,17 @@ function summarise(label, res) {
     // time spent in each rocket room (to the room's way up, or the end), per run that reached it
     reachedR: [3, 4, 5].map((r) => +(100 * res.filter((g) => g.maxRoom >= r).length / res.length).toFixed(0)),
     E: Object.fromEntries(Object.keys(res[0].E || {}).map((k) => [k, +mean((g) => g.E[k]).toFixed(2)])),
+    // THE MISSIONS: per room, per mission, passed / tried (a try is a start; one pass a game at most), and the share of
+    // the games that reached the room in which it was passed
+    missions: Object.fromEntries([1, 2].map((r) => [['', 'tank', 'hall'][r], [0, 1, 2, 3].map((k) => {
+      const tr = res.reduce((a, g) => a + (g.misTries ? g.misTries[r][k] : 0), 0), ps = res.filter((g) => g.misPass && g.misPass[r][k] >= 0).length, reached = Math.max(1, res.filter((g) => g.maxRoom >= r).length);
+      const fl = [0, 1, 2, 3].map((st) => res.reduce((a, g) => a + ((g.misFail && g.misFail[r][k][st]) || 0), 0));
+      return SIM.MISSIONS[r][k].key + ' ' + ps + '/' + tr + ' (' + (tr ? Math.round(100 * ps / tr) : 0) + '% of tries, ' + Math.round(100 * ps / reached) + '% of games; failed at steps ' + fl.join('/') + ')'; })])),
     ends, nudges: +mean((g) => g.nudges).toFixed(3), railNudges: +mean((g) => g.railNudges).toFixed(3),
     pocketsAt: Object.entries(pk).sort((a, b) => b[1] - a[1]).slice(0, 5).map((e) => e[0] + ' x' + e[1]).join('  ') };
 }
 
-module.exports = { engMap, printEngMap, engOutcome, SIM, playWorld, cradled, outcome, shotMap, aimTable, play, summarise, reflexSides, printShotMap, drillMap, printDrillMap, drillPick, drillMapT, printDrillMapT, drillPickT, drillMapH, printDrillMapH, drillPickH, drillMapR, printDrillMapR, drillPickR };
+module.exports = { misMap, misPick, misValue, misChoice, engMap, printEngMap, engOutcome, SIM, playWorld, cradled, outcome, shotMap, aimTable, play, summarise, reflexSides, printShotMap, drillMap, printDrillMap, drillPick, drillMapT, printDrillMapT, drillPickT, drillMapH, printDrillMapH, drillPickH, drillMapR, printDrillMapR, drillPickR };
 
 if (require.main === module) {
   const argv = process.argv.slice(2), cmd = argv[0] || 'shots';
@@ -782,7 +861,7 @@ if (require.main === module) {
   if (cmd === 'play' || cmd === 'bots') {
     // (the rocket's weights first: the maps are made at the weights the game is played at)
     if (flag('gburn')) K.G_BURN = +flag('gburn'); if (flag('gupper')) K.G_UPPER = +flag('gupper');
-    const map = shotMap(), aim = aimTable(map); aim.drill = drillMap(); aim.drillT = drillMapT(false); aim.drillH = drillMapH('closed');
+    const map = shotMap(), aim = aimTable(map); aim.drill = drillMap(); aim.drillT = drillMapT(false); aim.drillH = drillMapH('closed'); aim.mis = { 1: misMap(1), 2: misMap(2) };
     aim.drillR = { 3: drillMapR(3), 4: drillMapR(4), 5: drillMapR(5) };
     aim.eng = { shut: engMap(), pumped: engMap({ pumped: true }), open: engMap({ open: true }), openP: engMap({ open: true, pumped: true }) };
     const stage = +flag('stage', 0);
@@ -793,7 +872,7 @@ if (require.main === module) {
     for (const [policy, sigma, refill] of runs) {
       const res = [];
       for (let i = 0; i < n; i++) {
-        const g = play(policy, first + i, maxT, aim, { sigma, refill, stage, arm: flag('arm', 'rush') });
+        const g = play(policy, first + i, maxT, aim, { sigma, refill, stage, arm: flag('arm', 'rush'), misAll: argv.includes('--misall'), room: flag('room') == null ? null : +flag('room'), mis: flag('mis') == null ? 'order' : isNaN(+flag('mis')) ? flag('mis') : +flag('mis') });
         res.push(g);
         if (argv.includes('--each')) console.log(JSON.stringify(Object.assign({ policy }, g, { pockets: g.pockets.slice(0, 3) })));
       }
