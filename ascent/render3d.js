@@ -53,7 +53,7 @@
    ============================================================ */
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, InstancedMesh, BufferGeometry, Float32BufferAttribute,
-  CylinderGeometry, SphereGeometry, TorusGeometry, BoxGeometry, PlaneGeometry, CircleGeometry, RingGeometry, LatheGeometry,
+  CylinderGeometry, SphereGeometry, TorusGeometry, BoxGeometry, RoundedBoxGeometry, PlaneGeometry, CircleGeometry, RingGeometry, LatheGeometry,
   MeshStandardMaterial, MeshBasicMaterial, CanvasTexture, Color, Vector2, Vector3, Matrix4, Quaternion,
   DirectionalLight, HemisphereLight, PMREMGenerator, SRGBColorSpace, AdditiveBlending, MeshPhysicalMaterial,
   DoubleSide, BackSide, RepeatWrapping, DynamicDrawUsage, ShaderMaterial, WebGLRenderTarget, DataTexture,
@@ -311,6 +311,26 @@ function prism(gb, poly, y0, y1, opts) {
     sb.quad(v0, v1, v2, v3);
   }
 }
+// a moulded slab (2026-11-30): a prism whose top edge is ROUNDED OVER by a fillet of radius bev, so the edge catches the
+// light as a band and the part reads as a solid, never a flat cut-out (owner: the parts looked "like a flat 2d game").
+// The top face (inset by bev) goes in gb with prism's uvBox; the fillet and the sides in o.sideGB (or gb).
+function filletPrism(gb, poly, y0, y1, bev, opts) {
+  // o.dome (radians): the top's own edge normals lean out by this much, so across the top the light falls off from the
+  // middle to the edges as over a gently domed moulding (the top stays flat; only its shading is a dome's)
+  const o = opts || {}, steps = o.steps || 5, n = poly.length, sb = o.sideGB || gb, bx = o.uvBox || [0, 0, 600, 3000], f0 = o.dome || 0;
+  const g1 = grow(poly, 1), out = poly.map((p, i) => { const dx = g1[i][0] - p[0], dy = g1[i][1] - p[1], L = Math.hypot(dx, dy) || 1; return [dx / L, dy / L]; });
+  const ring = (d) => poly.map((p, i) => [p[0] + out[i][0] * d, p[1] + out[i][1] * d]);
+  const top = ring(-bev * (1 - Math.sin(f0))), I = earcut(top), yT = y1 - bev * (1 - Math.cos(f0));
+  const ids = top.map((p, i) => gb.v(WX(p[0]), yT, WZ(p[1]), out[i][0] * Math.sin(f0), Math.cos(f0), out[i][1] * Math.sin(f0), (p[0] - bx[0]) / bx[2], 1 - (p[1] - bx[1]) / bx[3]));
+  for (let k = 0; k < I.length; k += 3) gb.tri(ids[I[k]], ids[I[k + 1]], ids[I[k + 2]]);
+  const rows = [];
+  for (let s = 0; s <= steps; s++) {
+    const f = f0 + s / steps * (Math.PI / 2 - f0), sn = Math.sin(f), cs = Math.cos(f), d = -bev * (1 - sn), h = y1 - bev * (1 - cs);
+    rows.push(ring(d).map((p, i) => sb.v(WX(p[0]), h, WZ(p[1]), out[i][0] * sn, cs, out[i][1] * sn)));
+  }
+  if (y1 - bev > y0 + 0.01) rows.push(poly.map((p, i) => sb.v(WX(p[0]), y0, WZ(p[1]), out[i][0], 0, out[i][1])));
+  for (let s = 1; s < rows.length; s++) for (let i = 0; i < n; i++) { const j = (i + 1) % n; sb.quad(rows[s - 1][i], rows[s - 1][j], rows[s][j], rows[s][i]); }
+}
 function grow(P, d) {
   const n = P.length; let A = 0; for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n]; A += a[0] * b[1] - b[0] * a[1]; }
   return P.map((p, i) => { const a = P[(i + n - 1) % n], b = P[(i + 1) % n], tx = b[0] - a[0], ty = b[1] - a[1], L = Math.hypot(tx, ty) || 1, s = A > 0 ? 1 : -1; return [p[0] + s * ty / L * d, p[1] - s * tx / L * d]; });
@@ -533,6 +553,11 @@ export function create(o) {
   const atPos = (m, x, y, z) => { m.position.set(x, y, z); return m; };
   const BIN = { chrome: [], wire: [], rail: [], satin: [], gun: [], steel: [], cab: [], slab: [], slabTop: [], wallSide: [], rubber: [], rubberRed: [], dark: [], iron: [], tube: [], white: [], clearFloor: [], clearWall: [], clearEdge: [], gymFloor: [], gymWall: [], gymEdge: [], hallFloor: [], hallWall: [], hallEdge: [] };
   const put = (mat, geo) => { BIN[mat].push(geo); return geo; };
+  // (2026-11-30) a moulding's edges made of value: the surface darkens as it turns away from the eye, so a rubber ring
+  // reads as a round band with dark edges (not a bright line round a plastic: an outline) and a domed top as domed
+  const rimShade = (mat, k) => { mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>',
+    'outgoingLight *= mix(' + (1 - k).toFixed(2) + ', 1.0, smoothstep(0.05, 0.9, dot(normalize(normal), normalize(vViewPosition))));\n#include <opaque_fragment>'); }; mat.customProgramCacheKey = () => 'rim' + k; return mat; };
+  rimShade(M.rubber, 0.7); rimShade(M.rubberRed, 0.45);
 
   // shadow casters, painted into the room each lies in: fn(g) draws in world units
   const shadowJobs = [];
@@ -696,11 +721,13 @@ export function create(o) {
 
   // ---------- star posts: a fluted chrome post, a red rubber ring, a nut and a dome on top (climb's) ----------
   const starPoly = (x, y, ro, ri) => Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? ri : ro; return [x + Math.cos(a) * rr, y + Math.sin(a) * rr]; });
+  // a post's top (2026-11-30): a hex nut and a domed acorn over it, chrome. Seen from the player's end a flat nut read as
+  // a grey hexagon; the dome's highlight makes the post read as a round solid
+  const acorn = (x, y, h, r) => { put('chrome', placed(new CylinderGeometry(r, r, 2.2, 6), x, y, h + 1.1)); put('chrome', placed(new SphereGeometry(r * 0.84, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), x, y, h + 2.2)); };
   for (const [x, y, r] of SIM.DRAW.posts) {
-    { const g = new GB(); prism(g, starPoly(x, y, 3.4, 2.2), 0, 32, { smooth: false }); put('chrome', g.geo()); }
-    put('rubberRed', placed(flat(new TorusGeometry(Math.max(1.5, r - 1.5), 1.8, 8, 22)), x, y, 12));
-    put('chrome', placed(new CylinderGeometry(3.6, 3.6, 2.4, 6), x, y, 33.2));
-    put('chrome', placed(new SphereGeometry(2.4, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), x, y, 34.4));
+    { const g = new GB(); prism(g, starPoly(x, y, 4.2, 2.8), 0, 32, { smooth: false }); put('chrome', g.geo()); }
+    put('rubberRed', placed(flat(new TorusGeometry(Math.max(1.5, r - 1.2), 2.2, 10, 24)), x, y, 12));
+    acorn(x, y, 32, 3.8);
     castShadow((c) => { c.beginPath(); c.arc(x, y, r + 1, 0, Math.PI * 2); c.fill(); }, 28, 0.45, null, y);
     inv('post', x, y, 'star post');
   }
@@ -709,22 +736,23 @@ export function create(o) {
   const slingFaces = [];
   for (const S of SIM.SLINGS) {
     const tri = S.pts;
-    const g = new GB(); prism(g, grow(tri, -6), 0, 20, {}); put('dark', g.geo());
-    const top = new GB(); prism(top, grow(tri, -2.5), 20, 24, {});
+    const g = new GB(); prism(g, grow(tri, -6), 0, 18, {}); put('dark', g.geo());
+    // its plastic moulded: the top edge rounded over (a band of light along it), not a flat red cut-out in a white line
+    const top = new GB(); filletPrism(top, grow(tri, -2.5), 17, 25, 3.4, { dome: 0.35 });
     const tm = new Mesh(top.geo(), M.slingTop.clone()); scene.add(tm); slingFaces.push(tm);
-    const band = grow(resampleClosed(tri, 6), 3.2);
-    const bg = new GB(); tube3(bg, band.concat([band[0]]).map((p) => [p[0], p[1], 12]), 2.6, 8); put('rubber', bg.geo());
-    for (const p of tri) { put('chrome', placed(new CylinderGeometry(2.6, 2.6, 30, 12), p[0], p[1], 15)); put('chrome', placed(new CylinderGeometry(3.4, 3.4, 2.2, 6), p[0], p[1], 31)); inv('post', p[0], p[1], 'sling post'); }
+    const band = grow(resampleClosed(tri, 5), 3.4);
+    const bg = new GB(); tube3(bg, band.concat([band[0]]).map((p) => [p[0], p[1], 12]), 3.1, 10); put('rubber', bg.geo());
+    for (const p of tri) { put('chrome', placed(new CylinderGeometry(2.6, 2.6, 30, 12), p[0], p[1], 15)); acorn(p[0], p[1], 30, 3.6); inv('post', p[0], p[1], 'sling post'); }
     castShadow((c) => { c.beginPath(); tri.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); c.lineWidth = 7; c.stroke(); }, 26, 0.5, null, tri[0][1]);
     inv('moving', (tri[0][0] + tri[2][0]) / 2, (tri[0][1] + tri[2][1]) / 2, 'slingshot');
   }
   // ---------- the outlanes' deflectors: rubber bands round a little triangle on the wall, posts at the corners ----------
   for (const D of SIM.DEFLECT) {
     const tri = D.pts;
-    const g = new GB(); prism(g, grow(tri, -5), 0, 18, {}); put('dark', g.geo());
-    const band = grow(resampleClosed(tri, 5), 2.6);
-    const bg = new GB(); tube3(bg, band.concat([band[0]]).map((p) => [p[0], p[1], 11]), 2.4, 8); put('rubber', bg.geo());
-    for (const p of tri) { put('chrome', placed(new CylinderGeometry(2.4, 2.4, 26, 12), p[0], p[1], 13)); put('chrome', placed(new CylinderGeometry(3.2, 3.2, 2, 6), p[0], p[1], 27)); inv('post', p[0], p[1], 'deflector post'); }
+    const g = new GB(); filletPrism(g, grow(tri, -5), 0, 18, 3); put('gun', g.geo());
+    const band = grow(resampleClosed(tri, 5), 2.8);
+    const bg = new GB(); tube3(bg, band.concat([band[0]]).map((p) => [p[0], p[1], 11]), 2.7, 10); put('rubber', bg.geo());
+    for (const p of tri) { put('chrome', placed(new CylinderGeometry(2.4, 2.4, 26, 12), p[0], p[1], 13)); acorn(p[0], p[1], 26, 3.3); inv('post', p[0], p[1], 'deflector post'); }
     castShadow((c) => { c.beginPath(); tri.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, 22, 0.45, null, tri[0][1]);
   }
   // rollover buttons in the inlanes and outlanes, and in the top lanes
@@ -735,9 +763,13 @@ export function create(o) {
   const posts = (SIM.POSTS || []).map((p) => {
     const g = new Group(); g.position.set(WX(p.x), 0, WZ(p.y)); scene.add(g);
     const body = new Group(); g.add(body);
+    // (2026-11-30) a post with a domed cap and a thick rubber ring; down, it leaves a socket: a dark hole in a chrome collar
     body.add(atPos(new Mesh(new CylinderGeometry(p.r - 2, p.r - 2, 24, 18), M.chrome), 0, 12, 0));
-    const ring = new Mesh(flat(new TorusGeometry(p.r - 1, 2.6, 8, 24)), M.rubberRed || M.rubber); ring.position.y = 16; body.add(ring);
+    body.add(atPos(new Mesh(new CylinderGeometry(p.r - 0.5, p.r - 0.5, 2.6, 6), M.chrome), 0, 25.3, 0));
+    body.add(atPos(new Mesh(new SphereGeometry(p.r - 1.6, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.chrome), 0, 26.6, 0));
+    const ring = new Mesh(flat(new TorusGeometry(p.r - 0.5, 3.4, 10, 28)), M.rubberRed || M.rubber); ring.position.y = 15; body.add(ring);
     put('dark', placed(new CylinderGeometry(p.r + 2, p.r + 2, 0.8, 18), p.x, p.y, 0.4));
+    put('chrome', placed(flat(new TorusGeometry(p.r + 3, 1.5, 8, 28)), p.x, p.y, 0.8));
     inv('moving', p.x, p.y, 'centre post');
     return { p, body, u: 0 };
   });
@@ -1424,6 +1456,7 @@ export function create(o) {
   // ============================================================
   // TARGETS: the weights and the pennants (drop banks), and the standups
   // ============================================================
+  const DROP_COL = { weight: '#C8342A', umbilical: '#3E8CFF', throttle: '#C4CAD4' };     // a drop blade's plastic (faceTex's own)
   const FACES = { weight: faceTex('weight'), screen: faceTex('screen'), suit: faceTex('suit'), hatch: faceTex('hatch'), pennant: faceTex('pennant'), mark: faceTex('mark'), backstroke: faceTex('backstroke'), flag: faceTex('flag'),
     umbilical: faceTex('umbilical'), throttle: faceTex('throttle'), vent: faceTex('vent'), gauge: dialTex() };
   const frame3 = (T) => { let a = Math.atan2(T[3], T[2]); const zx = -Math.sin(a), zz = Math.cos(a); if (zx * T[5] + zz * T[6] < 0) a += Math.PI; return -a; };
@@ -1432,15 +1465,27 @@ export function create(o) {
     const g = new Group(); g.position.set(WX(x), 0, WZ(y)); g.rotation.y = frame3(T); scene.add(g);
     const body = new Group(); g.add(body);
     let depth = 34;
+    // the slot it drops into, which stays when it is down: a dark well in a steel frame, a chrome lip on the ball's side
+    // (merged into the room's static meshes: they never move)
+    const slot = (len, th) => { const a = frame3(T); put('gun', placed(new RoundedBoxGeometry(len + 6, 1.2, th + 6, 1, 0.6), x, y, 0.6, a)); put('dark', placed(new BoxGeometry(len + 1, 0.6, th + 1), x, y, 1.3, a));
+      put('satin', placed(new RoundedBoxGeometry(len + 6, 2.2, 2.2, 1, 0.9).translate(0, 0, th / 2 + 4.2), x, y, 1.1, a)); };
     if (kind === 'weight' || kind === 'umbilical' || kind === 'throttle') {
-      const len = half * 2 + 8, faceMat = std({ map: FACES[kind], roughness: 0.4, metalness: 0.4, emissive: 0xFFFFFF, emissiveMap: FACES[kind], emissiveIntensity: 0.1 });
-      body.add(atPos(new Mesh(new BoxGeometry(len, 30, 10), [M.iron, M.iron, faceMat, M.iron, M.iron, M.iron]), 0, 16, 0));
+      // MOULDED (2026-11-30): a plastic blade with every edge rounded (the rounding catches the light along its top and
+      // down its corners), its printed top toward the player, its face to the ball in the plastic's own colour, the sides a
+      // shade darker. It was an iron box with a picture on top: a flat strip.
+      const len = half * 2 + 8, th = 11, col = new Color(DROP_COL[kind]);
+      const faceMat = std({ map: FACES[kind], roughness: 0.3, metalness: 0.15, emissive: 0xFFFFFF, emissiveMap: FACES[kind], emissiveIntensity: 0.1 });
+      const front = std({ color: col, roughness: 0.28 }), side = std({ color: col.clone().multiplyScalar(0.5), roughness: 0.36 });
+      body.add(atPos(new Mesh(new RoundedBoxGeometry(len, 30, th, 2, 3.2), [side, side, faceMat, side, front, side]), 0, 16, 0));
+      slot(len, th);
       Object.assign(body.userData, { faceMat });
     } else {
       // a training pennant, made to be read head on: a slim red target under a rod, and the pennant's
       // cloth flying from the rod parallel to the wall, over the ball's head (the ball passes under it)
       const len = half * 2 + 4, top = std({ color: kind === 'backstroke' ? 0x1E5AA0 : kind === 'flag' ? 0xC28A1E : 0x2A5FC8, roughness: 0.3, emissive: kind === 'pennant' ? 0x061430 : 0x300806 });
-      body.add(atPos(new Mesh(new BoxGeometry(len, 30, 8), [M.iron, M.iron, top, M.iron, M.iron, M.iron]), 0, 15, 0));
+      const tside = std({ color: top.color.clone().multiplyScalar(0.5), roughness: 0.36 });
+      body.add(atPos(new Mesh(new RoundedBoxGeometry(len, 30, 9, 2, 3), [tside, tside, top, tside, top, tside]), 0, 15, 0));
+      slot(len, 9);
       const faceMat = std({ map: FACES[kind], roughness: 0.3, emissive: 0xFFFFFF, emissiveMap: FACES[kind], emissiveIntensity: 0.14, side: DoubleSide });
       const L2 = 14, cloth = [[-L2, 0], [L2, 0], [L2, 40], [0, 27], [-L2, 40]].map(([u, v]) => [u + 300, v + 1500]);
       const pt = new GB(), ps = new GB(); prism(pt, cloth, 34, 36.4, { uvBox: [300 - L2, 1500, 2 * L2, 40], sideGB: ps });
@@ -1464,8 +1509,11 @@ export function create(o) {
       const Q = SIM.RCHECKS.find((q) => q.id === si), col = new Color(DRILL_COL[Q.d]);
       const g = new Group(); g.position.set(WX(x), 0, WZ(y)); g.rotation.y = frame3(T); scene.add(g);
       const faceMat = std({ color: col.clone().multiplyScalar(0.35), emissive: col, emissiveIntensity: 0.12, roughness: 0.2 });
-      const face = new Mesh(new BoxGeometry(half * 2 + 8, 22, 12), [M.gun, M.gun, faceMat, M.gun, M.gun, M.gun]); face.position.set(0, 14, 0); g.add(face);
-      g.add(atPos(new Mesh(new BoxGeometry(5, 14, 5), M.satin), 0, 7, -7));
+      // (2026-11-30) a moulded target: every edge rounded, its coloured glass on top and on its face to the ball, on a
+      // steel switch body and foot behind it
+      const face = new Mesh(new RoundedBoxGeometry(half * 2 + 8, 22, 12, 2, 3.4), [M.gun, M.gun, faceMat, M.gun, faceMat, M.gun]); face.position.set(0, 14, 0); g.add(face);
+      g.add(atPos(new Mesh(new RoundedBoxGeometry(14, 10, 12, 2, 2), M.satin), 0, 5, -12));
+      g.add(atPos(new Mesh(new RoundedBoxGeometry(half * 2 + 14, 2.2, 30, 2, 1), M.gun), 0, 1.1, -6));
       castShadow((c) => { c.save(); c.translate(x, y); c.fillRect(-half - 6, -8, half * 2 + 12, 16); c.restore(); }, 24, 0.4, null, y);
       inv('moving', x, y, 'standup');
       return { faceMat, base: 0.12, gain: 0.9, check: Q };
@@ -1484,7 +1532,9 @@ export function create(o) {
         dome.scale.y = 0.45; dome.position.y = 24; dome.renderOrder = 4; g.add(dome);
         castShadow((c) => { c.beginPath(); c.arc(x, y, 17, 0, Math.PI * 2); c.fill(); }, 20, 0.45, null, y);
       } else {
-        g.add(atPos(new Mesh(new BoxGeometry(half * 2 + 10, 16, 18), [M.gun, M.gun, faceMat, M.gun, M.gun, M.gun]), 0, 8, 0));
+        // (2026-11-30) a vent with depth: a rounded steel housing, its grille lit under four real louvres pitched across it
+        g.add(atPos(new Mesh(new RoundedBoxGeometry(half * 2 + 10, 16, 18, 2, 3), [M.gun, M.gun, faceMat, M.gun, M.gun, M.gun]), 0, 8, 0));
+        for (let k = 0; k < 4; k++) { const lv = new Mesh(new RoundedBoxGeometry(half * 2 + 1, 1.4, 4.2, 2, 0.6), M.satin); lv.position.set(0, 16.6, -5.4 + k * 3.6); lv.rotation.x = -0.6; g.add(lv); }
         castShadow((c) => c.fillRect(x - half - 7, y - 10, half * 2 + 14, 20), 16, 0.4, null, y);
       }
       inv('moving', x, y, kind);
@@ -1495,6 +1545,7 @@ export function create(o) {
     inv('moving', x, y, 'standup');
     if (kind === 'hatch') {
       const hatch = new Mesh(new CylinderGeometry(rad + 3, rad + 5, 14, 24), [M.white, faceMat, M.white]); hatch.position.y = 7; g.add(hatch);
+      const rim = new Mesh(flat(new TorusGeometry(rad + 3, 1.4, 8, 28)), M.chrome); rim.position.y = 14; g.add(rim);
     } else if (kind === 'screen') {
       // a console screen's glass is the blue drill's lamp (2026-11-28): dim blue glass until the screen is lit, then lit
       // blue with a little of its light on the console under it (there is no room under the screens for an insert as well
@@ -1509,13 +1560,13 @@ export function create(o) {
       // climb's standup: a printed face on a stem and a foot
       const side = std({ color: 0x8A1E14, roughness: 0.3 });
       // head on, the printed face is its top, the one toward the player
-      const face = new Mesh(new BoxGeometry(half * 2 + 8, 22, 24), [side, side, faceMat, side, side, side]); face.position.set(0, 16, 0); g.add(face);
+      const face = new Mesh(new RoundedBoxGeometry(half * 2 + 8, 22, 22, 2, 3.6), [side, side, faceMat, side, side, side]); face.position.set(0, 16, 0); g.add(face);
       g.add(atPos(new Mesh(new BoxGeometry(5, 18, 5), M.satin), 0, 9, -5));
       g.add(atPos(new Mesh(new BoxGeometry(14, 2, 10), M.gun), 0, 1, -5));
       castShadow((c) => { c.save(); c.translate(x, y); c.rotate(Math.atan2(T[3], T[2])); c.fillRect(-half - 4, -4, half * 2 + 8, 8); c.restore(); }, 26, 0.45, null, y);
       return { faceMat, base: 0.12, gain: 0.9 };
     } else {
-      const face = new Mesh(new BoxGeometry(len, 22, rad * 1.4), [M.gun, M.gun, faceMat, M.gun, M.gun, M.gun]); face.position.set(0, 14, 0); g.add(face);
+      const face = new Mesh(new RoundedBoxGeometry(len, 22, Math.max(8, rad * 1.4), 3, 2.6), [M.gun, M.gun, faceMat, M.gun, M.gun, M.gun]); face.position.set(0, 14, 0); g.add(face);
     }
     castShadow((c) => { c.save(); c.translate(x, y); c.fillRect(-len / 2 - 3, -rad - 2, len + 6, rad * 2 + 4); c.restore(); }, 24, 0.4, null, y);
     return { faceMat, base: 0.15, gain: 0.6 };
@@ -1736,10 +1787,14 @@ export function create(o) {
     for (let j = 0; j <= 10; j++) { const a = -Math.PI / 2 - k + (Math.PI + 2 * k) * j / 10; out.push([f.len + Math.cos(a) * f.r2, Math.sin(a) * f.r2]); }
     const shape = out.map((p) => [p[0] + 300, p[1] + 1500]);
     const g = new Group(); g.position.set(WX(f.px), 0, WZ(f.py)); scene.add(g);
-    const bodyMat = std({ color: 0xF6F2EA, roughness: 0.2, emissive: 0xFFFFFF, emissiveIntensity: 0 });
-    const bg = new GB(); prism(bg, grow(shape, -5), 3, 21, { smooth: true }); g.add(new Mesh(bg.geo(), bodyMat));
-    const rb = grow(shape, -3.2); const rg = new GB(); tube3(rg, rb.concat([rb[0]]).map((p) => [p[0], p[1], 12]), 3.2, 8); g.add(new Mesh(rg.geo(), M.rubberRed));
-    const cap = new Mesh(new CylinderGeometry(6, 6.5, 3, 24), M.chrome); cap.position.y = 22.5; g.add(cap);
+    // MOULDED (2026-11-30): the bat's top edge is rounded over and clear-coated, so a band of light runs round it and the
+    // top reads as a solid's (a flat top read as a white cut-out); the rubber sits in its groove; a washer, a hex nut and a
+    // domed acorn on the pivot
+    const bodyMat = rimShade(new MeshPhysicalMaterial({ color: 0xF6F2EA, roughness: 0.36, clearcoat: 0.8, clearcoatRoughness: 0.1, emissive: 0xFFFFFF, emissiveIntensity: 0 }), 0.4);
+    const bg = new GB(); filletPrism(bg, grow(shape, -3.5), 3, 21, 3.2, { steps: 6, dome: 0.62 }); g.add(new Mesh(bg.geo(), bodyMat));
+    const rb = grow(shape, -3.2); const rg = new GB(); tube3(rg, rb.concat([rb[0]]).map((p) => [p[0], p[1], 12]), 3.4, 10); g.add(new Mesh(rg.geo(), M.rubberRed));
+    g.add(new Mesh(merge([new CylinderGeometry(6.6, 6.8, 1.2, 28).translate(0, 21.4, 0), new CylinderGeometry(4.8, 4.8, 2.8, 6).translate(0, 23.4, 0),
+      new SphereGeometry(4.0, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 24.8, 0)]), M.chrome));
     const blob = new Group(); blob.position.set(WX(f.px) + LX * 12, 0.45, WZ(f.py) + LY * 12); scene.add(blob);
     const bmh = new Mesh(flat(new PlaneGeometry(f.len + 44, 44)), M.blob); bmh.position.x = f.len / 2; blob.add(bmh);
     put('satin', placed(new CylinderGeometry(9, 9, 1.4, 20), f.px, f.py, 0.7));
