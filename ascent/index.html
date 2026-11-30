@@ -68,6 +68,12 @@
       body.game-content-page { position: static; overflow: visible; height: auto; width: auto; top: auto; left: auto; touch-action: auto; }
       body.game-content-page .site-footer { display: flex; }
     }
+    /* Ascent's fullscreen controls (2026-11-30, the owner): icons only, outside the frame, down the top-left corner as
+       the X stands in the top-right. They take the X's own look; only its place is overridden. */
+    .side-controls { display: none; }
+    body.focus-mode.mode-desktop .side-controls { position: fixed; top: 24px; left: 24px; z-index: 200; display: flex; flex-direction: column; gap: 12px; }
+    body.focus-mode .side-controls .focus-btn { position: static; top: auto; right: auto; }
+    .side-controls canvas { width: 32px; height: 32px; display: block; pointer-events: none; }
   </style>
 </head>
 <body class="game-content-page">
@@ -103,6 +109,14 @@
       <div class="game-wrap">
         <canvas id="world3d" aria-hidden="true"></canvas>
         <canvas id="game" aria-label="Ascent (test build)"></canvas>
+      </div>
+      <!-- Fullscreen only: the game's controls as icons down the screen's top-left corner, the X's twins (play.js draws
+           their icons with ZAM_UI and wires them; in the page's frame they are drawn in the canvas instead) -->
+      <div class="side-controls" id="side-controls">
+        <button class="focus-btn" type="button" data-id="map" aria-label="Map" style="display:none"><canvas width="32" height="32" aria-hidden="true"></canvas></button>
+        <button class="focus-btn" type="button" data-id="sound" aria-label="Turn sound on"><canvas width="32" height="32" aria-hidden="true"></canvas></button>
+        <button class="focus-btn" type="button" data-id="restart" aria-label="Restart"><canvas width="32" height="32" aria-hidden="true"></canvas></button>
+        <button class="focus-btn" type="button" data-id="rules" aria-label="Rules"><canvas width="32" height="32" aria-hidden="true"></canvas></button>
       </div>
       <aside class="sidebar">
         <div class="ad-slot ad-medrec" aria-label="Advertisement">
@@ -165,7 +179,7 @@
   <script src="../shared/embed.js?v=1"></script>
   <script defer src="../shared/ads.js?v=2"></script>
   <script src="./sounds.js?v=8"></script>
-  <script src="./play.js?v=23"></script>
+  <script src="./play.js?v=24"></script>
   <!-- The world in 3D. play.js draws a flat world until this arrives, and keeps it if WebGL is missing or ?flat=1. -->
   <script type="module" src="./render3d.js?v=17"></script>
   <script>

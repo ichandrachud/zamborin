@@ -2018,20 +2018,24 @@ function drawHud() {
   else {
     // (the band runs over the table's column only since 2026-11-30: the backbox fills the whole column beside it,
     // top to bottom, and the story line is on its message display)
-    ctx.fillStyle = 'rgba(14,23,38,0.86)'; ctx.fillRect(0, 0, panel ? panel.x : LW, topBand());
-    const cy = BAND() / 2;
-    const items = (hasMap() ? [{ id: 'map', w: UI.PILL.iconW }] : []).concat([{ id: 'sound', w: UI.PILL.iconW }, { id: 'restart', label: 'Restart' }, { id: 'rules', label: 'Rules' }]);
-    for (const it of items) if (!it.w) it.w = UI.pillWidth(ctx, it.label);
-    let x = SIDE_PAD();
-    for (const it of items) {
-      const box = UI.drawPill(ctx, it.label || '', x + it.w / 2, cy, { w: it.w });
-      if (it.id === 'sound') UI.drawIcon(ctx, 'sound', x + it.w / 2, cy, { on: soundOn });
-      if (it.id === 'map') UI.drawIcon(ctx, 'map', x + it.w / 2, cy, { on: card === 'map' });
-      pills.push(Object.assign({ id: it.id }, box)); x += it.w + UI.PILL.gap;
+    // THE CONTROLS (2026-11-30, the owner, in fullscreen: the pills were "blocking the screen"; "move them to the top
+    // left as just icons only"): ZAM_UI's round icon buttons. In the page's frame they stand at the band's left end; in
+    // fullscreen the band goes, the table runs to the frame's top, and they stand outside the frame down the screen's
+    // top-left corner, twins of the X in its top-right (index.html's #side-controls, drawn by syncSide).
+    const ids = (hasMap() ? ['map'] : []).concat(['sound', 'restart', 'rules']);
+    if (sideCtl()) { syncSide(ids); bandUsed = { left: 0, right: panel ? panel.x : LW }; }
+    else {
+      ctx.fillStyle = 'rgba(14,23,38,0.86)'; ctx.fillRect(0, 0, panel ? panel.x : LW, topBand());
+      const cy = BAND() / 2, d = UI.PILL.iconW;
+      let x = SIDE_PAD() + d / 2;
+      for (const id of ids) {
+        const box = UI.drawRound(ctx, x, cy); UI.drawIcon(ctx, id, x, cy, { on: id === 'sound' ? soundOn : card === 'map' });
+        pills.push(Object.assign({ id }, box)); x += d + UI.PILL.gap;
+      }
+      const last = pills[pills.length - 1];
+      bandUsed = { left: last.x + last.w, right: panel ? panel.x : LW };
     }
     drawPanel(w);
-    const last = pills[pills.length - 1];
-    bandUsed = { left: last.x + last.w, right: panel ? panel.x : LW };
   }
   ctx.textAlign = 'left'; ctx.textBaseline = 'top';
   // (not while the first visit waits for its first press: 'Tap to start' is then the one thing to do)
@@ -2102,6 +2106,19 @@ function panelImg(room) {
   return panelArt[room];
 }
 const imgReady = (im) => im && im.complete && im.naturalWidth > 0;
+// The cabinet's right outer face (x 622 on the wall, its top 44 out) on the screen: a straight line, the same at any
+// height of the climb (the camera moves along it). Returns where it crosses the frame's top (x0) and where it reaches
+// the column (y1), or null when it never shows left of the column (no 3D, or a framing where the table is wider).
+const PANEL_BLEED = 40;
+function cabEdge(P) {
+  if (!r3d) return null;
+  const a = W2S(622, cam.cy - 300, 44), b = W2S(622, cam.cy + 300, 44);
+  if (!(Math.abs(b[1] - a[1]) > 1) || !(Math.abs(b[0] - a[0]) > 0.01)) return null;
+  const x0 = a[0] + (0 - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);
+  if (!(x0 < P.x - 0.5)) return null;
+  const y1 = a[1] + (P.x - a[0]) * (b[1] - a[1]) / (b[0] - a[0]);
+  return y1 > 0 ? { x0, y1: Math.min(LH, y1) } : null;
+}
 // words wrapped to a width in the current font
 function wrapWords(text, width) {
   const out = []; let line = '';
@@ -2115,20 +2132,33 @@ function drawPanel(w) {
   // with reduced motion); Ground behind it while it loads
   const now = performance.now() / 1000;
   if (w.room !== panelPic.room) { panelPic.from = panelPic.room; panelPic.room = w.room; panelPic.t0 = now; }
+  // (2026-11-30, the owner: the dark strip between the table and the scores "should have the image ... fill it". The
+  // camera's tilt narrows the table toward the top of the frame, so above the point where the cabinet's outer face
+  // meets the column there was bare background, up to 36 wide. The painting now runs left to that face: fitted to the
+  // column widened by PANEL_BLEED (the paintings are wider than the column, so this is a crop, never a stretch) and
+  // clipped to the column plus that wedge.)
+  const E = cabEdge(P), bx = P.x - PANEL_BLEED, bw = P.w + PANEL_BLEED;
   const cover = (im, a) => {
     if (!imgReady(im) || a <= 0) return;
-    const k = Math.max(P.w / im.naturalWidth, P.h / im.naturalHeight), dw = im.naturalWidth * k, dh = im.naturalHeight * k;
-    ctx.globalAlpha = a; ctx.drawImage(im, P.x + (P.w - dw) / 2, P.y + (P.h - dh) / 2, dw, dh); ctx.globalAlpha = 1;
+    const k = Math.max(bw / im.naturalWidth, P.h / im.naturalHeight), dw = im.naturalWidth * k, dh = im.naturalHeight * k;
+    ctx.globalAlpha = a; ctx.drawImage(im, bx + (bw - dw) / 2, P.y + (P.h - dh) / 2, dw, dh); ctx.globalAlpha = 1;
   };
-  ctx.save(); ctx.beginPath(); ctx.rect(P.x, P.y, P.w, P.h); ctx.clip();
-  ctx.fillStyle = C.bgBot; ctx.fillRect(P.x, P.y, P.w, P.h);
+  const wedge = () => { ctx.moveTo(E.x0, 0); ctx.lineTo(P.x, E.y1); ctx.lineTo(P.x, 0); ctx.closePath(); };
+  ctx.save(); ctx.beginPath(); ctx.rect(P.x, P.y, P.w, P.h); if (E) wedge(); ctx.clip();
+  ctx.fillStyle = C.bgBot; ctx.fillRect(bx, P.y, bw, P.h);
   const fade = REDUCED_MOTION ? 1 : Math.min(1, (now - panelPic.t0) / 0.6), cur = panelImg(panelPic.room);
   if (panelPic.from >= 0 && fade < 1) cover(panelImg(panelPic.from), 1);
   cover(cur, imgReady(cur) ? (panelPic.from >= 0 ? fade : 1) : 0);
+  // over the wedge, the cabinet's side casts a soft shadow onto the painting (value, no line)
+  if (E) {
+    const dx = P.x - E.x0, dy = E.y1, L = Math.hypot(dx, dy) || 1, nx = dy / L, ny = -dx / L;
+    const g = ctx.createLinearGradient(E.x0, 0, E.x0 + nx * 12, ny * 12); g.addColorStop(0, C.scrim + '0.55)'); g.addColorStop(1, C.scrim + '0)');
+    ctx.fillStyle = g; ctx.beginPath(); wedge(); ctx.fill();
+  }
   ctx.restore();
-  // its edge against the table: a soft shadow cast onto the machine's side (value, no line)
-  const sh = ctx.createLinearGradient(P.x - 14, 0, P.x, 0); sh.addColorStop(0, C.scrim + '0)'); sh.addColorStop(1, C.scrim + '0.55)');
-  ctx.fillStyle = sh; ctx.fillRect(P.x - 14, 0, 14, LH);
+  // under the wedge, the column's edge against the table: a soft shadow cast onto the machine's side (value, no line)
+  const sh = ctx.createLinearGradient(P.x - 14, 0, P.x, 0), sy0 = E ? E.y1 : 0; sh.addColorStop(0, C.scrim + '0)'); sh.addColorStop(1, C.scrim + '0.55)');
+  ctx.fillStyle = sh; ctx.fillRect(P.x - 14, sy0, 14, LH - sy0);
   const x0 = P.x + 22, iw = P.w - 44, cx = P.x + P.w / 2, top = P.top || P.y;
   // the title: orange pixel capitals with a white edge, as large as the width allows
   let ts = 38; ctx.font = ts + 'px ' + PIXEL; while (ts > 18 && ctx.measureText('LACERTA').width + 6 > iw) { ts -= 1; ctx.font = ts + 'px ' + PIXEL; }
@@ -2600,6 +2630,29 @@ function pointerEnd(e) {
 canvas.addEventListener('pointerup', pointerEnd);
 canvas.addEventListener('pointercancel', pointerEnd);
 canvas.addEventListener('wheel', (e) => { if (card) { e.preventDefault(); rulesScroll += e.deltaY; } }, { passive: false });
+// The fullscreen controls (see drawHud): DOM buttons in the site's round-button style, their icons drawn by ZAM_UI. A
+// press never leaves a button focused, so Space and the arrows stay the game's.
+const sideEl = root.document ? document.getElementById('side-controls') : null;
+const sideCtl = () => !!sideEl && MODE !== 'mobile' && document.body.classList.contains('focus-mode');
+let sideKey = '';
+function syncSide(ids) {
+  const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1)), key = ids.join() + '|' + soundOn + '|' + dpr;
+  if (key === sideKey) return;
+  sideKey = key;
+  for (const b of sideEl.querySelectorAll('button')) {
+    const id = b.dataset.id, show = ids.indexOf(id) >= 0;
+    b.style.display = show ? '' : 'none';
+    if (!show) continue;
+    const cv = b.querySelector('canvas'), s = 32, c = cv.getContext('2d');
+    cv.width = cv.height = Math.round(s * dpr); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, s, s);
+    UI.drawIcon(c, id, s / 2, s / 2, { on: soundOn });
+    if (id === 'sound') { b.setAttribute('aria-label', soundOn ? 'Turn sound off' : 'Turn sound on'); b.setAttribute('aria-pressed', soundOn ? 'true' : 'false'); }
+  }
+}
+if (sideEl) for (const b of sideEl.querySelectorAll('button')) {
+  b.addEventListener('mousedown', (e) => e.preventDefault());
+  b.addEventListener('click', () => { pressPill(b.dataset.id); sideKey = ''; b.blur(); if (manual) render(); });
+}
 function pressPill(id) {
   if (id === 'sound') { soundOn = !soundOn; if (sfx) sfx.setOn(soundOn); if (!soundOn && snd) snd.theme(false); if (intro) intro.wait = false; }
   else if (id === 'restart') { T().levelRestart(world.g.stage + 1); drawerTo(0); card = null; restart(); }
