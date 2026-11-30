@@ -25,6 +25,8 @@ if (BREAK) {
   // the engines' rules kit: no ball save, pumps that never spin, no window for the second arm, a fuel line that never
   // counts, a ladder and a multiplier and levels that fall at once, no combo, no skill shot, vents never lit, the gauges
   // short of the drill, the engines' kickbacks always ready, a post that is never there, an extra ball the canister ignores
+  // the solid ramps: their walls taken away (2026-11-30)
+  K.SOLID_RAMPS = false;
   K.BALL_SAVE = 0; K.PUMP_SPIN = 0; K.UMB_WIN = -1; K.FUEL_RUNS = 1e9; K.LADDER_T = -1; K.MULT_T = -1; K.LVL_T = -1; K.COMBO_T = -1; K.SKILL_T = 0;
   K.VENT_LIT = 0; K.VENT_O2 = 0; S.GAUGES.pop(); S.KIT[3] = false; S.POSTS.forEach((p) => { p.x = -999; }); S.CIRC.filter((c) => c[3] === 2).forEach((c) => { c[0] = -999; }); S.LANES[2].x[1] = -999;
   { const c0 = S.create; S.create = (o) => c0(Object.assign({}, o, { stage: 0 })); }
@@ -383,6 +385,34 @@ const BK = (key) => S.BANKS.find((b) => b.key === key);
   ok(got === 50 + K.VENT_O2 && w.g.o2 === got && S.canLit(w, s.i) && w.stats.E.vents === 1, 'a lit vent gives ' + K.VENT_O2 + ' s of air and relights the canister; once a turn; the other vent, dark, nothing'); }
 { const s = S.SAUCERS.find((q) => q.room === 3 && q.kind === 'can'); const w = engines(s.x, s.y - S.ROOMS[3].y0 + 30, 0, -500); w.g.E.extraLit = true; w.canT[s.i] = w.t; const b = w.g.balls;
   run(w, 0.5, (q) => q.hold >= 0); ok(w.hold === s.i && w.g.balls === b + 1 && !w.g.E.extraLit && w.g.E.extraGot, 'the extra ball lit: the canister takes the ball even while it rests, a ball more (once a game)'); }
+
+console.log('solid ramps');
+// (2026-11-30, the owner on the fuel line: "Balls should not travel over solid object". A ramp lower than a ball on the
+// table has solid sides; its mouth still takes a ball anywhere across it; and nowhere is a ramp low without them.)
+{ const bad = [];
+  // (the plunger's tube runs low in its own walled lane; only its end, over the gym, counts)
+  for (const r of S.RAILS) { if (!r.solid) continue;
+    for (let i = 0; i < r.n; i++) if (r.Z[i] < K.RAMP_CLEAR && r.S[i] > r.lowIn && r.S[i] < r.lowOut && r !== S.TUBE) { bad.push(r.name + '@' + r.S[i].toFixed(0)); break; } }
+  ok(bad.length === 0 && S.RAILS.filter((r) => r.solid).length === 8, 'every ramp is ' + K.RAMP_CLEAR + ' over the table except at its walled ends' + (bad.length ? ' (low: ' + bad.join(', ') + ')' : '')); }
+// a ball thrown at a ramp's low end, square to it, from each side that has room: it comes back, never through
+const sideOf = (r, sv) => { const p = S.railPos(r, sv), q = S.railPos(r, sv + 3), a = S.railPos(r, sv - 3), tx = q[0] - a[0], ty = q[1] - a[1], l = Math.hypot(tx, ty); return { p, nx: ty / l, ny: -tx / l }; };
+const clearAt = (x, y, rid) => S.SEG.every((g) => { if (g[5] === -2) return true; const dx = g[2] - g[0], dy = g[3] - g[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - g[0]) * dx + (y - g[1]) * dy) / l2)); return Math.hypot(x - g[0] - t * dx, y - g[1] - t * dy) > K.R + g[6] + 2; })
+  && S.CIRC.every((c) => Math.hypot(x - c[0], y - c[1]) > K.R + c[2] + 2);
+for (const [r, mk] of [[S.RAMP_F, (x, y) => engines(x, y - S.ROOMS[3].y0)], [S.RAMPS_R[0], (x, y) => engines(x, y - S.ROOMS[3].y0)], [S.LOAD, (x, y) => at(x, y)], [S.RAMP_G, (x, y) => at(x, y)]]) {
+  const sv = (r.skirtIn + r.lowIn) / 2, { p, nx, ny } = sideOf(r, sv); let tried = 0, through = 0;
+  for (const sd of [1, -1]) {
+    const d0 = r.skirtW + K.R + 10, x = p[0] + nx * sd * d0, y = p[1] + ny * sd * d0; if (!clearAt(x, y)) continue;
+    tried++; const w = mk(x, y); w.vx = -nx * sd * 380; w.vy = -ny * sd * 380; let minOff = 1e9;
+    for (let i = 0; i < HZ * 0.3 && w.phase === 'play' && w.rail < 0; i++) { S.stepOnce(w); minOff = Math.min(minOff, ((w.x - p[0]) * nx + (w.y - p[1]) * ny) * sd); }
+    if (minOff < r.skirtW + K.R - 4) through++;
+  }
+  ok(tried > 0 && through === 0, 'a ball thrown at ' + r.name + '\'s low end, square to it, comes back off its side (' + tried + ' side' + (tried === 1 ? '' : 's') + ')');
+}
+// the fuel line's mouth (no door) still takes a ball rolling up into it, across the part of it a ball fits (its side rails' edge to edge)
+{ const r = S.RAMP_F, nx = r.t0[1], ny = -r.t0[0], half = r.mouth - K.R - 3; let rode = 0;
+  for (const off of [-half, 0, half]) { const x = r.X[0] - r.t0[0] * 24 + nx * off, y = r.Y[0] - r.t0[1] * 24 + ny * off, w = engines(x, y - S.ROOMS[3].y0); w.vx = r.t0[0] * 600; w.vy = r.t0[1] * 600;
+    run(w, 0.2, (q) => q.rail >= 0); if (w.rail === r.id) rode++; }
+  ok(rode === 3, 'the fuel line\'s mouth takes a ball rolling into it on the middle and at either side (' + rode + ' of 3)'); }
 
 console.log('height');
 { const w = at(300, 2500); S.stepOnce(w); ok(Math.abs(S.heightM(w.g.minY) - 5) < 0.01, 'a ball at y 2500 has climbed 5.0 m'); }

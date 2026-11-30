@@ -810,13 +810,64 @@ export function create(o) {
       const { T } = F[i], m = new Matrix4().lookAt(new Vector3(0, 0, 0), T, Math.abs(T.y) > 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0)).setPosition(W[i]);
       put('wire', new TorusGeometry(rad, 1.3, 6, 18).applyMatrix4(m));
     }
-    acc = -1e9;
-    for (let i = 0; i < pts.length; i++) {
-      const [x, y, h, s] = pts[i]; if (h < 40 || s - acc < 110) continue; acc = s;
-      put('chrome', placed(new CylinderGeometry(2, 2, h - rad, 8), x, y + 2, (h - rad) / 2));
-      put('chrome', placed(new CylinderGeometry(4, 4, 1.6, 12), x, y + 2, 0.8));
-    }
+    // (its posts stood in the table every 110 along it until 2026-11-30, where a ball on the table rolled through them:
+    // it hangs from brackets on the cabinet's side walls now, wherever it runs near one; solidRamp draws its low ends)
+    wallBrackets(r, rad);
     for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; shadowSeg.push([a[0], a[1], b[0], b[1], (a[2] + b[2]) / 2, 30, 0.22]); }
+  }
+  // a ramp's brackets: a chrome post set in the cabinet's side wall, an arm out to the ramp, every 150 or more along it
+  // where it runs within 64 of a side wall (the wall is the post's footing, so nothing stands in the table)
+  const SIDES = SIM.DRAW.walls.filter((wl) => wl.kind === 'side');
+  function nearSide(x, y) {
+    let best = null;
+    for (const wl of SIDES) for (let i = 1; i < wl.pts.length; i++) {
+      const a = wl.pts[i - 1], b = wl.pts[i], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1;
+      const t = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / l2, 0, 1), px = a[0] + dx * t, py = a[1] + dy * t, d = Math.hypot(x - px, y - py);
+      if (!best || d < best.d) best = { d, x: px, y: py };
+    }
+    return best;
+  }
+  function wallBrackets(r, rad) {
+    let last = -1e9;
+    for (let sv = (r.lowIn || 0) + 30; sv < (r.lowOut == null ? r.L : r.lowOut) - 30; sv += 8) {
+      if (sv - last < 150) continue;
+      const [x, y, z] = SIM.railPos(r, sv), w = nearSide(x, y);
+      if (!w || w.d > 64 || w.d < rad) continue;
+      last = sv;
+      const ux = (w.x - x) / w.d, uy = (w.y - y) / w.d, h = z + R, px = w.x + ux * 4, py = w.y + uy * 4;
+      put('chrome', placed(new CylinderGeometry(2.2, 2.2, h + 2, 8), px, py + 2, (h + 2) / 2));
+      const g = new GB(); tube3(g, [[px, py, h], [x + ux * rad, y + uy * rad, h]], 1.6, 6, { caps: true }); put('chrome', g.geo());
+    }
+  }
+  // SOLID RAMPS (2026-11-30, the owner: "Balls should not travel over solid object"). Where a ramp runs lower than a
+  // ball on the table (SIM's lowIn and lowOut, walls in the physics) its sides are steel plates down to the table, and a
+  // plate under the ramp closes the stretch where the ramp has climbed clear; a steel flap lies flush at the mouth, and
+  // a mouth's side rails (physical since climb) are drawn. A plastic ramp's own walls reach the floor there instead.
+  function solidRamp(r, o) {
+    const op = o || {}; if (!r.solid) return;
+    const W = r.skirtW, mat = op.mat || 'satin';
+    const plate = (plan, prof) => { const g = new GB(); sweepFaces(g, plan, prof); put(mat, g.geo()); };
+    const sides = (a, b) => {
+      const pts = rp(r, 4, a, b); if (pts.length < 2) return;
+      const plan = pts.map((p) => [p[0], p[1]]);
+      for (const sd of [1, -1]) plate(plan, (i) => boxProf(1.3, 0, pts[i][2] + R, sd * W));
+    };
+    const across = (sv) => {
+      const p = SIM.railPos(r, sv), q = SIM.railPos(r, Math.min(r.L, sv + 3)), a = SIM.railPos(r, Math.max(0, sv - 3));
+      const tx = q[0] - a[0], ty = q[1] - a[1], tl = Math.hypot(tx, ty) || 1, nx = ty / tl, ny = -tx / tl;
+      plate([[p[0] + nx * W, p[1] + ny * W], [p[0] - nx * W, p[1] - ny * W]], () => boxProf(1.3, 0, p[2]));
+    };
+    // (op.plastic: 'in' where a plastic ramp's walls already reach the floor at its mouth end, 'both' at both ends)
+    if (!op.plastic && r.lowIn > r.skirtIn) sides(r.skirtIn, r.lowIn);
+    if (op.plastic !== 'both' && r.lowOut < r.L) sides(r.lowOut, r.L);
+    if (r.lowIn > r.skirtIn) across(r.lowIn);
+    if (r.lowOut < r.L) across(r.lowOut);
+    if (op.endWall) { const e = SIM.railPos(r, r.L), nx = r.t1[1], ny = -r.t1[0]; plate([[e[0] + nx * W, e[1] + ny * W], [e[0] - nx * W, e[1] - ny * W]], () => boxProf(1.3, 0, e[2] + R)); }
+    if (r.mouth && !op.plastic) {
+      const pts = rp(r, 3, 0, r.skirtIn), plan = pts.map((p) => [p[0], p[1]]);
+      const fl = new GB(); sweepFaces(fl, plan, (i) => boxProf(r.mouth + (W - r.mouth) * clamp(pts[i][3] / r.skirtIn, 0, 1), 0, 1.2)); put('steel', fl.geo());
+      if (r.side) for (const g0 of r.gate) plate([g0, [g0[0] + r.t0[0] * r.side, g0[1] + r.t0[1] * r.side]], () => boxProf(1.3, 0, 22));
+    }
   }
   function clearTube(r, s0, s1, rad, mat) {
     const pts = railPts(r, 6).filter((p) => p[3] >= s0 && p[3] <= s1);
@@ -828,12 +879,15 @@ export function create(o) {
     for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; shadowSeg.push([a[0], a[1], b[0], b[1], (a[2] + b[2]) / 2, rad * 1.8, 0.16]); }
   }
   clearTube(SIM.TUBE, 0, SIM.TUBE.L, 19);
+  solidRamp(SIM.TUBE, { mat: 'tube' });
+  // (a solid ramp's wire starts where its flap ends)
+  const cage0 = (r) => (r.solid && r.mouth ? r.skirtIn : 0);
   // the pool's way up: the bubble line, a chrome corkscrew the bubbles push the ball up (its bubbles rise inside it)
-  cage(SIM.RAMP_P, 0, 34);
+  cage(SIM.RAMP_P, cage0(SIM.RAMP_P), 34); solidRamp(SIM.RAMP_P);
   // the rocket's ways up (the grey box): pumped lines as wire cages, the capsule's orbit loop round its window
-  for (const r of SIM.RAMPS_R || []) cage(r, 0, 34);
+  for (const r of SIM.RAMPS_R || []) { cage(r, cage0(r), 34); solidRamp(r, { endWall: r === SIM.RAMPS_R[2] }); }
   // the engines' fuel line (R3): a wire cage up the right hose's S and round under the dome into the lanes
-  if (SIM.RAMP_F) cage(SIM.RAMP_F, 0, 30);
+  if (SIM.RAMP_F) { cage(SIM.RAMP_F, cage0(SIM.RAMP_F), 30); solidRamp(SIM.RAMP_F); }
   // --- the gym's neck: a clear plastic bridge up the neck (climb's LAUNCH ramp), then the chrome corkscrew ---
   const RG = SIM.RAMP_G;
   let sPlastic = RG.L; for (let i = 0; i < RG.n; i++) if (RG.Y[i] < 2032) { sPlastic = RG.S[i]; break; }
@@ -856,7 +910,7 @@ export function create(o) {
     for (const sd of [1, -1]) {
       const wg = new GB();
       // the walls reach the floor at the mouth (its side rails are physical there), then ride on the bridge
-      sweepFaces(wg, plan, (i) => { const c = sd * (hw(S(i)) + 1.6); return boxProf(1.6, S(i) < opts.skirt ? 0 : Math.max(0, H(i) - 3), H(i) + 24, c); });
+      sweepFaces(wg, plan, (i) => { const c = sd * (hw(S(i)) + 1.6); return boxProf(1.6, S(i) < opts.skirt || S(i) > (opts.skirtOut == null ? 1e9 : opts.skirtOut) ? 0 : Math.max(0, H(i) - 3), H(i) + 24, c); });
       put(MW, wg.geo());
       const eg = new GB();
       tube3(eg, pts.map((p, i) => [p[0] + L[i][2] * sd * (hw(p[3]) + 1.6), p[1] + L[i][3] * sd * (hw(p[3]) + 1.6), p[2] + 24.6]), 1.7, 6, { caps: true });
@@ -930,12 +984,13 @@ export function create(o) {
     // and posts under it inside the closed neck, where no ball can go
     if (opts.neckPosts) for (const yy of [2150, 2070]) { const q = pts.reduce((a, p) => (Math.abs(p[1] - yy) < Math.abs(a[1] - yy) ? p : a)); put('chrome', placed(new CylinderGeometry(2.6, 2.6, q[2] - 3, 10), q[0], q[1], (q[2] - 3) / 2)); put('chrome', placed(new CylinderGeometry(4.6, 4.6, 1.6, 12), q[0], q[1], 0.8)); castShadow((c) => { c.beginPath(); c.arc(q[0], q[1], 3.5, 0, Math.PI * 2); c.fill(); }, q[2] - 3, 0.55, null, q[1]); }
   }
-  plasticRamp(RG, sPlastic, 'UP', { skirt: 36, hangers: [330, 560], neckPosts: true, gym: true });
+  // (its walls reach the floor until it clears a ball on the table: 36 until 2026-11-30, the side rails' length)
+  plasticRamp(RG, sPlastic, 'UP', { skirt: RG.solid ? RG.lowIn : 36, hangers: [330, 560], neckPosts: true, gym: true }); solidRamp(RG, { plastic: 'in' });
   cage(RG, sPlastic - 4, 36);
   // the hall's loading ramp: a clear plastic bridge too, up through the screens to the centrifuge's cup. Its chevrons
   // and lit edge are lamps, as the gym ramp's are: dark under the shutter, a white chase once it has rolled up
   const HALLRAMP = { chev: null, s: [], edge: null };
-  plasticRamp(SIM.LOAD, SIM.LOAD.L, 'RIDE', { skirt: 0, lamps: HALLRAMP, mat: 'hall' });
+  plasticRamp(SIM.LOAD, SIM.LOAD.L, 'RIDE', { skirt: SIM.LOAD.solid ? SIM.LOAD.lowIn : 0, skirtOut: SIM.LOAD.solid ? SIM.LOAD.lowOut : null, lamps: HALLRAMP, mat: 'hall' }); solidRamp(SIM.LOAD, { plastic: 'both', endWall: true, mat: 'hallWall' });
 
   // ============================================================
   // GATES: hinged flaps on a wire between two posts
@@ -2345,7 +2400,9 @@ export function create(o) {
     G.gauges = EP.gauges.map(([x, ly]) => add({ shape: 'ring', x, y: Y(ly), r: 24, r0: 20.5, col: DRILL.amber, light: 30, key: 'gauge' }));
     label('PRESSURE', EP.gauges[1][0], Y(EP.gauges[1][1] + 36), 5.6, 'center');
     label('SKILL SHOT', EP.gauges[SIM.SKILL_GAUGE][0], Y(EP.gauges[SIM.SKILL_GAUGE][1] + 36), 5.6, 'center');
-    G.gRoutes = EP.gauges.map((p, k) => routeChevs(add, ER['gauge' + k], y0, [58, 94, 130], DRILL.amber, 'drill shot', true));
+    // (the gauges' routes cross the painting's pale middle panels, where their amber measured 2.6:1 on desktop: they get
+    // the printed dark lane the other rooms' routes have; the engines' other routes run over dark paint and go without)
+    G.gRoutes = EP.gauges.map((p, k) => routeChevs(add, ER['gauge' + k], y0, [58, 94, 130], DRILL.amber, 'drill shot'));
     // BLUE: a pill by each umbilical arm (stood on end along the bank), and its shields: the kickbacks at the outlanes
     G.arms = EP.umb.map((U) => add({ shape: 'pill', x: U.x + U.face * 34, y: Y(U.ys[1]), w: 11, h: 52, col: DRILL.blue, light: 30, key: 'arm' }));
     EP.umb.forEach((U) => label('ARM', U.x + U.face * 34, Y(U.ys[2] + 38), 5.6, 'center'));

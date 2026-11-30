@@ -95,6 +95,14 @@ const SIM = (function () {
     // of an aimer's ramp shots made it). At 34 the window is 64 ms, the easiest way up in the machine: the first
     // room teaches the climb, the pool's way up (44 ms) and the hall's (timed to the cup) are harder.
     RAMP_MOUTH: 34,
+    // SOLID RAMPS (2026-11-30, the owner on the fuel line: "Balls should not travel over solid object"): a ramp lower
+    // than RAMP_CLEAR over the table reaches down into a ball rolling on it. Every ramp now climbs to that height within
+    // RAMP_RISE of its mouth and falls from it only in the last RAMP_DROP before its end (a real ramp's steep entrance
+    // and drop-off), and those two low stretches have solid sides, with a flap across the end (out only). Anywhere
+    // else a ball on the table passes under. Measured before: in 20 games a stage, a ball on the table went through a
+    // ramp's low stretch 400 times in the training rooms and 800 in the rocket (the hall's loading ramp was low all along).
+    RAMP_CLEAR: 38, RAMP_RISE: 60, RAMP_DROP: 40,
+    SOLID_RAMPS: true,    // tools only: false at load leaves every ramp as it was before 2026-11-30; set false later, it takes their walls away
     RAMP_FRIC_G: 1400,     // the gym ramp's rolling loss going up, per second (the other rails: RAIL_FRIC)
     // the gym's gate: a door across the ramp's mouth, opened by three drills
     DOOR: true,           // tools only: false leaves the ramp open from the start, the way the gym played before the gate
@@ -242,7 +250,7 @@ const SIM = (function () {
   const DRAW = { walls: [], posts: [] };      // what the renderers draw: walls with their room
   function wall(poly, o) {
     const op = o || {};
-    for (let i = 1; i < poly.length; i++) SEG.push([poly[i - 1][0], poly[i - 1][1], poly[i][0], poly[i][1], W_, -1, op.rad || 0]);
+    for (let i = 1; i < poly.length; i++) SEG.push([poly[i - 1][0], poly[i - 1][1], poly[i][0], poly[i][1], W_, op.id == null ? -1 : op.id, op.rad || 0]);
     if (op.draw !== false) DRAW.walls.push({ pts: poly, w: op.w || 5, kind: op.kind || 'guide', room: roomOf(poly[0][1] - 1) });
   }
   function post(x, y, r, draw) { CIRC.push([x, y, r, POST, -1]); if (draw !== false) DRAW.posts.push([x, y, r]); }
@@ -517,6 +525,17 @@ const SIM = (function () {
   const RAILS = [];
   function rail(def) {
     const P3 = resample(def.smooth === false ? def.pts : cat(def.pts, 10), 3);
+    // (solid ramps: the climb off the mouth and the drop to the end, K.RAMP_RISE and K.RAMP_DROP across the wall; the
+    // plunger's tube runs in its own walled lane, so only its end, where it drops into the gym, is touched)
+    const solid = K.SOLID_RAMPS;
+    if (solid) {
+      const sx = [0]; for (let i = 1; i < P3.length; i++) sx.push(sx[i - 1] + Math.hypot(P3[i][0] - P3[i - 1][0], P3[i][1] - P3[i - 1][1]));
+      const Lx = sx[sx.length - 1];
+      for (let i = 0; i < P3.length; i++) {
+        if (!def.mouth && Lx - sx[i] > K.RAMP_DROP) continue;
+        P3[i][2] = Math.max(P3[i][2] || 0, K.RAMP_CLEAR * Math.min(1, def.mouth ? sx[i] / K.RAMP_RISE : 1, (Lx - sx[i]) / K.RAMP_DROP));
+      }
+    }
     const n = P3.length, X = new Float64Array(n), Y = new Float64Array(n), Z = new Float64Array(n), S = new Float64Array(n);
     for (let i = 0; i < n; i++) { X[i] = P3[i][0]; Y[i] = P3[i][1]; Z[i] = P3[i][2] || 0; if (i) S[i] = S[i - 1] + dist3(P3[i - 1], P3[i]); }
     const r = Object.assign({ id: RAILS.length, n, X, Y, Z, S, L: S[n - 1], pts: P3 }, def);
@@ -527,23 +546,50 @@ const SIM = (function () {
       // the entrance's side rails (climb's): a ball that misses the mouth hits these
       if (def.side) for (const g of r.gate) { wall([g, [g[0] + r.t0[0] * def.side, g[1] + r.t0[1] * def.side]], { kind: 'ramprail', draw: false, rad: 2 }); post(g[0], g[1], 4); }
     }
+    // its low stretches: from the mouth to where it clears a ball on the table (lowIn), and from where it comes back
+    // down to its end (lowOut to L). Their sides are solid, skirtW out from the path (the wire cage's hoops; a plastic
+    // ramp's walls), beginning SKIRT_S0 past the mouth so a ball crossing the mouth anywhere across it still rides
+    r.solid = solid; r.skirtW = def.skirtW || K.R + 4; r.lowIn = 0; r.lowOut = r.L;
+    if (solid) {
+      if (def.mouth) for (let i = 0; i < n; i++) if (Z[i] >= K.RAMP_CLEAR) { r.lowIn = S[i]; break; }
+      for (let i = n - 1; i >= 0; i--) if (Z[i] >= K.RAMP_CLEAR) { r.lowOut = S[i]; break; }
+      r.skirtIn = Math.max(SKIRT_S0, def.side || 0);
+      // (each walled stretch is closed where the ramp clears the table: a ball rolling under the ramp toward its low end
+      // meets the ramp's underside there, as it would on a real machine, and never gets in between its sides)
+      const across = (sv) => { const a = railSide(r, sv, sv, r.skirtW)[0], b = railSide(r, sv, sv, -r.skirtW)[0]; wall([a, b], { draw: false, rad: 2, id: SKIRT }); };
+      if (r.lowIn > r.skirtIn) { for (const sd of [1, -1]) wall(railSide(r, r.skirtIn, r.lowIn, sd * r.skirtW), { draw: false, rad: 2, id: SKIRT }); across(r.lowIn); }
+      if (r.lowOut < r.L) { for (const sd of [1, -1]) wall(railSide(r, r.lowOut, r.L, sd * r.skirtW), { draw: false, rad: 2, id: SKIRT }); across(r.lowOut); }
+    }
     RAILS.push(r);
     return r;
   }
-  // a corkscrew: turns round a vertical axis at x = cx, rising from y0 to y1, z swinging out toward the player
+  // (a ball crossing the mouth anywhere across it must be clear of the sides' first posts: R + 2 and more, across the
+  // wall; 18 along the path, which climbs, was 17 across, and narrowed the pool's way up from 44 ms to 8)
+  const SKIRT_S0 = 30, SKIRT = -2;      // (SKIRT: the id a solid ramp's walls carry, so tools can take them away)
+  // a line beside a rail's path, off out from it (+ to the path's left as it climbs), between path lengths a and b
+  function railSide(r, a, b, off) {
+    const out = [], at = (i) => { const j0 = Math.max(0, i - 1), j1 = Math.min(r.n - 1, i + 1), tx = r.X[j1] - r.X[j0], ty = r.Y[j1] - r.Y[j0], l = Math.hypot(tx, ty) || 1; return [r.X[i] + (ty / l) * off, r.Y[i] - (tx / l) * off]; };
+    for (let i = 0; i < r.n; i++) if (r.S[i] >= a - 1e-6 && r.S[i] <= b + 1e-6) out.push(at(i));
+    if (out.length >= 2 || a !== b) return out.length >= 2 ? out : [at(0), at(r.n - 1)];
+    let k = 0; while (k < r.n - 1 && r.S[k] < a) k++;
+    return [at(k)];
+  }
+  // a corkscrew: turns round a vertical axis at x = cx, rising from y0 to y1, z swinging out toward the player (a
+  // negative rad turns it the other way round; until 2026-11-30 it also swung the pool's down INTO the table, the
+  // same path length, so the ride is the same)
   function corkscrew(cx, y0, y1, rad, turns, z0, a0, n) {
     const out = [];
-    for (let k = 0; k <= n; k++) { const t = k / n, a = (a0 || 0) + t * turns * Math.PI * 2; out.push([cx + Math.sin(a) * rad, y0 + (y1 - y0) * t, z0 + rad * (1 - Math.cos(a))]); }
+    for (let k = 0; k <= n; k++) { const t = k / n, a = (a0 || 0) + t * turns * Math.PI * 2; out.push([cx + Math.sin(a) * rad, y0 + (y1 - y0) * t, z0 + Math.abs(rad) * (1 - Math.cos(a))]); }
     return out;
   }
   // the plunger lane: up the gym's right edge in a clear tube, over the ropes, and down into the gym
-  const TUBE = rail({ name: 'tube', smooth: true, pts: [[580, 2962, 15], [580, 2700, 15], [580, 2280, 15], [579, 2110, 30], [570, 2056, 46], [548, 2032, 54], [512, 2030, 54], [478, 2044, 46], [456, 2070, 34], [446, 2094, 26]] });
+  const TUBE = rail({ name: 'tube', smooth: true, skirtW: 21, pts: [[580, 2962, 15], [580, 2700, 15], [580, 2280, 15], [579, 2110, 30], [570, 2056, 46], [548, 2032, 54], [512, 2030, 54], [478, 2044, 46], [456, 2070, 34], [446, 2094, 26]] });
   // gym neck to the pool: a corkscrew up the left edge, into the pool through its wall, below the left vent
   // Its first stretch is a long plastic ramp, a bridge from a mouth mid-room on the right flipper's
   // shot, rising over the painting and the treadmill's end, bowing out and sweeping back into the
   // neck, then the chrome corkscrew.
   // The climb in y from the flipper to the pool is the same as before; the ramp rides it on a rail.
-  const RAMP_G = rail({ name: 'rampG', mouth: K.RAMP_MOUTH, side: 36, pts: [[255, 2585, 0], [246, 2546, 10], [240, 2506, 26], [239, 2466, 40], [238, 2420, 50], [230, 2360, 57], [214, 2300, 62], [194, 2246, 64], [177, 2190, 64], [168, 2130, 62], [164, 2064, 58], [156, 2024, 54], [132, 1998, 48], [96, 1986, 46]]
+  const RAMP_G = rail({ name: 'rampG', mouth: K.RAMP_MOUTH, side: 36, skirtW: 34, pts: [[255, 2585, 0], [246, 2546, 10], [240, 2506, 26], [239, 2466, 40], [238, 2420, 50], [230, 2360, 57], [214, 2300, 62], [194, 2246, 64], [177, 2190, 64], [168, 2130, 62], [164, 2064, 58], [156, 2024, 54], [132, 1998, 48], [96, 1986, 46]]
     .concat(corkscrew(72, 1968, 1800, 42, 1.75, 46, -Math.PI / 2, 28).slice(1))
     .concat([[96, 1760, 76], [118, 1738, 62], [124, 1724, 30]]) });
   // pool neck to the simulator hall: up the right edge, a corkscrew the other way, into the hall's right entry lane
@@ -551,7 +597,7 @@ const SIM = (function () {
     .concat(corkscrew(544, 978, 806, -42, 1.75, 34, 0, 28).slice(1))
     .concat([[520, 766, 70], [496, 742, 54], [488, 726, 30]]) });
   // the loading ramp: up through the screens to the centrifuge's loading point
-  const LOAD = rail({ name: 'load', mouth: 26, pts: [[255, 625, 0], [232, 586, 14], [196, 524, 26], [166, 472, 26], [CF.load[0] + 2, CF.load[1] + 3, 22]] });
+  const LOAD = rail({ name: 'load', mouth: 26, skirtW: 33, pts: [[255, 625, 0], [232, 586, 14], [196, 524, 26], [166, 472, 26], [CF.load[0] + 2, CF.load[1] + 3, 22]] });
   // THE ROCKET's ways up (the grey box, 2026-11-29): pumped lines (R_LIFT, the tank's bubble line), each from a mouth
   // where the gym's ramp has its, on the right flipper's shot up and to the left (the fuel tanks' mirrored, on the
   // left flipper's), up the room's side and through the ceiling into the room above. The capsule's is the ORBIT: a loop
@@ -585,6 +631,14 @@ const SIM = (function () {
   gate(TUBE.X[TUBE.n - 1] + TUBE.t1[0] * 20, TUBE.Y[TUBE.n - 1] + TUBE.t1[1] * 20, TUBE.t1, 22, 0);
   // and at each way up's far end: the ball pushes out into the room above, and nothing goes back down into the ramp
   for (const r of [RAMP_G, RAMP_P, RAMP_E, RAMP_T]) gate(r.X[r.n - 1] + r.t1[0] * 22, r.Y[r.n - 1] + r.t1[1] * 22, r.t1, 22, r.dest);
+  // and across a solid ramp's low end: a flap that lets the ball out and nothing back in, between its two sides (the
+  // loading ramp's end and the orbit's never let the ball out onto the table: theirs is a plain end)
+  for (const r of RAILS) {
+    if (!r.solid || r.lowOut >= r.L) continue;
+    const ex = r.X[r.n - 1], ey = r.Y[r.n - 1];
+    if (r === LOAD || r === RAMP_O) { const nx = r.t1[1], ny = -r.t1[0], W = r.skirtW; SEG.push([ex + nx * W, ey + ny * W, ex - nx * W, ey - ny * W, W_, SKIRT, 2]); }
+    else { gate(ex, ey, r.t1, r.skirtW, roomOf(ey)); GATES[GATES.length - 1].rail = r.id; }
+  }
 
   // ---------- the gym's gate: a steel door across the ramp's mouth, post to post ----------
   // While it stands the ball bounces off it (a wall that is there or not by the run's state, like the
@@ -1131,10 +1185,13 @@ const SIM = (function () {
         // a target that is down leaves no way through: both banks stand against a wall, too close for a ball behind them
         if (kind === DROP && !w.drops[SID[i]]) { if (FREE_DROP[SID[i]]) continue; kind = W_; }
         if (kind === ONEWAY) { if (w.vy >= 0 || ey < 0) continue; kind = W_; }
+        if (kind === W_ && SID[i] === SKIRT && !K.SOLID_RAMPS) continue;      // (tools: the ramps as they were)
         if (kind === GATE) {
           // the way it swings: the ball passes and the flap lifts; the other way it is a wall
           const G = GATES[SID[i]];
           if (w.vx * G.n[0] + w.vy * G.n[1] > 0) { if (w.t - w.gateT[SID[i]] > 0.3) ev(w, 'gate'); w.gateT[SID[i]] = w.t; continue; }
+          // (a solid ramp's end flap: the ball its ramp has just let out passes whichever way it was thrown)
+          if (G.rail != null && (!K.SOLID_RAMPS || (w.fromRail === G.rail && w.t - w.relT < 0.15))) continue;
           kind = W_;
         }
         w.x += nx * (lim - d); w.y += ny * (lim - d);
@@ -1253,7 +1310,7 @@ const SIM = (function () {
   }
   function enterRail(w, r, v) { w.rail = r.id; w.rs_ = 0.5; w.rv = v; w.railT = 0; ev(w, 'rail'); }
   function release(w, x, y, vx, vy) {
-    w.rail = -1; w.x = x; w.y = y; w.vx = vx; w.vy = vy; w.px = x; w.py = y; w.z = 0;
+    w.fromRail = w.rail; w.relT = w.t; w.rail = -1; w.x = x; w.y = y; w.vx = vx; w.vy = vy; w.px = x; w.py = y; w.z = 0;
     w.ax = x; w.ay = y; w.at = w.t;
   }
   function stepRail(w) {
@@ -1385,7 +1442,9 @@ const SIM = (function () {
       const c = crossed(gt[0][0], gt[0][1], gt[1][0], gt[1][1], w.px, w.py, w.x, w.y);
       if (!c) continue;
       const vin = w.vx * r.t0[0] + w.vy * r.t0[1];
-      if (vin > 0 && w.gateCool !== r.id) { if (r === RAMP_F) w.g.E.fuelPumped = pumpOn(w); enterRail(w, r, vin); return true; }
+      // (a ball that just rolled back out does not ride again at once; but a solid ramp's mouth is its only way in, so
+      // there it rides: on the table it would be inside the ramp)
+      if (vin > 0 && (w.gateCool !== r.id || (r.solid && K.SOLID_RAMPS))) { if (r === RAMP_F) w.g.E.fuelPumped = pumpOn(w); enterRail(w, r, vin); return true; }
       if (vin < 0) w.gateCool = -1;
     }
     if (w.gateCool >= 0) { const r = RAILS[w.gateCool]; if (Math.hypot(w.x - r.X[0], w.y - r.Y[0]) > 40) w.gateCool = -1; }
@@ -1818,7 +1877,10 @@ function layout() {
   const vw = MODE === 'mobile' ? Math.max(60, LW - SIDE_PAD() * 2) : Math.max(60, LW - SIDE_PAD() * 2 - PANEL_W - PANEL_GAP);
   const vh = Math.max(60, LH - topBand() - botPad());
   view = { x: vx, y: vy, w: vw, h: vh };
-  panel = MODE === 'mobile' ? null : { x: LW - SIDE_PAD() - PANEL_W, y: topBand() + 2, w: PANEL_W, h: LH - topBand() - 2 - 24 };
+  // (the backbox is the whole column right of the table since 2026-11-30, the owner: the picture behind the scores
+  // should "fill up" the margins round it. Its picture runs from the frame's top to its foot and to its right edge;
+  // its title and displays start under the band's height, as before)
+  panel = MODE === 'mobile' ? null : { x: vx + vw, y: 0, w: LW - vx - vw, h: LH, top: topBand() };
   // the phone's plunger button stands on the machine now, at the foot of the right outlane (x 478 on the wall): right
   // of the right flipper, left of the plunger lane where the ball waits, both empty while it waits. Placed by the
   // phone's scale, so a short phone (a smaller table) keeps it off the flipper too.
@@ -1954,7 +2016,9 @@ function drawHud() {
   pills = [];
   if (MODE === 'mobile') drawDrawer(w);
   else {
-    ctx.fillStyle = 'rgba(14,23,38,0.86)'; ctx.fillRect(0, 0, LW, topBand());
+    // (the band runs over the table's column only since 2026-11-30: the backbox fills the whole column beside it,
+    // top to bottom, and the story line is on its message display)
+    ctx.fillStyle = 'rgba(14,23,38,0.86)'; ctx.fillRect(0, 0, panel ? panel.x : LW, topBand());
     const cy = BAND() / 2;
     const items = (hasMap() ? [{ id: 'map', w: UI.PILL.iconW }] : []).concat([{ id: 'sound', w: UI.PILL.iconW }, { id: 'restart', label: 'Restart' }, { id: 'rules', label: 'Rules' }]);
     for (const it of items) if (!it.w) it.w = UI.pillWidth(ctx, it.label);
@@ -1966,15 +2030,8 @@ function drawHud() {
       pills.push(Object.assign({ id: it.id }, box)); x += it.w + UI.PILL.gap;
     }
     drawPanel(w);
-    // the story line, at the band's right end, longest form that fits between the last pill and the edge (in the
-    // site's full screen the page's exit button floats over that end: the line stops short of it)
-    const sf = storyForms(w), last = pills[pills.length - 1], left = last.x + last.w + 24;
-    const right = LW - SIDE_PAD() - (document.body.classList.contains('focus-mode') ? 56 : 0);
-    ctx.font = '600 16px Inter, sans-serif';
-    const cand = sf.forms.map((f) => sf.beat + '   ·   ' + f).concat(sf.forms, [sf.beat]);
-    const line = cand.find((f) => ctx.measureText(f).width <= right - left) || fitText(cand[cand.length - 1], right - left);
-    ctx.fillStyle = C.ink92; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(line, right, cy + 1);
-    bandUsed = { left, lineLeft: right - ctx.measureText(line).width, right, line };
+    const last = pills[pills.length - 1];
+    bandUsed = { left: last.x + last.w, right: panel ? panel.x : LW };
   }
   ctx.textAlign = 'left'; ctx.textBaseline = 'top';
   // (not while the first visit waits for its first press: 'Tap to start' is then the one thing to do)
@@ -2020,48 +2077,84 @@ function bar(x, y, wd, h, frac, col) {
   ctx.fillStyle = C.tint10; UI.roundRectPath(ctx, x, y, wd, h, h / 2); ctx.fill();
   if (frac > 0) { ctx.fillStyle = col; UI.roundRectPath(ctx, x, y, Math.max(h, wd * Math.min(1, frac)), h, h / 2); ctx.fill(); }
 }
-// DESKTOP: the backbox (owner, 2026-11-28, from their mock lacerta.psd). The painting of the rocket on its pad (their
-// Layer 2, toned down as their Hue/Saturation layer does: each pixel 45% of the way from its lightness to its colour,
-// art/backbox.jpg), the title, and three displays: navy glass with a thin grey rim, yellow figures in Press Start 2P,
-// the points in the big one, the height and the oxygen in the two under it. It is the machine's own art, so it takes
-// the owner's type and colours, not the house's: Press Start 2P is the owner's choice, an exception to DESIGN-SYSTEM 8
-// for this panel only; the labels stay Inter. The story line moved to the top band's right end (DESIGN-SYSTEM 2.1, as
-// Litmus has its read-out), so the panel is the owner's mock and nothing else.
-let panelArt = null, pixelReady = false;
+// DESKTOP: the backbox (owner, 2026-11-28, from their mock lacerta.psd). A painting, the title, and three displays: navy
+// glass with a thin grey rim, yellow figures in Press Start 2P, the points in the big one, the height and the oxygen in
+// the two under it. It is the machine's own art, so it takes the owner's type and colours, not the house's: Press
+// Start 2P is the owner's choice, an exception to DESIGN-SYSTEM 8 for this panel only; the labels stay Inter.
+// (2026-11-30, the owner: the painting "fill up the shaded area", the whole column beside the table, top to bottom;
+// "the image behind the score should also change with each screen", so each room has its own painting, made in Figma
+// in the pad's style and toned as the owner's Hue/Saturation layer toned it, each pixel 45% of the way from its
+// lightness to its colour; the pad keeps the owner's own. And "in the white box for desktop, display the messages like
+// Ready the engines, Drills done 0/3": a fourth display at its foot carries the story line, which was at the top
+// band's right end.)
+const PANEL_ART = ['panel-gym', 'panel-tank', 'panel-hall', 'backbox', 'panel-flight', 'panel-orbit'];
+const panelArt = [], panelPic = { room: -1, from: -1, t0: 0 };
+let pixelReady = false;
 const PIXEL = '"Press Start 2P", ui-monospace, monospace';
 const BOX = { fill: '#020B41', rim: '#676767', ink: '#E2D907', low: '#FF6B5C', title: '#FF9C00', titleEdge: '#FFFFFF' };
 if (root.document && document.fonts && document.fonts.load) document.fonts.load('24px "Press Start 2P"').then(() => { pixelReady = true; if (manual) render(); }).catch(() => {});
+// the room's painting first, then (once it has come) the rooms next to it: what is on screen loads before what is not
+function panelImg(room) {
+  if (!panelArt[room]) {
+    const im = new Image(); im.decoding = 'async'; im.src = './art/' + PANEL_ART[room] + '.jpg?v=1'; panelArt[room] = im;
+    im.onload = () => { for (const k of [room + 1, room - 1]) if (k >= 0 && k < PANEL_ART.length && !panelArt[k]) panelImg(k); if (manual) render(); };
+  }
+  return panelArt[room];
+}
+const imgReady = (im) => im && im.complete && im.naturalWidth > 0;
+// words wrapped to a width in the current font
+function wrapWords(text, width) {
+  const out = []; let line = '';
+  for (const wd of String(text).split(' ')) { const t = line ? line + ' ' + wd : wd; if (!line || ctx.measureText(t).width <= width) line = t; else { out.push(line); line = wd; } }
+  if (line) out.push(line);
+  return out;
+}
 function drawPanel(w) {
   const P = panel; if (!P) return;
-  if (!panelArt) { panelArt = new Image(); panelArt.decoding = 'async'; panelArt.src = './art/backbox.jpg'; }
-  const RAD = 14;
-  // the painting, cover-fitted, its corners rounded; Ground behind it while it loads
-  ctx.save(); UI.roundRectPath(ctx, P.x, P.y, P.w, P.h, RAD); ctx.clip();
+  // the painting, cover-fitted to the column; on a change of room the new one fades in over the old (0.6 s; at once
+  // with reduced motion); Ground behind it while it loads
+  const now = performance.now() / 1000;
+  if (w.room !== panelPic.room) { panelPic.from = panelPic.room; panelPic.room = w.room; panelPic.t0 = now; }
+  const cover = (im, a) => {
+    if (!imgReady(im) || a <= 0) return;
+    const k = Math.max(P.w / im.naturalWidth, P.h / im.naturalHeight), dw = im.naturalWidth * k, dh = im.naturalHeight * k;
+    ctx.globalAlpha = a; ctx.drawImage(im, P.x + (P.w - dw) / 2, P.y + (P.h - dh) / 2, dw, dh); ctx.globalAlpha = 1;
+  };
+  ctx.save(); ctx.beginPath(); ctx.rect(P.x, P.y, P.w, P.h); ctx.clip();
   ctx.fillStyle = C.bgBot; ctx.fillRect(P.x, P.y, P.w, P.h);
-  if (panelArt.complete && panelArt.naturalWidth) {
-    const k = Math.max(P.w / panelArt.naturalWidth, P.h / panelArt.naturalHeight), dw = panelArt.naturalWidth * k, dh = panelArt.naturalHeight * k;
-    ctx.drawImage(panelArt, P.x + (P.w - dw) / 2, P.y + (P.h - dh) / 2, dw, dh);
-  }
+  const fade = REDUCED_MOTION ? 1 : Math.min(1, (now - panelPic.t0) / 0.6), cur = panelImg(panelPic.room);
+  if (panelPic.from >= 0 && fade < 1) cover(panelImg(panelPic.from), 1);
+  cover(cur, imgReady(cur) ? (panelPic.from >= 0 ? fade : 1) : 0);
   ctx.restore();
-  const x0 = P.x + 18, iw = P.w - 36, cx = P.x + P.w / 2;
+  // its edge against the table: a soft shadow cast onto the machine's side (value, no line)
+  const sh = ctx.createLinearGradient(P.x - 14, 0, P.x, 0); sh.addColorStop(0, C.scrim + '0)'); sh.addColorStop(1, C.scrim + '0.55)');
+  ctx.fillStyle = sh; ctx.fillRect(P.x - 14, 0, 14, LH);
+  const x0 = P.x + 22, iw = P.w - 44, cx = P.x + P.w / 2, top = P.top || P.y;
   // the title: orange pixel capitals with a white edge, as large as the width allows
   let ts = 38; ctx.font = ts + 'px ' + PIXEL; while (ts > 18 && ctx.measureText('LACERTA').width + 6 > iw) { ts -= 1; ctx.font = ts + 'px ' + PIXEL; }
-  const ty = P.y + 26 + ts;
+  const ty = top + 24 + ts;
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round';
   ctx.lineWidth = 4; ctx.strokeStyle = BOX.titleEdge; ctx.strokeText('LACERTA', cx, ty);
   ctx.fillStyle = BOX.title; ctx.fillText('LACERTA', cx, ty);
   // a label over the painting: white Inter on a soft dark shadow, so it reads whatever the sky behind it
-  const label = (t, x, y) => { ctx.save(); ctx.font = '800 15px Inter, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.shadowColor = 'rgba(0,0,0,0.95)'; ctx.shadowBlur = 5; ctx.shadowOffsetY = 1; ctx.fillStyle = C.white; ctx.fillText(t, x, y); ctx.fillText(t, x, y); ctx.restore(); };
-  // a display: navy glass, a thin grey rim, its figures as large as its width allows (down to 12)
-  const box = (x, y, bw, bh, text, size, col) => {
+  // (each room's painting has bright patches where a label falls, the tank's water, the flight's clouds: since
+  // 2026-11-30 the label has a firm rim of Scrim under its soft shadow, so the ground right round every letter is dark)
+  const label = (t, x, y) => { ctx.save(); ctx.font = '800 15px Inter, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round';
+    ctx.shadowColor = 'rgba(0,0,0,0.95)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 1; ctx.lineWidth = 7; ctx.strokeStyle = C.scrim + '0.92)'; ctx.strokeText(t, x, y); ctx.strokeText(t, x, y);
+    ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; ctx.fillStyle = C.white; ctx.fillText(t, x, y); ctx.restore(); };
+  const glass = (x, y, bw, bh) => {
     ctx.fillStyle = BOX.fill; UI.roundRectPath(ctx, x, y, bw, bh, 7); ctx.fill();
     ctx.strokeStyle = BOX.rim; ctx.lineWidth = 1.5; UI.roundRectPath(ctx, x + 0.75, y + 0.75, bw - 1.5, bh - 1.5, 6.5); ctx.stroke();
+  };
+  // a display: navy glass, a thin grey rim, its figures as large as its width allows (down to 12)
+  const box = (x, y, bw, bh, text, size, col) => {
+    glass(x, y, bw, bh);
     let sz = size; ctx.font = sz + 'px ' + PIXEL; while (sz > 12 && ctx.measureText(text).width > bw - 28) { sz -= 1; ctx.font = sz + 'px ' + PIXEL; }
     ctx.fillStyle = col; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(text, x + 14, y + bh / 2 + 1);
     return { size: sz, room: bw - 28 - ctx.measureText(text).width };
   };
-  // (248 across since 2026-11-29: the points across the top, then the height with the balls left beside it, then the
-  // oxygen; every figure at its design size)
+  // (the points across the top, then the height with the balls left beside it, then the oxygen; every figure at its
+  // design size)
   let y = ty + 30;
   label('Points', x0, y);
   const b1 = box(x0, y + 8, iw, 52, String(Math.round(w.g.points)).padStart(6, '0'), 24, BOX.ink);
@@ -2073,8 +2166,35 @@ function drawPanel(w) {
   y += 8 + 46 + 28;
   label('Oxygen', x0, y);
   const b3 = box(x0, y + 8, iw, 46, String(Math.ceil(O.o2)).padStart(3, '0'), 20, O.low ? BOX.low : BOX.ink);
+  const dispBottom = y + 8 + 46;
+  // THE MESSAGE DISPLAY: what to do now, the story line's beat in the displays' yellow pixel capitals, and under it
+  // where you are (Drills done: 1 of 3; how to launch; the room), the longest form that fits a line of Inter 16.
+  // Every line at 16 or more (DESIGN-SYSTEM 8); the beat wraps, it never shrinks.
+  const my = dispBottom + 24, mh = P.y + P.h - 24 - my, PADX = 16, inner = iw - PADX * 2;
+  glass(x0, my, iw, mh);
+  const sf = storyForms(w);
+  // (the beat as large as fits: 20 down to 16, at most three lines, no word wider than the glass)
+  let bs = 20, beat;
+  for (; bs >= 16; bs--) { ctx.font = bs + 'px ' + PIXEL; beat = wrapWords(sf.beat.toUpperCase(), inner); if (beat.length <= 3 && beat.every((l) => ctx.measureText(l).width <= inner)) break; }
+  bs = Math.max(16, bs); ctx.font = bs + 'px ' + PIXEL; beat = wrapWords(sf.beat.toUpperCase(), inner);
+  ctx.font = '600 16px Inter, sans-serif';
+  let detail = null;
+  // (the longest form on one line; failing that, the longest on two: a sentence never breaks to leave "of 3" alone)
+  for (const f of sf.forms) { const ls = wrapWords(f, inner); if (ls.length === 1) { detail = ls; break; } }
+  if (!detail) for (const f of sf.forms) { const ls = wrapWords(f, inner); if (ls.length <= 2) { detail = ls; break; } }
+  if (!detail) detail = wrapWords(sf.forms[sf.forms.length - 1], inner).slice(0, 2);
+  const BL = bs + 10, DL = 22, GAP = 16, blockH = beat.length * BL + GAP + detail.length * DL;
+  let ly = my + Math.max(14, (mh - blockH) / 2);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  ctx.font = bs + 'px ' + PIXEL; ctx.fillStyle = BOX.ink;
+  for (const l of beat) { ctx.fillText(l, cx, ly + 4); ly += BL; }
+  ly += GAP; ctx.font = '600 16px Inter, sans-serif'; ctx.fillStyle = C.white;
+  let widest = 0;
+  for (const l of detail) { ctx.fillText(l, cx, ly); widest = Math.max(widest, ctx.measureText(l).width); ly += DL; }
+  ctx.font = bs + 'px ' + PIXEL; for (const l of beat) widest = Math.max(widest, ctx.measureText(l).width);
   ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-  panelUsed = { contentBottom: y + 8 + 46, panelBottom: P.y + P.h, title: ts, boxes: [b1, b2, b3, b4], pixel: pixelReady };
+  panelUsed = { contentBottom: dispBottom, panelBottom: P.y + P.h, title: ts, boxes: [b1, b2, b3, b4], pixel: pixelReady,
+    msg: { top: my, h: mh, inner, widest: Math.round(widest), blockH, beatSize: bs, over: Math.max(0, blockH + 28 - mh), beat, detail }, art: PANEL_ART[panelPic.room], artReady: imgReady(cur) };
 }
 
 // PHONE: the drawer. Its content, top to bottom: the controls row (DRAWER_ROW tall), the story line with the height,
@@ -2629,12 +2749,14 @@ function panelFit() {
     const overlap = Math.max(0, u.storyEnd + 12 - u.heightLeft) + (u.pointsLeft != null ? Math.max(0, u.secsRight + 12 - u.pointsLeft) : 0);
     return { fits: overlap === 0 && u.barW >= 96 && STRIP_H <= view.y, mode: MODE, overlapPx: Math.round(overlap), storyEnd: Math.round(u.storyEnd), heightLeft: Math.round(u.heightLeft), barW: Math.round(u.barW), secsRight: Math.round(u.secsRight), pointsLeft: u.pointsLeft == null ? null : Math.round(u.pointsLeft), points: u.points, name: u.name, line: u.line, drawerBottom: u.bottom };
   }
-  // the backbox: the title at 24 or more, every figure at its design size, the displays ending above 62% of it so the
-  // rocket shows, the panel clear of the play rect; the band's story line clear of its last pill
-  const u = panelUsed || {}, b = bandUsed || {};
-  const figs = (u.boxes || []).map((q) => q.size), bandGap = Math.round((b.lineLeft || 0) - (b.left || 0) + 24);
-  const fits = u.title >= 24 && figs.length === 4 && figs[0] === 24 && figs[1] === 20 && figs[2] === 20 && figs[3] === 24 && u.contentBottom <= panel.y + panel.h * 0.62 && u.panelBottom <= LH && panel.x >= view.x + view.w && bandGap >= 24;
-  return { fits, title: u.title, figures: figs, contentBottom: Math.round(u.contentBottom), panelBottom: u.panelBottom, frameH: LH, viewRight: view.x + view.w, panelLeft: panel.x, bandGap, line: b.line, pixelFont: u.pixel };
+  // the backbox: the title at 24 or more, every figure at its design size, the message display at least 120 tall with
+  // its lines inside it and inside its width, the panel the whole column right of the play rect, and the band clear of it
+  const u = panelUsed || {}, b = bandUsed || {}, m = u.msg || {};
+  const figs = (u.boxes || []).map((q) => q.size);
+  const fits = u.title >= 24 && figs.length === 4 && figs[0] === 24 && figs[1] === 20 && figs[2] === 20 && figs[3] === 24 && m.h >= 120 && m.over === 0 && m.widest <= m.inner
+    && u.panelBottom <= LH && panel.x >= view.x + view.w && panel.x + panel.w === LW && b.left <= panel.x - 24;
+  return { fits, title: u.title, figures: figs, contentBottom: Math.round(u.contentBottom), panelBottom: u.panelBottom, frameH: LH, viewRight: view.x + view.w, panelLeft: panel.x, panelW: panel.w,
+    msgH: Math.round(m.h), msgOver: Math.round(m.over), msgWidest: m.widest, msgInner: m.inner, beatSize: m.beatSize, beat: m.beat, detail: m.detail, art: u.art, artReady: u.artReady, pixelFont: u.pixel };
 }
 // Relative luminance of the frame in 25 overlapping windows a third of it each way (the WCAG area), for the flash check.
 let lumaCanvas = null;
