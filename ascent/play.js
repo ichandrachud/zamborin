@@ -2445,13 +2445,21 @@ const botPad = () => (MODE === 'mobile' ? 0 : 8);
 // square to the wall the camera saw every part from straight above. It stands toward the flippers' end now and looks up
 // the table, CAM_TILT degrees, through a CAM_FOV lens: bumpers' bodies, targets' faces, ramps' heights and walls' sides
 // show. render3d fits the frustum so the same span of wall fills the view, so every framing rule here holds.
-const SPAN_DESKTOP = 900, SPAN_GYM = 860, GYM_FOOT = 3025, CAM_TILT = 24, CAM_FOV = 36;
+// (2026-12-01, the owner on the desktop frame: "weirdly cropped. There is an empty space at the top and the image overlaps
+// the launcher at the bottom". The tilted table is wider at its foot than its top; framed by its height, its foot ran
+// 13 past the view on either side, the plunger under the backbox. The desktop now has a longer lens (26 degrees, the
+// approved 3D plans' game camera: less taper) and a span 9% wider, measured so the cabinet's outer faces at the foot
+// just meet the view's sides. The phone keeps its framing: there the table fills the width at the top by design.)
+const SPAN_DESKTOP = 981, SPAN_GYM = 937, GYM_FOOT = 3025, CAM_TILT = 24;
+// (harness only: ?camfov= and ?camk= try another lens and another span on the desktop frame)
+const CAM_Q = HARNESS ? new URLSearchParams(location.search) : null;
+const CAM_FOV = (CAM_Q && +CAM_Q.get('camfov')) || (MODE === 'mobile' ? 36 : 26), CAM_K = (CAM_Q && +CAM_Q.get('camk')) || 1;
 const PHONE_FIT = 620, PHONE_SPAN_MIN = 1080, PHONE_FOOT = 1012;
 let view = { x: 0, y: 0, w: 0, h: 0 }, pills = [], plungerBtn = null, panel = null, panelUsed = null;
 let cam = { cy: 2560, span: SPAN_DESKTOP, cx: 300, tilt: CAM_TILT, fov: CAM_FOV }, camReady = false;
 function spanFor(room) {
   if (MODE === 'mobile') return Math.max(PHONE_SPAN_MIN, PHONE_FIT * view.h / LW);
-  return room === 0 ? SPAN_GYM : SPAN_DESKTOP;
+  return (room === 0 ? SPAN_GYM : SPAN_DESKTOP) * CAM_K;
 }
 function layout() {
   const vx = SIDE_PAD(), vy = topBand();
