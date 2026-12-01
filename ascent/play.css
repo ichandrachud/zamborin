@@ -13,4 +13,5 @@
   pointer-events: none;
 }
 #game { position: relative; z-index: 1; }
-/* the backdrop (play.js stepBackdrop): a picture behind the inset table, set by the script */
+/* the backdrop (play.js stepBackdrop): each room's side picture behind the inset table; a new room's fades in */
+#world3d { transition: background-image 0.6s ease; }

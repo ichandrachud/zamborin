@@ -2764,11 +2764,12 @@ function cabEdge(P) {
 }
 // ---------- THE BACKDROP (2026-12-01) ----------
 // The owner: the dark margin beside the table made it look "like the edge of the table ... like a physical parlour game".
-// No cabinet now; the table stands inset in a picture of the same family and colours as the backbox's: the launch pad
-// (art/backbox.jpg), sharp and at its own brightness, fitted to the frame's height and set at its left edge, where the
-// moon, the domed base and the astronauts are (the owner's mock). The rocket's rooms stand in the picture of their goal.
-// Right of the table, the backbox's own picture reaches left to the table's wall (drawPanel).
-const BACKDROP = ['backbox', 'backbox', 'backbox', 'panel-orbit', 'panel-orbit', 'panel-orbit'];
+// No cabinet now; the table stands inset in a picture of the same family and colours as the backbox's. The owner's mock
+// put the launch-pad painting there "for position only": each training room has its own companion to its backbox panel
+// (art/side-<room>.jpg: the gym, the tank, the hall, the interest down their left side, where it shows), sharp and at its
+// own brightness, fitted to the frame's height and set at its left edge. The rocket's rooms keep the orbit painting until
+// they have theirs. Right of the table, the backbox's own picture reaches left to the table's wall (drawPanel).
+const BACKDROP = ['side-gym', 'side-tank', 'side-hall', 'panel-orbit', 'panel-orbit', 'panel-orbit'];
 let backdropOf = '';
 function backdropCss(room) {
   const wash = 'radial-gradient(110% ' + (110 * LW / LH).toFixed(3) + '% at 32% 0%, ' + C.bgTop + ' 0%, ' + C.bgMid + ' 60%, ' + C.bgBot + ' 100%)';
