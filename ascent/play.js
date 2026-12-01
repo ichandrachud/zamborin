@@ -2426,6 +2426,9 @@ const topBand = () => (MODE === 'mobile' ? STRIP_H : BAND());
 // the backbox, beside the machine. 340 across until 2026-11-29, when the owner found it as big as the game: "the game
 // should have more real estate than the scoring side". At 248 the table's column is 438 across (it was 346).
 const PANEL_W = 248, PANEL_GAP = 14;
+// (2026-12-01, the owner: "with the game more inset": the desktop's table stands this far in from the frame's left edge,
+// the backdrop's picture round it)
+const TABLE_INSET = 56;
 const botPad = () => (MODE === 'mobile' ? 0 : 8);
 // How much of the wall the camera spans, top to bottom, in world units.
 // Desktop: 1240, a whole room with a strip of the room above it (the next
@@ -2450,7 +2453,8 @@ const botPad = () => (MODE === 'mobile' ? 0 : 8);
 // 13 past the view on either side, the plunger under the backbox. The desktop now has a longer lens (26 degrees, the
 // approved 3D plans' game camera: less taper) and a span 9% wider, measured so the cabinet's outer faces at the foot
 // just meet the view's sides. The phone keeps its framing: there the table fills the width at the top by design.)
-const SPAN_DESKTOP = 981, SPAN_GYM = 937, GYM_FOOT = 3025, CAM_TILT = 24;
+// (then, the same day, "the game more inset" in a picture, TABLE_INSET: 11% wider again, the foot inside the inset view)
+const SPAN_DESKTOP = 1088, SPAN_GYM = 1040, GYM_FOOT = 3025, CAM_TILT = 24;
 // (harness only: ?camfov= and ?camk= try another lens and another span on the desktop frame)
 const CAM_Q = HARNESS ? new URLSearchParams(location.search) : null;
 const CAM_FOV = (CAM_Q && +CAM_Q.get('camfov')) || (MODE === 'mobile' ? 36 : 26), CAM_K = (CAM_Q && +CAM_Q.get('camk')) || 1;
@@ -2462,8 +2466,8 @@ function spanFor(room) {
   return (room === 0 ? SPAN_GYM : SPAN_DESKTOP) * CAM_K;
 }
 function layout() {
-  const vx = SIDE_PAD(), vy = topBand();
-  const vw = MODE === 'mobile' ? Math.max(60, LW - SIDE_PAD() * 2) : Math.max(60, LW - SIDE_PAD() * 2 - PANEL_W - PANEL_GAP);
+  const vx = SIDE_PAD() + (MODE === 'mobile' ? 0 : TABLE_INSET), vy = topBand();
+  const vw = MODE === 'mobile' ? Math.max(60, LW - SIDE_PAD() * 2) : Math.max(60, LW - SIDE_PAD() * 2 - PANEL_W - PANEL_GAP - TABLE_INSET);
   const vh = Math.max(60, LH - topBand() - botPad());
   view = { x: vx, y: vy, w: vw, h: vh };
   // (the backbox is the whole column right of the table since 2026-11-30, the owner: the picture behind the scores
@@ -2477,8 +2481,7 @@ function layout() {
   plungerBtn = MODE === 'mobile' ? { cx: LW / 2 + (478 - 300) * kPh, cy: LH - 12 - UI.PILL.iconW / 2, r: UI.PILL.iconW / 2 } : null;
   cam.span = spanFor(world ? world.room : 0);
   if (r3d) {
-    glCanvas.style.background = 'radial-gradient(110% ' + (110 * LW / LH).toFixed(3) + '% at 32% 0%, ' + C.bgTop + ' 0%, ' + C.bgMid + ' 60%, ' + C.bgBot + ' 100%)';
-    backdrop.key = '';      // (the backdrop goes back on over this wash: stepBackdrop)
+    backdropOf = ''; stepBackdrop();
     r3d.layout(LW, LH, view, DPR);
     r3d.setView(cam);
   }
@@ -2747,39 +2750,34 @@ const imgReady = (im) => im && im.complete && im.naturalWidth > 0;
 // height of the climb (the camera moves along it). Returns where it crosses the frame's top (x0) and where it reaches
 // the column (y1), or null when it never shows left of the column (no 3D, or a framing where the table is wider).
 const PANEL_BLEED = 40;
-// ---------- THE BACKDROP (2026-12-01) ----------
-// The owner: the dark margin beside the table made it look "like the edge of the table ... like a physical parlour game";
-// so no cabinet, and a background, "the picture on left and right ... of the same family and colours". Behind the table
-// is the room's own backbox picture, at the size and place the panel draws it, carried on to the left (every other copy
-// mirrored, so there is no seam), softened and a little darker so the table stays the figure. It changes with the room
-// (a 0.6 s cross-fade, the panel's). In focus mode the page round the frame takes the same picture.
-const BACK_BLUR = 7, BACK_DIM = 0.78;
-const backdrop = { key: '', room: -1 };
-function composeBackdrop(room) {
-  const im = panelImg(room); if (!imgReady(im)) return null;
-  const W = Math.round(LW), H = Math.round(LH), pad = BACK_BLUR * 3, c = document.createElement('canvas'); c.width = W; c.height = H;
-  const t = document.createElement('canvas'); t.width = W + pad * 2; t.height = H + pad * 2;
-  const g = t.getContext('2d');
-  let x0, y0, dw, dh;
-  if (panel) { const bx = panel.x - PANEL_BLEED, bw = panel.w + PANEL_BLEED, k = Math.max(bw / im.naturalWidth, panel.h / im.naturalHeight); dw = im.naturalWidth * k; dh = im.naturalHeight * k; x0 = bx + (bw - dw) / 2; y0 = panel.y + (panel.h - dh) / 2; }
-  else { const k = Math.max(W / im.naturalWidth, H / im.naturalHeight); dw = im.naturalWidth * k; dh = im.naturalHeight * k; x0 = (W - dw) / 2; y0 = (H - dh) / 2; }
-  g.translate(pad, pad);
-  for (let i = -8; i <= 2; i++) {
-    const x = x0 + i * dw; if (x > W + pad || x + dw < -pad) continue;
-    g.save(); if (i % 2) { g.translate(x + dw, 0); g.scale(-1, 1); g.drawImage(im, 0, y0, dw, dh); } else g.drawImage(im, x, y0, dw, dh); g.restore();
-  }
-  const cg = c.getContext('2d'); cg.filter = 'blur(' + BACK_BLUR + 'px) brightness(' + BACK_DIM + ')'; cg.drawImage(t, -pad, -pad);
-  return c.toDataURL('image/jpeg', 0.84);
+// where the table's right wall meets the column: a line up the frame, from the projection of that wall's top (the gym's
+// plunger lane's outer wall, or the room's own wall), so the panel's picture can run left to it above that point
+function cabEdge(P) {
+  if (!r3d || !world) return null;
+  const xw = world.room === 0 ? 606 : SIM.ROOMS[world.room].xr + 4;
+  const a = W2S(xw, cam.cy - 300, 40), b = W2S(xw, cam.cy + 300, 40);
+  if (!(Math.abs(b[1] - a[1]) > 1) || !(Math.abs(b[0] - a[0]) > 0.01)) return null;
+  const x0 = a[0] + (0 - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);
+  if (!(x0 < P.x - 0.5)) return null;
+  const y1 = a[1] + (P.x - a[0]) * (b[1] - a[1]) / (b[0] - a[0]);
+  return y1 > 0 ? { x0, y1: Math.min(LH, y1) } : null;
 }
-// each frame: the backdrop for the room the ball is in, rebuilt when the room, the frame or the picture changes
+// ---------- THE BACKDROP (2026-12-01) ----------
+// The owner: the dark margin beside the table made it look "like the edge of the table ... like a physical parlour game".
+// No cabinet now; the table stands inset in a picture of the same family and colours as the backbox's: the launch pad
+// (art/backbox.jpg), sharp and at its own brightness, fitted to the frame's height and set at its left edge, where the
+// moon, the domed base and the astronauts are (the owner's mock). The rocket's rooms stand in the picture of their goal.
+// Right of the table, the backbox's own picture reaches left to the table's wall (drawPanel).
+const BACKDROP = ['backbox', 'backbox', 'backbox', 'panel-orbit', 'panel-orbit', 'panel-orbit'];
+let backdropOf = '';
+function backdropCss(room) {
+  const wash = 'radial-gradient(110% ' + (110 * LW / LH).toFixed(3) + '% at 32% 0%, ' + C.bgTop + ' 0%, ' + C.bgMid + ' 60%, ' + C.bgBot + ' 100%)';
+  return 'url(./art/' + BACKDROP[room] + '.jpg?v=1) left center / auto 100% no-repeat, ' + wash;
+}
 function stepBackdrop() {
   if (!r3d || !world) return;
-  const room = world.room, im = panelImg(room), key = room + ':' + LW + 'x' + LH + ':' + (panel ? Math.round(panel.x) : 'm') + ':' + imgReady(im);
-  if (key === backdrop.key) return;
-  backdrop.key = key;
-  const url = composeBackdrop(room); if (!url) return;
-  glCanvas.style.backgroundImage = 'url(' + url + ')'; glCanvas.style.backgroundSize = '100% 100%';
-  document.body.style.setProperty('--ascent-backdrop', 'url(' + url + ')');
+  const b = BACKDROP[world.room] + ':' + LW + 'x' + LH; if (b === backdropOf) return;
+  backdropOf = b; glCanvas.style.background = backdropCss(world.room);
 }
 // words wrapped to a width in the current font
 function wrapWords(text, width) {
@@ -2799,8 +2797,7 @@ function drawPanel(w) {
   // meets the column there was bare background, up to 36 wide. The painting now runs left to that face: fitted to the
   // column widened by PANEL_BLEED (the paintings are wider than the column, so this is a crop, never a stretch) and
   // clipped to the column plus that wedge.)
-  // (2026-12-01: there is no cabinet now; the backdrop carries the picture on to the left, so the column stops at its edge)
-  const E = null, bx = P.x - PANEL_BLEED, bw = P.w + PANEL_BLEED;
+  const E = cabEdge(P), bx = P.x - PANEL_BLEED, bw = P.w + PANEL_BLEED;
   const cover = (im, a) => {
     if (!imgReady(im) || a <= 0) return;
     const k = Math.max(bw / im.naturalWidth, P.h / im.naturalHeight), dw = im.naturalWidth * k, dh = im.naturalHeight * k;

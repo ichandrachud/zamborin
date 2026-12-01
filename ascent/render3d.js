@@ -630,6 +630,19 @@ export function create(o) {
     put('rail', cg.geo());
     for (const x of [CAB_X0 + 8, CAB_X1 - 8]) inv('guide', x, 1500, 'side rail');
   }
+  // (no cabinet: the table stands inset in the backdrop's picture, play.js. A soft shadow falls from its outer edges onto
+  // that picture, so the table sits on it rather than being cut out of it: value at the edge, no line)
+  if (!CABINET) {
+    const c = cv(128, 4), g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 128, 0);
+    gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.22)'); gr.addColorStop(0.9, 'rgba(0,0,0,0.5)'); gr.addColorStop(1, 'rgba(0,0,0,0.58)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 4);
+    const tex = ctex(c), y0 = CAB_TOP, y1 = APRON_Y1 + 30, W = 46;
+    for (const [x0, flip] of [[-W, false], [607, true]]) {
+      const m = new Mesh(flat(new PlaneGeometry(W, y1 - y0)), new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
+      if (flip) { m.scale.x = -1; }
+      m.position.set(WX(x0 + W / 2), -0.6, WZ((y0 + y1) / 2)); m.renderOrder = -4; scene.add(m);
+    }
+  }
   // the sky over the machine, over the capsule: space, deepening upward (the training centre's dawn was over the hall's
   // roof, where the rocket's engines stand now)
   {
