@@ -346,7 +346,8 @@ function misOutcome(w0, side, flipAt) {
     if (w.rail === SIM.HOIST.id) { r.add('hoistRide'); break; }
     if (w.rail === SIM.AIRLIFT.id) { r.add('airlift'); break; }
     if (w.rail === SIM.LOOP.id && w.rs_ > SIM.LOOP.L * 0.6) { r.add('loopRide'); break; }
-    if (w.hold >= 0 && SIM.SAUCERS[w.hold].kind === 'scoop') { r.add('scoop'); break; }
+    // (the hall as a building, 2026-12-01: the simulator is a ramp into the capsule, which holds the ball on the ramp)
+    if (w.rail === SIM.SIMR.id && w.simHold >= 0) { r.add('scoop'); break; }
     if (w.hold >= 0 && SIM.SAUCERS[w.hold].kind === 'watch') { r.add('lap'); break; }      // (the gym's: the running track to the stopwatch)
     if (w.phase !== 'play') break;
     if (w.room !== room) { r.add(w.room < room ? 'fall' : 'up'); break; }
@@ -386,10 +387,14 @@ function misValue(room, w, r) {
     else if (st.part === 'dive') v = r.has('dive') ? 1 : deck ? 0.37 : 0;      // (a visit to the gantry leaves by the dive hole 37% of the time)
     else if (st.part === 'buoys') v = [0, 1, 2].filter((k) => r.has('buoy' + k) && !M.seen.includes(k)).length / 3;
   } else {
-    if (['loop', 'spin', 'lanes'].includes(st.part)) v = ride ? 1 : 0;
-    else if (st.part === 'beacons') v = r.has('beacon') ? 1 : ride ? 0.6 : 0;
-    else if (st.part === 'screen') v = r.has('screens') ? 0.5 : ride ? 0.4 : 0;
-    else if (st.part === 'flags') v = r.has('flags') ? 1 : 0;
+    // (the hall as a building, 2026-12-01: the loop lands on the gallery at the S I M lanes; the simulator launches the ball
+    // up onto it among the beacons; the screens stand in its lip, struck from the floor or the deck)
+    const sim = r.has('scoop');
+    if (['loop', 'spin'].includes(st.part)) v = ride ? 1 : 0;
+    else if (st.part === 'lanes') v = ride ? 1 : sim ? 0.5 : 0;
+    else if (st.part === 'beacons') v = r.has('beacon') ? 1 : sim ? 0.8 : ride ? 0.6 : 0;
+    else if (st.part === 'screen') v = r.has('screens') ? 0.5 : ride || sim ? 0.4 : 0;
+    else if (st.part === 'flag') v = r.has('flags') ? 1 : 0;      // (it read 'flags', the bank's name, and no step has that part: Power failure's flag was never aimed at)
   }
   if (r.has('fall')) v -= 0.25;
   return v;

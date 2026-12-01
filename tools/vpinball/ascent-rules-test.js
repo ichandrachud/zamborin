@@ -190,7 +190,8 @@ const facing = (T, d, v) => at(T[0] + T[5] * d, T[1] + T[6] * d, -T[5] * v, -T[6
   const L = S.LANES[1], w = at(L.x[1], L.y - 40, 0, 80); w.fl = 1; run(w, 0.8); ok(w.g.lanesP[1] === 1, 'a ball dropping through the tank\'s middle top lane lights it'); }
 { // every room's pop bumpers kick
   // (the gym's corner one, under the balcony's top beside the pier, is struck from below)
-  let k = 0; S.BUMPERS.forEach(([x, y, r], i) => { const below = i === 8 || i === 2, w = at(i === 2 ? x - 14 : x, below ? y + r + 55 : y - r - 40, 0, below ? -600 : 500); if (S.GANTRY.includes(i)) w.fl = 1; run(w, 0.3); if (w.bumpT[i] > 0) k++; }); ok(k === S.BUMPERS.length, 'all ' + S.BUMPERS.length + ' pop bumpers kick (' + k + ')'); }
+  // (the hall's beacons, on its gallery under the S I M lanes, are struck from the side)
+  let k = 0; S.BUMPERS.forEach(([x, y, r, rm], i) => { const below = i === 8 || i === 2, sd = rm === 2 && Math.hypot(x - r - 32 - 300, y - 352) < S.HP.faceR + 20 ? -1 : 1, w = rm === 2 ? at(x - sd * (r + 32), y, sd * 500, 0) : at(i === 2 ? x - 14 : x, below ? y + r + 55 : y - r - 40, 0, below ? -600 : 500); if (S.GANTRY.includes(i) || rm === 2) w.fl = 1; run(w, 0.3); if (w.bumpT[i] > 0) k++; }); ok(k === S.BUMPERS.length, 'all ' + S.BUMPERS.length + ' pop bumpers kick (' + k + ')'); }
 { // the ways up end in one-way gates: the ball pushes out into the room above
   const w = atMouth(2600); run(w, 6, (q) => q.room === 1 && q.rail < 0); run(w, 0.3); ok(w.gateT.some((t) => t > 0), 'the gym\'s ramp pushes the ball out through its gate into the tank'); }
 { // a ball rolling down the wall onto an outlane's deflector rolls off its tip, never rests there (the gym's left one is the
@@ -353,15 +354,43 @@ console.log('the hall\'s gate');
   const w = mk(); run(w, 0.4, (q) => q.rail >= 0); ok(w.rail < 0 && (w.stats.hallHits || 0) >= 1 && !S.hallOpen(w), 'the shut gate turns a ball away from the loading ramp');
   const w2 = openedH(mk()); run(w2, 0.4, (q) => q.rail >= 0); ok(w2.rail === L.id, 'open, the same shot rides the loading ramp'); }
 console.log('the hall: the loop, the simulator and its missions');
-{ // the simulator: holds the ball with the menu open, then the chosen mission starts and it fires the ball up into the beacons
-  const s0 = S.SAUCERS[3]; const w = at(s0.x, s0.y + 60, 0, -500); run(w, 0.6, (q) => q.hold >= 0); const menu = w.g.M[2].menu;
+{ // the simulator (2026-12-01, the hall as a building): its ramp carries the ball into the capsule, which holds it with the
+  // menu open; the chosen mission starts and the capsule launches the ball on up the ramp onto the gallery, into the beacons
+  const L = S.SIMR, w = at(L.X[0] - L.t0[0] * 30, L.Y[0] - L.t0[1] * 30, L.t0[0] * 500, L.t0[1] * 500);
+  run(w, 2, (q) => q.simHold >= 0); const held = w.rail === L.id && w.simHold >= 0, menu = w.g.M[2].menu;
   S.setKeys(w, true, false); S.setKeys(w, false, false); const sel = w.g.M[2].sel;
-  let beacon = false; run(w, K.MENU_HOLD + 1.5, (q) => { if (S.BEACONS.some((i) => q.bumpT[i] === q.t)) beacon = true; return beacon; });
-  ok(menu && sel === 3 && w.g.M[2].run === 3 && beacon, 'the simulator holds the ball with the menu open (a left flip: the exam); the mission starts, the ball fired up into the beacons'); }
-{ // the loop: a good shot rides over the top into the S I M lanes, turning the spinner; a weak one rolls back out
+  let beacon = false, fl = -1; run(w, K.MENU_HOLD + 2.5, (q) => { if (S.BEACONS.some((i) => q.bumpT[i] === q.t)) { beacon = true; fl = q.fl; } return beacon; });
+  ok(held && menu && sel === 3 && w.g.M[2].run === 3 && beacon && fl === 1, 'the simulator\'s capsule holds the ball with the menu open (a left flip: the exam); the mission starts, the ball launched up onto the gallery into the beacons'); }
+{ // a weak shot into the simulator is carried in all the same (its chain), as the scoop took any ball that reached it
+  const L = S.SIMR, w = at(L.X[0] - L.t0[0] * 24, L.Y[0] - L.t0[1] * 24, L.t0[0] * 300, L.t0[1] * 300);
+  run(w, 3, (q) => q.simHold >= 0); ok(w.simHold >= 0, 'a slow ball into the simulator\'s mouth is carried into the capsule'); }
+{ // the loop: a good shot rides over the pump room onto the gallery, turning the spinner; a weak one rolls back out
   const L = S.LOOP, mk = (v) => { const w = at(L.X[0] - L.t0[0] * 30, L.Y[0] - L.t0[1] * 30, L.t0[0] * v, L.t0[1] * v); return w; };
   const w = mk(1300); run(w, 3, (q) => q.stats.loops > 0 && q.rail < 0); const w2 = mk(500); run(w2, 3, (q) => q.stats.loopFails > 0);
-  ok(w.stats.loops === 1 && w.y < 160 && w.x > 380 && (w.stats.spins || 0) >= 8 && w2.stats.loops === 0 && w2.stats.loopFails === 1, 'a loop shot rides over the top into the S I M lanes (' + Math.round(w.x) + ', ' + Math.round(w.y) + '), the spinner turns ' + w.stats.spins + '; too weak it rolls back'); }
+  ok(w.stats.loops === 1 && w.fl === 1 && w.y < 120 && w.x > 250 && (w.stats.spins || 0) >= 8 && w2.stats.loops === 0 && w2.stats.loopFails === 1 && w2.fl === 0, 'a loop shot rides over the top onto the gallery (' + Math.round(w.x) + ', ' + Math.round(w.y) + ', floor ' + w.fl + '), the spinner turns ' + w.stats.spins + '; too weak it rolls back out'); }
+{ // the hall as a building (2026-12-01): every ball on the gallery comes back down to the floor, by the drop or the open left
+  // wing, none caught (60 balls at rest across the deck)
+  const inP = (x, y, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+  let n = 0, down = 0, nudges = 0;
+  for (let s = 1; n < 60 && s < 4000; s++) { const x = 180 + (s * 53 % 375), y = 20 + (s * 71 % 300);
+    if (Math.hypot(x - 300, y - 352) < S.HP.faceR + 20 || y > S.HALL.dropY(Math.max(x, S.HALL.drop[0][0])) - 6 || inP(x, y, S.HALL.pump)) continue;
+    if (S.CIRC.some((c) => c[5] !== 0 && Math.hypot(x - c[0], y - c[1]) < c[2] + 20)) continue;
+    if (S.HP.lanes.guides.some((gx) => Math.abs(x - gx) < 20 && y > S.HP.lanes.g0 - 20 && y < S.HP.lanes.g1 + 20)) continue;
+    n++; const w = at(x, y, 0, 0, s); w.fl = 1; run(w, 15, (q) => q.fl === 0 && q.y > 400); if (w.fl === 0 && w.y > 400) down++; nudges += w.stats.nudges; }
+  ok(n === 60 && down >= 59 && nudges <= 2, 'balls dropped on the gallery come down to the floor: ' + down + ' of ' + n + ' within 15 s, nudged ' + nudges); }
+{ // the loop's rides light every one of the S I M lanes (it lets the ball out over S at a range of speeds)
+  const L = S.LOOP, lit = [0, 0, 0];
+  for (let s = 1; s <= 40; s++) { const v = 1000 + (s * 37 % 600), w = at(L.X[0] - L.t0[0] * 30, L.Y[0] - L.t0[1] * 30, L.t0[0] * v, L.t0[1] * v, s); run(w, 4); [35, 36, 37].forEach((k, j) => { if (w.rollT[k] > 0) lit[j]++; }); }
+  ok(lit.every((c) => c >= 4), 'forty loop rides roll down every S I M lane (S ' + lit[0] + ', I ' + lit[1] + ', M ' + lit[2] + ')'); }
+{ // the screens stand in the gallery's lip: struck from the floor below and from the deck above
+  // (the third, at 80 degrees: clear of the beacons and the lanes on the deck behind it)
+  const sc = S.HP.screens[2], hx = 300, hy = 352, ux = (hx - sc[0]) / S.HP.faceR, uy = (hy - sc[1]) / S.HP.faceR;
+  const w = at(sc[0] + ux * 40, sc[1] + uy * 40, -ux * 400, -uy * 400); run(w, 0.4); const below = w.standT[4] > 0;
+  const w2 = at(sc[0] - ux * 40, sc[1] - uy * 40, ux * 300, uy * 300); w2.fl = 1; run(w2, 0.4); const above = w2.standT[4] > 0;
+  ok(below && above, 'a screen is struck from the floor (' + below + ') and from the gallery (' + above + ')'); }
+{ // the tank's line comes up through the floor at the hatch, onto the hall floor
+  const w = at(S.RAMP_P.X[0], S.RAMP_P.Y[0]); w.fl = 1; R.enterRail(w, S.RAMP_P, 420); run(w, 6, (q) => q.rail < 0);
+  ok(w.room === 2 && w.fl === 0 && Math.hypot(w.x - S.HP.hatch[0], w.y - S.HP.hatch[1]) < 30, 'the tank\'s line lets the ball out on the hall floor at the hatch (' + Math.round(w.x) + ', ' + Math.round(w.y) + ')'); }
 { // Centrifuge: three loops
   const w = startMis(at(300, 500), 2, 0); R.mis(w, 2, 'loop'); R.mis(w, 2, 'loop'); const two = w.g.M[2].passed[0]; R.mis(w, 2, 'loop');
   ok(two < 0 && w.g.M[2].passed[0] >= 0, 'Centrifuge: the third loop passes it'); }
