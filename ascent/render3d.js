@@ -1903,10 +1903,9 @@ export function create(o) {
     // ======== THE CRANE over the suit, on the gantry ========
     {
       const [sx, sy0] = TPB.suit, sy = T1(sy0), top = DECK + 58;
-      for (const x of [sx - 34, sx + 34]) box(yellow, 6, top - DECK, 6, x, sy - 40, DECK + (top - DECK) / 2);
-      box(yellow, 80, 8, 9, sx, sy - 40, top);
-      box(yellowDk, 16, 9, 14, sx, sy - 40, top - 8);
-      rod(M.gun, [sx, sy - 40, top - 12], [sx, sy - 28, DECK + 26], 0.9);
+      // (it hangs from the hoist's overhead track, which runs over it; a trolley on the track, a cable down)
+      void top; box(yellowDk, 14, 8, 16, 154, sy - 40, 60);
+      rod(M.gun, [154, sy - 40, 56], [sx, sy - 28, DECK + 26], 0.9);
       rod(M.gun, [sx, sy - 28, DECK + 26], [sx - 6, sy - 18, DECK + 14], 0.8); rod(M.gun, [sx, sy - 28, DECK + 26], [sx + 6, sy - 18, DECK + 14], 0.8);
       // the suit, lying along the gantry (upright, it hangs from the hook as it does in the painting): white, a gold visor
       const g = new Group(); g.position.set(WX(sx), DECK + 4, WZ(sy + 2)); scene.add(g);
@@ -1971,11 +1970,13 @@ export function create(o) {
           if (i) acc += Math.hypot(side[i][0] - side[i - 1][0], side[i][1] - side[i - 1][1]);
           if (acc >= 30 || i === side.length - 1) { const p = side[i]; rod(yellow, [p[0], p[1], p[2]], [p[0], p[1], p[2] + 17], 1.5); if (last) rod(yellowDk, last, [p[0], p[1], p[2] + 17], 1.1); last = [p[0], p[1], p[2]]; acc = 0; }
         }
-        // below its rising floor, a steel skirt to the playfield (the physics' walls either side of the chain)
+        // below its rising floor, a steel skirt to the playfield (the physics' walls either side of the chain); over the gantry,
+        // its overhead track stands on yellow posts
         const sTop = (() => { for (const p of pts) if (p[1] <= T1(222)) return p[3]; return r.L; })();
         const low = pts.filter((p) => p[3] >= 8 && p[3] <= sTop);
         if (low.length > 1) sweep(M.satin, low.map((p) => [p[0], p[1]]), (i) => boxProf(1.4, 0, Math.max(16, low[i][2] - 2), sd * (half + 1)));
       }
+      for (const [x, ly, z] of [[148, 96, 62], [222, 30, 72]]) { box(yellow, 6, z - DECK, 6, x, T1(ly), DECK + (z - DECK) / 2); }
       // its mouth: a striped lip on the floor, and a rubber-ringed post either side
       for (const gp of r.gate) { put('chrome', placed(new CylinderGeometry(4, 4, 26, 12), gp[0], gp[1], 13)); put('rubberRed', placed(flat(new TorusGeometry(5.5, 2.4, 10, 22)), gp[0], gp[1], 9)); acorn(gp[0], gp[1], 26, 3.6); }
       inv('guide', r.X[r.n >> 1], r.Y[r.n >> 1], 'hoist');
@@ -2042,7 +2043,7 @@ export function create(o) {
     const M = w.g.M && w.g.M[1], st = SIM.misStep ? SIM.misStep(w, 1) : null, part = st ? st.part : '', br = REDUCED ? 1 : 0.72 + 0.28 * Math.cos(clock * Math.PI * 2 * 0.6);
     const set = (o, v) => { o.tgt = v; };
     TANKB.lanes.forEach((o, i) => set(o, w.g.lanesP[i] || t - w.g.laneTP < 0.9 ? 1 : 0));
-    TANKB.suit.forEach((o, i) => set(o, part === 'suit' ? (i < M.cnt ? 1 : 0.18) : 0));
+    TANKB.suit.forEach((o, i) => set(o, M && M.run === 0 ? (i < M.cnt ? 1 : 0.18) : 0));      // (Suit check: rides on the hoist)
     TANKB.bolts.forEach((o, i) => set(o, part === 'gantry' ? (i < M.cnt ? 1 : 0.18) : 0));
     TANKB.tools.forEach((o, i) => set(o, w.drops[6 + i] ? (part === 'tool' ? 0.3 * br : 0) : 1));
     set(TANKB.dive, part === 'dive' ? br : 0.12);
@@ -2050,7 +2051,7 @@ export function create(o) {
       o.cur = REDUCED ? o.tgt : o.cur < o.tgt ? Math.min(o.tgt, o.cur + rdt / 0.06) : Math.max(o.tgt, o.cur - rdt / 0.14);
       o.mat.color.copy(o.c).multiplyScalar(0.18 + 1.1 * o.cur); o.glow.material.opacity = 0.55 * o.cur;
     }
-    if (TANKB.suitMat) TANKB.suitMat.emissiveIntensity = part === 'suit' ? 0.1 + 0.15 * br : 0;
+    if (TANKB.suitMat) TANKB.suitMat.emissiveIntensity = M && M.run === 0 ? 0.1 + 0.15 * br : 0;
     // the tank's bubbles: rising in a column from the capsule toward the top hatch, faster while the airlock's ride runs
     const ride = w.rail >= 0 && SIM.AIRLIFT && w.rail === SIM.AIRLIFT.id, sp = ride ? 0.5 : 0.08;
     const r = SIM.AIRLIFT, bm3 = new Matrix4(), q3 = new Quaternion(), s3 = new Vector3(), v3 = new Vector3();

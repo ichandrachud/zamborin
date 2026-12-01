@@ -166,7 +166,7 @@ const SIM = (function () {
     MENU_HOLD: 2.6,       // the simulator holds the ball this long while its mission menu is open (SCOOP_HOLD otherwise)
     MIS_CLOCK: 10,        // grade 2: seconds for the second part, once the first is done (missed: back to the first)
     EXAM_T: 45,           // grade 4: seconds for the whole exam (the hall's)
-    EXAM_T_TANK: 65,      // the tank's: its parts are rides of their own now (the airlock's lift, the hoist, the right tube timed to a burst); at 50 the strong bot passed 3% of tries (the water tank's, at 50: 23%)
+    EXAM_T_TANK: 80,      // the tank's: its parts are rides of their own now (the airlock's lift, the hoist, the right tube timed to a burst); the strong bot passed 3% of tries at 50, 2% at 65, 11% at 80 (the water tank's, at 50: 23%)
     MIS_PTS: [25000, 50000, 100000, 250000],    // a mission passed, by grade
     MIS_O2: [15, 20, 30, 999],                  // and the air it gives back (the exam: a full tank)
     // THE TANK as a building (2026-12-01): the rides between its floors
@@ -288,7 +288,10 @@ const SIM = (function () {
     // (the mouths on the left and right are each turned to face the far flipper, on its measured shots (2026-12-01, the
     // tank dry): the right flipper's cross shots reach y 660 at x 140-220 heading 27-35 degrees left of straight up)
     hoistTurn: -28,
-    hoist: [[186, 624, 0], [181.3, 615.2, 0.5], [176.6, 606.3, 1.2], [170, 592, 3], [160, 560, 6], [156, 520, 10], [154, 480, 14], [154, 400, 27], [154, 320, 40], [154, 262, 46], [154, 210, 46], [154, 156, 46]],
+    // (up the left of the tank, through a flap in the gantry's floor, then over the top on an overhead track and down into
+    // the A I R lanes, over the bumpers. It let the ball out at the suit first: every ride rang the suit and rolled straight
+    // on into the dive hole, 80 rides in 80, and not one gantry bumper)
+    hoist: [[186, 624, 0], [181.3, 615.2, 0.5], [176.6, 606.3, 1.2], [170, 592, 3], [160, 560, 6], [156, 520, 10], [154, 480, 14], [154, 400, 27], [154, 320, 40], [154, 262, 46], [154, 210, 46], [154, 156, 50], [154, 100, 62], [160, 54, 72], [184, 26, 74], [220, 16, 72], [248, 22, 62], [260, 32, 52]],
     hoistMouth: 30,
     deck: 46,                                    // the gantry's height over the playfield
     shelf: [[22, 150], [116, 170], [436, 212]],  // the gantry's floor, sloping down to the ladder
@@ -1120,7 +1123,9 @@ const SIM = (function () {
   // again). A mission's clock (the exam's): seconds for the whole of it. say: the step, in the words the display shows.
   const MISSIONS = {
     1: [
-      { key: 'suit', name: 'Suit check', grade: 1, steps: [{ part: 'suit', n: 3, say: 'Hit the suit' }] },
+      // (2026-12-01: three rides on the hoist, whose track the suit hangs from: the first mission teaches the room's start shot.
+      // Hits on the suit could not stay: up on the gantry the bumpers and the lanes are where the ball goes)
+      { key: 'suit', name: 'Suit check', grade: 1, steps: [{ part: 'hoist', n: 3, say: 'Ride the hoist' }] },
       // (2026-12-01: up through the water and back down into it. It was the A I R lanes then the airlock: on the gantry the
       // lanes are lit by falls from the hall, a visit from below passed one in 1.2, and the strong bot passed it 0 times in 28)
       { key: 'airlock', name: 'Airlock', grade: 2, steps: [{ part: 'airlock', say: 'The airlock' }, { part: 'dive', clock: K.MIS_CLOCK, say: 'The dive hole' }] },
@@ -1736,7 +1741,7 @@ const SIM = (function () {
       // the hoist's top, on the gantry: the mission chosen on the way up starts, and the ball goes up at the suit
       w.stats.hoists++; score(w, 2500); shot(w, 'hoist'); ev(w, 'neck');
       closeMenu(w, 1); mis(w, 1, 'hoist');
-      release(w, r.X[r.n - 1], r.Y[r.n - 1], (rng(w) - 0.5) * 40, -K.HOIST_OUT * jit(w, 0.08), r.fl1);
+      release(w, r.X[r.n - 1], r.Y[r.n - 1], r.t1[0] * 160 * jit(w, 0.15), Math.max(60, r.t1[1] * 160), r.fl1);
     } else if (r === AIRLIFT) {
       // up through the water and out onto the gantry, among the bumpers
       score(w, 2500); shot(w, 'airlift'); ev(w, 'neck');

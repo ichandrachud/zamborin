@@ -220,7 +220,7 @@ const seen = (w, sec, f) => { const evs = []; run(w, sec, (q) => { evs.push(...q
   const lanes0 = w.g.lanesP.join(''); run(w, 4, (q) => q.rail < 0);
   ok(rode && menu && sel === 2 && w.g.lanesP.join('') === lanes0, 'a ball shot into the hoist\'s mouth rides the chain with the menu open; two right flips choose the third mission (' + sel + '), and move no lane');
   const evs = seen(w, 1);
-  ok(w.g.M[1].run === 2 && !w.g.M[1].menu && w.fl === 1 && w.stats.hoists === 1 && evs.includes('S:suit'), 'at the top the chosen mission starts and the ball goes up onto the gantry, into the suit'); }
+  ok(w.g.M[1].run === 2 && !w.g.M[1].menu && w.fl === 1 && w.stats.hoists === 1 && evs.includes('S:lanes'), 'at the top the chosen mission starts and the hoist\'s overhead track drops the ball into the A I R lanes, on the gantry'); }
 { // the airlock: holds the ball, then the bubbles carry it up through the water and out onto the gantry
   const f = S.SAUCERS.find((q) => q.kind === 'airlock'); const w = at(f.x, f.y + 40, 0, -500); run(w, 0.3, (q) => q.hold >= 0);
   const held = w.hold === f.i; let lifted = false; run(w, K.FEED_HOLD + 0.2, (q) => { if (q.rail === S.AIRLIFT.id) lifted = true; return lifted; }); run(w, 5, (q) => q.rail < 0);
@@ -236,11 +236,11 @@ const seen = (w, sec, f) => { const evs = []; run(w, sec, (q) => { evs.push(...q
   const w = bell(1); K.VENT_FORCE = true; let rode = false; run(w, 3, (q) => { if (q.rail === S.RAMP_P.id) rode = true; return q.fl === 1 && q.rail < 0; }); K.VENT_FORCE = null;
   ok(!rode && w.stats.necks[1] === 0 && w.stats.hatchHits >= 1 && w.room === 1 && w.fl === 1, 'the shut hatch turns the right tube\'s ride out onto the gantry (' + w.stats.hatchHits + ') and never up the bubble line'); }
 { // Suit check: three suit hits, not two, not three in one instant
-  const w = startMis(tankAt(300, 400), 1, 0); for (let i = 0; i < 2; i++) { R.hitStand(w, 1); w.t += 0.5; } const two = w.g.M[1].passed[0];
+  const w = startMis(tankAt(300, 400), 1, 0); for (let i = 0; i < 2; i++) R.mis(w, 1, 'hoist'); const two = w.g.M[1].passed[0];
   const w2 = startMis(tankAt(300, 400), 1, 0); for (let i = 0; i < 3; i++) R.hitStand(w2, 1);
-  const o2 = w.g.o2 - 20; w.g.o2 = o2; const p0 = w.g.points; R.hitStand(w, 1);
+  const o2 = w.g.o2 - 20; w.g.o2 = o2; const p0 = w.g.points; R.mis(w, 1, 'hoist');
   ok(two < 0 && w2.g.M[1].passed[0] < 0 && w.g.M[1].passed[0] >= 0 && K.MIS_PTS[0] === 25000 && w.g.points - p0 >= 25000 && Math.abs(w.g.o2 - (o2 + K.MIS_O2[0])) < 0.01,
-    'Suit check: the third suit hit passes it, +25,000 and +' + K.MIS_O2[0] + ' s; two do not, nor three in one instant'); }
+    'Suit check: the third ride up the hoist passes it, +25,000 and +' + K.MIS_O2[0] + ' s; two do not, nor hits on the suit'); }
 { // a step counts only its own part, only in order: Spacewalk repair
   const w = startMis(tankAt(300, 400), 1, 2); const b0 = w.g.balls; const booth = S.SAUCERS.find((q) => q.booth);
   R.mis(w, 1, 'booth'); R.hitDrop(w, 6); const early = w.g.M[1].step;
@@ -262,7 +262,7 @@ const seen = (w, sec, f) => { const evs = []; run(w, sec, (q) => { evs.push(...q
   ok(w.g.M[1].passed[1] >= 0, 'a ball rolling into the dive hole is the Airlock\'s second part'); }
 { // two passed open the hatch, a moment later; one does not
   const w = tankAt(300, 400); const hold = (sec) => { for (let i = 0; i < Math.round(HZ * sec); i++) { S.stepOnce(w); w.x = 300; w.y = 1400; w.vx = w.vy = 0; } };
-  startMis(w, 1, 0); for (let i = 0; i < 3; i++) { R.hitStand(w, 1); w.t += 0.5; } hold(2); const one = S.hatchOpen(w);
+  startMis(w, 1, 0); for (let i = 0; i < 3; i++) R.mis(w, 1, 'hoist'); hold(2); const one = S.hatchOpen(w);
   startMis(w, 1, 1); R.mis(w, 1, 'airlock'); R.mis(w, 1, 'dive'); const early = S.hatchOpen(w); hold(K.DRILL_TRAVEL + K.GATE_DROP + 0.05);
   ok(!one && !early && S.hatchOpen(w) && w.notes.some((n) => n.text.startsWith('Hatch open')), 'one mission passed leaves the hatch shut; the second opens it ' + (K.DRILL_TRAVEL + K.GATE_DROP).toFixed(1) + ' s later');
   const V = S.VENTS[1]; w.x = (V.x0 + V.x1) / 2; w.y = (V.y0 + V.y1) / 2; w.px = w.x; w.py = w.y; w.vx = 0; w.vy = -200; K.VENT_FORCE = true; run(w, 6, (q) => q.room === 2 && q.rail < 0); K.VENT_FORCE = null;
@@ -276,7 +276,7 @@ const seen = (w, sec, f) => { const evs = []; run(w, sec, (q) => { evs.push(...q
   ok(w2.room === 2 && w2.g.M[1].passed[3] >= 0 && Math.abs(w2.g.o2 - K.O2_MAX) < 1, 'made in time, the ride up the right tube passes it on the way into the hall, a full tank'); }
 { // the ball lost ends the mission running; a fall from the hall keeps what was passed; a new run starts clean
   const w = startMis(tankAt(300, 400), 1, 0); R.loseBall(w, 'drain'); const lost = w.g.M[1].run;
-  const w3 = at(300, 960, 0, 200); startMis(w3, 1, 0); for (let i = 0; i < 3; i++) { R.hitStand(w3, 1); w3.t += 0.5; } run(w3, 1.5, (q) => q.room === 1 && q.y > 1030);
+  const w3 = at(300, 960, 0, 200); startMis(w3, 1, 0); for (let i = 0; i < 3; i++) R.mis(w3, 1, 'hoist'); run(w3, 1.5, (q) => q.room === 1 && q.y > 1030);
   ok(lost < 0 && w3.room === 1 && w3.stats.falls === 1 && w3.g.M[1].passed[0] >= 0 && S.misPassed(S.create({ seed: 5 }).g.M[1]) === 0, 'a ball lost ends the mission running; a fall from the hall keeps the missions passed; a new run starts with none'); }
 { // the rescue station: three lifebuoys in the right channel; a ball from below finds each
   let k = 0; for (let i = 3; i < 6; i++) { const [x, y, r] = S.BUMPERS[i], w = at(x, y + r + 40, 0, -500); run(w, 0.5); if (w.bumpT[i] > 0) k++; }
@@ -290,7 +290,7 @@ const seen = (w, sec, f) => { const evs = []; run(w, sec, (q) => { evs.push(...q
   w.g.hatchAt = 0; w.g.M[1].run = -1; const d = S.beatText(w);
   ok(a === 'Shoot the hoist' && b === 'Choose: Airlock' && c === 'The airlock' && d === 'Up the right tube', 'the story line: "' + [a, b, c, d].join('", "') + '"'); }
 { // the rank: grades add up, ten a rank
-  const w = tankAt(300, 400); w.g.rankPts = 9; startMis(w, 1, 0); for (let i = 0; i < 3; i++) { R.hitStand(w, 1); w.t += 0.5; }
+  const w = tankAt(300, 400); w.g.rankPts = 9; startMis(w, 1, 0); for (let i = 0; i < 3; i++) R.mis(w, 1, 'hoist');
   ok(w.g.rankPts === 10 && w.notes.some((n) => n.text === 'Promoted: ' + S.RANKS[1]), 'passed missions add their grades to the rank: ten make ' + S.RANKS[1]); }
 
 console.log('the centrifuge');
