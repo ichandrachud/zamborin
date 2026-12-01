@@ -688,7 +688,7 @@ export function create(o) {
       const cg = new GB(); tube3(cg, wl.pts.map((p) => [p[0], p[1], WALL_H + 1.5]), 2.6, 10, { caps: true }); put('chrome', cg.geo());
       castShadow((c) => { c.lineWidth = 10; c.lineJoin = 'round'; c.beginPath(); wl.pts.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.stroke(); }, WALL_H, 0.5, null, wl.pts[0][1] + 1);
     } else if (wl.kind === 'ceiling' || wl.kind === 'belt' || wl.kind === 'rubber') continue;     // the slabs, the belt and the deflectors are built whole below
-    else guide(wl.pts, wl.kind === 'lane' ? 4 : wl.w, wl.kind === 'neck' ? 30 : wl.kind === 'chute' ? (wl.room === 0 ? 9 : SLAB_H) : wl.kind === 'lane' ? 20 : GUIDE_H, wl.kind === 'neck' ? 'chrome' : 'satin');
+    else guide(wl.pts, wl.kind === 'lane' ? 4 : wl.w, wl.kind === 'neck' ? 30 : wl.kind === 'chute' ? (wl.room === 0 ? 9 : SLAB_H) : wl.kind === 'lane' ? 20 : GUIDE_H, wl.kind === 'neck' ? 'chrome' : 'satin', wl.fl === 1 && SIM.TP ? SIM.TP.deck : 0);      // (the tank's A I R guides stand on its gantry)
   }
   // floors and ceilings: real slabs between the rooms, open at the drain chute and where a ramp passes through
   const rampCross = (yb) => {
@@ -920,20 +920,11 @@ export function create(o) {
   for (const r of SIM.RAMPS_R || []) { cage(r, cage0(r), 34); solidRamp(r, { endWall: r === SIM.RAMPS_R[2] }); }
   // the engines' fuel line (R3): a wire cage up the right hose's S and round under the dome into the lanes
   if (SIM.RAMP_F) { cage(SIM.RAMP_F, cage0(SIM.RAMP_F), 30); solidRamp(SIM.RAMP_F); }
-  // THE TANK's HOIST (2026-11-30): a chain lift from the basket on the waterline up beside the suit to the A I R lanes. A
-  // steel channel (two side rails and a dark spine behind), its chain's links running up it while it carries the ball, a
-  // pulley at its foot (the basket's cover in the physics) and a hanger from the ceiling at its head; nothing stands in
-  // the table under it (a ball on the table passes under the lift). The basket is a wire ring on the waterline. The
-  // capsule hatch's feed runs in a slot sunk in the floor, so a ball on the table rolls over it.
+  // THE TANK's HOIST: its chain, its links running up the ramp while it carries the ball (the ramp itself, its lattice sides
+  // and its skirt are the tank's building, below)
   const hoist = { links: [], s: 0, spin: null };
   if (SIM.HOIST) {
-    const r = SIM.HOIST, pts = railPts(r, 5), W = pts.map((q) => new Vector3(WX(q[0]), q[2], WZ(q[1]))), F = frames(W), rad = R + 4;
-    for (const [a, th, mat] of [[1.2, 2.1, 'steel'], [5.08, 2.1, 'steel'], [Math.PI, 2.8, 'gun']]) {
-      const g = new GB(), P = [];
-      for (let i = 0; i < W.length; i++) { const { N, B } = F[i], off = N.clone().multiplyScalar(Math.cos(a) * rad).add(B.clone().multiplyScalar(Math.sin(a) * rad)), q = W[i].clone().add(off); P.push([q.x + 300, q.z + 1500, q.y]); }
-      tube3(g, P, th, 6, { caps: true }); put(mat, g.geo());
-    }
-    for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; shadowSeg.push([a[0], a[1], b[0], b[1], (a[2] + b[2]) / 2, 34, 0.22]); }
+    const r = SIM.HOIST, rad = R + 4;
     const linkGeo = new BoxGeometry(3.4, 2.2, 6), NL = Math.floor(r.L / 13);
     for (let k = 0; k < NL; k++) { const m = new Mesh(linkGeo, M.gun); scene.add(m); hoist.links.push(m); }
     hoist.place = (s0) => {
@@ -943,21 +934,6 @@ export function create(o) {
       }
     };
     hoist.place(0);
-    const bk = SIM.SAUCERS.find((q) => q.kind === 'basket');
-    if (bk) {
-      // the pulley at the foot: the basket's cover post in the physics, drawn where it stands
-      put('steel', placed(new CylinderGeometry(13, 13, 18, 24), bk.x, bk.y - 30, 9)); put('chrome', placed(new CylinderGeometry(4, 4, 20, 12), bk.x, bk.y - 30, 10));
-      // the basket: a wire ring round the ball's place, two hangers up to the chain
-      const ring = new Mesh(flat(new TorusGeometry(bk.cap - 6, 1.6, 8, 40)), M.wire); ring.position.set(WX(bk.x), R + 6, WZ(bk.y)); scene.add(ring);
-      const ring2 = new Mesh(flat(new TorusGeometry(bk.cap - 12, 1.3, 8, 32)), M.wire); ring2.position.set(WX(bk.x), 3, WZ(bk.y)); scene.add(ring2);
-      for (const sd of [-1, 1]) { const g = new GB(); tube3(g, [[bk.x + sd * (bk.cap - 6), bk.y, R + 6], [bk.x + sd * (bk.cap - 12), bk.y, 3]], 1.2, 6, { caps: true }); put('wire', g.geo()); }
-    }
-    // the hanger at the head
-    { const e = SIM.railPos(r, r.L - 8); const g = new GB(); tube3(g, [[e[0], e[1], e[2] + R + rad], [e[0], SIM.ROOMS[1].y0 + 12, e[2] + R + rad]], 2.2, 8, { caps: true }); put('chrome', g.geo()); }
-    // the feed's slot, sunk in the floor from the capsule's hatch up to the basket
-    { const f = SIM.FEED, a = SIM.railPos(f, 0), b = SIM.railPos(f, f.L), L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      put('dark', placed(new BoxGeometry(22, 0.6, L), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0.2));
-      for (const sd of [-1, 1]) put('chrome', placed(new BoxGeometry(2, 1.2, L), (a[0] + b[0]) / 2 + sd * 12, (a[1] + b[1]) / 2, 0.6)); }
   }
   // THE HALL's LOOP (2026-11-30): a wire ramp in high on the left, up the wall, over the top of the centrifuge and down into
   // the S I M lanes, with its spinner: a chrome flag on an axle across the wire that turns as the ball passes
@@ -1480,9 +1456,9 @@ export function create(o) {
   }
   const bumps = SIM.BUMPERS.map(([x, y, r, room], i) => {
     const gantry = (SIM.GANTRY || []).includes(i), st = gantry ? 4 : room;
-    if (room === 1 && !gantry) return lifebuoy(x, y, r, i);
+    // (2026-12-01: the tank's lifebuoys are the rescue station's pop bumpers, on the dry floor; the gantry's stand on the gantry)
     if (room === 3 && (SIM.PUMPS || []).includes(i)) return turbine(x, y, r, i);
-    const B = BSTYLE[st], g = new Group(); g.position.set(WX(x), 0, WZ(y)); scene.add(g);
+    const B = BSTYLE[st], g = new Group(); g.position.set(WX(x), gantry && SIM.TP ? SIM.TP.deck : 0, WZ(y)); scene.add(g);
     const baseTop = room === 0 ? std({ map: PLATE, roughness: 0.45, metalness: 0.55 }) : st === 1 ? M.white : M.steel;
     g.add(atPos(new Mesh(new CylinderGeometry(r * 1.2, r * 1.24, 4, 40), [st === 1 ? M.white : M.iron, baseTop, st === 1 ? M.white : M.iron]), 0, 2, 0));
     // MOULDED, as a real pop bumper is (2026-11-29, owner: the pieces looked "like a flat 2d game"): a scalloped skirt of
@@ -1516,13 +1492,14 @@ export function create(o) {
   const frame3 = (T) => { let a = Math.atan2(T[3], T[2]); const zx = -Math.sin(a), zz = Math.cos(a); if (zx * T[5] + zz * T[6] < 0) a += Math.PI; return -a; };
   const drops = SIM.DROPS.map((T, i) => {
     const [x, y, , , half] = T, kind = i < 3 ? 'weight' : ['pennant', 'pennant', 'backstroke', 'flag', 'umbilical', 'umbilical', 'throttle'][SIM.BANKS.findIndex((b) => b.ids.indexOf(i) >= 0)];
-    const g = new Group(); g.position.set(WX(x), 0, WZ(y)); g.rotation.y = frame3(T); scene.add(g);
+    const dz = (SIM.BACKSTROKE || []).includes(T) && SIM.TP ? SIM.TP.deck : 0;      // (the tank's tool bank: on its gantry)
+    const g = new Group(); g.position.set(WX(x), dz, WZ(y)); g.rotation.y = frame3(T); scene.add(g);
     const body = new Group(); g.add(body);
     let depth = 34;
     // the slot it drops into, which stays when it is down: a dark well in a steel frame, a chrome lip on the ball's side
     // (merged into the room's static meshes: they never move)
-    const slot = (len, th) => { const a = frame3(T); put('gun', placed(new RoundedBoxGeometry(len + 6, 1.2, th + 6, 1, 0.6), x, y, 0.6, a)); put('dark', placed(new BoxGeometry(len + 1, 0.6, th + 1), x, y, 1.3, a));
-      put('satin', placed(new RoundedBoxGeometry(len + 6, 2.2, 2.2, 1, 0.9).translate(0, 0, th / 2 + 4.2), x, y, 1.1, a)); };
+    const slot = (len, th) => { const a = frame3(T); put('gun', placed(new RoundedBoxGeometry(len + 6, 1.2, th + 6, 1, 0.6), x, y, dz + 0.6, a)); put('dark', placed(new BoxGeometry(len + 1, 0.6, th + 1), x, y, dz + 1.3, a));
+      put('satin', placed(new RoundedBoxGeometry(len + 6, 2.2, 2.2, 1, 0.9).translate(0, 0, th / 2 + 4.2), x, y, dz + 1.1, a)); };
     if (kind === 'weight' || kind === 'umbilical' || kind === 'throttle') {
       // MOULDED (2026-11-30): a plastic blade with every edge rounded (the rounding catches the light along its top and
       // down its corners), its printed top toward the player, its face to the ball in the plastic's own colour, the sides a
@@ -1557,7 +1534,7 @@ export function create(o) {
     const [x, y, , , half, , , kind, rad] = T;
     // the hanging suit's body is a target in the world (the suit drill counts a hit anywhere on it) but nothing to build:
     // the suit is the painting's own
-    if (kind === 'suitBody') return { faceMat: { emissiveIntensity: 0 }, base: 0, gain: 0 };
+    if (kind === 'suitBody' || kind === 'gone' || kind === 'suit') return { faceMat: { emissiveIntensity: 0, color: new Color() }, base: 0, gain: 0 };      // (the suit: built with the tank, below)
     // the rocket's grey-box drills: a standup in its drill's colour, dim glass until the drill is done, then lit
     if (kind === 'check') {
       const Q = SIM.RCHECKS.find((q) => q.id === si), col = new Color(DRILL_COL[Q.d]);
@@ -1632,7 +1609,8 @@ export function create(o) {
   const HOLE = holeTex();
   const decal = (tex, x, y, r, h) => { const m = new Mesh(flat(new CircleGeometry(r, 40)), new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); m.position.set(WX(x), (h || 0) + 0.25, WZ(y)); scene.add(m); return m; };
   const cans = SIM.SAUCERS.map((s) => {
-    decal(HOLE, s.x, s.y, 19); put('chrome', placed(flat(new TorusGeometry(19.5, 2.2, 8, 36)), s.x, s.y, 1));
+    const fh = s.fl === 1 && SIM.TP ? SIM.TP.deck : 0;      // (the tank's booth and dive hole: on its gantry)
+    decal(HOLE, s.x, s.y, s.kind === 'hole' || s.kind === 'outlet' ? 15 : 19, fh); put('chrome', placed(flat(new TorusGeometry(s.kind === 'hole' || s.kind === 'outlet' ? 15.5 : 19.5, 2.2, 8, 36)), s.x, s.y, fh + 1));
     const out = { s };
     if (s.kind === 'can' && s.noTank) {
       // the gym's hangs under the treadmill: its tank lies across the treadmill's front, strapped to the frame, a
@@ -1649,18 +1627,18 @@ export function create(o) {
       castShadow((c) => c.fillRect(s.x - 26, 2468, 52, 20), 26, 0.5, null, 2476);
       Object.assign(out, { g, bandMat, glow, lit: -1 });
     } else if (s.kind === 'can') {
-      const g = new Group(); g.position.set(WX(s.x), 14, WZ(s.y - 30)); scene.add(g);
+      const g = new Group(); g.position.set(WX(s.x), fh + 14, WZ(s.y - 30)); scene.add(g);
       const tankMat = std({ color: 0x2F8F68, roughness: 0.28, metalness: 0.35 });
       g.add(new Mesh(new CylinderGeometry(12, 12, 34, 24).rotateX(Math.PI / 2), tankMat));
       for (const d of [-1, 1]) { const dome = new Mesh(new SphereGeometry(12, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(d * Math.PI / 2), tankMat); dome.position.z = d * 17; g.add(dome); }
       const valve = new Mesh(new CylinderGeometry(4, 4, 8, 12).rotateX(Math.PI / 2), M.chrome); valve.position.z = -31; g.add(valve);
       const bandMat = std({ color: 0xF4F1E8, emissive: 0x9CF2C8, emissiveIntensity: 0, roughness: 0.3 });
       g.add(new Mesh(new CylinderGeometry(12.6, 12.6, 7, 24, 1, true).rotateX(Math.PI / 2), bandMat));
-      const glow = new Mesh(flat(new PlaneGeometry(90, 90)), glowMat('#7FF2BE', 0)); glow.position.set(WX(s.x), 2, WZ(s.y - 8)); scene.add(glow);
-      castShadow((c) => c.fillRect(s.x - 13, s.y - 60, 26, 60), 26, 0.5, null, s.y);
+      const glow = new Mesh(flat(new PlaneGeometry(90, 90)), glowMat('#7FF2BE', 0)); glow.position.set(WX(s.x), fh + 2, WZ(s.y - 8)); scene.add(glow);
+      if (!fh) castShadow((c) => c.fillRect(s.x - 13, s.y - 60, 26, 60), 26, 0.5, null, s.y);
       Object.assign(out, { g, bandMat, glow, lit: -1 });
     } else {
-      const glow = new Mesh(flat(new PlaneGeometry(70, 70)), glowMat('#FFD27A', 0.25)); glow.position.set(WX(s.x), 1.2, WZ(s.y)); scene.add(glow);
+      const glow = new Mesh(flat(new PlaneGeometry(70, 70)), glowMat('#FFD27A', s.kind === 'outlet' || s.kind === 'airlock' ? 0 : 0.25)); glow.position.set(WX(s.x), fh + 1.2, WZ(s.y)); scene.add(glow);
       Object.assign(out, { glow });
     }
     inv('hole', s.x, s.y, 'saucer');
@@ -1684,9 +1662,11 @@ export function create(o) {
   const hatchLineY = (x) => HSEG.a[1] + (x - HSEG.a[0]) * (HSEG.b[1] - HSEG.a[1]) / (HSEG.b[0] - HSEG.a[0]);
   const hatchOpenT = (w) => (SIM.hatchOpen ? SIM.hatchOpen(w) : true);
   // the lamps: r 22 is 28 CSS px on a 390 phone, the gym's; centres 44 or more apart and 8 or more clear of the lip
-  const HATCH_R = 22, HATCH_LAMPS = [[548, 1063], [518, 1106], [552, 1151]];
+  // (2026-12-01: the escape hatch is a plate on the trunk at the top of the right tube, on the gantry's level; its lamps
+  // the first mission passed, the second, and the exam, top to bottom)
+  const HATCH_R = SIM.TANK ? 12 : 22, HATCH_LAMPS = SIM.TANK ? [[531, 1062], [531, 1092], [531, 1122]] : [[548, 1063], [518, 1106], [552, 1151]];
   // where each drill's light sets out from: the suit's lamps under its boots, the hung lifebuoy, the capsule's lamps
-  const DRILL_SRC_T = [[300, 1444], [300, 1500], [300, 1676]];
+  const DRILL_SRC_T = SIM.TANK ? [[276, 1800], [324, 1800], [372, 1800]] : [[300, 1444], [300, 1500], [300, 1676]];      // (the mission board's lamps)
   function tankIconTex(d) {
     const n = 256, c = cv(n, n), g = c.getContext('2d');
     const gr = g.createRadialGradient(108, 100, 8, 128, 128, 127); gr.addColorStop(0, '#FFFFFF'); gr.addColorStop(0.7, '#F2F2F2'); gr.addColorStop(1, '#C9C9C9');
@@ -1710,8 +1690,9 @@ export function create(o) {
     return ctex(c);
   }
   const TANK_HATCH = (() => {
-    const X0 = HSEG.a[0], X1 = SIM.ROOMS[1].xr, Y0 = 1037, TOP = 38, LIP = 3;
-    const yb = (x) => hatchLineY(x) + LIP;                   // the plate's lower edge: just under the line the ball strikes
+    // (the tank as a building: a plate over the trunk, on the gantry's level, sliding into the cabinet's side when it opens)
+    const TB = !!SIM.TANK, X0 = TB ? 492 : HSEG.a[0], X1 = SIM.ROOMS[1].xr, Y0 = TB ? 1040 : 1037, TOP = TB ? SIM.TP.deck + 8 : 38, LIP = 3;
+    const yb = (x) => (TB ? 1146 : hatchLineY(x) + LIP);      // the plate's lower edge
     const poly = [[X0, Y0], [X1, Y0], [X1, yb(X1)], [X0, yb(X0)]], bw = X1 - X0, bh = yb(X1) - Y0;
     const clip = { normal: new Vector3(-1, 0, 0), constant: WX(X1) + 0.2 };      // the cabinet's side: it slides in past this
     // the plate's face: slats and a frame in value, a recess for each lamp, the heavy lip along the slope
@@ -1738,7 +1719,7 @@ export function create(o) {
     const tex = ctex(c); tex.anisotropy = maxAniso;
     const faceMat = std({ map: tex, roughness: 0.45, metalness: 0.55, clippingPlanes: [clip] });
     const sideMat = std({ color: 0x1C2027, roughness: 0.5, metalness: 0.5, clippingPlanes: [clip] });
-    const top = new GB(), side = new GB(); prism(top, poly, 2, TOP, { uvBox: [X0, Y0, bw, bh], sideGB: side });
+    const top = new GB(), side = new GB(); prism(top, poly, TB ? SIM.TP.deck : 2, TOP, { uvBox: [X0, Y0, bw, bh], sideGB: side });
     const body = new Group(); scene.add(body);
     body.add(new Mesh(top.geo(), faceMat), new Mesh(side.geo(), sideMat));
     // the lip's flash when the ball bangs it: a thin cool strip along the slope on the plate's face, off at rest
@@ -1797,6 +1778,7 @@ export function create(o) {
   // (the plane is larger than the water: what it covers is cut to the water as seen on the wall, in its shader)
   const water = new Mesh(flat(new PlaneGeometry(W0.x1 - W0.x0 + 80, W0.y1 - W0.y0 + 90)), waterMat);
   water.position.set(WX((W0.x0 + W0.x1) / 2), 150, WZ((W0.y0 - 60 + W0.y1 + 30) / 2)); water.renderOrder = 6; scene.add(water);
+  water.visible = !SIM.TANK;       // (2026-12-01: the water is inside the glass tank, built with it)
   const NB = 140, bubMat = new MeshBasicMaterial({ color: new Color('#DFF6FF'), transparent: true, opacity: 0.42, depthWrite: false });
   const bubbles = new InstancedMesh(new SphereGeometry(1, 8, 6), bubMat, NB); bubbles.instanceMatrix.setUsage(DynamicDrawUsage); bubbles.frustumCulled = false; bubbles.renderOrder = 5; scene.add(bubbles);
   const BUB = Array.from({ length: NB }, (_, i) => ({ col: i % 7 === 6 ? 2 : i % 2, u: Math.random(), x: Math.random(), sz: 1.6 + Math.random() * 3, sp: 0.6 + Math.random() * 0.6 }));
@@ -1830,7 +1812,257 @@ export function create(o) {
   const gauge = new Group(); gauge.position.set(WX(538), 3, WZ(157)); scene.add(gauge);
   { const nd = new Mesh(new BoxGeometry(36, 2, 3), std({ color: 0xE0574A, roughness: 0.3, emissive: 0x401008 })); nd.position.x = 16; gauge.add(nd);
     gauge.add(new Mesh(new CylinderGeometry(5, 5, 4, 16), M.chrome)); }
-  { const g = new GB(); tube3(g, [[300, 1080, 6], [300, 1290, 6]], 1.4, 6); put('gun', g.geo()); }
+  // ============================================================
+  // THE TANK AS A BUILDING (2026-12-01; play.js TP, the brief's Updates 50-51). Two floors: the pool deck (the playfield)
+  // and THE GANTRY, a steel deck on legs across the top, DECK out from the wall; the GLASS TANK of water in the middle, its
+  // capsule standing in it and the airlock in its foot; the glass TUBES up the walls from the bells of bubbles at their feet;
+  // the HOIST's ramp with its chain and yellow lattice; the CONTROL BOOTH and the ESCAPE HATCH on the gantry's level; the
+  // suit on the crane's hook; the ladder; the drain pipe's lid. Every part is the physics' own shape (SIM.TP, SIM.TANK,
+  // the rails). (The concept it was built from: iCloud source-assets/vpinball/sketches/2026-12-01-tank-building.)
+  // ============================================================
+  const TPB = SIM.TP && SIM.TANK ? SIM.TP : null, DECK = TPB ? TPB.deck : 0, T1 = (ly) => 1000 + ly;
+  const TANKB = { lamps: [], bub: null, bubs: [] };
+  // the gantry's floor line, as the physics has it (its walls: play.js, THE TANK as a building)
+  const deckY = (x) => (x <= 116 ? 150 + ((x - 22) * 20) / 94 : 170 + ((x - 116) * 42) / 320);
+  if (TPB) {
+    const LB = new Map(), lput = (mat, geo) => { if (!LB.has(mat)) LB.set(mat, []); LB.get(mat).push(geo); return geo; };
+    const yellow = std({ color: 0xE3AE24, roughness: 0.38, metalness: 0.25 }), yellowDk = std({ color: 0xA9781A, roughness: 0.45, metalness: 0.25 });
+    const cream = std({ color: 0xD7CDB4, roughness: 0.42 }), creamDk = std({ color: 0x9C937E, roughness: 0.5 });
+    const tealM = std({ color: 0x2A6C76, roughness: 0.38, metalness: 0.22 }), redM = std({ color: 0xC0352B, roughness: 0.38 });
+    const glassM = new MeshPhysicalMaterial({ color: 0xE6FBFF, transparent: true, opacity: 0.12, roughness: 0.03, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.6, depthWrite: false, side: DoubleSide });
+    const waterM = std({ color: 0x22B2C6, transparent: true, opacity: 0.32, roughness: 0.1, metalness: 0, emissive: 0x0B5B66, emissiveIntensity: 0.5, depthWrite: false });
+    const P = (x, ly) => [x, T1(ly)];
+    const pr = (mat, poly, y0, y1, opts) => { const g = new GB(); prism(g, poly, y0, y1, opts); return lput(mat, g.geo()); };
+    const fp = (mat, poly, y0, y1, bev, opts) => { const g = new GB(); filletPrism(g, poly, y0, y1, bev, opts); return lput(mat, g.geo()); };
+    const rod = (mat, a, b, r) => { const g = new GB(); tube3(g, [a, b], r, 8, { caps: true }); return lput(mat, g.geo()); };
+    const rail3 = (mat, pts, r) => { const g = new GB(); tube3(g, pts, r, 8, { caps: true }); return lput(mat, g.geo()); };
+    const box = (mat, w, h, d, x, y, z, rotY) => lput(mat, placed(new BoxGeometry(w, h, d), x, y, z, rotY));
+    const sweep = (mat, plan, prof) => { const g = new GB(); sweepFaces(g, plan, prof); return lput(mat, g.geo()); };
+    // ---- a lamp of the gantry's own (the floor's inserts are under it): a lens and its halo, lit by TANKB.update ----
+    const lamp3 = (x, y, h, r, col, shape) => {
+      const c = new Color(col), mat = new MeshBasicMaterial({ color: c.clone().multiplyScalar(0.18), toneMapped: false });
+      const geo = shape === 'ring' ? flat(new RingGeometry(r - 3.2, r, 36)) : flat(new CircleGeometry(r, 28));
+      const lens = new Mesh(geo, mat); lens.position.set(WX(x), h + 0.4, WZ(y)); scene.add(lens);
+      const glow = new Mesh(flat(new PlaneGeometry(r * 5, r * 5)), glowMat(col, 0)); glow.position.set(WX(x), h + 0.9, WZ(y)); glow.renderOrder = 6; scene.add(glow);
+      put('chrome', placed(flat(new TorusGeometry(r + 0.9, 0.9, 6, 24)), x, y, h + 0.3));
+      inv('lamp', x, y, 'gantry lamp');
+      const o = { mat, glow, c, cur: 0, tgt: 0 }; TANKB.lamps.push(o); return o;
+    };
+    // ---- printed words on the gantry and the plinths (the floor's are inserts): cream on a dark band, value not line ----
+    const word3 = (text, x, y, h, cap, rot) => {
+      const c = cv(256, 64), g = c.getContext('2d'); g.font = '800 40px AscentInter, Inter, sans-serif';
+      const tw = g.measureText(text).width + text.length * 6; c.width = Math.ceil(tw + 36);
+      const g2 = c.getContext('2d'); g2.fillStyle = 'rgba(7,10,19,0.82)'; g2.beginPath(); g2.roundRect(2, 6, c.width - 4, 52, 10); g2.fill();
+      g2.font = '800 40px AscentInter, Inter, sans-serif'; g2.fillStyle = '#FFF3DC'; g2.textBaseline = 'middle'; let px = 18; for (const ch of text) { g2.fillText(ch, px, 33); px += g2.measureText(ch).width + 6; }
+      const t = ctex(c); t.anisotropy = maxAniso;
+      const m = new Mesh(flat(new PlaneGeometry((cap * c.width) / 40, (cap * 64) / 40)), new MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false, color: new Color(0.92, 0.92, 0.92), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      m.rotation.y = rot || 0; m.position.set(WX(x), h + 0.6, WZ(y)); m.renderOrder = 5; scene.add(m); return m;
+    };
+
+    // ======== THE GANTRY: a steel deck on legs, its floor sloping down to the ladder ========
+    {
+      const shelf = []; for (let x = 436; x >= 116; x -= 16) shelf.push(P(x, deckY(x))); shelf.push(P(116, deckY(116)));
+      const poly = [P(116, 12), P(484, 12), P(484, 204), P(476, 212), P(TPB.ladder[0], deckY(TPB.ladder[0]))].concat(shelf.slice(1));
+      // its floor: steel grating, dark (the gantry's parts and its yellow carry it)
+      const gc = cv(256, 256), gg = gc.getContext('2d'); gg.fillStyle = '#20272C'; gg.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 32; i++) { gg.fillStyle = i % 2 ? '#2F383E' : '#3A454C'; gg.fillRect(i * 8, 0, 3, 256); }
+      for (let j = 0; j < 16; j++) { gg.fillStyle = '#2C353B'; gg.fillRect(0, j * 16, 256, 2.5); }
+      const gt = ctex(gc); gt.wrapS = gt.wrapT = RepeatWrapping; gt.repeat.set(368 / 64, 200 / 64); gt.anisotropy = maxAniso;
+      const deckMat = std({ map: gt, roughness: 0.55, metalness: 0.55 });
+      { const g = new GB(), sg = new GB(); prism(g, poly, DECK - 5, DECK, { uvBox: [116, 1012, 368, 200], sideGB: sg }); scene.add(new Mesh(g.geo(), deckMat)); lput(M.gun, sg.geo()); }
+      // the girder along its lower edge (the gantry's floor in the physics): yellow, on legs braced across
+      const edge = []; for (let x = 116; x <= TPB.ladder[0]; x += 8) edge.push(P(x, deckY(x) + 2));
+      sweep(yellow, edge, () => boxProf(4, DECK - 13, DECK + 1));
+      const legs = [124, 206, 286, 360, 430].map((x) => [x, T1(deckY(x)) - 2]);
+      for (const [x, y] of legs) box(yellowDk, 7, DECK - 13, 7, x, y, (DECK - 13) / 2);
+      for (let i = 1; i < legs.length; i++) { const [x0, y0] = legs[i - 1], [x1, y1] = legs[i]; rod(yellowDk, [x0, y0, 3], [x1, y1, DECK - 15], 1.3); rod(yellowDk, [x0, y0, DECK - 15], [x1, y1, 3], 1.3); }
+      // its railing: a yellow rail on posts along the floor's edge, open where the hoist and the bubbles come up through
+      // the flaps and at the ladder; and down its right side, over the tool bank
+      const railRun = (a, b) => { const pts = []; for (let x = a; x <= b; x += 6) pts.push([x, T1(deckY(x)) - 3, DECK + 15]); rail3(yellow, pts, 1.6); for (let x = a; x <= b; x += 34) rod(yellow, [x, T1(deckY(x)) - 3, DECK], [x, T1(deckY(x)) - 3, DECK + 15], 1.3); rod(yellow, [b, T1(deckY(b)) - 3, DECK], [b, T1(deckY(b)) - 3, DECK + 15], 1.3); };
+      const hx = SIM.TP.hoist[SIM.TP.hoist.length - 1][0], lx = TPB.lift[0];
+      railRun(118, hx - 20); railRun(hx + 20, lx - 18); railRun(lx + 18, TPB.ladder[0] - 2);
+      { const pts = [[480, T1(14), DECK + 15], [480, T1(200), DECK + 15]]; rail3(yellow, pts, 1.6); for (let y = 14; y <= 200; y += 37) rod(yellow, [480, T1(y), DECK], [480, T1(y), DECK + 15], 1.3); }
+      // the two flaps the rides come up through: steel plates in the floor's line
+      for (const [x, half] of [[hx, 16], [lx, 14]]) { const a = [x - half, T1(deckY(x - half))], b = [x + half, T1(deckY(x + half))]; sweep(M.satin, [a, b], () => boxProf(3, DECK - 1, DECK + 0.6)); }
+      // the ladder down from the gap at its foot into the rescue station: yellow rails, steel rungs
+      const [lA, lB] = TPB.ladder;
+      for (const x of [lA + 4, lB - 4]) rod(yellow, [x, T1(212), DECK + 2], [x, T1(240), 1], 1.7);
+      for (let k = 1; k <= 4; k++) { const u = k / 5, y = T1(212 + 28 * u), h = DECK + 2 - (DECK + 1) * u; rod(M.steel, [lA + 4, y, h], [lB - 4, y, h], 1.2); }
+      // the dive hole: its rim (the hole and its chrome ring are the saucer's, raised to the gantry); DIVE printed under it
+      word3('DIVE', TPB.dive[0] - 46, T1(TPB.dive[1] + 2), DECK, 8);
+      TANKB.dive = lamp3(TPB.dive[0], T1(TPB.dive[1]), DECK, TPB.dive[2] + 9, '#46D7FF', 'ring');
+      inv('guide', 300, T1(180), 'gantry');
+    }
+    // ======== the A I R lanes' lamps, the suit's count, the bolts, the tools ========
+    TANKB.lanes = SIM.LANES[1].x.map((x, i) => { const o = lamp3(x, SIM.LANES[1].y, DECK, 7, '#57D38C'); word3(SIM.LANES[1].word[i], x, SIM.LANES[1].y + 16, DECK, 6.5); return o; });
+    TANKB.suit = [-1, 0, 1].map((k) => lamp3(TPB.suit[0] + k * 16, T1(TPB.suit[1] + 34), DECK, 5, '#57D38C'));
+    { const gb = SIM.BUMPERS[SIM.GANTRY[0]]; TANKB.bolts = [0, 1, 2, 3, 4].map((j) => lamp3(gb[0] + (j - 2) * 13, gb[1] + 38, DECK, 4, '#E8B22E')); }
+    TANKB.tools = SIM.BACKSTROKE.map((T) => lamp3(T[0] - 22, T[1], DECK, 4.5, '#E8B22E'));
+    word3('TOOLS', SIM.BACKSTROKE[1][0] - 40, SIM.BACKSTROKE[1][1], DECK, 6.5, Math.PI / 2);
+
+    // ======== THE CRANE over the suit, on the gantry ========
+    {
+      const [sx, sy0] = TPB.suit, sy = T1(sy0), top = DECK + 58;
+      for (const x of [sx - 34, sx + 34]) box(yellow, 6, top - DECK, 6, x, sy - 40, DECK + (top - DECK) / 2);
+      box(yellow, 80, 8, 9, sx, sy - 40, top);
+      box(yellowDk, 16, 9, 14, sx, sy - 40, top - 8);
+      rod(M.gun, [sx, sy - 40, top - 12], [sx, sy - 28, DECK + 26], 0.9);
+      rod(M.gun, [sx, sy - 28, DECK + 26], [sx - 6, sy - 18, DECK + 14], 0.8); rod(M.gun, [sx, sy - 28, DECK + 26], [sx + 6, sy - 18, DECK + 14], 0.8);
+      // the suit, lying along the gantry (upright, it hangs from the hook as it does in the painting): white, a gold visor
+      const g = new Group(); g.position.set(WX(sx), DECK + 4, WZ(sy + 2)); scene.add(g);
+      const wh = std({ color: 0xF1EEE6, roughness: 0.55, emissive: 0xFFFFFF, emissiveIntensity: 0 }), gr = std({ color: 0x8D9499, roughness: 0.5, metalness: 0.3 });
+      const gold = std({ color: 0xD8A548, roughness: 0.12, metalness: 1 }), red = std({ color: 0xC8362C, roughness: 0.5 });
+      const sp = (r, x, z, y, sc, m) => { const q = new Mesh(new SphereGeometry(r, 24, 16), m || wh); q.position.set(x, y || 0, z); if (sc) q.scale.set(...sc); g.add(q); };
+      const cy = (a, b, r, m) => { const d = new Vector3(...b).sub(new Vector3(...a)), L = d.length(), q = new Mesh(new CylinderGeometry(r, r, L, 16), m || wh); q.position.copy(new Vector3(...a).add(new Vector3(...b)).multiplyScalar(0.5)); q.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), d.normalize()); g.add(q); };
+      const pack = new Mesh(new RoundedBoxGeometry(20, 8, 20, 4, 4), std({ color: 0xD9D6CF, roughness: 0.6 })); pack.position.set(0, 0, -12); g.add(pack);
+      sp(11, 0, -10, 6, [1, 0.75, 1.25]); sp(8.5, 0, -29, 7); sp(6.8, 0, -30.5, 11, [1, 0.55, 0.9], gold);
+      const nr = new Mesh(new TorusGeometry(7.5, 1.5, 10, 28), gr); nr.position.set(0, 6, -22.5); g.add(nr);
+      cy([-10, 7, -18], [-15.5, 6, -3], 4); cy([10, 7, -18], [15.5, 6, -3], 4); sp(4.2, -16, -1, 6, null, gr); sp(4.2, 16, -1, 6, null, gr);
+      cy([-5, 6, 2], [-6, 6, 19], 4.8); cy([5, 6, 2], [6, 6, 19], 4.8);
+      for (const s of [-1, 1]) { const b2 = new Mesh(new TorusGeometry(4.9, 1.1, 8, 20), red); b2.position.set(s * 5.5, 6, 11); g.add(b2); const bt = new Mesh(new RoundedBoxGeometry(8.5, 7.5, 9, 2, 2.4), gr); bt.position.set(s * 6.5, 5, 23); g.add(bt); }
+      TANKB.suitMat = wh;
+      castShadow((c) => { c.fillRect(sx - 14, sy - 36, 28, 62); }, 18, 0.35, null, sy);
+      inv('moving', sx, sy, 'suit');
+    }
+
+    // ======== THE CONTROL BOOTH (top left) and THE TRUNK (top right), on the gantry's level ========
+    {
+      // the booth's plinth, its floor, its frame, its glass, a teal roof you see in through; the console at its back
+      fp(cream, [P(22, 12), P(116, 12), P(116, 170), P(22, 150)], 0, DECK, 3);
+      pr(M.satin, [P(24, 14), P(114, 14), P(114, 168), P(24, 150)], DECK, DECK + 0.6);
+      for (const [x, y] of [[24, 14], [114, 14], [114, 168], [24, 150]]) box(tealM, 4.5, 52, 4.5, x, T1(y), DECK + 26);
+      pr(std({ color: 0x2F7B84, roughness: 0.3, metalness: 0.2, transparent: true, opacity: 0.34, depthWrite: false }), [P(20, 10), P(118, 10), P(118, 172), P(20, 152)], DECK + 52, DECK + 55);
+      { const g = new GB(); sweepFaces(g, [P(22, 151), P(116, 171)], () => boxProf(0.6, DECK + 2, DECK + 50)); lput(glassM, g.geo()); }
+      { const g = new GB(); sweepFaces(g, [P(116, 14), P(116, 92)], () => boxProf(0.6, DECK + 2, DECK + 50)); lput(glassM, g.geo()); }
+      box(M.gun, 70, 12, 12, 66, T1(26), DECK + 6);
+      [[44, '#7DFF9A'], [62, '#FFCF5A'], [80, '#7DD8FF'], [98, '#7DFF9A']].forEach(([x, c]) => { const m = new Mesh(new BoxGeometry(12, 1, 6), new MeshBasicMaterial({ color: new Color(c).multiplyScalar(0.9), toneMapped: false })); m.position.set(WX(x), DECK + 12.6, WZ(T1(26))); scene.add(m); });
+      word3('BOOTH', 66, T1(140), DECK, 7);
+      // the trunk: its plinth; the escape hatch (TANK_HATCH) lies on it; the way up's ramp leaves it through the slab
+      fp(cream, [P(484, 12), P(578, 12), P(578, 160), P(484, 160)], 0, DECK, 3);
+      inv('guide', 66, T1(90), 'booth'); inv('guide', 530, T1(90), 'trunk');
+    }
+
+    // ======== THE TUBES: glass up the walls, from the bells of bubbles at their feet ========
+    {
+      for (const r of SIM.TUBES) clearTube(r, 0, r.L, 19);
+      for (const V of SIM.VENTS) {
+        const cx = V.cx, y = V.y1 - 8;
+        // the bell: a bubbler grate in the floor, the tube's mouth a yellow flared ring over it
+        put('dark', placed(new CylinderGeometry(24, 24, 0.8, 32), cx, y, 0.4));
+        for (let k = -2; k <= 2; k++) put('satin', placed(new BoxGeometry(40, 1, 2.4), cx, y + k * 7, 1));
+        const r = SIM.TUBES[V.tube], m0 = SIM.railPos(r, 0);
+        const ring = new Mesh(new TorusGeometry(23, 3, 12, 36), yellow); ring.position.set(WX(m0[0]), R, WZ(m0[1])); scene.add(ring);
+        for (const gp of r.gate) { put('chrome', placed(new CylinderGeometry(4, 4, 26, 12), gp[0], gp[1], 13)); put('rubberRed', placed(flat(new TorusGeometry(5.5, 2.4, 10, 22)), gp[0], gp[1], 9)); }
+        inv('hole', cx, y, 'bubble bell');
+      }
+      // the glass the physics walls the tubes with, from their mouths up: the tube itself; below the gantry, its yellow clamps
+    }
+
+    // ======== THE HOIST: a steel ramp with its chain, yellow lattice sides, from its mouth turned to the right flipper ========
+    {
+      const r = SIM.HOIST, pts = rp(r, 4), plan = pts.map((p) => [p[0], p[1]]), half = TPB.hoistMouth - 2;
+      sweep(M.gun, plan, (i) => boxProf(half - 3, pts[i][2] - 3, pts[i][2] + 0.6));
+      const L = laterals(plan, false);
+      for (const sd of [1, -1]) {
+        const side = pts.map((p, i) => [p[0] + L[i][0] * sd * half, p[1] + L[i][1] * sd * half, p[2]]);
+        rail3(yellow, side.map((p) => [p[0], p[1], p[2] + 17]), 1.9);
+        let acc = 99, last = null;
+        for (let i = 0; i < side.length; i++) {
+          if (i) acc += Math.hypot(side[i][0] - side[i - 1][0], side[i][1] - side[i - 1][1]);
+          if (acc >= 30 || i === side.length - 1) { const p = side[i]; rod(yellow, [p[0], p[1], p[2]], [p[0], p[1], p[2] + 17], 1.5); if (last) rod(yellowDk, last, [p[0], p[1], p[2] + 17], 1.1); last = [p[0], p[1], p[2]]; acc = 0; }
+        }
+        // below its rising floor, a steel skirt to the playfield (the physics' walls either side of the chain)
+        const sTop = (() => { for (const p of pts) if (p[1] <= T1(222)) return p[3]; return r.L; })();
+        const low = pts.filter((p) => p[3] >= 8 && p[3] <= sTop);
+        if (low.length > 1) sweep(M.satin, low.map((p) => [p[0], p[1]]), (i) => boxProf(1.4, 0, Math.max(16, low[i][2] - 2), sd * (half + 1)));
+      }
+      // its mouth: a striped lip on the floor, and a rubber-ringed post either side
+      for (const gp of r.gate) { put('chrome', placed(new CylinderGeometry(4, 4, 26, 12), gp[0], gp[1], 13)); put('rubberRed', placed(flat(new TorusGeometry(5.5, 2.4, 10, 22)), gp[0], gp[1], 9)); acorn(gp[0], gp[1], 26, 3.6); }
+      inv('guide', r.X[r.n >> 1], r.Y[r.n >> 1], 'hoist');
+    }
+    // the solid between the hoist and the tank (no pocket there), and between the left tube and the hoist (the bell's roof)
+    {
+      const r = SIM.HOIST, pts = rp(r, 4), plan = pts.map((p) => [p[0], p[1]]), L = laterals(plan, false), half = TPB.hoistMouth + 1;
+      const right = plan.map((p, i) => [p[0] - L[i][0] * half, p[1] - L[i][1] * half]).filter((p) => p[1] >= T1(236));
+      const left = plan.map((p, i) => [p[0] + L[i][0] * half, p[1] + L[i][1] * half]).filter((p) => p[1] >= T1(216));
+      const tankL = SIM.TANK.filter((p) => p[0] < 300 && p[1] >= T1(236) && p[1] <= T1(TPB.foot) + 1).sort((a, b) => a[1] - b[1]);
+      fp(creamDk, right.slice().reverse().concat(tankL), 0, 18, 2.5);
+      const tg = SIM.TUBES[0].gate, tj = tg[0][0] > tg[1][0] ? tg[0] : tg[1], hg = r.gate, hj = hg[0][0] < hg[1][0] ? hg[0] : hg[1];
+      fp(std({ color: 0x243A40, roughness: 0.5, metalness: 0.2 }), [[72, T1(216)]].concat(left.slice().reverse()).concat([hj, tj]), 0, 10, 2.5);      // (low and dark: a solid, not a slab of light)
+    }
+
+    // ======== THE GLASS TANK ========
+    {
+      const TK = SIM.TANK, TH = DECK, FOOT = T1(TPB.foot), WY = T1(TPB.water);
+      const clipH = (Pp, f) => { const out = []; for (let i = 0; i < Pp.length; i++) { const a = Pp[i], b = Pp[(i + 1) % Pp.length], fa = f(a), fb = f(b); if (fa >= 0) out.push(a); if ((fa >= 0) !== (fb >= 0)) { const u = fa / (fa - fb); out.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]); } } return out; };
+      const bot = TK.reduce((m, p, i) => (p[1] > TK[m][1] ? i : m), 0), ring = TK.slice(bot).concat(TK.slice(0, bot)), arc = ring.filter((p) => p[1] < FOOT + 2);
+      // the frame round its curve, stopping at the foot; rivets along it
+      sweep(tealM, arc, () => boxProf(5, 0, TH + 2));
+      { let acc = 0; for (let i = 1; i < arc.length; i++) { acc += Math.hypot(arc[i][0] - arc[i - 1][0], arc[i][1] - arc[i - 1][1]); if (acc > 30) { acc = 0; put('satin', placed(new SphereGeometry(1.7, 10, 8), arc[i][0], arc[i][1], TH + 2)); } } }
+      // the foot: cream, angled out either side, the airlock through it (its cup's red frame, a white lintel)
+      const foot = clipH(TK, (p) => p[1] - FOOT);
+      fp(cream, clipH(foot, (p) => 276 - p[0]), 0, 34, 3); fp(cream, clipH(foot, (p) => p[0] - 324), 0, 34, 3);
+      pr(M.dark, [P(276, TPB.foot), P(324, TPB.foot), P(324, 640), P(276, 640)], 0, 0.8);
+      sweep(redM, [P(274, 642), P(274, TPB.foot + 2), P(326, TPB.foot + 2), P(326, 642)], () => boxProf(2.2, 0, 36));
+      box(M.white, 56, 6, 5, 300, FOOT + 2, 36);
+      // the capsule standing on the foot, inside: white, a red band, its hatch the airlock
+      {
+        const prof = [[0.01, 0], [52, 0], [53, 4], [48, 10], [22, 64], [18, 70], [12, 72], [0.01, 72]].map(([q, y]) => new Vector2(q, y));
+        const cc = cv(512, 256), cg = cc.getContext('2d'); cg.fillStyle = '#ECE7DC'; cg.fillRect(0, 0, 512, 256); cg.fillStyle = '#C8362C'; cg.fillRect(0, 15, 512, 26); cg.fillRect(0, 184, 512, 20); cg.fillStyle = 'rgba(0,0,0,0.08)'; for (let i = 0; i < 16; i++) cg.fillRect(i * 32, 0, 2, 256);
+        const cap = new Mesh(new LatheGeometry(prof, 48, 0, Math.PI), std({ map: ctex(cc), roughness: 0.45, side: DoubleSide }));
+        cap.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(new Vector3(0, 1, 0), new Vector3(0, 0, -1), new Vector3(-1, 0, 0)));
+        cap.position.set(WX(300), 0, WZ(FOOT + 2)); cap.scale.set(1, 1, 0.82); scene.add(cap);
+        const win = new Mesh(new RoundedBoxGeometry(20, 4, 14, 2, 2), std({ color: 0x3A6B74, roughness: 0.15, metalness: 0.4, emissive: 0x2A8FA0, emissiveIntensity: 0.3 })); win.position.set(WX(300), 30, WZ(FOOT - 32)); scene.add(win);
+      }
+      // the water, below its line; the line a soft light band; the glass over it all, a streak of light across
+      const W2 = clipH(clipH(TK, (p) => p[1] - WY), (p) => FOOT - p[1]);
+      { const g = new GB(); prism(g, W2, 1, TH - 6, {}); const m = new Mesh(g.geo(), waterM); m.renderOrder = 6; scene.add(m); }
+      { const xs = W2.filter((p) => Math.abs(p[1] - WY) < 0.6).map((p) => p[0]); const x0 = Math.min(...xs), x1 = Math.max(...xs);
+        const m = new Mesh(new BoxGeometry(x1 - x0 - 6, 1, 3), new MeshBasicMaterial({ color: new Color('#BFF3FF').multiplyScalar(0.7), toneMapped: false, transparent: true, opacity: 0.8 })); m.position.set(WX((x0 + x1) / 2), TH - 5, WZ(WY)); m.renderOrder = 7; scene.add(m); }
+      { const g = new GB(); prism(g, clipH(TK, (p) => FOOT + 4 - p[1]), TH + 1, TH + 2, {}); const m = new Mesh(g.geo(), glassM); m.renderOrder = 8; scene.add(m); }
+      { const sm = new MeshBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.08, depthWrite: false, blending: AdditiveBlending, toneMapped: false });
+        for (const [dx, wd] of [[-30, 24], [8, 9]]) { const s = new Mesh(new PlaneGeometry(wd, 240), sm); s.rotation.set(-Math.PI / 2, 0, 0.42, 'XYZ'); s.position.set(WX(300 + dx), TH + 2.6, WZ(T1(410))); s.renderOrder = 9; scene.add(s); } }
+      // bubbles: still ones in the water, and the column that carries a ball up from the airlock (TANKB.update)
+      const bm2 = new MeshBasicMaterial({ color: new Color('#DFF6FF'), transparent: true, opacity: 0.42, depthWrite: false });
+      let seed = 3; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+      const NBT = 70, inst = new InstancedMesh(new SphereGeometry(1, 8, 6), bm2, NBT); inst.instanceMatrix.setUsage(DynamicDrawUsage); inst.frustumCulled = false; inst.renderOrder = 7; scene.add(inst);
+      for (let i = 0; i < NBT; i++) TANKB.bubs.push({ u: rnd(), x: rnd() - 0.5, z: rnd(), sz: 1.2 + rnd() * 2.6, sp: 0.5 + rnd() * 0.6 });
+      TANKB.bub = inst; TANKB.WY = WY; TANKB.FOOT = FOOT;
+      inv('guide', 300, T1(420), 'glass tank');
+    }
+    // ======== the rescue station's pool rail; the drain pipe's glass lid ========
+    { const pts = [[404, T1(270), 26], [407, T1(360), 26], [407, T1(450), 26], [402, T1(526), 26]]; rail3(yellow, pts, 1.6); for (const p of pts) rod(yellow, [p[0], p[1], 0], p, 1.3);
+      for (const r of SIM.PIPES) { const pts2 = rp(r, 6).filter((p) => p[2] < -1); if (pts2.length > 1) sweep(std({ color: 0xBFEAF2, transparent: true, opacity: 0.16, roughness: 0.05, depthWrite: false }), pts2.map((p) => [p[0], p[1]]), () => boxProf(9, 0.4, 1.2)); } }
+    // ======== merge ========
+    for (const [mat, list] of LB) { const m = new Mesh(merge(list), mat); if (mat.transparent) m.renderOrder = 7; scene.add(m); }
+  }
+  // each frame: the gantry's lamps, the bubbles in the tank (a column rising while the airlock's ride carries the ball)
+  TANKB.update = (w, t, rdt) => {
+    if (!TPB) return;
+    const M = w.g.M && w.g.M[1], st = SIM.misStep ? SIM.misStep(w, 1) : null, part = st ? st.part : '', br = REDUCED ? 1 : 0.72 + 0.28 * Math.cos(clock * Math.PI * 2 * 0.6);
+    const set = (o, v) => { o.tgt = v; };
+    TANKB.lanes.forEach((o, i) => set(o, w.g.lanesP[i] || t - w.g.laneTP < 0.9 ? 1 : 0));
+    TANKB.suit.forEach((o, i) => set(o, part === 'suit' ? (i < M.cnt ? 1 : 0.18) : 0));
+    TANKB.bolts.forEach((o, i) => set(o, part === 'gantry' ? (i < M.cnt ? 1 : 0.18) : 0));
+    TANKB.tools.forEach((o, i) => set(o, w.drops[6 + i] ? (part === 'tool' ? 0.3 * br : 0) : 1));
+    set(TANKB.dive, part === 'dive' ? br : 0.12);
+    for (const o of TANKB.lamps) {
+      o.cur = REDUCED ? o.tgt : o.cur < o.tgt ? Math.min(o.tgt, o.cur + rdt / 0.06) : Math.max(o.tgt, o.cur - rdt / 0.14);
+      o.mat.color.copy(o.c).multiplyScalar(0.18 + 1.1 * o.cur); o.glow.material.opacity = 0.55 * o.cur;
+    }
+    if (TANKB.suitMat) TANKB.suitMat.emissiveIntensity = part === 'suit' ? 0.1 + 0.15 * br : 0;
+    // the tank's bubbles: rising in a column from the capsule toward the top hatch, faster while the airlock's ride runs
+    const ride = w.rail >= 0 && SIM.AIRLIFT && w.rail === SIM.AIRLIFT.id, sp = ride ? 0.5 : 0.08;
+    const r = SIM.AIRLIFT, bm3 = new Matrix4(), q3 = new Quaternion(), s3 = new Vector3(), v3 = new Vector3();
+    for (let i = 0; i < TANKB.bubs.length; i++) {
+      const b = TANKB.bubs[i]; b.u = (b.u + sp * b.sp * rdt * (REDUCED ? 0.3 : 1)) % 1;
+      const p = SIM.railPos(r, r.L * (0.05 + 0.6 * b.u));
+      const sz = b.sz * (ride ? 1 : 0.7);
+      bm3.compose(v3.set(WX(p[0] + b.x * 26 + Math.sin(clock * 1.3 + i) * 2), 4 + b.z * (DECK - 14), WZ(p[1])), q3, s3.set(sz, sz, sz)); TANKB.bub.setMatrixAt(i, bm3);
+    }
+    TANKB.bub.instanceMatrix.needsUpdate = true;
+  };
+
 
   // ============================================================
   // MOVING PARTS: flippers, the plunger, the ball
@@ -2281,78 +2513,51 @@ export function create(o) {
   // hoist's basket on the waterline (the capsule's hatch below it feeds it too); the control booth, the tank's canister, at
   // the top of the left bubbles.
   function buildPool({ add, label, G, CRM }) {
-    const TCH = 12.5, rt = (cs) => cs.slice().reverse();
-    // ---- the right column: three arrows up it to the hatch, UP in the lead: the way up's white chase once open ----
-    {
-      const tip = [541, 1198], ang = -Math.PI / 2, lens = [62, 50, 40];
-      let back = 0;
-      G.neck = lens.map((len, j) => { const w = j ? 34 * (0.62 + 0.3 * len / lens[0]) : 34, cy = tip[1] + back + len / 2; back += len + 6;
-        return add({ shape: 'arrow', x: tip[0], y: cy, ang, len, w, col: DRILL.white, light: j ? 26 : 32, chase: j, name: j ? null : 'UP', key: 'neck' }); });
-    }
-    // ---- the start shot: the basket, up the middle (its chevrons between the capsule's hatch and the basket); the capsule's
-    // hatch, its own pair below it ----
-    const bk = SIM.SAUCERS.find((q) => q.kind === 'basket'), fd = SIM.SAUCERS.find((q) => q.kind === 'feed');
-    // (beside the feed's slot, not on it: the slot is drawn over the floor's inserts)
-    G.basketRoute = rt(chevs(add, [bk.x + 30, fd.y - 30], [bk.x + 12, bk.y + 26], 80, 2, 36, DRILL.white, 'basket shot', TCH));
-    G.hatchRoute = rt(chevs(add, [fd.x, 1880], [fd.x, fd.y + 22], 110, 2, 34, DRILL.blue, 'hatch shot', TCH));
-    label('HOIST', bk.x + 52, bk.y + 4, 7.2, 'center');
-    // ---- Suit check's count: three rings under the suit ----
-    G.suit = [[262, 1444], [300, 1448], [338, 1444]].map(([x, y]) => add({ shape: 'ring', x, y, r: 9.5, r0: 3.4, col: C.green, light: 34, key: 'suit' }));
-    // ---- Spacewalk repair's bolts: five lamps under the right gantry bumper ----
-    { const gb = SIM.BUMPERS[SIM.GANTRY[2]]; G.bolts = [0, 1, 2, 3, 4].map((j) => add({ shape: 'dot', x: gb[0] + (j - 2) * 14, y: gb[1] + 44, r: 4.2, col: DRILL.amber, light: 18, key: 'bolt' })); label('BOLTS', gb[0], gb[1] + 60, 5.6, 'center'); }
-    // ---- the lifebuoys: a lamp in each ring's middle (lit as struck during the exam), and each one's chevrons ----
-    const tb = SIM.BUMPERS.filter((b, i) => b[3] === 1 && !(SIM.GANTRY || []).includes(i));
-    G.buoy = tb.map(([x, y]) => add({ shape: 'dot', x, y, r: 7, col: DRILL.red, light: 30, key: 'lifebuoy', gain: 1 }));
-    G.buoyRoute = tb.map(([x, y]) => rt(y > SIM.WATER.y0
-      ? chevs(add, [x < 300 ? 338 : 262, 1900], [x, y], 300, 2, 36, DRILL.red, 'lifebuoy shot', TCH)
-      : chevs(add, [x, 1650], [x, y], 110, 2, 34, DRILL.red, 'lifebuoy shot', TCH)));
-    // ---- the control booth, the tank's canister: its ring and rest lamps, +60 S, and two routes up the left bubbles: green
-    // (the canister, worth a shot when the tank is low) in the water, blue (the booth, a mission's part) above it ----
-    { const s0 = SIM.SAUCERS[1];
-      const ring = add({ shape: 'ring', x: s0.x, y: s0.y, r: 30, r0: 25.5, col: C.green, light: 64, key: 'canister' });
-      const rest = [0, 1, 2, 3, 4, 5].map((i) => { const a = (-60 + i * 26) * Math.PI / 180; return add({ shape: 'dot', x: s0.x + Math.cos(a) * 39, y: s0.y + Math.sin(a) * 39, r: 4.2, col: C.green, light: 20, key: 'recharge' }); });
-      G.can = { ring, rest, s0 };
-      label('+60 S', s0.x + 78, s0.y + 4, PRINT, 'center'); label('BOOTH', s0.x + 78, s0.y - 18, 5.6, 'center');
-      const V = SIM.VENTS[0];
-      G.canChev = chevs(add, [V.cx, 1760], [V.cx, V.y0], 150, 2, 34, C.green, 'canister shot', 9.5);
-      G.boothRoute = rt(chevs(add, [V.cx, V.y0 - 20], [s0.x, s0.y + 34], 250, 3, 70, DRILL.blue, 'booth shot', TCH)); }
-    // ---- the tool bank's lamps (lit when a target is down), the A I R lanes ----
-    G.flags = SIM.BACKSTROKE.map((T) => add({ shape: 'tri', x: 96, y: T[1], ang: Math.PI, sz: 9, col: DRILL.amber, light: 26, key: 'flag' }));
-    label('TOOLS', 96, SIM.BACKSTROKE[2][1] + 24, 5.6, 'center');
-    const LN = SIM.LANES[1];
-    G.lanes = LN.x.map((x, i) => { const o = add({ shape: 'dot', x, y: LN.y, r: 7.5, col: C.green, light: 34, key: 'lane' }); label(LN.word[i], x, LN.y + 16, 7.2, 'center'); return o; });
-    // ---- the mission board, on the capsule's hull under its hatch ----
-    G.board = misBoard(add, label, 1, [222, 274, 326, 378], 1772, ['SUIT', 'AIRLOCK', 'REPAIR', 'RESCUE']);
+    // (2026-12-01, THE TANK AS A BUILDING: the playfield's inserts are the floor's shots: the way up into the right tube's
+    // bell, the hoist's mouth turned to the right flipper, the airlock up the middle, the left tube's bell for the booth,
+    // the rescue channel. The gantry's own lamps (the A I R lanes, the suit's count, the bolts, the tools, the dive hole)
+    // stand on the gantry: TANKB.)
+    const TCH = 12.5, rt = (cs) => cs.slice().reverse(), T = (ly) => 1000 + ly;
+    // ---- the way up: three arrows up into the right tube's bell, UP in the lead (a white chase once the hatch is open) ----
+    { const V = SIM.VENTS[1], tip = [V.cx, V.y0 + 4], ang = -Math.PI / 2, lens = [40, 32, 26]; let back = 0;
+      G.neck = lens.map((len, j) => { const w = j ? 28 : 32, cy = tip[1] + back + len / 2; back += len + 5;
+        return add({ shape: 'arrow', x: tip[0], y: cy, ang, len, w, col: DRILL.white, light: j ? 26 : 32, chase: j, name: j ? null : 'UP', key: 'neck' }); }); }
+    // ---- the start shot: the hoist, on its mouth's line (turned to the right flipper) ----
+    { const r = SIM.HOIST, gm = [(r.gate[0][0] + r.gate[1][0]) / 2, (r.gate[0][1] + r.gate[1][1]) / 2], far = [gm[0] - r.t0[0] * 150, gm[1] - r.t0[1] * 150];
+      G.hoistRoute = rt(chevs(add, far, gm, 112, 2, 34, DRILL.white, 'hoist shot', TCH));
+      label('HOIST', gm[0] - r.t0[0] * 96 - 34, gm[1] - r.t0[1] * 96 + 8, 7.2, 'center'); }
+    // ---- the airlock, straight up the middle into the tank's foot ----
+    G.airlockRoute = rt(chevs(add, [300, T(890)], [300, T(646)], 222, 2, 36, DRILL.blue, 'airlock shot', TCH));
+    label('AIRLOCK', 300, T(742), 7.2, 'center');
+    // ---- the left tube's bell: the control booth (air), a timed shot into the bubbles ----
+    { const V = SIM.VENTS[0]; G.boothRoute = rt(chevs(add, [214, T(752)], [V.cx + 8, V.y0 + 40], 150, 2, 34, C.green, 'booth shot', TCH));
+      label('BOOTH', V.cx + 14, V.y0 + 22, 5.6, 'center'); label('+60 S', V.cx + 14, V.y0 + 40, 11, 'center'); }
+    // ---- the rescue channel: up the right of the tank to the lifebuoys ----
+    G.buoyRoute = rt(chevs(add, [414, T(700)], [470, T(432)], 160, 2, 34, DRILL.red, 'rescue shot', TCH));
+    label('RESCUE', 440, T(628), 7.2, 'center');
+    // ---- the mission board, between the slings over the flippers ----
+    G.board = misBoard(add, label, 1, [228, 276, 324, 372], T(800), ['SUIT', 'AIRLOCK', 'REPAIR', 'RESCUE']);
     // ---- the foot ----
     G.stars = SIM.INLANES.filter((p) => p.room === 1).map((p) => add({ shape: 'star', x: p.x, y: p.y - 12, r: 9, col: CRM, light: 30, key: 'inlane' }));
     G.sling = SIM.SLINGS.map((S2, i) => ({ S2, i })).filter((q) => q.S2.room === 1).map(({ S2, i }) => { const a = S2.pts[0], c = S2.pts[2], n = S2.n;
       const o = add({ shape: 'pill', x: (a[0] + c[0]) / 2 + n[0] * 20, y: (a[1] + c[1]) / 2 + n[1] * 20, ang: Math.atan2(c[1] - a[1], c[0] - a[0]), w: 22, h: 8, col: CRM, light: 26, key: 'sling' }); o.si = i; return o; });
-    G.o2 = o2Ins(add, 404, 1476, 21, 3.4);
     G.foot = add({ shape: 'pill', x: 300, y: 1906, w: 34, h: 11, col: C.red, light: 30, key: 'foot' }); label('FALL', 300, 1924, 5.6, 'center');
     return (w, set, t, g) => {
       const K2 = SIM.K, open = hatchOpenT(w), live = liveIn(w, 1), M = misOf(w, 1), st = misStepOf(w, 1), won = w.phase === 'won';
       const br = REDUCED ? 1 : 0.72 + 0.28 * Math.cos(clock * Math.PI * 2 * 0.6);
-      // NEXT: the way up (open and nothing running, or the exam's last part); else the step's part; else the start shot
+      // NEXT: the way up (open and nothing running, or the exam's last part); else the step's part; else the start shot.
+      // The gantry's parts are reached by the hoist (the dive hole too: its own ring breathes up there)
       const part = won || !M || M.menu ? '' : st ? st.part : open ? 'up' : 'start';
       if (part === 'up') chaseSet(G, set, live); else for (const o of G.neck) set(o, 0);
-      routeSet(set, G.basketRoute, ['start', 'suit', 'lanes', 'gantry', 'tool', 'hoist'].includes(part));
-      routeSet(set, G.hatchRoute, part === 'hatch');
+      routeSet(set, G.hoistRoute, ['start', 'suit', 'lanes', 'gantry', 'tool', 'hoist', 'dive'].includes(part));
+      routeSet(set, G.airlockRoute, part === 'airlock');
       routeSet(set, G.boothRoute, part === 'booth');
-      tb.forEach((b, i) => routeSet(set, G.buoyRoute[i], part === 'buoys' && !M.seen.includes(i)));
-      // the counts
-      const cnt = M ? M.cnt : 0;
-      for (let i = 0; i < 3; i++) set(G.suit[i], part === 'suit' ? (i < cnt ? 1 : 0.15) : 0);
-      for (let i = 0; i < 5; i++) set(G.bolts[i], part === 'gantry' ? (i < cnt ? 1 : 0.15) : 0);
-      for (let i = 0; i < tb.length; i++) set(G.buoy[i], M && M.run === 3 && M.seen.includes(i) ? 1 : 0);
-      canSet(G.can, set, w, t);
-      const worth = SIM.canLit(w, G.can.s0.i) && g.o2 < K2.O2_MAX - K2.O2_CAN / 2 && !won && part !== 'booth';
-      for (const o of G.canChev) set(o, worth ? br : 0);
-      o2Set(G.o2, set, w);
-      for (let i = 0; i < 3; i++) { set(G.flags[i], w.drops[6 + i] ? (part === 'tool' ? 0.3 * br : 0) : 1); set(G.lanes[i], g.lanesP[i] || t - g.laneTP < 0.9 ? 1 : part === 'lanes' ? 0.3 * br : 0); }
+      routeSet(set, G.buoyRoute, part === 'buoys');
       misBoardSet(G.board, set, w, 1, br);
       for (let k2 = 0; k2 < 2; k2++) set(G.stars[k2], t - w.rollT[10 + k2] < 1.0 ? 1 : 0);
       for (const o of G.sling) set(o, t - w.slingT[o.si] < 0.3 ? 1 : 0);
       set(G.foot, w.room === 1 && w.phase === 'play' ? 0.5 : 0);
+      void K2;
     };
   }
   // THE HALL (2026-11-28): the gym's treatment. The way up is the loading ramp into the centrifuge's cup, under a shutter
@@ -2666,12 +2871,12 @@ export function create(o) {
   }
   const lumOf = (src) => { const c = cv(src.width >> 1, src.height >> 1), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(src, 0, 0, c.width, c.height); const d = g.getImageData(0, 0, c.width, c.height).data, f = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; let s = 0, n = 0; for (let i = 0; i < d.length; i += 4 * 3) { s += 0.2126 * f(d[i]) + 0.7152 * f(d[i + 1]) + 0.0722 * f(d[i + 2]); n++; } return s / n; };
   const painted = SIM.ROOMS.map(() => false), baseCanvas = SIM.ROOMS.map(() => null);
-  function applyBase(room, img) {
+  function applyBase(room, img, noTone) {
     const isP = !!img;
     const W = isP ? 1117 : 300, H = isP ? 1862 : 500;
     const c = cv(W, H), g = c.getContext('2d', { willReadFrequently: !!TONE[room] });
     g.drawImage(isP ? img : placeholder(room), 0, 0, W, H);
-    if (isP && TONE[room]) { toneStat[room] = { before: +lumOf(c).toFixed(4) }; tone(room, g, W, H); toneStat[room].after = +lumOf(c).toFixed(4); }
+    if (isP && TONE[room] && !noTone) { toneStat[room] = { before: +lumOf(c).toFixed(4) }; tone(room, g, W, H); toneStat[room].after = +lumOf(c).toFixed(4); }
     if (isP) { baseCanvas[room] = cv(W, H); baseCanvas[room].getContext('2d').drawImage(c, 0, 0); }
     g.globalCompositeOperation = 'multiply'; g.drawImage(shadowLayer(room, W, H), 0, 0); g.globalCompositeOperation = 'source-over';
     const t = ctex(c); t.anisotropy = maxAniso;
@@ -2681,7 +2886,40 @@ export function create(o) {
   const artImg = SIM.ROOMS.map(() => null);
   // the machine the game starts in first (its first room at high priority), the other once those have arrived: a player
   // in the training centre does not wait on the rocket's paintings (slow connections: load ORDER, not file size)
+  // THE TANK's floor (2026-12-01, the tank as a building): no painting under it now (its painting was the old tank, water
+  // over the flippers). The pool deck's tiles, deep teal and quiet (the painting steps back), the glass tank's floor
+  // lighter aqua under its water with the light's caustics, the bells of bubbles at the tubes' feet, the drain pipe's
+  // trench under its glass lid. Drawn once, at the paintings' size, already dark: it takes no grade.
+  function tankFloor() {
+    const W = 1117, H = 1862, k = W / 600, c = cv(W, H), g = c.getContext('2d'), y0 = 1000;
+    let seed = 9; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    g.fillStyle = '#081A20'; g.fillRect(0, 0, W, H);
+    const TL = 22;
+    for (let y = 0; y < 1000; y += TL) for (let x = 0; x < 600; x += TL) {
+      const stripe = (x >= 110 && x < 154) || (x >= 446 && x < 490), v = 1 + (rnd() - 0.5) * 0.1, b = stripe ? [20, 58, 66] : [15, 44, 52];
+      g.fillStyle = 'rgb(' + b.map((q) => Math.round(q * v)).join(',') + ')'; g.fillRect(x * k + 1.6, y * k + 1.6, TL * k - 3.2, TL * k - 3.2);
+    }
+    const path = (P) => { g.beginPath(); P.forEach(([x, y], i) => (i ? g.lineTo(x * k, (y - y0) * k) : g.moveTo(x * k, (y - y0) * k))); g.closePath(); };
+    // the glass tank's floor: lighter aqua tiles under the water, the caustics' light on them
+    g.save(); path(SIM.TANK); g.clip();
+    for (let y = 230; y < 650; y += 16) for (let x = 186; x < 400; x += 16) { const v = 1 + (rnd() - 0.5) * 0.12; g.fillStyle = 'rgb(' + [30, 104, 118].map((q) => Math.round(q * v)).join(',') + ')'; g.fillRect(x * k + 1.2, (y) * k + 1.2, 16 * k - 2.4, 16 * k - 2.4); }
+    g.globalCompositeOperation = 'lighter'; g.strokeStyle = 'rgba(150,235,245,0.2)'; g.lineWidth = 2.4;
+    for (let q = 0; q < 110; q++) { const cx = 196 + rnd() * 190, cy = 240 + rnd() * 330; g.beginPath(); for (let a = 0; a <= 6.3; a += 0.55) { const r = 6 + rnd() * 6, X = (cx + Math.cos(a) * r) * k, Y = (cy + Math.sin(a) * r) * k; if (a === 0) g.moveTo(X, Y); else g.lineTo(X, Y); } g.closePath(); g.stroke(); }
+    g.restore();
+    // the bells: a pool of bubbling light at each tube's foot
+    for (const V of SIM.VENTS) { const cx = V.cx * k, cy = ((V.y0 + V.y1) / 2 - y0) * k, gr = g.createRadialGradient(cx, cy, 4, cx, cy, 64 * k);
+      gr.addColorStop(0, 'rgba(80,190,210,0.42)'); gr.addColorStop(1, 'rgba(80,190,210,0)'); g.fillStyle = gr; g.fillRect(cx - 70 * k, cy - 70 * k, 140 * k, 140 * k);
+      for (let q = 0; q < 40; q++) { const bx = V.cx + (rnd() - 0.5) * 56, by = V.y0 + rnd() * (V.y1 - V.y0); g.strokeStyle = 'rgba(200,245,255,0.35)'; g.lineWidth = 1.4; g.beginPath(); g.arc(bx * k, (by - y0) * k, (1 + rnd() * 3) * k, 0, Math.PI * 2); g.stroke(); } }
+    // the drain pipe's trench, from the tank's outlets to the right inlane
+    for (const r of SIM.PIPES) { g.lineCap = g.lineJoin = 'round'; const pts = []; for (let sv = 0; sv <= r.L; sv += 6) { const p = SIM.railPos(r, sv); pts.push([p[0], p[1]]); }
+      for (const [wd, col] of [[26, '#05090B'], [18, '#0E2A31'], [4, 'rgba(140,220,235,0.3)']]) { g.strokeStyle = col; g.lineWidth = wd * k; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x * k, (y - y0) * k) : g.moveTo(x * k, (y - y0) * k))); g.stroke(); } }
+    // the drain between the flippers, the vignette toward the walls
+    g.fillStyle = '#020405'; g.fillRect(264 * k, 990 * k, 72 * k, 12 * k);
+    const vg = g.createLinearGradient(0, 0, W, 0); vg.addColorStop(0, 'rgba(0,0,0,0.42)'); vg.addColorStop(0.14, 'rgba(0,0,0,0)'); vg.addColorStop(0.86, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.42)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
+    return c;
+  }
   const loadArt = (i, hi, then) => {
+    if (i === 1 && SIM.TANK) { const c = tankFloor(); applyBase(1, c, true); painted[1] = true; artImg[1] = c; if (then) then(); return; }
     const im = new Image(); try { im.fetchPriority = hi ? 'high' : 'low'; } catch (_) {} im.decoding = 'async';
     im.onload = () => { (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => { applyBase(i, im); painted[i] = true; artImg[i] = im; if (then) then(); }); };
     im.src = new URL(ART[SIM.ROOMS[i].key], import.meta.url).href;
@@ -2722,7 +2960,7 @@ export function create(o) {
     { room: 0, x: SIM.RAMP_G.gate[0][0], y: SIM.RAMP_G.gate[0][1], h: 35, col: '#E6F0FF', way: true },
     { room: 0, x: 236, y: 2476, h: 40, col: '#5CFFA8' },                                                    // the gym's canister: on the treadmill's left roller
     { room: 1, x: 596, y: 1046, h: CAB_H + 6, col: '#E6F0FF', way: true },                                 // the tank's way up (cool white, as the gym's): on the hatch's housing, by the bubble line's mouth (the hatch covers the neck post it stood on)
-    { room: 1, x: 22, y: 1420, h: WALL_H, col: '#5CFFA8' },                                                 // the pool's canister
+    { room: 1, x: 22, y: 1104, h: (SIM.TP ? SIM.TP.deck : 0) + WALL_H, col: '#5CFFA8' },                     // the tank's canister, in the control booth on the gantry's level
     { room: 2, x: 368, y: 8, h: SLAB_H, col: '#FFE2A8' },                                                   // the roof hatch: the way out (it fires as the centrifuge spins; the way up that breathes is the shutter's, below)
     { room: 2, x: 40, y: 420, h: WALL_H, col: '#5CFFA8' },                                                  // the hall's canister
     // the hall's way up (cool white, as the gym's and the tank's): on the shutter's housing, at its end away from the arm
@@ -2921,13 +3159,15 @@ export function create(o) {
     const show = w.phase !== 'drain' && w.phase !== 'over' && !(w.phase === 'won' && w.y < -100);
     ball.visible = ballBlob.visible = show && !FX.noBall; ghost.visible = false;
     if (show) {
-      let h = R;
+      // (a ball on the tank's gantry rides at its height, and its shadow falls on the gantry)
+      const floorH = w.rail < 0 && w.fl === 1 && SIM.TP ? SIM.TP.deck : 0;
+      let h = floorH + R;
       if (w.rail >= 0) h = (w.z || 0) + R;
-      else if (w.hold >= 0) h = R - Math.min(1, w.holdT / 0.12) * 10;
+      else if (w.hold >= 0) h = floorH + R - Math.min(1, w.holdT / 0.12) * 10;
       ball.position.set(WX(w.x), h, WZ(w.y));
       ghost.visible = w.hold < 0 && !FX.noBall; ghost.position.copy(ball.position);
-      const up = Math.max(0, h - R), sz = 30 + up * 0.35;
-      ballBlob.position.set(WX(w.x) + LX * up, 0.5, WZ(w.y) + LY * up); ballBlob.scale.set(sz, 1, sz * 1.08);
+      const up = Math.max(0, h - R - floorH), sz = 30 + up * 0.35;
+      ballBlob.position.set(WX(w.x) + LX * up, floorH + 0.5, WZ(w.y) + LY * up); ballBlob.scale.set(sz, 1, sz * 1.08);
       ballBlob.material.opacity = clamp(0.8 - up * 0.006, 0.2, 0.8);
     }
     // ---- flippers: the live ones a touch brighter ----
@@ -2975,7 +3215,8 @@ export function create(o) {
       const P = SIM.BUMPERS[i], PP = PFS[b.room]; PP.pts.set([WX(P[0]), WZ(P[1]), 80, fl * 1.1 * FX.lampK], b.slot * 4); PP.cols.set([1, 0.69, 0.44], b.slot * 3);
     }
     // ---- the tank's hoist: its chain runs while it carries the ball (or the feed does); the hall's spinner turns ----
-    if (hoist.place && (w.rail === SIM.HOIST.id || w.rail === SIM.FEED.id) && !REDUCED) { hoist.s += SIM.K.HOIST_V * rdt; hoist.place(hoist.s); }
+    if (hoist.place && w.rail === SIM.HOIST.id && !REDUCED) { hoist.s += SIM.K.HOIST_V * rdt; hoist.place(hoist.s); }
+    TANKB.update(w, t, rdt);
     if (hoist.spin) {
       const sp = hoist.spin;
       if (w.spinT != null && w.spinT !== sp.t0) { sp.t0 = w.spinT; sp.base = sp.ang; sp.n = w.spinN || 1; }
@@ -3140,7 +3381,7 @@ export function create(o) {
     for (let i = 0; i < NB; i++) {
       const b = BUB[i];
       let x0, x1, y0, y1, on;
-      if (b.col < 2) { const V = SIM.VENTS[b.col]; x0 = V.x0 + 10; x1 = V.x1 - 10; y0 = Math.min(V.y1, 1950); y1 = SIM.WATER.y0 + 4; on = SIM.ventOn(w, b.col); }
+      if (b.col < 2) { const V = SIM.VENTS[b.col]; if (SIM.TANK) { x0 = V.cx - 9; x1 = V.cx + 9; y0 = V.y1 - 6; y1 = T1(150); } else { x0 = V.x0 + 10; x1 = V.x1 - 10; y0 = Math.min(V.y1, 1950); y1 = SIM.WATER.y0 + 4; } on = SIM.ventOn(w, b.col); }
       else { x0 = 0; x1 = 0; y0 = 0; y1 = 0; on = true; }
       const speed = (on ? 0.32 : 0.07) * b.sp;
       b.u = (b.u + speed * rdt * (REDUCED ? 0.3 : 1)) % 1;

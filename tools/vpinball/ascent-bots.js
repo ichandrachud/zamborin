@@ -341,7 +341,10 @@ function misOutcome(w0, side, flipAt) {
     for (const e of w.events) if (e.startsWith('S:')) r.add(e.slice(2));
     SIM.BUMPERS.forEach((b, k) => { if (w.bumpT[k] === w.t && b[3] === room) r.add(SIM.GANTRY.includes(k) ? 'gantry' : room === 1 ? 'buoy' + (k - 3) : 'beacon'); });
     w.events.length = 0;
-    if (w.rail === SIM.HOIST.id || w.rail === SIM.FEED.id) { r.add('hoistRide'); break; }
+    // (the tank as a building, 2026-12-01: the hoist is the start shot; the airlock's ride up through the water reaches the
+    // gantry too, and the parts on it)
+    if (w.rail === SIM.HOIST.id) { r.add('hoistRide'); break; }
+    if (w.rail === SIM.AIRLIFT.id) { r.add('airlift'); break; }
     if (w.rail === SIM.LOOP.id && w.rs_ > SIM.LOOP.L * 0.6) { r.add('loopRide'); break; }
     if (w.hold >= 0 && SIM.SAUCERS[w.hold].kind === 'scoop') { r.add('scoop'); break; }
     if (w.phase !== 'play') break;
@@ -364,9 +367,14 @@ function misValue(room, w, r) {
   const ride = room === 1 ? r.has('hoistRide') : r.has('loopRide') || r.has('loop');
   if (!st) v = room === 1 ? (r.has('hoistRide') ? 1 : 0) : (r.has('scoop') ? 1 : 0);
   else if (room === 1) {
-    if (['suit', 'lanes', 'gantry', 'tool', 'hoist'].includes(st.part)) v = ride ? 1 : (r.has(st.part === 'tool' ? 'backstroke' : st.part) ? 1 : 0);
-    else if (st.part === 'hatch') v = r.has('hatch') ? 1 : 0;
-    else if (st.part === 'buoys') v = [0, 1, 2].filter((k) => r.has('buoy' + k) && !M.seen.includes(k)).length / 3 + (ride ? 0.15 : 0);
+    // (the gantry's parts: the hoist lets the ball out at the suit; the airlock's bubbles bring it up among the bumpers)
+    const deck = ride || r.has('airlift');
+    if (st.part === 'hoist') v = ride ? 1 : 0;
+    else if (st.part === 'suit') v = ride ? 1 : r.has('airlift') ? 0.3 : 0;
+    else if (['lanes', 'gantry', 'tool'].includes(st.part)) v = deck ? 1 : (r.has(st.part === 'tool' ? 'backstroke' : st.part) ? 1 : 0);
+    else if (st.part === 'airlock') v = r.has('airlock') ? 1 : 0;
+    else if (st.part === 'dive') v = r.has('dive') ? 1 : deck ? 0.37 : 0;      // (a visit to the gantry leaves by the dive hole 37% of the time)
+    else if (st.part === 'buoys') v = [0, 1, 2].filter((k) => r.has('buoy' + k) && !M.seen.includes(k)).length / 3;
   } else {
     if (['loop', 'spin', 'lanes'].includes(st.part)) v = ride ? 1 : 0;
     else if (st.part === 'beacons') v = r.has('beacon') ? 1 : ride ? 0.6 : 0;
