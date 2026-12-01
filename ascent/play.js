@@ -2478,6 +2478,7 @@ function layout() {
   cam.span = spanFor(world ? world.room : 0);
   if (r3d) {
     glCanvas.style.background = 'radial-gradient(110% ' + (110 * LW / LH).toFixed(3) + '% at 32% 0%, ' + C.bgTop + ' 0%, ' + C.bgMid + ' 60%, ' + C.bgBot + ' 100%)';
+    backdrop.key = '';      // (the backdrop goes back on over this wash: stepBackdrop)
     r3d.layout(LW, LH, view, DPR);
     r3d.setView(cam);
   }
@@ -2746,14 +2747,39 @@ const imgReady = (im) => im && im.complete && im.naturalWidth > 0;
 // height of the climb (the camera moves along it). Returns where it crosses the frame's top (x0) and where it reaches
 // the column (y1), or null when it never shows left of the column (no 3D, or a framing where the table is wider).
 const PANEL_BLEED = 40;
-function cabEdge(P) {
-  if (!r3d) return null;
-  const a = W2S(622, cam.cy - 300, 44), b = W2S(622, cam.cy + 300, 44);
-  if (!(Math.abs(b[1] - a[1]) > 1) || !(Math.abs(b[0] - a[0]) > 0.01)) return null;
-  const x0 = a[0] + (0 - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);
-  if (!(x0 < P.x - 0.5)) return null;
-  const y1 = a[1] + (P.x - a[0]) * (b[1] - a[1]) / (b[0] - a[0]);
-  return y1 > 0 ? { x0, y1: Math.min(LH, y1) } : null;
+// ---------- THE BACKDROP (2026-12-01) ----------
+// The owner: the dark margin beside the table made it look "like the edge of the table ... like a physical parlour game";
+// so no cabinet, and a background, "the picture on left and right ... of the same family and colours". Behind the table
+// is the room's own backbox picture, at the size and place the panel draws it, carried on to the left (every other copy
+// mirrored, so there is no seam), softened and a little darker so the table stays the figure. It changes with the room
+// (a 0.6 s cross-fade, the panel's). In focus mode the page round the frame takes the same picture.
+const BACK_BLUR = 7, BACK_DIM = 0.78;
+const backdrop = { key: '', room: -1 };
+function composeBackdrop(room) {
+  const im = panelImg(room); if (!imgReady(im)) return null;
+  const W = Math.round(LW), H = Math.round(LH), pad = BACK_BLUR * 3, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const t = document.createElement('canvas'); t.width = W + pad * 2; t.height = H + pad * 2;
+  const g = t.getContext('2d');
+  let x0, y0, dw, dh;
+  if (panel) { const bx = panel.x - PANEL_BLEED, bw = panel.w + PANEL_BLEED, k = Math.max(bw / im.naturalWidth, panel.h / im.naturalHeight); dw = im.naturalWidth * k; dh = im.naturalHeight * k; x0 = bx + (bw - dw) / 2; y0 = panel.y + (panel.h - dh) / 2; }
+  else { const k = Math.max(W / im.naturalWidth, H / im.naturalHeight); dw = im.naturalWidth * k; dh = im.naturalHeight * k; x0 = (W - dw) / 2; y0 = (H - dh) / 2; }
+  g.translate(pad, pad);
+  for (let i = -8; i <= 2; i++) {
+    const x = x0 + i * dw; if (x > W + pad || x + dw < -pad) continue;
+    g.save(); if (i % 2) { g.translate(x + dw, 0); g.scale(-1, 1); g.drawImage(im, 0, y0, dw, dh); } else g.drawImage(im, x, y0, dw, dh); g.restore();
+  }
+  const cg = c.getContext('2d'); cg.filter = 'blur(' + BACK_BLUR + 'px) brightness(' + BACK_DIM + ')'; cg.drawImage(t, -pad, -pad);
+  return c.toDataURL('image/jpeg', 0.84);
+}
+// each frame: the backdrop for the room the ball is in, rebuilt when the room, the frame or the picture changes
+function stepBackdrop() {
+  if (!r3d || !world) return;
+  const room = world.room, im = panelImg(room), key = room + ':' + LW + 'x' + LH + ':' + (panel ? Math.round(panel.x) : 'm') + ':' + imgReady(im);
+  if (key === backdrop.key) return;
+  backdrop.key = key;
+  const url = composeBackdrop(room); if (!url) return;
+  glCanvas.style.backgroundImage = 'url(' + url + ')'; glCanvas.style.backgroundSize = '100% 100%';
+  document.body.style.setProperty('--ascent-backdrop', 'url(' + url + ')');
 }
 // words wrapped to a width in the current font
 function wrapWords(text, width) {
@@ -2773,7 +2799,8 @@ function drawPanel(w) {
   // meets the column there was bare background, up to 36 wide. The painting now runs left to that face: fitted to the
   // column widened by PANEL_BLEED (the paintings are wider than the column, so this is a crop, never a stretch) and
   // clipped to the column plus that wedge.)
-  const E = cabEdge(P), bx = P.x - PANEL_BLEED, bw = P.w + PANEL_BLEED;
+  // (2026-12-01: there is no cabinet now; the backdrop carries the picture on to the left, so the column stops at its edge)
+  const E = null, bx = P.x - PANEL_BLEED, bw = P.w + PANEL_BLEED;
   const cover = (im, a) => {
     if (!imgReady(im) || a <= 0) return;
     const k = Math.max(bw / im.naturalWidth, P.h / im.naturalHeight), dw = im.naturalWidth * k, dh = im.naturalHeight * k;
@@ -3136,6 +3163,7 @@ function pickStage(i) {
 let strobe = 0;          // harness only: a deliberate full-frame strobe, to prove the flash check can fail
 let noWords = false;     // harness only: the no-words test draws the machine and nothing over it
 function render() {
+  stepBackdrop();
   if (r3d) {
     try { r3d.render(world, cam); } catch (e) { drop3D(e); return render(); }
     ctx.clearRect(0, 0, LW, LH);

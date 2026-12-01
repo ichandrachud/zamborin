@@ -65,6 +65,7 @@ const WALL_H = 40;          // the rooms' side walls stand this far out from the
 const GUIDE_H = 24;         // inner guides: metal bands on posts
 const SLAB_H = 58;          // floors and ceilings between the rooms
 const CAB_H = 44;           // the cabinet's sides, a little prouder than the rooms' walls
+const CABINET = false;      // (2026-12-01: no cabinet; the backdrop stands behind the rooms' walls)
 const CAB_X0 = -22, CAB_X1 = 622;          // the cabinet's outer faces
 const CAB_TOP = -3150;      // the cabinet's top end, over the rocket's capsule (it was -150, over the hall's roof, before the rocket)
 // the apron: from the gym's floor to the lockdown bar. A lip, nothing on it: it was 182 tall and carried two rules
@@ -609,8 +610,11 @@ export function create(o) {
   // THE CABINET: one tall machine. Powder-coated sides with chrome rails the
   // full height, the gym's apron and lockdown bar at its foot, and a top over
   // the hall that is open to the sky where the roof hatch is.
+  // (2026-12-01, the owner: the margin beside the table looked "like the edge of the table ... like a physical parlour
+  // game". There is no cabinet now: the rooms' own walls are the table's edges, and behind them is the room's own
+  // picture (play.js, the backdrop). CABINET false; the gym's plunger lane keeps an outer wall of its own.)
   // ============================================================
-  {
+  if (CABINET) {
     const g = new GB(), bx = (x0, y0, x1, y1, h) => prism(g, [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], 0, h || CAB_H);
     // the left side: from the cabinet's outer face to each room's wall (the pool's walls stand wider)
     SIM.ROOMS.forEach((Rm, i) => { bx(CAB_X0, Rm.y0, Rm.xl - 4, Rm.y0 + 1000); bx(i === 0 ? 600 : Rm.xr + 4, Rm.y0, CAB_X1, Rm.y0 + 1000); });
@@ -664,8 +668,11 @@ export function create(o) {
     put('gun', side.geo());
     // the drain trough under the cut, the lockdown bar across the front, the cabinet's front under it
     const trough = new Mesh(flat(new PlaneGeometry(76, 40)), M.dark); trough.position.set(WX(300), -4, WZ(APRON_Y0 + 6)); scene.add(trough);
-    const cg = new GB(); tube3(cg, [[CAB_X0 - 4, APRON_Y1 + 4, CAB_H - 14], [CAB_X1 + 4, APRON_Y1 + 4, CAB_H - 14]], 8, 16, { caps: true }); put('rail', cg.geo());
-    put('cab', placed(new BoxGeometry(CAB_X1 - CAB_X0 + 10, 22, 16), 300, APRON_Y1 + 4, 11));
+    if (CABINET) { const cg = new GB(); tube3(cg, [[CAB_X0 - 4, APRON_Y1 + 4, CAB_H - 14], [CAB_X1 + 4, APRON_Y1 + 4, CAB_H - 14]], 8, 16, { caps: true }); put('rail', cg.geo());
+      put('cab', placed(new BoxGeometry(CAB_X1 - CAB_X0 + 10, 22, 16), 300, APRON_Y1 + 4, 11)); }
+    // the gym's plunger lane: its outer wall was the cabinet's side; now a wall of its own, as the rooms' (steel, a chrome cap)
+    if (!CABINET) { const g = new GB(), P = [[603, 2000], [603, APRON_Y1]]; sweepFaces(g, P, () => boxProf(4, 0, WALL_H)); put('wallSide', g.geo());
+      const tg = new GB(); tube3(tg, P.map((p) => [p[0], p[1], WALL_H + 1.5]), 2.6, 10, { caps: true }); put('chrome', tg.geo()); }
     // the plunger's housing on the apron's right
     put('gun', placed(new BoxGeometry(34, 20, APRON_Y1 - APRON_Y0), 580, (APRON_Y0 + APRON_Y1) / 2, 10));
     put('chrome', placed(new BoxGeometry(6, 1.5, APRON_Y1 - APRON_Y0 - 12), 580, (APRON_Y0 + APRON_Y1) / 2, 20.6));
@@ -871,7 +878,8 @@ export function create(o) {
       const [x, y, z] = SIM.railPos(r, sv), w = nearSide(x, y);
       if (!w || w.d > 64 || w.d < rad) continue;
       last = sv;
-      const ux = (w.x - x) / w.d, uy = (w.y - y) / w.d, h = z + R, px = w.x + ux * 4, py = w.y + uy * 4;
+      // (on the wall itself since 2026-12-01: there is no cabinet beyond it to set the post in)
+      const ux = (w.x - x) / w.d, uy = (w.y - y) / w.d, h = z + R, px = w.x, py = w.y;
       put('chrome', placed(new CylinderGeometry(2.2, 2.2, h + 2, 8), px, py + 2, (h + 2) / 2));
       const g = new GB(); tube3(g, [[px, py, h], [x + ux * rad, y + uy * rad, h]], 1.6, 6, { caps: true }); put('chrome', g.geo());
     }
@@ -1016,7 +1024,7 @@ export function create(o) {
         if (pts[i][3] - last < 110 || pts[i][3] > r.lowOut - 20) continue;
         const w = nearSide(x, y); if (!w || w.d > 120 || w.d < 20) continue;
         last = pts[i][3];
-        const ux = (w.x - x) / w.d, uy = (w.y - y) / w.d, px = w.x + ux * 4, py = w.y + uy * 4, hh = m.y;
+        const px = w.x, py = w.y, hh = m.y;      // (on the wall itself: no cabinet beyond it since 2026-12-01)
         put('chrome', placed(new CylinderGeometry(2.2, 2.2, hh + 2, 8), px, py, (hh + 2) / 2));
         { const g = new GB(); tube3(g, [[px, py, hh], [x, y, hh]], 1.6, 6, { caps: true }); put('chrome', g.geo()); }
         { const g = new GB(); tube3(g, [toG(at(i, 9, -15)), toG(at(i, -9, -15))], 1.3, 6, { caps: true }); put('chrome', g.geo()); }
@@ -2539,19 +2547,19 @@ export function create(o) {
   const ladGeo = flat(new CircleGeometry(1, 28)), ladGlowGeo = flat(new PlaneGeometry(2, 2));
   const ladOn = new InstancedMesh(ladGeo, new MeshBasicMaterial({ map: JEWEL, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), NLAD + 1);
   const ladGlow = new InstancedMesh(ladGlowGeo, new MeshBasicMaterial({ map: GLOW, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false }), NLAD + 1);
-  ladOn.frustumCulled = ladGlow.frustumCulled = false; ladGlow.renderOrder = 2; scene.add(ladOn, ladGlow);
+  ladOn.frustumCulled = ladGlow.frustumCulled = false; ladGlow.renderOrder = 2; if (CABINET) scene.add(ladOn, ladGlow);      // (no cabinet, no ladder: 2026-12-01)
   const LAD = [];
   for (let m = 1; m <= NLAD + 1; m++) {
     const top = m === NLAD + 1, rank = !top && m === RANK_M && NLAD > RANK_M, y = top ? TOPY : ladY(m), r = top || rank ? 10 : m % 5 === 0 ? 6.4 : 5;
     ladOn.setMatrixAt(m - 1, new Matrix4().compose(new Vector3(WX(LADDER_X), CAB_H + 0.4, WZ(y)), new Quaternion(), new Vector3(r, 1, r)));
     ladGlow.setMatrixAt(m - 1, new Matrix4().compose(new Vector3(WX(LADDER_X), CAB_H + 0.6, WZ(y)), new Quaternion(), new Vector3(r * 2.3, 1, r * 2.3)));
-    put('chrome', placed(flat(new TorusGeometry(r + 1.2, 1.1, 6, 20)), LADDER_X, y, CAB_H + 0.3));
+    if (CABINET) put('chrome', placed(flat(new TorusGeometry(r + 1.2, 1.1, 6, 20)), LADDER_X, y, CAB_H + 0.3));
     const col = top || rank ? new Color('#F2B83A') : new Color('#57D38C');
     LAD.push({ y, top, rank, col, off: col.clone().multiplyScalar(0.12).lerp(new Color('#202326'), 0.4), cur: -1, tgt: 0, done: -1 });
-    inv('lamp', LADDER_X, y, 'height ladder');
+    if (CABINET) inv('lamp', LADDER_X, y, 'height ladder');
   }
   // the thermometer's tube: a dark channel set into the cabinet's top, the lamps in it, a gold plate at the top for the goal
-  { const g = new GB(); prism(g, [[LADDER_X - 8, TOPY + 12], [LADDER_X + 8, TOPY + 12], [LADDER_X + 8, ladY(0) - 30], [LADDER_X - 8, ladY(0) - 30]], CAB_H, CAB_H + 0.2); put('dark', g.geo());
+  if (CABINET) { const g = new GB(); prism(g, [[LADDER_X - 8, TOPY + 12], [LADDER_X + 8, TOPY + 12], [LADDER_X + 8, ladY(0) - 30], [LADDER_X - 8, ladY(0) - 30]], CAB_H, CAB_H + 0.2); put('dark', g.geo());
     const t = new GB(); prism(t, [[LADDER_X - 16, TOPY - 18], [LADDER_X + 16, TOPY - 18], [LADDER_X + 16, TOPY + 14], [LADDER_X - 16, TOPY + 14]], CAB_H, CAB_H + 0.25); scene.add(new Mesh(t.geo(), std({ color: 0xB08A3A, metalness: 0.85, roughness: 0.3 }))); }
   const ladC = new Color();
 

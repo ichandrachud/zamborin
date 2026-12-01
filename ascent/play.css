@@ -13,3 +13,7 @@
   pointer-events: none;
 }
 #game { position: relative; z-index: 1; }
+/* the backdrop (play.js stepBackdrop): the room's backbox picture behind the table; a new room cross-fades in */
+#world3d { transition: background-image 0.6s ease; }
+/* in focus mode the page round the frame takes the same picture */
+body.focus-mode { background-image: var(--ascent-backdrop, none); background-size: cover; background-position: center; transition: background-image 0.6s ease; }
