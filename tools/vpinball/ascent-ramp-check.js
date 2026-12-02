@@ -6,7 +6,7 @@
    of a ramp letting it out.
    Before solid ramps: 400 such moments in 20 training games and 800 in 20 rocket games. After: none, but for a ball
    bouncing straight back into the open end of the plunger's clear tube (a real tube's end is open).
-   (2026-12-02: a ball on a raised deck, the engines' skirt or the fuel tanks' deck, is measured from the deck.)
+   (2026-12-02: a ball on a raised deck, the engines' skirt, the fuel tanks' deck or the capsule's bay, is measured from the deck.)
      node tools/vpinball/ascent-ramp-check.js <stage 0|1> [games 20] [seconds 600]
    ROOT=<a copy of the repo> runs it on another version (the before and after). */
 'use strict';
@@ -34,7 +34,7 @@ SIM.stepOnce = (w) => {
     let best = null;
     if (bi >= 0 && r.S[bi] >= 18) {
       // (heights from the floor the ball is on: the engines' skirt is 56 up; a line under the floor, a chute or a pipe, holds nothing)
-      const z = r.Z[bi] - (w.fl === 1 && w.room === 3 && SIM.EP.deck ? SIM.EP.deck : w.fl === 1 && w.room === 4 && SIM.FP ? SIM.FP.deck : 0), d = bd, pl = r.name === 'load' || (r.name === 'rampG' && r.Y[bi] > 2032);
+      const z = r.Z[bi] - (w.fl === 1 && w.room === 3 && SIM.EP.deck ? SIM.EP.deck : w.fl === 1 && w.room === 4 && SIM.FP ? SIM.FP.deck : w.fl === 1 && w.room === 5 && SIM.CP ? SIM.CP.deck : 0), d = bd, pl = r.name === 'load' || (r.name === 'rampG' && r.Y[bi] > 2032);
       if (r.Z[bi] < 0 || (r.flat && r.Z[bi] <= 0)) return;      // (a lift's end flush with the floor is its hatch)
       const inside = pl ? (d < (r.skirtW || 33) + R - 2 && z < 2 * R + 3) : (d * d + z * z < RT * RT);
       if (inside) best = { s: r.S[bi], z };
