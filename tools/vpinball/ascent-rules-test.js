@@ -534,6 +534,13 @@ const BK = (key) => S.BANKS.find((b) => b.key === key);
 { const s = S.SAUCERS.find((q) => q.room === 3 && q.kind === 'can'); const w = engines(s.x, s.y - S.ROOMS[3].y0 + 30, 0, -500); w.g.E.extraLit = true; w.canT[s.i] = w.t; const b = w.g.balls;
   run(w, 0.5, (q) => q.hold >= 0); ok(w.hold === s.i && w.g.balls === b + 1 && !w.g.E.extraLit && w.g.E.extraGot, 'the extra ball lit: the canister takes the ball even while it rests, a ball more (once a game)'); }
 
+{ // the story line says the next task in words, in the order the table lights its shots: the gauges, the arms, the fuel line
+  const w = engines(300, 500), seen = [];
+  seen.push(S.beatText(w)); w.g.E.gauges = [1, 1, 0, 0]; seen.push(S.engTask(w).forms[1]); w.g.drillR[0][2] = 0; seen.push(S.beatText(w));
+  w.g.E.umbSide = 0; w.g.E.umbT = w.t; seen.push(S.beatText(w)); w.g.drillR[0][1] = 0; seen.push(S.beatText(w));
+  w.g.E.pumpUntil[1] = w.t + 3; seen.push(S.beatText(w));
+  ok(seen.join(' / ') === 'Light the four gauges / 2 of 4 lit / Hit an umbilical arm / Now the right arm / Hit a turbine / Shoot the fuel line now',
+    'the engines\' story line is the next task: ' + seen.join(' / ')); }
 console.log('the engines: a building of two floors (2026-12-02)');
 { // the skirt's only way down is the lanes: balls dropped all over it (seeded), every one leaves through a lane's gap, soon
   const P = S.ENG.deckPoly, inP = (x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };

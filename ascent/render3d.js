@@ -529,6 +529,8 @@ export function create(o) {
   const std = (p) => new MeshStandardMaterial(p);
   const M = {
     chrome: std({ color: 0xF2F4F7, metalness: 1, roughness: 0.14 }),
+    // (2026-12-02: the engines' wireforms, chrome as the ball is, in its studio reflection: in the room's dull one they read grey)
+    wireChrome: std({ color: 0xF2F4F7, metalness: 1, roughness: 0.16, envMap: ballEnv, envMapIntensity: 0.65 }),
     satin: std({ color: 0x8C95A2, metalness: 0.9, roughness: 0.34 }),
     gun: std({ color: 0x2C313A, metalness: 0.65, roughness: 0.38 }),
     steel: std({ color: 0x6F7884, metalness: 0.85, roughness: 0.4 }),
@@ -1873,20 +1875,22 @@ export function create(o) {
     // stack's face, square to it: a navy housing exactly the physics' target (its bar and rad), four louvres over green glass
     if (ENGm && kind === 'gauge') {
       const faceMat = std({ map: FACES.gauge, roughness: 0.3, emissive: 0xFFFFFF, emissiveMap: FACES.gauge, emissiveIntensity: 0.08 });
-      const cu = std({ color: 0xB8733B, roughness: 0.3, metalness: 0.8 }), DH = 44, TILT = 52 * Math.PI / 180;
+      // (2026-12-02, the owner: "very small to see. can you make them bigger?": the dial 24 across its face, was 15; the pipe
+      // raised to 51 so its lowest edge still clears a ball's top where it leans out, at 32)
+      const cu = std({ color: 0xB8733B, roughness: 0.3, metalness: 0.8 }), DH = 51, TILT = 52 * Math.PI / 180, DR = 24;
       put('gun', placed(new CylinderGeometry(5.6, 6.2, 3, 20), x, y, 1.5));
       const g = new Group(); g.position.set(WX(x), 0, WZ(y)); scene.add(g);
       g.add(atPos(new Mesh(new CylinderGeometry(3, 3, DH - 6, 14), cu), 0, (DH - 6) / 2 + 2, 0));
       g.add(atPos(new Mesh(new CylinderGeometry(4.2, 3.4, 4, 14), cu), 0, DH - 4.5, 0));
       // the dial: its face (local +z) turned from facing up the wall toward the player by TILT, its twelve o'clock up the wall
       const d = new Group(); d.position.set(0, DH, -1.5); d.rotation.x = -TILT; g.add(d);
-      d.add(new Mesh(new CylinderGeometry(15, 15, 6, 36).rotateX(Math.PI / 2), M.steel));
-      d.add(atPos(new Mesh(new CircleGeometry(13.8, 40), faceMat), 0, 0, 3.05));
-      d.add(atPos(new Mesh(new TorusGeometry(14.6, 2, 10, 36), M.chrome), 0, 0, 3.1));
+      d.add(new Mesh(new CylinderGeometry(DR, DR, 6, 48).rotateX(Math.PI / 2), M.steel));
+      d.add(atPos(new Mesh(new CircleGeometry(DR - 1.2, 56), faceMat), 0, 0, 3.05));
+      d.add(atPos(new Mesh(new TorusGeometry(DR - 0.4, 2.4, 12, 56), M.chrome), 0, 0, 3.1));
       // its glass: a shallow cap whose rim sits on the bezel
-      const dome = new Mesh(new SphereGeometry(24.2, 32, 8, 0, Math.PI * 2, 0, 0.62).rotateX(Math.PI / 2), std({ color: 0xFFFFFF, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.18, depthWrite: false }));
-      dome.position.z = 3.1 - 24.2 * Math.cos(0.62); dome.renderOrder = 4; d.add(dome);
-      castShadow((c) => { c.fillRect(x - 3, y - 3, 6, 6); c.beginPath(); c.ellipse(x, y - 1.5, 15, 10, 0, 0, Math.PI * 2); c.fill(); }, DH, 0.4, null, y);
+      const GR = DR * 1.61, dome = new Mesh(new SphereGeometry(GR, 40, 8, 0, Math.PI * 2, 0, 0.62).rotateX(Math.PI / 2), std({ color: 0xFFFFFF, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.18, depthWrite: false }));
+      dome.position.z = 3.1 - GR * Math.cos(0.62); dome.renderOrder = 4; d.add(dome);
+      castShadow((c) => { c.fillRect(x - 3, y - 3, 6, 6); c.beginPath(); c.ellipse(x, y - 1.5, DR, DR * 0.66, 0, 0, Math.PI * 2); c.fill(); }, DH, 0.4, null, y);
       inv('moving', x, y, 'gauge');
       return { faceMat, base: 0.08, gain: 0.7, gauge: (SIM.GAUGES || []).indexOf(si), vent: -1 };
     }
@@ -3223,28 +3227,35 @@ export function create(o) {
     // ======== THE LOX LINE and THE FUEL LINE: the plan's wireforms, two rails under the ball and two at its sides, banked into
     // the turns, on the ball's own centre line, a hoop under it every 30 (an arc round the ball, clear of it); red clamps ========
     const clamps = [];
+    // (2026-12-02, the owner: "The metal bridges look a little crooked. Can you make them nicer and chrome?" The rails were
+    // banked by the path's turn over 9 units, up to 20 degrees, so every small kink in the path twisted them; and they took the
+    // room's dull reflection. Now the centre line is smoothed over about 30 (a fraction of a unit off the ride's own: the
+    // ball still sits in it), the bank is at most 8 degrees, eased over 60, and the wire is chrome in the ball's reflection)
     function engWire(r, s0, s1) {
-      const pts = rp(r, 3, s0, s1), n = pts.length;
+      const raw = rp(r, 3, s0, s1), n = raw.length;
+      const pts = raw.map((p, i) => { const h = Math.min(5, i, n - 1 - i); if (h < 1) return p; let sx = 0, sy = 0, sz = 0, sw = 0;
+        for (let k = -h; k <= h; k++) { const q = raw[i + k], wt = Math.exp(-(k * k) / (2 * 2.6 * 2.6)); sx += q[0] * wt; sy += q[1] * wt; sz += q[2] * wt; sw += wt; }
+        return [sx / sw, sy / sw, sz / sw, p[3]]; });
       const P = pts.map((p) => new Vector3(WX(p[0]), p[2] + R, WZ(p[1])));
-      const Tn = P.map((p, i) => P[Math.min(n - 1, i + 1)].clone().sub(P[Math.max(0, i - 1)]).normalize());
+      const Tn = P.map((p, i) => P[Math.min(n - 1, i + 2)].clone().sub(P[Math.max(0, i - 2)]).normalize());
       const sideH = (t) => new Vector3(t.z, 0, -t.x).normalize();
-      let bank = P.map((p, i) => clamp(Tn[Math.min(n - 1, i + 3)].clone().sub(Tn[Math.max(0, i - 3)]).dot(sideH(Tn[i])) * 3, -0.35, 0.35));
-      for (let k = 0; k < 4; k++) bank = bank.map((b, i) => (bank[Math.max(0, i - 1)] + b + bank[Math.min(n - 1, i + 1)]) / 3);
+      let bank = P.map((p, i) => clamp(Tn[Math.min(n - 1, i + 10)].clone().sub(Tn[Math.max(0, i - 10)]).dot(sideH(Tn[i])) * 0.5, -0.14, 0.14));
+      for (let k = 0; k < 12; k++) bank = bank.map((b, i) => (bank[Math.max(0, i - 2)] + bank[Math.max(0, i - 1)] + b + bank[Math.min(n - 1, i + 1)] + bank[Math.min(n - 1, i + 2)]) / 5);
       const F = P.map((p, i) => { const t = Tn[i], s = sideH(t), nn = t.clone().cross(s).normalize(); if (nn.y < 0) nn.negate(); const b = bank[i];
         return { s: s.clone().multiplyScalar(Math.cos(b)).addScaledVector(nn, -Math.sin(b)), n: nn.clone().multiplyScalar(Math.cos(b)).addScaledVector(s, Math.sin(b)) }; });
       const at = (i, a, c) => P[i].clone().addScaledVector(F[i].s, a).addScaledVector(F[i].n, c);
       const toG = (v) => [v.x + 300, v.z + 1500, v.y];
       const ok = (i, v, rad) => clearOf(v, avoidOf(r, pts[i][3]), rad);
       for (const [a, c] of [[7, -15], [-7, -15], [17, 3], [-17, 3]]) {
-        let run = []; const flush = () => { if (run.length > 1) tube(M.chrome, run, 1.6); run = []; };
-        for (let i = 0; i < n; i++) { const v = at(i, a, c); if (ok(i, v, 1.6)) run.push(toG(v)); else flush(); }
+        let run = []; const flush = () => { if (run.length > 1) tube(M.wireChrome, run, 1.8); run = []; };
+        for (let i = 0; i < n; i++) { const v = at(i, a, c); if (ok(i, v, 1.8)) run.push(toG(v)); else flush(); }
         flush();
       }
       // its hoops: an arc under the ball from one side rail to the other, 17.6 out (the bottom rails are 16.6)
       let acc = 1e9;
       for (let i = 1; i < n - 1; i++) { acc += P[i].distanceTo(P[i - 1]); if (acc < 30) continue;
         const q = []; for (let k = 0; k <= 10; k++) { const ph = (10 - 200 * k / 10) * D2R; q.push(P[i].clone().addScaledVector(F[i].s, Math.cos(ph) * 17.6).addScaledVector(F[i].n, Math.sin(ph) * 17.6)); }
-        if (!q.every((v) => ok(i, v, 1.1))) continue; acc = 0; tube(M.chrome, q.map(toG), 1.1, 6); }
+        if (!q.every((v) => ok(i, v, 1.2))) continue; acc = 0; tube(M.wireChrome, q.map(toG), 1.2, 8); }
       // its shadow: on the floor, or on the deck where it runs over it
       for (let i = 1; i < n; i++) { const a = pts[i - 1], b = pts[i]; if (onDeck(b[0], b[1])) deckSh.push([(c) => { c.lineWidth = 30; c.lineCap = 'round'; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); }, Math.max(1, (a[2] + b[2]) / 2 + R - DK), 0.16]);
         else shadowSeg.push([a[0], a[1], b[0], b[1], (a[2] + b[2]) / 2 + R, 26, 0.22]); }
@@ -4376,9 +4387,10 @@ export function create(o) {
     label('EXTRA BALL', s0.x + (SIM.ENG ? 24 : 36), s0.y - (SIM.ENG ? 96 : 78), 5.6, 'center');
     G.canChev = routeChevs(add, ER.can, y0, [70, 104], C.green, 'canister shot', true);
     // AMBER: a ring round each gauge; the skill shot's gauge is named
-    G.gauges = EP.gauges.map(([x, ly]) => add({ shape: 'ring', x, y: Y(ly), r: 24, r0: 20.5, col: DRILL.amber, light: 30, key: 'gauge' }));
-    label('PRESSURE', EP.gauges[1][0], Y(EP.gauges[1][1] + 36), 5.6, 'center');
-    label('SKILL SHOT', EP.gauges[SIM.SKILL_GAUGE][0], Y(EP.gauges[SIM.SKILL_GAUGE][1] + 36), 5.6, 'center');
+    // (rings 30 round, for the bigger dials, 2026-12-02; their names under them)
+    G.gauges = EP.gauges.map(([x, ly]) => add({ shape: 'ring', x, y: Y(ly), r: 30, r0: 26, col: DRILL.amber, light: 30, key: 'gauge' }));
+    label('PRESSURE', EP.gauges[1][0], Y(EP.gauges[1][1] + 42), 5.6, 'center');
+    label('SKILL SHOT', EP.gauges[SIM.SKILL_GAUGE][0], Y(EP.gauges[SIM.SKILL_GAUGE][1] + 42), 5.6, 'center');
     // (the gauges' routes cross the painting's pale middle panels, where their amber measured 2.6:1 on desktop: they get
     // the printed dark lane the other rooms' routes have; the engines' other routes run over dark paint and go without)
     G.gRoutes = EP.gauges.map((p, k) => routeChevs(add, ER['gauge' + k], y0, [58, 94, 130], DRILL.amber, 'drill shot'));
@@ -4421,16 +4433,19 @@ export function create(o) {
       if (open) chaseSet(G, set, live); else for (const o of G.neck) set(o, going && w.phase !== 'won' ? 0.55 : 0);
       const nextD = open ? -1 : rocketNext(w, 0), br = REDUCED ? 1 : 0.55 + 0.45 * Math.cos(clock * Math.PI * 2 * 0.8);
       // AMBER
-      G.gauges.forEach((o, k) => set(o, dR[2] >= 0 || E.gauges[k] ? done : 0));
+      // (2026-12-02, the owner: the indicators did not say what to do. The next task's targets breathe in its colour, each
+      // where the ball must go, and its chevrons lead there; done, they are lit steady)
+      const want = 0.3 + 0.45 * br;
+      G.gauges.forEach((o, k) => set(o, dR[2] >= 0 || E.gauges[k] ? done : nextD === 2 ? want : 0));
       G.gRoutes.forEach((R, k) => routeSet(set, R, nextD === 2 && !E.gauges[k]));
       // BLUE: in the window, the arm hit lit, the other breathing, its light falling with the time left
       const win = dR[1] < 0 && E.umbSide >= 0 && t - E.umbT <= K.UMB_WIN, left = win ? 1 - (t - E.umbT) / K.UMB_WIN : 0;
-      G.arms.forEach((o, s) => set(o, dR[1] >= 0 ? done : win ? (s === E.umbSide ? 1 : Math.max(0.35, left) * br) : 0));
+      G.arms.forEach((o, s) => set(o, dR[1] >= 0 ? done : win ? (s === E.umbSide ? 1 : Math.max(0.35, left) * br) : nextD === 1 ? want : 0));
       G.uRoutes.forEach((R, s) => routeSet(set, R, nextD === 1 && (!win || s === 1 - E.umbSide)));
       // RED
       const pumping = SIM.pumpOn(w);
-      G.pumpRings.forEach((o, k) => set(o, t < E.pumpUntil[k] ? 1 : 0));
-      G.fuelRuns.forEach((o, i) => set(o, dR[0] >= 0 || i < E.fuelRuns ? done : 0));
+      G.pumpRings.forEach((o, k) => set(o, t < E.pumpUntil[k] ? 1 : nextD === 0 && !pumping ? want : 0));
+      G.fuelRuns.forEach((o, i) => set(o, dR[0] >= 0 || i < E.fuelRuns ? done : nextD === 0 && pumping && i === E.fuelRuns ? want : 0));
       G.pRoutes.forEach((R) => routeSet(set, R, nextD === 0 && !pumping));
       routeSet(set, G.fRoute, nextD === 0 && pumping);
       // what can be done, each at its own shot
@@ -4928,7 +4943,7 @@ export function create(o) {
     for (let i = 0; i < stands.length; i++) { const S = stands[i], a = t - w.standT[i], k = a >= 0 && a < 0.5 ? Math.sin(Math.PI * a / 0.5) : 0, Q = S.check;
       const E = g.E, base = Q && g.drillR && g.drillR[Q.room - 3][Q.d] >= 0 ? 1.1 : Q && !SIM.rocketOpen(w, Q.room - 3) && rocketNext(w, Q.room - 3) === Q.d ? 0.3 + 0.6 * faceBr
         // the engines' gauges: lit once lit (AMBER); the skill shot's breathes while its window is open. A vent: lit while lit.
-        : S.gauge >= 0 && E ? (E.gauges[S.gauge] ? 1.0 : S.gauge === SIM.SKILL_GAUGE && t < E.skillUntil ? 0.3 + 0.6 * faceBr : S.base)
+        : S.gauge >= 0 && E ? (E.gauges[S.gauge] ? 1.0 : (S.gauge === SIM.SKILL_GAUGE && t < E.skillUntil) || (g.drillR && g.drillR[0][2] < 0 && rocketNext(w, 0) === 2) ? 0.3 + 0.6 * faceBr : S.base)
         : S.vent >= 0 && E ? (SIM.ventLit(w, S.vent) ? 0.45 + 0.4 * faceBr : S.base) : S.base;
       S.faceMat.emissiveIntensity = (S.vault && gymPart(w) === 'vault' ? 0.3 + 0.8 * faceBr : base) + (REDUCED ? 0 : k * S.gain); }
     // ---- dumbbells: their bodies lit, a 150 ms flash when hit, and their light on the paint ----

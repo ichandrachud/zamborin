@@ -2511,7 +2511,9 @@ const SIM = (function () {
     if (w.phase === 'over') return 'Game over';
     if (w.phase === 'held') return 'Flip to start';
     // the rocket
-    if (w.room === 3) return w.g.igniteAt < 0 ? 'Ready the engines' : w.t < w.g.liftAt ? 'Ignition' : 'Up to the fuel tanks';
+    // (2026-12-02, the owner: "Ready the engines" said nothing of what to do. While a drill is left the line is the next one's
+    // task, in the order its shots are lit on the table: the gauges, the arms, the fuel line)
+    if (w.room === 3) { if (w.g.igniteAt < 0) return engTask(w).beat; return w.t < w.g.liftAt ? 'Ignition' : 'Up to the fuel tanks'; }
     if (w.room === 4) return rocketOpen(w, 1) ? 'Up to the capsule' : 'Arm the separation';
     if (w.room === 5) return rocketOpen(w, 2) ? 'Ride into orbit' : 'Ready for orbit';
     // the training rooms: the menu, the mission running and its part, else the start shot or the way up
@@ -2523,11 +2525,28 @@ const SIM = (function () {
     return hallOpen(w) ? 'Ride the centrifuge' : 'Shoot the simulator';
   }
   const roomText = (w) => ROOMS[w.room].name + ', room ' + (STAGES[ROOMS[w.room].stage].rooms.indexOf(w.room) + 1) + ' of 3';
+  // THE ENGINES' NEXT TASK (2026-12-02): the drill whose shots the table lights next (AMBER the gauges, then BLUE the arms,
+  // then RED the fuel line; any can be done at any time), what to shoot for it, and how far it has got. beat: the story
+  // line; forms: its detail, longest first
+  const nextDrillR = (g, k) => [2, 1, 0].find((q) => g.drillR[k][q] < 0);
+  function engTask(w) {
+    const g = w.g, E = g.E, d = nextDrillR(g, 0), n = drillsDoneR(g, 0), of3 = 'drill ' + (n + 1) + ' of 3';
+    if (d === 2) { const lit = E.gauges.filter(Boolean).length;
+      return { beat: 'Light the four gauges', forms: [lit + ' of 4 lit, ' + of3, lit + ' of 4 lit', lit + ' of 4'] }; }
+    if (d === 1) {
+      const left = E.umbSide >= 0 ? K.UMB_WIN - (w.t - E.umbT) : -1;
+      if (left > 0) { const s = Math.ceil(left) + ' s'; return { beat: 'Now the ' + SIDE[1 - E.umbSide] + ' arm', forms: [s + ' left, ' + of3, s + ' left', s] }; }
+      return { beat: 'Hit an umbilical arm', forms: ['then the other within ' + K.UMB_WIN + ' s', 'then the other arm', 'then the other'] };
+    }
+    const spin = Math.max(E.pumpUntil[0], E.pumpUntil[1]) - w.t, rides = E.fuelRuns + ' of ' + K.FUEL_RUNS + ' rides';
+    if (spin > 0) { const s = Math.ceil(spin) + ' s'; return { beat: 'Shoot the fuel line now', forms: ['the turbine spins ' + s + ', ' + rides, s + ', ' + rides, s] }; }
+    return { beat: 'Hit a turbine', forms: ['then the fuel line while it spins, ' + rides, 'then the fuel line, ' + rides, rides] };
+  }
 
   return { K, DT, FL, SEG, CIRC, RAILS, TUBE, RAMP_G, RAMP_P, LOAD, RAMPS, DRAW, ROOMS, NECKS, BELTS, BUMPERS, WEIGHTS, PENNANTS, DROPS, BANKS, STANDS, MARKS,
     WATER, VENTS, CF, HATCH, SAUCERS, CANS, SLINGS, GUIDES, FOOTS, TOP_Y, FOOT_Y,
     PIN_FOOT, INLANES, OUTLANES, KICKS, DEFLECT, GATES, LANE_X, LANE_Y, LANES, BACKSTROKE, FLAGS,
-    create, clone, setKeys, setPlunger, launch, tick, steps, stepOnce, railPos, roomOf, heightM, fmt, beatText, roomText,
+    create, clone, setKeys, setPlunger, launch, tick, steps, stepOnce, railPos, roomOf, heightM, fmt, beatText, roomText, engTask, nextDrillR,
     canLit, ventOn, cupPos, cupVel, cupNear, wrapA, toPlunger, DRILLS, DOOR_SEG, gateOpen, drillsDone,
     DRILLS_T, HATCH_SEG, HATCH_Y, hatchOpen, drillsDoneT, HUNG_BUOY, extraLit, STAGES,
     DRILLS_H, GATE_H, BEACONS, hallOpen, drillsDoneH,
@@ -2996,6 +3015,8 @@ function storyForms(w) {
   // the rocket: a ball held on its flipper says how to start it; a room with its gate shut counts its drills
   if (w.phase === 'held') return { beat, forms: MODE === 'mobile' ? ['Tap a side to flip', 'Tap to flip'] : ['Z or / flips', 'Z or /'] };
   const counting = w.room >= 3 && w.phase !== 'won' && (w.room === 3 ? w.g.igniteAt < 0 : !SIM.rocketOpen(w, w.room - 3));
+  // (the engines: the next task's progress, SIM.engTask; the other rocket rooms count their drills)
+  if (counting && w.room === 3) { const T = SIM.engTask(w); return { beat, forms: T.forms.map((f) => f.charAt(0).toUpperCase() + f.slice(1)) }; }
   if (counting) { const n = SIM.drillsDoneR(w.g, w.room - 3); return { beat, forms: ['Drills done: ' + n + ' of 3', n + ' of 3 drills', n + ' of 3'] }; }
   const k = SIM.STAGES[R0.stage].rooms.indexOf(w.room) + 1;
   return { beat, forms: [R0.name + ', room ' + k + ' of 3', R0.name + ', ' + k + ' of 3', 'Room ' + k + ' of 3'] };
@@ -3222,7 +3243,9 @@ function drawDrawer(w) {
   else for (let i = 0; i < nb; i++) { const cx = pipsR - PR - i * (PR * 2 + PG); steelBall(cx, r1, PR); pipsL = cx - PR; }
   ctx.textAlign = 'left'; ctx.font = '600 16px Inter, sans-serif'; ctx.fillStyle = C.ink92;
   const sf = storyForms(w), room1 = pipsL - 16 - left;
-  const cand = sf.forms.map((f) => sf.beat + '   ·   ' + f).concat(sf.forms, [sf.beat]);
+  // (the beat alone before its detail alone, 2026-12-02: the beat is what to do; on a phone the engines' strip showed only
+  // '0 of 4 lit, drill 1 of 3' and lost 'Light the four gauges')
+  const cand = sf.forms.map((f) => sf.beat + '   ·   ' + f).concat([sf.beat], sf.forms);
   const line = cand.find((f) => ctx.measureText(f).width <= room1) || fitText(cand[cand.length - 1], room1);
   ctx.fillText(line, left, r1 + 1);
   const storyEnd = left + ctx.measureText(line).width;
