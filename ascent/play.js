@@ -1100,6 +1100,13 @@ const SIM = (function () {
     wall([arc(HP.face[0], HP.face[0], 1)[0], P(2, 170, 168), P(2, 170, 110), P(2, 165, 12)], { fl: 1, draw: false, kind: 'gallery' });
     // the drop's line, and the ball past it falls: y on it at x
     const [da, db] = HALL.drop; HALL.dropY = (x) => da[1] + (x - da[0]) * (db[1] - da[1]) / (db[0] - da[0]);
+    // the loop's posts where its wire runs over the gallery: one every 48 of its length, a ball on the deck strikes them
+    // (the renderer stands its posts here; a ball rolling along the top of the deck went through them, 2026-12-02)
+    HALL.loopPosts = [];
+    { const inDeck = (x, y) => Math.hypot(x - 300, y - H1(352)) > HP.faceR + 4 && x > 175 && y < H1(300);
+      let acc = 0; for (let i = 1; i < LOOP.n; i++) { acc += Math.hypot(LOOP.X[i] - LOOP.X[i - 1], LOOP.Y[i] - LOOP.Y[i - 1]);
+        if (acc < 48 || LOOP.L - LOOP.S[i] < 24 || !inDeck(LOOP.X[i], LOOP.Y[i])) continue; acc = 0;
+        HALL.loopPosts.push([LOOP.X[i], LOOP.Y[i]]); post(LOOP.X[i], LOOP.Y[i], 4, false, 1); } }
   }
 
   // ---------- the gym's gate: a steel door across the ramp's mouth, post to post ----------
