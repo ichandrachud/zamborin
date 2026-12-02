@@ -167,6 +167,10 @@ const SIM = (function () {
     // ball flew over two lanes and dropped through the far one, N 160 times in 160). The LOX line lights I or G (33 / 24 / 3
     // of 60), the fuel line and the vent stack N (lane N's guide turns back a ball heading left); the flippers move the lit lane
     LOX_V: [40, 260], FUEL_V: [60, 260],
+    // THE FUEL TANKS as a building (2026-12-02): the pump's chain (the helix takes about 2.7 s), the speed it lets the ball out
+    // onto the deck at, heading up into the L O X lanes; the feed line's chute off the riser lets it go somewhere between
+    // FEED_V's two; the spillway's chain; the separation bolts lit in turn, BOLT_T each, a round of all three within BOLT_ROUND
+    PUMP_V: 320, PUMP_OUT: 620, FEED_V: [80, 300], SPILL_V: 220, VALVE_HOLD: 0.35, BOLT_T: 3, BOLT_ROUND: 30,
     // THE MISSIONS (the tank and the hall, 2026-11-30). The owner: in Space Cadet "you do a reentry, you have to do launch
     // training, you can do tasks that are bumper hits. They have a certain level of difficulty. And they involve different
     // parts of the board hardware. Ours feels random." The drills were collections the ball finished by bouncing about, in
@@ -485,6 +489,52 @@ const SIM = (function () {
     // 546, it left a gap over the top plate where a ball rested against the wall: 3 in 40 games)
     hood: [[560, 505], [530, 574]],
   };
+  // THE FUEL TANKS as a BUILDING (2026-12-02; the owner on the 3D plan's revision 2, then "build the fuel tanks"; iCloud
+  // sketches/2026-12-02-fuel-tanks-building, tankscene.js). Three levels. THE FUEL DECK (floor 1) across the top, the fuel
+  // tank's forward dome: the L O X lanes and three helium bottles on it, its face one curve from the riser down to the LOX
+  // tank, its one way down the spillway at its lowest corner. THE LOX FLOOR (floor 0), the flippers': the frosted LOX tank on
+  // its plinth left of centre (the island), the vent stack between it and the left wall, the drain valve's hood at its foot,
+  // the ring frames on the right wall, the feed line's mouth, the pump's intake. UNDER THE FLOOR, seen through glass: the
+  // drain line, from the valve round the sump to a hatch over the right inlane. Rides: THE PUMP (the start shot: its drum
+  // holds the ball while a mission is chosen, then the helix carries it once and a half round the tank onto the deck); THE
+  // FEED LINE (the way up: up the right side into the riser, whose diverter turns it onto the deck until the separation is
+  // armed, then up through the ring: staging); THE SPILLWAY (the deck's lowest corner, down a chute into the valve's back);
+  // THE DRAIN VALVE (the right flipper's shot, and the spillway's end: into the drain line, back to the right flipper).
+  // Room-local x, y; heights over the floor.
+  const FP = {
+    deck: 46,
+    island: [140, 330, 92], tankR: 50,                  // the LOX tank's plinth (solid on the floor) and the tank
+    saddle: [[40, 176], [104, 207], [171.1, 244.5], [163.6, 242.1], [155.8, 240.4], [147.9, 239.3], [140, 239], [132.1, 239.3], [124.2, 240.4], [116.4, 242.1], [108.9, 244.5], [101.5, 247.5], [94.5, 251.2], [87.8, 255.5], [81.5, 260.3], [75.7, 265.7], [70.3, 271.5], [65.5, 277.8], [61.2, 284.5], [57.5, 291.5], [54.5, 298.9], [52.1, 306.4], [50.4, 314.2], [49.3, 322.1], [49, 330], [40, 330]],
+    vstack: [[40, 300], [48, 330], [48.3, 337.5], [49.2, 344.9], [50.7, 352.3], [52.8, 359.4], [55.5, 366.4], [58.8, 373.2], [62.6, 379.7], [66.8, 385.8], [71.6, 391.6], [76.9, 396.9], [82.5, 401.8], [88.6, 406.3], [40, 482]],
+    vent: [64, 444],                                   // the boil-off vent, on the vent stack's face
+    // the deck's face, the riser to the spillway; the spillway's open edge; the deck's edge round the tank's back and up the slope
+    face: [[500, 140], [466, 150], [430, 168], [392, 188], [352, 206], [310, 224], [274, 240], [252, 250]],
+    spill: [[252, 250], [214, 268]],
+    isl: [[212.5, 273.4], [208.4, 268.4], [203.9, 263.8], [199.1, 259.5], [194.1, 255.6], [188.8, 252], [183.2, 248.8], [177.4, 246], [171.5, 243.5]],
+    slope: [[171.5, 243.5], [104, 207], [40, 176]],
+    riser: [[500, 12], [560, 12], [560, 146], [555.6, 158.8], [548.8, 168.6], [540.3, 174.5], [530, 176.5], [519.7, 174.5], [511.2, 168.6], [504.4, 158.8], [500, 146]],
+    lanes: { xs: [247, 297, 347], y: 54, guides: [222, 272, 322, 372], g0: 28, g1: 80 },
+    bottles: [[250, 186, 23], [338, 140, 23], [436, 94, 23]],
+    bolts: [[316, 220], [380, 194], [442, 163]],       // the separation bolts, set into the deck's face
+    frames: { x: 548, ys: [330, 362, 394] },           // the ring frames: a drop bank on the right wall, facing in
+    // THE PUMP: its intake turned 22 degrees to the right flipper, a trough up into its drum (it holds the ball there), the
+    // helix once and a half round the tank (radius 72, 100 to 585 degrees, climbing 20 to 104), and its exit down onto the deck
+    // (its exit stays high over the deck and drops to it only in its last 48, walled there: low all the way down, a ball on the
+    // deck rolled through it, 119 times in 20 games; walled from where it was low, the chute's side stood on the deck's slope
+    // and held 50 of 60 balls off the spillway)
+    pumpMouth: [210, 452, -22], pumpHalf: 24, pumpHold: [178, 404],
+    pump: [[210.0, 452.0, 0.0], [201.8, 431.6, 5.0], [193.5, 411.2, 11.0], [178.0, 404.0, 16.0], [127.5, 400.9, 20.0], [115.4, 397.7, 21.7], [98.7, 389.0, 24.3], [84.8, 376.3, 26.9], [74.7, 360.4, 29.5], [69.1, 342.5, 32.1], [68.3, 323.7, 34.7], [72.3, 305.4, 37.3], [81.0, 288.7, 39.9], [93.7, 274.8, 42.5], [109.6, 264.7, 45.1], [127.5, 259.1, 47.7], [146.3, 258.3, 50.3], [164.6, 262.3, 52.9], [181.3, 271.0, 55.5], [195.2, 283.7, 58.1], [205.3, 299.6, 60.7], [210.9, 317.5, 63.3], [211.7, 336.3, 65.9], [207.7, 354.6, 68.5], [199.0, 371.3, 71.1], [186.3, 385.2, 73.7], [170.4, 395.3, 76.3], [152.5, 400.9, 78.9], [133.7, 401.7, 81.5], [115.4, 397.7, 84.1], [98.7, 389.0, 86.7], [84.8, 376.3, 89.3], [74.7, 360.4, 91.9], [69.1, 342.5, 94.5], [68.3, 323.7, 97.1], [72.3, 305.4, 99.7], [81.0, 288.7, 102.3], [117.4, 250.8, 106.0], [140.0, 228.2, 102.0], [161.2, 207.0, 96.0], [181.0, 187.2, 90.0], [192.3, 175.9, 80.0], [200.8, 167.4, 62.0], [207.9, 160.3, 46.5]],
+    // THE FEED LINE: its mouth turned 13 degrees to the left flipper, up the right side into the riser, its diverter at the top
+    feed: [[345, 585, 0], [351.7, 555.8, 19], [358.5, 526.5, 39], [380, 452, 48], [412, 396, 55], [452, 336, 60], [490, 270, 64], [516, 206, 66], [528, 150, 68], [530, 120, 88], [530, 80, 102], [530, 46, 108]],
+    feedMouth: 20, fork: [530, 46],
+    feedDown: [[530, 46, 108], [510, 46, 104], [494, 48, 88], [480, 52, 54], [468, 56, 47]],
+    // THE SPILLWAY's chute and THE DRAIN VALVE: the hood's mouth turned -15 degrees to the right flipper, 48 wide inside, its
+    // hole 22 in; THE DRAIN LINE under the floor round the sump to the hatch over the right inlane
+    spillway: [[232, 252, 45], [240, 272, 38], [243, 296, 25], [237, 318, 14], [229, 334, 9]],
+    valve: [240, 380, -15, 24, 50], hole: 16,
+    drain: [[234.3, 358.7, -22], [249, 400, -22], [262, 450, -22], [270, 520, -22], [270, 600, -22], [266, 660, -22], [264.2, 710.2, -22], [244.6, 722, -22], [236, 740, -22], [244.6, 758, -22], [268, 771.2, -22], [300, 776, -22], [332, 771.2, -22], [382, 752, -22], [420, 725, -22], [460, 701, -22], [500, 692, 0]],
+    sump: [300, 740, 92, 58], hatch: [500, 692], wayIn: [100, 692],
+  };
   // (tools may try other layouts: ASCENT_EP, ASCENT_TP, ASCENT_HP, ASCENT_GP, JSON objects of keys to replace, read only under Node)
   if (typeof process !== 'undefined' && process.env && process.env.ASCENT_GP) Object.assign(GP, JSON.parse(process.env.ASCENT_GP));
   if (typeof process !== 'undefined' && process.env && process.env.ASCENT_EP) Object.assign(EP, JSON.parse(process.env.ASCENT_EP));
@@ -526,7 +576,7 @@ const SIM = (function () {
   // kickback there would throw the ball into the right column, a free way up to the neck.
   // The rocket's rooms keep the closed foot too (the grey box, 2026-11-29): in flight the centre drain loses the ball.
   // The engines took the gym's foot with R3 (2026-11-29): outlanes, and kickbacks there that are earned, not always ready.
-  const PIN_FOOT = [true, false, true, true, false, false];
+  const PIN_FOOT = [true, false, true, true, true, false];      // (the fuel tanks took the pinball foot as a building, 2026-12-02)
   const FLIPPERS = [], SLINGS = [], GUIDES = [], FOOTS = [], INLANES = [], OUTLANES = [], KICKS = [], DEFLECT = [];
   for (let r = 0; r < ROOMS.length; r++) {
     const R0 = ROOMS[r], y0 = R0.y0, xl = R0.xl, xr = R0.xr;
@@ -634,8 +684,11 @@ const SIM = (function () {
   // the tank's gantry bumpers, in its dry top half (after the engines', so every older index stands)
   const GANTRY = [];
   TP.gantry.forEach(([x, ly, r]) => { GANTRY.push(BUMPERS.length); BUMPERS.push([x, ROOMS[1].y0 + ly, r, 1]); });
-  // (the gantry's bumpers stand on the tank's floor 1; the hall's beacons on its gallery since 2026-12-01)
-  BUMPERS.forEach(([x, y, r, rm], i) => CIRC.push([x, y, r, PUMPS.includes(i) ? TURBINE : BUMPER, i, GANTRY.includes(i) || rm === 2 ? 1 : -1]));
+  // the fuel tanks' helium bottles, on its deck (2026-12-02)
+  const BOTTLES = [];
+  FP.bottles.forEach(([x, ly, r]) => { BOTTLES.push(BUMPERS.length); BUMPERS.push([x, ROOMS[4].y0 + ly, r, 4]); });
+  // (the gantry's bumpers stand on the tank's floor 1; the hall's beacons on its gallery since 2026-12-01; the bottles on the deck)
+  BUMPERS.forEach(([x, y, r, rm], i) => CIRC.push([x, y, r, PUMPS.includes(i) ? TURBINE : BUMPER, i, GANTRY.includes(i) || BOTTLES.includes(i) || rm === 2 ? 1 : -1]));
   // the weight rack: a three-target drop bank on the rack, facing left
   function bank(centres, dir, half) { const L = Math.hypot(dir[0], dir[1]); return centres.map(([x, y]) => [x, y, dir[0] / L, dir[1] / L, half]); }
   const WEIGHTS = bank([[541, 2598], [541, 2632], [541, 2666]], [0, 1], 13);
@@ -668,20 +721,25 @@ const SIM = (function () {
   if (EP.throttle.ys) { const U = EP.throttle, y = E3(U.ys[0] - 46), xw = U.face > 0 ? 40 : 560; wall([[xw, y], [xw + U.face * 24, y + 24]], { rad: 3, w: 4, kind: 'hood' }); }
   const TH = EP.throttle, THROTTLE = TH.ys ? bank(TH.ys.map((ly) => [TH.x, E3(ly)]), [0, 1], 13) : bank(TH.xs.map((x) => [x, E3(TH.y)]), [1, 0], 13);
   THROTTLE.forEach((t) => (TH.ys ? t.push(TH.face, 0) : t.push(0, 1)));
-  const DROPS = [].concat(WEIGHTS, PENNANTS, BACKSTROKE, FLAGS, UMB[0], UMB[1], THROTTLE);   // ids 0-2 weights, 3-5 pennants, 6-8 backstroke, 9-11 flags, 12-14 the left umbilical, 15-17 the right, 18-20 the throttle
+  // the fuel tanks' ring frames: a bank on the right wall, facing in (2026-12-02)
+  const F4 = (ly) => ROOMS[4].y0 + ly;
+  const FRAMES = bank(FP.frames.ys.map((ly) => [FP.frames.x, F4(ly)]), [0, 1], 13); FRAMES.forEach((t) => t.push(-1, 0));
+  const DROPS = [].concat(WEIGHTS, PENNANTS, BACKSTROKE, FLAGS, UMB[0], UMB[1], THROTTLE, FRAMES);   // ids 0-2 weights, 3-5 pennants, 6-8 backstroke, 9-11 flags, 12-14 the left umbilical, 15-17 the right, 18-20 the throttle, 21-23 the ring frames
   const FREE_DROP = DROPS.map((t, i) => i >= 18 && !TH.ys);
   // each bank's canister: knocking the whole bank down relights it at once (the weights have none)
   // (the gym's two banks are drills now, below; the gym's canister is relit by the F I T lanes; the tank's by its
   // backstroke flags and its A I R lanes, both out of a flipper's reach: falls from the hall find them)
   const BANKS = [{ ids: [0, 1, 2], key: 'weights', can: -1, room: 0 }, { ids: [3, 4, 5], key: 'pennants', can: -1, room: 0 },
     { ids: [6, 7, 8], key: 'backstroke', can: 1, room: 1 }, { ids: [9, 10, 11], key: 'flags', can: 2, room: 2 },
-    { ids: [12, 13, 14], key: 'umbL', can: -1, room: 3, side: 0 }, { ids: [15, 16, 17], key: 'umbR', can: -1, room: 3, side: 1 }, { ids: [18, 19, 20], key: 'throttle', can: -1, room: 3 }];
+    { ids: [12, 13, 14], key: 'umbL', can: -1, room: 3, side: 0 }, { ids: [15, 16, 17], key: 'umbR', can: -1, room: 3, side: 1 }, { ids: [18, 19, 20], key: 'throttle', can: -1, room: 3 },
+    { ids: [21, 22, 23], key: 'frames', can: -1, room: 4 }];
   // the top lanes under the plunger lane's exit: three rollovers, F I T (climb's comms lanes)
   // (2026-12-01: under the finish pier; the stopwatch drops the ball off the pier into them)
   const LANE_X = GP.lanes.xs, LANE_Y = ROOMS[0].y0 + GP.lanes.y;
   GP.lanes.guides.forEach((x) => wall([[x, ROOMS[0].y0 + GP.lanes.g0], [x, ROOMS[0].y0 + GP.lanes.g1]], { rad: 3, w: 3, kind: 'lane', fl: 0 }));      // (on the gym floor: a ball on the pier passes over their tops)
   // the pool's top lanes, A I R, under the hall's drain chute: a fall from the hall drops through them
   const LANES = [{ room: 0, x: LANE_X, y: LANE_Y, word: 'FIT', k0: 0 }, { room: 1, x: TP.lanes.xs, y: ROOMS[1].y0 + TP.lanes.y, word: 'AIR', k0: 3, fl: 1 },
+    { room: 4, x: FP.lanes.xs, y: F4(FP.lanes.y), word: 'LOX', k0: 38, fl: 1 },
     { room: 3, x: EP.lanes.xs, y: E3(EP.lanes.y), word: 'IGN', k0: 32, fl: 1, gaps: true }, { room: 2, x: HP.lanes.xs, y: ROOMS[2].y0 + HP.lanes.y, word: 'SIM', k0: 35, fl: 1 }];
   // (on the gallery; the last, by the right wall, runs up to the roof: stopped short, its top and the wall held a ball)
   HP.lanes.guides.forEach((x, k) => wall([[x, ROOMS[2].y0 + (k === HP.lanes.guides.length - 1 ? 12 : HP.lanes.g0)], [x, ROOMS[2].y0 + HP.lanes.g1]], { rad: 3, w: 3, kind: 'lane', fl: 1 }));
@@ -746,7 +804,7 @@ const SIM = (function () {
   const RCHECKS = [];
   // (tools may try other spots: ASCENT_RSPOTS, a JSON copy of this table, read only under Node)
   const RSPOTS = typeof process !== 'undefined' && process.env && process.env.ASCENT_RSPOTS ? JSON.parse(process.env.ASCENT_RSPOTS) : null;
-  (RSPOTS || [[[300, 170], [170, 440], [470, 560]],      // the fuel tanks: the oxygen tank, the frame, the fuel feed
+  (RSPOTS || [[[-400, 170], [-400, 440], [-400, 560]],      // the fuel tanks: (off the table since 2026-12-02: its missions, below)
    [[300, 330], [110, 560], [430, 520]]])     // the capsule: guidance (in the window), the radio, life support
   // (placed off the drill maps, 2026-11-29, so red is the hardest in each room: widest windows from a cradle, red / blue /
   // amber, the fuel tanks 28 / 34 / 54, the capsule 36 / 44 / 64)
@@ -761,6 +819,17 @@ const SIM = (function () {
     stand(x, ROOMS[3].y0 + ly, ny / L, -nx / L, 14, nx / L, ny / L, 'vent'); return id; });
   // 21: the vaulting box's padded nose (the gym, 2026-12-01): struck from below
   const VAULT_ID = STANDS.length; stand(GP.vault.cx, ROOMS[0].y0 + GP.vault.cy + GP.vault.by + 5, 1, 0, 24, 0, 1, 'vault', 5);
+  // 22-24: THE FUEL TANKS' separation bolts (2026-12-02), set into the deck's face, each square to it and facing the floor,
+  // 3 proud of it; 25: the boil-off vent on the vent stack's face, facing the right flipper's wide shot
+  const BOLTS = FP.bolts.map(([x, ly]) => { const F = FP.face; let i = 1; while (i < F.length - 1 && F[i][0] > x) i++;
+    const a = F[i - 1], b = F[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / L, ty = (b[1] - a[1]) / L;
+    let nx = -ty, ny = tx; if (ny < 0) { nx = -nx; ny = -ny; }
+    const u = ((x - a[0]) * tx + (ly - a[1]) * ty), px = a[0] + tx * u, py = a[1] + ty * u, id = STANDS.length;
+    stand(px + nx * 3, F4(py + ny * 3), tx, ty, 11, nx, ny, 'bolt', 4, 0); return id; });
+  const VENT4 = STANDS.length;
+  { const a = FP.vstack[FP.vstack.length - 2], b = FP.vstack[FP.vstack.length - 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / L, ty = (b[1] - a[1]) / L;
+    let nx = -ty, ny = tx; if (nx < 0) { nx = -nx; ny = -ny; }
+    stand(FP.vent[0] + nx * 3, F4(FP.vent[1] + ny * 3), tx, ty, 13, nx, ny, 'vent4', 4, 0); }
   const R_DRILLS = [
     // the engines' (R3): RED a pump, then the fuel line while it spins, twice; BLUE one umbilical arm, then the other
     // within UMB_WIN; AMBER the four gauges
@@ -798,7 +867,8 @@ const SIM = (function () {
     // (2026-12-02: in its locker, an alcove in the left wall, which is its cover; it passes the ball down a chute under the
     // floor to the left inlane)
     { x: EP.can[0], y: ROOMS[3].y0 + EP.can[1], cap: 18, kick: EP.can[2], kind: 'can', room: 3, noTank: true, noHood: true, chute: true },
-    { x: 72, y: -1530, cap: 18, kick: [-120, 0], kind: 'can', room: 4 },
+    // (the fuel tanks': off the table since 2026-12-02, its lit state the oxygen tap's, on the drain valve)
+    { x: -400, y: -1530, cap: 18, kick: [-120, 0], kind: 'can', room: 4 },
     { x: 528, y: -2360, cap: 18, kick: [120, 0], kind: 'can', room: 5 },
     // THE TANK's (2026-11-30): the hoist's basket on the waterline (the tank's start shot: it hands the ball straight to the
     // hoist), the capsule's hatch on the floor (it passes the ball up into the basket; nothing over it, the capsule is its
@@ -818,6 +888,11 @@ const SIM = (function () {
     { x: EP.hole[0], y: ROOMS[3].y0 + EP.hole[1], cap: EP.hole[2], kick: [0, 0], kind: 'stack', room: 3, noTank: true, noHood: true, fl: 0 },
   ];
   const WATCH = SAUCERS.length - 2, STACK_HOLE = SAUCERS.length - 1;
+  // THE FUEL TANKS' DRAIN VALVE (2026-12-02): the hole inside its hood; it takes the ball (the right flipper's shot, or the
+  // spillway's end), and the drain line takes it under the floor to the right flipper. The oxygen tap rides on it: lit, air
+  const VDIR = [Math.sin(FP.valve[2] * Math.PI / 180), -Math.cos(FP.valve[2] * Math.PI / 180)], VPER = [-VDIR[1], VDIR[0]];
+  SAUCERS.push({ x: FP.valve[0] + VDIR[0] * 22, y: F4(FP.valve[1] + VDIR[1] * 22), cap: FP.hole, kick: [0, 0], kind: 'valve', room: 4, noTank: true, noHood: true, fl: 0 });
+  const VALVE = SAUCERS.length - 1; SAUCERS[VALVE].i = VALVE;
   // Each is a cup that faces down: it takes a ball shot up into it, and the
   // tank above it turns away a ball that falls onto it from above.
   SAUCERS.forEach((s, i) => {
@@ -948,9 +1023,24 @@ const SIM = (function () {
   const RAMP_E = rail({ name: 'rampE', mouth: EP.wayMouth, lift: K.R_LIFT, fl0: 0, fl1: 0, pts: EP.lox.concat(EP.loxUp.slice(1)).map(([x, ly, z]) => [x, RY(3, ly), z]) });
   RAMP_E.forkS = (() => { const f = EP.lox[EP.lox.length - 1]; let b = 0, bd = 1e9; for (let i = 0; i < RAMP_E.n; i++) { const d = Math.hypot(RAMP_E.X[i] - f[0], RAMP_E.Y[i] - RY(3, f[1])); if (d < bd) { bd = d; b = i; } } return RAMP_E.S[b]; })();
   const LOX_DOWN = rail({ name: 'loxDown', lift: K.R_LIFT, noSkirt: true, fl0: 1, fl1: 1, pts: EP.loxDown.map(([x, ly, z]) => [x, RY(3, ly), z]) });
-  const RAMP_E2 = rail({ name: 'rampE2', lift: K.R_LIFT, fl0: 0, fl1: 0, pts: [[104, RY(4, 996), 50], [104, RY(4, 900), 50], [106, RY(4, 770), 46], [122, RY(4, 706), 38], [150, RY(4, 684), 30], [176, RY(4, 680), 24]] });
-  const RAMP_T = rail({ name: 'rampT', mouth: 30, lift: K.R_LIFT, pts: [[345, RY(4, 585), 0], [354, RY(4, 546), 12], [372, RY(4, 470), 26], [410, RY(4, 380), 36], [460, RY(4, 280), 44], [488, RY(4, 160), 48], [496, RY(4, 40), 50],
-    [496, RY(5, 900), 50], [494, RY(5, 770), 46], [478, RY(5, 706), 38], [450, RY(5, 684), 30], [424, RY(5, 680), 24]] });
+  // (2026-12-02, the fuel tanks as a building: from the tank's inside on under the fuel tanks' floor, up through a hatch at the
+  // top of the left inlane: the left flipper)
+  const RAMP_E2 = rail({ name: 'rampE2', flat: true, lift: K.PIPE_V, fl0: 0, fl1: 0, pts: [[104, RY(4, 996), -20], [102, RY(4, 930), -22], [100, RY(4, 840), -22], [100, RY(4, 760), -22], [100, RY(4, 712), -10], [FP.wayIn[0], RY(4, FP.wayIn[1]), 0]] });
+  // THE FUEL TANKS' FEED LINE (2026-12-02): the way up, off the left flipper, up the right side into the riser. At the riser's
+  // top its diverter turns the ball out onto the deck (FEED_DOWN) until the separation is armed; then on up through the ring:
+  // staging (the capsule's way in as before)
+  const RAMP_T = rail({ name: 'rampT', mouth: FP.feedMouth, side: 24, lift: K.R_LIFT, fl0: 0, fl1: 0, pts: FP.feed.map(([x, ly, z]) => [x, RY(4, ly), z]).concat([[530, RY(4, 10), 112], [516, RY(5, 970), 90], [500, RY(5, 930), 64],
+    [496, RY(5, 900), 50], [494, RY(5, 770), 46], [478, RY(5, 706), 38], [450, RY(5, 684), 30], [424, RY(5, 680), 24]]) });
+  RAMP_T.forkS = (() => { let b = 0, bd = 1e9; for (let i = 0; i < RAMP_T.n; i++) { const d = Math.hypot(RAMP_T.X[i] - FP.fork[0], RAMP_T.Y[i] - RY(4, FP.fork[1])); if (d < bd) { bd = d; b = i; } } return RAMP_T.S[b]; })();
+  const FEED_DOWN = rail({ name: 'feedDown', lift: K.R_LIFT, noSkirt: true, fl0: 1, fl1: 1, pts: FP.feedDown.map(([x, ly, z]) => [x, RY(4, ly), z]) });
+  // THE PUMP (the fuel tanks' start shot): a chain from its intake, up the trough into its drum (it holds the ball there,
+  // holdS, while a mission is chosen), then the helix round the tank and the exit onto the deck
+  const PUMP = rail({ name: 'pump', flat: true, lift: K.PUMP_V, mouth: FP.pumpHalf, fl0: 0, fl1: 1, pts: FP.pump.map(([x, ly, z]) => [x, RY(4, ly), z]) });
+  PUMP.holdS = (() => { let b = 0, bd = 1e9; for (let i = 0; i < PUMP.n; i++) { const d = Math.hypot(PUMP.X[i] - FP.pumpHold[0], PUMP.Y[i] - RY(4, FP.pumpHold[1])); if (d < bd) { bd = d; b = i; } } return PUMP.S[b]; })();
+  // THE SPILLWAY (the deck's lowest corner, down a chute into the drain valve's back) and THE DRAIN LINE (from the valve's
+  // hole under the floor, round the sump, up through the hatch over the right inlane)
+  const SPILLW = rail({ name: 'spillway', flat: true, lift: K.SPILL_V, fl0: 1, fl1: 0, pts: FP.spillway.map(([x, ly, z]) => [x, RY(4, ly), z]) });
+  const DRAINL = rail({ name: 'drainLine', flat: true, lift: K.PIPE_V, fl0: 0, fl1: 0, pts: FP.drain.map(([x, ly, z]) => [x, RY(4, ly), z]) });
   const RAMP_O = rail({ name: 'orbit', mouth: 30, lift: K.R_LIFT, pts: [[255, RY(5, 585), 0], [246, RY(5, 546), 12], [222, RY(5, 470), 26], [178, RY(5, 380), 36], [152, RY(5, 270), 44], [168, RY(5, 175), 50],
     [222, RY(5, 118), 54], [300, RY(5, 100), 56], [378, RY(5, 118), 54], [432, RY(5, 175), 50], [448, RY(5, 270), 44], [430, RY(5, 370), 36], [396, RY(5, 440), 28]] });
   const RAMPS_R = [RAMP_E, RAMP_T, RAMP_O];
@@ -958,6 +1048,7 @@ const SIM = (function () {
   const RAMPS = [RAMP_G, RAMP_P, RAMP_E, RAMP_T];
   // every mouth the sensors watch; rk: which of the rocket's gates stands across it (the engines' none since 2026-12-02)
   RAMP_G.rk = RAMP_P.rk = LOAD.rk = -1; RAMPS_R.forEach((r, k) => { r.rk = k; }); RAMP_E.rk = -1; LOX_DOWN.rk = RAMP_E2.rk = -1;
+  RAMP_T.rk = FEED_DOWN.rk = PUMP.rk = SPILLW.rk = DRAINL.rk = -1;      // (the fuel tanks' way up has no door either: its diverter is the gate)
   // THE FUEL LINE (the engines, R3): a wire ramp from the right turbopump up the right hose's S-curve. A shot ramp: it carries
   // the ball only while a turbopump spins (FUEL_LIFT), so the RED drill (a pump, then the line while it spins) is the line
   // working the way it looks. (2026-12-02: its top runs over onto the skirt's right end and lets the ball go there, heading
@@ -1022,7 +1113,7 @@ const SIM = (function () {
   // (tools only, ASCENT_NOMOUTH: the tank's mouths take nothing, so a shot map sees where every shot would have gone)
   const NOMOUTH = typeof process !== 'undefined' && process.env && process.env.ASCENT_NOMOUTH;
   TRACK.rk = -1;
-  const RAMPS_SENSE = [RAMP_G, LOAD, RAMP_E, RAMP_T, RAMP_O, RAMP_F, LOOP, SIMR].concat(NOMOUTH ? [] : [HOIST, TUBES[0], TUBES[1], TRACK]);
+  const RAMPS_SENSE = [RAMP_G, LOAD, RAMP_E, RAMP_T, RAMP_O, RAMP_F, LOOP, SIMR, PUMP].concat(NOMOUTH ? [] : [HOIST, TUBES[0], TUBES[1], TRACK]);
   // one-way gates: a hinged flap the ball pushes through one way and bounces off the other.
   // The plunger lane's exit: out of the tube into the gym, never back up into its mouth.
   const GATES = [];
@@ -1034,7 +1125,7 @@ const SIM = (function () {
   // (the plunger's exit flap went on 2026-12-01: the tube hands the ball straight to the running track)
   // and at each way up's far end: the ball pushes out into the room above, and nothing goes back down into the ramp
   // (the tank's line into the hall has none since 2026-12-01: it comes up through a hatch in the floor, and nothing goes back)
-  for (const r of [RAMP_G, RAMP_E2, RAMP_T]) gate(r.X[r.n - 1] + r.t1[0] * 22, r.Y[r.n - 1] + r.t1[1] * 22, r.t1, 22, r.dest);
+  for (const r of [RAMP_G, RAMP_T]) gate(r.X[r.n - 1] + r.t1[0] * 22, r.Y[r.n - 1] + r.t1[1] * 22, r.t1, 22, r.dest);      // (the engines' line comes up through a hatch since 2026-12-02)
   // and across a solid ramp's low end: a flap that lets the ball out and nothing back in, between its two sides (the
   // loading ramp's end and the orbit's never let the ball out onto the table: theirs is a plain end)
   // (the hall's right side had a roof here from the tank line's exit flap up to the right wall, over the corkscrew's end
@@ -1222,6 +1313,46 @@ const SIM = (function () {
     ENG.dropY = E3(EP.rim[4][1] + 20);       // a ball on the skirt past this has dropped through a lane, onto the bay's floor
   }
 
+  // ---------- THE FUEL TANKS as a building: their walls, floor by floor (2026-12-02) ----------
+  const TNK = {};
+  {
+    const P = (x, ly) => [x, F4(ly)], PS = (pts) => pts.map(([x, ly]) => P(x, ly));
+    // both floors: the riser, the tower closing the top-right corner (the feed line climbs inside it)
+    TNK.riser = PS(FP.riser); wall(TNK.riser.concat([TNK.riser[0]]), { draw: false, kind: 'riser' });
+    // floor 0, THE LOX FLOOR: the tank's plinth (the island), the saddle under the deck's left slope, the vent stack between
+    // the plinth and the left wall; the deck's face from the riser to the spillway, then the spillway chute's outer side down
+    // to the drain valve's hood; the hood (its mouth to the right flipper); the ring frames' end plates; the pump's trough
+    CIRC.push([FP.island[0], F4(FP.island[1]), FP.island[2], POST, -1, 0]);
+    TNK.saddle = PS(FP.saddle); wall(TNK.saddle, { fl: 0, draw: false, kind: 'saddle' });
+    TNK.vstack = PS(FP.vstack); wall(TNK.vstack, { fl: 0, draw: false, kind: 'vstack' });
+    const M = FP.valve, Mx = M[0], My = M[1], HW = M[3], HL = M[4];
+    const vp = (a, b) => [Mx + VPER[0] * a + VDIR[0] * b, F4(My + VPER[1] * a + VDIR[1] * b)];
+    TNK.hood = { mouthR: vp(HW, 0), mouthL: vp(-HW, 0), backR: vp(HW, HL), backL: vp(-HW, HL) };
+    TNK.face = PS(FP.face);
+    wall(TNK.face.concat(PS([[258, 268], [260, 296], [255, 318]]), [TNK.hood.backR, TNK.hood.mouthR]), { fl: 0, draw: false, kind: 'face', rad: 3 });
+    wall([TNK.hood.backR, TNK.hood.backL, TNK.hood.mouthL], { fl: 0, draw: false, kind: 'hood', rad: 3 });
+    for (const ly of [304, 420]) { wall([P(560, ly), P(538, ly)], { fl: 0, draw: false, rad: 5, kind: 'frame' }); }
+    { const inIsl = (i) => Math.hypot(PUMP.X[i] - FP.island[0], PUMP.Y[i] - F4(FP.island[1])) < FP.island[2] - 4;
+      let sIn = PUMP.L; for (let i = 0; i < PUMP.n; i++) if (inIsl(i)) { sIn = PUMP.S[i]; break; }
+      for (const sd of [1, -1]) wall(railSide(PUMP, 8, sIn + 6, sd * (FP.pumpHalf - 2)), { fl: 0, draw: false });
+      for (const g of PUMP.gate) post(g[0], g[1], 5, false, 0);
+      TNK.pumpIn = sIn; }
+    // floor 1, THE FUEL DECK: its railing along the face, round the tank's back and up the slope (the spillway's edge between
+    // the face and the tank's back is open: the drop); the L O X lanes' guides; the feed line's chute where it comes down to the
+    // deck, walled, a flap across its end
+    wall(TNK.face, { fl: 1, draw: false, kind: 'railing', rad: 3 });
+    wall(PS(FP.isl.concat(FP.slope.slice(1))), { fl: 1, draw: false, kind: 'railing', rad: 3 });
+    FP.lanes.guides.forEach((x) => { wall([P(x, FP.lanes.g0), P(x, FP.lanes.g1)], { fl: 1, draw: false, rad: 3, kind: 'lane' }); post(x, F4(FP.lanes.g0), 4.4, false, 1); post(x, F4(FP.lanes.g1), 4.4, false, 1); });
+    { const W = K.R + 4, r = FEED_DOWN; let s0 = r.L; for (let i = 0; i < r.n; i++) if (r.Z[i] < FP.deck + K.RAMP_CLEAR) { s0 = r.S[i]; break; }
+      for (const sd of [1, -1]) wall(railSide(r, Math.max(0, s0 - 10), r.L, sd * W), { fl: 1, draw: false, rad: 2 });
+      gate(r.X[r.n - 1], r.Y[r.n - 1], r.t1, W, 4, 1); GATES[GATES.length - 1].rail = r.id; TNK.feedIn = s0; }
+    // the pump's exit where it comes down to the deck: walled, a flap at its end (as the feed line's chute)
+    { const W = K.R + 4, r = PUMP; let s0 = r.L; for (let i = r.n - 1; i >= 0; i--) if (r.Z[i] >= FP.deck + K.RAMP_CLEAR) { s0 = r.S[i]; break; }
+      for (const sd of [1, -1]) wall(railSide(r, s0, r.L, sd * W), { fl: 1, draw: false, rad: 2 });
+      gate(r.X[r.n - 1], r.Y[r.n - 1], r.t1, W, 4, 1); GATES[GATES.length - 1].rail = r.id; TNK.pumpOut = s0; }
+    TNK.spill = PS(FP.spill);
+  }
+
   // ---------- the gym's gate: a steel door across the ramp's mouth, post to post ----------
   // While it stands the ball bounces off it (a wall that is there or not by the run's state, like the
   // flaps above, which are there or not by the ball's direction). Three drills drop it, each its own
@@ -1269,7 +1400,7 @@ const SIM = (function () {
   // (2026-12-02, the engines as a building: their mouth has no door, the LOX line's fork is the gate; G.none)
   const GATES_R = RAMPS_R.map((r, k) => {
     const G = { a: r.gate[0].slice(), b: r.gate[1].slice() }; G.m = [(G.a[0] + G.b[0]) / 2, (G.a[1] + G.b[1]) / 2];
-    if (k === 0) { G.none = true; return G; }
+    if (k <= 1) { G.none = true; return G; }      // (the fuel tanks' too, 2026-12-02: the riser's diverter)
     SEG.push([G.a[0], G.a[1], G.b[0], G.b[1], DOOR, 3 + k, 3]); return G;
   });
 
@@ -1320,8 +1451,8 @@ const SIM = (function () {
       ax: 0, ay: 0, at: 0, px: 0, py: 0, room: 0, onFlip: false,
       drops: new Uint8Array(DROPS.length).fill(1), bankT: new Float64Array(BANKS.length).fill(-1),
       bumpT: new Float64Array(BUMPERS.length).fill(-9), slingT: new Float64Array(SLINGS.length).fill(-9), standT: new Float64Array(STANDS.length).fill(-9),
-      roll: new Uint8Array(40),                                  // rollover sensors armed (0) or occupied (1): lanes 0-5, inlanes 8-19 (two a room), outlanes 24-29, the engines' lanes 32-34
-      gateT: new Float64Array(GATES.length).fill(-9), kickT: new Float64Array(KICKS.length).fill(-9), rollT: new Float64Array(40).fill(-9),
+      roll: new Uint8Array(48),                                  // rollover sensors armed (0) or occupied (1): lanes 0-5, inlanes 8-19 (two a room), outlanes 24-29, the engines' lanes 32-34
+      gateT: new Float64Array(GATES.length).fill(-9), kickT: new Float64Array(KICKS.length).fill(-9), rollT: new Float64Array(48).fill(-9),
       canT: new Float64Array(SAUCERS.length).fill(-99),        // when each saucer was last used
       doorT: -9,                                                 // when the ball last struck the gym's gate (or the tank's hatch)
       rideB: [-1, -1],                                           // the burst of each bubble column the ball last rode
@@ -1334,8 +1465,8 @@ const SIM = (function () {
                loads: 0, loadFails: 0, scoops: 0, ballTime: 0, pockets: [], railNudges: 0, maxRoom: 0, graduated: false, gradT: -1, end: '',
                gateT: -1, doorHits: 0, drillT: [-1, -1, -1], hatchT: -1, hatchHits: 0, drillTT: [-1, -1, -1], rides: [0, 0],
                ballsLost: 0, lostAir: 0, extraBalls: 0, gateHT: -1, drillHT: [-1, -1, -1],
-               misTries: { 0: [0, 0, 0, 0], 1: [0, 0, 0, 0], 2: [0, 0, 0, 0] }, misPass: { 0: [-1, -1, -1, -1], 1: [-1, -1, -1, -1], 2: [-1, -1, -1, -1] }, loops: 0, loopFails: 0, hoists: 0,
-               misFail: { 0: [[], [], [], []], 1: [[], [], [], []], 2: [[], [], [], []] }, laps: 0, trackFails: 0, vaults: 0,
+               misTries: { 0: [0, 0, 0, 0], 1: [0, 0, 0, 0], 2: [0, 0, 0, 0], 4: [0, 0, 0, 0] }, misPass: { 0: [-1, -1, -1, -1], 1: [-1, -1, -1, -1], 2: [-1, -1, -1, -1], 4: [-1, -1, -1, -1] }, loops: 0, loopFails: 0, hoists: 0,
+               misFail: { 0: [[], [], [], []], 1: [[], [], [], []], 2: [[], [], [], []], 4: [[], [], [], []] }, laps: 0, trackFails: 0, vaults: 0, pumps: 0, valves: 0, feeds: 0, spills: 0,
                // the rocket
                roomDrains: 0, drainsR: [0, 0, 0], rocketHits: 0, necksR: [0, 0], liftT: -1, stageT: -1, orbitT: -1, orbited: false, rocketT0: -1,
                drillRT: [[-1, -1, -1], [-1, -1, -1], [-1, -1, -1]],
@@ -1361,7 +1492,7 @@ const SIM = (function () {
       simRuns: 0, screens: [0, 0, 0, 0], beacons: [0, 0, 0], gateHAt: -1, gateHNoted: false,
       // THE MISSIONS (the tank and the hall): each room's menu, the mission running and its step, those passed; the S I M
       // lanes; the rank the passed missions' grades add up to
-      M: { 0: newMis(), 1: newMis(), 2: newMis() }, lanesH: [0, 0, 0], rankPts: 0,
+      M: { 0: newMis(), 1: newMis(), 2: newMis(), 4: newMis() }, lanesH: [0, 0, 0], rankPts: 0,
       balls: K.BALLS,             // balls left, the one in play included
       stage: 0,                   // the machine the game is in: 0 the training centre, 1 the rocket
       extra: false,               // the tank's extra ball has been collected
@@ -1378,7 +1509,10 @@ const SIM = (function () {
       // ball lit at the canister, the skill shot (armed for a new ball, then a window), the vents used this turn
       E: { gauges: [0, 0, 0, 0], umbSide: -1, umbT: -99, fuelRuns: 0, pumpUntil: [-9, -9], lanes: [0, 0, 0], lvl: 0, lvlT: 0,
            rung: 0, rungT: 0, rideEndT: -99, multI: 0, multT: 0, extraLit: false, extraGot: false, skillArm: true, skillUntil: -1,
-           ventUsed: [-99, -99], fuelPumped: false } };
+           ventUsed: [-99, -99], fuelPumped: false },
+      // THE FUEL TANKS' kit (2026-12-02): the L O X lanes and the bottles' level, the feed line's ladder (and the extra ball it
+      // lights at the oxygen tap), the separation bolts' round (which of the three lit ones have been hit, and since when)
+      F: { lanes: [0, 0, 0], lvl: 0, lvlT: 0, rung: 0, rungT: 0, rideEndT: -99, extraLit: false, extraGot: false, round: [0, 0, 0], roundT: -99 } };
   }
   function clone(w) {
     const c = Object.assign({}, w);
@@ -1489,6 +1623,16 @@ const SIM = (function () {
       { key: 'reentry', name: 'Re-entry', grade: 4, clock: K.EXAM_T, steps: [{ part: 'loop', say: 'The loop: the burn' }, { part: 'spin', n: 10, say: 'The spinner: the heat shield' }, { part: 'beacons', n: 3, say: 'The beacons: the parachutes' }, { part: 'up', say: 'The loading ramp' }] },
     ],
   };
+  // THE FUEL TANKS' (2026-12-02, the 3D plan's revision 2): chosen at the pump. Chill-down the drain valve three times (the
+  // plan's proposal: the new shot gets its mission); Pressurise the helium bottles, then the boil-off vent on a clock; Leak hunt
+  // a ring frame, the vent, the pump; Staging, the exam: the lit separation bolt, the pump, the vent, then the feed line up
+  // through the ring
+  MISSIONS[4] = [
+    { key: 'chill', name: 'Chill-down', grade: 1, steps: [{ part: 'valve', n: 3, say: 'The drain valve three times' }] },
+    { key: 'press', name: 'Pressurise', grade: 2, steps: [{ part: 'bottle', n: 5, say: 'The helium bottles five times' }, { part: 'vent', clock: K.MIS_CLOCK, say: 'The boil-off vent' }] },
+    { key: 'leak', name: 'Leak hunt', grade: 3, steps: [{ part: 'frame', say: 'Knock down a ring frame' }, { part: 'vent', say: 'The boil-off vent' }, { part: 'pump', say: 'The pump' }] },
+    { key: 'staging', name: 'Staging', grade: 4, clock: K.EXAM_T, steps: [{ part: 'bolt', say: 'The lit separation bolt' }, { part: 'pump', say: 'The pump' }, { part: 'vent', say: 'The boil-off vent' }, { part: 'up', say: 'The feed line: up through the ring' }] },
+  ];
   const EXAM = 3;                                              // each room's exam: its fourth mission
   const RANKS = ['Candidate', 'Trainee', 'Specialist', 'Pilot', 'Commander'], RANK_PER = 10;
   function newMis() { return { menu: false, sel: 0, run: -1, step: 0, cnt: 0, seen: [], t0: -1, stepT: -1, passed: [-1, -1, -1, -1], tries: [0, 0, 0, 0], red: 0, opened: false }; }
@@ -1501,6 +1645,7 @@ const SIM = (function () {
     if (r === 0 && g.gateAt < 0) g.gateAt = at;
     if (r === 1 && g.hatchAt < 0) g.hatchAt = at;
     if (r === 2 && g.gateHAt < 0) g.gateHAt = at;
+    if (r === 4 && g.gateRAt[1] < 0) g.gateRAt[1] = at;      // (the fuel tanks': the separation armed)
   }
   // and shuts again: the exam lost on its last step, two missions not passed
   function shutWay(w, r) {
@@ -1508,6 +1653,7 @@ const SIM = (function () {
     if (r === 0) { g.gateAt = -1; g.gateNoted = false; }
     if (r === 1) { g.hatchAt = -1; g.hatchNoted = false; }
     if (r === 2) { g.gateHAt = -1; g.gateHNoted = false; }
+    if (r === 4) { g.gateRAt[1] = -1; g.gateRNoted[1] = false; }
   }
   // the start shot has the ball: the menu opens (nothing running, something still to pass)
   function openMenu(w, r) {
@@ -1570,7 +1716,7 @@ const SIM = (function () {
   }
   // every step of play: the clocks
   function stepMis(w) {
-    for (const r of [0, 1, 2]) {
+    for (const r of [0, 1, 2, 4]) {
       const M = w.g.M[r]; if (M.run < 0) continue;
       const m = MISSIONS[r][M.run], st = m.steps[M.step];
       if (m.clock && w.t - M.t0 > m.clock) { failMis(w, r, 'out of time'); continue; }
@@ -1582,7 +1728,7 @@ const SIM = (function () {
   }
 
   // ---------- THE RULES KIT (R3: the engines first; every room gets it on its own parts later) ----------
-  const KIT = [false, false, false, true, false, false];      // the rooms the kit is built into so far
+  const KIT = [false, false, false, true, true, false];      // the rooms the kit is built into so far (the fuel tanks, 2026-12-02)
   const pumpOn = (w) => w.t < w.g.E.pumpUntil[0] || w.t < w.g.E.pumpUntil[1];
   // a vent is lit VENT_LIT s in every VENT_PER, the two half a turn apart; hit, it is dark until its next turn
   const ventTurn = (w, k) => Math.floor((w.t - k * K.VENT_PER / 2) / K.VENT_PER);
@@ -1620,7 +1766,7 @@ const SIM = (function () {
   // multiplier, a step a clear
   function bankE(w, B) {
     const E = w.g.E;
-    if (B.key === 'throttle') {
+    if (B.key === 'throttle' || B.key === 'frames') {      // (the ring frames raise the same multiplier, 2026-12-02)
       if (E.multI < MULTS.length - 1) { E.multI++; w.stats.E.multMax = Math.max(w.stats.E.multMax, E.multI); note(w, 'Throttle up: points ' + MULTS[E.multI] + 'x', 'big'); }
       else note(w, 'Throttle at full', 'score');
       E.multT = w.t; return;
@@ -1672,6 +1818,51 @@ const SIM = (function () {
     if (E.multI > 0 && w.t - E.multT > K.MULT_T) { E.multI--; E.multT = w.t; }
     if (g.post && g.postHit && w.y - ROOMS[w.room].y0 < 840) { g.post = false; g.postHit = false; w.stats.E.postSaves++; note(w, 'Centre post down', 'score'); }
   }
+  // ---------- THE FUEL TANKS' KIT (2026-12-02): the engines' kit on this room's parts ----------
+  // the separation bolt lit now (one at a time, BOLT_T each, in turn)
+  const boltLit = (w) => Math.floor(w.t / K.BOLT_T) % 3;
+  // a bolt struck: the lit one scores and counts toward the round (all three within BOLT_ROUND arm both kickbacks); within a
+  // new ball's skill window it is the skill shot (a kickback); the exam's first part
+  function boltHit(w, k) {
+    const g = w.g, F = g.F; shot(w, 'bolt');
+    if (k !== boltLit(w)) { score(w, 500); return; }
+    score(w, 5000); mis(w, 4, 'bolt'); note(w, 'Separation bolt  5,000', 'score');
+    if (w.t < g.E.skillUntil) { g.E.skillUntil = -1; score(w, 25000); w.stats.E.skill++; note(w, 'Skill shot  25,000', 'big'); ev(w, 'extra'); if (!armKick(w, 0)) armKick(w, 1); }
+    if (w.t - F.roundT > K.BOLT_ROUND) { F.round = [0, 0, 0]; F.roundT = w.t; }
+    F.round[k] = 1;
+    if (F.round.every(Boolean)) { F.round = [0, 0, 0]; F.roundT = -99; score(w, 25000); const a = armKick(w, 0), b = armKick(w, 1); note(w, a || b ? 'All three bolts: kickbacks armed' : 'All three bolts  25,000', 'big'); ev(w, 'bank'); }
+  }
+  // a helium bottle: points by the bottles' level (the L O X lanes raise it); Pressurise
+  function bottleHit(w) { score(w, LVL_PTS[w.g.F.lvl]); shot(w, 'bottle'); mis(w, 4, 'bottle'); }
+  function laneSetF(w) {
+    const F = w.g.F; F.lanes = [0, 0, 0]; score(w, 5000); ev(w, 'bank');
+    if (F.lvl < LVL_PTS.length - 1) { F.lvl++; note(w, 'L O X: bottles up to level ' + (F.lvl + 1), 'score'); } else note(w, 'L O X  5,000', 'score');
+    F.lvlT = w.t;
+  }
+  // a ride up the feed line (to the riser, the deck's way or the capsule's): the fuel line's ladder, on this line
+  function feedRide(w) {
+    const g = w.g, F = g.F; w.stats.feeds++; shot(w, 'feed'); ev(w, 'neck');
+    const combo = w.t - F.rideEndT <= K.COMBO_T, k = combo ? 2 : 1, pre = combo ? 'Combo! ' : '';
+    F.rung = Math.min(5, F.rung + 1); F.rungT = w.t;
+    if (F.rung === 1) { score(w, 10000 * k); note(w, pre + 'Feed line  ' + fmt(10000 * k), 'score'); }
+    else if (F.rung === 2) { score(w, 50000 * k); note(w, pre + 'Jackpot  ' + fmt(50000 * k), 'big'); ev(w, 'extra'); }
+    else if (F.rung === 3) { score(w, 10000 * k); if (!g.post) { g.post = true; g.postHit = false; note(w, pre + 'Centre post up', 'big'); ev(w, 'bank'); } else note(w, pre + 'Feed line  ' + fmt(10000 * k), 'score'); }
+    else if (F.rung === 4) { if (!F.extraGot && !F.extraLit) { F.extraLit = true; note(w, pre + 'Extra ball lit at the oxygen tap', 'big'); ev(w, 'bank'); } else { score(w, 100000 * k); note(w, pre + 'Feed line  ' + fmt(100000 * k), 'big'); } }
+    else { score(w, 250000 * k); F.rung = 0; note(w, pre + 'Full ladder  ' + fmt(250000 * k), 'big'); ev(w, 'extra'); }
+    F.rideEndT = w.t;
+  }
+  // the drain valve takes the ball: Chill-down; the oxygen tap on it gives air while lit, and the extra ball once lit
+  function valveIn(w) {
+    const g = w.g, F = g.F, s = SAUCERS.find((q) => q.room === 4 && q.kind === 'can'); w.stats.valves++;
+    score(w, 2500); shot(w, 'valve'); ev(w, 'hole'); mis(w, 4, 'valve');
+    if (F.extraLit) { F.extraLit = false; F.extraGot = true; g.balls++; w.stats.extraBalls++; score(w, 25000); note(w, 'Extra ball', 'big'); ev(w, 'extra'); }
+    if (s && canLit(w, s.i) && g.o2 < K.O2_MAX - 1) { w.canT[s.i] = w.t; refill(w, s); }      // (lit and wanted: a full tank keeps it lit)
+  }
+  function stepKitF(w) {
+    const F = w.g.F;
+    if (F.lvl > 0 && w.t - F.lvlT > K.LVL_T) { F.lvl--; F.lvlT = w.t; }
+    if (F.rung > 0 && w.t - F.rungT > K.LADDER_T) { F.rung--; F.rungT = w.t; }
+  }
   // The ball's weight, a share of G: 1 in the training centre and on the pad; the flight's after liftoff (heavier while
   // the first stage burns, a float at staging, lighter in the upper stage). It builds and eases, never a step.
   const smoothU = (u) => { u = u < 0 ? 0 : u > 1 ? 1 : u; return u * u * (3 - 2 * u); };
@@ -1715,6 +1906,7 @@ const SIM = (function () {
   function hitBumper(w, i) {
     const g = w.g; w.bumpT[i] = w.t; ev(w, 'bump');
     if (BUMPERS[i][3] === 3) return hitBumperE(w, i);
+    if (BUMPERS[i][3] === 4) return bottleHit(w);
     score(w, 100); shot(w, 'bumpers');
     // the tank's: the gantry bumpers (Spacewalk repair) and the lifebuoys (Water rescue: all three); the hall's beacons
     if (BUMPERS[i][3] === 1) {
@@ -1734,9 +1926,10 @@ const SIM = (function () {
     if (B.key === 'flags') mis(w, 2, 'flag');           // (and one of the hall's flags, Power failure's: a whole bank took too long)
     if (B.key === 'weights') mis(w, 0, 'plate'); else if (B.key === 'pennants') mis(w, 0, 'pennant');      // (the gym's)
     if (B.room === 3 && B.side != null) umbHitE(w, B.side);
+    if (B.key === 'frames') mis(w, 4, 'frame');      // (the fuel tanks' ring frames: one down is Leak hunt's first part)
     if (B.ids.every((k) => !w.drops[k])) {
       score(w, 5000); w.bankT[b] = w.t + 0.8; w.g.bankDone[b]++; ev(w, 'bank');
-      if (B.room === 3) return bankE(w, B);
+      if (B.room === 3 || B.key === 'frames') return bankE(w, B);
       // the tank's tool bank (its backstroke flags) and the hall's flags: mission parts too
       if (B.key === 'backstroke') mis(w, 1, 'bank'); else if (B.key === 'flags') mis(w, 2, 'flags');
       const d = DRILLS.findIndex((q) => q.bank === b);
@@ -1754,6 +1947,7 @@ const SIM = (function () {
   function passLane(w, i, room) {
     const g = w.g, P = room === 1; score(w, 1000); ev(w, 'lane'); shot(w, 'lanes');
     if (room === 3) { g.E.lanes[i] = 1; if (g.E.lanes.every(Boolean)) laneSetE(w); return; }
+    if (room === 4) { g.F.lanes[i] = 1; if (g.F.lanes.every(Boolean)) laneSetF(w); return; }
     // the hall's S I M lanes: all three, a mission part (Docking)
     if (room === 2) { g.lanesH[i] = 1; if (g.lanesH.every(Boolean)) { g.lanesH = [0, 0, 0]; score(w, 5000); ev(w, 'bank'); note(w, 'S I M lanes  5,000', 'score'); mis(w, 2, 'lanes'); } return; }
     const ln = P ? g.lanesP : g.lanes; ln[i] = 1;
@@ -1789,6 +1983,8 @@ const SIM = (function () {
     else if (kind === 'vault') { score(w, 2500); shot(w, 'vault'); w.stats.vaults++; note(w, 'Vault  2,500', 'score'); mis(w, 0, 'vault'); }
     else if (kind === 'gauge') return gaugeE(w, GAUGES.indexOf(id));
     else if (kind === 'vent') return ventE(w, VENTS_E.indexOf(id));
+    else if (kind === 'bolt') return boltHit(w, BOLTS.indexOf(id));
+    else if (kind === 'vent4') { score(w, 2500); shot(w, 'vent4'); note(w, 'Boil-off vent  2,500', 'score'); mis(w, 4, 'vent'); return; }
     else if (kind === 'check') {
       // the rocket's grey-box drills: R_HITS hits on a drill's standup
       const g = w.g, C = RCHECKS[id - RCHECKS[0].id], k = C.room - 3; score(w, 1500); shot(w, 'check' + C.room + C.d);
@@ -1827,8 +2023,8 @@ const SIM = (function () {
     // (the engines' I G N lanes move the same way, in play)
     // (and the hall's S I M lanes; while a mission menu is open, the buttons choose the mission instead)
     const Mn = w.g.M[w.room], menu = !!(Mn && Mn.menu && w.phase === 'play');
-    const lc = !menu && ((w.room <= 1 && (w.phase === 'ready' || (w.phase === 'play' && (w.g.inPlay || w.rail === TUBE.id)))) || ((w.room === 3 || w.room === 2) && w.phase === 'play')),
-      ln = w.room === 3 ? w.g.E.lanes : w.room === 2 ? w.g.lanesH : w.room === 1 ? w.g.lanesP : w.g.lanes;
+    const lc = !menu && ((w.room <= 1 && (w.phase === 'ready' || (w.phase === 'play' && (w.g.inPlay || w.rail === TUBE.id)))) || ((w.room === 3 || w.room === 2 || w.room === 4) && w.phase === 'play')),
+      ln = w.room === 4 ? w.g.F.lanes : w.room === 3 ? w.g.E.lanes : w.room === 2 ? w.g.lanesH : w.room === 1 ? w.g.lanesP : w.g.lanes;
     if (L && !w.keyL) { w.stats.flips++; ev(w, 'flip'); if (lc) ln.push(ln.shift()); if (menu) moveMenu(w, w.room, -1); }
     if (R && !w.keyR) { w.stats.flips++; ev(w, 'flip'); if (lc) ln.unshift(ln.pop()); if (menu) moveMenu(w, w.room, 1); }
     if ((!L && w.keyL) || (!R && w.keyR)) ev(w, 'unflip');
@@ -2061,9 +2257,27 @@ const SIM = (function () {
       return;
     }
     if (r === SIMR && !w.simDone && w.rs_ + w.rv * DT >= r.holdS) { toCapsule(w); return; }
+    // THE FUEL TANKS' PUMP (2026-12-02): its drum holds the ball (a mission part, and the menu while nothing runs), then the
+    // chain takes it on up the helix
+    if (r === PUMP && w.pumpHold >= 0) {
+      w.pumpHold += DT; w.rv = 0; w.rs_ = r.holdS; w.railT = 0; const p = railPos(r, w.rs_); w.x = p[0]; w.y = p[1]; w.z = p[2];
+      if (w.pumpHold >= (w.g.M[4].menu ? K.MENU_HOLD : K.SCOOP_HOLD * 0.5)) { w.pumpHold = -1; w.pumpDone = true; closeMenu(w, 4); ev(w, 'holeOut'); }
+      return;
+    }
+    if (r === PUMP && !w.pumpDone && w.rs_ + w.rv * DT >= r.holdS) {
+      w.rs_ = r.holdS; w.pumpHold = 0; w.railT = 0; ev(w, 'hole'); w.stats.pumps++; score(w, 2500); shot(w, 'pump'); mis(w, 4, 'pump');
+      if (!openMenu(w, 4)) note(w, 'LOX pump  2,500', 'score');
+      return;
+    }
     const s0 = w.rs_;
     w.rs_ += w.rv * DT;
     if (r === LOOP && (s0 - r.spinS) * (w.rs_ - r.spinS) < 0) spin(w, Math.abs(w.rv));
+    // the fuel tanks' feed line, at the riser's top: a ride (its ladder); the diverter turns it onto the deck until the
+    // separation is armed, then on up through the ring
+    if (r === RAMP_T && s0 < r.forkS && w.rs_ >= r.forkS) {
+      feedRide(w);
+      if (!rocketOpen(w, 1)) { w.rail = FEED_DOWN.id; w.rs_ -= r.forkS; w.railT = 0; shot(w, 'feedFork'); const q = railPos(FEED_DOWN, w.rs_); w.x = q[0]; w.y = q[1]; w.z = q[2]; return; }
+    }
     // the engines' LOX line, at its fork: before liftoff (and its switch) the ball goes down onto the skirt
     if (r === RAMP_E && s0 < r.forkS && w.rs_ >= r.forkS && !loxUp(w)) {
       w.rail = LOX_DOWN.id; w.rs_ -= r.forkS; w.railT = 0; shot(w, 'loxFork');
@@ -2102,13 +2316,30 @@ const SIM = (function () {
       const k = r === RAMP_E ? 0 : 1;
       w.stats.necksR[k]++; score(w, 10000);
       note(w, k === 0 ? 'Up into the fuel tanks' : 'Up into the capsule', 'big'); ev(w, 'neck'); shot(w, 'neck');
+      if (k === 1) mis(w, 4, 'up');
       // (the engines' since 2026-12-02: in through the dome's hatch, and on inside the tank to where the fuel tanks let it in)
       if (r === RAMP_E) { enterRail(w, RAMP_E2, Math.max(300, sp)); return; }
       const v = Math.max(160, Math.min(360, sp)) * jit(w, 0.1);
       release(w, r.X[r.n - 1], r.Y[r.n - 1], r.t1[0] * v, Math.max(40, r.t1[1] * v), r.fl1);
+    } else if (r === PUMP) {
+      // the helix's exit onto the fuel deck, heading up it into the L O X lanes
+      shot(w, 'pumpRide'); ev(w, 'neck'); w.pumpHold = -1;
+      release(w, r.X[r.n - 1], r.Y[r.n - 1], r.t1[0] * K.PUMP_OUT * jit(w, 0.08), r.t1[1] * K.PUMP_OUT * jit(w, 0.08), r.fl1);
+    } else if (r === FEED_DOWN) {
+      // out of the riser's side onto the deck, heading left into the bottles
+      const v = K.FEED_V[0] + (K.FEED_V[1] - K.FEED_V[0]) * rng(w);
+      release(w, r.X[r.n - 1], r.Y[r.n - 1], r.t1[0] * v, r.t1[1] * v, r.fl1);
+    } else if (r === SPILLW) {
+      // down the chute into the drain valve's back: the valve takes it
+      w.stats.spills++; shot(w, 'spill'); valveIn(w); enterRail(w, DRAINL, K.PIPE_V);
+    } else if (r === DRAINL) {
+      // up through the hatch over the right inlane: the right flipper
+      shot(w, 'drainOut'); ev(w, 'holeOut');
+      release(w, r.X[r.n - 1], r.Y[r.n - 1], -45 * jit(w, 0.3), 160 * jit(w, 0.1), r.fl1);
     } else if (r === RAMP_E2) {
-      const v = Math.max(160, Math.min(360, sp)) * jit(w, 0.1);
-      release(w, r.X[r.n - 1], r.Y[r.n - 1], r.t1[0] * v, Math.max(40, r.t1[1] * v), r.fl1);
+      // the engines' line, up through the hatch at the top of the left inlane: the left flipper
+      ev(w, 'holeOut');
+      release(w, r.X[r.n - 1], r.Y[r.n - 1], 45 * jit(w, 0.3), 160 * jit(w, 0.1), r.fl1);
     } else if (r === LOX_DOWN) {
       // the LOX line's down branch: onto the skirt's left end, rolling on toward the lanes
       score(w, 2500); shot(w, 'lox'); ev(w, 'neck'); note(w, 'LOX line  2,500', 'score');
@@ -2265,19 +2496,22 @@ const SIM = (function () {
         if (r === HOIST) { score(w, 1000); shot(w, 'hoistIn'); openMenu(w, 1); }
         if (r === TRACK) { w.lapFull = true; score(w, 1000); shot(w, 'trackIn'); }
         if (r === SIMR) { w.simHold = -1; w.simDone = false; shot(w, 'simIn'); }
+        if (r === PUMP) { w.pumpHold = -1; w.pumpDone = false; shot(w, 'pumpIn'); }
         if (r.tube != null) shot(w, 'tube' + r.tube);
         return true;
       }
       if (vin < 0) w.gateCool = -1;
     }
     if (w.gateCool >= 0) { const r = RAILS[w.gateCool]; if (Math.hypot(w.x - r.X[0], w.y - r.Y[0]) > 40) w.gateCool = -1; }
+    // the fuel tanks' deck: over the spillway's edge, down its chute
+    if (w.room === 4 && w.fl === 1) { const [a, b] = TNK.spill; if (crossed(a[0], a[1], b[0], b[1], w.px, w.py, w.x, w.y) === -1) { enterRail(w, SPILLW, K.SPILL_V); return true; } }
     // saucers: a lit canister or the simulator capsule takes the ball
     for (const s of SAUCERS) {
       if (Math.abs(w.y - s.y) > s.cap || Math.abs(w.x - s.x) > s.cap) continue;
       if ((s.fl || 0) !== w.fl) continue;
       if (Math.hypot(w.x - s.x, w.y - s.y) >= s.cap) continue;
       // (a cup faces down and takes a ball shot up into it; the tank's dive hole and outlets take a ball from any side)
-      const sink = s.kind === 'hole' || s.kind === 'outlet' || s.kind === 'watch' || s.kind === 'stack';
+      const sink = s.kind === 'hole' || s.kind === 'outlet' || s.kind === 'watch' || s.kind === 'stack' || s.kind === 'valve';
       if (!sink && w.vy > -40) continue;
       if (s.kind === 'hole' && Math.hypot(w.vx, w.vy) > K.DIVE_MAX) continue;
       if (w.relS === s.i && w.t - w.relST < 0.6) continue;     // the ball it has just let out does not drop straight back in
@@ -2286,6 +2520,8 @@ const SIM = (function () {
       if (s.kind === 'hole') { w.x = s.x; w.y = s.y; score(w, 2500); shot(w, 'dive'); ev(w, 'hole'); note(w, 'Dive  2,500', 'score'); enterRail(w, DIVE, 60); mis(w, 1, 'dive'); return true; }
       if (s.kind === 'outlet') { w.x = s.x; w.y = s.y; ev(w, 'hole'); shot(w, 'outlet'); enterRail(w, PIPES[s.side], K.PIPE_V); return true; }
       if (s.kind === 'watch') { toWatch(w, false); return true; }
+      // THE FUEL TANKS' DRAIN VALVE (2026-12-02): it holds the ball a moment, then the drain line takes it
+      if (s.kind === 'valve') { w.hold = s.i; w.holdT = 0; w.x = s.x; w.y = s.y; w.vx = w.vy = 0; valveIn(w); return true; }
       // THE ENGINES' VENT STACK (2026-12-02): the hole at its foot; lit, the vent gives air as it always did; its kicker then
       // lifts the ball up onto the skirt (stepHold)
       if (s.kind === 'stack') { w.hold = s.i; w.holdT = 0; w.x = s.x; w.y = s.y; w.vx = w.vy = 0; ev(w, 'hole'); score(w, 2500); shot(w, 'stack'); ventE(w, 1); return true; }
@@ -2383,7 +2619,7 @@ const SIM = (function () {
       if (g.o2 <= 0) { g.o2 = 0; loseBall(w, 'oxygen'); return; }
     }
     for (let b = 0; b < BANKS.length; b++) if (w.bankT[b] > 0 && w.t >= w.bankT[b]) { w.bankT[b] = -1; for (const k of BANKS[b].ids) w.drops[k] = 1; }
-    stepKit(w);
+    stepKit(w); stepKitF(w);
     stepMis(w);
     if (w.hold >= 0) return stepHold(w);
     if (w.rail >= 0) { stepRail(w); trackRoom(w); return; }
@@ -2457,8 +2693,9 @@ const SIM = (function () {
   function stepHold(w) {
     w.holdT += DT;
     const s = SAUCERS[w.hold];
-    const hold = s.kind === 'can' ? K.CAN_HOLD : s.kind === 'airlock' ? K.FEED_HOLD : s.kind === 'stack' ? K.STACK_HOLD : w.g.M[s.room].menu ? K.MENU_HOLD : K.SCOOP_HOLD;
+    const hold = s.kind === 'can' ? K.CAN_HOLD : s.kind === 'airlock' ? K.FEED_HOLD : s.kind === 'stack' ? K.STACK_HOLD : s.kind === 'valve' ? K.VALVE_HOLD : w.g.M[s.room].menu ? K.MENU_HOLD : K.SCOOP_HOLD;
     if (w.holdT >= hold) {
+      if (s.kind === 'valve') { w.hold = -1; enterRail(w, DRAINL, K.PIPE_V); ev(w, 'holeOut'); return; }
       // the engines' vent stack: its kicker lifts the ball inside the stack onto the fuel line's last stretch, onto the skirt
       if (s.kind === 'stack') { w.hold = -1; enterRail(w, RAMP_F, K.STACK_V); w.rs_ = RAMP_F.stackS; w.stackJoin = true; ev(w, 'holeOut'); return; }
       // the engines' canister: down its chute under the floor to the left inlane
@@ -2487,7 +2724,7 @@ const SIM = (function () {
   function loseBall(w, why) {
     const g = w.g;
     w.rail = -1; w.hold = -1; w.simHold = -1; w.vx = 0; w.vy = 0; g.balls = Math.max(0, g.balls - 1);
-    for (const r of [0, 1, 2]) { failMis(w, r, 'lost with the ball'); g.M[r].menu = false; }
+    for (const r of [0, 1, 2, 4]) { failMis(w, r, 'lost with the ball'); g.M[r].menu = false; }
     w.stats.ballsLost++; if (why === 'oxygen') w.stats.lostAir++;
     ev(w, 'drain');
     if (g.balls === 0) { w.phase = 'over'; w.stats.end = why; note(w, why === 'oxygen' ? 'Out of oxygen' : 'Last ball lost', 'warn'); ev(w, 'over'); return; }
@@ -2525,7 +2762,9 @@ const SIM = (function () {
     // (2026-12-02, the owner: "Ready the engines" said nothing of what to do. While a drill is left the line is the next one's
     // task, in the order its shots are lit on the table: the gauges, the arms, the fuel line)
     if (w.room === 3) { if (w.g.igniteAt < 0) return engTask(w).beat; return w.t < w.g.liftAt ? 'Ignition' : 'Up to the fuel tanks'; }
-    if (w.room === 4) return rocketOpen(w, 1) ? 'Up to the capsule' : 'Arm the separation';
+    // (the fuel tanks' missions since 2026-12-02: the menu, the step running, else the start shot or the way up)
+    if (w.room === 4) { const M4 = w.g.M[4]; if (M4.menu) return 'Choose: ' + MISSIONS[4][M4.sel].name; if (M4.run >= 0) return MISSIONS[4][M4.run].steps[M4.step].say;
+      return rocketOpen(w, 1) ? 'Up to the capsule' : 'Shoot the pump'; }
     if (w.room === 5) return rocketOpen(w, 2) ? 'Ride into orbit' : 'Ready for orbit';
     // the training rooms: the menu, the mission running and its part, else the start shot or the way up
     const M = w.g.M[w.room];
@@ -2565,8 +2804,10 @@ const SIM = (function () {
     HALL, SIMR, GP, GYM, TRACK, WATCH, VAULT_ID, BAYF, TP, HP, HOIST, FEED, AIRLIFT, DIVE, PIPES, TUBES, TANK, LOOP, GANTRY, MISSIONS, EXAM, RANKS, RANK_PER, misPassed, wayEarned, misStep,
     EP, KIT, MULTS, LVL_PTS, SKILL_GAUGE, VALVES, PUMPS, UMB, THROTTLE, FREE_DROP, GAUGES, VENTS_E, RAMP_F, POSTS, pumpOn, ventLit, ventTurn,
     ENG, LOX_DOWN, RAMP_E2, CHUTE_E, STACK_HOLE, loxUp,
+    FP, TNK, FEED_DOWN, PUMP, SPILLW, DRAINL, VALVE, BOLTS, VENT4, BOTTLES, FRAMES, boltLit,
     _rules: { refill, hitBumper, hitDrop, hitStand, catchBall, graduate, footDrain, railEnd, enterRail, completeDrill, passLane, completeDrillT, ride, loseBall, newBall, completeDrillH,
       completeDrillR, staging, orbit, roomDrain, armKick, fuelRide, bankE, gaugeE, ventE, laneSetE, stepKit,
+      boltHit, bottleHit, laneSetF, feedRide, valveIn, stepKitF,
       mis, openMenu, moveMenu, closeMenu, passMis, failMis, stepMis, spin, openWay, shutWay, toWatch, toCapsule } };
 })();
 
@@ -3011,8 +3252,8 @@ function storyForms(w) {
   }
   // the training rooms: the menu's buttons; the mission running, its part, its count and its clock; else the missions
   // passed toward the way up (two, or the exam)
-  if (w.room <= 2 && w.phase !== 'won') {
-    const M = w.g.M[w.room], st = SIM.misStep(w, w.room), open = w.room === 0 ? SIM.gateOpen(w) : w.room === 1 ? SIM.hatchOpen(w) : SIM.hallOpen(w);
+  if ((w.room <= 2 || w.room === 4) && w.phase !== 'won' && w.phase !== 'held') {
+    const M = w.g.M[w.room], st = SIM.misStep(w, w.room), open = w.room === 0 ? SIM.gateOpen(w) : w.room === 1 ? SIM.hatchOpen(w) : w.room === 4 ? SIM.rocketOpen(w, 1) : SIM.hallOpen(w);
     if (M.menu) return { beat, forms: MODE === 'mobile' ? ['Tap left or right to choose', 'Tap to choose'] : ['Z and / choose', 'Z or /'] };
     if (st) {
       const m = SIM.MISSIONS[w.room][M.run], need = st.n || 1, part = m.name + ', part ' + (M.step + 1) + ' of ' + m.steps.length;
@@ -3025,7 +3266,7 @@ function storyForms(w) {
   }
   // the rocket: a ball held on its flipper says how to start it; a room with its gate shut counts its drills
   if (w.phase === 'held') return { beat, forms: MODE === 'mobile' ? ['Tap a side to flip', 'Tap to flip'] : ['Z or / flips', 'Z or /'] };
-  const counting = w.room >= 3 && w.phase !== 'won' && (w.room === 3 ? w.g.igniteAt < 0 : !SIM.rocketOpen(w, w.room - 3));
+  const counting = (w.room === 3 || w.room === 5) && w.phase !== 'won' && (w.room === 3 ? w.g.igniteAt < 0 : !SIM.rocketOpen(w, w.room - 3));
   // (the engines: the next task's progress, SIM.engTask; the other rocket rooms count their drills)
   if (counting && w.room === 3) { const T = SIM.engTask(w); return { beat, forms: T.forms.map((f) => f.charAt(0).toUpperCase() + f.slice(1)) }; }
   if (counting) { const n = SIM.drillsDoneR(w.g, w.room - 3); return { beat, forms: ['Drills done: ' + n + ' of 3', n + ' of 3 drills', n + ' of 3'] }; }
