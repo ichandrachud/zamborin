@@ -373,7 +373,9 @@ const SIM = (function () {
     // (then on along the top of the gallery, over the deck, down to just short of the S I M lanes: let out at any of a range
     // of speeds (K.LOOP_V) it drops into S, I or M, 64 / 84 / 64 of 201 rides. That top run falls 1 in 7 all the way: the
     // wire's rolling loss is RAIL_FRIC (110), and on a level run a slow ball stopped and crept back, 9 s on the rail)
-    loop: [[205, 340, 0], [182, 296, 14], [150, 250, 28], [124, 196, 38], [104, 140, 48], [106, 96, 58], [132, 64, 64], [176, 46, 70], [222, 32, 72], [270, 34, 74], [320, 40, 72], [370, 47, 64], [404, 52, 56]],
+    // (high over the deck, 94-96, so a ball rolling on the gallery passes under the wire and its rider; it drops to the deck
+    // only in its last 14, at the lanes. At 70-74 a deck ball would have gone through it)
+    loop: [[205, 340, 0], [182, 296, 14], [150, 250, 28], [124, 196, 38], [104, 140, 48], [106, 96, 58], [132, 64, 70], [176, 46, 88], [222, 32, 94], [270, 34, 96], [320, 40, 96], [370, 47, 95], [392, 50, 94], [404, 52, 56]],
     loopMouth: 38,
     spinY: 240,                                 // the spinner, across the loop where it climbs the left wall
     // the simulator's old scoop (x, y, capture radius, its kick): off the table since 2026-12-01, its index kept
