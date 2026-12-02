@@ -32,7 +32,9 @@ SIM.stepOnce = (w) => {
     for (let i = 0; i < r.n; i++) { const d = Math.hypot(w.x - r.X[i], w.y - r.Y[i]); if (d < bd) { bd = d; bi = i; } }
     let best = null;
     if (bi >= 0 && r.S[bi] >= 18) {
-      const z = r.Z[bi], d = bd, pl = r.name === 'load' || (r.name === 'rampG' && r.Y[bi] > 2032);
+      // (heights from the floor the ball is on: the engines' skirt is 56 up; a line under the floor, a chute or a pipe, holds nothing)
+      const z = r.Z[bi] - (w.fl === 1 && w.room === 3 && SIM.EP.deck ? SIM.EP.deck : 0), d = bd, pl = r.name === 'load' || (r.name === 'rampG' && r.Y[bi] > 2032);
+      if (r.Z[bi] < 0 || (r.flat && r.Z[bi] <= 0)) return;      // (a lift's end flush with the floor is its hatch)
       const inside = pl ? (d < (r.skirtW || 33) + R - 2 && z < 2 * R + 3) : (d * d + z * z < RT * RT);
       if (inside) best = { s: r.S[bi], z };
     }

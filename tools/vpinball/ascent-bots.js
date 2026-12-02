@@ -467,7 +467,7 @@ function printDrillMapR(dm, room) {
 function engOutcome(w0, side, flipAt, hold) {
   const w = SIM.clone(w0), y0 = SIM.ROOMS[3].y0; hold = hold || 250;
   SIM.setKeys(w, false, false); w.events.length = 0;
-  const r = { gauges: [0, 0, 0, 0], umb: [0, 0], thr: 0, pumps: [0, 0], valves: 0, fuel: 0, fuelIn: 0, neck: 0, can: 0, vents: [0, 0], lanes: 0, out: 0, foot: 0, door: 0, t: -1 };
+  const r = { gauges: [0, 0, 0, 0], umb: [0, 0], thr: 0, pumps: [0, 0], valves: 0, fuel: 0, fuelIn: 0, neck: 0, lox: 0, stack: 0, can: 0, vents: [0, 0], lanes: 0, out: 0, foot: 0, door: 0, t: -1 };
   const d0 = w.drops.slice(); let up = false;
   for (let i = 0; i < HZ * 3.5; i++) {
     const tms = i * 1000 / HZ, on = tms >= flipAt && tms < flipAt + hold;
@@ -479,10 +479,12 @@ function engOutcome(w0, side, flipAt, hold) {
     for (const e of w.events) {
       if (e === 'S:fuel') { r.fuel = 1; if (r.t < 0) r.t = tms - flipAt; } else if (e === 'S:fuelFail') r.fuelIn = 1; else if (e === 'S:neck') { r.neck = 1; if (r.t < 0) r.t = tms - flipAt; }
       else if (e === 'S:can') r.can = 1; else if (e === 'S:rocketHit') r.door = 1; else if (e === 'S:lanes') r.lanes++;
+      else if (e === 'S:stack') { r.stack = 1; r.vents[1] = 1; }      // (the right vent is the vent stack's hole since 2026-12-02)
     }
     w.events.length = 0;
     if (w.phase !== 'play') { if (w.phase === 'drain' || w.phase === 'over') r[w.stats.E.outDrains ? 'out' : 'foot'] = 1; break; }
-    if (w.rail === SIM.RAMP_E.id) { r.neck = 1; if (r.t < 0) r.t = tms - flipAt; break; }
+    // (2026-12-02: the LOX line always takes the ball; up into the hatch once its fork has turned, else down onto the skirt)
+    if (w.rail === SIM.RAMP_E.id) { if (SIM.loxUp(w)) r.neck = 1; else r.lox = 1; if (r.t < 0) r.t = tms - flipAt; break; }
     if (w.hold >= 0 || (w.rail >= 0 && w.rail !== SIM.RAMP_F.id)) break;
     if (w.y < y0 + 760) up = true;
     if (up && w.rail < 0 && w.y > y0 + 840 && tms > flipAt + hold) break;
@@ -508,8 +510,8 @@ function printEngMap(dm, label) {
   const gl = (k) => 'gauge ' + (k + 1) + ' (' + SIM.EP.gauges[k].join(',') + ')';
   const lines = [[gl(0), (r) => r.gauges[0]], [gl(1), (r) => r.gauges[1]], [gl(2), (r) => r.gauges[2]], [gl(3), (r) => r.gauges[3]],
     ['umbilical, left', (r) => r.umb[0]], ['umbilical, right', (r) => r.umb[1]], ['throttle', (r) => r.thr], ['pump, left', (r) => r.pumps[0]], ['pump, right', (r) => r.pumps[1]], ['valves', (r) => r.valves],
-    ['fuel line, ridden', (r) => r.fuel], ['fuel line, rolled back', (r) => r.fuelIn && !r.fuel], ['way up', (r) => r.neck], ['the gate (shut)', (r) => r.door], ['canister', (r) => r.can],
-    ['vent, left', (r) => r.vents[0]], ['vent, right', (r) => r.vents[1]], ['I G N lanes', (r) => r.lanes], ['outlane', (r) => r.out], ['drain', (r) => r.foot]];
+    ['fuel line, ridden', (r) => r.fuel], ['fuel line, rolled back', (r) => r.fuelIn && !r.fuel], ['way up', (r) => r.neck], ['LOX line (to the skirt)', (r) => r.lox], ['the gate (shut)', (r) => r.door], ['canister', (r) => r.can],
+    ['vent, left', (r) => r.vents[0]], ['vent stack (right)', (r) => r.vents[1]], ['I G N lanes', (r) => r.lanes], ['outlane', (r) => r.out], ['drain', (r) => r.foot]];
   const sum = {};
   for (const side of ['L', 'R']) {
     console.log('\npad ' + side);
