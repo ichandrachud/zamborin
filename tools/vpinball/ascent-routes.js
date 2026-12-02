@@ -117,3 +117,47 @@ if (SIM.FP) {
   console.log('\n' + en.join('\n'));
   console.log('\nconst TANK_ROUTES = ' + JSON.stringify(out) + ';');
 }
+
+// THE CAPSULE (R5) as a building (2026-12-02): its own targets. The next shot there is the life support ramp (the start shot),
+// the radio switches, the guidance stars (one at a time), the oxygen canister and the orbit through the GO gate (the way up).
+// From three cradles: the two flippers and THE UPPER FLIPPER on the left wall (its cradle: the ball held on it, the left button
+// up). Each target's route as above: from the cradle with the most flips that strike it, the median of the ball's paths back
+// from the strike. Prints CAP_ROUTES for render3d.js (each with its cradle).
+if (SIM.CP) {
+  const room = 5, y0 = SIM.ROOMS[room].y0, can = SIM.SAUCERS.find((s) => s.room === room && s.kind === 'can');
+  const T = [];
+  T.push({ n: 'life', f: (w) => w.rail === SIM.LIFE.id });
+  T.push({ n: 'radio', f: (w) => SIM.RADIO.some((t) => !w.drops[SIM.DROPS.indexOf(t)]) });
+  SIM.STARS.forEach((id, k) => T.push({ n: 'star' + k, f: (w) => w.standT[id] === w.t }));
+  T.push({ n: 'can', f: (w) => w.hold >= 0 && Math.hypot(w.x - can.x, w.y - can.y) < 30 });
+  T.push({ n: 'orbit', f: (w) => w.rail === SIM.RAMP_O.id, open: true });
+  const hits = {}; for (const t of T) hits[t.n] = { L: [], R: [], U: [] };
+  const upper = (open) => { const w = B.playWorld(96, y0 + 500); SIM.skipTo(w, room); if (open) { w.g.gateRAt[2] = 0; w.g.gateRNoted[2] = true; } SIM.setKeys(w, true, false); SIM.steps(w, HZ * 2.5); return w; };
+  for (const side of ['L', 'R', 'U']) for (const open of [false, true]) {
+    const w0 = side === 'U' ? upper(open) : B.cradled(room, side, open ? 'open' : 'closed'); w0.g.saveUntil = -1;
+    for (let tf = 150; tf <= 720; tf += 2) {
+      const w = SIM.clone(w0); SIM.setKeys(w, false, false); const path = [], seen = new Set(), key = side === 'R' ? 'R' : 'L';
+      for (let i = 0; i < HZ * 2.5; i++) {
+        const tms = i * 1000 / HZ, on = tms >= tf && tms < tf + 250;
+        SIM.setKeys(w, on && key === 'L', on && key === 'R'); SIM.stepOnce(w);
+        if (tms >= tf) path.push([w.x, w.y - y0]);
+        for (const t of T) if (!seen.has(t.n) && !!t.open === open && t.f(w)) { seen.add(t.n); hits[t.n][side].push(path.slice()); }
+        if (w.phase !== 'play' || w.room !== room || w.hold >= 0 || w.rail >= 0 || w.fl !== 0 || tms > tf + 1500) break;
+      }
+    }
+  }
+  const out = {}, en = [];
+  for (const t of T) {
+    const side = ['L', 'R', 'U'].reduce((a, b) => (hits[t.n][b].length > hits[t.n][a].length ? b : a), 'L'), H = hits[t.n][side], pts = [];
+    for (const d of D) { const ps = H.map((p) => back(p, d)).filter(Boolean); if (ps.length < Math.max(3, H.length * 0.6)) break; pts.push([Math.round(med(ps.map((p) => p[0]))), Math.round(med(ps.map((p) => p[1])))]); }
+    out[t.n] = pts; out[t.n + 'From'] = side;
+    // (the guidance stars' routes from the upper flipper too: the plan drew their lines from it, and by the radio bank the left
+    // flipper's line to the right star runs beside the radio switches' own)
+    if (t.n.startsWith('star') && side !== 'U' && hits[t.n].U.length >= 10) { const HU = hits[t.n].U, pu = [];
+      for (const d of D) { const ps = HU.map((p) => back(p, d)).filter(Boolean); if (ps.length < Math.max(3, HU.length * 0.6)) break; pu.push([Math.round(med(ps.map((p) => p[0]))), Math.round(med(ps.map((p) => p[1])))]); }
+      out[t.n + 'U'] = pu; }
+    en.push('capsule ' + t.n.padEnd(7) + side + ' ' + (H.length * 2) + ' ms of flips (L ' + hits[t.n].L.length * 2 + ', R ' + hits[t.n].R.length * 2 + ', U ' + hits[t.n].U.length * 2 + ')' + (pts.length ? '' : ': NO ROUTE'));
+  }
+  console.log('\n' + en.join('\n'));
+  console.log('\nconst CAP_ROUTES = ' + JSON.stringify(out) + ';');
+}
