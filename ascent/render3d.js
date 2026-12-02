@@ -4006,7 +4006,30 @@ export function create(o) {
         out.push([o.name + ' (in its arrow, unlit)', +((ink + 0.05) / (lum(cc.r * m * 255, cc.g * m * 255, cc.b * m * 255) + 0.05)).toFixed(2)]); }
       return out;
     }
-    return { list, G, paint, update, show, contrast, labels, ctl, room, canvases: { cU, cL, cI } };
+    // (2026-12-02, the owner on the engines: "can you make sure that these indicators don't overlap?") Every insert, label
+    // and strip painted alone onto a map of the room, each grown by half of `gap`: a spot two of them cover is an overlap.
+    // Returns the pairs, each with how much they share (square units) and where. A ring's hole is not the ring.
+    function overlaps(gap) {
+      const h2 = (gap == null || gap === 'map' ? 2 : gap) / 2, c = cv(600, 1000); let g = c.getContext('2d', { willReadFrequently: true });
+      const owner = new Int16Array(600 * 1000), items = [], pairs = new Map();
+      for (const o of list) items.push({ name: o.key || o.shape, x: o.x, y: o.y - GY0, draw: () => { place(g, o, 1); shapePath(g, o, h2); g.fill('evenodd'); } });
+      for (const L of labels) if (L.box) items.push({ name: '"' + L.text + '"', x: L.x, y: L.y - GY0, draw: () => { g.setTransform(1, 0, 0, 1, 0, 0); g.fillRect(L.box[0] - h2, L.box[1] - h2, L.box[2] + 2 * h2, L.box[3] + 2 * h2); } });
+      for (const S2 of STRIPS) items.push({ name: 'strip', x: S2.box[0], y: S2.box[1] - GY0, draw: () => { g.setTransform(1, 0, 0, 1, 0, 0); g.fillRect(S2.box[0] - h2, S2.box[1] - GY0 - h2, S2.box[2] + 2 * h2, S2.box[3] + 2 * h2); } });
+      items.forEach((it, i) => {
+        g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 600, 1000); g.fillStyle = '#fff'; it.draw();
+        const d = g.getImageData(0, 0, 600, 1000).data;
+        for (let p = 0, q = 3; p < owner.length; p++, q += 4) { if (d[q] < 128) continue;
+          const o2 = owner[p]; if (o2) { const key = (o2 - 1) + ',' + i, e = pairs.get(key) || { n: 0, sx: 0, sy: 0 }; e.n++; e.sx += p % 600; e.sy += (p / 600) | 0; pairs.set(key, e); }
+          owner[p] = i + 1; }
+      });
+      if (gap === 'map') { const m = cv(600, 1000), mg = m.getContext('2d'); mg.fillStyle = '#10131c'; mg.fillRect(0, 0, 600, 1000); g = mg;
+        items.forEach((it, i) => { mg.setTransform(1, 0, 0, 1, 0, 0); mg.fillStyle = 'hsla(' + (i * 47 % 360) + ',80%,60%,0.55)'; it.draw(); });
+        mg.setTransform(1, 0, 0, 1, 0, 0); mg.strokeStyle = '#555'; for (let y = 0; y <= 1000; y += 50) { mg.beginPath(); mg.moveTo(0, y); mg.lineTo(600, y); mg.stroke(); } for (let x = 0; x <= 600; x += 50) { mg.beginPath(); mg.moveTo(x, 0); mg.lineTo(x, 1000); mg.stroke(); }
+        return m.toDataURL(); }
+      return [...pairs.entries()].map(([key, e]) => { const [a, b] = key.split(',').map(Number);
+        return { a: items[a].name, b: items[b].name, area: e.n, at: [Math.round(e.sx / e.n), Math.round(e.sy / e.n)] }; }).sort((p, q) => q.area - p.area);
+    }
+    return { list, G, paint, update, show, contrast, overlaps, labels, ctl, room, canvases: { cU, cL, cI } };
   }
   // ---- THE GYM's INSERTS (2026-12-01, the gym as a building; its gate is its missions', as the tank's and the hall's) ----
   // The canister's chevrons stand straight under it (both flippers make it: the left 60 ms, the right 56)
@@ -4058,7 +4081,8 @@ export function create(o) {
     // ---- the F I T lanes under the pier, green: all three relight the oxygen canister ----
     G.lanes = SIM.LANE_X.map((x, i) => { const o = add({ shape: 'dot', x, y: SIM.LANE_Y, r: 7.5, col: C.green, light: 34, key: 'lane' }); label('FIT'[i], x, SIM.LANE_Y + 16, 7.2, 'center'); return o; });
     // ---- the mission board, between the slings over the flippers (chosen at the stopwatch) ----
-    G.board = misBoard(add, label, 0, [228, 276, 324, 372], Y(836), ['WARM-UP', 'WEIGHTS', 'CIRCUIT', 'TEST']);
+    // (52 apart, 2026-12-02: at 48 the names WARM-UP and WEIGHTS touched)
+    G.board = misBoard(add, label, 0, [222, 274, 326, 378], Y(836), ['WARM-UP', 'WEIGHTS', 'CIRCUIT', 'TEST']);
     // ---- the foot: inlane stars, the outlanes' kickback shields (always ready), the drain between the flippers ----
     G.stars = SIM.INLANES.filter((p) => p.room === 0).map((p) => add({ shape: 'star', x: p.x, y: p.y - 12, r: 9, col: CRM, light: 30, key: 'inlane' }));
     G.kick = SIM.OUTLANES.filter((p) => p.room === 0).map((p) => { const o = add({ shape: 'shield', x: p.x, y: 2852, r: 8, col: CRM, light: 30, key: 'kickback' }); label('KICK', p.x, 2873, 5.6, 'center'); return o; });
@@ -4148,14 +4172,14 @@ export function create(o) {
   const misStepOf = (w, r) => (SIM.misStep ? SIM.misStep(w, r) : null);
   // the three lamps on a way up's gate: the first and second mission passed, and the exam
   const misDone = (w, r) => { const M = misOf(w, r); if (!M) return [-1, -1, -1]; const p = M.passed.slice(0, 3).filter((v) => v >= 0).sort((a, b) => a - b); return [p.length > 0 ? p[0] : -1, p.length > 1 ? p[1] : -1, M.passed[3]]; };
-  function misBoard(add, label, room, xs, y, names) {
+  function misBoard(add, label, room, xs, y, names, clkX) {
     const B = SIM.MISSIONS[room].map((m, k) => {
       const lamp = add({ shape: 'ring', x: xs[k], y, r: 10.5, r0: 4.2, col: GRADE_COL[m.grade - 1], light: 34, key: 'mission' });
       const pips = Array.from({ length: m.grade }, (_, j) => add({ shape: 'dot', x: xs[k] + (j - (m.grade - 1) / 2) * 7, y: y - 17, r: 2.4, col: GRADE_COL[m.grade - 1], light: 12, key: 'grade' }));
       label(names[k], xs[k], y + 18, 5.6, 'center');
       return { lamp, pips };
     });
-    const clk = Array.from({ length: 5 }, (_, j) => add({ shape: 'dot', x: (xs[0] + xs[3]) / 2 + (j - 2) * 13, y: y - 34, r: 3.4, col: DRILL.white, light: 16, key: 'clock' }));
+    const clk = Array.from({ length: 5 }, (_, j) => add({ shape: 'dot', x: (clkX == null ? (xs[0] + xs[3]) / 2 : clkX) + (j - 2) * 13, y: y - 34, r: 3.4, col: DRILL.white, light: 16, key: 'clock' }));
     return { B, clk };
   }
   function misBoardSet(K, set, w, room, br) {
@@ -4261,11 +4285,13 @@ export function create(o) {
     if (!HPm) { const bc = SIM.BUMPERS[SIM.BEACONS[2]]; G.beaRoute = rt(chevs(add, [258, 820], [bc[0] - 10, bc[1] + 30], 260, 3, 70, DRILL.amber, 'beacon shot', TCH)); }
     // ---- the flags: their lamps in their notches, and a short route to them ----
     G.flags = SIM.FLAGS.map((T) => add({ shape: 'tri', x: 503, y: T[1], ang: 0, sz: 8, col: CRM, light: 26, key: 'flag' }));
-    G.flagRoute = rt(chevs(add, [330, 800], [500, 650], 150, 2, 40, DRILL.amber, 'flag shot', TCH));
+    G.flagRoute = rt(chevs(add, [330, 800], [500, 650], 168, 2, 40, DRILL.amber, 'flag shot', TCH));      // (168: at 150 its second lay on RE-ENTRY's grade)
     G.stars = SIM.INLANES.filter((p) => p.room === 2).map((p) => add({ shape: 'star', x: p.x, y: p.y - 12, r: 9, col: CRM, light: 30, key: 'inlane' }));
     G.kick = SIM.OUTLANES.filter((p) => p.room === 2).map((p) => { const o = add({ shape: 'shield', x: p.x, y: 852, r: 8, col: CRM, light: 30, key: 'kickback' }); label('KICK', p.x, 873, 5.6, 'center'); return o; });
     // ---- the mission board, low on the console ----
-    G.board = misBoard(add, label, 2, [204, 268, 332, 396], 742, ['CENTRIFUGE', 'DOCKING', 'POWER', 'RE-ENTRY']);
+    // (2026-12-02: two either side of the way up's arrows, which ran through the middle of it, over the clock and two names;
+    // the clock over the left pair)
+    G.board = misBoard(add, label, 2, [186, 250, 340, 396], 742, ['CENTRIFUGE', 'DOCKING', 'POWER', 'RE-ENTRY'], 218);
     G.o2 = HPm ? null : o2Ins(add, 538, 157, 43, 4);      // (the gallery's oxygen dial since 2026-12-01, HALLB)
     G.foot = add({ shape: 'pill', x: 300, y: 906, w: 34, h: 11, col: C.red, light: 30, key: 'foot' }); label('FALL', 300, 924, 5.6, 'center');
     return (w, set, t, g) => {
@@ -4320,10 +4346,52 @@ export function create(o) {
     if (cs.length > 1) { const f = cs[0], s2 = cs[1], l = cs[cs.length - 1], p2 = cs[cs.length - 2];
       lane.push([f.x + (f.x - s2.x) * 0.5, f.y + (f.y - s2.y) * 0.5], ...cs.map((o) => [o.x, o.y]), [l.x + (l.x - p2.x) * 0.5, l.y + (l.y - p2.y) * 0.5]); }
     return cs; };
+  // ---- FOOTPRINTS (2026-12-02, the owner on the engines: "can you make sure that these indicators don't overlap?") ----
+  // An insert's or a label's outline on the floor, as a circle or a box turned along it (room coordinates), so a route's
+  // chevrons can be slid along their route until they touch nothing already placed. measure.overlaps(room) paints the real
+  // shapes and checks what this approximates.
+  const fpOf = (o) => {
+    if (o.shape === 'chev') { const z = o.sz, a = o.ang; return { b: [o.x + Math.cos(a) * 0.05 * z, o.y + Math.sin(a) * 0.05 * z, Math.cos(a), Math.sin(a), 0.95 * z, z] }; }
+    if (o.shape === 'arrow') return { b: [o.x, o.y, Math.cos(o.ang), Math.sin(o.ang), o.len / 2, o.w / 2] };
+    if (o.shape === 'pill' || o.shape === 'badge') return { b: [o.x, o.y, 1, 0, o.w / 2, o.h / 2] };
+    return { c: [o.x, o.y, o.r || o.sz || 6] };
+  };
+  const fpLabel = (text, x, y, cap, align) => { const w = text.length * cap * 1.08 + 6, h = cap + 5.2, cx = align === 'right' ? x - w / 2 : align === 'left' ? x + w / 2 : x; return { b: [cx, y, 1, 0, w / 2, h / 2] }; };
+  function fpHit(A, B, gap) {
+    const g = gap == null ? 2 : gap;
+    const boxPts = (b) => [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([i, j]) => [b[0] + b[2] * b[4] * i - b[3] * b[5] * j, b[1] + b[3] * b[4] * i + b[2] * b[5] * j]);
+    const cb = (c, b) => { const dx = c[0] - b[0], dy = c[1] - b[1], u = clamp(dx * b[2] + dy * b[3], -b[4], b[4]), v = clamp(-dx * b[3] + dy * b[2], -b[5], b[5]);
+      const px = b[0] + b[2] * u - b[3] * v, py = b[1] + b[3] * u + b[2] * v; return Math.hypot(c[0] - px, c[1] - py) < c[2] + g; };
+    if (A.c && B.c) return Math.hypot(A.c[0] - B.c[0], A.c[1] - B.c[1]) < A.c[2] + B.c[2] + g;
+    if (A.c) return cb(A.c, B.b); if (B.c) return cb(B.c, A.b);
+    const PA = boxPts(A.b), PB = boxPts(B.b);
+    for (const b of [A.b, B.b]) for (const [ax, ay] of [[b[2], b[3]], [-b[3], b[2]]]) {
+      const pa = PA.map((p) => p[0] * ax + p[1] * ay), pb = PB.map((p) => p[0] * ax + p[1] * ay);
+      if (Math.max(...pa) + g <= Math.min(...pb) || Math.max(...pb) + g <= Math.min(...pa)) return false; }
+    return true;
+  }
+  // a route's chevrons at ds along it (as routeChevs), slid along it together until none touches what is in occ; fewer
+  // (dropping the farthest) when no slide fits. Its chevrons go into occ.
+  function fitRoute(add, P, y0, ds, col, key, noLane, occ, slide) {
+    const at = (d) => { let acc = ROUTE_D0; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (acc + L >= d) { const u = (d - acc) / (L || 1); return { shape: 'chev', x: a[0] + (b[0] - a[0]) * u, y: y0 + a[1] + (b[1] - a[1]) * u, ang: Math.atan2(a[1] - b[1], a[0] - b[0]), sz: RCH }; } acc += L; } return null; };
+    const [lo, hi] = slide || [-24, 60];
+    for (let n = ds.length; n >= 1; n--) {
+      const base = ds.slice(0, n), shifts = []; for (let sh = 0; sh <= Math.max(-lo, hi); sh += 2) { if (sh <= hi) shifts.push(sh); if (sh && -sh >= lo) shifts.push(-sh); }
+      for (const sh of shifts) { const ps = base.map((d) => at(d + sh)); if (ps.some((p) => !p)) continue;
+        const fps = ps.map((p) => fpOf(Object.assign({}, p, { y: p.y - y0 })));
+        if (fps.every((f) => occ.every((o) => !fpHit(f, o)))) { const cs = routeChevs(add, P, y0, base.map((d) => d + sh), col, key, noLane); occ.push(...fps); return cs; } }
+    }
+    const cs = routeChevs(add, P, y0, ds, col, key, noLane); cs.forEach((o) => occ.push(fpOf(Object.assign({}, o, { y: o.y - y0 })))); fitRoute.fails.push(key + ' ' + col); return cs;
+  }
+  fitRoute.fails = [];
   // a rocket room's next drill: the easiest still to do (amber, blue, red), none once its gate is going
   const rocketNext = (w, k) => { const g = w.g; if (!g.drillR || w.phase === 'won') return -1; const dR = g.drillR[k]; if (dR.every((v) => v >= 0)) return -1; return [2, 1, 0].find((q) => dR[q] < 0); };
-  const buildRocket = (k) => function ({ add, label, G, CRM }) {
+  const buildRocket = (k) => function ({ add: add0, label: label0, G, CRM }) {
     const room = 3 + k, r0 = SIM.RAMPS_R[k], y0 = SIM.ROOMS[room].y0, RT = ROCKET_ROUTES[k] || [];
+    // (footprints, and each route fitted round what is placed: no indicator over another, 2026-12-02)
+    const occ = [], add = (o) => { const r = add0(o); if (o.shape !== 'chev') occ.push(fpOf(Object.assign({}, o, { y: o.y - y0 }))); return r; };
+    const label = (text, x, y, cap, align, o2) => { occ.push(fpLabel(text, x, y - y0, cap, align)); return label0(text, x, y, cap, align, o2); };
     { const tip = [r0.X[0] - r0.t0[0] * 24, r0.Y[0] - r0.t0[1] * 24], from = r0.t0[0] < 0 ? [337, y0 + 884] : [263, y0 + 884], lens = [56, 44, 36], w0 = 26;
       const L = Math.hypot(from[0] - tip[0], from[1] - tip[1]), ux = (tip[0] - from[0]) / L, uy = (tip[1] - from[1]) / L, ang = Math.atan2(uy, ux);
       let back = 0;
@@ -4334,12 +4402,12 @@ export function create(o) {
     G.drills = SIM.RCHECKS.filter((q) => q.room === room).map((q) => { const T = SIM.STANDS[q.id], n = SIM.K.R_HITS;
       const dots = Array.from({ length: n }, (_, i) => add({ shape: 'dot', x: T[0] + (i - (n - 1) / 2) * 17, y: T[1] + 24, r: 5.5, col: DRILL_COL[q.d], light: 24, key: 'drill' }));
       label(SIM.R_DRILLS[k][q.d].name.toUpperCase(), T[0], T[1] + 44, 5.6, 'center');
-      // its route: three chevrons on the ball's way to it, 70, 112 and 154 short of it (clear of its lamps and its name)
-      const route = RT[q.d] && RT[q.d].length ? routeChevs(add, RT[q.d], y0, [70, 112, 154], DRILL_COL[q.d], 'drill shot') : [];
-      return { q, dots, route }; });
-    // the canister's: two green chevrons, breathing when it is worth a shot (as the gym's)
-    G.canChev = G.can && RT[3] && RT[3].length ? routeChevs(add, RT[3], y0, [66, 104], C.green, 'canister shot') : [];
+      return { q, dots, route: [] }; });
     G.stars = SIM.INLANES.filter((p) => p.room === room).map((p) => add({ shape: 'star', x: p.x, y: p.y - 12, r: 9, col: CRM, light: 30, key: 'inlane' }));
+    // each drill's route: three chevrons on the ball's way to it, 70, 112 and 154 short of it, then the canister's two
+    // (breathing when it is worth a shot, as the gym's); placed last and fitted round every lamp, name and each other
+    for (const D of G.drills) { const P = RT[D.q.d]; if (P && P.length) D.route = fitRoute(add0, P, y0, [70, 112, 154], DRILL_COL[D.q.d], 'drill shot', false, occ); }
+    G.canChev = G.can && RT[3] && RT[3].length ? fitRoute(add0, RT[3], y0, [66, 104], C.green, 'canister shot', false, occ) : [];
     return (w, set, t, g) => {
       const open = SIM.rocketOpen(w, k), live = w.room === room && (w.phase === 'play' || w.phase === 'held' || w.phase === 'drain'), dR = g.drillR ? g.drillR[k] : [-1, -1, -1], hR = g.hitsR ? g.hitsR[k] : [0, 0, 0];
       // the way up: the white chase once open; with the third drill done and the gate on its way (the pad's ignition),
@@ -4372,8 +4440,11 @@ export function create(o) {
   // stack's hole)
   const ENGINE_ROUTES = {"gauge0":[[110,454],[124,482],[139,511],[154,539],[169,567],[182,596]],"gauge1":[[297,464],[304,495],[310,527],[316,558],[321,589],[327,621]],"gauge2":[[366,376],[357,407],[349,438],[341,470],[333,501],[324,532]],"gauge3":[[399,461],[374,479],[349,499],[325,519],[303,542],[286,566]],
     "umb0":[[84,473],[102,503],[115,532],[131,559],[147,587],[163,614]],"umb1":[[510,233],[497,260],[483,289],[469,318],[455,347],[441,375]],"pump0":[[154,657],[165,685],[178,712],[190,738],[208,766],[227,794]],"pump1":[[401,633],[386,662],[372,690],[357,719],[342,747],[328,776]],"fuel":[[453,671],[434,699],[416,725],[396,750],[377,776],[358,802]],"can":[[78,416],[96,441],[111,469],[126,498],[141,526],[156,554]]};
-  function buildEngines({ add, label, G, CRM }) {
+  function buildEngines({ add: add0, label: label0, G, CRM }) {
     const room = 3, r0 = SIM.RAMPS_R[0], y0 = SIM.ROOMS[room].y0, ER = ENGINE_ROUTES, Y = (ly) => y0 + ly, K = SIM.K, EP = SIM.EP;
+    // (every insert and label's footprint, room-local, for the routes fitted last: no indicator over another, 2026-12-02)
+    const occ = [], add = (o) => { const r = add0(o); occ.push(fpOf(Object.assign({}, o, { y: o.y - y0 }))); return r; };
+    const label = (text, x, y, cap, align, o2) => { occ.push(fpLabel(text, x, y - y0, cap, align)); return label0(text, x, y, cap, align, o2); };
     { const tip = [r0.X[0] - r0.t0[0] * 24, r0.Y[0] - r0.t0[1] * 24], from = [337, y0 + 884], lens = [56, 44, 36], w0 = 26;
       const L = Math.hypot(from[0] - tip[0], from[1] - tip[1]), ux = (tip[0] - from[0]) / L, uy = (tip[1] - from[1]) / L, ang = Math.atan2(uy, ux);
       let back = 0;
@@ -4381,23 +4452,28 @@ export function create(o) {
         return add({ shape: 'arrow', x: cx, y: cy, ang, len, w, col: DRILL.white, light: j ? 26 : 32, chase: j, name: j ? null : 'UP', key: 'neck' }); }); }
     // the canister on the left wall, and the extra ball: a white ring round it, lit once the ladder has lit it
     const s0 = SIM.SAUCERS.find((q) => q.room === room && q.kind === 'can');
-    // (2026-12-02: the canister in its locker; its two names over the locker's top end, clear of the block and the LOX line)
-    G.can = canIns(add, label, s0, -65, SIM.ENG ? [24, -80] : [36, -62]);
-    G.extra = add({ shape: 'ring', x: s0.x, y: s0.y, r: 37, r0: 33.5, col: DRILL.white, light: 40, key: 'extra ball' });
-    label('EXTRA BALL', s0.x + (SIM.ENG ? 24 : 36), s0.y - (SIM.ENG ? 96 : 78), 5.6, 'center');
-    G.canChev = routeChevs(add, ER.can, y0, [70, 104], C.green, 'canister shot', true);
+    // (2026-12-02: the canister in its locker. Its lamps in a stack over the locker's top, where nothing else is: its ring round
+    // the alcove's mouth, its six refill lamps in a row, its name, and the extra ball's star and name. Round it, as before,
+    // the refill lamps lay on the extra ball's ring, and both on gauge 1's)
+    // (its ring round the alcove was inside the locker block, hidden from the camera: its lit lamp leads the stack instead,
+    // and the stack keeps left of the LOX line, which hides the floor under it)
+    G.can = { s0, ring: add({ shape: 'dot', x: 50, y: Y(286), r: 6, col: C.green, light: 64, key: 'canister' }),
+      rest: [0, 1, 2, 3, 4, 5].map((i) => add({ shape: 'dot', x: 50 + i * 10, y: Y(304), r: 3.6, col: C.green, light: 20, key: 'recharge' })) };
+    label('OXYGEN', 61, Y(286), 5.6, 'left');
+    G.extra = add({ shape: 'star', x: 74, y: Y(244), r: 8, col: DRILL.white, light: 40, key: 'extra ball' });
+    label('EXTRA BALL', 74, Y(262), 5.6, 'center');
     // AMBER: a ring round each gauge; the skill shot's gauge is named
-    // (rings 30 round, for the bigger dials, 2026-12-02; their names under them)
-    G.gauges = EP.gauges.map(([x, ly]) => add({ shape: 'ring', x, y: Y(ly), r: 30, r0: 26, col: DRILL.amber, light: 30, key: 'gauge' }));
+    // (rings 28 round, for the bigger dials, 2026-12-02; their names under them)
+    G.gauges = EP.gauges.map(([x, ly]) => add({ shape: 'ring', x, y: Y(ly), r: 28, r0: 24.5, col: DRILL.amber, light: 30, key: 'gauge' }));
     label('PRESSURE', EP.gauges[1][0], Y(EP.gauges[1][1] + 42), 5.6, 'center');
     label('SKILL SHOT', EP.gauges[SIM.SKILL_GAUGE][0], Y(EP.gauges[SIM.SKILL_GAUGE][1] + 42), 5.6, 'center');
     // (the gauges' routes cross the painting's pale middle panels, where their amber measured 2.6:1 on desktop: they get
-    // the printed dark lane the other rooms' routes have; the engines' other routes run over dark paint and go without)
-    G.gRoutes = EP.gauges.map((p, k) => routeChevs(add, ER['gauge' + k], y0, [58, 94, 130], DRILL.amber, 'drill shot'));
+    // the printed dark lane the other rooms' routes have; the engines' other routes run over dark paint and go without.
+    // All the routes are placed last, fitted round everything: below)
     // BLUE: a pill by each umbilical arm (stood on end along the bank), and its shields: the kickbacks at the outlanes
     G.arms = EP.umb.map((U) => add({ shape: 'pill', x: U.x + U.face * 34, y: Y(U.ys[1]), w: 11, h: 52, col: DRILL.blue, light: 30, key: 'arm' }));
     EP.umb.forEach((U) => label('ARM', U.x + U.face * 34, Y(U.ys[2] + 38), 5.6, 'center'));
-    G.uRoutes = [0, 1].map((s) => routeChevs(add, ER['umb' + s], y0, [50, 82, 114], DRILL.blue, 'drill shot', true));
+
     G.kickIdx = SIM.KICKS.map((Q, i) => (Q.room === room ? i : -1)).filter((i) => i >= 0);
     G.kick = SIM.OUTLANES.filter((p) => p.room === room).map((p) => { const o = add({ shape: 'shield', x: p.x, y: Y(852), r: 8, col: CRM, light: 30, key: 'kickback' }); label('KICK', p.x, Y(873), 5.6, 'center'); return o; });
     // RED: a ring round each turbopump while it spins; two lamps by the fuel line's mouth, a pumped ride each
@@ -4405,15 +4481,18 @@ export function create(o) {
     const fm = SIM.RAMP_F.gate, fx = (fm[0][0] + fm[1][0]) / 2, fy = (fm[0][1] + fm[1][1]) / 2;
     G.fuelRuns = Array.from({ length: K.FUEL_RUNS }, (_, i) => add({ shape: 'dot', x: fx + 34 + i * 18, y: fy + 26, r: 5.5, col: DRILL.red, light: 24, key: 'fuel run' }));
     label('FUEL', fx + 34 + 9 * (K.FUEL_RUNS - 1), fy + 44, 5.6, 'center');
-    G.pRoutes = [0, 1].map((k) => routeChevs(add, ER['pump' + k], y0, [64, 100, 136], DRILL.red, 'drill shot', true));
-    G.fRoute = routeChevs(add, ER.fuel, y0, [58, 94, 130], DRILL.red, 'drill shot', true);
-    // the fuel line's ladder: five lamps up a column, each named, lit to the rung reached
+    // the fuel line's ladder: five lamps up a column, each named, lit to the rung reached. (2026-12-02: up under the skirt's
+    // face, right of the valves, where the fuel line lets its ball out above it; in the middle of the bay it stood in three
+    // gauges' routes)
     const LAD = ['10K', 'JACKPOT', 'POST', 'EXTRA BALL', '250K'];
-    G.ladder = LAD.map((nm, i) => { const x = 392, y = Y(570 - i * 24); label(nm, x - 11, y, 5.2, 'right'); return add({ shape: 'dot', x, y, r: 5.5, col: CRM, light: 22, key: 'ladder' }); });
-    label('FUEL LINE', 392, Y(570 - 4 * 24 - 22), 5.2, 'center');
+    // (then a row over the flippers, between the slingshots, read left to right: under the skirt gauge 3's raised dial hid its
+    // lower rungs from the camera, and every other open floor is some shot's route)
+    G.ladder = LAD.map((nm, i) => { const x = 208 + i * 46, y = Y(814); label(nm, x, Y(830), 5.2, 'center'); return add({ shape: 'dot', x, y, r: 5.5, col: CRM, light: 22, key: 'ladder' }); });
+    label('FUEL LINE', 300, Y(797), 5.2, 'center');
     // the throttle's multiplier, by its bank on the right wall
     const TH = EP.throttle;
-    G.mult = ['2X', '3X', '5X'].map((nm, i) => { const x = TH.x - 36, y = Y(TH.ys[2 - i]); label(nm, x - 11, y, 5.2, 'right'); return add({ shape: 'dot', x, y, r: 5.5, col: CRM, light: 22, key: 'multiplier' }); });
+    // (in from the wall, under SKILL SHOT: by the wall, the throttle's levers and the fuel line over them hid them)
+    G.mult = ['2X', '3X', '5X'].map((nm, i) => { const x = TH.x - 66, y = Y(534 - i * 22); label(nm, x - 11, y, 5.2, 'right'); return add({ shape: 'dot', x, y, r: 5.5, col: CRM, light: 22, key: 'multiplier' }); });
     // the bumpers' level: four lamps under the valves
     const vc = EP.valves[2];
     G.level = [-1.5, -0.5, 0.5, 1.5].map((u) => add({ shape: 'dot', x: vc[0] + u * 24, y: Y(vc[1] + 44 - Math.abs(u) * 6), r: 5, col: CRM, light: 20, key: 'level' }));
@@ -4427,6 +4506,17 @@ export function create(o) {
     // ball save, between the flippers
     G.save = add({ shape: 'pill', x: 300, y: Y(906), w: 34, h: 11, col: CRM, light: 30, key: 'ball save' }); label('SAVE', 300, Y(924), 5.6, 'center');
     G.stars = SIM.INLANES.filter((p) => p.room === room).map((p) => add({ shape: 'star', x: p.x, y: p.y - 12, r: 9, col: CRM, light: 30, key: 'inlane' }));
+    // the floor the LOX and fuel lines hide from the camera (under each, moved up the table by its height): no chevron there
+    for (const r of [SIM.RAMP_E, SIM.RAMP_F]) for (let sv = 0; sv < r.L; sv += 8) { const [x, yy, z] = SIM.railPos(r, sv); if (z < 12 || yy - y0 < 200) continue; occ.push({ c: [x, yy - y0 - 0.45 * z, 20] }); }
+    // the routes last, fitted round everything above and each other: the first drill's first (AMBER, the gauges), then BLUE,
+    // RED, then the canister's. Each slides along its own route; none lies on another indicator
+    G.gRoutes = EP.gauges.map((p, k) => fitRoute(add0, ER['gauge' + k], y0, [58, 92, 126], DRILL.amber, 'drill shot', false, occ));
+    // (gauge 1, the left arm and the canister are one shot, the right flipper's up the left side: their three routes ran
+    // side by side 25 apart, under chevrons 30 wide. They share gauge 1's chevrons, lit in the colour of the one wanted now)
+    G.uRoutes = [0, 1].map((s) => (s === 0 ? G.gRoutes[0] : fitRoute(add0, ER['umb' + s], y0, [50, 82, 114], DRILL.blue, 'drill shot', true, occ)));
+    G.pRoutes = [0, 1].map((k) => fitRoute(add0, ER['pump' + k], y0, [64, 98, 132], DRILL.red, 'drill shot', true, occ));
+    G.fRoute = fitRoute(add0, ER.fuel, y0, [58, 92, 126], DRILL.red, 'drill shot', true, occ);
+    G.canChev = G.gRoutes[0];
     return (w, set, t, g) => {
       const E = g.E, open = SIM.rocketOpen(w, 0), live = w.room === room && (w.phase === 'play' || w.phase === 'held' || w.phase === 'drain'), dR = g.drillR ? g.drillR[0] : [-1, -1, -1];
       const going = !open && dR.every((v) => v >= 0), done = open ? 0.5 : 1;
@@ -4437,11 +4527,11 @@ export function create(o) {
       // where the ball must go, and its chevrons lead there; done, they are lit steady)
       const want = 0.3 + 0.45 * br;
       G.gauges.forEach((o, k) => set(o, dR[2] >= 0 || E.gauges[k] ? done : nextD === 2 ? want : 0));
-      G.gRoutes.forEach((R, k) => routeSet(set, R, nextD === 2 && !E.gauges[k]));
+      G.gRoutes.forEach((R, k) => { if (k) routeSet(set, R, nextD === 2 && !E.gauges[k]); });
       // BLUE: in the window, the arm hit lit, the other breathing, its light falling with the time left
       const win = dR[1] < 0 && E.umbSide >= 0 && t - E.umbT <= K.UMB_WIN, left = win ? 1 - (t - E.umbT) / K.UMB_WIN : 0;
       G.arms.forEach((o, s) => set(o, dR[1] >= 0 ? done : win ? (s === E.umbSide ? 1 : Math.max(0.35, left) * br) : nextD === 1 ? want : 0));
-      G.uRoutes.forEach((R, s) => routeSet(set, R, nextD === 1 && (!win || s === 1 - E.umbSide)));
+      routeSet(set, G.uRoutes[1], nextD === 1 && (!win || E.umbSide === 0));
       // RED
       const pumping = SIM.pumpOn(w);
       G.pumpRings.forEach((o, k) => set(o, t < E.pumpUntil[k] ? 1 : nextD === 0 && !pumping ? want : 0));
@@ -4459,7 +4549,10 @@ export function create(o) {
       set(G.extra, E.extraLit ? 0.55 + 0.45 * br : 0);
       canSet(G.can, set, w, t);
       const worth = SIM.canLit(w, s0.i) && g.o2 < K.O2_MAX - K.O2_CAN / 2 && w.phase !== 'won';
-      for (const o of G.canChev) set(o, worth ? br : 0);
+      // the shared corridor up the left (gauge 1's chevrons): amber for gauge 1 when the gauges are next, else blue for the
+      // left arm when the arms are, else green for the canister when it is worth a shot
+      { const wG = nextD === 2 && !E.gauges[0], wU = nextD === 1 && (!win || E.umbSide === 1), wC = worth;
+        routeSet(set, G.gRoutes[0], wG || wU || wC, () => [1, wG ? null : wU ? DRILL.blue : C.green]); }
       for (let k2 = 0; k2 < G.stars.length; k2++) set(G.stars[k2], t - w.rollT[8 + room * 2 + k2] < 1.0 ? 1 : 0);
     };
   }
@@ -5261,6 +5354,37 @@ export function create(o) {
     inserts: (room) => INSS[room || 0].list.map((o) => ({ id: o.id, key: o.key, shape: o.shape, x: o.x, y: o.y, ang: o.ang || 0, len: o.len || 0, w: o.w || 0, r: o.r || o.sz || 0, cur: +o.cur.toFixed(3), col: '#' + o.c.getHexString() })),
     mouth: (room) => [[SIM.RAMP_G.X[0], SIM.RAMP_G.Y[0]], [SIM.RAMP_P.X[0], SIM.RAMP_P.Y[0]], [SIM.LOAD.X[0], SIM.LOAD.Y[0]]][room || 0],
     contrast: (room) => INSS[room || 0].contrast(baseCanvas[room || 0]),
+    overlaps: (room, gap) => INSS[room || 0].overlaps(gap),
+    routeFails: () => fitRoute.fails.slice(),
+    // (2026-12-02) which of a room's inserts and labels a part of the machine hides from the camera as it stands: rays from the
+    // camera to points on each (its centre and round its edge), against every solid in the scene; the floor itself (a hit
+    // under 0.6 high), see-through glass and glows do not count. Returns each hidden one with the share of its points hidden.
+    hidden: (room) => {
+      // (rendered, not ray-cast: the floor planes black, every solid red, glass and glows left out, into a target the size of
+      // the canvas; a point on an insert reads red if a part stands between it and the camera)
+      const I = INSS[room], y0 = SIM.ROOMS[room].y0, W2 = renderer.domElement.width, H2 = renderer.domElement.height;
+      const rt = new WebGLRenderTarget(W2, H2), red = new MeshBasicMaterial({ color: 0xFF0000 }), black = new MeshBasicMaterial({ color: 0x000000 }), saved = [];
+      scene.traverse((o) => { if (!o.isMesh && !o.isInstancedMesh) return; const m = Array.isArray(o.material) ? o.material[0] : o.material; saved.push([o, o.material, o.visible]);
+        if (o.userData.wall && o.position.y === 0) { o.material = black; return; }
+        if (!m || (m.transparent && (m.opacity == null || m.opacity < 0.6)) || m.blending === AdditiveBlending || m.depthWrite === false) { o.visible = false; return; }
+        o.material = red; });
+      const bg = scene.background; scene.background = null;
+      renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.render(scene, camera); renderer.setRenderTarget(null);
+      const px = new Uint8Array(W2 * H2 * 4); renderer.readRenderTargetPixels(rt, 0, 0, W2, H2, px);
+      for (const [o, m, v] of saved) { o.material = m; o.visible = v; } scene.background = bg; rt.dispose();
+      const out = [], v3 = new Vector3();
+      const isRed = (x, y) => { v3.set(WX(x), 0.3, WZ(y)).project(camera); if (v3.x < -1 || v3.x > 1 || v3.y < -1 || v3.y > 1) return null;
+        const ix = Math.min(W2 - 1, Math.floor((v3.x + 1) / 2 * W2)), iy = Math.min(H2 - 1, Math.floor((v3.y + 1) / 2 * H2)), q = (iy * W2 + ix) * 4; return px[q] > 128 && px[q + 1] < 80; };
+      const test = (name, pts) => { let hid = 0, seen = 0; for (const [x, y] of pts) { const r = isRed(x, y); if (r == null) continue; seen++; if (r) hid++; }
+        if (hid) out.push({ name, hid: +(hid / seen).toFixed(2), at: [Math.round(pts[0][0]), Math.round(pts[0][1] - y0)] }); };
+      for (const o of I.list) { const r = o.r || o.sz || (o.len ? o.len / 2 : 0) || (o.w ? o.w / 2 : 6), k = 0.7 * r;
+        // (a ring is its band: its middle is the part it rings)
+        if (o.shape === 'ring') { const rr = (o.r + o.r0) / 2; test(o.key || o.shape, Array.from({ length: 8 }, (_, j) => [o.x + Math.cos(j * Math.PI / 4) * rr, o.y + Math.sin(j * Math.PI / 4) * rr])); continue; }
+        test(o.key || o.shape, [[o.x, o.y], [o.x + k, o.y], [o.x - k, o.y], [o.x, o.y + k], [o.x, o.y - k]]); }
+      for (const L of I.labels) if (L.box) { const [bx, by, bw, bh] = L.box, Y = (v) => v + y0;
+        test('"' + L.text + '"', [[bx + bw / 2, Y(by + bh / 2)], [bx + 4, Y(by + bh / 2)], [bx + bw - 4, Y(by + bh / 2)], [bx + bw * 0.3, Y(by + bh / 2)], [bx + bw * 0.7, Y(by + bh / 2)]]); }
+      return out.sort((a, b) => b.hid - a.hid);
+    },
     // the rule (2026-11-29): what is lit as the next shot in a room right now: its arrows and chevrons SET to 0.35 or more
     // (what the rules light, not how far a lamp's fade has got: fades run on the wall clock, so a harness stepping frames
     // back to back reads the last scene's lamps still lit). The canister's are left out: a side shot, not the next.
