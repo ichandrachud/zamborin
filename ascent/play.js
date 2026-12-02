@@ -2809,7 +2809,9 @@ function begin() {
   if (START_ROOM < 0) return;
   holdAtStart(); intro = null; firstLaunchDone = true;
 }
-function holdAtStart() { if (START_ROOM >= 3) SIM.skipTo(world, START_ROOM); cradle(START_ROOM, START_ROOM === 2 ? 'R' : 'L'); world.g.inPlay = false; startHold = true; }
+// (a rocket room's ball is held the way every rocket ball is, SIM.holdBall: its first flip arms the room's ball save, kickbacks
+// and centre post. Cradled instead, the test link's first ball had none of them, 2026-12-02)
+function holdAtStart() { if (START_ROOM >= 3) { SIM.skipTo(world, START_ROOM); SIM.holdBall(world, START_ROOM); } else cradle(START_ROOM, START_ROOM === 2 ? 'R' : 'L'); world.g.inPlay = false; startHold = true; }
 // A room at rest: the ball held in the cradle of one raised flipper (the start link, and the harness's scenes).
 function cradle(room, side) {
   const w = world, i = room * 2 + (side === 'L' ? 0 : 1), x = side === 'L' ? 205.6 : 394.4, y = SIM.ROOMS[room].y0 + 864.9;
