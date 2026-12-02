@@ -468,6 +468,12 @@ const BK = (key) => S.BANKS.find((b) => b.key === key);
 { const w = engines(300, 500); GAU.slice(0, 3).forEach((id) => R.hitStand(w, id)); const three = w.g.drillR[0][2] < 0; R.hitStand(w, GAU[3]);
   ok(three && w.g.drillR[0][2] >= 0, 'AMBER: the four gauges lit is the pressure check (three is not)'); }
 { const G2 = S.STANDS[GAU[2]], w = engines(G2[0], G2[1] - S.ROOMS[3].y0 + 60, 0, -700); run(w, 0.3, (q) => q.g.E.gauges[2]); ok(w.g.E.gauges[2] === 1, 'a ball shot up into a gauge lights it'); }
+{ // (2026-12-02) a gauge is a solid drum: a ball rolling past it within the drum's reach strikes it; none passes under its dial
+  let through = 0, struck = 0;
+  for (const off of [-24, -12, 12, 24]) { const G2 = S.STANDS[GAU[3]], w = engines(G2[0] + off, G2[1] - S.ROOMS[3].y0 + 70, 0, -650); let minD = 1e9;
+    for (let i = 0; i < HZ * 0.4; i++) { S.stepOnce(w); minD = Math.min(minD, Math.hypot(w.x - G2[0], w.y - G2[1])); }
+    if (minD < S.EP.gaugeR + K.R - 1) through++; else struck++; }
+  ok(through === 0 && struck === 4, 'a gauge is solid: balls sent past it 12 and 24 either side of its middle all meet its drum (' + struck + ' of 4)'); }
 // BLUE, the umbilicals: a target on one arm, then one on the other within the window
 { const w = engines(300, 500); R.hitDrop(w, BK('umbL').ids[0]); const one = w.g.drillR[0][1] < 0; w.t += K.UMB_WIN - 1; R.hitDrop(w, BK('umbR').ids[2]);
   ok(one && w.g.drillR[0][1] >= 0, 'BLUE: a hit on one umbilical arm, then on the other within ' + K.UMB_WIN + ' s'); }

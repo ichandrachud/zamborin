@@ -281,6 +281,12 @@ const SIM = (function () {
     umb: [{ x: 46, ys: [450, 480, 510], face: 1 }, { x: 554, ys: [190, 220, 250], face: -1 }],
     throttle: { x: 554, ys: [470, 500, 530], face: -1 },
     gauges: [[110, 410], [300, 420], [380, 330], [450, 430]],
+    // (2026-12-02, the owner: "are the fuel gauges supposed to be 3d and raised above the surface? Right now the ball travels
+    // over the one on the right." Each gauge is a solid DRUM on the floor now, this radius, its dial its slanted top: the
+    // ball strikes the drum, and a strike on its lower face, from below, lights it. Before, it was a bar 28 long under a
+    // dial on a pipe 48 across and 32 up, and a ball passing beside the bar rolled under the dial's edge. 16, the shots to the
+    // gauges as they were (within 6 ms); at 20 the drum stood in front of the oxygen locker and shut it, 4 ms of flips to 0)
+    gaugeR: 16,
     // (2026-12-02, the engines as a building: the left vent's grille on the left vent stack's face; the right vent is the right
     // stack's hole now, at the foot of its arch, on the left flipper's long shot: a ball in it rides up onto the skirt)
     vents: [[103, 141], [490, 150]],
@@ -497,6 +503,7 @@ const SIM = (function () {
   const CIRC = [];     // [x, y, r, kind, id, fl]
   const W_ = 0, SLING = 1, STAND = 2, DROP = 3, ONEWAY = 4, GATE = 5, DOOR = 6;
   const POST = 0, BUMPER = 1, POSTUP = 2;      // POSTUP: a rocket room's centre post, there only while it is up
+  const GAUGEC = 4;                            // (2026-12-02) the engines' gauges: a drum, its id the gauge's standup (a target face down)
   const TURBINE = 3;                           // the engines' turbopumps: a hit spins them, but they do not kick (a bumper's kick
                                                // that low threw a third of the engines' lost balls into the drain or an outlane)
   const DRAW = { walls: [], posts: [] };      // what the renderers draw: walls with their room
@@ -825,7 +832,9 @@ const SIM = (function () {
   const CANS = SAUCERS.filter((s) => s.kind === 'can');
 
   DROPS.forEach(([x, y, dx, dy, h], i) => SEG.push([x - dx * h, y - dy * h, x + dx * h, y + dy * h, DROP, i, 5, BACKSTROKE.includes(DROPS[i]) ? 1 : -1]));
-  STANDS.forEach(([x, y, dx, dy, h, , , , rad, fl], i) => SEG.push([x - dx * h, y - dy * h, x + dx * h, y + dy * h, STAND, i, rad, fl]));
+  // (the engines' gauges are drums, not bars: their standups keep their ids and kinds, and the drum is the target, GAUGEC)
+  STANDS.forEach(([x, y, dx, dy, h, , , kind, rad, fl], i) => { if (kind === 'gauge' && EP.gaugeR) { CIRC.push([x, y, EP.gaugeR, GAUGEC, i, -1]); return; }
+    SEG.push([x - dx * h, y - dy * h, x + dx * h, y + dy * h, STAND, i, rad, fl]); });
 
   // ============================================================
   // RAISED RAILS: wire ramps the ball rides as a bead, on 3D paths
@@ -1962,9 +1971,11 @@ const SIM = (function () {
         w.vx += (out - vn) * nx; w.vy += (out - vn) * ny;
         hitBumper(w, c[4]);
       } else if (vn < 0) {
-        const e = -vn > K.REST ? K.E_RUBBER : 0;
+        // (a gauge's drum gives as a target does, not as a rubber post; struck on its lower face it lights)
+        const e = -vn > K.REST ? (kind === GAUGEC ? 0.3 : K.E_RUBBER) : 0;
         w.vx -= (1 + e) * vn * nx; w.vy -= (1 + e) * vn * ny;
-        if (-vn > hit) { hit = -vn; hitK = 'post'; }
+        if (-vn > hit) { hit = -vn; hitK = kind === GAUGEC ? 'target' : 'post'; }
+        if (kind === GAUGEC && -vn > 90 && ny > 0.2 && w.t - w.standT[c[4]] > 0.25) hitStand(w, c[4]);
         if (c[3] === POSTUP) w.g.postHit = true;
         if (c[3] === TURBINE && -vn > 120 && w.t - w.bumpT[c[4]] > 0.15) hitBumper(w, c[4]);
       }

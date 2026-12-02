@@ -1874,23 +1874,25 @@ export function create(o) {
     // edge 32) that where it leans out past the target it passes over a ball's top. THE LEFT VENT's grille on the left vent
     // stack's face, square to it: a navy housing exactly the physics' target (its bar and rad), four louvres over green glass
     if (ENGm && kind === 'gauge') {
+      // (2026-12-02, the owner: "are the fuel gauges supposed to be 3d and raised above the surface? Right now the ball travels
+      // over the one on the right." A GAUGE is a solid drum now, the physics' (EP.gaugeR), from the floor to above a ball's top,
+      // a copper band round its foot and a collar at its head; on it the dial, 22 across its face and tilted 24 degrees, square
+      // to the camera. Its lowest edge stays over a ball pressed against the drum: nothing of it is where a ball can be)
       const faceMat = std({ map: FACES.gauge, roughness: 0.3, emissive: 0xFFFFFF, emissiveMap: FACES.gauge, emissiveIntensity: 0.08 });
-      // (2026-12-02, the owner: "very small to see. can you make them bigger?": the dial 24 across its face, was 15; the pipe
-      // raised to 51 so its lowest edge still clears a ball's top where it leans out, at 32)
-      const cu = std({ color: 0xB8733B, roughness: 0.3, metalness: 0.8 }), DH = 51, TILT = 52 * Math.PI / 180, DR = 24;
-      put('gun', placed(new CylinderGeometry(5.6, 6.2, 3, 20), x, y, 1.5));
+      const cu = std({ color: 0xB8733B, roughness: 0.3, metalness: 0.8 }), RB = SIM.EP.gaugeR || 16, DH = 42, TILT = 66 * Math.PI / 180, DR = 22;
+      put('gun', placed(new CylinderGeometry(RB - 0.4, RB, DH - 8, 40), x, y, (DH - 8) / 2));
       const g = new Group(); g.position.set(WX(x), 0, WZ(y)); scene.add(g);
-      g.add(atPos(new Mesh(new CylinderGeometry(3, 3, DH - 6, 14), cu), 0, (DH - 6) / 2 + 2, 0));
-      g.add(atPos(new Mesh(new CylinderGeometry(4.2, 3.4, 4, 14), cu), 0, DH - 4.5, 0));
-      // the dial: its face (local +z) turned from facing up the wall toward the player by TILT, its twelve o'clock up the wall
-      const d = new Group(); d.position.set(0, DH, -1.5); d.rotation.x = -TILT; g.add(d);
+      g.add(atPos(new Mesh(new CylinderGeometry(RB + 0.7, RB + 0.9, 3.2, 40), cu), 0, 5, 0));
+      g.add(atPos(new Mesh(new CylinderGeometry(RB - 3, RB - 0.2, 5, 40), cu), 0, DH - 7.5, 0));
+      // the dial: its face (local +z) turned from facing the player to facing the camera, its twelve o'clock up the wall
+      const d = new Group(); d.position.set(0, DH, 0); d.rotation.x = -TILT; g.add(d);
       d.add(new Mesh(new CylinderGeometry(DR, DR, 6, 48).rotateX(Math.PI / 2), M.steel));
       d.add(atPos(new Mesh(new CircleGeometry(DR - 1.2, 56), faceMat), 0, 0, 3.05));
       d.add(atPos(new Mesh(new TorusGeometry(DR - 0.4, 2.4, 12, 56), M.chrome), 0, 0, 3.1));
       // its glass: a shallow cap whose rim sits on the bezel
       const GR = DR * 1.61, dome = new Mesh(new SphereGeometry(GR, 40, 8, 0, Math.PI * 2, 0, 0.62).rotateX(Math.PI / 2), std({ color: 0xFFFFFF, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.18, depthWrite: false }));
       dome.position.z = 3.1 - GR * Math.cos(0.62); dome.renderOrder = 4; d.add(dome);
-      castShadow((c) => { c.fillRect(x - 3, y - 3, 6, 6); c.beginPath(); c.ellipse(x, y - 1.5, DR, DR * 0.66, 0, 0, Math.PI * 2); c.fill(); }, DH, 0.4, null, y);
+      castShadow((c) => { c.beginPath(); c.arc(x, y, RB, 0, Math.PI * 2); c.fill(); c.beginPath(); c.ellipse(x, y, DR, DR * 0.5, 0, 0, Math.PI * 2); c.fill(); }, DH, 0.4, null, y);
       inv('moving', x, y, 'gauge');
       return { faceMat, base: 0.08, gain: 0.7, gauge: (SIM.GAUGES || []).indexOf(si), vent: -1 };
     }
