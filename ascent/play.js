@@ -1214,13 +1214,15 @@ const SIM = (function () {
   // (the plunger's exit flap went on 2026-12-01: the tube hands the ball straight to the running track)
   // and at each way up's far end: the ball pushes out into the room above, and nothing goes back down into the ramp
   // (the tank's line into the hall has none since 2026-12-01: it comes up through a hatch in the floor, and nothing goes back)
-  for (const r of [RAMP_G, RAMP_T]) gate(r.X[r.n - 1] + r.t1[0] * 22, r.Y[r.n - 1] + r.t1[1] * 22, r.t1, 22, r.dest);      // (the engines' line comes up through a hatch since 2026-12-02)
+  // (the engines' line comes up through a hatch since 2026-12-02, and the fuel tanks' feed line through the capsule's staging
+  // hatch: a flap there stood across the cabin floor)
+  for (const r of [RAMP_G]) gate(r.X[r.n - 1] + r.t1[0] * 22, r.Y[r.n - 1] + r.t1[1] * 22, r.t1, 22, r.dest);
   // and across a solid ramp's low end: a flap that lets the ball out and nothing back in, between its two sides (the
   // loading ramp's end and the orbit's never let the ball out onto the table: theirs is a plain end)
   // (the hall's right side had a roof here from the tank line's exit flap up to the right wall, over the corkscrew's end
   // walls; both went with the corkscrew on 2026-12-01)
   for (const r of RAILS) {
-    if (!r.solid || r.lowOut >= r.L) continue;
+    if (!r.solid || r.lowOut >= r.L || r.noOut) continue;      // (noOut: a ride that ends under the floor, up a hatch)
     const ex = r.X[r.n - 1], ey = r.Y[r.n - 1];
     if (r === LOAD || r === RAMP_O) { const nx = r.t1[1], ny = -r.t1[0], W = r.skirtW; SEG.push([ex + nx * W, ey + ny * W, ex - nx * W, ey - ny * W, W_, SKIRT, 2]); }
     else { gate(ex, ey, r.t1, r.skirtW, roomOf(ey)); GATES[GATES.length - 1].rail = r.id; }
