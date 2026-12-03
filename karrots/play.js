@@ -256,11 +256,29 @@
   let wonPrev = null, wonBeat = false;   // the record before this run, and whether it fell
   const dbg = { downs: 0, captureFailed: 0, moves: 0, ups: 0, committed: 0, refused: 0 };
 
+  /* ---------- THE APP'S ADS ----------
+     Zamborin Karrots on the App Store only. Its shared/app-ads.js (zamborin-android) sets ZAM_PORTAL with the name
+     'app'; this page on the website has no ZAM_PORTAL, so none of this runs there. What the app's review notes promise
+     Apple (karrots/store/app-store.md in zamborin-android), and nothing else:
+     - "Skip level", with a video mark, on the "He got her" card: from level 2, and only while a video is ready. Watched
+       to the end, the game moves on; the skipped level earns no carrots and stays open in the level list.
+     - From level 4, an ad break when NEXT LEVEL is pressed, after every third level cleared, and never within three
+       minutes of the last ad (a Skip video counts) or of opening the app.
+     - "Privacy choices" at the end of the rules card, where Google says the player must be able to change them. */
+  function inApp() { const P = window.ZAM_PORTAL; return !!P && P.name === 'app'; }
+  const app = { busy: false, paused: false, cleared: 0, lastAd: Date.now(), skipBox: null, privacyBox: null };
+  let skipped = {};               // board signature -> true: passed with a video, so the level after it stays open
+  function appSkip() {
+    return inApp() && phase === 'lost' && levelIndex >= 1 && !app.busy && !!window.ZAM_PORTAL.canReward();
+  }
+  function appPrivacy() { return inApp() && !!window.ZAM_PORTAL.privacyNeeded(); }
+
   function load() {
     try {
       const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}');
       if (typeof raw.level === 'number') levelIndex = Math.min(Math.max(0, raw.level), LEVELS.length - 1);
       if (raw.best && typeof raw.best === 'object') best = raw.best;
+      if (raw.skipped && typeof raw.skipped === 'object') skipped = raw.skipped;
       /* A save written before the key changed is keyed by level id, and those
          ids still name the boards they were earned on UNTIL the ladder moves,
          so this conversion is exact only while that is true. Run once, then
@@ -278,7 +296,9 @@
   }
   function save() {
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 2, level: levelIndex, best }));
+      const out = { v: 2, level: levelIndex, best };
+      if (Object.keys(skipped).length) out.skipped = skipped;   // only the app ever skips; the site's save is unchanged
+      localStorage.setItem(SAVE_KEY, JSON.stringify(out));
     } catch (e) { /* see load() */ }
   }
 
@@ -581,20 +601,34 @@
     /* FIRST, above every other target. A press that skips the card must not
        also land on whatever sits under it - the picker button and the slats
        are all still there behind the scrim. */
+    if (app.busy) { dbg.lastDown.why = 'an ad is up'; return; }
     if (dismissWorldCard()) { dbg.lastDown.why = 'skipped the world card'; return; }
-    if (levelsOpen) { dbg.lastDown.why = 'level picker open'; levelsPointerDown(p); return; }
-    if (rulesOpen) { dbg.lastDown.why = 'rules card open'; rulesPointerDown(p, e); return; }
+    /* A finger on the body of the level list or the rules card SCROLLS it. Both
+       only answered a mouse wheel, so on a phone the list stopped at its sixth
+       row of 36 and the rules at their second. A press there that does not move
+       is still a tap, decided when it lifts (see pointerup). */
+    if (levelsOpen) {
+      dbg.lastDown.why = 'level picker open';
+      if (inBody(p, levelsBox())) { startScroll('levels', p, e); return; }
+      levelsPointerDown(p); return;
+    }
+    if (rulesOpen) {
+      dbg.lastDown.why = 'rules card open';
+      if (inBody(p, rulesBox())) { startScroll('rules', p, e); return; }
+      rulesPointerDown(p, e); return;
+    }
     for (const b of ctrl) if (inBox(p, b)) { dbg.lastDown.why = 'control ' + b.id; press(b.id); return; }
     if (inBox(p, levelsHit)) { dbg.lastDown.why = 'read-out, opening the picker'; openLevels(); return; }
     if (phase === 'lost') {
       dbg.lastDown.why = 'lose card';
+      if (app.skipBox && inBox(p, app.skipBox)) { skipLevel(); return; }
       if (inBox(p, loseCTA)) loadLevel(levelIndex);
       return;
     }
     if (phase === 'won') {
       dbg.lastDown.why = 'win card';
       if (inBox(p, winLevelsBtn)) { openLevels(); return; }
-      if (inBox(p, winCTA)) nextLevel();
+      if (inBox(p, winCTA)) leaveWon();
       return;
     }
     /* A snap or a snapback lasts 90ms, and a press arriving inside it used to
@@ -636,6 +670,12 @@
 
   canvas.addEventListener('pointermove', (e) => {
     const p = toLogical(e);
+    if (scrollDrag && e.pointerId === scrollDrag.id) {
+      const dy = p.y - scrollDrag.p0.y;
+      if (Math.abs(dy) > 6) scrollDrag.moved = true;
+      if (scrollDrag.moved) setScroll(scrollDrag.which, scrollDrag.s0 - dy);
+      return;
+    }
     if (!drag || e.pointerId !== drag.id) return;
     dbg.moves++;
     const rawX = p.x - drag.x0, rawY = p.y - drag.y0;
@@ -738,11 +778,54 @@
   }
   canvas.addEventListener('pointerup', (e) => {
     e.preventDefault(); dbg.ups++;
+    if (scrollDrag && e.pointerId === scrollDrag.id) {
+      const s = scrollDrag; scrollDrag = null;
+      if (!s.moved) { if (s.which === 'levels') levelsPointerDown(s.p0); else rulesTap(s.p0); }
+      return;
+    }
     if (drag && e.pointerId === drag.id) endDrag();
   });
   canvas.addEventListener('pointercancel', (e) => {
+    if (scrollDrag && e.pointerId === scrollDrag.id) scrollDrag = null;
     if (drag && e.pointerId === drag.id) drag = null;
   });
+
+  /* ---------- SCROLLING THE TWO CARDS BY FINGER ---------- */
+  let scrollDrag = null;          // { which: 'rules' | 'levels', id, p0, s0, moved }
+  function inBody(p, b) {
+    return p.x > b.px && p.x < b.px + b.pw && p.y > b.py + b.header && p.y < b.py + b.header + b.body;
+  }
+  function startScroll(which, p, e) {
+    scrollDrag = { which, id: e.pointerId, p0: p, s0: which === 'rules' ? rulesScroll : levelsScroll, moved: false };
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { dbg.captureFailed++; }
+  }
+  function setScroll(which, v) {
+    const g = which === 'rules' ? rulesGeom : levelsGeom;
+    const max = g ? Math.max(0, g.contentH - g.viewportH) : 0;
+    const s = Math.max(0, Math.min(max, v));
+    if (which === 'rules') rulesScroll = s; else levelsScroll = s;
+  }
+
+  /* ---------- THE APP'S TWO ADS ---------- */
+  function skipLevel() {
+    if (!appSkip()) { SND.refused(); return; }
+    app.busy = true;
+    window.ZAM_PORTAL.rewarded(() => {
+      app.busy = false; app.lastAd = Date.now();
+      skipped[sigOf(LEVELS[levelIndex])] = true;
+      nextLevel(); save();
+    }, () => { app.busy = false; });           // closed early, or no video after all: the card is still there
+  }
+  function leaveWon() {
+    if (app.busy) return;
+    const now = Date.now();
+    if (inApp() && levelIndex >= 3 && app.cleared >= 3 && now - app.lastAd >= 180000) {
+      app.busy = true; app.cleared = 0; app.lastAd = now;
+      window.ZAM_PORTAL.interstitial(() => { app.busy = false; nextLevel(); });   // done() always runs, ad or none
+      return;
+    }
+    nextLevel();
+  }
   canvas.addEventListener('contextmenu', e => e.preventDefault());
 
   function press(id) {
@@ -757,12 +840,13 @@
   }
 
   window.addEventListener('keydown', (e) => {
+    if (app.busy) return;
     if (worldCard) { dismissWorldCard(); return; }   // any key gets past the arrival card
     if (e.key === 'Escape' && levelsOpen) { levelsOpen = false; return; }
     if (e.key === 'Escape' && rulesOpen) { rulesOpen = false; return; }
     if (e.key.toLowerCase() === 'u') undo();
     if (e.key.toLowerCase() === 'r') restart();
-    if (phase === 'won' && (e.key === 'Enter' || e.key === ' ')) nextLevel();
+    if (phase === 'won' && (e.key === 'Enter' || e.key === ' ')) leaveWon();
     if (phase === 'lost' && (e.key === 'Enter' || e.key === ' ')) loadLevel(levelIndex);
   });
 
@@ -1035,6 +1119,7 @@
         wonBeat = !wonPrev || moves < wonPrev.moves;
         if (wonBeat) best[id] = { moves, carrots: c };
         save();
+        app.cleared++;                                   // toward the app's ad break; nothing on the site
         SND.crunch(); setTimeout(SND.win, 220);
         T().levelComplete && T().levelComplete(levelIndex + 1, moves);
       }
@@ -1260,8 +1345,28 @@
     return true;
   }
 
+  /* THE TIP WRAPS. It was one fillText, 341px wide at 15px, on a card that is
+     337 wide on a 393 phone and 264 on a 320 one, so it ran off both edges. A
+     second line grows the card; the type does not shrink. In the app the card
+     can also carry "Skip level" under TRY AGAIN, laid out as the win card lays
+     out its Levels pill: CTA at ph - 116, pill at ph - 52. */
+  const LOSE_TIP = 'Wall them in, or keep your gap away from theirs.';
+  let loseGeom = null;
+  function linesOf(text, maxW) {
+    const out = []; let line = '';
+    for (const w of text.split(' ')) {
+      const t = line ? line + ' ' + w : w;
+      if (ctx.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t;
+    }
+    if (line) out.push(line);
+    return out;
+  }
   function drawLoseCard() {
-    const pw = Math.min(LW - 56, 470), ph = Math.min(LH - 20, 260);
+    const skip = appSkip();
+    const pw = Math.min(LW - 56, 470);
+    ctx.font = '600 15px Inter, sans-serif';
+    const tip = linesOf(LOSE_TIP, pw - 48);
+    const ph = Math.min(LH - 20, 260 + (tip.length - 1) * 20 + (skip ? 64 : 0));
     const px = Math.round((LW - pw) / 2), py = Math.max(10, Math.round((LH - ph) / 2));
     ctx.fillStyle = 'rgba(10,16,28,0.82)'; ctx.fillRect(0, 0, LW, LH);
     ctx.fillStyle = RD.SURFACE; RD.rr(ctx, px, py, pw, ph, 22); ctx.fill();
@@ -1277,9 +1382,30 @@
     ctx.fillStyle = '#FFFFFF'; ctx.font = '800 34px Inter, sans-serif';
     ctx.fillText('He got her', px + pw / 2, py + 40);
     ctx.fillStyle = 'rgba(255,255,255,0.72)'; ctx.font = '600 15px Inter, sans-serif';
-    ctx.fillText('Wall them in, or keep your gap away from theirs.', px + pw / 2, py + 96);
+    tip.forEach((t, i) => ctx.fillText(t, px + pw / 2, py + 96 + i * 20));
+    let tipW = 0; tip.forEach(t => { tipW = Math.max(tipW, ctx.measureText(t).width); });
 
-    loseCTA = UI.drawCTA(ctx, 'TRY AGAIN', px + pw / 2, py + ph - 60, '#C24A39');
+    loseCTA = UI.drawCTA(ctx, 'TRY AGAIN', px + pw / 2, py + ph - (skip ? 116 : 60), '#C24A39');
+
+    /* "Skip level" and the video mark that says what it costs: a pill, not a
+       second CTA, so TRY AGAIN stays the one thing the card asks for. */
+    app.skipBox = null;
+    if (skip) {
+      ctx.save();
+      const label = 'Skip level', MARK = 20, GAP = 8;
+      ctx.font = '700 ' + UI.PILL.font + 'px Inter, sans-serif';
+      const tw = ctx.measureText(label).width, content = tw + GAP + MARK;
+      const w = Math.round(content + UI.PILL.padX), cx = px + pw / 2, cy = py + ph - 52;
+      app.skipBox = UI.drawPill(ctx, '', cx, cy, { w });
+      const x0 = cx - content / 2;
+      ctx.fillStyle = UI.PILL.text; ctx.font = '700 ' + UI.PILL.font + 'px Inter, sans-serif';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, x0, cy + 1);
+      UI.drawVideoMark(ctx, x0 + tw + GAP + MARK / 2, cy, MARK, false);
+      ctx.restore();
+    }
+    loseGeom = { px, py, pw, ph, tipLines: tip.length, tipW: Math.round(tipW), tipRoom: pw - 48,
+                 cta: loseCTA, skip: app.skipBox };
     ctx.textAlign = 'left'; ctx.textBaseline = 'top';
   }
 
@@ -1587,7 +1713,10 @@
 
   function highestOpen() {
     let top = levelIndex;
-    for (let i = 0; i < LEVELS.length; i++) if (best[sigOf(LEVELS[i])]) top = Math.max(top, i + 1);
+    for (let i = 0; i < LEVELS.length; i++) {
+      const s = sigOf(LEVELS[i]);
+      if (best[s] || skipped[s]) top = Math.max(top, i + 1);     // a level skipped in the app opens the next too
+    }
     return Math.min(top, LEVELS.length - 1);
   }
   const isOpen = i => i <= highestOpen();
@@ -1827,6 +1956,16 @@
       ctx.fillStyle = 'rgba(255,255,255,0.90)'; ctx.font = '500 16px Inter, sans-serif';
       y = wrap(line, b.px + 66, y, b.pw - 100, 22) + 13;
     });
+    /* The app's "Privacy choices" (Europe and the UK), last in the body and
+       lined up with the rules' copy. It scrolls with them, so it only answers
+       a tap while it is inside the body (rulesTap). */
+    app.privacyBox = null;
+    if (appPrivacy()) {
+      y += 3;
+      const pwid = UI.pillWidth(ctx, 'Privacy choices');
+      app.privacyBox = UI.drawPill(ctx, 'Privacy choices', b.px + 66 + pwid / 2, y + UI.PILL.h / 2, { w: pwid });
+      y += UI.PILL.h + 13;
+    }
     rulesGeom = { contentH: (y + rulesScroll) - bodyY, viewportH: bodyH, bodyY };
     ctx.restore();
 
@@ -2012,6 +2151,12 @@
     ctx.restore();
   }
 
+  // A tap on the rules card's body: the only thing in it that answers is the app's "Privacy choices".
+  function rulesTap(p) {
+    const b = rulesBox(), top = b.py + b.header, bottom = top + b.body;
+    const pb = app.privacyBox;
+    if (pb && appPrivacy() && inBox(p, pb) && p.y >= top && p.y <= bottom) window.ZAM_PORTAL.privacyChoices();
+  }
   function rulesPointerDown(p, e) {
     if (inBox(p, rulesCTA)) { rulesOpen = false; return; }
     const b = rulesBox();
@@ -2052,12 +2197,36 @@
                      get par() { return par; }, get phase() { return phase; },
                      get level() { return levelIndex; }, get pace() { return pace; }, get threat() { return threat; }, get flinch() { return flinch; },
                      get worldCard() { return worldCard; }, get levelsHit() { return levelsHit; }, restart: restart, dbg,
-                     geo, load: loadLevel, M, commit };
+                     geo, load: loadLevel, M, commit,
+                     get rulesScroll() { return rulesScroll; }, get levelsScroll() { return levelsScroll; },
+                     get rulesGeom() { return rulesGeom; }, get levelsGeom() { return levelsGeom; },
+                     get open() { return highestOpen(); }, get lose() { return loseGeom; },
+                     get rulesOpen() { return rulesOpen; }, get levelsOpen() { return levelsOpen; },
+                     get ctrl() { return ctrl; }, get levelTiles() { return levelTiles; }, get winCTA() { return winCTA; },
+                     app: { get inApp() { return inApp(); }, get skipOffered() { return appSkip(); },
+                            get privacyNeeded() { return appPrivacy(); }, get busy() { return app.busy; },
+                            get paused() { return app.paused; }, get cleared() { return app.cleared; },
+                            get lastAd() { return app.lastAd; }, get skipBox() { return app.skipBox; },
+                            get privacyBox() { return app.privacyBox; }, get skipped() { return Object.keys(skipped); },
+                            get sound() { return SND.on(); } } };
+
+  /* The app's ads pause the game and silence it for as long as they are up, and
+     give the sound back as the player had it (shared/app-ads.js). */
+  if (inApp()) {
+    window.ZAM_PORTAL.init({
+      onPause: () => { app.paused = true; },
+      onResume: () => { app.paused = false; },
+      isMuted: () => !SND.on(),
+      setMuted: (m) => { if (sfx) sfx.setOn(!m); },
+    });
+  }
 
   /* ---------- BOOT ---------- */
   function frame(now) {
-    stepAnim(now);
-    render(now);
+    if (!app.paused) {            // nothing to draw under an ad, and nothing should move
+      stepAnim(now);
+      render(now);
+    }
     requestAnimationFrame(frame);
   }
   load();
