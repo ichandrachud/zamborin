@@ -661,18 +661,42 @@ const SIM = (function () {
   // The engines took the gym's foot with R3 (2026-11-29): outlanes, and kickbacks there that are earned, not always ready.
   const PIN_FOOT = [true, false, true, true, true, true];      // (the fuel tanks took the pinball foot as a building, 2026-12-02; the capsule too)
   const FLIPPERS = [], SLINGS = [], GUIDES = [], FOOTS = [], INLANES = [], OUTLANES = [], KICKS = [], DEFLECT = [];
+  // THE FLIPPER HOUSE (2026-12-04; the owner's approved model, house B, the design pass of 2026-12-03): in these rooms
+  // everything under the line from the side wall along the outlane's floor, up the post between the outlane and the
+  // inlane, over its tip under the star post, down the owner's curve into the inlane guide, round the flipper and down
+  // the funnel is one solid body each side. The post is no longer a thin guide: its outlane side is the body's face, and
+  // its inlane side sweeps down into the inlane guide in one curve (the owner's mark on the model). These walls ARE the
+  // body's faces, 0.5 in front of them, so a ball never sinks into it: render3d builds the body from these very walls
+  // (HOUSE). Measured: the narrowest gap a ball passes, the curve to the sling's corner, 39.5 -> 34.3 (the ball 30 and
+  // the sling's rubber 2: 2.3 to spare); the outlane 48 -> 45 wide. The other rooms keep the thin guide for now.
+  const HOUSE_ROOMS = [4];
+  const HOUSE_POST = 85, HOUSE_TIP = [88, 770, 3];      // the post's outlane side; its round tip (centre, radius), under the star post
+  const HOUSE = [];
+  // the house's inlane side, left side, room-local: over the post's tip, then the owner's curve, a cubic leaving the tip
+  // straight down and meeting the inlane guide's line at x 146 along it (tangent at both ends), then the guide to its end
+  function houseGuideL() {
+    const gy = (x) => 826 + (x - 88) * 47 / 105, gl = Math.hypot(105, 47), G = [105 / gl, 47 / gl], E = [146, gy(146)], x1 = 2 * HOUSE_TIP[0] - HOUSE_POST;
+    const C = [[x1, HOUSE_TIP[1]], [x1, 810], [E[0] - G[0] * 30, E[1] - G[1] * 30], E];
+    const bz = (t) => { const u = 1 - t; return [0, 1].map((k) => u * u * u * C[0][k] + 3 * u * u * t * C[1][k] + 3 * u * t * t * C[2][k] + t * t * t * C[3][k]); };
+    const tip = Array.from({ length: 13 }, (_, j) => { const a = Math.PI * (1 + j / 12); return [HOUSE_TIP[0] + Math.cos(a) * HOUSE_TIP[2], HOUSE_TIP[1] + Math.sin(a) * HOUSE_TIP[2]]; });
+    return tip.concat(Array.from({ length: 32 }, (_, j) => bz((j + 1) / 32)), [[193, 873]]);
+  }
   for (let r = 0; r < ROOMS.length; r++) {
     const R0 = ROOMS[r], y0 = R0.y0, xl = R0.xl, xr = R0.xr;
     const L = (x, ly) => [x, y0 + ly], M = (x, ly) => [600 - x, y0 + ly];
+    const house = PIN_FOOT[r] && HOUSE_ROOMS.includes(r);
     for (const S of [L, M]) {
       const side = S === L ? 0 : 1;
       const xs = side === 0 ? xl : xr;
       const xw = side === 0 ? xs : 600 - xs;          // the room's wall, in the left side's terms
       INLANES.push({ room: r, side, x: S(114, 800)[0], y: S(114, 800)[1] });
+      let out = null;
       if (PIN_FOOT[r]) {
-        // the side wall to the outlane's floor; the floor and the guide's own back close the outlane
+        // the side wall to the outlane's floor; the floor and the guide's own back close the outlane (in a house, the post's
+        // outlane side, up to its tip)
         wall([S(xw, 0), S(xw, 948)], { kind: 'side', w: 7 });
-        wall([S(xw, 948), S(88, 948), S(88, 826)], { kind: 'outlane', w: 5 });
+        out = house ? [S(xw, 948), S(HOUSE_POST, 948), S(HOUSE_POST, HOUSE_TIP[1])] : [S(xw, 948), S(88, 948), S(88, 826)];
+        wall(out, { kind: 'outlane', w: 5 });
         post(S(88, 766)[0], S(88, 766)[1], 5);            // the star post at the top of the inlane guide
         OUTLANES.push({ room: r, side, x: S((xw + 88) / 2, 800)[0], y: S(64, 800)[1] });
         KICKS.push({ room: r, side, x: S(xw + 20, 0)[0], y: y0 + 906, x0: Math.min(S(xw, 0)[0], S(88, 0)[0]), x1: Math.max(S(xw, 0)[0], S(88, 0)[0]) });
@@ -685,7 +709,7 @@ const SIM = (function () {
         // the side wall, all the way up (a room above has its own), then the slope into the inlane
         wall([S(xw, 0), S(xw, 700), S(88, 766)], { kind: 'side', w: 7 });
       }
-      const guide = [S(88, 766), S(88, 826), S(193, 873)];
+      const guide = house ? houseGuideL().map(([x, ly]) => S(x, ly)) : [S(88, 766), S(88, 826), S(193, 873)];
       wall(guide, { kind: 'guide' }); GUIDES.push(guide);
       const sl = [S(140, 738), S(140, 806), S(184, 826)];
       const [a, b, c] = sl;
@@ -693,7 +717,9 @@ const SIM = (function () {
       SEG.push([a[0], a[1], b[0], b[1], W_, -1, 2]); SEG.push([b[0], b[1], c[0], c[1], W_, -1, 2]);
       SLINGS.push({ pts: sl, room: r, side, n: side === 0 ? [0.894, -0.447] : [-0.894, -0.447] });
       // under the flipper: a funnel to the centre drain
-      wall([S(190, 918), S(262, 990)], { kind: 'funnel' });
+      const funnel = [S(190, 918), S(262, 990)];
+      wall(funnel, { kind: 'funnel' });
+      if (house) HOUSE.push({ room: r, side, xw, out, guide, funnel });
     }
     // six units wider apart than climb's: the centre drain is a real threat (tuned with the bots)
     FLIPPERS.push([192, y0 + 900, 261.6, y0 + 947, 16, 7, 'L', r], [408, y0 + 900, 338.4, y0 + 947, 16, 7, 'R', r]);
@@ -3047,7 +3073,7 @@ const SIM = (function () {
 
   return { K, DT, FL, SEG, CIRC, RAILS, TUBE, RAMP_G, RAMP_P, LOAD, RAMPS, DRAW, ROOMS, NECKS, BELTS, BUMPERS, WEIGHTS, PENNANTS, DROPS, BANKS, STANDS, MARKS,
     WATER, VENTS, CF, HATCH, SAUCERS, CANS, SLINGS, GUIDES, FOOTS, TOP_Y, FOOT_Y,
-    PIN_FOOT, INLANES, OUTLANES, KICKS, DEFLECT, GATES, LANE_X, LANE_Y, LANES, BACKSTROKE, FLAGS,
+    PIN_FOOT, HOUSE, HOUSE_ROOMS, INLANES, OUTLANES, KICKS, DEFLECT, GATES, LANE_X, LANE_Y, LANES, BACKSTROKE, FLAGS,
     create, clone, setKeys, setPlunger, launch, tick, steps, stepOnce, railPos, roomOf, heightM, fmt, beatText, roomText, engTask, nextDrillR,
     canLit, ventOn, cupPos, cupVel, cupNear, wrapA, toPlunger, DRILLS, DOOR_SEG, gateOpen, drillsDone,
     DRILLS_T, HATCH_SEG, HATCH_Y, hatchOpen, drillsDoneT, HUNG_BUOY, extraLit, STAGES,
