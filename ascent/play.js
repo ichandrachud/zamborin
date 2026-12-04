@@ -575,7 +575,15 @@ const SIM = (function () {
       [530, 86.9, 100.82], [530, 83.9, 101.35], [530, 80.9, 101.88], [530, 77.9, 102.41], [530, 74.9, 102.94], [530, 71.9, 103.47], [530, 68.9, 104], [530, 65.9, 104.53],
       [530, 62.9, 105.06], [530, 59.9, 105.59], [530, 56.9, 106.12], [530, 53.9, 106.64], [530, 50.9, 107.17], [530, 47.9, 107.7], [530, 46, 108]],
     feedMouth: 22, fork: [530, 46],
-    feedDown: [[530, 46, 108], [510, 46, 104], [494, 48, 88], [480, 52, 54], [468, 56, 47]],
+    // THE TOWER DOOR (2026-12-04, the owner's pick for mark A, idea C with 3a's lit hole: "Yes, build 3a"). There is no chute:
+    // set for the deck, the diverter drops the ball through the hole in the channel's floor under its gauge, down inside the
+    // riser (the tower the feed line climbs), and it rolls out of an arched door at the riser's foot (its face, x 500), then 33
+    // across the deck to the same landing, heading and out-only flap as the chute's ((468, 56) at 47). The riser stays a
+    // physics wall (the door is cut in the drawing only); the ride's walls are the same rule as before, R + 4 either side from
+    // where it comes under RAMP_CLEAR over the deck. Its points are the owner's model's (ideas-A/entry, aport-play.js); its
+    // entry still meets the feed line at its fork (RAMP_T.forkS 387.3, at (530, 45.6) at 108.1). Before:
+    // [[530, 46, 108], [510, 46, 104], [494, 48, 88], [480, 52, 54], [468, 56, 47]]
+    feedDown: [[530, 46, 108], [525, 45.8, 100], [520, 45.5, 86], [515, 45.3, 70], [510, 45.2, 56], [505, 45.2, 48.5], [499, 45.4, 47], [490, 48.6, 47], [479, 52.3, 47], [468, 56, 47]],
     // THE SPILLWAY's chute, from the deck's lowest corner down the tank's right side onto the floor. Until option B it ran into
     // the drain valve's hood at (229, 334), over the plinth's edge. With the hood gone it runs on 55 and sets the ball down clear
     // of the plinth, aimed at the sinkhole: it rolls in at 629, untouched (measured 2026-12-04; aimed straight down it went down
@@ -1572,7 +1580,7 @@ const SIM = (function () {
       TNK.pumpIn = sIn; }
     // floor 1, THE FUEL DECK: its railing along the face, round the tank's back and up the slope (the spillway's edge between
     // the face and the tank's back is open: the drop); the L O X lanes' guides; the feed line's chute where it comes down to the
-    // deck, walled, a flap across its end
+    // deck, walled, a flap across its end (since the tower door, 2026-12-04: from inside the riser, out of its door, to the flap)
     wall(TNK.face, { fl: 1, draw: false, kind: 'railing', rad: 3 });
     wall(PS(FP.isl.concat(FP.slope.slice(1))), { fl: 1, draw: false, kind: 'railing', rad: 3 });
     FP.lanes.guides.forEach((x) => { wall([P(x, FP.lanes.g0), P(x, FP.lanes.g1)], { fl: 1, draw: false, rad: 3, kind: 'lane' }); post(x, F4(FP.lanes.g0), 4.4, false, 1); post(x, F4(FP.lanes.g1), 4.4, false, 1); });
