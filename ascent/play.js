@@ -1464,6 +1464,14 @@ const SIM = (function () {
     TNK.face = PS(FP.face);
     // (option B, 2026-12-04: the hood is gone, and its walls with it; TNK.hood stays for the 3D until it is rebuilt)
     wall(TNK.face.concat(PS([[258, 268], [260, 296], [255, 318]])), { fl: 0, draw: false, kind: 'face', rad: 3 });
+    // the spillway chute's lower half, down onto the floor (2026-12-04): walled both sides, as the 3D draws it (half width 16),
+    // and a flap across its end that lets the deck's ball out and nothing back up. Option B ran the chute on to the floor and
+    // nothing walled it below y 318: balls on the floor rolled through it, 739 positions in the 3D's sweep, up to 15 deep. The
+    // inner side starts inside the plinth (s 62), so nothing gets between the two. (Thin walls on the drawn sides, 15.5 to 17.5
+    // out: at 13 with radius 3, as the face's wall above, they stood 5 into the ball the chute lets go and threw it on 10)
+    wall([P(255, 318)].concat(railSide(SPILLW, 76, SPILLW.L, 16.5)), { fl: 0, draw: false, kind: 'chute', rad: 1 });
+    wall(railSide(SPILLW, 62, SPILLW.L, -16.5), { fl: 0, draw: false, kind: 'chute', rad: 1 });
+    gate(SPILLW.X[SPILLW.n - 1], SPILLW.Y[SPILLW.n - 1], SPILLW.t1, 16, 4, 0); GATES[GATES.length - 1].rail = SPILLW.id;
     for (const ly of [304, 420]) { wall([P(560, ly), P(538, ly)], { fl: 0, draw: false, rad: 5, kind: 'frame' }); }
     // the leak targets' bodies (option B): each target stands on a wedge from the side wall, its roof falling 30 degrees from
     // the wall to the face's upper end and its underside 30 degrees back up to the wall. (Bare, a target's back sloped down to
