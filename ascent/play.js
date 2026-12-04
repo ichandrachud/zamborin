@@ -514,7 +514,12 @@ const SIM = (function () {
     island: [140, 330, 92], tankR: 50,                  // the LOX tank's plinth (solid on the floor) and the tank
     saddle: [[40, 176], [104, 207], [171.1, 244.5], [163.6, 242.1], [155.8, 240.4], [147.9, 239.3], [140, 239], [132.1, 239.3], [124.2, 240.4], [116.4, 242.1], [108.9, 244.5], [101.5, 247.5], [94.5, 251.2], [87.8, 255.5], [81.5, 260.3], [75.7, 265.7], [70.3, 271.5], [65.5, 277.8], [61.2, 284.5], [57.5, 291.5], [54.5, 298.9], [52.1, 306.4], [50.4, 314.2], [49.3, 322.1], [49, 330], [40, 330]],
     vstack: [[40, 300], [48, 330], [48.3, 337.5], [49.2, 344.9], [50.7, 352.3], [52.8, 359.4], [55.5, 366.4], [58.8, 373.2], [62.6, 379.7], [66.8, 385.8], [71.6, 391.6], [76.9, 396.9], [82.5, 401.8], [88.6, 406.3], [40, 482]],
-    vent: [64, 444],                                   // the boil-off vent, on the vent stack's face
+    // THE BOIL-OFF VENT (x, y, its face's normal in degrees, half its width). It stood on the vent stack's face at (64, 444) and no flip
+    // off a cradle reached it (4 ms of flips on the move off the right inlane): the flippers' fan sweeps past that angle in 2 ms.
+    // The owner, 2026-12-04: "make the vent easier to hit". Moved where the right flipper's straight-up shots land, the spillway
+    // chute's outer side under the deck's lip, turned 15 degrees down to the flippers: 30 ms off the cradles (13 left, 17 right),
+    // 21 on the move off the inlanes, measured. It costs the right flipper's gauge shot 45 -> 39 ms; nothing else changes.
+    vent: [262, 306, 15, 14],
     // the deck's face, the riser to the spillway; the spillway's open edge; the deck's edge round the tank's back and up the slope
     face: [[500, 140], [466, 150], [430, 168], [392, 188], [352, 206], [310, 224], [274, 240], [252, 250]],
     spill: [[252, 250], [214, 268]],
@@ -916,16 +921,14 @@ const SIM = (function () {
   // 21: the vaulting box's padded nose (the gym, 2026-12-01): struck from below
   const VAULT_ID = STANDS.length; stand(GP.vault.cx, ROOMS[0].y0 + GP.vault.cy + GP.vault.by + 5, 1, 0, 24, 0, 1, 'vault', 5);
   // 22-24: THE FUEL TANKS' separation bolts (2026-12-02), set into the deck's face, each square to it and facing the floor,
-  // 3 proud of it; 25: the boil-off vent on the vent stack's face, facing the right flipper's wide shot
+  // 3 proud of it; 25: the boil-off vent, on the spillway chute's outer side, facing the flippers (FP.vent; on the vent stack until 2026-12-04)
   const BOLTS = FP.bolts.map(([x, ly]) => { const F = FP.face; let i = 1; while (i < F.length - 1 && F[i][0] > x) i++;
     const a = F[i - 1], b = F[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / L, ty = (b[1] - a[1]) / L;
     let nx = -ty, ny = tx; if (ny < 0) { nx = -nx; ny = -ny; }
     const u = ((x - a[0]) * tx + (ly - a[1]) * ty), px = a[0] + tx * u, py = a[1] + ty * u, id = STANDS.length;
     stand(px + nx * 3, F4(py + ny * 3), tx, ty, 11, nx, ny, 'bolt', 4, 0); return id; });
   const VENT4 = STANDS.length;
-  { const a = FP.vstack[FP.vstack.length - 2], b = FP.vstack[FP.vstack.length - 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / L, ty = (b[1] - a[1]) / L;
-    let nx = -ty, ny = tx; if (nx < 0) { nx = -nx; ny = -ny; }
-    stand(FP.vent[0] + nx * 3, F4(FP.vent[1] + ny * 3), tx, ty, 13, nx, ny, 'vent4', 4, 0); }
+  { const [vx, vly, va, vh] = FP.vent, a = va * Math.PI / 180; stand(vx, F4(vly), -Math.sin(a), Math.cos(a), vh, Math.cos(a), Math.sin(a), 'vent4', 4, 0); }
   // 26-28: THE CAPSULE's guidance stars (2026-12-02): drums standing in the window, struck from any side (GAUGEC, as the
   // engines' gauges, but no face)
   const STARS = CP.stars.map(([x, ly]) => { const id = STANDS.length; stand(x, ROOMS[5].y0 + ly, 1, 0, CP.starR, 0, 0, 'star', 0, 0); return id; });
