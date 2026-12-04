@@ -557,7 +557,11 @@ const SIM = (function () {
     // the gauge bumpers a little bigger"): THE GAUGE BUMPERS right of the well (Pressurise: fill all three into the red), THE
     // LEAK TARGETS on the left wall, faces turned to the right flipper (Leak hunt: the lit one, the leak)
     gauges: [[452, 492, 23], [528, 520, 23], [486, 594, 23]],
-    leaks: [[74, 516], [80, 564], [86, 612]], leakHalf: 13.5, leakAim: [368, 862],
+    // (the leak targets spread along the wall, 2026-12-04, measured: as sheet K drew them, 48 apart, each target's lower corner
+    // stood in front of the next one up, seen from the right flipper, and only 6 ms of flips off the cradles reached any of them.
+    // The right flipper's direct shots meet this wall around y 500 and 600-680: here 25 ms do, 5 or more to each target, and a
+    // ball rolled at each face strikes it. The sinkhole, the gauges, the feed line and the pump keep their windows exactly.)
+    leaks: [[76.5, 504], [85, 572], [95.5, 656]], leakHalf: 13.5, leakAim: [368, 862],
   };
   FP.wellH = (r) => -22 - 0.48 * (FP.well.R0 - r);
   // the drain line: from the sinkhole onto the spiral just past it, round to the heart (r1), down it, under the floor to the hatch

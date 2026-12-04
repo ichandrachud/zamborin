@@ -197,8 +197,23 @@ const facing = (T, d, v) => at(T[0] + T[5] * d, T[1] + T[6] * d, -T[5] * v, -T[6
 { // a ball rolling down the wall onto an outlane's deflector rolls off its tip, never rests there (the gym's left one is the
   // tail of the wall bars' bay: a ball rolls down the bay's face onto it)
   // (the capsule's left one is under the canister's alcove: nothing rolls down the wall onto it, 2026-12-02)
-  let rest = 0; for (const D of S.DEFLECT) for (const dx of [0, 14]) { const gymL = D.room === 0 && D.side === 0; if (D.room === 5 && D.side === 0) continue; const w = at(gymL ? 112 + dx : D.side ? 548 - dx : 52 + dx, S.ROOMS[D.room].y0 + (gymL ? 650 : 640), 0, 0); run(w, 5); rest += w.stats.nudges; }
+  // (the fuel tanks' left one is under the leak bank since 2026-12-04: the bank's lowest body covers the wall above it, and this
+  // check's drop spot is inside that body. The bank's own drops are the next check.)
+  let rest = 0; for (const D of S.DEFLECT) for (const dx of [0, 14]) { const gymL = D.room === 0 && D.side === 0; if ((D.room === 5 || D.room === 4) && D.side === 0) continue; const w = at(gymL ? 112 + dx : D.side ? 548 - dx : 52 + dx, S.ROOMS[D.room].y0 + (gymL ? 650 : 640), 0, 0); run(w, 5); rest += w.stats.nudges; }
   ok(rest === 0, 'a ball dropped onto either deflector rolls off (nudges ' + rest + ')'); }
+{ // the fuel tanks' leak bank: a ball dropped anywhere clear over the left wall's strip, from the vent stack down to the deflector,
+  // rolls off (nothing rests on a target's roof, in the gaps between the bodies, or where the lowest body meets the deflector).
+  // Only spots clear of every solid: a ball started inside a body would look like a pocket.
+  const y0 = S.ROOMS[4].y0, R = K.R, inPoly = (x, y, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+  const dseg = (px, py, s) => { const [ax, ay, bx, by] = s, dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L2)); return Math.hypot(px - ax - dx * u, py - ay - dy * u); };
+  const clear = (x, y) => S.SEG.every((s) => (s[7] !== 0 && s[7] !== -1) || dseg(x, y, s) > R + 2 + (s[6] || 0)) && S.CIRC.every((c) => (c[5] != null && c[5] !== 0 && c[5] !== -1) || Math.hypot(x - c[0], y - c[1]) > c[2] + R + 2) && !S.TNK.leakBody.some((b) => inPoly(x, y, b));
+  // (Down to 686, where the lowest body meets the deflector: dropped dead still from further down, straight over the outlane
+  // post at (88, 766), a ball balances on its top, which no ball in play does.)
+  // (at rest = slower than 4 for 1.5 s, short of the flippers. The nudge count is no test here: it fires only after a ball has
+  // sat far longer, and missed the pocket the bare targets made, null-tested 2026-12-04: with the wedges out this finds it.)
+  let n = 0, rest = 0; for (let x = 48; x <= 132; x += 8) for (let ly = 470; ly <= 686; ly += 8) { if (!clear(x, y0 + ly)) continue; const w = at(x, y0 + ly, 0, 0); w.fl = 0; n++;
+    let still = 0; for (let i = 0; i < HZ * 6; i++) { S.stepOnce(w); if (w.rail >= 0 || w.hold >= 0 || w.room !== 4 || w.phase !== 'play') break; still = Math.hypot(w.vx, w.vy) < 4 ? still + 1 : 0; if (still > HZ * 1.5) { if (w.y - y0 < 840) rest++; break; } } }
+  ok(n > 60 && rest === 0, 'a ball dropped anywhere clear over the leak bank rolls off (' + n + ' drops, ' + rest + ' came to rest)'); }
 { // nothing perches on the wall bars' face: a ball dropped down it, high and low, rolls off
   let n = 0; for (const [x, y] of [[160, 2430], [150, 2490], [125, 2600]]) { const w = at(x, y, 0, 0); run(w, 5); n += w.stats.nudges; }
   ok(n === 0, 'a ball dropped down the wall bars\' face rolls off (nudges ' + n + ')'); }
