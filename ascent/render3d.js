@@ -175,6 +175,107 @@ function roundOpen(P, r, seg) {
   }
   out.push(P[P.length - 1]); return out;
 }
+// (2026-12-04, the flipper house: the design pass's soft-corner helper, soft-block.js, always soft here; the shared builders
+// do not use it yet)
+// a block with its plan corners rounded and its top edge rolled over (by its size: a long thin plate's width is 2A / perimeter;
+// o.bev sets the roll-over, o.round the plan radius, 0 when the outline comes already rounded)
+function softPrism(g, poly, y0, y1, opts) {
+  const o = opts || {};
+  if (o.sides === false || o.top === false || poly.length < 3) return prism(g, poly, y0, y1, o);
+  let A = 0, per = 0; for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length]; A += a[0] * b[1] - b[0] * a[1]; per += Math.hypot(b[0] - a[0], b[1] - a[1]); }
+  const w = Math.abs(A) / Math.max(1, per), rr = o.round != null ? o.round : Math.min(6, Math.max(0.6, w * 0.8));
+  const P2 = rr > 0 ? roundPoly(poly, rr, 6) : poly;
+  const bev = o.bev || Math.min(3, (y1 - y0) * 0.35, w * 0.5);
+  if (bev < 0.4) return prism(g, P2, y0, y1, o);
+  filletPrism(g, P2, y0, y1, bev, Object.assign({ steps: 4 }, o));
+}
+// an open polyline moved d to its left as drawn (x right, y down: the side (-dy, dx)), its bends mitred
+function offsetOpen(P, d) {
+  const n = P.length, N = [];
+  for (let i = 0; i < n - 1; i++) { const dx = P[i + 1][0] - P[i][0], dy = P[i + 1][1] - P[i][1], L = Math.hypot(dx, dy) || 1; N.push([-dy / L, dx / L]); }
+  return P.map((p, i) => { const a = N[Math.max(0, i - 1)], b = N[Math.min(n - 2, i)]; let mx = a[0] + b[0], my = a[1] + b[1]; const ml = Math.hypot(mx, my) || 1; mx /= ml; my /= ml;
+    const k = d / Math.max(0.5, mx * b[0] + my * b[1]); return [p[0] + mx * k, p[1] + my * k]; });
+}
+// the loops an offset outline makes where it crosses itself, cut out (the outer path kept)
+function untangle(P) {
+  const X = (p1, p2, p3, p4) => { const d = (p4[1] - p3[1]) * (p2[0] - p1[0]) - (p4[0] - p3[0]) * (p2[1] - p1[1]); if (Math.abs(d) < 1e-12) return null; const ua = ((p4[0] - p3[0]) * (p1[1] - p3[1]) - (p4[1] - p3[1]) * (p1[0] - p3[0])) / d, ub = ((p2[0] - p1[0]) * (p1[1] - p3[1]) - (p2[1] - p1[1]) * (p1[0] - p3[0])) / d; return ua > 1e-9 && ua < 1 - 1e-9 && ub > 1e-9 && ub < 1 - 1e-9 ? [p1[0] + ua * (p2[0] - p1[0]), p1[1] + ua * (p2[1] - p1[1])] : null; };
+  let Q = P.slice(), changed = true, guard = 0;
+  while (changed && guard++ < 200) { changed = false; const n = Q.length;
+    outer: for (let i = 0; i < n; i++) for (let j = i + 2; j < Math.min(n, i + n / 2); j++) { if (i === 0 && j === n - 1) continue; const q = X(Q[i], Q[(i + 1) % n], Q[j], Q[(j + 1) % n]); if (q) { Q = Q.slice(0, i + 1).concat([q], Q.slice(j + 1)); changed = true; break outer; } } }
+  return Q;
+}
+// a closed outline's spikes blunted: where it turns back on itself more sharply than maxDeg (judged over `span` along it,
+// so a fine curve's own points do not count), the spike is cut off square `cut` back from its point, for roundPoly to
+// round into a nose (a part that ends, ends in a rounded nose; a spike cannot be rounded)
+function bluntSpikes(P, maxDeg, cut, span) {
+  const n = P.length, cum = [0]; for (let i = 1; i <= n; i++) cum.push(cum[i - 1] + Math.hypot(P[i % n][0] - P[i - 1][0], P[i % n][1] - P[i - 1][1]));
+  const L = cum[n], at = (s) => { s = ((s % L) + L) % L; let i = 0; while (cum[i + 1] < s) i++; const u = (s - cum[i]) / ((cum[i + 1] - cum[i]) || 1), a = P[i], b = P[(i + 1) % n]; return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]; };
+  let A = 0; for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n]; A += a[0] * b[1] - b[0] * a[1]; }
+  for (let i = 0; i < n; i++) {
+    const p = P[i], a = at(cum[i] - span), b = at(cum[i] + span), u = [a[0] - p[0], a[1] - p[1]], v = [b[0] - p[0], b[1] - p[1]], lu = Math.hypot(u[0], u[1]), lv = Math.hypot(v[0], v[1]);
+    const ang = Math.acos(clamp((u[0] * v[0] + u[1] * v[1]) / (lu * lv || 1), -1, 1)) * 180 / Math.PI, convex = (u[0] * v[1] - u[1] * v[0]) * A < 0;
+    if (ang > maxDeg || !convex) continue;
+    const bx = -(u[0] / lu + v[0] / lv), by = -(u[1] / lu + v[1] / lv), bl = Math.hypot(bx, by) || 1, B = [bx / bl, by / bl];      // out along the spike
+    const side = (q) => (q[0] - p[0]) * B[0] + (q[1] - p[1]) * B[1] + cut, out = [];
+    for (let k = 0; k < n; k++) { const q = P[k], r = P[(k + 1) % n], sq = side(q), sr = side(r); if (sq <= 0) out.push(q); if ((sq <= 0) !== (sr <= 0)) { const t = sq / (sq - sr); out.push([q[0] + (r[0] - q[0]) * t, q[1] + (r[1] - q[1]) * t]); } }
+    return bluntSpikes(out, maxDeg, cut, span);
+  }
+  return P;
+}
+// A SOFT BODY (the design pass's builder for a raised mass, fh-block.js): its top is a height field over a grid, raised by the
+// distance from its outline, so every edge rolls over in a quarter round of radius bev and no outline, however thin, can fold.
+// Grid points just outside the outline are moved onto it, so the top meets the side exactly; a skirt hides where the grid
+// meets the outline. o.relief(x, y, d) adds height inside, o.uvBox maps the top's art, o.step the grid. Returns { top, side }.
+function softBody(P, H, bev, o) {
+  o = o || {}; const step = o.step || 1, n = P.length;
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of P) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  x0 = Math.floor(x0) - step; y0 = Math.floor(y0) - step; x1 = Math.ceil(x1) + step; y1 = Math.ceil(y1) + step;
+  const nx = Math.round((x1 - x0) / step) + 1, ny = Math.round((y1 - y0) / step) + 1;
+  const SN = P.map((a, i) => { const b = P[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1; let nx0 = dy / L, ny0 = -dx / L; if (inPoly(P, (a[0] + b[0]) / 2 + nx0 * 0.3, (a[1] + b[1]) / 2 + ny0 * 0.3)) { nx0 = -nx0; ny0 = -ny0; } return [nx0, ny0]; });
+  const near = (x, y) => { let best = 1e9, bx = x, by = y, bi = 0, bt = 0; for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1; let t = ((x - a[0]) * dx + (y - a[1]) * dy) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t; const px = a[0] + dx * t, py = a[1] + dy * t, d = (x - px) * (x - px) + (y - py) * (y - py); if (d < best) { best = d; bx = px; by = py; bi = i; bt = t; } }
+    // (the outward normal at the nearest point: the segment's, blended into its neighbour's near a vertex, so it turns smoothly)
+    let N0 = SN[bi]; if (bt < 0.02 || bt > 0.98) { const N1 = SN[bt < 0.5 ? (bi + n - 1) % n : (bi + 1) % n], mx = N0[0] + N1[0], my = N0[1] + N1[1], ml = Math.hypot(mx, my) || 1; N0 = [mx / ml, my / ml]; }
+    return [Math.sqrt(best), bx, by, N0]; };
+  const inside = new Uint8Array(nx * ny), X = new Float32Array(nx * ny), Y = new Float32Array(nx * ny), D = new Float32Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i, x = x0 + i * step, y = y0 + j * step; X[k] = x; Y[k] = y; if (inPoly(P, x, y)) { inside[k] = 1; D[k] = near(x, y)[0]; } }
+  const used = new Uint8Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; if (!inside[k]) continue; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const q = (j + dj) * nx + i + di; if (j + dj < 0 || j + dj >= ny || i + di < 0 || i + di >= nx || inside[q] || used[q]) continue; const [, bx, by] = near(X[q], Y[q]); X[q] = bx; Y[q] = by; D[q] = 0; used[q] = 2; } used[k] = 1; }
+  const hOf = (k) => { const d = D[k]; let h = d >= bev ? H : H - bev + Math.sqrt(Math.max(0, bev * bev - (bev - d) * (bev - d))); if (o.relief && d > 0) h += o.relief(X[k], Y[k], d) * ss(bev * 0.6, bev * 1.6, d); return h; };
+  const Hh = new Float32Array(nx * ny); for (let k = 0; k < nx * ny; k++) if (used[k]) Hh[k] = hOf(k);
+  const bx = o.uvBox || [0, 0, 600, 3000], g = new GB(), id = new Int32Array(nx * ny).fill(-1);
+  const at = (i, j) => { i = clamp(i, 0, nx - 1); j = clamp(j, 0, ny - 1); const k = j * nx + i; return used[k] ? k : -1; };
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const k = j * nx + i; if (!used[k]) continue;
+    // the normal from the height field's slope (central differences on the used neighbours)
+    const kl = at(i - 1, j), kr = at(i + 1, j), ku = at(i, j - 1), kd = at(i, j + 1);
+    const hx = (kr >= 0 && kl >= 0) ? (Hh[kr] - Hh[kl]) / Math.max(1e-3, X[kr] - X[kl]) : 0, hy = (kd >= 0 && ku >= 0) ? (Hh[kd] - Hh[ku]) / Math.max(1e-3, Y[kd] - Y[ku]) : 0;
+    let ex = -hx, ey = 1, ez = -hy;
+    if (D[k] < bev) { // the round-over's own normal (exact), from the outline's outward normal at the nearest point
+      const q = near(X[k], Y[k]), u = clamp((bev - D[k]) / bev, 0, 1), ov = q[0] > 0.05 ? [(q[1] - X[k]) / q[0], (q[2] - Y[k]) / q[0]] : q[3];
+      ex = ov[0] * u; ey = Math.sqrt(1 - u * u); ez = ov[1] * u; }
+    const L = Math.hypot(ex, ey, ez); id[k] = g.v(WX(X[k]), Hh[k], WZ(Y[k]), ex / L, ey / L, ez / L, (X[k] - bx[0]) / bx[2], 1 - (Y[k] - bx[1]) / bx[3]);
+  }
+  for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    const a = id[j * nx + i], b = id[j * nx + i + 1], c = id[(j + 1) * nx + i + 1], d = id[(j + 1) * nx + i];
+    const nIn = (inside[j * nx + i] + inside[j * nx + i + 1] + inside[(j + 1) * nx + i + 1] + inside[(j + 1) * nx + i]);
+    if (nIn === 0) continue;
+    if (a >= 0 && b >= 0 && c >= 0 && d >= 0) g.quad(a, b, c, d);
+    else { if (a >= 0 && b >= 0 && c >= 0) g.tri(a, b, c); else if (a >= 0 && c >= 0 && d >= 0) g.tri(a, c, d); else if (a >= 0 && b >= 0 && d >= 0) g.tri(a, b, d); else if (b >= 0 && c >= 0 && d >= 0) g.tri(b, c, d); }
+  }
+  // a skirt down every open edge of the height field, so no gap where the grid meets the outline shows
+  { const I = g.i, use = new Map(), key = (a, b) => a < b ? a * 1e7 + b : b * 1e7 + a;
+    for (let t = 0; t < I.length; t += 3) for (const [a, b] of [[I[t], I[t + 1]], [I[t + 1], I[t + 2]], [I[t + 2], I[t]]]) { const k2 = key(a, b); use.set(k2, (use.get(k2) || 0) + 1); }
+    for (let t = 0; t < I.length; t += 3) for (const [a, b] of [[I[t], I[t + 1]], [I[t + 1], I[t + 2]], [I[t + 2], I[t]]]) {
+      if (use.get(key(a, b)) !== 1) continue;
+      const ax = g.p[a * 3], ay = g.p[a * 3 + 1], az = g.p[a * 3 + 2], bx2 = g.p[b * 3], by2 = g.p[b * 3 + 1], bz = g.p[b * 3 + 2];
+      const na = near(ax + 300, az + 1500)[3], nb = near(bx2 + 300, bz + 1500)[3], y0s = H - bev - 1.5;
+      const v0 = g.v(ax, ay, az, na[0], 0, na[1]), v1 = g.v(bx2, by2, bz, nb[0], 0, nb[1]), v2 = g.v(bx2, y0s, bz, nb[0], 0, nb[1]), v3 = g.v(ax, y0s, az, na[0], 0, na[1]);
+      g.quad(v0, v1, v2, v3);
+    } }
+  // the sides: straight down from where the round-over starts (its outer edge, H - bev) to the floor
+  const side = new GB(); prism(side, P, o.base || 0, H - bev, { top: false, smooth: true });
+  return { top: g.geo(), side: side.geo() };
+}
 // a repeatable scatter: a number in [0, 1) from two
 const fhHash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
 const WX = (x) => x - 300, WZ = (y) => y - 1500;
@@ -783,6 +884,7 @@ export function create(o) {
     // (off the table: the hall's old simulator scoop stands at x -400 since 2026-12-01, its index kept; nothing of it is drawn)
     if (wl.pts.some((p) => p[0] < 0 || p[0] > 600)) continue;
     if (wl.kind === 'side' && CAPm && wl.room === 5) continue;      // (the capsule's: teal, the building's (CAPB))
+    if ((SIM.HOUSE || []).some((H) => H.out === wl.pts || H.guide === wl.pts || H.funnel === wl.pts)) continue;      // (the flipper house's walls are its faces)
     if (wl.kind === 'side') {
       // a room's own wall: the cabinet side's inner face, painted steel with a chrome cap
       const g = new GB(); sweepFaces(g, wl.pts, () => boxProf(4, 0, WALL_H)); put('wallSide', g.geo());
@@ -840,10 +942,13 @@ export function create(o) {
   const slingFaces = [];
   for (const S of SIM.SLINGS) {
     const tri = S.pts;
-    const g = new GB(); prism(g, grow(tri, -6), 0, 18, {}); put('dark', g.geo());
-    // its plastic moulded: the top edge rounded over (a band of light along it), not a flat red cut-out in a white line
-    const top = new GB(); filletPrism(top, grow(tri, -2.5), 17, 25, 3.4, { dome: 0.35 });
-    const tm = new Mesh(top.geo(), M.slingTop.clone()); scene.add(tm); slingFaces.push(tm);
+    if ((SIM.HOUSE_ROOMS || []).includes(S.room)) slingFaces.push(null);      // (its body and its plastic are the flipper house's: THE FLIPPER HOUSE)
+    else {
+      const g = new GB(); prism(g, grow(tri, -6), 0, 18, {}); put('dark', g.geo());
+      // its plastic moulded: the top edge rounded over (a band of light along it), not a flat red cut-out in a white line
+      const top = new GB(); filletPrism(top, grow(tri, -2.5), 17, 25, 3.4, { dome: 0.35 });
+      const tm = new Mesh(top.geo(), M.slingTop.clone()); scene.add(tm); slingFaces.push(tm);
+    }
     const band = grow(resampleClosed(tri, 5), 3.4);
     const bg = new GB(); tube3(bg, band.concat([band[0]]).map((p) => [p[0], p[1], 12]), 3.1, 10); put('rubber', bg.geo());
     for (const p of tri) { put('chrome', placed(new CylinderGeometry(2.6, 2.6, 30, 12), p[0], p[1], 15)); acorn(p[0], p[1], 30, 3.6); inv('post', p[0], p[1], 'sling post'); }
@@ -859,6 +964,116 @@ export function create(o) {
     const bg = new GB(); tube3(bg, band.concat([band[0]]).map((p) => [p[0], p[1], 11]), 2.7, 10); put('rubber', bg.geo());
     for (const p of tri) { put('chrome', placed(new CylinderGeometry(2.4, 2.4, 26, 12), p[0], p[1], 13)); acorn(p[0], p[1], 26, 3.3); inv('post', p[0], p[1], 'deflector post'); }
     castShadow((c) => { c.beginPath(); tri.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, 22, 0.45, null, tri[0][1]);
+  }
+  // ============================================================
+  // THE FLIPPER HOUSE (2026-12-04; the owner's approved model, house B "layered", the design pass of 2026-12-03, round 2)
+  // ============================================================
+  // Everything under the line from the side wall along the outlane's floor, up the post between the outlane and the inlane,
+  // over its tip under the star post, down the owner's curve into the inlane guide, round the flipper and down the funnel is
+  // one raised body each side, 26 high, every edge rolled over (radius 7): a moulded base in the room's colour, and the room's
+  // own art on a die-cut clear plastic 10 above it, on chrome stand-offs. The slings are in the house's design: a moulded body
+  // in the same material (18 high) and the same art on a plastic between the sling's posts (30 high), lit by a kick; the
+  // rubber band and the posts are the sling's own. Its outline is the physics' own walls (play.js HOUSE), each face 0.5
+  // behind its wall's line, so a ball never sinks into it; those walls are drawn by nothing else, and the kickback's housing
+  // is inside it. The fuel tanks have it so far (play.js HOUSE_ROOMS); every other room keeps its thin guides.
+  const HOUSE = SIM.HOUSE || [], HOUSE_ROOMS = new Set(HOUSE.map((H) => H.room));
+  const HOUSEB = { info: { houses: [], slings: [] } };
+  {
+    const HS = { H: 26, bev: 7, face: 0.5, round: 9, slH: 18, slBev: 5, lift: 10, plate: 2.4, step: 2 };
+    // each room's base colour, and its art: the picture, where it sits on each side's plastic ([px, py] of the picture at the
+    // left side's room-local [x, y], sw px of it across the plastic) and each sling's crop ([px, py] at its middle, sw px)
+    const HOUSE_LOOK = { 4: { col: 0x1C3A5E, file: 'fh-art-tanks.jpg', at: [[480, 200, 150, 905, 900], [1370, 160, 462, 918, 1000]], sling: [[235, 390, 360], [1372, 165, 320]] } };
+    // THE OUTLINE, in the left side's room-local terms (y down the room), from the walls: the outlane's floor and the post's
+    // outlane side, the post's tip and the owner's curve into the inlane guide, the funnel; each face HS.face behind its line.
+    // Round the flipper's pivot it clears the flipper's base by 3.5. inset > 0: the same outline moved that much further in
+    // (the art plastic over it), the post's tip left out (moved in past the post's half width it would turn inside out).
+    const housePolyL = (H, inset) => {
+      const ins = inset || 0, d = HS.face + ins, y0 = SIM.ROOMS[H.room].y0, un = (p) => [H.side ? 600 - p[0] : p[0], p[1] - y0];
+      let gd = H.guide.map(un); const tipY = gd[0][1]; if (ins) gd = gd.filter((p) => p[1] >= tipY - 1e-6);
+      const O = offsetOpen(H.out.map(un), d), G = offsetOpen(gd, d), Fn = offsetOpen(H.funnel.map(un), d);
+      const F = SIM.FL.find((f) => f.room === H.room && f.side === (H.side ? 'R' : 'L')), C = [H.side ? 600 - F.px : F.px, F.py - y0], rc = F.r1 + 3.5 + ins;
+      // (where a face's line meets the clearance circle round the pivot: t along p + t (q - p), both roots, or null)
+      const hit = (p, q) => { const dx = q[0] - p[0], dy = q[1] - p[1], fx = p[0] - C[0], fy = p[1] - C[1], A = dx * dx + dy * dy, B = 2 * (fx * dx + fy * dy), Cc = fx * fx + fy * fy - rc * rc, D = B * B - 4 * A * Cc; if (D < 0) return null; const s = Math.sqrt(D); return [(-B - s) / (2 * A), (-B + s) / (2 * A)]; };
+      let gEnd = G[G.length - 1], Gc = G;
+      for (let i = G.length - 1; i > 0; i--) { const h = hit(G[i - 1], G[i]); if (h && h[0] > 0 && h[0] < 1) { gEnd = [G[i - 1][0] + (G[i][0] - G[i - 1][0]) * h[0], G[i - 1][1] + (G[i][1] - G[i - 1][1]) * h[0]]; Gc = G.slice(0, i).concat([gEnd]); } }
+      const a0 = Math.atan2(gEnd[1] - C[1], gEnd[0] - C[0]);
+      const hf = hit(Fn[0], Fn[1]), fStart = hf && hf[1] > 0 && hf[1] < 1 ? [Fn[0][0] + (Fn[1][0] - Fn[0][0]) * hf[1], Fn[0][1] + (Fn[1][1] - Fn[0][1]) * hf[1]] : Fn[0];
+      let a1 = Math.atan2(fStart[1] - C[1], fStart[0] - C[0]); while (a1 > a0) a1 -= Math.PI * 2;
+      const arc = Array.from({ length: 39 }, (_, j) => { const a = a0 + (a1 - a0) * (j + 1) / 40; return [C[0] + Math.cos(a) * rc, C[1] + Math.sin(a) * rc]; });
+      // (it runs on under the side wall, 4 past its line, and under the floor slab at 1004: those edges are never seen)
+      const xb = H.xw - 4 + ins * 1.4, yb = 1004, fEnd = Fn[Fn.length - 1];
+      return untangle(cleanPoly([[xb, O[0][1]], ...O.slice(1), ...Gc.slice(1), ...arc, fStart, fEnd, [fEnd[0], yb], [xb, yb]]));
+    };
+    // in world terms: the right side's is the left's mirrored; its corners rounded (and an inset one's spike made a nose)
+    // (`sharp`: the outline as the model drew it, spike and all: the art is placed in ITS box, so the picture lands where the
+    // model put it; the plastic itself is the blunted one)
+    const houseWorld = (H, inset, sharp) => { const y0 = SIM.ROOMS[H.room].y0; let P = housePolyL(H, inset).map(([x, ly]) => [H.side ? 600 - x : x, y0 + ly]); if (H.side) P = P.reverse();
+      if (inset && !sharp) P = bluntSpikes(P, 50, 12, 10); return cleanPoly(roundPoly(P, HS.round, 8)); };
+    const boxOf = (P) => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of P) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } return [x0, y0, x1 - x0, y1 - y0]; };
+    const canvasFor = (P, W, o) => { const box = (o && o.box) || boxOf(P), c = cv(W, Math.max(16, Math.round(W * box[3] / box[2]))); return Object.assign({ c, g: c.getContext('2d'), box, k: W / box[2], P, toC: (x, y) => [(x - box[0]) * W / box[2], (y - box[1]) * c.height / box[3]] }, o); };
+    const pathOf = (T) => { const g = T.g; g.beginPath(); T.P.forEach((p, i) => { const q = T.toC(p[0], p[1]); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); }); g.closePath(); };
+    // value toward the outline: a soft band of colour inside the edge, w units wide (never a line)
+    const edgeBand = (T, w, col) => { const g = T.g; g.save(); pathOf(T); g.clip(); g.filter = 'blur(' + (w * T.k * 0.45).toFixed(1) + 'px)'; g.lineWidth = w * T.k * 1.6; g.strokeStyle = col; pathOf(T); g.stroke(); g.restore(); };
+    // the base's top: the room's colour, a touch lighter up the table, darkening into its rolled edge
+    const paintBase = (T, col, tex) => { const g = T.g, W = T.c.width, Hc = T.c.height, gr = g.createLinearGradient(0, 0, 0, Hc);
+      gr.addColorStop(0, '#' + new Color(col).offsetHSL(0, 0, 0.06).getHexString()); gr.addColorStop(1, '#' + new Color(col).offsetHSL(0, 0, -0.04).getHexString());
+      g.fillStyle = gr; g.fillRect(0, 0, W, Hc); edgeBand(T, 5, 'rgba(0,0,0,0.4)'); tex.needsUpdate = true; };
+    // the art on a plastic: the house's placed so the picture's pixel (px, py) lands at the left side's room-local (wx, wy)
+    // (mirrored on the right), sw px across; a sling's centred on its own detail
+    const ART = {};
+    const paintArt = (r, T, tex) => { const L = HOUSE_LOOK[r], im = ART[r] || (ART[r] = ARTIMG(L.file)); const g = T.g, W = T.c.width, Hc = T.c.height;
+      g.fillStyle = '#0B1230'; g.fillRect(0, 0, W, Hc);
+      whenLoaded(im, () => {
+        if (T.sling) { const [px, py, sw] = L.sling[T.side], sh = sw * T.box[3] / T.box[2]; g.drawImage(im, clamp(px - sw / 2, 0, im.naturalWidth - sw), clamp(py - sh / 2, 0, Math.max(0, im.naturalHeight - sh)), sw, sh, 0, 0, W, Hc); }
+        else { const [px, py, wx, wy, sw] = L.at[T.side], sh = sw * T.box[3] / T.box[2], X = T.side === 0 ? wx : 600 - wx, fx = (X - T.box[0]) / T.box[2], fy = (T.y0 + wy - T.box[1]) / T.box[3];
+          g.drawImage(im, clamp(px - fx * sw, 0, im.naturalWidth - sw), clamp(py - fy * sh, 0, Math.max(0, im.naturalHeight - sh)), sw, sh, 0, 0, W, Hc); }
+        edgeBand(T, 5, 'rgba(4,8,20,0.5)'); tex.needsUpdate = true; });
+    };
+    const printMat = (tex) => new MeshPhysicalMaterial({ map: tex, emissiveMap: tex, emissive: 0xFFFFFF, emissiveIntensity: 0.45, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.7 });
+    const plateEdge = std({ color: 0x1B2540, roughness: 0.2, transparent: true, opacity: 0.85 });
+    // a moulded base (soft body) in the room's colour, its top's canvas its own; returns its mesh pair
+    const base = (r, P, H, bev, W, tag) => {
+      const T = canvasFor(P, W), tex = ctex(T.c); tex.anisotropy = maxAniso; paintBase(T, HOUSE_LOOK[r].col, tex);
+      const body = softBody(P, H, bev, { uvBox: T.box, step: HS.step });
+      const top = new Mesh(body.top, new MeshPhysicalMaterial({ map: tex, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08, metalness: 0.2 }));
+      const side = new Mesh(body.side, rimShade(std({ color: HOUSE_LOOK[r].col, roughness: 0.32, metalness: 0.25 }), 0.5));
+      top.userData.part = side.userData.part = tag; scene.add(top, side); return { top, side };
+    };
+    // a die-cut art plastic, `plate` thick, its top at h: its plan corners rounded, its cut edge rolled over (a band of light,
+    // no square edge), its underside closed
+    const plastic = (r, Q, h, side, y0, W, sling, box) => {
+      const T = canvasFor(Q, W, box ? { side, y0, sling, box } : { side, y0, sling }), tex = ctex(T.c); tex.anisotropy = maxAniso; paintArt(r, T, tex);
+      const top = new GB(), sd = new GB(); softPrism(top, Q, h - HS.plate, h, { bev: 1.0, round: 0, uvBox: T.box, sideGB: sd });
+      const under = new GB(); prism(under, Q, h - HS.plate, h, { top: false, bottom: true, sides: false });
+      const mat = printMat(tex), m = new Mesh(top.geo(), mat), e = new Mesh(merge([sd.geo(), under.geo()]), plateEdge);
+      m.userData.part = e.userData.part = sling ? 'house sling plastic' : 'house plastic'; scene.add(m, e);
+      castShadow((cg) => { cg.beginPath(); Q.forEach((p, i) => (i ? cg.lineTo(p[0], p[1]) : cg.moveTo(p[0], p[1]))); cg.closePath(); cg.fill(); }, h, 0.4, null, y0 + 900);
+      return mat;
+    };
+    for (const H of HOUSE) {
+      const r = H.room, y0 = SIM.ROOMS[r].y0, P = houseWorld(H, 0), Q = houseWorld(H, 7);
+      base(r, P, HS.H, HS.bev, 512, 'flipper house');
+      castShadow((cg) => { cg.beginPath(); P.forEach((p, i) => (i ? cg.lineTo(p[0], p[1]) : cg.moveTo(p[0], p[1]))); cg.closePath(); cg.fill(); }, HS.H, 0.5, null, y0 + 900);
+      plastic(r, Q, HS.H + HS.lift, H.side, y0, 1536, false, boxOf(houseWorld(H, 7, true)));
+      // the plastic's chrome stand-offs (domed nuts on its top), where they fall on it
+      for (const [lx, ly] of [[64, 966], [112, 874], [168, 960], [232, 982]]) {
+        const ax = H.side ? 600 - lx : lx, ay = y0 + ly; if (!inPoly(Q, ax, ay)) continue;
+        const lo = HS.H, hi = HS.H + HS.lift - HS.plate;
+        put('chrome', placed(new CylinderGeometry(1.9, 1.9, hi - lo, 12), ax, ay, (lo + hi) / 2));
+        put('chrome', placed(new SphereGeometry(2.6, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), ax, ay, HS.H + HS.lift));
+      }
+      const bx = boxOf(P); inv('guide', bx[0] + bx[2] / 2, bx[1] + bx[3] / 2, 'flipper house'); inv('plastic', bx[0] + bx[2] / 2, bx[1] + bx[3] / 2, 'flipper house art');
+      HOUSEB.info.houses.push({ room: r, side: H.side, P, Q });
+    }
+    // THE SLINGS in the house's design (the owner, 2026-12-03: "make sure 1 and 2 are related in design"): a kick lights the plastic
+    for (let si = 0; si < SIM.SLINGS.length; si++) {
+      const S = SIM.SLINGS[si]; if (!HOUSE_ROOMS.has(S.room)) continue;
+      const y0 = SIM.ROOMS[S.room].y0, P = cleanPoly(roundPoly(grow(S.pts, -4), 6, 8)), Q = cleanPoly(roundPoly(grow(S.pts, -2.5), 6, 8));
+      base(S.room, P, HS.slH, HS.slBev, 256, 'house sling');
+      const pm = plastic(S.room, Q, 30, S.side, y0, 512, true), base0 = pm.emissiveIntensity;
+      slingFaces[si] = { material: { set emissiveIntensity(v) { pm.emissiveIntensity = base0 + v * 2.0; }, get emissiveIntensity() { return pm.emissiveIntensity; } } };
+      HOUSEB.info.slings.push({ room: S.room, side: S.side, P, Q });
+    }
   }
   // rollover buttons in the inlanes and outlanes, and in the top lanes
   for (const p of SIM.INLANES.concat(SIM.OUTLANES)) put('satin', placed(new CylinderGeometry(5, 5.5, 1.2, 16), p.x, p.y, 0.6));
@@ -5199,7 +5414,7 @@ export function create(o) {
     const g = new Group(); g.position.set(WX(Q.x), 0, WZ(Q.y + 30)); scene.add(g);
     const tip = new Mesh(new CylinderGeometry(7, 7, 6, 18).rotateX(Math.PI / 2), std({ color: 0xC8301E, roughness: 0.3 })); tip.position.set(0, R, 0); g.add(tip);
     const rod = new Mesh(new CylinderGeometry(2.4, 2.4, 14, 10).rotateX(Math.PI / 2), M.chrome); rod.position.set(0, R, 10); g.add(rod);
-    put('gun', placed(new BoxGeometry(22, 14, 16), Q.x, Q.y + 50, 7));
+    if (!(SIM.HOUSE_ROOMS || []).includes(Q.room)) put('gun', placed(new BoxGeometry(22, 14, 16), Q.x, Q.y + 50, 7));      // (in a flipper house's room it is inside the house)
     inv('moving', Q.x, Q.y, 'kickback');
     return { g, Q };
   });
@@ -7148,6 +7363,8 @@ export function create(o) {
     },
     hallInfo: () => Object.assign({}, HALLB.info),
     tankInfo: () => Object.assign({}, TNKB.info),
+    // the flipper house's outlines as built (the body's, its plastic's, each sling's), world terms
+    houseInfo: () => JSON.parse(JSON.stringify(HOUSEB.info)),
     // (2026-12-02) the fuel tanks' inserts and labels printed where the floor is glass or a hole (and so not seen): none but the
     // valve's chevrons, which are drawn on the glass
     overGlass: () => { if (!TNKB.inHole) return []; const I = INSS[4], y0 = SIM.ROOMS[4].y0, out = [];
