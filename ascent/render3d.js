@@ -383,15 +383,18 @@ function sweepFaces(gb, pts, prof, opts) {
   if (o.smooth) {
     const ne = m - (o.openProfile ? 1 : 0), lim = 0.72, EN = [];
     for (let i = 0; i < n; i++) { const P = prof(i); let cl = 0, cy = 0; for (const q of P) { cl += q[0]; cy += q[1]; } cl /= m; cy /= m; const row = [];
-      for (let j = 0; j < ne; j++) { const q0 = P[j], q1 = P[(j + 1) % m], el = q1[0] - q0[0], ey = q1[1] - q0[1], eL = Math.hypot(el, ey) || 1; let fl = ey / eL, fy = -el / eL;
-        if (fl * ((q0[0] + q1[0]) / 2 - cl) + fy * ((q0[1] + q1[1]) / 2 - cy) < 0) { fl = -fl; fy = -fy; } row.push(eL > 1e-6 ? [fl, fy] : null); }
+      // (2026-12-04: an edge of no length, two profile points at one place, has no normal: it is null here and its vertices take a
+      // neighbour's. It was [0, 0] (eL fell back to 1, so the test below never failed), a vertex normal of no length: NaN in the
+      // shader, black pixels the bloom spread into black blocks on the girder's and the ice run's sides)
+      for (let j = 0; j < ne; j++) { const q0 = P[j], q1 = P[(j + 1) % m], el = q1[0] - q0[0], ey = q1[1] - q0[1], eL = Math.hypot(el, ey); if (!(eL > 1e-6)) { row.push(null); continue; } let fl = ey / eL, fy = -el / eL;
+        if (fl * ((q0[0] + q1[0]) / 2 - cl) + fy * ((q0[1] + q1[1]) / 2 - cy) < 0) { fl = -fl; fy = -fy; } row.push([fl, fy]); }
       EN.push(row); }
     const blend = (a, b) => { if (!a || !b || a[0] * b[0] + a[1] * b[1] < lim) return a || b; const x = a[0] + b[0], y = a[1] + b[1], l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
     for (let j = 0; j < ne; j++) {
       const jp = j > 0 ? j - 1 : o.openProfile ? -1 : ne - 1, jn = j < ne - 1 ? j + 1 : o.openProfile ? -1 : 0, j2 = (j + 1) % m;
       let base = -1;
       for (let i = 0; i < n; i++) {
-        const e = EN[i][j] || [1, 0], nA = blend(e, jp >= 0 ? EN[i][jp] : null), nB = blend(e, jn >= 0 ? EN[i][jn] : null), a = at(i, j), b = at(i, j2), s = i / (n - 1);
+        const e = EN[i][j] || (jp >= 0 && EN[i][jp]) || (jn >= 0 && EN[i][jn]) || [1, 0], nA = blend(e, jp >= 0 ? EN[i][jp] : null), nB = blend(e, jn >= 0 ? EN[i][jn] : null), a = at(i, j), b = at(i, j2), s = i / (n - 1);
         const ia = gb.v(WX(a[0]), a[1], WZ(a[2]), L[i][2] * nA[0], nA[1], L[i][3] * nA[0], s * (o.uLen || 1), 0);
         const ib = gb.v(WX(b[0]), b[1], WZ(b[2]), L[i][2] * nB[0], nB[1], L[i][3] * nB[0], s * (o.uLen || 1), 1);
         if (base >= 0) gb.quad(base, base + 1, ib, ia);
@@ -4345,8 +4348,10 @@ export function create(o) {
         r[sd] = { a, b, bLow, hs: one ? zBase : hs }; } return r; };
     // (the held-in faces smoothed along the path, never out past any sample's own limit: a running minimum over nine samples,
     // then a mean over seven of those; a ragged limit drew a wavy wall)
-    const smoothIn = (H) => { for (const sd of [1, -1]) for (const key of ['bLow', 'b']) { const v = H.map((h) => h[sd][key]), m = v.map((_, i) => Math.min(...v.slice(Math.max(0, i - 4), i + 5)));
-        H.forEach((h, i) => { let t = 0, c = 0; for (let k = Math.max(0, i - 3); k <= Math.min(m.length - 1, i + 3); k++) { t += m[k]; c++; } h[sd][key] = t / c; }); }
+    // (wm, wa: those two windows' half widths in samples; the girder's are wider, 2026-12-04: its faces changed width over 9 to 21
+    // and read, from the game's camera, as bulges along it)
+    const smoothIn = (H, wm = 4, wa = 3, keys = ['bLow', 'b']) => { for (const sd of [1, -1]) for (const key of keys) { const v = H.map((h) => h[sd][key]), m = v.map((_, i) => Math.min(...v.slice(Math.max(0, i - wm), i + wm + 1)));
+        H.forEach((h, i) => { let t = 0, c = 0; for (let k = Math.max(0, i - wa); k <= Math.min(m.length - 1, i + wa); k++) { t += m[k]; c++; } h[sd][key] = t / c; }); }
       for (const h of H) for (const sd of [1, -1]) { const q = h[sd]; q.b = Math.max(q.b, q.bLow); q.a = Math.min(q.a, q.bLow - 1.6); } };
     // the room's ice: frosted, lit from within, a clear coat
     const ICE = new MeshPhysicalMaterial({ color: 0xE2F6FF, map: frostT(5, 1), emissive: new Color('#3FA9E0'), emissiveIntensity: 0.32, transparent: true, opacity: 0.88, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 1.0 });
@@ -4535,10 +4540,13 @@ export function create(o) {
       const W = RT.skirtW, wIn = (i) => W - 1 + 2 * Math.pow(1 - clamp(all[i][3] / 30, 0, 1), 2), rv0 = std({ color: 0xE89A60, roughness: 0.35, metalness: 0.6 });
       const rise = (i) => 0.18 + 0.82 * ss(0, 42, all[i][3]);     // (the walls rise out of the floor at the mouth)
       const CHAN = std({ color: 0x2E3740, roughness: 0.42, metalness: 0.75 }), addM = (geo, mat) => { const m = new Mesh(geo, mat); scene.add(m); return m; };
-      const under = (i) => all[i][3] > RT.lowIn - 2, HB = 2 * R + 0.4;
-      const ga = all.map((p, i) => { const z = p[2], zb = z + 0.6, zBase = under(i) ? Math.max(z - 18, HB) : Math.max(0, z - 18), zt = z + 3 + R * rise(i), h = holdIn(p, Lr[i], wIn(i), wIn(i) + 12, zBase, zt, true);
-        return { wIn: wIn(i), zb, zt, zBase, thick: under(i) ? Math.max(1, Math.min(18, zb - HB)) : Math.min(18, Math.max(1, z - 0.5)), h }; });
-      smoothIn(ga.map((q) => q.h)); for (const q of ga) q.wIn = Math.min(q.wIn, q.h[1].bLow - 0.4, q.h[-1].bLow - 0.4);
+      // (its underside: on the floor at the mouth, z - 18 as it climbs, and over a ball's height (HB) from just before lowIn, where
+      // balls roll under it. 2026-12-04, "one gentle curve": it stepped up there by 11 in one sample; now it curves up into that
+      // height over the 22 before. Its faces' widths are smoothed over about 60 along, 21 and 19 samples, its inner faces too)
+      const HB = 2 * R + 0.4, uw = (i) => ss(RT.lowIn - 24, RT.lowIn - 2, all[i][3]);
+      const ga = all.map((p, i) => { const z = p[2], zb = z + 0.6, zBase = Math.max(0, z - 18, HB * uw(i)), zt = z + 3 + R * rise(i), h = holdIn(p, Lr[i], wIn(i), wIn(i) + 12, zBase, zt, true);
+        return { wIn: wIn(i), zb, zt, zBase, thick: Math.max(1, Math.min(18, zb - Math.max(zBase, 1.1))), h }; });
+      smoothIn(ga.map((q) => q.h), 10, 9, ['a', 'bLow', 'b']); for (const q of ga) q.wIn = Math.min(q.wIn, q.h[1].bLow - 0.4, q.h[-1].bLow - 0.4);
       sweepU(plan, (i, sd) => { const q = ga[i]; if (!sd) return q; const h = q.h[sd]; return { ...q, a: h.a, wOut: h.b, bLow: h.bLow, hSplit: h.hs }; }, CHAN, ORANGE);
       TNKB.girder = { all, ga };      // (the riser sits under it: THE RISER)
       // (2026-12-04, soft corners: each wall's end at the mouth a rounded nose, not a flat cut)
