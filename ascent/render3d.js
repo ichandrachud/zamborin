@@ -125,12 +125,58 @@ const TONE = [
   // the clutter: the engines 9.9, the fuel tanks 19.7, the capsule 13.0 (desktop, drawn smaller: 6.5, 9.8, 6.8, from 1.8, 2.9, 2.2);
   // no painting as bright as the parts' bright quarter; colourful 63, 121, 48.
   { exp: [[0, 0.38], [0.6, 0.38], [0.85, 0.426], [1, 0.464]], sat: 5.0, satLo: 1.6, satC: [0.35, 0.7], soft: [14, 0.22], duo: [0.2, 0.35, 0.95], duoK: 0.75, duoC: [0.35, 0.6], cap: [0.06, 0.13], shadow: [0.85, 0.75, 0.9], con: 0.45, vignette: 0.45 },   // the engines: deep blue steel, the red pipes and the fire (detail 0.22 since R3: 25 parts, 9.74 at 0.25, 10.8 now)
-  { exp: [[0, 0.45], [1, 0.45]], sat: 2.6, satLo: 1.3, satC: [0.35, 0.7], soft: [12, 0.3], cap: [0.06, 0.12], shadow: [0.75, 0.88, 1.15], con: 0.45, vignette: 0.5 },   // the fuel tanks: the oxygen tank orange (not red: the red drill reads on it), the fuel blue
+  // (the fuel tanks, option B, 2026-12-04, the design pass's: the painting steps back, darker, most in its bright blue lower half
+  // where the well is (exp), and crisp again (soft): the parts are the figure)
+  { exp: [[0, 0.36], [0.42, 0.36], [0.58, 0.2], [1, 0.18]], sat: 2.6, satLo: 1.3, satC: [0.35, 0.7], soft: [3, 0.06], cap: [0.06, 0.12], shadow: [0.75, 0.88, 1.15], con: 0.45, vignette: 0.5 },   // the fuel tanks: the oxygen tank orange (not red: the red drill reads on it), the fuel blue
   { exp: [[0, 0.4], [1, 0.44]], sat: 4.6, satLo: 1.5, satC: [0.35, 0.7], soft: [12, 0.3], duo: [0.1, 0.6, 0.7], duoK: 0.4, duoC: [0.25, 0.5], cap: [0.06, 0.12], shadow: [0.6, 0.95, 1.12], con: 0.45, vignette: 0.45 },   // the capsule: teal panels, the Earth and space deep
 ];
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ss = (e0, e1, x) => { const t = clamp((x - e0) / ((e1 - e0) || 1), 0, 1); return t * t * (3 - 2 * t); };
+// ---- the design pass's shared helpers (2026-12-03; its model's fh-block.js, soft-block.js, fh-dress.js). The fuel tanks use them
+// now; the flipper house and the soft corners will: reuse these, do not declare them again ----
+// a polygon's corners rounded: each vertex replaced by an arc of radius r (r may be a list, one per vertex; smaller where an
+// edge is short)
+function roundPoly(P, r, seg) {
+  const n = P.length, out = [];
+  for (let i = 0; i < n; i++) {
+    const a = P[(i + n - 1) % n], b = P[i], c = P[(i + 1) % n];
+    const l1 = Math.hypot(a[0] - b[0], a[1] - b[1]), l2 = Math.hypot(c[0] - b[0], c[1] - b[1]);
+    if (l1 < 1e-6 || l2 < 1e-6) continue;
+    const u1 = [(a[0] - b[0]) / l1, (a[1] - b[1]) / l1], u2 = [(c[0] - b[0]) / l2, (c[1] - b[1]) / l2];
+    const th = Math.acos(clamp(u1[0] * u2[0] + u1[1] * u2[1], -1, 1));
+    if (th > Math.PI - 0.06) { out.push(b); continue; }
+    const rr = (Array.isArray(r) ? r[i] : r);
+    let t = rr / Math.tan(th / 2); t = Math.min(t, 0.45 * Math.min(l1, l2)); const re = t * Math.tan(th / 2);
+    const p1 = [b[0] + u1[0] * t, b[1] + u1[1] * t], p2 = [b[0] + u2[0] * t, b[1] + u2[1] * t];
+    const w = [u1[0] + u2[0], u1[1] + u2[1]], wl = Math.hypot(w[0], w[1]) || 1, d = re / Math.sin(th / 2);
+    const C = [b[0] + w[0] / wl * d, b[1] + w[1] / wl * d];
+    let a1 = Math.atan2(p1[1] - C[1], p1[0] - C[0]), a2 = Math.atan2(p2[1] - C[1], p2[0] - C[0]);
+    let da = a2 - a1; while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
+    const k = Math.max(2, Math.round((seg || 8) * Math.abs(da) / (Math.PI / 2)));
+    for (let j = 0; j <= k; j++) { const aa = a1 + da * j / k; out.push([C[0] + Math.cos(aa) * re, C[1] + Math.sin(aa) * re]); }
+  }
+  return out;
+}
+// a polygon without its doubled points (and its closing point, if it repeats the first)
+function cleanPoly(P) { const out = []; for (const p of P) { const q = out[out.length - 1]; if (!q || Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.25) out.push(p); } if (out.length > 2 && Math.hypot(out[0][0] - out[out.length - 1][0], out[0][1] - out[out.length - 1][1]) < 0.25) out.pop(); return out; }
+// an open polyline's bends filleted at radius r (its two ends kept)
+function roundOpen(P, r, seg) {
+  if (P.length < 3) return P; const out = [P[0]];
+  for (let i = 1; i < P.length - 1; i++) {
+    const a = P[i - 1], b = P[i], c = P[i + 1], l1 = Math.hypot(a[0] - b[0], a[1] - b[1]), l2 = Math.hypot(c[0] - b[0], c[1] - b[1]);
+    if (l1 < 1e-6 || l2 < 1e-6) continue;
+    const u1 = [(a[0] - b[0]) / l1, (a[1] - b[1]) / l1], u2 = [(c[0] - b[0]) / l2, (c[1] - b[1]) / l2], th = Math.acos(clamp(u1[0] * u2[0] + u1[1] * u2[1], -1, 1));
+    if (th > Math.PI - 0.05) { out.push(b); continue; }
+    let t = r / Math.tan(th / 2); t = Math.min(t, 0.45 * Math.min(l1, l2)); const re = t * Math.tan(th / 2);
+    const p1 = [b[0] + u1[0] * t, b[1] + u1[1] * t], p2 = [b[0] + u2[0] * t, b[1] + u2[1] * t], w = [u1[0] + u2[0], u1[1] + u2[1]], wl = Math.hypot(w[0], w[1]) || 1, d = re / Math.sin(th / 2), C = [b[0] + w[0] / wl * d, b[1] + w[1] / wl * d];
+    let a1 = Math.atan2(p1[1] - C[1], p1[0] - C[0]), a2 = Math.atan2(p2[1] - C[1], p2[0] - C[0]), da = a2 - a1; while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
+    const k = Math.max(2, Math.round((seg || 8) * Math.abs(da) / (Math.PI / 2))); for (let j = 0; j <= k; j++) { const aa = a1 + da * j / k; out.push([C[0] + Math.cos(aa) * re, C[1] + Math.sin(aa) * re]); }
+  }
+  out.push(P[P.length - 1]); return out;
+}
+// a repeatable scatter: a number in [0, 1) from two
+const fhHash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
 const WX = (x) => x - 300, WZ = (y) => y - 1500;
 const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 function inPoly(P, x, y) { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; }
@@ -995,7 +1041,8 @@ export function create(o) {
   const feedCage0 = (r) => { for (let i = 0; i < r.n; i++) if (r.Y[i] < SIM.ROOMS[4].y0 - 26) return r.S[i]; return r.L; };
   // (the capsule as a building, 2026-12-02: the feed line's last stretch, in the capsule, and the orbit are the building's
   // (CAPB): the line through the floor up the staging hatch, the orbit's clear ramp and its ring round the window)
-  for (const r of SIM.RAMPS_R || []) { if (CAPm && r === SIM.RAMP_O) continue; if (!(ENGm && r === SIM.RAMP_E) && !(CAPm && r === SIM.RAMP_T)) cage(r, TNKm && r === SIM.RAMP_T ? feedCage0(r) : cage0(r), 34); solidRamp(r, { endWall: r === SIM.RAMPS_R[2] }); }
+  // (the fuel tanks' feed line is the girder bridge: TNKB)
+  for (const r of SIM.RAMPS_R || []) { if (CAPm && r === SIM.RAMP_O) continue; if (TNKm && r === SIM.RAMP_T) continue; if (!(ENGm && r === SIM.RAMP_E) && !(CAPm && r === SIM.RAMP_T)) cage(r, TNKm && r === SIM.RAMP_T ? feedCage0(r) : cage0(r), 34); solidRamp(r, { endWall: r === SIM.RAMPS_R[2] }); }
   // (the engines' line's last stretch runs under the fuel tanks' floor since 2026-12-02, up a hatch: nothing of it above the floor)
   if (ENGm && SIM.RAMP_E2 && !TNKm) {
     const r = SIM.RAMP_E2, yFace = SIM.ROOMS[4].y0 + 1000 - 12;
@@ -1820,6 +1867,7 @@ export function create(o) {
     if (room === 2 && HPm && (SIM.BEACONS || []).includes(i)) return hallBeacon(x, y, r, i);
     // (2026-12-01: the tank's lifebuoys are the rescue station's pop bumpers, on the dry floor; the gantry's stand on the gantry)
     if (room === 3 && (SIM.PUMPS || []).includes(i)) return turbine(x, y, r, i);
+    if (TNKm && (SIM.TGAUGES || []).includes(i)) return { room: 4, x, y, r, tgauge: SIM.TGAUGES.indexOf(i), B: BSTYLE[4], beacon: -1, cur: 0 };     // (the fuel tanks' gauge bumpers: built with the room, TNKB)
     if (TNKm && (SIM.BOTTLES || []).includes(i)) return heliumBottle(x, y, r, i);
     if (CAPm && (SIM.FANS || []).includes(i)) return capScrubber(x, y, r, i);
     const B = BSTYLE[st], g = new Group(); g.position.set(WX(x), gantry && SIM.TP ? SIM.TP.deck : 0, WZ(y)); scene.add(g);
@@ -1951,6 +1999,11 @@ export function create(o) {
     inv('moving', x, y, 'screen console');
     return { faceMat, barMat, base: 0.35, gain: 1.2, screen: si - 2, glow, x, y, cur: 0, console: true };
   }
+  // the fuel tanks' leak targets' face (option B): the valve's wheel in a ring, LEAK under it, lit cyan from behind (a leak to find)
+  const LEAK_ICON = TNKm && (SIM.LEAKS || []).length ? (() => { const c = cv(128, 160), g = c.getContext('2d'); const bg = g.createLinearGradient(0, 0, 0, 160); bg.addColorStop(0, '#0E3346'); bg.addColorStop(1, '#071C28'); g.fillStyle = bg; g.fillRect(0, 0, 128, 160);
+    g.shadowColor = '#7FE6FF'; g.shadowBlur = 14; g.strokeStyle = '#BFF4FF'; g.lineWidth = 8; g.beginPath(); g.arc(64, 72, 34, 0, 7); g.stroke();
+    for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; g.beginPath(); g.moveTo(64, 72); g.lineTo(64 + Math.cos(a) * 34, 72 + Math.sin(a) * 34); g.stroke(); }
+    g.beginPath(); g.arc(64, 72, 8, 0, 7); g.fillStyle = '#BFF4FF'; g.fill(); g.shadowBlur = 0; g.fillStyle = '#9FDFF2'; g.font = 'bold 22px Helvetica, Arial'; g.textAlign = 'center'; g.fillText('LEAK', 64, 142); const t = ctex(c); t.anisotropy = maxAniso; return t; })() : null;
   const stands = SIM.STANDS.map((T, si) => {
     const [x, y, , , half, , , kind, rad] = T;
     // (off the table: the fuel tanks' grey-box drill standups since 2026-12-02, their places kept)
@@ -1959,6 +2012,8 @@ export function create(o) {
     // THE FUEL TANKS' SEPARATION BOLTS (2026-12-02): set into the deck's face, struck from the floor. A dark plate on the face
     // (within the face's 3), the bolt's hex head and its red lens inside the physics' target (its bar, 3 out from the face and
     // rad 4 thick: 7 out at most), a ball's height up the face; the lens lit while it is the lit bolt, steady once struck this round
+    // (the fuel tanks' leak targets, option B: built with the room on their bank, TNKB; lit by g.F.leak)
+    if (TNKm && kind === 'leak') return { faceMat: std({ color: 0x1A4A60, map: LEAK_ICON, emissive: 0xFFFFFF, emissiveMap: LEAK_ICON, emissiveIntensity: 0.22, roughness: 0.25 }), base: 0.22, gain: 0.9, leak: (SIM.LEAKS || []).indexOf(si), glow: null };
     if (TNKm && kind === 'bolt') {
       const [, , , , , nx, ny] = T, g = new Group(); g.position.set(WX(x - nx * 3), 0, WZ(y - ny * 3)); g.rotation.y = Math.atan2(nx, ny); scene.add(g);
       g.add(atPos(new Mesh(new RoundedBoxGeometry(34, 30, 0.6, 2, 0.25), std({ color: 0x1A2430, roughness: 0.45, metalness: 0.5 })), 0, 22, 3.0));
@@ -2048,8 +2103,37 @@ export function create(o) {
       inv('moving', x, y, 'gauge');
       return { faceMat, base: 0.08, gain: 0.7, gauge: (SIM.GAUGES || []).indexOf(si), vent: -1 };
     }
-    // (the fuel tanks' boil-off vent, 2026-12-02: the same grille, on the vent stack's face)
-    if ((ENGm && kind === 'vent') || (TNKm && kind === 'vent4')) {
+    // (the fuel tanks' boil-off vent, 2026-12-04: on the spillway chute's outer side, where the right flipper's straight shot
+    // lands (play.js FP.vent, STANDS[VENT4]): the engines' grille, square to the physics' normal (its face to the flippers), in
+    // a navy housing that is in plan exactly the physics' bar and its round ends. Its top falls with the chute's lip (the
+    // chute's floor + 9, 1.2 under the yellow edge, which runs on over it); the grille low enough to fit under that at the low
+    // end, a ball's middle (R) across it)
+    if (TNKm && kind === 'vent4') {
+      const [, , , , , nx, ny] = T, L = half * 2 + rad * 2, D = rad * 2, SP = SIM.SPILLW;
+      const lipAt = (px, py) => { let bi = 0, bd = 1e9; for (let i = 0; i < SP.n; i++) { const d = Math.hypot(SP.X[i] - px, SP.Y[i] - py); if (d < bd) { bd = d; bi = i; } } return SP.Z[bi] + 9 - 1.2; };
+      // (local x along the bar, toward (ny, -nx); local z the physics' normal: the top a line between the lip over its two ends)
+      const tA = lipAt(x - ny * L / 2, y + nx * L / 2), tB = lipAt(x + ny * L / 2, y - nx * L / 2), a = (tA + tB) / 2, s = (tB - tA) / L, HM = Math.max(tA, tB);
+      const g = new Group(); g.position.set(WX(x), 0, WZ(y)); g.rotation.y = Math.atan2(nx, ny); scene.add(g);
+      // a shape's top band (or all of it) raised or lowered to the line: a shear, its normals with it
+      const fall = (geo, all) => { const p = geo.attributes.position, n = geo.attributes.normal;
+        for (let i = 0; i < p.count; i++) { if (!all && p.getY(i) <= HM / 2) continue; const lx = p.getX(i); p.setY(i, p.getY(i) + a + s * lx - HM);
+          const v = new Vector3(n.getX(i) - s * n.getY(i), n.getY(i), n.getZ(i)).normalize(); n.setXYZ(i, v.x, v.y, v.z); }
+        p.needsUpdate = n.needsUpdate = true; geo.computeBoundingSphere(); return geo; };
+      g.add(new Mesh(fall(new RoundedBoxGeometry(L, HM, D, 6, D / 2 - 0.01).translate(0, HM / 2, 0)), M.navyDk));
+      g.add(new Mesh(fall(new RoundedBoxGeometry(L - 0.2, 2.4, D + 0.2, 2, 0.9).translate(0, HM + 0.2, 0), true), M.navyLt));
+      // its grille: louvres over green glass, their edges value (a light band on each, a shadow under it); lit while the vent is
+      const gc = cv(128, 128), gg = gc.getContext('2d'); gg.fillStyle = '#0E2A1E'; gg.fillRect(0, 0, 128, 128);
+      for (let yy = 8; yy < 124; yy += 20) { const sl = gg.createLinearGradient(0, yy, 0, yy + 13); sl.addColorStop(0, '#C9D3DC'); sl.addColorStop(0.35, '#6F7B88'); sl.addColorStop(1, '#232A31'); gg.fillStyle = sl; gg.fillRect(0, yy, 128, 13); gg.fillStyle = 'rgba(95,227,154,0.85)'; gg.fillRect(0, yy + 13, 128, 4); }
+      const gt = ctex(gc); gt.anisotropy = maxAniso;
+      const glass = std({ map: gt, emissive: new Color('#5FE39A'), emissiveMap: gt, emissiveIntensity: 0.08, roughness: 0.3, metalness: 0.2 });
+      const GW = L - 2 * D, gTop = Math.min(a - s * GW / 2, a + s * GW / 2) - 3, gBot = 3;
+      g.add(atPos(new Mesh(new PlaneGeometry(GW, gTop - gBot), glass), 0, (gTop + gBot) / 2, D / 2 + 0.04));
+      const ang = Math.atan2(T[3], T[2]);
+      castShadow((c) => { c.save(); c.translate(x, y); c.rotate(ang); c.fillRect(-L / 2, -D / 2, L, D); c.restore(); }, a, 0.4, null, y);
+      inv('moving', x, y, 'vent grille');
+      return { faceMat: glass, base: 0.08, gain: 0.9, gauge: -1, vent: -1, vent4: true, grille: [GW, gTop - gBot, +tA.toFixed(1), +tB.toFixed(1)] };
+    }
+    if (ENGm && kind === 'vent') {
       const [, , dx, dy, , nx, ny] = T, ang = Math.atan2(dy, dx), L = half * 2 + rad * 2, D = rad * 2;
       const g = new Group(); g.position.set(WX(x), 0, WZ(y)); g.rotation.y = -ang; scene.add(g);
       // its grille: louvres over green glass, their edges value (a light band on each, a shadow under it); lit while the vent is
@@ -2064,7 +2148,7 @@ export function create(o) {
       g.add(atPos(new Mesh(new RoundedBoxGeometry(L + 1, 2.4, D + 1, 2, 0.9), M.navyLt), 0, 35, 0));
       castShadow((c) => { c.save(); c.translate(x, y); c.rotate(ang); c.fillRect(-L / 2, -D / 2, L, D); c.restore(); }, 34, 0.4, null, y);
       inv('moving', x, y, 'vent grille');
-      return { faceMat: glass, base: 0.08, gain: 0.9, gauge: -1, vent: kind === 'vent4' ? -1 : (SIM.VENTS_E || []).indexOf(si), vent4: kind === 'vent4' };
+      return { faceMat: glass, base: 0.08, gain: 0.9, gauge: -1, vent: (SIM.VENTS_E || []).indexOf(si) };
     }
     if (kind === 'gauge' || kind === 'vent') {
       const g = new Group(); g.position.set(WX(x), 0, WZ(y)); scene.add(g);
@@ -3823,8 +3907,8 @@ export function create(o) {
       inv('guide', 330, F4(214), 'deck railing'); inv('guide', 120, F4(214), 'deck railing');
     }
     // ======== THE SADDLE under the deck's left slope (the LOX tank rests against it), frosted on top, steel straps; THE VENT
-    // STACK between the plinth and the left wall, louvred on top, its frost plume over the boil-off vent (the grille on its face is
-    // the vent's target, built with the standups) ========
+    // STACK between the plinth and the left wall, louvred on top, its frost plume over it (the boil-off vent's target was on its
+    // face until 2026-12-04; it is on the spillway chute's outer side now, built with the standups) ========
     {
       const sad = FP.saddle.map(P4), vst = FP.vstack.map(P4);
       fpr2(MT.wall, MT.frostFlat, sad, 0, DK + 6, 2.2, { uvBox: [40, F4(176), 140, 140] });
@@ -3866,109 +3950,175 @@ export function create(o) {
       inv('guide', IC[0], IC[1], 'LOX tank');
     }
 
-    // ======== THE PUMP, the start shot: its intake (two chrome posts, the physics' mouth), a clear trough between the physics'
-    // walls up onto the plinth into its DRUM (a cowl round the ball where the pump holds it, a red band, its intake rim lit), then
-    // THE HELIX: a clear frosted pipe round the ball's own path, once and a half round the tank, red bands and brackets to the
-    // tank; out over the tank's top along a chrome chute that comes down over the deck as far as it clears a ball on it ========
+    // ======== THE PUMP, the start shot, and THE ICE RUN (design pass 2026-12-03, option B approved: no tubes and no wires).
+    // Its intake: two chrome posts (the physics' gate), a mouth flared wide to the left flipper, tapering into a channel carved in
+    // frosted ice, lit blue from inside; the cryo-pump's DRUM where it holds the ball (frosted steel, an amber ring round its
+    // intake: the start shot's lamp); then the run spirals once and a half round the LOX tank, icicles under its outer lip,
+    // frozen to the tank by ice struts, and comes down over the tank's top onto the deck (the ball's own path: SIM.PUMP) ========
     const PU = SIM.PUMP, HS = PU.holdS;
+    // a U channel swept along a plan: its floor (dished `dip`), and two walls with half-round tops; fn(i, sd) -> { wIn, wOut,
+    // zb (the floor's top), zt (the walls' top), zBase (their foot), dip, thick, and per side (sd) a, the wall's inner face,
+    // and bLow under hSplit: its outer face held in below that height (a flange over the ball's head above it) }
+    const sweepU = (plan, fn, floorMat, wallMat) => {
+      const fl = new GB(); sweepFaces(fl, plan, (i) => { const q = fn(i), out = []; for (let k = 0; k <= 10; k++) { const l = q.wIn - 2 * q.wIn * k / 10; out.push([l, q.zb + (q.dip || 0) * (l / q.wIn) * (l / q.wIn)]); } for (let k = 0; k <= 10; k++) out.push([-q.wIn + 2 * q.wIn * k / 10, q.zb - (q.thick || 2.5)]); return out; }); scene.add(new Mesh(fl.geo(), floorMat));
+      for (const sd of [1, -1]) { const wg = new GB(); sweepFaces(wg, plan, (i) => { const q = fn(i, sd), a = q.a != null ? q.a : q.wIn - 0.5, b = q.wOut, rr = (b - a) / 2, c = (a + b) / 2, out = [[sd * a, q.zBase]];
+          for (let k = 0; k <= 10; k++) { const t = Math.PI - k / 10 * Math.PI; out.push([sd * (c + Math.cos(t) * rr), q.zt + Math.sin(t) * rr]); }
+          const bl = q.bLow != null ? Math.min(q.bLow, b) : b, step = bl < b - 0.05 && q.hSplit > q.zBase && q.hSplit < q.zt, h1 = step ? Math.min(q.zt, q.hSplit + Math.min(1.2, b - bl)) : (q.zBase + q.zt) / 2, h0 = step ? q.hSplit : h1;
+          out.push([sd * b, h1], [sd * (step ? bl : b), h0], [sd * (step ? bl : b), q.zBase]); const bb = step ? bl : b; for (let k = 1; k < 6; k++) out.push([sd * (bb - (bb - a) * k / 6), q.zBase]); return out; }); scene.add(new Mesh(wg.geo(), wallMat)); }
+    };
+    // WHERE A FREE BALL CAN BE in this room, as the physics keeps it: its centre clear by R of every wall and post of its
+    // floor (not the drops, one-way walls and gates it goes through), on floor 1 on the deck, and reached from the open
+    // floor (FREE4, a 1-unit grid per floor); and how far out a part's face can stand from its path (p, its lateral L, side
+    // sd: from a to b) over heights z0 to z1 with no such ball reaching it (capOut; a ball is a sphere R over its floor). The
+    // ice run's walls, its drum and the girder's are held to it: drawn as the model drew them, flared, they stood where balls roll
+    const FREE4 = (() => { const W4 = 600, H4 = 1000, N4 = W4 * H4, out = [];
+      for (let fl = 0; fl < 2; fl++) { const G = new Uint8Array(N4);
+        if (fl === 0) G.fill(1); else { let x0 = 1e9, x1 = -1e9, ya = 1e9, yb = -1e9; for (const [x, y] of DECKP) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); ya = Math.min(ya, y - y4); yb = Math.max(yb, y - y4); }
+          for (let ly = Math.max(0, Math.floor(ya)); ly <= Math.min(H4 - 1, Math.ceil(yb)); ly++) for (let x = Math.max(0, Math.floor(x0)); x <= Math.min(W4 - 1, Math.ceil(x1)); x++) G[ly * W4 + x] = inPoly(DECKP, x, y4 + ly) ? 1 : 0; }
+        const block = (x0, x1, ya, yb, test) => { for (let ly = Math.max(0, Math.floor(ya - y4)); ly <= Math.min(H4 - 1, Math.ceil(yb - y4)); ly++) for (let x = Math.max(0, Math.floor(x0)); x <= Math.min(W4 - 1, Math.ceil(x1)); x++) { const k = ly * W4 + x; if (G[k] && test(x, y4 + ly)) G[k] = 0; } };
+        for (const q of SIM.SEG) { if (q[4] === 3 || q[4] === 4 || q[4] === 5) continue; const f = q[7]; if (f != null && f >= 0 && f !== fl) continue;
+          const rr = R + (q[6] || 0) - 0.3; if (Math.max(q[1], q[3]) < y4 - rr || Math.min(q[1], q[3]) > y4 + H4 + rr) continue;
+          const dx = q[2] - q[0], dy = q[3] - q[1], l2 = dx * dx + dy * dy || 1e-9;
+          block(Math.min(q[0], q[2]) - rr, Math.max(q[0], q[2]) + rr, Math.min(q[1], q[3]) - rr, Math.max(q[1], q[3]) + rr, (x, y) => { let u = ((x - q[0]) * dx + (y - q[1]) * dy) / l2; u = u < 0 ? 0 : u > 1 ? 1 : u; const ex = x - q[0] - dx * u, ey = y - q[1] - dy * u; return ex * ex + ey * ey < rr * rr; }); }
+        for (const c of SIM.CIRC) { if (c[3] === 2) continue; const f = c[5]; if (f != null && f >= 0 && f !== fl) continue; const rr = R + c[2] - 0.3; if (c[1] < y4 - rr || c[1] > y4 + H4 + rr) continue;
+          block(c[0] - rr, c[0] + rr, c[1] - rr, c[1] + rr, (x, y) => (x - c[0]) ** 2 + (y - c[1]) ** 2 < rr * rr); }
+        // (reached: flooded from the open floor before the flippers, or the deck's middle)
+        const Rch = new Uint8Array(N4), st = new Int32Array(N4), DK8 = [-1, 1, -W4, W4, -W4 - 1, -W4 + 1, W4 - 1, W4 + 1]; let sp = 0;
+        for (const [x, ly] of fl ? [[300, 100], [420, 110], [200, 60]] : [[300, 820], [150, 620], [460, 640], [300, 470]]) { const k = ly * W4 + x; if (G[k] && !Rch[k]) { Rch[k] = 1; st[sp++] = k; } }
+        while (sp) { const k = st[--sp], x = k % W4; if (x === 0 || x === W4 - 1) continue; for (let j = 0; j < 8; j++) { const k2 = k + DK8[j]; if (k2 < 0 || k2 >= N4 || !G[k2] || Rch[k2]) continue; Rch[k2] = 1; st[sp++] = k2; } }
+        out.push(Rch); }
+      return (x, y, fl) => { const xi = Math.round(x), li = Math.round(y - y4); return xi >= 0 && xi < W4 && li >= 0 && li < H4 && out[fl][li * W4 + xi] === 1; }; })();
+    const reachAt = (x, y, z0, z1, fl, ox, oy) => { const Hc = (fl ? DK : 0) + R, dh = Math.min(z1, Math.max(z0, Hc)) - Hc; if (Math.abs(dh) >= R) return false;
+      const rb = Math.sqrt(R * R - dh * dh); for (let t = 0; t <= rb; t += 1) for (let u = -rb; u <= rb; u += 1) if (t * t + u * u <= rb * rb && FREE4(x + ox * t - oy * u, y + oy * t + ox * u, fl)) return true; return false; };
+    const capOut = (p, L, sd, a, b, z0, z1) => { const ox = L[0] * sd, oy = L[1] * sd; let o = a; for (let w = a; w <= b + 1e-6; w += 0.5) { const x = p[0] + ox * w, y = p[1] + oy * w; if (reachAt(x, y, z0, z1, 0, ox, oy) || reachAt(x, y, z0, z1, 1, ox, oy)) break; o = w; } return Math.max(a, o < b ? o - 0.8 : o); };
+    // (a part standing r round (x, y) over heights z0 to z1: does any free ball reach it)
+    const touches = (x, y, r, z0, z1) => { for (const fl of [0, 1]) { const Hc = (fl ? DK : 0) + R, dh = Math.min(z1, Math.max(z0, Hc)) - Hc; if (Math.abs(dh) >= R) continue; const rr = r + Math.sqrt(R * R - dh * dh);
+      for (let dy = -rr; dy <= rr; dy += 1) for (let dx = -rr; dx <= rr; dx += 1) if (dx * dx + dy * dy <= rr * rr && FREE4(x + dx, y + dy, fl)) return true; } return false; };
+    // (a channel's two walls held in: the wall's outer face where balls reach under hs, a flange over their heads above it;
+    // if no wall fits, its inner face comes in, down to R + 0.6 off the path)
+    const holdIn = (p, L, wIn, wOut, zBase, zt, flange) => { const r = {}, hs = 2 * R + 0.4, zTop = zt + (wOut - wIn) / 2;
+      for (const sd of [1, -1]) { const one = zBase >= hs - 0.01 || zTop <= hs + 6, low = capOut(p, L, sd, wIn - 0.5, wOut, zBase, one ? zTop : hs), top = one ? low : capOut(p, L, sd, wIn - 0.5, wOut, hs, zTop), lo = Math.min(low, top);
+        const a = lo >= wIn + 1.5 ? wIn - 0.5 : Math.max(R + 0.6, lo - 2.2), bLow = Math.max(lo, a + 1.6), b = flange ? Math.max(bLow, Math.min(wOut, top)) : bLow;
+        r[sd] = { a, b, bLow, hs: one ? zBase : hs }; } return r; };
+    // (the held-in faces smoothed along the path, never out past any sample's own limit: a running minimum over nine samples,
+    // then a mean over seven of those; a ragged limit drew a wavy wall)
+    const smoothIn = (H) => { for (const sd of [1, -1]) for (const key of ['bLow', 'b']) { const v = H.map((h) => h[sd][key]), m = v.map((_, i) => Math.min(...v.slice(Math.max(0, i - 4), i + 5)));
+        H.forEach((h, i) => { let t = 0, c = 0; for (let k = Math.max(0, i - 3); k <= Math.min(m.length - 1, i + 3); k++) { t += m[k]; c++; } h[sd][key] = t / c; }); }
+      for (const h of H) for (const sd of [1, -1]) { const q = h[sd]; q.b = Math.max(q.b, q.bLow); q.a = Math.min(q.a, q.bLow - 1.6); } };
+    // the room's ice: frosted, lit from within, a clear coat
+    const ICE = new MeshPhysicalMaterial({ color: 0xE2F6FF, map: frostT(5, 1), emissive: new Color('#3FA9E0'), emissiveIntensity: 0.32, transparent: true, opacity: 0.88, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 1.0 });
     {
       for (const g0 of PU.gate) { tube(M.chrome, [[g0[0], g0[1], 0], [g0[0], g0[1], 26]], 4.6, 14); acorn(g0[0], g0[1], 26, 4.4); castShadow((c) => { c.beginPath(); c.arc(g0[0], g0[1], 5, 0, Math.PI * 2); c.fill(); }, 26, 0.45, null, g0[1]); inv('post', g0[0], g0[1], 'pump intake post'); }
-      // the trough: its floor under the ball, its walls at the physics' (railSide 22, from 8 to where it is on the plinth)
-      const tp = rp(PU, 2, 0, HS + 2), plan = tp.map((p) => [p[0], p[1]]);
-      sweep(MT.trough, plan, (i) => boxProf(21, tp[i][2] - 1.2, tp[i][2] - 0.1));
-      const tw = rp(PU, 2, 8, TK.pumpIn + 6), wplan = tw.map((p) => [p[0], p[1]]);
-      for (const sd of [1, -1]) { sweep(MT.trough, wplan, (i) => boxProf(0.6, 0, tw[i][2] + R + 5, sd * 22)); }
-      { const Lw = laterals(wplan, false); for (const sd of [1, -1]) tube(M.chrome, tw.map((p, i) => [p[0] + Lw[i][0] * sd * 22, p[1] + Lw[i][1] * sd * 22, p[2] + R + 5.4]), 0.7, 6); }
-      // the drum, its axis along the ride where the pump holds the ball, its inside round the ball (16.5), its outside 21.8
-      // (16 long, its middle 2 past the hold: 24 long round the hold, its mouth stood 5 past the trough's bend and a ball turning in
-      // swept through its rim)
-      const c0 = SIM.railPos(PU, HS + 2), c1 = SIM.railPos(PU, HS + 6), cm = SIM.railPos(PU, HS - 2), ax = [c1[0] - cm[0], c1[1] - cm[1], c1[2] - cm[2]];
-      const DRL = 16, dprof = [[16.5, -DRL / 2], [19.6, -DRL / 2 - 0.4], [21.6, -DRL / 2 + 2.2], [21.6, DRL / 2 - 2.2], [19.6, DRL / 2 + 0.4], [16.5, DRL / 2]];
-      lput(MT.steelLt, along(new LatheGeometry(dprof.map(([r, h]) => new Vector2(r, h)), 48), c0[0], c0[1], c0[2] + R, ax[0], ax[1], ax[2]));
-      lput(std({ color: 0x0B1218, roughness: 0.8, side: BackSide }), along(new CylinderGeometry(16.6, 16.6, DRL + 0.6, 40, 1, true), c0[0], c0[1], c0[2] + R, ax[0], ax[1], ax[2]));
-      lput(MT.red, along(new CylinderGeometry(21.8, 21.8, 6, 48, 1, true), c0[0], c0[1], c0[2] + R, ax[0], ax[1], ax[2]));
-      // its intake rim, lit (the start shot's lamp): at the drum's mouth, facing down the trough
-      const L0 = Math.hypot(...ax), u = [ax[0] / L0, ax[1] / L0, ax[2] / L0];
-      TNKB.drumMat = LAMPM('#46D7FF', 0.4);
-      const rim = new Mesh(new TorusGeometry(18.4, 1.9, 12, 48), TNKB.drumMat); rim.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), new Vector3(u[0], u[2], u[1])); rim.position.set(WX(c0[0] - u[0] * (DRL / 2 + 0.2)), c0[2] + R - u[2] * (DRL / 2 + 0.2), WZ(c0[1] - u[1] * (DRL / 2 + 0.2))); scene.add(rim);
-      TNKB.drumGlow = new Mesh(flat(new PlaneGeometry(70, 70)), glowMat('#46D7FF', 0)); TNKB.drumGlow.position.set(WX(FP.pumpMouth[0]), 1.2, WZ(F4(FP.pumpMouth[1]))); TNKB.drumGlow.renderOrder = 2; scene.add(TNKB.drumGlow);
-      castShadow((c) => { c.beginPath(); c.arc(c0[0], c0[1], 21, 0, Math.PI * 2); c.fill(); }, c0[2] + R + 20, 0.45, null, c0[1]);
-      inv('moving', c0[0], c0[1], 'pump drum');
-      TNKB.info.drum = { at: [+c0[0].toFixed(1), +(c0[1] - y4).toFixed(1), +(c0[2] + R).toFixed(1)], r: 21.8 };
+      const all = rp(PU, 3, 0, PU.L), plan = all.map((p) => [p[0], p[1]]), n = all.length, Lr = laterals(plan, false);
+      // (its floor sunk by the slope where it is steep: the ball is drawn R over its path)
+      const sg = all.map((p, i) => { const a = all[Math.max(0, i - 1)], b = all[Math.min(n - 1, i + 1)], dp = Math.hypot(b[0] - a[0], b[1] - a[1]), dz = Math.abs(b[2] - a[2]), L3 = Math.hypot(dp, dz) || 1; return Math.min(22, R * (L3 / Math.max(dp, 1e-3) - 1)); });
+      // (the channel's walls held in to the physics: its intake's walls are FP.pumpHalf - 2 out, its posts the gate's; the run
+      // over the plinth inside the island's circle, and the deck's railing where it crosses the deck; R + 4 where it comes down
+      // to the deck, walled there. The model's mouth flared to 44: balls on the floor stood in it)
+      const wIn = (i) => R + 1.5 + 2.5 * Math.pow(1 - clamp(all[i][3] / 12, 0, 1), 2);
+      const qa = all.map((p, i) => { const z = p[2] - sg[i], zBase = z < 30 ? 0 : z - 8, zt = z + R + 4, h = holdIn(p, Lr[i], wIn(i), wIn(i) + 7, zBase, zt);
+        return { wIn: wIn(i), zb: z + 0.5, zt, zBase, dip: 4 * ss(4, 18, p[3]), h }; });
+      smoothIn(qa.map((q) => q.h)); for (const q of qa) q.wIn = Math.min(q.wIn, q.h[1].bLow - 0.4, q.h[-1].bLow - 0.4);
+      sweepU(plan, (i, sd) => { const q = qa[i]; if (!sd) return q; const h = q.h[sd]; return { ...q, a: h.a, wOut: h.b, bLow: h.bLow, hSplit: h.hs }; }, ICE, ICE);
+      // its light: a glow strip along the run's floor
+      const gl = new GB(); sweepFaces(gl, plan, (i) => { const z = all[i][2] - sg[i]; return boxProf(qa[i].wIn * 0.55, z + 0.6, z + 0.9); }); scene.add(new Mesh(gl.geo(), new MeshBasicMaterial({ color: new Color('#5FD4FF'), transparent: true, opacity: 0.35, toneMapped: false })));
+      // icicles under the outer lip, where the run is up off the floor
+      const icM = new MeshPhysicalMaterial({ color: 0xEAF8FF, emissive: new Color('#5FC4F0'), emissiveIntensity: 0.25, transparent: true, opacity: 0.85, roughness: 0.2, clearcoat: 1 });
+      for (let i = 4; i < n; i += 4) { const p = all[i], z = p[2] - sg[i]; if (z < 26) continue; for (const sd of [1, -1]) { const L = 4 + 6 * fhHash(i, sd + 3), h = qa[i].h[sd], o = (h.a + h.bLow) / 2, x = p[0] + Lr[i][0] * sd * o, y = p[1] + Lr[i][1] * sd * o;
+        if (reachAt(x, y, z - 8 - L, z - 8, 0, Lr[i][0] * sd, Lr[i][1] * sd) || reachAt(x, y, z - 8 - L, z - 8, 1, Lr[i][0] * sd, Lr[i][1] * sd) || reachAt(x, y, z - 8 - L, z - 8, 0, -Lr[i][0] * sd, -Lr[i][1] * sd) || reachAt(x, y, z - 8 - L, z - 8, 1, -Lr[i][0] * sd, -Lr[i][1] * sd)) continue;
+        const m = new Mesh(new CylinderGeometry(1.6, 0, L, 8), icM); m.position.set(WX(x), z - 8 - L / 2, WZ(y)); scene.add(m); } }
+      // the cryo-pump's drum where it holds the ball: a frosted steel housing, an amber ring round its intake (22 across, inside
+      // the intake's walls: the model's 26.5 stood out over the floor where the walls end)
+      { const i = all.findIndex((p) => p[3] >= HS), p = all[Math.max(0, i)], q = all[Math.min(n - 1, i + 2)], d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+        lput(MT.steelLt, along(new CylinderGeometry(20.6, 20.6, 30, 48, 1, true), p[0], p[1], p[2] + R, d[0], d[1], d[2]));
+        lput(MT.frostPipe, along(new CylinderGeometry(21.8, 21.8, 8, 48, 1, true), p[0], p[1], p[2] + R, d[0], d[1], d[2]));
+        TNKB.drumMat = LAMPM('#FFB347', 0.9); lput(TNKB.drumMat, along(new TorusGeometry(20.6, 1.6, 10, 40).rotateX(Math.PI / 2), p[0] - d[0] * 0.6, p[1] - d[1] * 0.6, p[2] + R - d[2] * 0.6, d[0], d[1], d[2]));
+        TNKB.drumGlow = new Mesh(flat(new PlaneGeometry(80, 80)), glowMat('#FFB347', 0)); TNKB.drumGlow.position.set(WX(FP.pumpMouth[0]), 1.2, WZ(F4(FP.pumpMouth[1]))); TNKB.drumGlow.renderOrder = 4; scene.add(TNKB.drumGlow);
+        inv('moving', p[0], p[1], 'pump drum'); TNKB.info.drum = { at: [+p[0].toFixed(1), +(p[1] - y4).toFixed(1), +(p[2] + R).toFixed(1)], r: 21.8 }; }
+      // frozen to the tank: ice struts from the tank's flank to the run
+      const IC0 = P4([FP.island[0], FP.island[1]]);
+      for (let i = 10; i < n; i += 14) { const p = all[i], z = p[2] - sg[i]; if (z < 26) continue; const dx = p[0] - IC0[0], dy = p[1] - IC0[1], L2 = Math.hypot(dx, dy) || 1; tube(icM, [[IC0[0] + dx / L2 * FP.tankR, IC0[1] + dy / L2 * FP.tankR, z - 4], [p[0] - dx / L2 * (qa[i].wIn - 2), p[1] - dy / L2 * (qa[i].wIn - 2), z - 4]], 2.6, 8); }
+      for (let i = 1; i < n; i++) { const a = all[i - 1], b = all[i]; shadowSeg.push([a[0], a[1], b[0], b[1], (a[2] + b[2]) / 2, 52, 0.16]); }
+      TNKB.info.pump = { L: +PU.L.toFixed(1), hold: +HS.toFixed(1) };
+      inv('guide', 90, F4(300), 'ice run'); inv('guide', 160, F4(210), 'ice run (over the tank)');
     }
-    // the helix: from the drum's far end to where it leaves the tank's top (the pipe), then the chute
+    // ======== OPTION B's LOWER HALF (the owner's pick on sheet J: "use the gauge bumpers and leak valve targets on opposite
+    // sides. Make the gauge bumpers a little bigger"). THE GAUGE BUMPERS (SIM.TGAUGES; Pressurise: all three into the red), right
+    // of the well: a gunmetal flange, a body of lit frosted ice (the bumper's light), the chrome ring that kicks (the physics'
+    // circle), and a steel gauge case: a cream dial under a glass dome, its orange needle reading the gauge's pressure (g.F.gauge,
+    // K.GAUGE_N hits to the red: the needle eased round, TNKB.update) ========
     {
-      let sPipe1 = PU.L, sWire1 = PU.L;
-      for (let i = 0; i < PU.n; i++) if (PU.S[i] > HS + 200 && Math.hypot(PU.X[i] - IC[0], PU.Y[i] - IC[1]) > IR - 14) { sPipe1 = PU.S[i]; break; }
-      // (the chute's last place clear of a ball on the deck: its rails under the ball 2R + 2 over the deck, where it is over the deck)
-      for (let i = 0; i < PU.n; i++) if (PU.S[i] > sPipe1 && onDeck(PU.X[i], PU.Y[i]) && PU.Z[i] < DK + 2 * R + 2) { sWire1 = PU.S[i]; break; }
-      const hp = rp(PU, 3, HS + 12, sPipe1), hc = hp.map((p) => [p[0], p[1], p[2] + R]);
-      tube(MT.pipe, hc, 18.5, 22, false);
-      // its rails, under the ball, inside the pipe
-      { const Lh = laterals(hp.map((p) => [p[0], p[1]]), false); for (const sd of [1, -1]) tube(M.chrome, hp.map((p, i) => [p[0] + Lh[i][0] * sd * 6.5, p[1] + Lh[i][1] * sd * 6.5, p[2] + 0.1]), 1.5, 6); }
-      // its red bands, and a bracket from each to the tank
-      let acc = 40;
-      for (let i = 1; i < hc.length - 1; i++) { acc += Math.hypot(hc[i][0] - hc[i - 1][0], hc[i][1] - hc[i - 1][1], hc[i][2] - hc[i - 1][2]); if (acc < 78) continue; acc = 0;
-        const d = [hc[i + 1][0] - hc[i - 1][0], hc[i + 1][1] - hc[i - 1][1], hc[i + 1][2] - hc[i - 1][2]];
-        const m = new TorusGeometry(19.3, 2.2, 10, 32).applyMatrix4(new Matrix4().compose(new Vector3(WX(hc[i][0]), hc[i][2], WZ(hc[i][1])), new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), new Vector3(d[0], d[2], d[1]).normalize()), new Vector3(1, 1, 1)));
-        lput(MT.red, m);
-        const dx = hc[i][0] - IC[0], dy = hc[i][1] - IC[1], L2 = Math.hypot(dx, dy); if (L2 < TR + 20) continue;
-        tube(MT.steelLt, [[IC[0] + dx / L2 * TR, IC[1] + dy / L2 * TR, hc[i][2] + 4], [hc[i][0] - dx / L2 * 19, hc[i][1] - dy / L2 * 19, hc[i][2] + 4]], 2.0, 6); }
-      for (let i = 1; i < hp.length; i++) { const a = hp[i - 1], b = hp[i]; shadowSeg.push([a[0], a[1], b[0], b[1], (a[2] + b[2]) / 2 + R, 34, 0.18]); }
-      // the chute out over the tank's top: two rails under the ball and two at its sides, hoops under it, from inside the pipe's
-      // end down to where it last clears a ball on the deck
-      const wp = rp(PU, 3, sPipe1 - 12, sWire1), wc = wp.map((p) => new Vector3(WX(p[0]), p[2] + R, WZ(p[1]))), n = wc.length;
-      const Tn = wc.map((p, i) => wc[Math.min(n - 1, i + 2)].clone().sub(wc[Math.max(0, i - 2)]).normalize());
-      const sideH = (t) => new Vector3(t.z, 0, -t.x).normalize();
-      const at = (i, a, c) => { const s = sideH(Tn[i]), nn = Tn[i].clone().cross(s).normalize(); if (nn.y < 0) nn.negate(); return wc[i].clone().addScaledVector(s, a).addScaledVector(nn, c); };
-      const toG = (v) => [v.x + 300, v.z + 1500, v.y];
-      for (const [a, c] of [[7, -15], [-7, -15], [17, 3], [-17, 3]]) tube(M.wireChrome, wc.map((v, i) => toG(at(i, a, c))), 1.8, 6);
-      let ah = 1e9; for (let i = 1; i < n - 1; i++) { ah += wc[i].distanceTo(wc[i - 1]); if (ah < 30) continue; ah = 0; const s = sideH(Tn[i]), nn = Tn[i].clone().cross(s).normalize(); if (nn.y < 0) nn.negate();
-        const q = []; for (let k = 0; k <= 10; k++) { const ph = (10 - 200 * k / 10) * D2R; q.push(toG(wc[i].clone().addScaledVector(s, Math.cos(ph) * 17.6).addScaledVector(nn, Math.sin(ph) * 17.6))); } tube(M.wireChrome, q, 1.2, 6); }
-      for (let i = 1; i < wp.length; i++) { const a = wp[i - 1], b = wp[i]; if (onDeck(b[0], b[1])) deckSh.push([(c) => { c.lineWidth = 30; c.lineCap = 'round'; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); }, Math.max(1, (a[2] + b[2]) / 2 + R - DK), 0.16]); else shadowSeg.push([a[0], a[1], b[0], b[1], (a[2] + b[2]) / 2 + R, 26, 0.2]); }
-      TNKB.info.pump = { pipeTo: +sPipe1.toFixed(1), chuteTo: +sWire1.toFixed(1), L: +PU.L.toFixed(1), chuteEnd: SIM.railPos(PU, sWire1).map((v, k) => +(k === 1 ? v - y4 : v).toFixed(1)) };
-      inv('guide', 90, F4(300), 'helix'); inv('guide', 160, F4(210), 'pump chute');
+      const GUN = std({ color: 0x3C454F, metalness: 0.8, roughness: 0.34 }), CHR = std({ color: 0xF2F5F8, metalness: 0.92, roughness: 0.15 });
+      const lathe = (P, seg) => new LatheGeometry(P.map(([r, h]) => new Vector2(r, h)), seg || 64);
+      // the dial: blue to 22%, red from 76%, ticks, LOX PSI; its needle is a part of its own (it moves)
+      const DIAL = (() => { const c = cv(256, 256), g = c.getContext('2d'), a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
+        const rg = g.createRadialGradient(118, 112, 8, 128, 128, 128); rg.addColorStop(0, '#F6F1E4'); rg.addColorStop(0.8, '#DED5C0'); rg.addColorStop(1, '#8E8470');
+        g.fillStyle = rg; g.beginPath(); g.arc(128, 128, 128, 0, 7); g.fill(); g.lineCap = 'butt';
+        g.lineWidth = 13; g.strokeStyle = '#2F78BE'; g.beginPath(); g.arc(128, 128, 97, a0, a0 + (a1 - a0) * 0.22); g.stroke();
+        g.strokeStyle = '#C8341F'; g.beginPath(); g.arc(128, 128, 97, a0 + (a1 - a0) * 0.76, a1); g.stroke();
+        for (let i = 0; i <= 40; i++) { const a = a0 + (a1 - a0) * i / 40, mj = i % 5 === 0; g.strokeStyle = '#1C2026'; g.lineWidth = mj ? 4.5 : 2; g.beginPath(); g.moveTo(128 + Math.cos(a) * (mj ? 74 : 83), 128 + Math.sin(a) * (mj ? 74 : 83)); g.lineTo(128 + Math.cos(a) * 104, 128 + Math.sin(a) * 104); g.stroke(); }
+        g.fillStyle = '#1C2026'; g.font = 'bold 25px Helvetica, Arial'; g.textAlign = 'center'; g.fillText('LOX', 128, 172); g.font = 'bold 17px Helvetica, Arial'; g.fillText('PSI', 128, 194);
+        const t = ctex(c); t.anisotropy = maxAniso; return t; })();
+      const GLASS = new MeshPhysicalMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.16, roughness: 0.02, clearcoat: 1, clearcoatRoughness: 0.02, depthWrite: false });
+      const NEEDLE = std({ color: 0xE2481E, emissive: 0xE2481E, emissiveIntensity: 0.22, roughness: 0.4 }), NSH = new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false });
+      const HUB = std({ color: 0x2A2E35, metalness: 0.6, roughness: 0.3 });
+      for (const b of bumps) { if (b.tgauge == null) continue;
+        // (its sizes the model's, for the physics' circle: x1.15 across at 23, x1.1 up; its rings and cap held to 22.6 across,
+        // inside the circle: the model's stood 0.2 out of it, into balls glancing off)
+        const x = b.x, y = b.y, S = b.r / 20, H = 1.1, atB = (geo, h) => geo.scale(S, H, S).translate(WX(x), h * H, WZ(y));
+        b.bodyMat = new MeshPhysicalMaterial({ color: 0xBFEFFF, emissive: new Color('#46C8FF'), emissiveIntensity: 0.85, roughness: 0.3, map: frostT(2, 1), clearcoat: 1, clearcoatRoughness: 0.1 });
+        lput(GUN, atB(lathe([[0, 0.1], [23, 0.1], [23.4, 1.2], [22.2, 2.8], [18, 3.4], [17, 3.4]]), 0));
+        scene.add(new Mesh(atB(new CylinderGeometry(16.5, 16.5, 9.2, 48, 1, true), 3.4 + 4.6), b.bodyMat));
+        lput(CHR, atB(flat(new TorusGeometry(17.95, 1.7, 14, 56)), 13.2));
+        lput(GUN, atB(new CylinderGeometry(15.2, 15.2, 2.4, 40), 13.2));
+        lput(GUN, atB(lathe([[0, 14.6], [18.9, 14.6], [19.6, 15.6], [19.6, 22], [19.1, 23.2], [17.6, 23.4], [0, 23.4]]), 0));
+        lput(CHR, atB(flat(new TorusGeometry(18.4, 1.7, 14, 56)), 23.5));
+        const hF = 23.5 * H, face = new Mesh(flat(new CircleGeometry(17, 64)), std({ map: DIAL, roughness: 0.5, emissive: 0xFFFFFF, emissiveMap: DIAL, emissiveIntensity: 0.16 })); face.position.set(WX(x), hF, WZ(y)); face.scale.set(S, 1, S); scene.add(face);
+        // the needle (its pivot the dial's middle, along +x; turned by TNKB.update), its shadow on the dial, the hub over it
+        const k8 = 17 * S / 128, mk = (mat, dx, dz, h) => { const m = new Mesh(new BoxGeometry(110 * k8, 0.3, 6 * k8).translate(37 * k8, 0, 0), mat); m.position.set(WX(x) + dx, h, WZ(y) + dz); scene.add(m); return m; };
+        b.nsh = mk(NSH, 3 * k8, 5 * k8, hF + 0.12); b.nsh.renderOrder = 8; b.needle = mk(NEEDLE, 0, 0, hF + 0.3);
+        { const hb = new Mesh(new SphereGeometry(12 * k8, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), HUB); hb.scale.y = 0.45; hb.position.set(WX(x), hF + 0.35, WZ(y)); scene.add(hb); }
+        const dome = new Mesh(new SphereGeometry(17.4, 48, 12, 0, Math.PI * 2, 0, 0.7), GLASS); dome.scale.set(S, 0.42 * H, S); dome.position.set(WX(x), 23.3 * H, WZ(y)); dome.renderOrder = 9; scene.add(dome);
+        b.glow = new Mesh(flat(new RingGeometry(20 * S, 36 * S, 64)), glowMat('#7FD8FF', 0.32)); b.glow.position.set(WX(x), 0.6, WZ(y)); b.glow.renderOrder = 7; scene.add(b.glow);
+        castShadow((c) => { c.beginPath(); c.arc(x + 3, y + 4, 21 * S, 0, Math.PI * 2); c.fill(); }, 22 * H, 0.42, null, y);
+        b.v = 0.1; b.vel = 0; b.top = 23.5 * H + 2;
+        inv('moving', x, y, 'gauge bumper'); }
+    }
+    // ======== THE LEAK TARGETS (SIM.LEAKS; Leak hunt: the lit one is the leak, g.F.leak) on THE LEAK BANK: each target's body a
+    // wedge from the side wall (TNK.leakBody: its roof falling 30 degrees from the wall to the face's upper end, its underside 30
+    // back up to the wall), the three one moulded bank along the wall, the room's frost, its edges rounded (2 inside the
+    // physics' 3). Each target a frosted face lit from behind with the valve's wheel (cyan: a leak to find) in a chrome frame,
+    // its red handwheel on top, its face to the right flipper (the physics' normal) ========
+    {
+      const LBD = SIM.TNK.leakBody, X0 = LBD[0][0][0], BH = 26;
+      { const P = []; for (const q of LBD) P.push(...q); const outl = P.concat([[X0 - 8, P[P.length - 1][1]], [X0 - 8, P[0][1]]]);
+        // (the front corners rounded 5, the notches between the wedges at the wall filleted 6; behind the wall, square)
+        const g2 = grow(outl, 2), rr = g2.map((p, i) => (i >= P.length ? 0.01 : i % 4 === 1 || i % 4 === 2 ? 5 : 6));
+        const bank = cleanPoly(roundPoly(g2, rr, 8));
+        // (frosted all over, as the saddle's top and the ice run: its sides the frost in shade, its rounded edges the light band; the
+        // navy steel sides the saddle has read as black slabs this big, holes in the wall)
+        fpr2(MT.frost, MT.frostFlat, bank, 0, BH, 2.6, { uvBox: [X0 - 8, P[0][1], 80, 240], dome: 0.25 });
+        castShadow((c) => { c.beginPath(); bank.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, BH, 0.5, null, P[0][1] + 100);
+        TNKB.leakBank = bank; inv('guide', X0 + 20, (P[0][1] + P[P.length - 1][1]) / 2, 'leak bank'); }
+      const GUN = std({ color: 0x3C454F, metalness: 0.8, roughness: 0.34 }), CHR = std({ color: 0xF2F5F8, metalness: 0.92, roughness: 0.15 }), RED = std({ color: 0xC22A1C, roughness: 0.38, metalness: 0.2 });
+      SIM.LEAKS.forEach((si) => { const T = SIM.STANDS[si], S = stands[si], x = T[0], y = T[1], n = [T[5], T[6]], t = [T[2], T[3]], ang = Math.atan2(n[1], n[0]);
+        const rect = (w, d, off) => cleanPoly(roundPoly([[-w, -d], [w, -d], [w, d], [-w, d]], Math.min(2.2, d * 0.9), 6)).map(([u, v]) => [x + t[0] * u + n[0] * (v + off), y + t[1] * u + n[1] * (v + off)]);
+        { const g = new GB(); filletPrism(g, rect(16, 6, -3), 0, 4, 1.2, { dome: 0.5 }); lput(GUN, g.geo()); }
+        { const g = new GB(); filletPrism(g, rect(T[4], 3.2, 0), 4, 33, 1.6, { dome: 0.6 }); lput(CHR, g.geo()); }
+        const f = new Mesh(new PlaneGeometry(22, 26), S.faceMat); f.position.set(WX(x + n[0] * 3.4), 18.5, WZ(y + n[1] * 3.4)); f.rotation.y = -ang + Math.PI / 2; scene.add(f);
+        const hx = x - n[0] * 0.5, hy = y - n[1] * 0.5;
+        lput(CHR, placed(new CylinderGeometry(1.2, 1.2, 6, 12), hx, hy, 36));
+        lput(RED, placed(flat(new TorusGeometry(6.2, 1.25, 10, 32)), hx, hy, 39));
+        for (let k = 0; k < 3; k++) { const a = k * Math.PI * 2 / 3; lput(RED, new BoxGeometry(6.2, 1.1, 1.1).translate(3.1, 0, 0).rotateY(a).translate(WX(hx), 39, WZ(hy))); }
+        lput(CHR, placed(new SphereGeometry(1.8, 12, 8), hx, hy, 39.2));
+        castShadow((c) => { c.beginPath(); c.ellipse(x - n[0] * 8, y - n[1] * 8, 18, 9, ang + Math.PI / 2, 0, Math.PI * 2); c.fill(); }, 34, 0.42, null, y);
+        S.glow = new Mesh(flat(new RingGeometry(0.01, 18, 48)), glowMat('#7FE6FF', 0)); S.glow.position.set(WX(x + n[0] * 12), 0.6, WZ(y + n[1] * 12)); S.glow.renderOrder = 7; scene.add(S.glow);
+        inv('moving', x, y, 'leak target'); });
     }
 
-    // ======== THE DRAIN VALVE's HOOD: a frosted arch at the tank's foot, its mouth to the right flipper (TNK.hood: its inside on
-    // the physics' walls less their 3, its outside on them plus 3), a red band and steel ribs round it, its mouth's rim lit; the
-    // hole inside (built with the saucers); THE OXYGEN TAP strapped across its top, its lamp and band lit with it; three lamps on
-    // the arch's face, Chill-down's count ========
-    {
-      // (its arch's middle 25 up: at 16 the spillway's ball, coming in at its back 9 over the floor, went through its roof)
-      const VA = FP.valve[2], HL = FP.valve[4], IN = FP.valve[3] - 3, OUT = FP.valve[3] + 2, CY = 25;
-      const g = new Group(); g.position.set(WX(FP.valve[0]), 0, WZ(F4(FP.valve[1]))); g.rotation.y = -VA * D2R; scene.add(g);
-      const hm = std({ map: frostT(2, 1), roughness: 0.5, metalness: 0.1, side: DoubleSide });
-      const arcGeo = (r, len) => new CylinderGeometry(r, r, len, 48, 1, true, Math.PI / 2, Math.PI).rotateX(Math.PI / 2);
-      g.add(atPos(new Mesh(arcGeo(OUT, HL), hm), 0, CY, -HL / 2));
-      g.add(atPos(new Mesh(arcGeo(IN, HL), std({ color: 0x1E2934, roughness: 0.6, side: DoubleSide })), 0, CY, -HL / 2));
-      for (const z of [0, -HL]) g.add(atPos(new Mesh(new RingGeometry(IN, OUT, 48, 1, 0, Math.PI), hm), 0, CY, z));
-      for (const s of [-1, 1]) { g.add(atPos(new Mesh(new BoxGeometry(OUT - IN, CY, HL), hm), s * (IN + OUT) / 2, CY / 2, -HL / 2)); }
-      for (const [z, t, m] of [[-26, 1.5, MT.red], [-7, 1.1, MT.steelLt], [-44, 1.1, MT.steelLt]]) g.add(atPos(new Mesh(new TorusGeometry(OUT - 0.2, t, 10, 48, Math.PI), m), 0, CY, z));
-      TNKB.hoodRimMat = LAMPM('#DFF4FF', 0.35);
-      g.add(atPos(new Mesh(new TorusGeometry((IN + OUT) / 2, 1.9, 12, 48, Math.PI), TNKB.hoodRimMat), 0, CY, -2.2));
-      for (const s of [-1, 1]) g.add(atPos(new Mesh(new BoxGeometry(3.6, CY, 3.6), TNKB.hoodRimMat), s * (IN + OUT) / 2, CY / 2, -2.2));
-      // Chill-down's three lamps, on the arch's face
-      TNKB.chill = [60, 90, 120].map((a) => { const m = LAMPM('#46D7FF', 0.05), s = new Mesh(new SphereGeometry(2.4, 14, 8), m); s.scale.z = 0.5; s.position.set(Math.cos(a * D2R) * (IN + OUT) / 2 * -1, CY + Math.sin(a * D2R) * (IN + OUT) / 2, 0.8); g.add(s); return m; });
-      // THE OXYGEN TAP: the breathing-oxygen canister, across the hood's top at its middle, strapped down, its lamp on top
-      const cyl = CY + OUT + 8.6, cz = -HL / 2;
-      const can = new Group(); can.position.set(0, cyl, cz); g.add(can);
-      can.add(new Mesh(new CylinderGeometry(8.4, 8.4, 28, 24).rotateZ(Math.PI / 2), MT.tankG));
-      for (const s of [-1, 1]) { const d = new Mesh(new SphereGeometry(8.4, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).rotateZ(-s * Math.PI / 2), MT.tankG); d.position.x = s * 14; can.add(d); }
-      for (const x of [-8, 8]) can.add(atPos(new Mesh(new TorusGeometry(8.8, 1.2, 6, 24).rotateY(Math.PI / 2), MT.steelDk), x, 0, 0));
-      TNKB.tapBand = std({ color: 0xF4F1E8, emissive: 0x9CF2C8, emissiveIntensity: 0, roughness: 0.3 });
-      can.add(new Mesh(new CylinderGeometry(8.7, 8.7, 6, 24, 1, true).rotateZ(Math.PI / 2), TNKB.tapBand));
-      TNKB.tapLamp = LAMPM('#5FE39A', 0.1);
-      can.add(atPos(new Mesh(new SphereGeometry(4, 14, 10), TNKB.tapLamp), 0, 9.6, 0));
-      can.add(atPos(new Mesh(new CylinderGeometry(2, 2, 6, 10), M.chrome), 0, 7, 0));
-      TNKB.tapGlow = new Mesh(flat(new PlaneGeometry(56, 56)), glowMat('#5FE39A', 0)); TNKB.tapGlow.position.set(0, cyl + 14, cz); TNKB.tapGlow.renderOrder = 6; g.add(TNKB.tapGlow);
-      const VD = [Math.sin(VA * D2R), -Math.cos(VA * D2R)], bx = FP.valve[0] + VD[0] * HL / 2, by = F4(FP.valve[1] + VD[1] * HL / 2);
-      castShadow((c) => { c.save(); c.translate(bx, by); c.rotate(VA * D2R); c.fillRect(-OUT, -HL / 2, 2 * OUT, HL); c.restore(); }, CY + OUT + 16, 0.5, null, by);
-      inv('guide', bx, by, 'drain valve hood');
-      TNKB.info.hood = { in: IN, out: OUT, crown: CY + IN, tap: +(cyl + 8.4).toFixed(1) };
-    }
-    // ======== THE SPILLWAY's CHUTE: the deck's lowest corner, down the tank's flank over the plinth's edge into the hood's back; a
-    // curved steel channel, chrome lips, yellow edges (in the pocket behind the face's chute wall: no free ball reaches it) ========
+    // ======== THE SPILLWAY's CHUTE: the deck's lowest corner, down the tank's flank, setting the ball down clear of the plinth,
+    // aimed at the sinkhole; a curved steel channel, chrome lips, yellow edges (in the pocket behind the face's chute wall: no free
+    // ball reaches it) ========
     {
       const S = SIM.SPILLW, sp = rp(S, 2, 0, S.L), plan = sp.map((p) => [p[0], p[1]]), Ls = laterals(plan, false), W = 16;
       sweep(std({ color: 0x6F8496, roughness: 0.3, metalness: 0.85, side: DoubleSide }), plan, (i) => boxProf(W, sp[i][2] - 1.4, sp[i][2]));
@@ -3980,32 +4130,56 @@ export function create(o) {
       inv('guide', 240, F4(296), 'spillway chute');
     }
 
-    // ======== THE FEED LINE, the way up: off its solid ramp (solidRamp: its flap and walls), the painting's frosted pipe with
-    // red bands round the ball's own path from where it clears a ball on the floor (lowIn), a steel collar there with three
-    // staging lamps on it; up the right side into THE RISER (the physics' tower, both floors), out of its top into THE DIVERTER;
-    // on up through the separation ring (the rest of the line, in the capsule, is the room's own, as before) ========
+    // ======== THE FEED LINE, the way up, as THE GIRDER BRIDGE (design pass 2026-12-03, option B: the shortened red ramp, its
+    // mouth at (412, 372) turned to the left flipper): a riveted orange box girder on the ball's own path (SIM.RAMP_T, from its
+    // mouth to the separation ring), the ball's groove glowing along its top, its walls rising out of the floor at the mouth,
+    // which flares wide; a steel lip on the floor before it; steel columns where it stands up off the floor; up the right side
+    // into THE RISER, out of its top into THE DIVERTER, on up through the separation ring (the rest of the line, in the capsule,
+    // is the room's own). The mouth's posts are the physics' gate posts (SIM.DRAW.posts, the star posts) ========
     const RT = SIM.RAMP_T, FORK = RT.forkS;
     let sRing = RT.L; for (let i = 0; i < RT.n; i++) if (RT.Y[i] < F4(-26)) { sRing = RT.S[i]; break; }
     TNKB.feedRing = sRing;
     {
-      const fp0 = rp(RT, 3, RT.lowIn, sRing), fc = fp0.map((p) => [p[0], p[1], p[2] + R]);
-      // (broken where it is inside the diverter's housing: whole, the chute's ball went out through its wall in the port)
-      { const inH = (p) => Math.hypot(p[0] - 530, p[1] - F4(46)) < 23 && p[2] > 92; let run = [];
-        for (const p of fc) { if (inH(p)) { if (run.length > 1) tube(MT.frostPipe, run, 19.5, 24, false); run = []; } else run.push(p); }
-        if (run.length > 1) tube(MT.frostPipe, run, 19.5, 24, false); }
-      let acc = 30;
-      for (let i = 1; i < fc.length - 1; i++) { acc += Math.hypot(fc[i][0] - fc[i - 1][0], fc[i][1] - fc[i - 1][1], fc[i][2] - fc[i - 1][2]); if (acc < 58) continue;
-        // (none inside the riser or the diverter's housing)
-        if (inPoly(TK.riser, fc[i][0], fc[i][1]) && fc[i][2] < 112) continue; if (Math.hypot(fc[i][0] - 530, fc[i][1] - F4(46)) < 30 && fc[i][2] > 90) continue; acc = 0;
-        const d = [fc[i + 1][0] - fc[i - 1][0], fc[i + 1][1] - fc[i - 1][1], fc[i + 1][2] - fc[i - 1][2]];
-        lput(MT.red, along(new CylinderGeometry(20.3, 20.3, 8, 32, 1, true), fc[i][0], fc[i][1], fc[i][2], d[0], d[1], d[2])); }      // (open: a sleeve, not a disc across the ball's way)
-      for (let i = 1; i < fp0.length; i++) { const a = fp0[i - 1], b = fp0[i]; if (inPoly(TK.riser, b[0], b[1]) || b[1] < F4(0)) continue; shadowSeg.push([a[0], a[1], b[0], b[1], (a[2] + b[2]) / 2 + R, 36, 0.22]); }
-      // the collar where the solid ramp becomes the pipe, its three staging lamps (lit as the separation arms)
-      const p0 = SIM.railPos(RT, RT.lowIn), p1 = SIM.railPos(RT, RT.lowIn + 4), d = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
-      lput(MT.steelLt, along(new CylinderGeometry(21.8, 21.8, 9, 40, 1, true), p0[0], p0[1], p0[2] + R, d[0], d[1], d[2]));
-      const Ld = Math.hypot(d[0], d[1]), sx = d[1] / Ld, sy = -d[0] / Ld;
-      TNKB.stage = [-11, 0, 11].map((o) => { const m = LAMPM('#FF6B5C', 0.05), s = new Mesh(new SphereGeometry(3.4, 14, 10), m); s.position.set(WX(p0[0] + sx * o), p0[2] + R + 22.6, WZ(p0[1] + sy * o)); scene.add(s); return m; });
-      inv('guide', 430, F4(360), 'feed line');
+      const all = rp(RT, 3, 0, sRing), plan = all.map((p) => [p[0], p[1]]), n = all.length, Lr = laterals(plan, false);
+      const ORANGE = rimShade(std({ color: 0xC8501E, roughness: 0.42, metalness: 0.35 }), 0.45), WEB = std({ color: 0x8A3412, roughness: 0.5, metalness: 0.3 });
+      // (its clear half width the physics' skirt's, a little wider between the gate's posts. Its walls held in to the physics
+      // (holdIn): under a ball's height their outer face no farther out than the skirt's and the side rails' walls, the girder's
+      // flange over the ball's head above that; past lowIn, where balls roll under it, nothing of it under a ball's height. The
+      // model's mouth flared to 47 and its sides hung to 18 under the path: balls on the floor stood in both)
+      const W = RT.skirtW, wIn = (i) => W - 1 + 2 * Math.pow(1 - clamp(all[i][3] / 30, 0, 1), 2), rv0 = std({ color: 0xE89A60, roughness: 0.35, metalness: 0.6 });
+      const rise = (i) => 0.18 + 0.82 * ss(0, 42, all[i][3]);     // (the walls rise out of the floor at the mouth)
+      const CHAN = std({ color: 0x2E3740, roughness: 0.42, metalness: 0.75 }), addM = (geo, mat) => { const m = new Mesh(geo, mat); scene.add(m); return m; };
+      const under = (i) => all[i][3] > RT.lowIn - 2, HB = 2 * R + 0.4;
+      const ga = all.map((p, i) => { const z = p[2], zb = z + 0.6, zBase = under(i) ? Math.max(z - 18, HB) : Math.max(0, z - 18), zt = z + 3 + R * rise(i), h = holdIn(p, Lr[i], wIn(i), wIn(i) + 12, zBase, zt, true);
+        return { wIn: wIn(i), zb, zt, zBase, thick: under(i) ? Math.max(1, Math.min(18, zb - HB)) : Math.min(18, Math.max(1, z - 0.5)), h }; });
+      smoothIn(ga.map((q) => q.h)); for (const q of ga) q.wIn = Math.min(q.wIn, q.h[1].bLow - 0.4, q.h[-1].bLow - 0.4);
+      sweepU(plan, (i, sd) => { const q = ga[i]; if (!sd) return q; const h = q.h[sd]; return { ...q, a: h.a, wOut: h.b, bLow: h.bLow, hSplit: h.hs }; }, CHAN, ORANGE);
+      { const gg = new GB(); sweepFaces(gg, plan, (i) => boxProf(1.1, all[i][2] + 0.7, all[i][2] + 0.95)); addM(gg.geo(), std({ color: 0x3A1206, emissive: new Color('#FF7A3A'), emissiveIntensity: 1.2, roughness: 0.4 })); }
+      // the mouth: a steel lip on the floor before it; the way up's arrows aim at it (TNKB.neckB)
+      { const p0 = all[0], q0 = all[3], dl = Math.hypot(q0[0] - p0[0], q0[1] - p0[1]), d0 = [(q0[0] - p0[0]) / dl, (q0[1] - p0[1]) / dl], n0 = [-d0[1], d0[0]], w0 = wIn(0) + 6;
+        const lip = [[p0[0] + n0[0] * (w0 + 2), p0[1] + n0[1] * (w0 + 2)], [p0[0] - n0[0] * (w0 + 2), p0[1] - n0[1] * (w0 + 2)], [p0[0] - n0[0] * (w0 - 4) - d0[0] * 9, p0[1] - n0[1] * (w0 - 4) - d0[1] * 9], [p0[0] + n0[0] * (w0 - 4) - d0[0] * 9, p0[1] + n0[1] * (w0 - 4) - d0[1] * 9]];
+        { const g = new GB(); filletPrism(g, cleanPoly(roundPoly(lip, 4, 6)), 0, 0.8, 0.6, { dome: 0.3 }); addM(g.geo(), std({ color: 0x59636E, metalness: 0.85, roughness: 0.32 })); }
+        TNKB.neckB = { tip: [p0[0] - d0[0] * 24, p0[1] - d0[1] * 24], d: d0 }; }
+      for (let i = 1; i < n; i += 2) { const p = all[i], z = p[2]; for (const sd of [1, -1]) { const h = ga[i].h[sd], o = (h.a + h.b) / 2; bake(rv0, new SphereGeometry(1.25, 8, 5), p[0] + Lr[i][0] * sd * o, p[1] + Lr[i][1] * sd * o, ga[i].zt + (h.b - h.a) / 2 - 0.4); } }
+      // its web: a darker band down each side (under the flange, where the wall is held in, the whole of the web from its foot to
+      // the flange: an I-girder's read), and rivets in rows along the flanges (none on a held-in web: they would stand out of it)
+      for (const sd of [1, -1]) { const wg = new GB(); const st = (i) => { const h = ga[i].h[sd]; return h.bLow < h.b - 0.05 && h.hs > ga[i].zBase; };
+        sweepFaces(wg, plan.map((p, i) => { const h = ga[i].h[sd], o = (st(i) ? h.bLow : h.b) + 0.1; return [p[0] + Lr[i][0] * sd * o, p[1] + Lr[i][1] * sd * o]; }), (i) => { const z = all[i][2], q = ga[i], h = q.h[sd];
+          return st(i) ? boxProf(0.3, q.zBase + 0.3, h.hs - 0.2) : boxProf(0.3, Math.max(q.zBase + 0.3, z - 13), Math.max(q.zBase + 0.8, z - 3)); }); scene.add(new Mesh(wg.geo(), WEB)); }
+      const rv = std({ color: 0xE08A50, roughness: 0.35, metalness: 0.6 });
+      for (let i = 2; i < n; i += 3) { const p = all[i], z = p[2]; if (z < 6) continue; for (const sd of [1, -1]) for (const hh of [z - 1.5, z - 12]) { const q = ga[i], h = q.h[sd]; if (hh < q.zBase + 1 || hh > q.zt) continue; const held = h.bLow < h.b - 0.05 && hh < h.hs + 1.5; if (held) continue; const o = h.b + 0.6, rx = p[0] + Lr[i][0] * sd * o, ry = p[1] + Lr[i][1] * sd * o; if (touches(rx, ry, 1.2, hh - 1.2, hh + 1.2)) continue;
+        bake(rv, new SphereGeometry(1.2, 8, 5), p[0] + Lr[i][0] * sd * o, p[1] + Lr[i][1] * sd * o, hh); } }
+      // its three staging lamps, set into the girder's outer flange where it leaves the floor (lit as the separation arms)
+      { const i = Math.max(0, all.findIndex((p) => p[3] >= RT.lowIn + 20)), p = all[i]; TNKB.stage = [-11, 0, 11].map((o) => { const t2 = all[Math.min(n - 1, i + 1)], dx = t2[0] - p[0], dy = t2[1] - p[1], dl = Math.hypot(dx, dy) || 1, m = LAMPM('#FF6B5C', 0.05), sp = new Mesh(new SphereGeometry(3.2, 14, 10), m);
+        const hc = ga[i].h[1], oc = (hc.a + hc.b) / 2; sp.position.set(WX(p[0] + dx / dl * o + Lr[i][0] * oc), ga[i].zt + (hc.b - hc.a) / 2 - 0.6, WZ(p[1] + dy / dl * o + Lr[i][1] * oc)); scene.add(sp); return m; }); }
+      // its columns: steel, an I in section, a base plate flush on the floor (under 1: a ball rolls over it), where it stands up off the floor
+      // (none where a ball reaches it: the first inside the walled stretch, its web clear of the wall across it at lowIn)
+      for (let s0 = 64; s0 < sRing - 20; s0 += 85) { const i = all.findIndex((p) => p[3] >= s0); if (i < 0) continue; const p = all[i], z = p[2]; if (z < 34 || touches(p[0], p[1], 8, 0, z - 16)) continue;
+        const th = Math.atan2(-(all[Math.min(n - 1, i + 1)][1] - p[1]), all[Math.min(n - 1, i + 1)][0] - p[0]);
+        for (const [w, d] of [[14, 2.2], [2.4, 10]]) { const m = new Mesh(new BoxGeometry(w, z - 16, d), std({ color: 0x4A535C, metalness: 0.7, roughness: 0.38 })); m.position.set(WX(p[0]), (z - 16) / 2, WZ(p[1])); m.rotation.y = th + Math.PI / 2; scene.add(m); }
+        bake(std({ color: 0x3A424A, metalness: 0.7, roughness: 0.4 }), new RoundedBoxGeometry(22, 0.9, 22, 2, 0.4), p[0], p[1], 0.45); }
+      for (let i = 1; i < n; i++) { const a = all[i - 1], b = all[i]; if (b[2] > 8) shadowSeg.push([a[0], a[1], b[0], b[1], (a[2] + b[2]) / 2, 2 * W + 18, 0.2]); }
+      inv('guide', 430, F4(360), 'feed line (girder bridge)');
       TNKB.info.feed = { lowIn: +RT.lowIn.toFixed(1), ring: +sRing.toFixed(1), fork: +FORK.toFixed(1) };
     }
     // the riser: a frosted tower on the physics' outline, a steel cap, red pipes up its front, steel bands round its foot; the
@@ -4082,80 +4256,117 @@ export function create(o) {
       return { glow, cur: 0, x: hx, y: hy };
     });
 
-    // ======== UNDER THE FLOOR, seen through glass. THE DRAIN LINE: a clear tube with red bands round the ball's path (FP.drain's
-    // height is the ball's centre there: TNKB.under), in a dark steel trench under a glass channel down the middle and on to the
-    // hatch; THE SUMP: the LOX tank's frosted bottom under an oval of glass, the liquid oxygen glowing in it round the
-    // anti-vortex baffle. The floor is cut where the glass is (TNKB.holes, in the painting); a dark well under the whole room ========
-    const DL = SIM.DRAINL, SC = P4(FP.sump), SRX = FP.sump[2], SRY = FP.sump[3], GLW = 40, TRF = -44;
-    const inSump = (x, y, k) => ((x - SC[0]) / (SRX * (k || 1))) ** 2 + ((y - SC[1]) / (SRY * (k || 1))) ** 2 < 1;
-    const UNDER = (z) => (z < 0 ? z + R + z * R / 22 : z + R);      // (a ride under the floor: its centre's height as drawn)
+    // ======== UNDER THE FLOOR, seen through glass (design pass 2026-12-03, option B; the owner: "reimagine this like the ice run
+    // but with water ... the ice run goes above the ground, this should run under the ground ... pay attention to how you are
+    // designing the entrance and exits"). THE SPIRAL WELL (FP.well): a round well sunk under level glass, the drain line a
+    // channel spiralling in and down its cone twice round (one rolled ice lip winding in from the wall), full of water, the ball
+    // circling down (FP.drain, its floor FP.wellH) to a flared drain at its heart, then on under the floor to the hatch. THE SOFT
+    // SINKHOLE in the glass over its first turn (FP.sink; the owner: "a slight hole with curved edges. To get in you must hit
+    // softly"): a dimple rolling over into a throat the ball's size, the valve's ring lit inside it, Chill-down's three lamps
+    // before it, the oxygen tap's lamp flush in the glass beside it. The floor is cut round the well (TNKB.holes) ========
+    const UNDER = (z) => (z < 0 ? z + R + z * R / 22 : z + R);      // (the engines' line under the floor: its centre's height as drawn)
     TNKB.under = UNDER;
-    // (the tube where it is under the floor: from the valve's well to the hatch's, where the ball rises in the well)
-    let sTube = DL.L; for (let i = DL.n - 1; i > 0; i--) if (UNDER(DL.Z[i]) + 18 < -0.5 && Math.hypot(DL.X[i] - FP.hatch[0], DL.Y[i] - F4(FP.hatch[1])) > 12) { sTube = DL.S[i]; break; }
-    const dlp = rp(DL, 3, 0, sTube), dlc = dlp.map((p) => [p[0], p[1], UNDER(p[2])]);
-    const RHt = P4(FP.hatch), VH = SIM.SAUCERS[SIM.VALVE];
-    // the glass's runs: the line's stretch out of the hood's reach, outside the sump and the hatch's well
-    const runs = []; { let cur = null; dlp.forEach((p) => { const open = p[1] > F4(394) && !inSump(p[0], p[1], 0.97) && Math.hypot(p[0] - RHt[0], p[1] - RHt[1]) > 19 && UNDER(p[2]) + 18 < -0.5; if (open) { if (!cur) { cur = []; runs.push(cur); } cur.push(p); } else cur = null; }); }
-    TNKB.runs = runs.filter((r) => r.length > 2).map((r) => r.map((p) => [p[0], p[1]]));
+    TNKB.runs = [];
+    // (WRE: the cone's heart, the radius the ball's path was cut at (FP.well.r1 is its last point's, to 0.1); WCUT: the floor's cut
+    // round the well, its lip 6 thick)
+    const WL = FP.well, WC = WL.C, WR0 = WL.R0, WRE = Math.floor(WL.r1), hAt = FP.wellH, WCUT = WR0 + 6.5;
+    TNKB.well = { C: WC, cut: WCUT };
     {
-      tube(MT.pipe, dlc, 18, 22, false);
-      let acc = 20;
-      for (let i = 1; i < dlc.length - 1; i++) { acc += Math.hypot(dlc[i][0] - dlc[i - 1][0], dlc[i][1] - dlc[i - 1][1], dlc[i][2] - dlc[i - 1][2]); if (acc < 64) continue; acc = 0;
-        const d = [dlc[i + 1][0] - dlc[i - 1][0], dlc[i + 1][1] - dlc[i - 1][1], dlc[i + 1][2] - dlc[i - 1][2]];
-        lput(MT.red, new TorusGeometry(18.6, 1.8, 8, 28).applyMatrix4(new Matrix4().compose(new Vector3(WX(dlc[i][0]), dlc[i][2], WZ(dlc[i][1])), new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), new Vector3(d[0], d[2], d[1]).normalize()), new Vector3(1, 1, 1)))); }
-      // where it goes through the sump's wall: a steel collar each side
-      for (const i of [dlc.findIndex((p, k) => k > 4 && inSump(p[0], p[1], 1)), dlc.length - 1 - dlc.slice().reverse().findIndex((p) => inSump(p[0], p[1], 1))]) {
-        if (i < 1 || i >= dlc.length - 1) continue; const d = [dlc[i + 1][0] - dlc[i - 1][0], dlc[i + 1][1] - dlc[i - 1][1], dlc[i + 1][2] - dlc[i - 1][2]];
-        lput(MT.steelLt, new TorusGeometry(19.5, 3, 10, 32).applyMatrix4(new Matrix4().compose(new Vector3(WX(dlc[i][0]), dlc[i][2], WZ(dlc[i][1])), new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), new Vector3(d[0], d[2], d[1]).normalize()), new Vector3(1, 1, 1)))); }
-      // the trenches: dark steel walls and floor under each glass run, closed at its ends; a strip of cold light along the floor;
-      // the glass flush with the floor on top, a flat steel strip along each edge
-      for (const run of TNKB.runs) {
-        const n = run.length, Lr = laterals(run, false), hw = GLW / 2;
-        sweep(MT.trenchFl, run, () => boxProf(hw, TRF - 1, TRF));
-        for (const sd of [1, -1]) sweep(MT.trench, run.map((p, i) => [p[0] + Lr[i][0] * sd * hw, p[1] + Lr[i][1] * sd * hw]), () => boxProf(0.6, TRF, -0.2));
-        // (its ends open where the tube goes on, into the dark under the floor: a sill under the tube and a lintel over it, the
-        // tube 18 round the line's centre at -22; closed, the ball and its tube went through the end walls)
-        for (const i of [0, n - 1]) { const a = run[i], b = run[i === 0 ? 1 : n - 2], tx = a[0] - b[0], ty = a[1] - b[1], tl = Math.hypot(tx, ty) || 1, nx = ty / tl, ny = -tx / tl;
-          for (const [z0, z1] of [[TRF, -41.5], [-3, -0.2]]) sweep(MT.trench, [[a[0] + nx * hw, a[1] + ny * hw], [a[0] - nx * hw, a[1] - ny * hw]], () => boxProf(0.6, z0, z1)); }
-        const lit = new Mesh((() => { const g = new GB(); tube3(g, run.map((p) => [p[0], p[1], TRF + 1.4]), 1.1, 6, { caps: true }); return g.geo(); })(), new MeshBasicMaterial({ color: new Color('#7FDCFF').multiplyScalar(0.8), toneMapped: false })); scene.add(lit);
-        const gg = new GB(); sweepFaces(gg, run, () => boxProf(hw, -0.35, -0.3)); const gm = new Mesh(gg.geo(), glassMat); gm.renderOrder = 8; scene.add(gm);
-        for (const sd of [1, -1]) sweep(MT.steelLt, run.map((p, i) => [p[0] + Lr[i][0] * sd * (hw + 1.2), p[1] + Lr[i][1] * sd * (hw + 1.2)]), () => boxProf(1.4, -1.0, 0.45));
-      }
-      inv('guide', 270, F4(560), 'drain line (under glass)');
+      // DEPTH, as water shows it: a surface under the floor goes darker and bluer the deeper it is (the water's own colour)
+      const deepen = (mat, k) => { mat.onBeforeCompile = (sh) => {
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vWY;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWY = (modelMatrix * vec4(transformed, 1.0)).y;');
+          sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vWY;').replace('#include <opaque_fragment>', 'float dpt = clamp(-vWY / 115.0, 0.0, 1.0);\noutgoingLight = mix(outgoingLight, vec3(0.010, 0.055, 0.17), pow(dpt, 0.8) * ' + (k || 0.82).toFixed(2) + ');\n#include <opaque_fragment>'); };
+        mat.customProgramCacheKey = () => 'deep' + (k || 0.82); return mat; };
+      const LIPM = deepen(ICE.clone()); LIPM.transparent = false; LIPM.opacity = 1; LIPM.emissiveIntensity = 0.42; LIPM.side = DoubleSide;
+      const FOAM = new MeshPhysicalMaterial({ color: 0xFFFFFF, emissive: new Color('#CFF4FF'), emissiveIntensity: 0.35, transparent: true, opacity: 0.82, roughness: 0.02, clearcoat: 1, depthWrite: false });
+      const CHROME = deepen(std({ color: 0xE6ECF0, metalness: 1, roughness: 0.14 }), 0.6);
+      const GLOWC = (k) => std({ color: 0x0A2A3A, emissive: new Color('#7FE6FF'), emissiveIntensity: k == null ? 1.2 : k, roughness: 0.3 });
+      const addM = (geo, mat, ro) => { const m = new Mesh(geo, mat); if (ro != null) m.renderOrder = ro; scene.add(m); return m; };
+      const bubble = (x, y, h, r) => addM(new SphereGeometry(r, 10, 7).translate(WX(x), h, WZ(y)), FOAM, 7);
+      const bubbleTrail = (P, every, spread, hOf) => { const Lq = laterals(P.map((p) => [p[0], p[1]]), false);
+        for (let k = 6; k < P.length - 4; k += every) { const off = (fhHash(k, 2) - 0.5) * spread, d = [P[k + 1][0] - P[k - 1][0], P[k + 1][1] - P[k - 1][1]], dl = Math.hypot(d[0], d[1]) || 1, x = P[k][0] + Lq[k][0] * off, y = P[k][1] + Lq[k][1] * off;
+          for (let m = 0; m < 4; m++) bubble(x - d[0] / dl * m * 3.3, y - d[1] / dl * m * 3.3, hOf(k) - m * 0.4, 1.45 - m * 0.27); } };
+      // the well: a rolled rim at the floor, its wall down to the cone, the cone frosted and lit, the water's surface over it
+      { const prof = [new Vector2(WR0 + 7, -6)]; for (let k = 0; k <= 8; k++) { const a = k / 8 * Math.PI; prof.push(new Vector2(WR0 + 3.5 + Math.cos(a) * 3.5, -7 + Math.sin(a) * 3.5)); } prof.push(new Vector2(WR0, hAt(WR0)));
+        const m = addM(new LatheGeometry(prof.reverse(), 120), LIPM); m.position.set(WX(WC[0]), 0, WZ(F4(WC[1])));
+        const cp = []; for (let k = 0; k <= 40; k++) { const r = WR0 - (WR0 - WRE) * k / 40; cp.push(new Vector2(r, hAt(r))); }
+        const cc = cv(512, 512), cg2 = cc.getContext('2d'); cg2.fillStyle = '#7FB8E0'; cg2.fillRect(0, 0, 512, 512);
+        { const img = cg2.getImageData(0, 0, 512, 512), dd = img.data; for (let j = 0; j < 512; j++) for (let i = 0; i < 512; i++) { const u = i / 512 * Math.PI * 2, v = j / 512 * Math.PI * 2;
+            let w = 0; for (const [a2, b2, c2, ph] of [[3, 1, 2, 0.3], [-2, 3, 1, 1.7], [1, -4, 3, 2.9], [4, 2, -2, 4.1]]) w += Math.sin(a2 * u + b2 * v + ph + c2 * Math.sin(b2 * u - a2 * v));
+            const c3 = Math.pow(Math.max(0, 1 - Math.abs(w) * 0.85), 6), o = (j * 512 + i) * 4; dd[o] = clamp(dd[o] * 0.8 + 100 * c3, 0, 255); dd[o + 1] = clamp(dd[o + 1] * 0.85 + 90 * c3, 0, 255); dd[o + 2] = clamp(dd[o + 2] * 0.9 + 70 * c3, 0, 255); } cg2.putImageData(img, 0, 0); }
+        const ct = ctex(cc); ct.wrapS = ct.wrapT = RepeatWrapping; ct.repeat.set(5, 2);
+        const CONE = deepen(new MeshPhysicalMaterial({ map: ct, emissiveMap: ct, emissive: 0xFFFFFF, emissiveIntensity: 0.24, color: 0xFFFFFF, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.2, side: DoubleSide }));
+        const cm = addM(new LatheGeometry(cp, 120), CONE); cm.position.set(WX(WC[0]), 0, WZ(F4(WC[1])));
+        const wp = []; for (let k = 0; k <= 40; k++) { const r = WR0 - (WR0 - WRE - 8) * k / 40; wp.push(new Vector2(r, hAt(r) + 12)); }
+        const nc = cv(256, 256), ng = nc.getContext('2d'), nid = ng.createImageData(256, 256), nd = nid.data;
+        for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) { const u = i / 256 * Math.PI * 2, v = j / 256 * Math.PI * 2, hx = 0.5 * Math.cos(2 * u + Math.sin(v)) + 0.3 * Math.cos(5 * u - 3 * v), hy = 0.5 * Math.cos(3 * v + Math.sin(2 * u)) + 0.3 * Math.cos(4 * v + 2 * u), o = (j * 256 + i) * 4; nd[o] = 128 + 55 * hx; nd[o + 1] = 128 + 55 * hy; nd[o + 2] = 255; nd[o + 3] = 255; }
+        ng.putImageData(nid, 0, 0); const nt = ctex(nc, false); nt.wrapS = nt.wrapT = RepeatWrapping; nt.repeat.set(6, 3);
+        const WSURF = new MeshPhysicalMaterial({ color: 0x1E78C8, transparent: true, opacity: 0.4, roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.03, normalMap: nt, normalScale: new Vector2(0.3, 0.3), envMapIntensity: 0.55, depthWrite: false, side: DoubleSide });
+        const wm = addM(new LatheGeometry(wp, 120), WSURF, 6); wm.position.set(WX(WC[0]), 0, WZ(F4(WC[1]))); }
+      // the spiral lip, from FP.well as the ball's path is (FP.drain), a pitch outside it: from the wall at the path's start
+      // (0.15 radians before it), radially in one pitch, then winding in to the heart; its top 19 over the channel's floor, a
+      // rolled half round
+      { const thL = WL.a0 * D2R - 0.15, lipP = [];
+        for (let k = 0; k < 12; k++) { const r = WR0 - WL.pitch * k / 11; lipP.push([WC[0] + Math.cos(thL) * r, WC[1] + Math.sin(thL) * r]); }
+        for (let phi = 0; ; phi += 0.02) { const r = WR0 - WL.pitch - WL.pitch * phi / (2 * Math.PI); if (r < WRE + 4) break; lipP.push([WC[0] + Math.cos(thL + phi) * r, WC[1] + Math.sin(thL + phi) * r]); }
+        const L = roundOpen(lipP.slice(0, 1).concat(lipP.slice(8)), 18, 10), plan = L.map((p) => [p[0], F4(p[1])]), g = new GB(), T6 = 6;
+        sweepFaces(g, plan, (i) => { const r = Math.hypot(L[i][0] - WC[0], L[i][1] - WC[1]), zb = hAt(r) - 3, zt = hAt(r) + 19, rr = T6 / 2, out = [[-rr, zb], [-rr, zt]]; for (let k = 1; k < 10; k++) { const a = Math.PI - k / 10 * Math.PI; out.push([Math.cos(a) * rr, zt + Math.sin(a) * rr]); } out.push([rr, zt]); out.push([rr, zb]); return out; });
+        addM(g.geo(), LIPM);
+        const e = L[L.length - 1], r = Math.hypot(e[0] - WC[0], e[1] - WC[1]); bake(LIPM, new SphereGeometry(3, 16, 8), e[0], F4(e[1]), hAt(r) + 19);
+        TNKB.info.well = { C: WC, R0: WR0, heart: WRE, lipPts: lipP.length, lip0: lipP[0].map((v) => +v.toFixed(2)) }; }
+      // THE SINKHOLE: its hole the valve's (FP.sink); the shot comes in on the soft shot's heading (16.44 degrees, ideas/reps.js,
+      // measured), the lamps placed round it on that line
+      { const EA = 16.44 * D2R, d = [Math.sin(EA), -Math.cos(EA)], pp = [-d[1], d[0]], HSK = 22, hole = [FP.sink[0], FP.sink[1]], E = [hole[0] - d[0] * HSK, hole[1] - d[1] * HSK];
+        const Lp = (s, l) => [E[0] + d[0] * s + pp[0] * l, E[1] + d[1] * s + pp[1] * l];
+        const hx = hole[0], hy = F4(hole[1]);
+        TNKB.holeMat = LAMPM('#46D7FF', 0.5);
+        // Chill-down's three lamps: round lenses in the glass before the hole, on a ring round it, a chrome bezel each
+        TNKB.chill = [0, 1, 2].map((k) => { const mat = LAMPM('#46D7FF', 0.05), q = Lp(HSK + Math.cos(Math.PI + (k - 1) * 0.55) * 31, Math.sin(Math.PI + (k - 1) * 0.55) * 31);
+          lput(mat, placed(new SphereGeometry(3.4, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), q[0], F4(q[1]), -0.3, 0, 1, 0.35, 1)); bake(CHROME, flat(new TorusGeometry(3.9, 0.6, 6, 24)), q[0], F4(q[1]), 0.25);
+          inv('lamp', q[0], F4(q[1]), 'chill-down lamp'); return mat; });
+        TNKB.chillAt = [0, 1, 2].map((k) => Lp(HSK + Math.cos(Math.PI + (k - 1) * 0.55) * 31, Math.sin(Math.PI + (k - 1) * 0.55) * 31));
+        // the dish: a dimple in the glass only, rolling over into the opening; no throat: the ball drops straight into the channel
+        const dish = []; for (let k = 0; k <= 14; k++) { const t = k / 14, r = 27 - 7 * t, z = 0.5 - 2.4 * (t * t * (3 - 2 * t)); dish.push(new Vector2(r, z)); }
+        for (let k = 1; k <= 10; k++) { const a2 = k / 10 * Math.PI / 2; dish.push(new Vector2(17.4 + 2.6 * Math.cos(a2), -1.9 - 2.6 * Math.sin(a2))); }
+        const dm = addM(new LatheGeometry(dish.reverse(), 96), deepen(new MeshPhysicalMaterial({ map: frostT(3, 1), color: 0xD6F2FF, emissive: new Color('#4FB0E8'), emissiveIntensity: 0.32, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.06, transparent: true, opacity: 0.85, side: DoubleSide }), 0.6), 9); dm.position.set(WX(hx), 0, WZ(hy));
+        bake(TNKB.holeMat, flat(new TorusGeometry(17.6, 1.1, 10, 48)), hx, hy, -4.4);
+        // its edge reads by a soft light band where the dish meets the glass (value, no outline)
+        { const gl = new Mesh(flat(new RingGeometry(22, 32, 64)), glowMat('#9FE8FF', 0.16)); gl.position.set(WX(hx), 0.7, WZ(hy)); gl.renderOrder = 9; scene.add(gl); }
+        // the oxygen tap: a flush capsule-shaped lamp in the glass beside it (it lights as the tap does)
+        { const q = Lp(HSK + 4, -48), c0 = Math.cos(-EA + Math.PI / 2), s0 = Math.sin(-EA + Math.PI / 2), stad = cleanPoly(roundPoly([[-13, -5], [13, -5], [13, 5], [-13, 5]], 4.8, 8)).map(([u, v]) => [q[0] + u * c0 - v * s0, F4(q[1]) + u * s0 + v * c0]);
+          TNKB.tapLamp = LAMPM('#5FE39A', 0.1);
+          { const g = new GB(); filletPrism(g, stad, -0.2, 0.6, 0.5, { dome: 0.5 }); addM(g.geo(), TNKB.tapLamp); }
+          { const g = new GB(); tube3(g, stad.concat([stad[0]]).map((p) => [p[0], p[1], 0.2]), 0.7, 6); addM(g.geo(), CHROME); }
+          TNKB.tapGlow = new Mesh(flat(new PlaneGeometry(56, 56)), glowMat('#5FE39A', 0)); TNKB.tapGlow.position.set(WX(q[0]), 1, WZ(F4(q[1]))); TNKB.tapGlow.renderOrder = 6; scene.add(TNKB.tapGlow);
+          TNKB.tapAt = q; inv('lamp', q[0], F4(q[1]), 'oxygen tap lamp'); }
+        castShadow((c2) => { const q = Lp(14, 0); c2.beginPath(); c2.arc(q[0], F4(q[1]), 34, 0, Math.PI * 2); c2.fill(); }, 30, 0.35, null, F4(E[1]));
+        inv('guide', E[0], F4(E[1]), 'sinkhole');
+        TNKB.info.sink = { hole, heading: 16.44, r: +Math.hypot(hole[0] - WC[0], hole[1] - WC[1]).toFixed(1) }; }
+      // THE EXIT: a flared drain at the heart, a chrome rolled rim, its bell curving down into a throat 17 across (the ball's), a
+      // lit ring down the throat; the water swirls in (a vortex of bubbles round its mouth)
+      { const c = WC, zTop = hAt(WRE) + 2, rTop = WRE + 4, sense = 1;
+        const prof = [new Vector2(17, zTop - 90), new Vector2(17, zTop - 30)]; for (let k = 1; k <= 18; k++) { const t = k / 18; prof.push(new Vector2(17 + (rTop - 17) * (1 - Math.cos(t * Math.PI / 2)), zTop - 30 + 30 * Math.sin(t * Math.PI / 2))); }
+        const m = addM(new LatheGeometry(prof, 64), deepen(new MeshPhysicalMaterial({ map: frostT(3, 1), color: 0x7FC0E8, emissive: new Color('#2F8FD0'), emissiveIntensity: 0.45, roughness: 0.3, clearcoat: 1, side: DoubleSide }))); m.position.set(WX(c[0]), 0, WZ(F4(c[1])));
+        bake(CHROME, flat(new TorusGeometry(rTop + 0.8, 2.6, 14, 64)), c[0], F4(c[1]), zTop + 0.6);
+        bake(GLOWC(1.6), flat(new TorusGeometry(17.4, 1.2, 10, 48)), c[0], F4(c[1]), zTop - 34);
+        { const dm = new Mesh(flat(new CircleGeometry(17, 40)), new MeshBasicMaterial({ color: 0x02060C })); dm.position.set(WX(c[0]), zTop - 70, WZ(F4(c[1]))); scene.add(dm); }
+        for (let arm = 0; arm < 4; arm++) for (let k = 0; k < 9; k++) { const t = k / 9, a = arm * Math.PI / 2 + sense * t * 2.4, r = rTop + 10 - (rTop - 6) * t; bubble(c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r, zTop - 2 - 18 * t * t, 1.5 - 0.8 * t); }
+        inv('hole', c[0], F4(c[1]), 'well drain'); }
+      // bubbles down the channel, on the ball's own spiral (FP.drain's: from r0 at a0, in by a pitch a turn)
+      { const path = []; for (let ph = 0; ; ph += 0.03) { const r = WL.r0 - WL.pitch * ph / (2 * Math.PI); if (r < WRE) break; const a = WL.a0 * D2R + ph; path.push([WC[0] + Math.cos(a) * r, WC[1] + Math.sin(a) * r]); }
+        bubbleTrail(path, 8, 18, (k) => hAt(Math.hypot(path[k][0] - WC[0], path[k][1] - WC[1])) + 8); }
+      // THE CUT, the bead, the glass: a circle round the well (its lip 6 thick and half a unit), a chrome bead round it, the glass
+      // flush over it; the floor's painting cut there (TNKB.holes); dark far under it
+      { const N = Math.round(2 * Math.PI * WCUT / 2), loop = Array.from({ length: N }, (_, i) => { const a = i / N * Math.PI * 2; return [WC[0] + Math.cos(a) * WCUT, WC[1] + Math.sin(a) * WCUT]; });
+        const Lw = loop.map(([x, ly]) => [x, F4(ly)]);
+        { const bg = new GB(); tube3(bg, Lw.concat([Lw[0]]).map((p) => [p[0], p[1], -1.4]), 2.3, 12); addM(bg.geo(), std({ color: 0xB9C6D2, metalness: 0.9, roughness: 0.25 })); }
+        { const O = Lw.filter((_, i) => i % 2 === 0), gt = new GB(); prism(gt, O, -2.6, 0.5, { bottom: true, sides: false });
+          addM(gt.geo(), new MeshPhysicalMaterial({ color: 0xEAFBFF, transparent: true, opacity: 0.04, roughness: 0.03, clearcoat: 0.5, clearcoatRoughness: 0.02, envMapIntensity: 0.12, depthWrite: false }), 8); }
+        TNKB.holes = (g2, k) => { g2.save(); g2.globalCompositeOperation = 'destination-out'; g2.fillStyle = '#000'; g2.beginPath(); loop.forEach(([x, ly], i) => (i ? g2.lineTo(x * k, ly * k) : g2.moveTo(x * k, ly * k))); g2.closePath(); g2.fill();
+          for (const [x, ly, r] of [[FP.hatch[0], FP.hatch[1], 15.4], [FP.wayIn[0], FP.wayIn[1], 15.4]]) { g2.beginPath(); g2.arc(x * k, ly * k, r * k, 0, Math.PI * 2); g2.fill(); } g2.restore(); };
+        { const m = new Mesh(flat(new PlaneGeometry(520, 1000)), new MeshBasicMaterial({ color: 0x05080C })); m.position.set(WX(300), -150, WZ(F4(500))); scene.add(m); } }
+      inv('hole', WC[0], F4(WC[1]), 'spiral well (under glass)');
     }
-    // THE SUMP
-    {
-      const DISH = [[1.0, 0], [1.0, -10], [0.99, -30], [0.96, -46], [0.88, -54], [0.7, -58], [0.4, -60], [0.01, -60]];
-      const dish = new Mesh(new LatheGeometry(DISH.map(([r, h]) => new Vector2(r, h)), 96), std({ map: frostT(4, 1), color: 0x6F8EA3, roughness: 0.5, metalness: 0.3, side: DoubleSide }));
-      dish.scale.set(SRX, 1, SRY); dish.position.set(WX(SC[0]), 0, WZ(SC[1])); scene.add(dish);
-      const pool = new Mesh(flat(new CircleGeometry(1, 72)), MT.lox); pool.scale.set(SRX * 0.86, 1, SRY * 0.86); pool.position.set(WX(SC[0]), -53, WZ(SC[1])); pool.renderOrder = 4; scene.add(pool);
-      const out = new Mesh(flat(new CircleGeometry(13, 32)), MT.dark); out.position.set(WX(SC[0]), -58.9, WZ(SC[1])); scene.add(out);
-      TNKB.sumpRing = LAMPM('#46D7FF', 1.2);
-      { const m = new Mesh(flat(new TorusGeometry(13.5, 2, 10, 36)), TNKB.sumpRing); m.position.set(WX(SC[0]), -58.6, WZ(SC[1])); scene.add(m); }
-      for (const a of [45, 135]) bake(MT.steelLt, new BoxGeometry(44, 20, 3), SC[0], SC[1], -50, a * D2R);
-      bake(MT.steelLt, new CylinderGeometry(11, 11, 3, 28), SC[0], SC[1], -38.5);
-      bake(MT.red, new SphereGeometry(3.4, 12, 8), SC[0], SC[1], -36.4);
-      TNKB.sumpGlow = [[-44, 190, '#46D7FF', 0.5], [-54, 110, '#9FEFFF', 0.42]].map(([h, sz, col, op]) => { const m = new Mesh(flat(new PlaneGeometry(sz, sz * SRY / SRX)), glowMat(col, op)); m.position.set(WX(SC[0]), h, WZ(SC[1])); m.renderOrder = 5; scene.add(m); return [m, op]; });
-      const gl = new Mesh(flat(new CircleGeometry(1, 96)), glassMat); gl.scale.set(SRX, 1, SRY); gl.position.set(WX(SC[0]), -0.32, WZ(SC[1])); gl.renderOrder = 8; scene.add(gl);
-      // its frame, flush: a flat steel ring round the glass, flat bolt heads on it
-      const ring = new Mesh(flat(new RingGeometry(1, 1.075, 96, 1)), std({ color: 0x7F97A8, roughness: 0.34, metalness: 0.8, side: DoubleSide })); ring.scale.set(SRX, 1, SRY); ring.position.set(WX(SC[0]), 0.35, WZ(SC[1])); scene.add(ring);
-      for (let k = 0; k < 28; k++) { const a = (k / 28) * Math.PI * 2; put('chrome', placed(new CylinderGeometry(1.5, 1.5, 0.5, 10), SC[0] + Math.cos(a) * (SRX + 3.4), SC[1] + Math.sin(a) * (SRY + 3.4), 0.55)); }
-      inv('hole', SC[0], SC[1], 'sump (under glass)');
-    }
-    // the floor's holes (the painting is cut where the glass and the hatches are: applyBase, room 4), in room-local units
-    TNKB.holes = (g, k) => {
-      g.save(); g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000'; g.strokeStyle = '#000';
-      g.beginPath(); g.ellipse(SC[0] * k, (SC[1] - y4) * k, SRX * k, SRY * k, 0, 0, Math.PI * 2); g.fill();
-      g.lineWidth = GLW * k; g.lineCap = 'butt'; g.lineJoin = 'round';
-      for (const run of TNKB.runs) { g.beginPath(); run.forEach(([x, y], i) => (i ? g.lineTo(x * k, (y - y4) * k) : g.moveTo(x * k, (y - y4) * k))); g.stroke(); }
-      for (const [x, ly, r] of [[FP.hatch[0], FP.hatch[1], 15.4], [FP.wayIn[0], FP.wayIn[1], 15.4], [VH.x, VH.y - y4, VH.cap]]) { g.beginPath(); g.arc(x * k, ly * k, r * k, 0, Math.PI * 2); g.fill(); }
-      g.restore();
-    };
-    // the valve's hole: a dark well under the floor, its rim lit (inside the hood, where the ball drops in)
-    { const m = new Mesh(new CylinderGeometry(VH.cap, VH.cap, 26, 32, 1, true), MT.darkDS); m.position.set(WX(VH.x), -13, WZ(VH.y)); scene.add(m); const b = new Mesh(flat(new CircleGeometry(VH.cap, 32)), MT.dark); b.position.set(WX(VH.x), -25, WZ(VH.y)); scene.add(b);
-      TNKB.holeMat = LAMPM('#46D7FF', 0.5); const t = new Mesh(flat(new TorusGeometry(VH.cap + 0.6, 1.2, 8, 36)), TNKB.holeMat); t.position.set(WX(VH.x), 0.2, WZ(VH.y)); scene.add(t); }
-    // a dark well under the whole room: nothing under the floor shows the page behind it
-    { const m = new Mesh(flat(new PlaneGeometry(520, 1000)), new MeshBasicMaterial({ color: 0x05080C })); m.position.set(WX(300), -64, WZ(F4(500))); scene.add(m); }
 
     // ======== the deck's plate: the painting's copper tank (its own grade), and the shadows of what stands on the deck ========
     TNKB.paintDeck = (base) => {
@@ -4197,12 +4408,11 @@ export function create(o) {
       word3('He', 338, F4(176), DK, 6.4);
     }
     // the oxygen tap's canister (off the table in the physics since 2026-12-02: its lit state is the tap's); the way up's flasher,
-    // on the feed line's mouth's left post (cool white, as every room's way up); is a point of the floor glass or a hole
+    // on the feed line's mouth's left post (cool white, as every room's way up); is a point on the well's glass or a hatch's hole
     TNKB.canI = SIM.SAUCERS.findIndex((q) => q.room === 4 && q.kind === 'can');
     TNKB.flash = [RT.gate[0][0], RT.gate[0][1], 35];
-    TNKB.inHole = (x, y) => inSump(x, y, 1) || TNKB.runs.some((run) => { for (let i = 1; i < run.length; i++) { const a = run[i - 1], b = run[i], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1; let u = ((x - a[0]) * dx + (y - a[1]) * dy) / l2; if (u < 0 || u > 1) continue; if (Math.hypot(x - a[0] - dx * u, y - a[1] - dy * u) < GLW / 2) return true; } return false; })
-      || [[FP.hatch[0], F4(FP.hatch[1]), 15.4], [FP.wayIn[0], F4(FP.wayIn[1]), 15.4], [VH.x, VH.y, VH.cap]].some(([hx, hy, r]) => Math.hypot(x - hx, y - hy) < r);
-    // the inserts that lie on the glass (the valve's chevrons): drawn on the glass itself, the floor under them being glass; their
+    TNKB.inHole = (x, y) => Math.hypot(x - FP.well.C[0], y - F4(FP.well.C[1])) < WCUT || [[FP.hatch[0], F4(FP.hatch[1]), 15.4], [FP.wayIn[0], F4(FP.wayIn[1]), 15.4]].some(([hx, hy, r]) => Math.hypot(x - hx, y - hy) < r);
+    // the inserts that lie on the glass (the routes' chevrons over the well): drawn on the glass itself, the floor under them being glass; their
     // light set each frame from the insert's own (TNKB.update)
     TNKB.glass = [];
     TNKB.glassIns = (I) => {
@@ -4220,10 +4430,10 @@ export function create(o) {
     TNKB.finish();
   }
   function ConeGeometryLite(r, h) { const g = new CylinderGeometry(0, r, h, 16); g.rotateZ(-Math.PI / 2); return g; }
-  // each frame: the deck's lamps (the L O X lanes, the bottles' level, Pressurise's count), the drum's rim (the start shot, and
-  // while the pump holds the ball), the valve's (its hole and Chill-down's count), the oxygen tap (lit with its canister), the
-  // diverter's vane (it turns as the separation arms), the staging lamps on the feed line's collar, the hatches as the ball
-  // comes up them, the sump breathing
+  // each frame: the deck's lamps (the L O X lanes, the bottles' level, Pressurise's count), the drum's ring (the start shot, and
+  // while the pump holds the ball), the sinkhole's (its ring and Chill-down's count), the oxygen tap's lamp (lit with its
+  // canister), the diverter's vane (it turns as the separation arms), the staging lamps on the girder, the hatches as the ball
+  // comes up them, the route chevrons on the glass
   TNKB.update = (w, t, rdt) => {
     if (!TNKm) return;
     const g = w.g, F = g.F, br = REDUCED ? 1 : 0.55 + 0.45 * Math.cos(clock * Math.PI * 2 * 0.8);
@@ -4242,15 +4452,14 @@ export function create(o) {
     const held = w.pumpHold >= 0 && w.rail === SIM.PUMP.id, nextPump = !held && w.phase !== 'won' && ((!st && !(M4m && M4m.menu) && !open) || part === 'pump' || part === 'bottle');
     TNKB.drumK = step(TNKB.drumK || 0, held ? 1 : nextPump ? 0.35 + 0.55 * br : 0.08, 0.08, 0.25);
     TNKB.drumMat.emissiveIntensity = 0.2 + 1.8 * TNKB.drumK; TNKB.drumGlow.material.opacity = 0.32 * TNKB.drumK;
-    // the valve: its rim breathing while it is the next shot, its hole lit as it takes the ball; Chill-down's count
+    // the sinkhole: its ring breathing while it is the next shot, lit as it takes the ball; Chill-down's count
     const inValve = w.hold === SIM.VALVE || (w.rail === SIM.DRAINL.id && w.rs_ < 40);
     TNKB.valveK = step(TNKB.valveK || 0, inValve ? 1 : part === 'valve' ? 0.3 + 0.55 * br : 0.1, 0.06, 0.3);
-    TNKB.hoodRimMat.emissiveIntensity = 0.15 + 1.4 * TNKB.valveK; TNKB.holeMat.emissiveIntensity = 0.3 + 1.6 * TNKB.valveK;
+    TNKB.holeMat.emissiveIntensity = 0.3 + 1.6 * TNKB.valveK;
     TNKB.chill.forEach((m, i) => { m.emissiveIntensity = part === 'valve' ? (i < M4m.cnt ? 1.6 : 0.15 + 0.35 * br) : M4m && M4m.passed[0] >= 0 ? 0.9 : 0.05; });
-    // the oxygen tap, lit with its canister (its band filling while it rests)
-    { const c = cans[TNKB.canI]; const since = t - w.canT[TNKB.canI], litC = SIM.canLit(w, TNKB.canI), f = litC ? 1 : clamp(since / SIM.K.CAN_DARK, 0, 1);
-      TNKB.tapK = step(TNKB.tapK || 0, litC ? 1 : 0.1, 0.3, 0.3); TNKB.tapBand.emissiveIntensity = 0.15 + 1.0 * TNKB.tapK; TNKB.tapBand.color.setScalar(0.5 + 0.5 * f);
-      TNKB.tapLamp.emissiveIntensity = 0.1 + (litC ? 0.9 + 0.6 * br : 0); TNKB.tapGlow.material.opacity = litC ? 0.18 + 0.12 * br : 0; void c; }
+    // the oxygen tap's lamp in the glass by the sinkhole, lit with its canister
+    { const litC = SIM.canLit(w, TNKB.canI);
+      TNKB.tapLamp.emissiveIntensity = 0.1 + (litC ? 0.9 + 0.6 * br : 0); TNKB.tapGlow.material.opacity = litC ? 0.18 + 0.12 * br : 0; }
     // the diverter: its vane turns to the way it is set (up once the separation is armed), its lamp amber or cool white
     { const want = open ? TNKB.vUp : TNKB.vDeck; let d = want - TNKB.vCur; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; TNKB.vCur = REDUCED ? want : TNKB.vCur + clamp(d, -rdt * 6, rdt * 6); TNKB.vane.rotation.y = TNKB.vCur;
       TNKB.divLamp.emissive.set(open ? '#E6F0FF' : '#FFB43C'); TNKB.divLamp.color.set(open ? '#3A4048' : '#3A2A10'); TNKB.divHalo.material.color.set(open ? '#E6F0FF' : '#FFB43C'); TNKB.divLamp.emissiveIntensity = open ? 0.6 + 0.6 * br : 0.8; }
@@ -4261,9 +4470,6 @@ export function create(o) {
     // the hatches: lit as the ball comes up them
     TNKB.hatches.forEach((H, k) => { const r = k ? SIM.DRAINL : SIM.RAMP_E2, up = w.rail === r.id && r.L - w.rs_ < 90; H.cur = step(H.cur, up ? 1 : 0, 0.08, 0.5); H.glow.material.opacity = 0.1 + 0.5 * H.cur; });
     for (const Gc of TNKB.glass) { const v = Math.max(Gc.o.cur, 0); Gc.m.material.color.copy(Gc.o.c).multiplyScalar(0.34 + 0.9 * v); Gc.h.material.opacity = 0.5 * v; }
-    // the sump: its glow breathes slowly (the liquid oxygen), a touch brighter as the ball passes through it
-    { const inS = w.rail === SIM.DRAINL.id && w.rs_ > 300 && w.rs_ < 560, k = REDUCED ? 1 : 0.85 + 0.15 * Math.cos(clock * Math.PI * 2 * 0.25);
-      TNKB.sumpGlow.forEach(([m, op]) => { m.material.opacity = op * k * (inS ? 1.25 : 1); }); TNKB.sumpRing.emissiveIntensity = 1.0 + 0.4 * k; }
   };
   // ============================================================
   // THE CAPSULE AS A BUILDING (2026-12-02; play.js CP and CAP, the owner's 3D plan: iCloud source-assets/vpinball/sketches/
@@ -5604,16 +5810,17 @@ export function create(o) {
   }
   // a route's chevrons at ds along it (as routeChevs), slid along it together until none touches what is in occ; fewer
   // (dropping the farthest) when no slide fits. Its chevrons go into occ.
-  function fitRoute(add, P, y0, ds, col, key, noLane, occ, slide) {
+  function fitRoute(add, P, y0, ds, col, key, noLane, occ, slide, exact) {
     const at = (d) => { let acc = ROUTE_D0; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (acc + L >= d) { const u = (d - acc) / (L || 1); return { shape: 'chev', x: a[0] + (b[0] - a[0]) * u, y: y0 + a[1] + (b[1] - a[1]) * u, ang: Math.atan2(a[1] - b[1], a[0] - b[0]), sz: RCH }; } acc += L; } return null; };
     const [lo, hi] = slide || [-24, 60];
-    for (let n = ds.length; n >= 1; n--) {
+    for (let n = ds.length; n >= (exact ? ds.length : 1); n--) {
       const base = ds.slice(0, n), shifts = []; for (let sh = 0; sh <= Math.max(-lo, hi); sh += 2) { if (sh <= hi) shifts.push(sh); if (sh && -sh >= lo) shifts.push(-sh); }
       for (const sh of shifts) { const ps = base.map((d) => at(d + sh)); if (ps.some((p) => !p)) continue;
         const fps = ps.map((p) => fpOf(Object.assign({}, p, { y: p.y - y0 })));
         if (fps.every((f) => occ.every((o) => !fpHit(f, o)))) { const cs = routeChevs(add, P, y0, base.map((d) => d + sh), col, key, noLane); occ.push(...fps); return cs; } }
     }
+    if (exact) return null;
     const cs = routeChevs(add, P, y0, ds, col, key, noLane); cs.forEach((o) => occ.push(fpOf(Object.assign({}, o, { y: o.y - y0 })))); fitRoute.fails.push(key + ' ' + col); return cs;
   }
   fitRoute.fails = [];
@@ -5800,40 +6007,54 @@ export function create(o) {
   // itself (TNKB): the L O X lanes, the bottles' level and Pressurise's count on the deck, the bolts' lamps on the bolts,
   // Chill-down's count on the valve's hood, the oxygen tap's lamp on its canister, the staging lamps on the feed line.
   // (routes: the frame's is the real one, the ball's way back down off the deck's face into the bank; the chevrons near it)
-  const TANK_ROUTES = {"pump":[[220,476],[230,507],[240,537],[250,567],[260,598],[270,628]],"valve":[[244,387],[253,418],[262,449],[270,479],[278,510],[286,541]],"vent":[[99,470],[108,498],[121,528],[134,559],[150,589],[167,614]],"frame":[[513,353],[497,325],[480,302],[463,282],[442,263],[427,248]],"bolt0":[[350,259],[374,281],[397,303],[420,325],[442,348],[465,370]],"bolt1":[[392,239],[384,269],[375,299],[366,329],[357,360],[348,390]],"bolt2":[[449,216],[459,246],[469,277],[480,307],[489,337],[496,367]],"feed":[[338,610],[328,641],[318,671],[308,702],[299,732],[289,763]]};
+  // (tools/vpinball/ascent-routes.js's method, option B's targets: the sinkhole (valve), the gauge bumpers, the leak targets, 2026-12-04;
+  // the route the SHOT: of a side's strikes, the largest group arriving on one heading (12 degrees), the median of their paths
+  // back, the side with the larger group (round the gauge bumpers most strikes are rebounds: the median of them all zigzagged).
+  // The boil-off vent's on the spillway chute's outer side (play.js 5f05f3d): the right flipper's straight shot up the plinth's flank)
+  const TANK_ROUTES = {"pump":[[220,478],[230,508],[240,538],[250,569],[260,599],[270,629]],"valve":[[281,575],[272,606],[264,637],[257,668],[250,699],[243,731]],"vent":[[245,361],[249,391],[257,422],[266,453],[274,484],[282,515]],"gauge0":[[444,553],[429,581],[413,609],[398,638],[383,666],[368,695]],"gauge1":[[466,530],[447,553],[432,581],[416,609],[401,637],[386,665]],"gauge2":[[443,646],[425,672],[407,699],[389,726],[372,752],[354,778]],"leak0":[[110,538],[127,565],[143,592],[160,619],[177,647],[194,675]],"leak1":[[123,602],[141,626],[159,653],[179,679],[196,706],[214,733]],"leak2":[[137,684],[157,708],[177,733],[196,757],[217,782],[237,807]],"bolt0":[[350,258],[356,290],[363,321],[369,353],[368,384],[359,415]],"bolt1":[[383,239],[374,269],[364,300],[354,330],[345,361],[336,391]],"bolt2":[[464,209],[474,239],[483,270],[492,301],[501,331],[510,362]],"feed":[[401,398],[390,427],[379,457],[369,487],[359,518],[349,548]]};
   function buildTanks({ add: add0, label: label0, G, CRM }) {
     const room = 4, y0 = SIM.ROOMS[room].y0, TR4 = TANK_ROUTES, Y = (ly) => y0 + ly, FP = SIM.FP, r0 = SIM.RAMP_T;
     // (every insert and label's footprint, room-local, for the routes fitted last: no indicator over another)
     const occ = [], add = (o) => { const r = add0(o); occ.push(fpOf(Object.assign({}, o, { y: o.y - y0 }))); return r; };
     const label = (text, x, y, cap, align, o2) => { occ.push(fpLabel(text, x, y - y0, cap, align)); return label0(text, x, y, cap, align, o2); };
-    // the floor that is glass or a hatch's hole (nothing is printed there but the valve's chevrons, which are set into the glass)
-    const glassOcc = [];
-    for (const run of TNKB.runs || []) for (let i = 0; i < run.length; i += 2) glassOcc.push({ c: [run[i][0], run[i][1] - y0, 21] });
-    { const [sx, sly, rx, ry] = FP.sump; for (let x = sx - rx + 8; x <= sx + rx - 8; x += 8) { const hh = ry * Math.sqrt(Math.max(0, 1 - ((x - sx) / rx) ** 2)); for (let yy = sly - hh + 6; yy <= sly + hh - 6; yy += 10) glassOcc.push({ c: [x, yy, 8] }); }
-      for (let a = 0; a < 360; a += 6) glassOcc.push({ c: [sx + Math.cos(a * Math.PI / 180) * (rx + 2), sly + Math.sin(a * Math.PI / 180) * (ry + 2), 6] }); }
-    for (const [hx, hy] of [FP.hatch, FP.wayIn]) glassOcc.push({ c: [hx, hy, 22] });
-    // the floor the raised parts hide from the camera (each moved up the table by its height): the feed line's pipe, the helix
-    // round the tank, the hood, the drum: no chevron there
+    // the well's glass (the floor there is glass: a route's chevron on it is drawn on the glass itself, TNKB.glassIns); its
+    // chrome bead round it, the hatches' holes, the sinkhole's dish and its lamps: nothing printed there
+    const WC = FP.well.C, WCUT = TNKB.well ? TNKB.well.cut : FP.well.R0 + 6.5, inGlass = (x, ly, r) => Math.hypot(x - WC[0], ly - WC[1]) < WCUT - (r || 0);
+    for (let a = 0; a < 360; a += 5) occ.push({ c: [WC[0] + Math.cos(a * Math.PI / 180) * WCUT, WC[1] + Math.sin(a * Math.PI / 180) * WCUT, 5] });
+    for (const [hx, hy] of [FP.hatch, FP.wayIn]) occ.push({ c: [hx, hy, 22] });
+    occ.push({ c: [FP.sink[0], FP.sink[1], 34] });
+    for (const q of TNKB.chillAt || []) occ.push({ c: [q[0], q[1], 7] });
+    if (TNKB.tapAt) occ.push({ c: [TNKB.tapAt[0], TNKB.tapAt[1], 16] });
+    // the floor the raised parts hide from the camera (each moved up the table by its height): the feed line's girder, the ice run
+    // round the tank, the spillway's chute, the drum, the gauge bumpers, the leak bank and its targets: no chevron there
     for (let sv = SIM.RAMP_T.lowIn; sv < SIM.RAMP_T.forkS; sv += 8) { const [x, yy, z] = SIM.railPos(SIM.RAMP_T, sv); if (yy - y0 < 120) continue; occ.push({ c: [x, yy - y0 - 0.45 * (z + 15), 22] }); }
-    occ.push({ c: [FP.valve[0], FP.valve[1] - 34, 34] }, { c: [FP.island[0], FP.island[1] - 20, FP.island[2] + 8] });
+    occ.push({ c: [FP.island[0], FP.island[1] - 20, FP.island[2] + 8] });
+    // (and the spillway's chute, down the plinth's flank onto the floor: the vent's route runs up beside it)
+    for (let sv = 0; sv <= SIM.SPILLW.L; sv += 6) { const [x, yy, z] = SIM.railPos(SIM.SPILLW, sv); occ.push({ c: [x, yy - y0 - 0.45 * (z + 10), 19] }); }
     { const p = SIM.railPos(SIM.PUMP, SIM.PUMP.holdS); occ.push({ c: [p[0], p[1] - y0 - 10, 26] }); }
+    for (const id of SIM.TGAUGES || []) { const [x, y, r] = SIM.BUMPERS[id]; occ.push({ c: [x, y - y0 - 6, r + 7] }); }
+    // (a leak target: its frame along its face, and the floor it hides up the table (0.45 of its 41 height): three circles on the
+    // face moved 9 up the table; one round circle from its middle reached in front of the face over the next target's route)
+    for (const id of SIM.LEAKS || []) { const T = SIM.STANDS[id]; for (const u of [-T[4], 0, T[4]]) occ.push({ c: [T[0] + T[2] * u - T[5] * 2, T[1] - y0 + T[3] * u - 9, 13] }); }
+    for (const q of SIM.TNK.leakBody || []) { const cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, cy = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4; occ.push({ c: [cx, cy - y0 - 6, 26] }); }
 
-    // ---- the way up: two arrows on the feed line's shot (the left flipper's), UP in the lead, between its mouth and the sump ----
-    { const tip = [r0.X[0] - r0.t0[0] * 18, r0.Y[0] - r0.t0[1] * 18], P3 = TR4.feed[3], from = [P3[0], Y(P3[1])], lens = [40, 30], w0 = 22;
+    // ---- the way up: two arrows on the feed line's shot (the left flipper's), UP in the lead, aimed into the girder's mouth ----
+    { const NB = TNKB.neckB, tip = NB ? [NB.tip[0] + NB.d[0] * 6, NB.tip[1] + NB.d[1] * 6] : [r0.X[0] - r0.t0[0] * 18, r0.Y[0] - r0.t0[1] * 18], from = NB ? [NB.tip[0] - NB.d[0] * 300, NB.tip[1] - NB.d[1] * 300] : [r0.X[0] - r0.t0[0] * 300, r0.Y[0] - r0.t0[1] * 300], lens = [40, 30], w0 = 22;
       const L = Math.hypot(from[0] - tip[0], from[1] - tip[1]), ux = (tip[0] - from[0]) / L, uy = (tip[1] - from[1]) / L, ang = Math.atan2(uy, ux);
       let back = 0;
       G.neck = lens.map((len, j) => { const w = j ? w0 * 0.86 : w0, cx = tip[0] - ux * (back + len / 2), cy = tip[1] - uy * (back + len / 2); back += len + 5;
         return add({ shape: 'arrow', x: cx, y: cy, ang, len, w, col: DRILL.white, light: j ? 26 : 32, chase: j, name: j ? null : 'UP', key: 'neck' }); }); }
     // ---- the mission board, between the slings over the flippers (chosen at the pump) ----
     // (the gym's row, the same foot; the names staggered, too long for one row between the flippers, the ones under their lamps
-    // clear of a ball resting on either flipper; the clock to the right, over the exam: the sump's frame reaches its row's middle)
+    // clear of a ball resting on either flipper; the clock to the right, over the exam)
     G.board = misBoard(add, label, 4, [222, 264, 309, 355], Y(836), ['CHILL-DOWN', 'PRESSURISE', 'LEAK HUNT', 'STAGING'], 380, true);
-    // ---- the feed line's ladder and the ring frames' multiplier, between the feed line and the right wall, under the bank ----
-    G.mult = ['2X', '3X', '5X'].map((nm, i) => { const x = 482 + i * 25, y = Y(452); label(nm, x, y + 15, 5.2, 'center'); return add({ shape: 'dot', x, y, r: 5.5, col: CRM, light: 22, key: 'multiplier' }); });
+    // ---- the feed line's ladder and the ring frames' multiplier, on the left between the leak bank and the well (option B: the
+    // gauge bumpers stand where they were, right of the well) ----
+    G.mult = ['2X', '3X', '5X'].map((nm, i) => { const x = 162 + i * 22, y = Y(714); label(nm, x, y + 15, 5.2, 'center'); return add({ shape: 'dot', x, y, r: 5.5, col: CRM, light: 22, key: 'multiplier' }); });
     const LAD = ['10K', 'JACKPOT', 'POST', 'EXTRA BALL', '250K'];
-    label('FEED LINE', 507, Y(488), 5.2, 'center');
-    G.ladder = LAD.map((nm, i) => { const x = 474, y = Y(600 - i * 22); label(nm, x + 11, y, 5.2, 'left'); return add({ shape: 'dot', x, y, r: 5.5, col: CRM, light: 22, key: 'ladder' }); });
-    // ---- the extra ball (the oxygen tap gives it, on the drain valve), by the valve; OXYGEN, the tap's name ----
+    label('FEED LINE', 166, Y(580), 5.2, 'center');
+    G.ladder = LAD.map((nm, i) => { const x = 146, y = Y(688 - i * 22); label(nm, x + 11, y, 5.2, 'left'); return add({ shape: 'dot', x, y, r: 5.5, col: CRM, light: 22, key: 'ladder' }); });
+    // ---- the extra ball (the oxygen tap gives it), OXYGEN, the tap's name ----
     G.extra = add({ shape: 'star', x: 306, y: Y(318), r: 8, col: DRILL.white, light: 40, key: 'extra ball' });
     label('EXTRA BALL', 306, Y(335), 5.6, 'center');
     label('OXYGEN', 306, Y(354), 5.6, 'center');
@@ -5844,26 +6065,35 @@ export function create(o) {
     G.kick = SIM.OUTLANES.filter((p) => p.room === room).map((p) => { const o = add({ shape: 'shield', x: p.x, y: Y(852), r: 8, col: CRM, light: 30, key: 'kickback' }); label('KICK', p.x, Y(873), 5.6, 'center'); return o; });
     G.save = add({ shape: 'pill', x: 300, y: Y(906), w: 34, h: 11, col: CRM, light: 30, key: 'ball save' }); label('SAVE', 300, Y(924), 5.6, 'center');
     G.stars = SIM.INLANES.filter((p) => p.room === room).map((p) => add({ shape: 'star', x: p.x, y: p.y - 12, r: 9, col: CRM, light: 30, key: 'inlane' }));
-    // ---- the routes last, fitted round everything above and each other. The valve's first, onto the glass (its chevrons are
-    // drawn there by TNKB, the floor under them being glass); then the glass is closed to the rest ----
+    // ---- the routes last, fitted round everything above and each other: the sinkhole's, the start shot's, the vent's, each
+    // gauge's, each leak's, each bolt's. Where a chevron lies on the well's glass it is drawn on the glass (TNKB.glassIns) ----
     const VCOL = '#46D7FF';
     G.valveR = fitRoute(add0, TR4.valve, y0, [30, 62, 94], VCOL, 'drill shot', true, occ);
-    G.valveR.forEach((o) => { o.glass = true; });
-    occ.push(...glassOcc);
     G.pumpR = fitRoute(add0, TR4.pump, y0, [30, 60], DRILL.white, 'drill shot', true, occ, [-8, 12]);
-    G.ventR = fitRoute(add0, TR4.vent, y0, [30, 62, 94], C.green, 'drill shot', true, occ);
-    G.frameR = fitRoute(add0, TR4.frame, y0, [30, 62, 94], DRILL.amber, 'drill shot', true, occ);
+    // (the vent's slides up to 80 down its line: its first 60 run beside the spillway's chute, which hides the floor there)
+    G.ventR = fitRoute(add0, TR4.vent, y0, [30, 62, 94], C.green, 'drill shot', true, occ, [-8, 80]);
+    // (the gauges' and the leaks' cross the ladder, the well's rim and each other: each may slide the whole of its measured route,
+    // back to 190, and stand off its line by up to 12, inside the spread of the strikes' paths: the most chevrons first, then the
+    // least offset)
+    const offP = (P, e) => { const L2 = laterals(P, false); return P.map((p, i) => [p[0] + L2[i][0] * e, p[1] + L2[i][1] * e]); };
+    const fitBand = (P, ds, col, slide) => { for (let n = ds.length; n >= 1; n--) for (const e of [0, 4, -4, 8, -8, 12, -12]) { const cs = fitRoute(add0, e ? offP(P, e) : P, y0, ds.slice(0, n), col, 'drill shot', true, occ, slide, true); if (cs) return cs; }
+      return fitRoute(add0, P, y0, ds, col, 'drill shot', true, occ, slide); };
+    G.gaugeR = [0, 1, 2].map((k) => fitBand(TR4['gauge' + k], [30, 62, 94], DRILL.blue, [-24, 96]));
+    G.leakR = [0, 1, 2].map((k) => fitBand(TR4['leak' + k], [30, 62, 94], DRILL.amber, [-24, 96]));
     G.boltR = [0, 1, 2].map((k) => fitRoute(add0, TR4['bolt' + k], y0, [30, 62, 94], DRILL.red, 'drill shot', true, occ));
+    for (const R of [G.valveR, G.pumpR, G.ventR, ...G.gaugeR, ...G.leakR, ...G.boltR]) for (const o of R) if (inGlass(o.x, o.y - y0, -(o.sz || 8))) o.glass = true;
     return (w, set, t, g) => {
       const open = SIM.rocketOpen(w, 1), live = w.room === room && (w.phase === 'play' || w.phase === 'held' || w.phase === 'drain'), M = misOf(w, room), st = misStepOf(w, room), won = w.phase === 'won', F = g.F, E = g.E;
       const br = REDUCED ? 1 : 0.55 + 0.45 * Math.cos(clock * Math.PI * 2 * 0.8);
       // the next shot: the menu's choice (the board), the step running, the way up once armed, else the start shot
       const part = won || !M || M.menu ? '' : st ? st.part : open ? 'up' : 'start';
       if (part === 'up') chaseSet(G, set, live); else for (const o of G.neck) set(o, 0);
-      routeSet(set, G.pumpR, part === 'start' || part === 'pump' || part === 'bottle', part === 'bottle' ? () => [1, DRILL.blue] : null);
+      routeSet(set, G.pumpR, part === 'start' || part === 'pump');
       routeSet(set, G.valveR, part === 'valve');
       routeSet(set, G.ventR, part === 'vent');
-      routeSet(set, G.frameR, part === 'frame');
+      // (Pressurise: each gauge still to go into the red for it; Leak hunt: the lit leak)
+      G.gaugeR.forEach((R, k) => routeSet(set, R, part === 'gauge' && !(M && M.seen && M.seen.includes(k))));
+      G.leakR.forEach((R, k) => routeSet(set, R, part === 'leak' && F && F.leak === k));
       const lb = SIM.boltLit ? SIM.boltLit(w) : -1; G.boltR.forEach((R, k) => routeSet(set, R, part === 'bolt' && lb === k));
       misBoardSet(G.board, set, w, room, br);
       G.ladder.forEach((o, i) => set(o, F && i < F.rung ? 1 : 0));
@@ -6428,7 +6658,8 @@ export function create(o) {
       let bx = w.x, by = w.y, under = false;
       if (TNKm && w.rail >= 0 && (w.rail === SIM.DRAINL.id || w.rail === SIM.RAMP_E2.id)) {
         const r = SIM.RAILS[w.rail], ex = r.X[r.n - 1], ey = r.Y[r.n - 1], dH = Math.hypot(w.x - ex, w.y - ey);
-        if (dH > 16) h = Math.min(TNKB.under(w.z || 0), -16); else { h = -16 + (R + 16) * (1 - dH / 16); bx = ex; by = ey; }
+        // (the drain line, option B: its height is the spiral well's channel floor (FP.wellH), the ball rolling on it)
+        if (dH > 16) h = Math.min(w.rail === SIM.DRAINL.id ? (w.z || 0) + R : TNKB.under(w.z || 0), -16); else { h = -16 + (R + 16) * (1 - dH / 16); bx = ex; by = ey; }
         under = h < R - 1; ballFall.h = h;
       }
       // (the capsule, 2026-12-02: the feed line runs on under the cabin floor and up the staging hatch: drawn at its own heights
@@ -6471,6 +6702,10 @@ export function create(o) {
       // (the fuel tanks': the lit bolt breathes red, those struck this round steady; the boil-off vent while it is the step)
       if (S.bolt != null && S.bolt >= 0 && g.F) b2 = w.phase === 'won' ? 0.1 : SIM.boltLit(w) === S.bolt ? 0.55 + 0.9 * faceBr : g.F.round[S.bolt] ? 0.5 : 0.1;
       if (S.vent4) { const st4 = SIM.misStep ? SIM.misStep(w, 4) : null; b2 = st4 && st4.part === 'vent' ? 0.3 + 0.6 * faceBr : S.base; }
+      // (the fuel tanks' leak targets: the lit one (g.F.leak) lit, its light on the floor, breathing while Leak hunt wants it; the
+      // two dark ones dim)
+      if (S.leak != null && S.leak >= 0 && g.F) { const st4 = SIM.misStep ? SIM.misStep(w, 4) : null, lit = w.phase !== 'won' && g.F.leak === S.leak, want = lit && st4 && st4.part === 'leak';
+        b2 = lit ? (want ? 0.6 + 0.5 * faceBr : 0.9) : 0.22; if (S.glow) S.glow.material.opacity = lit ? (want ? 0.18 + 0.2 * faceBr : 0.3) : 0; }
       // (the capsule's guidance stars: the lit one's cap lit, the one a mission wants breathing over it; dark once won)
       if (S.star != null && S.star >= 0) { const st5 = SIM.misStep ? SIM.misStep(w, 5) : null, lit = SIM.starLit(w) === S.star, want = st5 && w.phase !== 'won' && (st5.part === 'star' + S.star || (st5.part === 'starLit' && lit));
         b2 = w.phase === 'won' ? 0.1 : (lit ? 1.0 : 0.1) + (want ? 0.35 + 0.55 * faceBr : 0); S.glow.material.opacity = w.phase === 'won' ? 0 : (lit ? 0.32 : 0) + (want ? 0.2 * faceBr : 0); }
@@ -6487,6 +6722,16 @@ export function create(o) {
         if (!REDUCED) b.fan.rotation.y -= b.cur * 16 * rdt;
         b.bladeMat.emissiveIntensity = 0.55 * b.cur; b.glow.material.opacity = 0.32 * b.cur;
         const P = SIM.BUMPERS[i], PP = PFS[b.room]; PP.pts.set([WX(P[0]), WZ(P[1]), 70, b.cur * 0.7 * FX.lampK], b.slot * 4); PP.cols.set([1, 0.6, 0.35], b.slot * 3);
+        continue;
+      }
+      if (b.tgauge != null) {
+        // (the fuel tanks' gauge bumpers: the needle eased round to the gauge's pressure (K.GAUGE_N hits to the red; back to rest
+        // when Pressurise is passed), the body lit and flashing when struck, breathing while Pressurise still wants this one)
+        const F = g.F, N = SIM.K.GAUGE_N || 3, n4 = F && F.gauge ? Math.min(F.gauge[b.tgauge], N) : 0, vt = 0.1 + 0.8 * n4 / N, st4 = SIM.misStep ? SIM.misStep(w, 4) : null, M4 = g.M && g.M[4];
+        const want = st4 && st4.part === 'gauge' && w.phase !== 'won' && !(M4 && M4.seen && M4.seen.includes(b.tgauge)) ? 0.3 + 0.4 * faceBr : 0, ds = Math.min(rdt, 0.05);
+        if (REDUCED || !b.needle) { b.v = vt; b.vel = 0; } else { b.vel += ((vt - b.v) * 90 - b.vel * 11) * ds; b.v += b.vel * ds; }
+        if (b.needle) { const an = Math.PI * 0.75 + Math.PI * 1.5 * b.v; b.needle.rotation.y = -an; b.nsh.rotation.y = -an; }
+        if (b.bodyMat) { b.bodyMat.emissiveIntensity = 0.85 + want + fl * 2.2; b.glow.material.opacity = 0.32 + want * 0.3 + fl * 0.35; }
         continue;
       }
       if (b.bottle) {
