@@ -4091,13 +4091,22 @@ export function create(o) {
     // its red handwheel on top, its face to the right flipper (the physics' normal) ========
     {
       const LBD = SIM.TNK.leakBody, X0 = LBD[0][0][0], BH = 26;
-      { const P = []; for (const q of LBD) P.push(...q); const outl = P.concat([[X0 - 8, P[P.length - 1][1]], [X0 - 8, P[0][1]]]);
-        // (the front corners rounded 5, the notches between the wedges at the wall filleted 6; behind the wall, square)
-        const g2 = grow(outl, 2), rr = g2.map((p, i) => (i >= P.length ? 0.01 : i % 4 === 1 || i % 4 === 2 ? 5 : 6));
-        const bank = cleanPoly(roundPoly(g2, rr, 8));
-        // (frosted all over, as the saddle's top and the ice run: its sides the frost in shade, its rounded edges the light band; the
-        // navy steel sides the saddle has read as black slabs this big, holes in the wall)
-        fpr2(MT.frost, MT.frostFlat, bank, 0, BH, 2.6, { uvBox: [X0 - 8, P[0][1], 80, 240], dome: 0.25 });
+      { // (2026-12-04, Vertical Pinball 8: the bank read as a bright white sawtooth down the wall. Its plan stays the physics' (the
+        // notches are where the middle target's right-flipper shots bank in: roof, underside, face; filled, it lost them all). Each
+        // notch is one point now, where its two sides meet, filleted 12: a ball reaches 12.7 from that point at most, so the round
+        // is out of its reach; the targets' ends 5. And the room's steel, darker, the frost only a light dusting on its top.)
+        const meet = (a, b, c, d) => { const r = [b[0] - a[0], b[1] - a[1]], s = [d[0] - c[0], d[1] - c[1]], den = r[0] * s[1] - r[1] * s[0];
+          if (Math.abs(den) < 1e-6) return [(b[0] + c[0]) / 2, (b[1] + c[1]) / 2]; const t = ((c[0] - a[0]) * s[1] - (c[1] - a[1]) * s[0]) / den; return [a[0] + r[0] * t, a[1] + r[1] * t]; };
+        const P = [], R = [];
+        LBD.forEach((q, k) => { const [W, U, L, B] = q;
+          if (k === 0) { P.push(W); R.push(6); }
+          P.push(U, L); R.push(5, 5);
+          if (k < LBD.length - 1) { const nx = LBD[k + 1]; P.push(meet(L, B, nx[0], nx[1])); R.push(12); } else { P.push(B); R.push(6); } });
+        const outl = P.concat([[X0 - 8, P[P.length - 1][1]], [X0 - 8, P[0][1]]]), rr = R.concat([0.01, 0.01]);
+        const bank = cleanPoly(roundPoly(grow(outl, 2), rr, 10));
+        const BANKSIDE = rimShade(std({ color: 0x5A7489, roughness: 0.55, metalness: 0.18 }), 0.35);   // (metal 0.5 mirrored the dark room: black, a hole)
+        const BANKTOP = std({ color: 0x6A8296, map: MT.frostFlat.map, roughness: 0.48, metalness: 0.35 });
+        fpr2(BANKSIDE, BANKTOP, bank, 0, BH, 3.2, { uvBox: [X0 - 8, P[0][1], 80, 240], dome: 0.3 });
         castShadow((c) => { c.beginPath(); bank.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, BH, 0.5, null, P[0][1] + 100);
         TNKB.leakBank = bank; inv('guide', X0 + 20, (P[0][1] + P[P.length - 1][1]) / 2, 'leak bank'); }
       const GUN = std({ color: 0x3C454F, metalness: 0.8, roughness: 0.34 }), CHR = std({ color: 0xF2F5F8, metalness: 0.92, roughness: 0.15 }), RED = std({ color: 0xC22A1C, roughness: 0.38, metalness: 0.2 });
