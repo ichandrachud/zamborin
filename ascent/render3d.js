@@ -4356,7 +4356,7 @@ export function create(o) {
     // the room's ice: frosted, lit from within, a clear coat
     const ICE = new MeshPhysicalMaterial({ color: 0xE2F6FF, map: frostT(5, 1), emissive: new Color('#3FA9E0'), emissiveIntensity: 0.32, transparent: true, opacity: 0.88, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 1.0 });
     // A BALL UNDER THE ICE (2026-12-04, the owner on the ice run over the deck: "when a ball goes under it, it can still be seen.
-    // It should look like the ball is going under"). The ghost no longer draws it in this room (render: the ball). The ice
+    // It should look like the ball is going under"). There is no ghost (render: the ball, "Yes, all rooms"). The ice
     // itself shows it, as frosted ice would: where the ice stands between the eye and the ball, a soft shape the ball's size,
     // darker than the ice and of its blue, a little lighter at its middle (it is round), with no highlight of its own. Per
     // pixel, from the ball's place (TNKB.frost, set each frame): nothing of it on ice that is behind the ball.
@@ -5648,9 +5648,6 @@ export function create(o) {
     inv('moving', x, SIM.TUBE.Y[0], 'plunger');
   }
   const ball = new Mesh(new SphereGeometry(R, 40, 28), M.ball); scene.add(ball);
-  const ghostTex = radialTex([[0, '#FFFFFF'], [0.6, '#D9E2EE'], [0.85, '#AEB9C8'], [1, '#8E9AAC']], 64);
-  const ghost = new Mesh(ball.geometry, new MeshBasicMaterial({ map: ghostTex, color: 0xF4F8FF, transparent: true, opacity: 0.85, depthWrite: false, depthFunc: 6, toneMapped: false }));
-  ghost.renderOrder = 10; scene.add(ghost);
   const ballBlob = new Mesh(flat(new PlaneGeometry(1, 1)), M.blob.clone()); scene.add(ballBlob);
   const ballFall = { h: null, v: 0, x: 0, y: 0 };
 
@@ -7080,7 +7077,7 @@ export function create(o) {
     const orbiting = CAPm && w.phase === 'won' && w.room === 5 && !FX.noOrbit;
     if (orbiting && CAPB.wonAt == null) CAPB.wonAt = clock; else if (!orbiting) CAPB.wonAt = null;
     const show = w.phase !== 'drain' && w.phase !== 'over' && (!(w.phase === 'won' && w.y < -100) || orbiting);
-    ball.visible = ballBlob.visible = show && !FX.noBall; ghost.visible = false; if (TNKB.frost) TNKB.frost.k.value = 0;
+    ball.visible = ballBlob.visible = show && !FX.noBall; if (TNKB.frost) TNKB.frost.k.value = 0;
     if (show) {
       // (a ball on the tank's gantry rides at its height, and its shadow falls on the gantry; on the gym's pier, the same)
       let floorH = w.rail < 0 && w.fl === 1 ? deckOf(w.room) : 0;
@@ -7099,7 +7096,7 @@ export function create(o) {
       ballFall.x = w.x; ballFall.y = w.y;
       // (the fuel tanks, 2026-12-02: a ride under the floor, the drain line and the engines' line, is drawn with its height as the
       // ball's centre (TNKB.under), kept under the floor until the ball is in its hatch's well, where it rises; seen only through
-      // the glass, never through the floor, and nothing of it is drawn over the floor: no ghost, no shadow)
+      // the glass, never through the floor, and nothing of it is drawn over the floor: no shadow)
       let bx = w.x, by = w.y, under = false;
       if (TNKm && w.rail >= 0 && (w.rail === SIM.DRAINL.id || w.rail === SIM.RAMP_E2.id)) {
         const r = SIM.RAILS[w.rail], ex = r.X[r.n - 1], ey = r.Y[r.n - 1], dH = Math.hypot(w.x - ex, w.y - ey);
@@ -7114,20 +7111,21 @@ export function create(o) {
       }
       if (orbiting) { const r = SIM.RAMP_O, lap = r.L - r.joinS, sv = r.joinS + ((REDUCED ? 0 : (clock - CAPB.wonAt) * 300) % lap), q = SIM.railPos(r, sv); bx = q[0]; by = q[1]; h = q[2] + R; ballFall.h = h; }
       ball.position.set(WX(bx), h, WZ(by));
-      // (the fuel tanks, 2026-12-04: no ghost in this room. The owner: a ball crossing under the feed line's girder "travels
-      // over the ramp as if it is an image on the ground", and under the ice run "it can still be seen". Under the girder, the
-      // drum's housing and the apron the ball is hidden, as it would be; under the ice the ice itself shows it, frosted
-      // (TNKB.frost, with the ice). The other rooms keep their ghost until each is looked at.)
-      const room4 = TNKm && w.room === 4;
-      ghost.visible = w.hold < 0 && !FX.noBall && !under && !room4; ghost.position.copy(ball.position);
-      if (TNKB.frost) { TNKB.frost.k.value = room4 && ball.visible && !under ? 1 : 0; TNKB.frost.ball.value.set([ball.position.x, ball.position.y, ball.position.z, R]); }
       const blobH = ENGm && w.room === 3 && floorH > 0 && floorH < deckOf(3) ? 0 : floorH;
       const up = Math.max(0, h - R - blobH), sz = 30 + up * 0.35;
       ballBlob.position.set(WX(bx) + LX * up, blobH + 0.5, WZ(by) + LY * up); ballBlob.scale.set(sz, 1, sz * 1.08);
       // (the oxygen locker's chute runs under the floor: the ball is seen only sinking into the cup and coming up the hatch)
-      if (ENGm && SIM.CHUTE_E && w.rail === SIM.CHUTE_E.id) { const r = SIM.CHUTE_E, near = Math.min(Math.hypot(w.x - r.X[0], w.y - r.Y[0]), Math.hypot(w.x - r.X[r.n - 1], w.y - r.Y[r.n - 1])); if (near > 12) ball.visible = ballBlob.visible = ghost.visible = false; }
+      if (ENGm && SIM.CHUTE_E && w.rail === SIM.CHUTE_E.id) { const r = SIM.CHUTE_E, near = Math.min(Math.hypot(w.x - r.X[0], w.y - r.Y[0]), Math.hypot(w.x - r.X[r.n - 1], w.y - r.Y[r.n - 1])); if (near > 12) ball.visible = ballBlob.visible = false; }
+      // (2026-12-04, the owner, "Yes, all rooms": a ball under a part is hidden, as on a real machine, in every room. There is no
+      // ghost any more (a see-through copy of the ball drawn wherever something nearer hid it: from the Climb, where every
+      // plastic stood over the ball; here it read as a picture of a ball sliding over the parts). A ball under an opaque part is
+      // hidden; through clear glass, a clear tube or clear plastic it shows, as it is drawn before them; between a wire ramp's
+      // wires it shows. Under the fuel tanks' ice the ice shows it, frosted (TNKB.frost, with the ice; the ice is only there).)
+      if (TNKB.frost) { TNKB.frost.k.value = ball.visible && !under ? 1 : 0; TNKB.frost.ball.value.set([ball.position.x, ball.position.y, ball.position.z, R]); }
       ballBlob.material.opacity = clamp(0.8 - up * 0.006, 0.2, 0.8);
-      if (under) ballBlob.visible = false;
+      // (and a ball whose middle is under the floor it would shade casts nothing on it: the line from the tank runs on under the
+      // hall's floor to its hatch over the right inlane, and with the ghost gone its shadow alone went on across the floor)
+      if (under || h < blobH) ballBlob.visible = false;
     }
     // ---- flippers: the live ones a touch brighter ----
     for (let i = 0; i < flippers.length; i++) { const f = flippers[i]; f.g.rotation.y = -w.fa[i]; f.blob.rotation.y = -w.fa[i]; f.bodyMat.emissiveIntensity = w.fn[i] ? 0.08 : 0; }
@@ -7499,7 +7497,7 @@ export function create(o) {
     // (so a light pool is not counted as a part); null: as played. The plain-ground detector renders both and compares.
     layers(mode) {
       if (!measure._vis) { measure._vis = []; scene.traverse((m) => { if (m.isMesh || m.isInstancedMesh) measure._vis.push([m, m.visible]); }); }
-      for (const [m, v] of measure._vis) m.visible = mode === 'paint' ? !!m.userData.wall : mode ? (m !== ball && m !== ghost && m !== ballBlob && !(m.material && m.material.blending === AdditiveBlending) && v) : v;   // glows are light, not parts
+      for (const [m, v] of measure._vis) m.visible = mode === 'paint' ? !!m.userData.wall : mode ? (m !== ball && m !== ballBlob && !(m.material && m.material.blending === AdditiveBlending) && v) : v;   // glows are light, not parts
       for (const PF of PFS) { PF.lampK.value = mode ? 0 : 1; if (mode) PF.pts.fill(0); PF.ins.uniforms.uInsOn.value = mode === 'paint' ? 0 : 1; }
       FX.lampK = mode ? 0 : 1; FX.noBall = !!mode;
       FX.hold = !!mode; FX.on = !mode;
@@ -7578,7 +7576,7 @@ export function create(o) {
       const test = (x, y, h) => { const rr = Math.hypot(x - CF.hx, y - CF.hy); return (rr > rIn && rr < rOut && h > hLo) || (rr <= rIn && h > hBeam); };
       scene.updateMatrixWorld(true);
       scene.traverse((o) => {
-        if (!(o.isMesh || o.isInstancedMesh) || skip.has(o) || o === ball || o === ghost || o === ballBlob || o.userData.wall || !o.visible) return;
+        if (!(o.isMesh || o.isInstancedMesh) || skip.has(o) || o === ball || o === ballBlob || o.userData.wall || !o.visible) return;
         if (o.material && (o.material.blending === AdditiveBlending)) return;
         const pos = o.geometry && o.geometry.attributes.position; if (!pos) return;
         const N = o.isInstancedMesh ? o.count : 1; let hits = 0, first = null;
