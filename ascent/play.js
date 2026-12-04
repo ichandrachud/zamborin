@@ -519,7 +519,14 @@ const SIM = (function () {
     // The owner, 2026-12-04: "make the vent easier to hit". Moved where the right flipper's straight-up shots land, the spillway
     // chute's outer side under the deck's lip, turned 15 degrees down to the flippers: 30 ms off the cradles (13 left, 17 right),
     // 21 on the move off the inlanes, measured. It costs the right flipper's gauge shot 45 -> 39 ms; nothing else changes.
-    vent: [262, 306, 15, 14],
+    // RE-AIMED after the inlane fix (2026-12-04, the owner's "Yes, build it" on sheet P; iCloud .../D-fuel-tanks/re-aim): the
+    // fix moved the held ball 5.7 left and every held shot's angle with it; the vent's window from a held ball fell to 9 (4) /
+    // 0 ms (total (widest run), left / right). It moves 104.7 down and right, off the chute, to stand free on the floor beside
+    // the chute's end, turned 15 degrees further toward the flippers: 51 (9) / 2 (2). It stands a ball's width (31.5) or more
+    // from every wall and post (nearer, its V with the chute held balls: 517 of 2,124 test drops at (312, 392, 80)), clear of
+    // the spillway's drop into the sinkhole (31 from its line), 24 below the OXYGEN label. Every window from a held ball,
+    // 0-600 ms: re-aim/PROPOSAL.md.
+    vent: [312, 398, 30, 14],
     // the deck's face, the riser to the spillway; the spillway's open edge; the deck's edge round the tank's back and up the slope
     face: [[500, 140], [466, 150], [430, 168], [392, 188], [352, 206], [310, 224], [274, 240], [252, 250]],
     spill: [[252, 250], [214, 268]],
@@ -528,7 +535,11 @@ const SIM = (function () {
     riser: [[500, 12], [560, 12], [560, 146], [555.6, 158.8], [548.8, 168.6], [540.3, 174.5], [530, 176.5], [519.7, 174.5], [511.2, 168.6], [504.4, 158.8], [500, 146]],
     lanes: { xs: [247, 297, 347], y: 54, guides: [222, 272, 322, 372], g0: 28, g1: 80 },
     bottles: [[250, 186, 23], [338, 140, 23], [436, 94, 23]],
-    bolts: [[316, 220], [380, 194], [442, 163]],       // the separation bolts, set into the deck's face
+    // the separation bolts, set into the deck's face (x picks the face's segment; ly is the face's height there, so projecting
+    // onto it moves nothing). RE-AIMED with the vent (2026-12-04, sheet P): the left flipper reaches three narrow lanes on the face
+    // (about x 282-300, 354-380 and 392-420); bolt 1 slides 21.9 left into the first (was 316, 220), bolt 3 24.9 left into the
+    // third (was 442, 163), 40 clear of bolt 2, which stays. Any bolt, left flipper: 39 (8) -> 60 (50) ms; bolt 3 2 (2) -> 35 (33)
+    bolts: [[296, 230], [380, 194], [420, 173]],
     frames: { x: 548, ys: [330, 362, 394] },           // the ring frames: a drop bank on the right wall, facing in
     // THE PUMP: its intake turned 22 degrees to the right flipper, a trough up into its drum (it holds the ball there), the
     // helix once and a half round the tank (radius 72, 100 to 585 degrees, climbing 20 to 104), and its exit down onto the deck
@@ -690,8 +701,9 @@ const SIM = (function () {
   // ball leaves the guide along the flipper and rolls onto it, as on a real table: 140 of 150 reach the flipper, 4 drain.
   // It turns 16 degrees over 56 units, its tightest radius 138: no corner. The end moves from (193, 873) to (193.6, 880.6).
   // The owner's curve is untouched. Two things it does not do: a ball this fast still rolls up and over a RAISED flipper
-  // (3 of 150 caught; it was 2), and the cradle of a raised flipper moves 5.7 left, to (199.9, 866.3) (holdBall still puts
-  // the ball at 205.6, 864.9: it rolls in), which narrows the boil-off vent's window from there (8 ms to 4).
+  // (3 of 150 caught; it was 2), and the cradle of a raised flipper moves 5.7 left, to (199.9, 866.3), which narrowed the
+  // boil-off vent's window from there (8 ms to 4): the vent and two bolts were re-aimed for it (FP.vent), and holdBall and the
+  // page's cradle now hold the ball there (heldAt; they put it at 205.6, 864.9 and it rolled in).
   const HOUSE_FL = [192, 900, 261.6, 947, 16, 7];      // the left flipper, room-local (FLIPPERS, below): pivot, tip, radii
   function houseFeedL(E, G) {
     const [px, py, tx, ty, r1, r2] = HOUSE_FL, a = Math.atan2(ty - py, tx - px), n = [Math.sin(a), -Math.cos(a)];
@@ -970,7 +982,8 @@ const SIM = (function () {
   // 21: the vaulting box's padded nose (the gym, 2026-12-01): struck from below
   const VAULT_ID = STANDS.length; stand(GP.vault.cx, ROOMS[0].y0 + GP.vault.cy + GP.vault.by + 5, 1, 0, 24, 0, 1, 'vault', 5);
   // 22-24: THE FUEL TANKS' separation bolts (2026-12-02), set into the deck's face, each square to it and facing the floor,
-  // 3 proud of it; 25: the boil-off vent, on the spillway chute's outer side, facing the flippers (FP.vent; on the vent stack until 2026-12-04)
+  // 3 proud of it; 25: the boil-off vent, standing free on the floor beside the spillway chute's end, its face down and to the
+  // right, toward the flippers (FP.vent; on the vent stack until 2026-12-04, then on the chute's outer side until the re-aim)
   const BOLTS = FP.bolts.map(([x, ly]) => { const F = FP.face; let i = 1; while (i < F.length - 1 && F[i][0] > x) i++;
     const a = F[i - 1], b = F[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / L, ty = (b[1] - a[1]) / L;
     let nx = -ty, ny = tx; if (ny < 0) { nx = -nx; ny = -ny; }
@@ -2278,12 +2291,17 @@ const SIM = (function () {
     w.phase = 'ready'; w.rail = -1; w.rs_ = 0; w.rv = 0; w.hold = -1; w.pull = 0; w.fl = 0; w.simHold = -1;
     w.x = TUBE.X[0]; w.y = TUBE.Y[0]; w.vx = 0; w.vy = 0; w.g.inPlay = false; w.room = 0;
   }
+  // Where a ball held on a raised flipper rests: the physics' own resting spot, measured (a ball let go there, or dropped on
+  // the flipper from above, settles within 0.03 of it). (205.6, 864.9) in every room, mirrored for the right flipper; in a
+  // flipper house's room (the fuel tanks) (199.9, 866.3), since the feed's bend (2026-12-04) moved the cradle 5.7 left.
+  // holdBall and the page's cradle put the ball here, so a held ball does not roll in on the first flip
+  function heldAt(room, side) { const [x, ly] = HOUSE_ROOMS.includes(room) ? [199.9, 866.3] : [205.6, 864.9]; return [side === 'R' ? 600 - x : x, ROOMS[room].y0 + ly]; }
   // A ball held on a room's left flipper, raised, until the player's first flip (the rocket's every ball, and a game
   // begun at a later stage): its tank stays full and the world waits for it.
   function holdBall(w, room) {
-    const i = room * 2;
+    const i = room * 2, [hx, hy] = heldAt(room, 'L');
     w.phase = 'held'; w.rail = -1; w.hold = -1; w.room = room; w.fl = 0; w.g.inPlay = false; w.keyL = w.keyR = w.keyP = false; w.pull = 0; w.simHold = -1;
-    w.x = w.px = w.ax = 205.6; w.y = w.py = w.ay = ROOMS[room].y0 + 864.9; w.vx = w.vy = 0; w.at = w.t; w.box = null;
+    w.x = w.px = w.ax = hx; w.y = w.py = w.ay = hy; w.vx = w.vy = 0; w.at = w.t; w.box = null;
     w.fa[i] = FL[i].up; w.fw[i] = 0; w.fn[i] = 1;
   }
   function setKeys(w, L, R) {
@@ -3101,7 +3119,7 @@ const SIM = (function () {
     canLit, ventOn, cupPos, cupVel, cupNear, wrapA, toPlunger, DRILLS, DOOR_SEG, gateOpen, drillsDone,
     DRILLS_T, HATCH_SEG, HATCH_Y, hatchOpen, drillsDoneT, HUNG_BUOY, extraLit, STAGES,
     DRILLS_H, GATE_H, BEACONS, hallOpen, drillsDoneH,
-    ROCKET_TOP, ROCKET_DRAIN, RAMP_E, RAMP_T, RAMP_O, RAMPS_R, GATES_R, RCHECKS, R_DRILLS, rocketOpen, drillsDoneR, weight, nextStage, holdBall, skipTo,
+    ROCKET_TOP, ROCKET_DRAIN, RAMP_E, RAMP_T, RAMP_O, RAMPS_R, GATES_R, RCHECKS, R_DRILLS, rocketOpen, drillsDoneR, weight, nextStage, holdBall, heldAt, skipTo,
     HALL, SIMR, GP, GYM, TRACK, WATCH, VAULT_ID, BAYF, TP, HP, HOIST, FEED, AIRLIFT, DIVE, PIPES, TUBES, TANK, LOOP, GANTRY, MISSIONS, EXAM, RANKS, RANK_PER, misPassed, wayEarned, misStep,
     EP, KIT, MULTS, LVL_PTS, SKILL_GAUGE, VALVES, PUMPS, UMB, THROTTLE, FREE_DROP, GAUGES, VENTS_E, RAMP_F, POSTS, pumpOn, ventLit, ventTurn,
     ENG, LOX_DOWN, RAMP_E2, CHUTE_E, STACK_HOLE, loxUp,
@@ -3388,7 +3406,7 @@ function begin() {
 function holdAtStart() { if (START_ROOM >= 3) { SIM.skipTo(world, START_ROOM); SIM.holdBall(world, START_ROOM); } else cradle(START_ROOM, START_ROOM === 2 ? 'R' : 'L'); world.g.inPlay = false; startHold = true; }
 // A room at rest: the ball held in the cradle of one raised flipper (the start link, and the harness's scenes).
 function cradle(room, side) {
-  const w = world, i = room * 2 + (side === 'L' ? 0 : 1), x = side === 'L' ? 205.6 : 394.4, y = SIM.ROOMS[room].y0 + 864.9;
+  const w = world, i = room * 2 + (side === 'L' ? 0 : 1), [x, y] = SIM.heldAt(room, side);
   w.phase = 'play'; w.g.inPlay = true; w.rail = -1; w.hold = -1;
   w.fa[i] = SIM.FL[i].up; w.fn[i] = 1;
   w.x = w.px = w.ax = x; w.y = w.py = w.ay = y; w.vx = w.vy = 0; w.room = room; w.g.minY = Math.min(w.g.minY, y);
@@ -4420,7 +4438,7 @@ function scene(name, opt) {
     else if (name === 'staging') { w.t = 10; g.drillR[1] = [2, 3, 4]; g.gateRAt[1] = 5; g.gateRNoted[1] = true; const rr = SIM.RAMP_T; w.rail = rr.id; w.rs_ = rr.L * (o.u || 0.5); w.rv = 520; const p = SIM.railPos(rr, w.rs_); w.x = p[0]; w.y = p[1]; w.z = p[2]; w.room = SIM.roomOf(w.y); }
     else if (name === 'float') { w.t = 10; g.stageAt = 9.5; at(300, SIM.ROOMS[5].y0 + 480, 40, -60); }
     else if (name === 'orbit') { w.t = 10; at(300, SIM.ROOMS[5].y0 + 100); w.stats.cans = 1; w.stats.rocketT0 = 0; g.points = 612400; SIM._rules.orbit(w); w.stats.orbitT = 214; endShown = true; card = 'won'; }
-    else if (name === 'rocketOver') { at(205.6, SIM.ROOMS[4].y0 + 864.9); w.stats.ballsLost = 3; w.stats.lostAir = 0; w.stats.end = 'drain'; g.balls = 0; g.points = 98500; w.phase = 'over'; endShown = true; card = 'over'; }
+    else if (name === 'rocketOver') { at(...SIM.heldAt(4, 'L')); w.stats.ballsLost = 3; w.stats.lostAir = 0; w.stats.end = 'drain'; g.balls = 0; g.points = 98500; w.phase = 'over'; endShown = true; card = 'over'; }
   }
   else if (name === 'map') { if (o.stage != null) { restart(o.stage); } card = 'map'; }
   else if (name === 'over') { at(205.6, 1864.9); w.g.minY = 1240; w.stats.maxRoom = 1; w.stats.cans = 1; w.stats.falls = 2; w.stats.footDrains = 2; w.stats.ballsLost = 3; w.stats.lostAir = 1; w.stats.end = 'oxygen'; w.g.balls = 0; w.g.points = 41750; w.g.o2 = 0; w.phase = 'over'; endShown = true; card = 'over'; }
