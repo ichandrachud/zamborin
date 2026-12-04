@@ -2325,7 +2325,7 @@ export function create(o) {
     // (the fuel tanks' leak targets, option B: built with the room on their bank, TNKB; lit by g.F.leak)
     if (TNKm && kind === 'leak') return { faceMat: std({ color: 0x1A4A60, map: LEAK_ICON, emissive: 0xFFFFFF, emissiveMap: LEAK_ICON, emissiveIntensity: 0.22, roughness: 0.25 }), base: 0.22, gain: 0.9, leak: (SIM.LEAKS || []).indexOf(si), glow: null };
     if (TNKm && kind === 'bolt') {
-      const [, , , , , nx, ny] = T, g = new Group(); g.position.set(WX(x - nx * 3), 0, WZ(y - ny * 3)); g.rotation.y = Math.atan2(nx, ny); scene.add(g);
+      const [, , , , , nx, ny] = T, g = new Group(); g.name = 'bolt' + (SIM.BOLTS || []).indexOf(si); g.position.set(WX(x - nx * 3), 0, WZ(y - ny * 3)); g.rotation.y = Math.atan2(nx, ny); scene.add(g);
       g.add(atPos(new Mesh(new RoundedBoxGeometry(34, 30, 0.6, 2, 0.25), std({ color: 0x1A2430, roughness: 0.45, metalness: 0.5 })), 0, 22, 3.0));
       for (const [u, v] of [[-13, 10], [13, 10], [-13, 34], [13, 34]]) g.add(atPos(new Mesh(new CylinderGeometry(1.6, 1.6, 0.6, 10).rotateX(Math.PI / 2), M.chrome), u, v, 3.4));
       // (its hex head's six corners rounded 2.5 and its face's edge rolled 0.8, 2026-12-04)
@@ -2415,35 +2415,48 @@ export function create(o) {
       inv('moving', x, y, 'gauge');
       return { faceMat, base: 0.08, gain: 0.7, gauge: (SIM.GAUGES || []).indexOf(si), vent: -1 };
     }
-    // (the fuel tanks' boil-off vent, 2026-12-04: on the spillway chute's outer side, where the right flipper's straight shot
-    // lands (play.js FP.vent, STANDS[VENT4]): the engines' grille, square to the physics' normal (its face to the flippers), in
-    // a navy housing that is in plan exactly the physics' bar and its round ends. Its top falls with the chute's lip (the
-    // chute's floor + 9, 1.2 under the yellow edge, which runs on over it); the grille low enough to fit under that at the low
-    // end, a ball's middle (R) across it)
+    // THE FUEL TANKS' BOIL-OFF VENT (play.js FP.vent, STANDS[VENT4]). Re-aimed 2026-12-04 (sheet P): it stands free on the floor
+    // beside the spillway chute's end, its face down and to the right, toward the flippers (the physics' normal, as approved: from
+    // the game's camera it is seen nearly end-on). Until then it stood on the chute's outer side, its top falling with the chute's
+    // lip. A moulded housing in the room's soft language (the design pass's sheet B): in plan exactly the physics' bar and its round
+    // ends (its sides on that line from the floor to 27, so a ball against it touches and never sinks in), its top edge rolled over
+    // in a quarter round of 4, a half-round crown along its length and quarter domes over its ends (no corner anywhere). A stand-up's
+    // height, 31: a ball's top and 1. The grille (the engines': louvres over green glass, lit while the vent is lit) across the face
+    // from 3 to 27, its middle at a ball's middle (R), and on over the rolled edge to the crown, so that from above, where the
+    // camera sees it, its top reads as the vent's louvres. The housing a mid navy, metal 0.15 (darker or more metal reads black here)
     if (TNKm && kind === 'vent4') {
-      const [, , , , , nx, ny] = T, L = half * 2 + rad * 2, D = rad * 2, SP = SIM.SPILLW;
-      const lipAt = (px, py) => { let bi = 0, bd = 1e9; for (let i = 0; i < SP.n; i++) { const d = Math.hypot(SP.X[i] - px, SP.Y[i] - py); if (d < bd) { bd = d; bi = i; } } return SP.Z[bi] + 9 - 1.2; };
-      // (local x along the bar, toward (ny, -nx); local z the physics' normal: the top a line between the lip over its two ends)
-      const tA = lipAt(x - ny * L / 2, y + nx * L / 2), tB = lipAt(x + ny * L / 2, y - nx * L / 2), a = (tA + tB) / 2, s = (tB - tA) / L, HM = Math.max(tA, tB);
-      const g = new Group(); g.position.set(WX(x), 0, WZ(y)); g.rotation.y = Math.atan2(nx, ny); scene.add(g);
-      // a shape's top band (or all of it) raised or lowered to the line: a shear, its normals with it
-      const fall = (geo, all) => { const p = geo.attributes.position, n = geo.attributes.normal;
-        for (let i = 0; i < p.count; i++) { if (!all && p.getY(i) <= HM / 2) continue; const lx = p.getX(i); p.setY(i, p.getY(i) + a + s * lx - HM);
-          const v = new Vector3(n.getX(i) - s * n.getY(i), n.getY(i), n.getZ(i)).normalize(); n.setXYZ(i, v.x, v.y, v.z); }
-        p.needsUpdate = n.needsUpdate = true; geo.computeBoundingSphere(); return geo; };
-      g.add(new Mesh(fall(new RoundedBoxGeometry(L, HM, D, 6, D / 2 - 0.01).translate(0, HM / 2, 0)), M.navyDk));
-      g.add(new Mesh(fall(new RoundedBoxGeometry(L - 0.2, 2.4, D + 0.2, 2, 0.9).translate(0, HM + 0.2, 0), true), M.navyLt));
-      // its grille: louvres over green glass, their edges value (a light band on each, a shadow under it); lit while the vent is
-      const gc = cv(128, 128), gg = gc.getContext('2d'); gg.fillStyle = '#0E2A1E'; gg.fillRect(0, 0, 128, 128);
-      for (let yy = 8; yy < 124; yy += 20) { const sl = gg.createLinearGradient(0, yy, 0, yy + 13); sl.addColorStop(0, '#C9D3DC'); sl.addColorStop(0.35, '#6F7B88'); sl.addColorStop(1, '#232A31'); gg.fillStyle = sl; gg.fillRect(0, yy, 128, 13); gg.fillStyle = 'rgba(95,227,154,0.85)'; gg.fillRect(0, yy + 13, 128, 4); }
+      const [, , , , , nx, ny] = T, RB = rad, HL = half, HB = 31, BV = RB, FT = HB - BV, GH = 10, G0 = 3, PITCH = 4, SL = 8;
+      const g = new Group(); g.name = 'vent4'; g.position.set(WX(x), 0, WZ(y)); g.rotation.y = Math.atan2(nx, ny); scene.add(g);
+      // (local x along the bar, toward (ny, -nx); local z the physics' normal; y up.) Its section's front half, (n, z): up the face
+      // from the floor (a point at the grille's foot), round the quarter-round roll-over to the crown's middle; s, the length along
+      // it from the grille's foot
+      const SEC = [[RB, 0, 0, -G0], [RB, G0, 0, 0], [RB, FT, 0, FT - G0]];
+      for (let k = 1; k <= 10; k++) { const f = k / 10 * Math.PI / 2; SEC.push([RB - BV + BV * Math.cos(f), FT + BV * Math.sin(f), f, FT - G0 + BV * f]); }
+      // a run of the face (z = sd times the section) from local x xa to xb, over the section's points j0..j1, into a GB
+      const run = (gb, xa, xb, sd, j0, j1, uv) => { let prev = null;
+        for (let j = j0; j <= j1; j++) { const [n, z, f, sl] = SEC[j], cn = Math.cos(f), sn = Math.sin(f), v = sl / (PITCH * SL);
+          const a = gb.v(xa, z, sd * n, 0, sn, sd * cn, 0, uv ? v : 0), b = gb.v(xb, z, sd * n, 0, sn, sd * cn, uv ? 1 : 0, uv ? v : 0);
+          if (prev) { if (sd > 0) gb.quad(prev[0], prev[1], b, a); else gb.quad(prev[1], prev[0], a, b); } prev = [a, b]; } };
+      const body = new GB(), last = SEC.length - 1;
+      run(body, -HL, -GH, 1, 0, last); run(body, GH, HL, 1, 0, last); run(body, -GH, GH, 1, 0, 1); run(body, -HL, HL, -1, 0, last);
+      const BODY = rimShade(std({ color: 0x3A577A, roughness: 0.38, metalness: 0.15 }), 0.55);
+      g.add(new Mesh(body.geo(), BODY));
+      // its ends: the section turned half round each end of the bar (a quarter dome over a half round)
+      const prof = SEC.slice().map(([n, z]) => new Vector2(Math.max(0, n), z));
+      g.add(atPos(new Mesh(new LatheGeometry(prof, 24, 0, Math.PI), BODY), HL, 0, 0));
+      g.add(atPos(new Mesh(new LatheGeometry(prof, 24, Math.PI, Math.PI), BODY), -HL, 0, 0));
+      // its grille: louvres over green glass, their edges value (a light band on each, a shadow under it), 8 of them at a pitch of 4
+      // from its foot: 6 up the face, the rest over the rolled edge to the crown; lit while the vent is
+      const gc = cv(64, 32 * SL), gg = gc.getContext('2d'); gg.fillStyle = '#0E2A1E'; gg.fillRect(0, 0, 64, 32 * SL);
+      for (let k = 0; k < SL; k++) { const yy = k * 32, sl = gg.createLinearGradient(0, yy, 0, yy + 21); sl.addColorStop(0, '#C9D3DC'); sl.addColorStop(0.35, '#6F7B88'); sl.addColorStop(1, '#232A31');
+        gg.fillStyle = sl; gg.fillRect(0, yy, 64, 21); gg.fillStyle = 'rgba(95,227,154,0.85)'; gg.fillRect(0, yy + 21, 64, 6); }
       const gt = ctex(gc); gt.anisotropy = maxAniso;
       const glass = std({ map: gt, emissive: new Color('#5FE39A'), emissiveMap: gt, emissiveIntensity: 0.08, roughness: 0.3, metalness: 0.2 });
-      const GW = L - 2 * D, gTop = Math.min(a - s * GW / 2, a + s * GW / 2) - 3, gBot = 3;
-      g.add(atPos(new Mesh(new PlaneGeometry(GW, gTop - gBot), glass), 0, (gTop + gBot) / 2, D / 2 + 0.04));
+      { const gr = new GB(); run(gr, -GH, GH, 1, 1, last, true); g.add(new Mesh(gr.geo(), glass)); }
       const ang = Math.atan2(T[3], T[2]);
-      castShadow((c) => { c.save(); c.translate(x, y); c.rotate(ang); c.fillRect(-L / 2, -D / 2, L, D); c.restore(); }, a, 0.4, null, y);
+      castShadow((c) => { c.save(); c.translate(x, y); c.rotate(ang); c.beginPath(); c.moveTo(-HL, -RB); c.lineTo(HL, -RB); c.arc(HL, 0, RB, -Math.PI / 2, Math.PI / 2); c.lineTo(-HL, RB); c.arc(-HL, 0, RB, Math.PI / 2, Math.PI * 1.5); c.fill(); c.restore(); }, HB, 0.4, null, y);
       inv('moving', x, y, 'vent grille');
-      return { faceMat: glass, base: 0.08, gain: 0.9, gauge: -1, vent: -1, vent4: true, grille: [GW, gTop - gBot, +tA.toFixed(1), +tB.toFixed(1)] };
+      return { faceMat: glass, base: 0.08, gain: 0.9, gauge: -1, vent: -1, vent4: true, grille: [GH * 2, PITCH * SL, HB] };
     }
     if (ENGm && kind === 'vent') {
       const [, , dx, dy, , nx, ny] = T, ang = Math.atan2(dy, dx), L = half * 2 + rad * 2, D = rad * 2;
@@ -6415,8 +6428,11 @@ export function create(o) {
   // (tools/vpinball/ascent-routes.js's method, option B's targets: the sinkhole (valve), the gauge bumpers, the leak targets, 2026-12-04;
   // the route the SHOT: of a side's strikes, the largest group arriving on one heading (12 degrees), the median of their paths
   // back, the side with the larger group (round the gauge bumpers most strikes are rebounds: the median of them all zigzagged).
-  // The boil-off vent's on the spillway chute's outer side (play.js 5f05f3d): the right flipper's straight shot up the plinth's flank)
-  const TANK_ROUTES = {"pump":[[220,478],[230,508],[240,538],[250,569],[260,599],[270,629]],"valve":[[281,575],[272,606],[264,637],[257,668],[250,699],[243,731]],"vent":[[245,361],[249,391],[257,422],[266,453],[274,484],[282,515]],"gauge0":[[444,553],[429,581],[413,609],[398,638],[383,666],[368,695]],"gauge1":[[466,530],[447,553],[432,581],[416,609],[401,637],[386,665]],"gauge2":[[443,646],[425,672],[407,699],[389,726],[372,752],[354,778]],"leak0":[[110,538],[127,565],[143,592],[160,619],[177,647],[194,675]],"leak1":[[123,602],[141,626],[159,653],[179,679],[196,706],[214,733]],"leak2":[[137,684],[157,708],[177,733],[196,757],[217,782],[237,807]],"bolt0":[[350,258],[356,290],[363,321],[369,353],[368,384],[359,415]],"bolt1":[[383,239],[374,269],[364,300],[354,330],[345,361],[336,391]],"bolt2":[[464,209],[474,239],[483,270],[492,301],[501,331],[510,362]],"feed":[[401,398],[390,427],[379,457],[369,487],[359,518],[349,548]]};
+  // The boil-off vent's on the spillway chute's outer side (play.js 5f05f3d): the right flipper's straight shot up the plinth's flank.
+  // Re-aimed 2026-12-04 (sheet P): the vent's and the three bolts' routes measured again for their new places and the held ball's
+  // new spot, the same method (the vent's now the left flipper's shot, up past the sinkhole's right; bolt 3's the left flipper's
+  // too, as bolts 1 and 2). The others stand as they were measured before the inlane fix: measured again now, none moves more than 4.1)
+  const TANK_ROUTES = {"pump":[[220,478],[230,508],[240,538],[250,569],[260,599],[270,629]],"valve":[[281,575],[272,606],[264,637],[257,668],[250,699],[243,731]],"vent":[[310,453],[304,484],[298,516],[291,547],[285,579],[278,610]],"gauge0":[[444,553],[429,581],[413,609],[398,638],[383,666],[368,695]],"gauge1":[[466,530],[447,553],[432,581],[416,609],[401,637],[386,665]],"gauge2":[[443,646],[425,672],[407,699],[389,726],[372,752],[354,778]],"leak0":[[110,538],[127,565],[143,592],[160,619],[177,647],[194,675]],"leak1":[[123,602],[141,626],[159,653],[179,679],[196,706],[214,733]],"leak2":[[137,684],[157,708],[177,733],[196,757],[217,782],[237,807]],"bolt0":[[322,276],[337,304],[352,332],[367,360],[368,390],[360,421]],"bolt1":[[393,246],[384,277],[374,308],[365,340],[356,371],[345,402]],"bolt2":[[406,228],[396,258],[387,289],[378,320],[369,351],[361,381]],"feed":[[401,398],[390,427],[379,457],[369,487],[359,518],[349,548]]};
   function buildTanks({ add: add0, label: label0, G, CRM }) {
     const room = 4, y0 = SIM.ROOMS[room].y0, TR4 = TANK_ROUTES, Y = (ly) => y0 + ly, FP = SIM.FP, r0 = SIM.RAMP_T;
     // (every insert and label's footprint, room-local, for the routes fitted last: no indicator over another)
@@ -6438,6 +6454,8 @@ export function create(o) {
     for (let sv = 0; sv <= SIM.SPILLW.L; sv += 6) { const [x, yy, z] = SIM.railPos(SIM.SPILLW, sv); occ.push({ c: [x, yy - y0 - 0.45 * (z + 10), 19] }); }
     { const p = SIM.railPos(SIM.PUMP, SIM.PUMP.holdS); occ.push({ c: [p[0], p[1] - y0 - 10, 26] }); }
     for (const id of SIM.TGAUGES || []) { const [x, y, r] = SIM.BUMPERS[id]; occ.push({ c: [x, y - y0 - 6, r + 7] }); }
+    // (the boil-off vent, standing free on the floor since the re-aim: its housing (31 high) and the floor it hides up the table)
+    { const T = SIM.STANDS[SIM.VENT4]; for (const u of [-T[4], 0, T[4]]) occ.push({ c: [T[0] + T[2] * u, T[1] - y0 + T[3] * u - 7, 13] }); }
     // (a leak target: its frame along its face, and the floor it hides up the table (0.45 of its 41 height): three circles on the
     // face moved 9 up the table; one round circle from its middle reached in front of the face over the next target's route)
     for (const id of SIM.LEAKS || []) { const T = SIM.STANDS[id]; for (const u of [-T[4], 0, T[4]]) occ.push({ c: [T[0] + T[2] * u - T[5] * 2, T[1] - y0 + T[3] * u - 9, 13] }); }
@@ -6475,8 +6493,8 @@ export function create(o) {
     const VCOL = '#46D7FF';
     G.valveR = fitRoute(add0, TR4.valve, y0, [30, 62, 94], VCOL, 'drill shot', true, occ);
     G.pumpR = fitRoute(add0, TR4.pump, y0, [30, 60], DRILL.white, 'drill shot', true, occ, [-8, 12]);
-    // (the vent's slides up to 80 down its line: its first 60 run beside the spillway's chute, which hides the floor there)
-    G.ventR = fitRoute(add0, TR4.vent, y0, [30, 62, 94], C.green, 'drill shot', true, occ, [-8, 80]);
+    // (the vent's may slide 20 up its line, toward the vent, or 80 down it: its three fit between the housing and the sinkhole's dish)
+    G.ventR = fitRoute(add0, TR4.vent, y0, [30, 62, 94], C.green, 'drill shot', true, occ, [-20, 80]);
     // (the gauges' and the leaks' cross the ladder, the well's rim and each other: each may slide the whole of its measured route,
     // back to 190, and stand off its line by up to 12, inside the spread of the strikes' paths: the most chevrons first, then the
     // least offset)
