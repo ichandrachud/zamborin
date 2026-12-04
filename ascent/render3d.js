@@ -229,7 +229,8 @@ function bluntSpikes(P, maxDeg, cut, span) {
 // A SOFT BODY (the design pass's builder for a raised mass, fh-block.js): its top is a height field over a grid, raised by the
 // distance from its outline, so every edge rolls over in a quarter round of radius bev and no outline, however thin, can fold.
 // Grid points just outside the outline are moved onto it, so the top meets the side exactly; a skirt hides where the grid
-// meets the outline. o.relief(x, y, d) adds height inside, o.uvBox maps the top's art, o.step the grid. Returns { top, side }.
+// meets the outline. o.relief(x, y, d) adds height inside, o.uvBox maps the top's art, o.step the grid, o.hole(x, y) an opening
+// in the top. Returns { top, side }.
 function softBody(P, H, bev, o) {
   o = o || {}; const step = o.step || 1, n = P.length;
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of P) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
@@ -265,6 +266,7 @@ function softBody(P, H, bev, o) {
     const a = id[j * nx + i], b = id[j * nx + i + 1], c = id[(j + 1) * nx + i + 1], d = id[(j + 1) * nx + i];
     const nIn = (inside[j * nx + i] + inside[j * nx + i + 1] + inside[(j + 1) * nx + i + 1] + inside[(j + 1) * nx + i]);
     if (nIn === 0) continue;
+    if (o.hole && o.hole(x0 + (i + 0.5) * step, y0 + (j + 0.5) * step)) continue;     // (o.hole(x, y): an opening in the top; its edges get the skirt)
     if (a >= 0 && b >= 0 && c >= 0 && d >= 0) g.quad(a, b, c, d);
     else { if (a >= 0 && b >= 0 && c >= 0) g.tri(a, b, c); else if (a >= 0 && c >= 0 && d >= 0) g.tri(a, c, d); else if (a >= 0 && b >= 0 && d >= 0) g.tri(a, b, d); else if (b >= 0 && c >= 0 && d >= 0) g.tri(b, c, d); }
   }
@@ -4602,8 +4604,9 @@ export function create(o) {
       { const i = Math.max(0, all.findIndex((p) => p[3] >= RT.lowIn + 20)), p = all[i]; TNKB.stage = [-11, 0, 11].map((o) => { const t2 = all[Math.min(n - 1, i + 1)], dx = t2[0] - p[0], dy = t2[1] - p[1], dl = Math.hypot(dx, dy) || 1, m = LAMPM('#FF6B5C', 0.05), sp = new Mesh(new SphereGeometry(3.2, 14, 10), m);
         const hc = ga[i].h[1], oc = (hc.a + hc.b) / 2; sp.position.set(WX(p[0] + dx / dl * o + Lr[i][0] * oc), ga[i].zt + (hc.b - hc.a) / 2 - 0.6, WZ(p[1] + dy / dl * o + Lr[i][1] * oc)); scene.add(sp); return m; }); }
       // its columns: steel, an I in section, a base plate flush on the floor (under 1: a ball rolls over it), where it stands up off the floor
-      // (none where a ball reaches it: the first inside the walled stretch, its web clear of the wall across it at lowIn)
-      for (let s0 = 64; s0 < sRing - 20; s0 += 85) { const i = all.findIndex((p) => p[3] >= s0); if (i < 0) continue; const p = all[i], z = p[2]; if (z < 34 || touches(p[0], p[1], 8, 0, z - 16)) continue;
+      // (none where a ball reaches it: the first inside the walled stretch, its web clear of the wall across it at lowIn. None
+      // inside the riser, which holds the girder up there: since 2026-12-05 the shaft under the hole is open, and one stood in it)
+      for (let s0 = 64; s0 < sRing - 20; s0 += 85) { const i = all.findIndex((p) => p[3] >= s0); if (i < 0) continue; const p = all[i], z = p[2]; if (z < 34 || inPoly(TK.riser, p[0], p[1]) || touches(p[0], p[1], 8, 0, z - 16)) continue;
         const th = Math.atan2(-(all[Math.min(n - 1, i + 1)][1] - p[1]), all[Math.min(n - 1, i + 1)][0] - p[0]);
         for (const [w, d] of [[14, 2.2], [2.4, 10]]) { const m = new Mesh(new RoundedBoxGeometry(w, z - 16, d, 2, 0.8), std({ color: 0x4A535C, metalness: 0.7, roughness: 0.38 }));      // (its edges rounded, 2026-12-04)
         m.position.set(WX(p[0]), (z - 16) / 2, WZ(p[1])); m.rotation.y = th + Math.PI / 2; scene.add(m); }
@@ -4632,13 +4635,14 @@ export function create(o) {
       const xF = 500; let sD = 0; for (const p of rp(r, 0.5, 0, r.L)) if (p[0] >= xF) sD = p[3];
       const yc = SIM.railPos(r, sD)[1], DWd = 18.8, hS = DK + 17.5;
       const archFoot = (y) => { const d = Math.abs(y - yc); return d <= DWd ? hS + Math.sqrt(DWd * DWd - d * d) : 0; };
-      // (under the hole the riser's top drops to a pit at 66, 2.5 past the throat's walls all round, so the throat is open into it)
-      const PIT = 66, inPit = (x, y) => !!HO && Math.abs(x - 530) < HO.aIn + 2.5 && y > HO.yB - 2.5 && y < HO.yF + 2.5;
+      // (under the hole the riser's top is open, 2.5 past the throat's walls all round: the throat is a shaft down through the
+      // riser to the deck. Until 2026-12-05 the top dropped to a pit at 66 there, and the ball's line went through its floor)
+      const inShaft = (x, y) => !!HO && Math.abs(x - 530) < HO.aIn + 2.5 && y > HO.yB - 2.5 && y < HO.yF + 2.5;
       const RSr0 = resampleClosed(cleanPoly(roundPoly(RS, RS.map((p, i) => (i < 2 ? 6 : 10)), 8)), 2);
       // (the face's outline sampled every 0.5 across the doorway, so the arch is the side's own foot, round)
       const RSr = []; for (let i = 0; i < RSr0.length; i++) { const a = RSr0[i], b = RSr0[(i + 1) % RSr0.length]; RSr.push(a);
         if (Math.abs(a[0] - xF) < 0.01 && Math.abs(b[0] - xF) < 0.01 && Math.max(a[1], b[1]) > yc - DWd - 1 && Math.min(a[1], b[1]) < yc + DWd + 1) { const k = Math.ceil(Math.abs(b[1] - a[1]) / 0.5); for (let j = 1; j < k; j++) RSr.push([xF, a[1] + (b[1] - a[1]) * j / k]); } }
-      { const B = softBody(RSr, RH, 4, { hAt: (x, y) => (inPit(x, y) ? PIT : under(x, y)), step: 2, uvBox: [500, F4(12), 60, 60], y0At: (p) => (Math.abs(p[0] - xF) < 0.01 ? archFoot(p[1]) : 0) }); lput(MT.frostDS, B.side); lput(MT.steelLt, B.top); }
+      { const B = softBody(RSr, RH, 4, { hAt: under, hole: inShaft, step: 2, uvBox: [500, F4(12), 60, 60], y0At: (p) => (Math.abs(p[0] - xF) < 0.01 ? archFoot(p[1]) : 0) }); lput(MT.frostDS, B.side); lput(MT.steelLt, B.top); }
       // (the painting's red bands, round it: 0.3 proud of the physics' outline at most; both under the girder's foot)
       for (const h of [12, 32]) { const g2 = new GB(); prism(g2, RSr0.map(([x, y]) => [530 + (x - 530) * 1.004, F4(94) + (y - F4(94)) * 1.003]), h, h + 7, { top: false, smooth: true }); lput(MT.red, g2.geo()); }
       castShadow((c) => { c.beginPath(); RS.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, RH, 0.55, null, F4(150));
@@ -4731,15 +4735,33 @@ export function create(o) {
       // Its front and back edges rolled over in red (the flared mouth), an amber lamp line just inside each. THE TRAPDOORS: two steel leaves hinged at those edges, an amber strip along each free edge; set for the capsule they lie
       // shut, flush with the floor (each tilted with its half of the floor: the model's lay level at 107.6, the floor runs from 105.3
       // to 113.5), and the ball rolls over them; set for the deck they hang down into the lit throat (TNKB.towerUpd)
-      let glow = null, pit = null; const doors = [];
-      if (HO) { const aT = HO.aIn - 0.4, hBot = 70, yF = HO.yF - 0.15, yB = HO.yB + 0.15, ys = []; for (let y = yB; y < yF - 0.5; y += 2) ys.push(y); ys.push(yF);
+      let glow = null, pit = null; const doors = [], wash = [];
+      // (2026-12-05, a ball never passes through a solid part: the ride drops straight down the throat's middle and turns into the
+      // tunnel at its foot, so THE THROAT IS A SHAFT down through the riser to the deck (46), its left wall standing on the tunnel's
+      // arch where the ride passes under it, its floor the lamp, the glow over it, and the light washing up its walls from it. The
+      // pit's lamp at 72 and its glow at 74 stood across the ball's way, and the line went through the riser's top and the wall)
+      const FAC = 20, archH = (d) => { const a = Math.acos(clamp(d / DWd, -1, 1)) / Math.PI * FAC, k = Math.min(FAC - 1, Math.floor(a)), f = a - k, th = (j) => Math.PI * j / FAC;
+        return hS - DK - 1.2 + DWd * (Math.sin(th(k)) + (Math.sin(th(k + 1)) - Math.sin(th(k))) * f); };   // (the tunnel's own arch, below: its facets' height at d across)
+      let sW = 0, xW = 0;
+      if (HO) { const aT = HO.aIn - 0.4, hBot = DK, yF = HO.yF - 0.15, yB = HO.yB + 0.15, ys = []; for (let y = yB; y < yF - 0.5; y += 2) ys.push(y); ys.push(yF);
+        // (where the ride passes under the left wall: the wall's foot there is the arch's top, sampled at every facet's corner)
+        xW = HO.at(hy).x - aT; for (const p of rp(r, 0.25, 0, r.L)) if (p[0] >= xW + 0.6) sW = p[3];
+        const pW = SIM.railPos(r, sW), foot = (y) => { const d = y - pW[1]; return Math.abs(d) < DWd ? pW[2] + archH(d) : hBot; };
+        const yl = ys.slice(); for (let j = 0; j <= FAC; j++) yl.push(pW[1] + DWd * Math.cos(Math.PI * j / FAC)); for (let y = pW[1] - DWd; y < pW[1] + DWd; y += 0.5) yl.push(y);
+        const yL = [...new Set(yl.filter((y) => y >= yB && y <= yF).map((y) => +y.toFixed(4)))].sort((p, q) => p - q);
         { const g = new GB(), q = (P, nx, ny) => { const ids = P.map(([x, y, h]) => g.v(WX(x), h, WZ(y), nx, 0, ny)); g.quad(ids[0], ids[1], ids[2], ids[3]); };
-          for (let k = 1; k < ys.length; k++) { const A0 = HO.at(ys[k - 1]), B0 = HO.at(ys[k]); for (const sg of [-1, 1]) q([[A0.x + sg * aT, ys[k - 1], A0.top - 0.3], [B0.x + sg * aT, ys[k], B0.top - 0.3], [B0.x + sg * aT, ys[k], hBot], [A0.x + sg * aT, ys[k - 1], hBot]], -sg, 0); }
+          for (let k = 1; k < ys.length; k++) { const A0 = HO.at(ys[k - 1]), B0 = HO.at(ys[k]); q([[A0.x + aT, ys[k - 1], A0.top - 0.3], [B0.x + aT, ys[k], B0.top - 0.3], [B0.x + aT, ys[k], hBot], [A0.x + aT, ys[k - 1], hBot]], -1, 0); }
+          for (let k = 1; k < yL.length; k++) { const A0 = HO.at(yL[k - 1]), B0 = HO.at(yL[k]); q([[A0.x - aT, yL[k - 1], A0.top - 0.3], [B0.x - aT, yL[k], B0.top - 0.3], [B0.x - aT, yL[k], foot(yL[k])], [A0.x - aT, yL[k - 1], foot(yL[k - 1])]], 1, 0); }
           for (const [y, ny] of [[yF, -1], [yB, 1]]) { const C = HO.at(y); q([[C.x - aT, y, C.top - 0.3], [C.x + aT, y, C.top - 0.3], [C.x + aT, y, hBot], [C.x - aT, y, hBot]], 0, ny); }
           lput(INS, g.geo()); }
         const cx = (HO.F.p[0] + HO.B.p[0]) / 2, cy = (yF + yB) / 2;
-        glow = new Mesh(flat(new PlaneGeometry(2 * aT, yF - yB)), glowMat('#FFB43C', 0.85)); glow.position.set(WX(cx), 74, WZ(cy)); glow.renderOrder = 4; scene.add(glow);
-        pit = new Mesh(flat(new PlaneGeometry(2 * aT, yF - yB)), LAMPM('#FFB43C', 0.5)); pit.position.set(WX(cx), 72, WZ(cy)); scene.add(pit);
+        glow = new Mesh(flat(new PlaneGeometry(2 * aT, yF - yB)), glowMat('#FFB43C', 0.85)); glow.position.set(WX(cx), hBot + 0.5, WZ(cy)); glow.renderOrder = 4; scene.add(glow);
+        pit = new Mesh(flat(new PlaneGeometry(2 * aT, yF - yB)), LAMPM('#FFB43C', 0.5)); pit.position.set(WX(cx), hBot + 0.1, WZ(cy)); scene.add(pit);
+        // (the light from the floor washing up the walls, strongest at the floor and gone by 34 up: the back, the front and the right)
+        { const c = cv(4, 128), g2 = c.getContext('2d'), gr = g2.createLinearGradient(0, 128, 0, 0); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g2.fillStyle = gr; g2.fillRect(0, 0, 4, 128);
+          const tW = ctex(c), mW = new MeshBasicMaterial({ map: tW, color: new Color('#FFB43C'), transparent: true, opacity: 0.7, blending: AdditiveBlending, depthWrite: false, toneMapped: false, side: DoubleSide }), hW = 34;
+          const C0 = HO.at(cy), wl = (geo, x, y, ry) => { const m = new Mesh(geo, mW); m.position.set(WX(x), hBot + hW / 2, WZ(y)); m.rotation.y = ry; m.renderOrder = 4; scene.add(m); };
+          wl(new PlaneGeometry(2 * aT - 0.2, hW), C0.x, yB + 0.1, 0); wl(new PlaneGeometry(2 * aT - 0.2, hW), C0.x, yF - 0.1, 0); wl(new PlaneGeometry(yF - yB - 0.2, hW), C0.x + aT - 0.1, cy, Math.PI / 2); wash.push(mW); }
         for (const sd of [1, -1]) { const yE = sd > 0 ? HO.yF : HO.yB, E = HO.at(yE), C = HO.at(hy), y = yE + sd * 0.3;
           // (the lip's top flush with the floor's, so a ball rolling over it set for the capsule sinks no deeper into it than into
           // the floor: the model's stood 0.9 proud; the lamp line under it 0.9 lower with it)
@@ -4752,7 +4774,7 @@ export function create(o) {
           const pl = new Mesh(new RoundedBoxGeometry(2 * aT - 0.8, 1.2, Lh, 2, 0.5), MT.steelLt); pl.position.set(0, 0, -sd * (Lh / 2 + 0.2)); hinge.add(pl);
           const ed = new Mesh(new RoundedBoxGeometry(2 * aT - 1.6, 0.5, 1.4, 2, 0.22), AMB3); ed.position.set(0, 0.5, -sd * (Lh - 0.8)); hinge.add(ed);
           hinge.rotation.x = ph0; doors.push({ hinge, sd, ph0 }); }
-        TNKB.info.throat = { x: [+(cx - aT).toFixed(2), +(cx + aT).toFixed(2)], y: [+(yB - y4).toFixed(2), +(yF - y4).toFixed(2)], bottom: hBot, pit: PIT, leaves: doors.map((d) => +(d.ph0 * 180 / Math.PI).toFixed(2)) };
+        TNKB.info.throat = { x: [+(cx - aT).toFixed(2), +(cx + aT).toFixed(2)], y: [+(yB - y4).toFixed(2), +(yF - y4).toFixed(2)], bottom: hBot, tunnelUnder: [+xW.toFixed(2), +sW.toFixed(1)], leaves: doors.map((d) => +(d.ph0 * 180 / Math.PI).toFixed(2)) };
         inv('guide', hx, hy, 'the hole under the gauge'); }
 
       // ---- THE TOWER DOOR's parts swept along the ride itself, tilting with it (the owner's model's kit): the ball's centre C (its
@@ -4774,8 +4796,9 @@ export function create(o) {
       const arcP = (out, cl, ch, rad, a0, a1, k) => { for (let j = 0; j <= k; j++) { const a = a0 + (a1 - a0) * j / k; out.push([cl + rad * Math.cos(a), ch + rad * Math.sin(a)]); } return out; };
       // its passage into the tower: a dark arched tunnel along the ride (the ball's own path), from inside the riser to the door,
       // its floor a steel plate, and a lit amber hoop 7 inside the door: the way lit
-      const FrT = frames3(rp(r, 1.0, Math.max(0, sD - 18), sD + 0.6));
-      { const g = new GB(); sweep3(g, FrT, () => { const o = [[DWd, -1.2]]; arcP(o, 0, hS - DK - 1.2, DWd, 0, Math.PI, 20); o.push([-DWd, -1.2]); return o; }); lput(INS, g.geo()); }
+      // (2026-12-05: from 0.6 inside the shaft's left wall, where the ride comes in under it level, to the door)
+      const FrT = frames3(rp(r, 0.5, HO ? sW : Math.max(0, sD - 18), sD + 0.6));
+      { const g = new GB(); sweep3(g, FrT, () => { const o = [[DWd, -1.2]]; arcP(o, 0, hS - DK - 1.2, DWd, 0, Math.PI, FAC); o.push([-DWd, -1.2]); return o; }); lput(INS, g.geo()); }
       { const g = new GB(); sweep3(g, FrT, () => [[-DWd + 0.5, -1.1], [DWd - 0.5, -1.1], [DWd - 0.5, -1.0], [-DWd + 0.5, -1.0]]); lput(MT.steelDk, g.geo()); }
       { const F = FrT[Math.max(0, FrT.length - 8)], P = [[DWd - 0.8, -1]]; arcP(P, 0, hS - DK - 1.2, DWd - 0.8, 0, Math.PI, 24); P.push([-(DWd - 0.8), -1]); tube(AMB, P.map((q) => at3(F, q[0], q[1])), 0.9, 8, true); }
       // THE SURROUND: a red arch 4.6 wide round the opening, 2 proud of the face, its feet flaring out into the deck (the mouth),
@@ -4825,16 +4848,20 @@ export function create(o) {
         const m = LAMPM('#FFB43C', 1.0); m.side = DoubleSide; lput(m, g.geo()); chev.push(m); }
       for (let i = 1; i < A.length; i++) { const a = A[i - 1], b = A[i], F = Fr[i]; for (const sd of [-1, 1]) deckSh.push([(c) => { c.lineWidth = 3.5; c.beginPath(); c.moveTo(a[0] + F.B[0] * sd * 20.5, a[1] + F.B[1] * sd * 20.5); c.lineTo(b[0] + F.B[0] * sd * 20.5, b[1] + F.B[1] * sd * 20.5); c.stroke(); }, hP(i) * 0.6, 0.22]); }
       // THE FLAP across the run's end (the physics' gate: out only): steel posts out of the plates' ends with lit amber heads, a
-      // chrome bar, a red flap with a chrome band; it swings as the game's flaps do (the gates' loop leaves this one to the room)
+      // chrome bar, a red flap with a chrome band; it swings as the game's flaps do (the gates' loop leaves this one to the room).
+      // (2026-12-05, a ball never passes through a solid part: the ride ends with the ball's middle on the gate's line, so its front
+      // half went through the shut flap, and its top 1.35 into the bar (at 77, the ball's top at 77). The bar is 2 higher, the
+      // flap 2 longer, and the ball pushes the flap open as it comes (push, in the gates' loop): it swings ahead of the ball and
+      // rides over it, never into it)
       const G = SIM.GATES.find((q) => q.rail === r.id);
-      if (G) { const hold = new Group(), swing = new Group(), mx = (G.a[0] + G.b[0]) / 2, my = (G.a[1] + G.b[1]) / 2, ang = Math.atan2(G.b[1] - G.a[1], G.b[0] - G.a[0]), len = Math.hypot(G.b[0] - G.a[0], G.b[1] - G.a[1]), H = DK + 31, drop = 25;
+      if (G) { const hold = new Group(), swing = new Group(), mx = (G.a[0] + G.b[0]) / 2, my = (G.a[1] + G.b[1]) / 2, ang = Math.atan2(G.b[1] - G.a[1], G.b[0] - G.a[0]), len = Math.hypot(G.b[0] - G.a[0], G.b[1] - G.a[1]), H = DK + 33, drop = 27;
         hold.add(swing); hold.position.set(WX(mx), H, WZ(my)); hold.rotation.y = -ang;
         hold.add(new Mesh(new CylinderGeometry(1.35, 1.35, len - 2, 16).rotateZ(Math.PI / 2), M.chrome));
         const fl = new Mesh(new RoundedBoxGeometry(len - 9, drop, 2.0, 3, 0.9), RED); fl.position.y = -drop / 2 - 1.2; swing.add(fl);
         const band = new Mesh(new RoundedBoxGeometry(len - 9, 2.6, 2.4, 3, 1.1), M.chrome); band.position.y = -drop + 0.2; swing.add(band);
         for (const sd of [-1, 1]) { const x0 = sd * (len / 2); hold.add(atPos(new Mesh(new CylinderGeometry(1.6, 1.6, H - DK + 1, 20), MT.steelLt), x0, -(H - DK + 1) / 2 + 1, 0)); hold.add(atPos(new Mesh(new SphereGeometry(2.7, 20, 12), AMB), x0, 1.6, 0)); }
-        scene.add(hold); gates.push({ swing, a: 0, v: 0, G });
-        deckSh.push([(c) => { c.lineWidth = 3; c.beginPath(); c.moveTo(G.a[0], G.a[1]); c.lineTo(G.b[0], G.b[1]); c.stroke(); }, 31, 0.4]);
+        scene.add(hold); gates.push({ swing, a: 0, v: 0, G, push: { hold, r0: 1.2, r1: drop + 1.2 + 0.2, half: 1.25, w: (len - 9) / 2, rail: r.id } });
+        deckSh.push([(c) => { c.lineWidth = 3; c.beginPath(); c.moveTo(G.a[0], G.a[1]); c.lineTo(G.b[0], G.b[1]); c.stroke(); }, 33, 0.4]);
         for (const p of [G.a, G.b]) deckSh.push([(c) => { c.beginPath(); c.arc(p[0], p[1], 2.4, 0, Math.PI * 2); c.fill(); }, 8, 0.4]); }
       inv('guide', 490, F4(46), 'the tower door');
 
@@ -4845,7 +4872,7 @@ export function create(o) {
       TNKB.towerUpd = (open, rdt) => { const tgt = open ? 0 : 1; dk = REDUCED ? tgt : dk + (tgt - dk) * Math.min(1, (rdt || 0.016) * 5);
         for (const d of doors) d.hinge.rotation.x = d.ph0 + (-d.sd * 1.5 - d.ph0) * dk;
         const k = 0.06 + 0.94 * dk; AMB.emissiveIntensity = 1.1 * k; for (const m of chev) m.emissiveIntensity = 1.0 * k; pool.material.opacity = 0.5 * k;
-        AMB3.emissiveIntensity = 0.08 + 1.12 * dk; if (glow) glow.material.opacity = 0.85 * dk; if (pit) pit.material.emissiveIntensity = 0.5 * dk; };
+        AMB3.emissiveIntensity = 0.08 + 1.12 * dk; if (glow) glow.material.opacity = 0.85 * dk; if (pit) pit.material.emissiveIntensity = 0.5 * dk; for (const m of wash) m.opacity = 0.7 * dk; };
       // (harness: does a free ball reach any of these parts: each part's points against the room's flood map, FREE4. FREE4 floods
       // through the gates, so it counts the ride's own corridor as reachable: a centre within 19 of the ride where it is walled, and
       // on its side of the flap, is the ride's ball, not a free one)
@@ -7318,11 +7345,10 @@ export function create(o) {
       // (the oxygen locker's chute runs under the floor: the ball is seen only sinking into the cup and coming up the hatch)
       if (ENGm && SIM.CHUTE_E && w.rail === SIM.CHUTE_E.id) { const r = SIM.CHUTE_E, near = Math.min(Math.hypot(w.x - r.X[0], w.y - r.Y[0]), Math.hypot(w.x - r.X[r.n - 1], w.y - r.Y[r.n - 1])); if (near > 12) ball.visible = ballBlob.visible = false; }
       // (the fuel tanks' tower door, 2026-12-04: set for the deck, the ball is seen going down into the hole under the gauge, and
-      // hidden, its shadow too, from when it is half under the channel's floor (its path under 92) until it is clear of the lit pit
-      // under the throat (x 507.5): to there its top would stand up through the pit's floor (66, x from 510.4). It is seen again
-      // inside the door, in its tunnel. Unseen 0.104 s at the model's pace, the same as the owner's model with its see-through
-      // ghost taken away (0.071 s with it, and the ghost is gone from the game))
-      if (TNKm && w.rail === SIM.FEED_DOWN.id && w.x > 507.5 && (w.z || 0) < 92) ball.visible = ballBlob.visible = false;
+      // seen again inside the door, in its tunnel. Since 2026-12-05 it drops down a shaft open all the way to the deck and nothing
+      // stands in its way, so the parts round it hide it, as everywhere else (until then it was hidden by rule here: its top stood
+      // up through the pit's floor). Its shadow is not drawn inside the tower: from under 92 until it is 7.5 inside the door)
+      if (TNKm && w.rail === SIM.FEED_DOWN.id && w.x > 507.5 && (w.z || 0) < 92) ballBlob.visible = false;
       // (2026-12-04, the owner, "Yes, all rooms": a ball under a part is hidden, as on a real machine, in every room. There is no
       // ghost any more (a see-through copy of the ball drawn wherever something nearer hid it: from the Climb, where every
       // plastic stood over the ball; here it read as a picture of a ball sliding over the parts). A ball under an opaque part is
@@ -7442,7 +7468,16 @@ export function create(o) {
     // ---- the treadmill runs ----
     for (const b of belts) b.tex.offset.x = (b.tex.offset.x - b.B.v * dt / 48) % 1;
     // ---- gates swing as the ball pushes through ----
-    for (const gt of gates) { const age = t - w.gateT[SIM.GATES.indexOf(gt.G)], a = REDUCED || age < 0 ? 0 : 1.15 * (age < 0.06 ? age / 0.06 : Math.exp(-(age - 0.06) / 0.22)); gt.swing.rotation.x = -a; }
+    for (const gt of gates) { const age = t - w.gateT[SIM.GATES.indexOf(gt.G)]; let a = REDUCED || age < 0 ? 0 : 1.15 * (age < 0.06 ? age / 0.06 : Math.exp(-(age - 0.06) / 0.22));
+      // (a flap with push (the fuel tanks' tower door's): while the ball comes on its ride, or has just been let go off its end or gone out through it, the flap
+      // stands at least where it clears the ball: the least angle above every angle at which the flap (from r0 to r1 down from its
+      // bar, half thick) would be in the ball. A ball against it from outside does not lift it: the flap is shut, out only)
+      const P = gt.push; if (P && ball.visible && (w.rail === P.rail || (w.rail < 0 && w.fromRail === P.rail && w.t - w.relT < 0.8) || (age >= 0 && age < 0.6))) { const q = P.hold.worldToLocal(ball.position.clone());
+        if (Math.abs(q.x) < P.w + R) { const cl = R + P.half; let need = 0;
+          for (let a2 = 1.6; a2 >= -1.6; a2 -= 0.004) { const dz = Math.sin(a2), dy = -Math.cos(a2), along = clamp(q.z * dz + q.y * dy, P.r0, P.r1), ez = q.z - dz * along, ey = q.y - dy * along;
+            if (ez * ez + ey * ey < cl * cl) { need = a2 + 0.004; break; } }
+          a = Math.max(a, need); } }
+      gt.swing.rotation.x = -a; }
     { const G = neckGate, on = w.rail === RG.id ? w.rs_ - G.s : 999, want = Math.abs(on) < 20 ? Math.sign(w.rv || 1) * 1.2 : 0;
       G.a += (want - G.a) * (1 - Math.exp(-rdt * (want ? 30 : 5))); G.swing.rotation.x = REDUCED ? 0 : G.a; }
     // ---- the gym's gate: its lamps light as each mission's light arrives (the first and second passed, the Fitness test;
