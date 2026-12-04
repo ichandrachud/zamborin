@@ -583,7 +583,17 @@ const SIM = (function () {
     // where it comes under RAMP_CLEAR over the deck. Its points are the owner's model's (ideas-A/entry, aport-play.js); its
     // entry still meets the feed line at its fork (RAMP_T.forkS 387.3, at (530, 45.6) at 108.1). Before:
     // [[530, 46, 108], [510, 46, 104], [494, 48, 88], [480, 52, 54], [468, 56, 47]]
-    feedDown: [[530, 46, 108], [525, 45.8, 100], [520, 45.5, 86], [515, 45.3, 70], [510, 45.2, 56], [505, 45.2, 48.5], [499, 45.4, 47], [490, 48.6, 47], [479, 52.3, 47], [468, 56, 47]],
+    // (2026-12-05, a ball never passes through a solid part: the model's line went down slantwise from the hole to the door, and
+    // as it sank into the hole the ball went 5.5 into the girder's inner wall (and on down through the throat's wall and the
+    // riser's top). It now drops STRAIGHT DOWN the middle of the throat (x 530 to 529.6; the throat is 34.2 wide), turns at
+    // the bottom in a quarter round of 14.6, and runs level at 47 into the tunnel at x 515 and out of the door: 1.2 and more
+    // clear of the girder's and the throat's walls, the trapdoors and the tunnel's arch (measured against the drawn faces).
+    // 14 longer: 0.029 s more. Its entry, its last three points, its landing, heading and flap are as before. The model's:
+    // [[530, 46, 108], [525, 45.8, 100], [520, 45.5, 86], [515, 45.3, 70], [510, 45.2, 56], [505, 45.2, 48.5], [499, 45.4, 47], ...])
+    feedDown: (() => { const o = [], zT = 108, zB = 61.6, rr = 14.6, xe = 515;
+      for (let z = zT; z > zB + 1.2; z -= 2.5) o.push([+(530 - 0.4 * (zT - z) / (zT - zB)).toFixed(3), 46, z]);
+      for (let k = 0; k <= 9; k++) { const a = Math.PI / 2 * k / 9; o.push([+(xe + rr * Math.cos(a)).toFixed(3), +(46 - 0.7 * k / 9).toFixed(3), +(zB - rr * Math.sin(a)).toFixed(3)]); }
+      return o.concat([[512.5, 45.3, 47], [510, 45.2, 47], [507.5, 45.2, 47], [505, 45.2, 47], [499, 45.4, 47], [490, 48.6, 47], [479, 52.3, 47], [468, 56, 47]]); })(),
     // THE SPILLWAY's chute, from the deck's lowest corner down the tank's right side onto the floor. Until option B it ran into
     // the drain valve's hood at (229, 334), over the plinth's edge. With the hood gone it runs on 55 and sets the ball down clear
     // of the plinth, aimed at the sinkhole: it rolls in at 629, untouched (measured 2026-12-04; aimed straight down it went down
