@@ -280,7 +280,8 @@ function softBody(P, H, bev, o) {
       g.quad(v0, v1, v2, v3);
     } }
   // the sides: straight down from where the round-over starts (its outer edge, H - bev) to the floor
-  const side = new GB(); prism(side, P, o.base || 0, H - bev, { top: false, smooth: true, y1At: o.hAt ? (p) => Hat(p[0], p[1]) - bev : null });
+  // (o.y0At: the sides' foot at a point, for a doorway in a side: prism's)
+  const side = new GB(); prism(side, P, o.base || 0, H - bev, { top: false, smooth: true, y1At: o.hAt ? (p) => Hat(p[0], p[1]) - bev : null, y0At: o.y0At || null });
   return { top: g.geo(), side: side.geo() };
 }
 // a repeatable scatter: a number in [0, 1) from two
@@ -503,8 +504,10 @@ function prism(gb, poly, y0, y1, opts) {
       if (pb[0] * nb[0] + pb[1] * nb[1] > 0.8) { const x = pb[0] + nb[0], y = pb[1] + nb[1], L = Math.hypot(x, y); nb = [x / L, y / L]; }
     }
     const ya = o.y1At ? o.y1At(a) : y1, yb = o.y1At ? o.y1At(b) : y1;      // (o.y1At(p): the sides' top, where it is not level)
-    const v0 = sb.v(WX(a[0]), y0, WZ(a[1]), na[0], 0, na[1]), v1 = sb.v(WX(a[0]), ya, WZ(a[1]), na[0], 0, na[1]);
-    const v2 = sb.v(WX(b[0]), yb, WZ(b[1]), nb[0], 0, nb[1]), v3 = sb.v(WX(b[0]), y0, WZ(b[1]), nb[0], 0, nb[1]);
+    // (o.y0At(p), 2026-12-04: the sides' foot, where it is not level: a doorway cut up into a side, as real faces)
+    const fa = o.y0At ? o.y0At(a) : y0, fb = o.y0At ? o.y0At(b) : y0;
+    const v0 = sb.v(WX(a[0]), fa, WZ(a[1]), na[0], 0, na[1]), v1 = sb.v(WX(a[0]), ya, WZ(a[1]), na[0], 0, na[1]);
+    const v2 = sb.v(WX(b[0]), yb, WZ(b[1]), nb[0], 0, nb[1]), v3 = sb.v(WX(b[0]), fb, WZ(b[1]), nb[0], 0, nb[1]);
     sb.quad(v0, v1, v2, v3);
   }
 }
@@ -1628,9 +1631,11 @@ export function create(o) {
   // the plunger lane's exit: one way, out of the tube and into the gym
   // (the hall's doorway flap, 2026-12-01: on the gallery, at the deck's height)
   // (the engines' landings on the skirt, 2026-12-02: the LOX line's down branch and the fuel line end in a flap on the deck)
-  // (the fuel tanks' diverter chute, 2026-12-02: its flap on the fuel deck)
-  const onDeckFlap = (G) => (ENGm && G.rail != null && (G.rail === SIM.LOX_DOWN.id || G.rail === SIM.RAMP_F.id) ? ENGm.deck : TNKm && G.rail != null && G.rail === SIM.FEED_DOWN.id ? TNKm.deck : 0);
-  for (const G of SIM.GATES) { const hall = HPm && G === SIM.GATES[SIM.HALL.flap]; const dk = onDeckFlap(G), g = hinged(G.a[0], G.a[1], G.b[0], G.b[1], dk ? 33 : 30, dk ? 27 : 24, std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 }), hall ? HPm.deck : dk || 0); g.G = G; gates.push(g); }
+  // (the fuel tanks' diverter chute, 2026-12-02: its flap on the fuel deck. Since the tower door, 2026-12-04, the room draws that
+  // flap itself, in the door's red with lit heads on its posts: THE TOWER DOOR)
+  const onDeckFlap = (G) => (ENGm && G.rail != null && (G.rail === SIM.LOX_DOWN.id || G.rail === SIM.RAMP_F.id) ? ENGm.deck : 0);
+  for (const G of SIM.GATES) { if (TNKm && G.rail != null && G.rail === SIM.FEED_DOWN.id) continue;
+    const hall = HPm && G === SIM.GATES[SIM.HALL.flap]; const dk = onDeckFlap(G), g = hinged(G.a[0], G.a[1], G.b[0], G.b[1], dk ? 33 : 30, dk ? 27 : 24, std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 }), hall ? HPm.deck : dk || 0); g.G = G; gates.push(g); }
   // across the neck's ramp, over the flap: the ball pushes it up the ramp (and back, if it rolls back)
   let neckGate = null;
   {
@@ -4305,8 +4310,10 @@ export function create(o) {
     // a U channel swept along a plan: its floor (dished `dip`), and two walls with half-round tops; fn(i, sd) -> { wIn, wOut,
     // zb (the floor's top), zt (the walls' top), zBase (their foot), dip, thick, and per side (sd) a, the wall's inner face,
     // and bLow under hSplit: its outer face held in below that height (a flange over the ball's head above it) }
+    // (the floor's section, for a q as fn gives it; floorMat null: sweepU leaves the floor to its caller, the girder's cut by its hole)
+    const uFloor = (q) => { const out = []; for (let k = 0; k <= 10; k++) { const l = q.wIn - 2 * q.wIn * k / 10; out.push([l, q.zb + (q.dip || 0) * (l / q.wIn) * (l / q.wIn)]); } for (let k = 0; k <= 10; k++) out.push([-q.wIn + 2 * q.wIn * k / 10, q.zb - (q.thick || 2.5)]); return out; };
     const sweepU = (plan, fn, floorMat, wallMat) => {
-      const fl = new GB(); sweepFaces(fl, plan, (i) => { const q = fn(i), out = []; for (let k = 0; k <= 10; k++) { const l = q.wIn - 2 * q.wIn * k / 10; out.push([l, q.zb + (q.dip || 0) * (l / q.wIn) * (l / q.wIn)]); } for (let k = 0; k <= 10; k++) out.push([-q.wIn + 2 * q.wIn * k / 10, q.zb - (q.thick || 2.5)]); return out; }, { smooth: true }); scene.add(new Mesh(fl.geo(), floorMat));
+      if (floorMat) { const fl = new GB(); sweepFaces(fl, plan, (i) => uFloor(fn(i)), { smooth: true }); scene.add(new Mesh(fl.geo(), floorMat)); }
       for (const sd of [1, -1]) { const wg = new GB(); sweepFaces(wg, plan, (i) => { const q = fn(i, sd), a = q.a != null ? q.a : q.wIn - 0.5, b = q.wOut, rr = (b - a) / 2, c = (a + b) / 2, out = [[sd * a, q.zBase]];
           for (let k = 0; k <= 10; k++) { const t = Math.PI - k / 10 * Math.PI; out.push([sd * (c + Math.cos(t) * rr), q.zt + Math.sin(t) * rr]); }
           const bl = q.bLow != null ? Math.min(q.bLow, b) : b, step = bl < b - 0.05 && q.hSplit > q.zBase && q.hSplit < q.zt, h1 = step ? Math.min(q.zt, q.hSplit + Math.min(1.2, b - bl)) : (q.zBase + q.zt) / 2, h0 = step ? q.hSplit : h1;
@@ -4547,12 +4554,36 @@ export function create(o) {
       const ga = all.map((p, i) => { const z = p[2], zb = z + 0.6, zBase = Math.max(0, z - 18, HB * uw(i)), zt = z + 3 + R * rise(i), h = holdIn(p, Lr[i], wIn(i), wIn(i) + 12, zBase, zt, true);
         return { wIn: wIn(i), zb, zt, zBase, thick: Math.max(1, Math.min(18, zb - Math.max(zBase, 1.1))), h }; });
       smoothIn(ga.map((q) => q.h), 10, 9, ['a', 'bLow', 'b']); for (const q of ga) q.wIn = Math.min(q.wIn, q.h[1].bLow - 0.4, q.h[-1].bLow - 0.4);
-      sweepU(plan, (i, sd) => { const q = ga[i]; if (!sd) return q; const h = q.h[sd]; return { ...q, a: h.a, wOut: h.b, bLow: h.bLow, hSplit: h.hs }; }, CHAN, ORANGE);
+      sweepU(plan, (i, sd) => { const q = ga[i]; if (!sd) return q; const h = q.h[sd]; return { ...q, a: h.a, wOut: h.b, bLow: h.bLow, hSplit: h.hs }; }, null, ORANGE);
       TNKB.girder = { all, ga };      // (the riser sits under it: THE RISER)
+      // THE HOLE UNDER THE GAUGE (2026-12-04, the owner's pick for mark A, 3a: "Yes, build 3a"). The channel's floor and its
+      // glowing groove stop at the hole's front and back edges, 19 either side of the diverter's centre (the fork, at ly 46): two
+      // pieces each, every piece's end sampled exactly on the hole's edge and closed by its own cap, so the cut is real faces that
+      // edges and shadows follow (the owner's model threw the floor's pixels away in a shader). Between the walls' inner faces the
+      // channel is open down into the riser (the throat, the trapdoors and the lit lips: with the diverter, below). The floor
+      // slopes with the line: its top is 104.7 + 0.6 at the front edge and 112.9 + 0.6 at the back (the model's was level at 107.6)
+      const HOLE = (() => { const yF = F4(46 + 19), yB = F4(46 - 19);
+        const cut = (y) => { for (let i = 1; i < n; i++) { const a = all[i - 1], b = all[i]; if ((a[1] - y) * (b[1] - y) <= 0 && a[1] !== b[1]) { const u = (y - a[1]) / (b[1] - a[1]); return { i, u, p: a.map((v, k) => v + (b[k] - v) * u) }; } } return null; };
+        const F = cut(yF), B = cut(yB); if (!F || !B) return null;
+        const qL = (C) => { const a = ga[C.i - 1], b = ga[C.i], L = (k) => a[k] + (b[k] - a[k]) * C.u; return { wIn: L('wIn'), zb: L('zb'), thick: L('thick') }; };
+        let aIn = 1e9; for (let i = F.i - 1; i <= B.i; i++) aIn = Math.min(aIn, ga[i].h[1].a, ga[i].h[-1].a);
+        // (the floor's top and the line's x at any y over the hole: the girder's own samples, interpolated)
+        const at = (y) => { const C = cut(y); if (!C) return null; const q = qL(C); return { x: C.p[0], z: C.p[2], top: q.zb }; };
+        return { yF, yB, F, B, qF: qL(F), qB: qL(B), aIn, at }; })();
+      if (HOLE) { const GROOVE = std({ color: 0x3A1206, emissive: new Color('#FF7A3A'), emissiveIntensity: 1.2, roughness: 0.4 });
+        // (a piece's end sample is the cut point; the girder's own sample next to it is left out if it is nearer than a twentieth of a step)
+        const i0 = HOLE.F.u < 0.05 ? HOLE.F.i - 1 : HOLE.F.i, i1 = HOLE.B.u > 0.95 ? HOLE.B.i + 1 : HOLE.B.i;
+        for (const [P2, Q2] of [[all.slice(0, i0).concat([HOLE.F.p]), ga.slice(0, i0).concat([HOLE.qF])], [[HOLE.B.p].concat(all.slice(i1)), [HOLE.qB].concat(ga.slice(i1))]]) {
+          const pl2 = P2.map((p) => [p[0], p[1]]), fl = new GB(); sweepFaces(fl, pl2, (k) => uFloor(Q2[k]), { smooth: true }); addM(fl.geo(), CHAN);
+          const gg = new GB(); sweepFaces(gg, pl2, (k) => boxProf(1.1, P2[k][2] + 0.7, P2[k][2] + 0.95)); addM(gg.geo(), GROOVE); }
+        TNKB.hole = HOLE;
+        TNKB.info.hole = { front: [+HOLE.F.p[0].toFixed(2), +(HOLE.F.p[1] - y4).toFixed(2), +HOLE.qF.zb.toFixed(2)], back: [+HOLE.B.p[0].toFixed(2), +(HOLE.B.p[1] - y4).toFixed(2), +HOLE.qB.zb.toFixed(2)], sFront: +HOLE.F.p[3].toFixed(1), sBack: +HOLE.B.p[3].toFixed(1), wallIn: +HOLE.aIn.toFixed(2) };
+      } else { const fl = new GB(); sweepFaces(fl, plan, (i) => uFloor(ga[i]), { smooth: true }); addM(fl.geo(), CHAN); }
       // (2026-12-04, soft corners: each wall's end at the mouth a rounded nose, not a flat cut)
       for (const sd of [1, -1]) { const q = ga[0], h = q.h[sd], r = (h.b - h.a) / 2, o = (h.a + h.b) / 2, x = all[0][0] + Lr[0][0] * sd * o, y = all[0][1] + Lr[0][1] * sd * o;
         lput(ORANGE, placed(new CylinderGeometry(r, r, Math.max(0.05, q.zt - q.zBase), 16), x, y, (q.zt + q.zBase) / 2)); lput(ORANGE, placed(new SphereGeometry(r, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), x, y, q.zt)); }
-      { const gg = new GB(); sweepFaces(gg, plan, (i) => boxProf(1.1, all[i][2] + 0.7, all[i][2] + 0.95)); addM(gg.geo(), std({ color: 0x3A1206, emissive: new Color('#FF7A3A'), emissiveIntensity: 1.2, roughness: 0.4 })); }
+      // (its glowing groove: with the floor, above, in two pieces round the hole)
+      if (!HOLE) { const gg = new GB(); sweepFaces(gg, plan, (i) => boxProf(1.1, all[i][2] + 0.7, all[i][2] + 0.95)); addM(gg.geo(), std({ color: 0x3A1206, emissive: new Color('#FF7A3A'), emissiveIntensity: 1.2, roughness: 0.4 })); }
       // the mouth: a steel lip on the floor before it; the way up's arrows aim at it (TNKB.neckB)
       { const p0 = all[0], q0 = all[3], dl = Math.hypot(q0[0] - p0[0], q0[1] - p0[1]), d0 = [(q0[0] - p0[0]) / dl, (q0[1] - p0[1]) / dl], n0 = [-d0[1], d0[0]], w0 = wIn(0) + 6;
         const lip = [[p0[0] + n0[0] * (w0 + 2), p0[1] + n0[1] * (w0 + 2)], [p0[0] - n0[0] * (w0 + 2), p0[1] - n0[1] * (w0 + 2)], [p0[0] - n0[0] * (w0 - 4) - d0[0] * 9, p0[1] - n0[1] * (w0 - 4) - d0[1] * 9], [p0[0] + n0[0] * (w0 - 4) - d0[0] * 9, p0[1] + n0[1] * (w0 - 4) - d0[1] * 9]];
@@ -4581,53 +4612,89 @@ export function create(o) {
       inv('guide', 430, F4(360), 'feed line (girder bridge)');
       TNKB.info.feed = { lowIn: +RT.lowIn.toFixed(1), ring: +sRing.toFixed(1), fork: +FORK.toFixed(1) };
     }
-    // the riser: a frosted tower on the physics' outline, a steel cap, red pipes up its front, steel bands round its foot; the
-    // pipe comes out of its top into the diverter's housing (red, a chrome ring and a vane on top that points the way it is set:
-    // onto the deck, or up through the ring), its lamp amber or the way up's cool white
+    // the riser: a frosted tower on the physics' outline, its top rolled over, red bands round it. The line comes out of its top
+    // into THE DIVERTER, and THE TOWER DOOR is in its foot (2026-12-04, the owner's pick for mark A: idea C, the tower door, with
+    // 3a, the hole under the gauge: "Yes, build 3a"; the owner's model, owner-play-1/ideas-A/entry, built literally on the line as
+    // it is now). Set for the deck, the ball drops through the hole in the channel's floor under the gauge, down inside the riser,
+    // and rolls out of the door onto the deck, across a lit apron between two low side plates, to the flap. Set for the capsule,
+    // the trapdoors lie shut and it rolls over them and on up
     {
-      const RS = TK.riser, RH = 92, GD = TNKB.girder;
+      const RS = TK.riser, RH = 92, GD = TNKB.girder, HO = TNKB.hole, r = SIM.FEED_DOWN;
       // (2026-12-04, soft corners: the girder sits ON the riser. Its walls are the riser's width and its floor climbs out of the
       // riser's top, so a flat cap at 92 cut through it: the walls' tops stood out of the cap in blunt tongues, and a ball on the
       // line rose through the solid cap. The riser's top now follows the girder's underside (0.6 under it) and is 92 behind it;
       // its edges roll over at 4, its back corners round at 6, its front's facets at 10)
       const under = (() => { const S = []; if (GD) for (let i = 0; i < GD.all.length; i++) { const p = GD.all[i], q = GD.ga[i]; if (p[0] > 470 && p[1] > F4(-40) && p[1] < F4(240)) S.push([p[0], p[1], Math.min(q.zBase, q.zb - q.thick) - 0.6]); }
         return (x, y) => { if (S.length < 2) return RH; let best = 1e9, h = RH; for (let i = 1; i < S.length; i++) { const a = S[i - 1], b = S[i], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1e-9, t = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / L2, 0, 1), ex = a[0] + dx * t - x, ey = a[1] + dy * t - y, d = ex * ex + ey * ey; if (d < best) { best = d; h = a[2] + (b[2] - a[2]) * t; } } return h; }; })();
-      const RSr = resampleClosed(cleanPoly(roundPoly(RS, RS.map((p, i) => (i < 2 ? 6 : 10)), 8)), 2);
-      { const B = softBody(RSr, RH, 4, { hAt: under, step: 2, uvBox: [500, F4(12), 60, 60] }); lput(MT.frostDS, B.side); lput(MT.steelLt, B.top); }
+      // THE DOOR's place: where the ride crosses the riser's face (x 500), its centre. A round-headed opening 37.6 wide, its jambs
+      // springing at 17.5 over the deck, its crown at 82.3 (the ball's top at 77). It is cut in the riser's side as real faces: the
+      // side's foot along the face rises to the arch across the doorway (the model cut it in a shader)
+      const xF = 500; let sD = 0; for (const p of rp(r, 0.5, 0, r.L)) if (p[0] >= xF) sD = p[3];
+      const yc = SIM.railPos(r, sD)[1], DWd = 18.8, hS = DK + 17.5;
+      const archFoot = (y) => { const d = Math.abs(y - yc); return d <= DWd ? hS + Math.sqrt(DWd * DWd - d * d) : 0; };
+      // (under the hole the riser's top drops to a pit at 66, 2.5 past the throat's walls all round, so the throat is open into it)
+      const PIT = 66, inPit = (x, y) => !!HO && Math.abs(x - 530) < HO.aIn + 2.5 && y > HO.yB - 2.5 && y < HO.yF + 2.5;
+      const RSr0 = resampleClosed(cleanPoly(roundPoly(RS, RS.map((p, i) => (i < 2 ? 6 : 10)), 8)), 2);
+      // (the face's outline sampled every 0.5 across the doorway, so the arch is the side's own foot, round)
+      const RSr = []; for (let i = 0; i < RSr0.length; i++) { const a = RSr0[i], b = RSr0[(i + 1) % RSr0.length]; RSr.push(a);
+        if (Math.abs(a[0] - xF) < 0.01 && Math.abs(b[0] - xF) < 0.01 && Math.max(a[1], b[1]) > yc - DWd - 1 && Math.min(a[1], b[1]) < yc + DWd + 1) { const k = Math.ceil(Math.abs(b[1] - a[1]) / 0.5); for (let j = 1; j < k; j++) RSr.push([xF, a[1] + (b[1] - a[1]) * j / k]); } }
+      { const B = softBody(RSr, RH, 4, { hAt: (x, y) => (inPit(x, y) ? PIT : under(x, y)), step: 2, uvBox: [500, F4(12), 60, 60], y0At: (p) => (Math.abs(p[0] - xF) < 0.01 ? archFoot(p[1]) : 0) }); lput(MT.frostDS, B.side); lput(MT.steelLt, B.top); }
       // (the painting's red bands, round it: 0.3 proud of the physics' outline at most; both under the girder's foot)
-      for (const h of [12, 32]) { const g2 = new GB(); prism(g2, RSr.map(([x, y]) => [530 + (x - 530) * 1.004, F4(94) + (y - F4(94)) * 1.003]), h, h + 7, { top: false, smooth: true }); lput(MT.red, g2.geo()); }
+      for (const h of [12, 32]) { const g2 = new GB(); prism(g2, RSr0.map(([x, y]) => [530 + (x - 530) * 1.004, F4(94) + (y - F4(94)) * 1.003]), h, h + 7, { top: false, smooth: true }); lput(MT.red, g2.geo()); }
       castShadow((c) => { c.beginPath(); RS.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, RH, 0.55, null, F4(150));
-      // THE DIVERTER's DRUM (2026-12-04, soft corners): one red shell 1.5 thick, its top rolled over at 3 into the lid; open where
-      // the line goes in (front), where it goes on up (back) and at the port to the deck's chute (left), each opening's edge a
-      // rolled red lip, so the ball goes through openings and never through its wall; its dark inside seen through them. 6
-      // taller (for the ball's top at the back opening) and 4 wider (radius 28, for its wall to stand between the openings)
-      const hx = 530, hy = F4(46), H0 = RH, H1 = 152, DR = 28, DW = 1.5, HR = H1 - 3; TNKB.drumR = DR;
-      { // (the openings' sides stand inside the girder's walls (their inner faces 17.5 out), so only their arches show over the line)
-        const OP = [{ c: 0, w: 19.5, top: 138, rc: 7 }, { c: Math.PI, w: 19.5, top: 147, rc: 7 }, { c: 1.5 * Math.PI, w: 16.4, top: 134, rc: 6 }];
-        const dAng = (a, c) => { let d = a - c; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
-        const loAt = (th) => { let lo = H0; for (const o of OP) { const d = dAng(th, o.c); if (Math.abs(d) >= Math.PI / 2) continue; const dx = DR * Math.abs(Math.sin(d)); if (dx > o.w) continue;
-          lo = Math.max(lo, dx < o.w - o.rc ? o.top : o.top - o.rc + Math.sqrt(Math.max(0, o.rc * o.rc - (dx - (o.w - o.rc)) ** 2))); } return lo; };
-        // the columns round the drum: even steps, each opening's edge just outside and just inside it, its corners finely
-        const T = []; for (let k = 0; k < 144; k++) T.push(k / 144 * 2 * Math.PI);
-        for (const o of OP) { const e = Math.asin(o.w / DR), ec = Math.asin((o.w - o.rc) / DR); for (const sg of [-1, 1]) { T.push(o.c + sg * e - 1e-4, o.c + sg * e + 1e-4); for (let j = 1; j < 8; j++) T.push(o.c + sg * (ec + (e - ec) * j / 8)); } }
-        const col = T.map((a) => { const th = ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); return { th, lo: loAt(th) }; }).sort((p, q) => p.th - q.th);
-        for (const [r0, mat, sgn] of [[DR, MT.redDS, 1], [DR - DW, MT.darkDS, -1]]) {
-          const g = new GB(), vtx = (th, h) => g.v(WX(hx + r0 * Math.sin(th)), h, WZ(hy + r0 * Math.cos(th)), sgn * Math.sin(th), 0, sgn * Math.cos(th));
-          for (let k = 0; k < col.length; k++) { const A = col[k], B = col[(k + 1) % col.length]; let tb = B.th; if (k === col.length - 1) tb += 2 * Math.PI; if (tb - A.th < 1e-7) continue;
-            if (A.lo >= HR - 0.01 && B.lo >= HR - 0.01) continue; const a0 = vtx(A.th, Math.min(A.lo, HR)), a1 = vtx(A.th, HR), b1 = vtx(tb, HR), b0 = vtx(tb, Math.min(B.lo, HR)); g.quad(a0, a1, b1, b0); }
+
+      // the owner's model's reds and lamps: its red (the horns, the canopy, the door's surround, the plates, the lips and the flap),
+      // the amber lamps (lit while the diverter is set for the deck), the dark of the insides
+      const RED = rimShade(std({ color: 0xB92D27, roughness: 0.32, metalness: 0.12 }), 0.42);
+      const AMB = LAMPM('#FFB43C', 1.1), AMB3 = LAMPM('#FFB43C', 1.2), INS = std({ color: 0x1E1714, roughness: 0.75, metalness: 0.2, side: DoubleSide });
+      const free = {}, freePts = (name, pts) => { (free[name] = free[name] || []).push(...pts); };      // (the parts' points the free-ball check reads: below)
+
+      // THE DIVERTER: AN OPEN COLLAR, no lid. One red shell 31 round and 1.5 thick (it wraps the girder's walls, 30 out), open front
+      // and back where the line runs through it (19.5 either side: those gaps' sides stand inside the walls, so the walls run on
+      // through), its rim a rolled red bead, its ends turning down into the gaps in round corners (3.5), its foot a red bead 3 into
+      // the riser's top. Its rim is tilted with the line, 3 over the walls' tops wherever it passes over them: the model's was level
+      // at 134, 3 over walls it took as 131; the walls climb from 127 at the collar's front to 138 at its back, so a level rim stood
+      // under them at the back
+      const hx = 530, hy = F4(46), H1 = 152, DR = 31, DW = 1.5, OPW = 19.5;
+      const wallTop = (x, y) => { if (!GD) return 0; let bi = -1, bd = 1e9; for (let i = 0; i < GD.all.length; i++) { const p = GD.all[i]; if (Math.abs(p[0] - x) > 40) continue; const d = Math.abs(p[1] - y); if (d < bd) { bd = d; bi = i; } }
+        if (bi < 0) return 0; const p = GD.all[bi], q = GD.ga[bi], lat = Math.abs(x - p[0]); let top = 0;
+        for (const sd of [1, -1]) { const h = q.h[sd], c = (h.a + h.b) / 2, rr = (h.b - h.a) / 2; if (lat >= h.a && lat <= h.b) top = Math.max(top, q.zt + Math.sqrt(Math.max(0, rr * rr - (lat - c) ** 2))); } return top; };
+      const opAt = (th) => { for (const c of [0, Math.PI]) { let d = th - c; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; if (Math.abs(d) < Math.PI / 2 && DR * Math.abs(Math.sin(d)) < OPW) return true; } return false; };
+      const ptAt = (th, rr) => [hx + rr * Math.sin(th), hy + rr * Math.cos(th)];
+      const ANG = []; for (let k = 0; k < 720; k++) ANG.push(k / 720 * 2 * Math.PI);
+      const slope = HO ? (HO.qF.zb - HO.qB.zb) / (HO.yF - HO.yB) : 0;
+      let RIM0 = 0; for (const th of ANG) { if (opAt(th)) continue; for (const rr of [DR - DW, DR]) { const [x, y] = ptAt(th, rr), wt = wallTop(x, y); if (wt) RIM0 = Math.max(RIM0, wt + 3 - slope * (y - hy)); } }
+      const rimAt = (th) => RIM0 + slope * DR * Math.cos(th), footAt = (th) => { const [x, y] = ptAt(th, DR - DW / 2); return Math.min(RH, under(x, y)) - 3; };
+      { const e = Math.asin(OPW / DR), T = ANG.slice(); for (const c of [0, Math.PI]) for (const sg of [-1, 1]) T.push(c + sg * e - 1e-4, c + sg * e + 1e-4);
+        const col = T.map((a) => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)).sort((p, q) => p - q);
+        for (const [r0, mat, sgn] of [[DR, MT.redDS, 1], [DR - DW, MT.darkDS, -1]]) { const g = new GB(), vtx = (th, h) => g.v(WX(hx + r0 * Math.sin(th)), h, WZ(hy + r0 * Math.cos(th)), sgn * Math.sin(th), 0, sgn * Math.cos(th));
+          for (let k = 0; k < col.length; k++) { const a = col[k]; let b = col[(k + 1) % col.length]; if (k === col.length - 1) b += 2 * Math.PI; if (b - a < 1e-7 || opAt((a + b) / 2)) continue;
+            g.quad(vtx(a, footAt(a)), vtx(a, rimAt(a)), vtx(b, rimAt(b)), vtx(b, footAt(b))); }
           lput(mat, g.geo()); }
-        // the roll-over into the lid, and the lid
-        bake(MT.redDS, new LatheGeometry(roundOpen([[DR, HR - 0.01], [DR, H1], [0, H1]], 3, 10).map(([r, h]) => new Vector2(Math.max(0, r), h - H1)), 64), hx, hy, H1);
-        // each opening's lip: a red bead along its edge, over the shell's cut
-        for (const o of OP) { const e = o.w - o.rc, pts = [[-o.w, H0 - 2], [-o.w, o.top - o.rc]];
-          for (let j = 1; j <= 8; j++) { const t = Math.PI / 2 * j / 8; pts.push([-e - o.rc * Math.cos(t), o.top - o.rc + o.rc * Math.sin(t)]); }
-          for (let j = 1; j < 12; j++) pts.push([-e + 2 * e * j / 12, o.top]);
-          for (let j = 0; j <= 8; j++) { const t = Math.PI / 2 * j / 8; pts.push([e + o.rc * Math.sin(t), o.top - o.rc * (1 - Math.cos(t))]); }
-          pts.push([o.w, H0 - 2]);
-          const rl = DR - DW / 2, P3 = pts.map(([dx, h]) => { const th = o.c + Math.asin(clamp(dx / DR, -1, 1)); return [hx + rl * Math.sin(th), hy + rl * Math.cos(th), h]; });
-          tube(MT.redDS, P3, 1.15, 10, false); } }
-      // (the vane's seat: a steel disc, its rim rounded)
-      bake(MT.steelDk, new LatheGeometry(roundOpen([[21, -0.4], [21, 1.1], [0, 1.1]], 1.2, 6).map(([r, h]) => new Vector2(r, h)), 48), hx, hy, H1);
+        const rl = DR - DW / 2, on = (th, h, rr) => { const [x, y] = ptAt(th, rr || rl); return [x, y, h]; }, rc = 3.5, da = rc / rl;
+        for (const [a0, a1] of [[e, Math.PI - e], [Math.PI + e, 2 * Math.PI - e]]) { const P = [on(a0, footAt(a0) + 2)];
+          for (let j = 0; j <= 8; j++) { const t = Math.PI / 2 * j / 8, th = a0 + da * (1 - Math.cos(t)); P.push(on(th, rimAt(th) - rc + rc * Math.sin(t))); }
+          const N = Math.ceil((a1 - a0) / 0.03); for (let j = 1; j < N; j++) { const th = a0 + da + (a1 - a0 - 2 * da) * j / N; P.push(on(th, rimAt(th))); }
+          for (let j = 8; j >= 0; j--) { const t = Math.PI / 2 * j / 8, th = a1 - da * (1 - Math.cos(t)); P.push(on(th, rimAt(th) - rc + rc * Math.sin(t))); }
+          P.push(on(a1, footAt(a1) + 2)); tube(MT.redDS, P, 1.3, 10, true);
+          const Fp = []; for (let j = 0; j <= 60; j++) { const th = a0 + (a1 - a0) * j / 60; Fp.push(on(th, footAt(th) + 1.0, DR - DW / 2 + 0.3)); } tube(MT.redDS, Fp, 1.15, 10, true);
+          freePts('collar', Fp.map(([x, y, h]) => [x, y, h - 1.15, 1.15, 2.3])); }
+        TNKB.info.collar = { r: DR, rimFront: +rimAt(0).toFixed(1), rimSide: +RIM0.toFixed(1), rimBack: +rimAt(Math.PI).toFixed(1), footSide: +footAt(Math.PI / 2).toFixed(1) }; }
+      // THE GAUGE'S BRACKETS: two red horns rising out of the collar's rim, left and right, curving in to hold the gauge's bezel from
+      // under its edge; flared where they stand on the rim (12.5 wide there, 6.5 at the top), soft in section. Nothing crosses under
+      // the gauge's glass, so from the game's camera the hole is seen through it
+      { const sect = (w, t) => { const o = [], rr = 1.3; for (const [cx, cy, a0] of [[w / 2 - rr, t / 2 - rr, 0], [-w / 2 + rr, t / 2 - rr, Math.PI / 2], [-w / 2 + rr, -t / 2 + rr, Math.PI], [w / 2 - rr, -t / 2 + rr, 1.5 * Math.PI]])
+          for (let j = 0; j <= 4; j++) { const a = a0 + Math.PI / 2 * j / 4; o.push([cx + rr * Math.cos(a), cy + rr * Math.sin(a), Math.cos(a), Math.sin(a)]); } return o; };
+        for (const sd of [-1, 1]) { const g = new GB(), K = 28, rows = [], x0 = hx + sd * (DR - 0.75), dx = -sd * 8.6, h0 = RIM0 + 0.4, dh = H1 - 0.2 - h0;
+          for (let k = 0; k <= K; k++) { const s = Math.PI / 2 * k / K, x = x0 + dx * (1 - Math.cos(s)), h = h0 + dh * Math.sin(s);
+            const tx = dx * Math.sin(s), th = dh * Math.cos(s), tl = Math.hypot(tx, th) || 1, nX = -th / tl, nh = tx / tl, w = 6.5 + 6 * Math.pow(1 - k / K, 3);
+            rows.push(sect(w, 3.4).map(([u, v, du, dv]) => g.v(WX(x + nX * v), h + nh * v, WZ(hy + u), nX * dv, nh * dv, du))); }
+          for (let k = 1; k <= K; k++) for (let j = 0; j < rows[k].length; j++) { const j2 = (j + 1) % rows[k].length; g.quad(rows[k - 1][j], rows[k - 1][j2], rows[k][j2], rows[k][j]); }
+          lput(RED, g.geo()); } }
+      // THE GAUGE: its face is glass, the way a real gauge's is (the model's: it was a steel disc), its settings printed on it, and
+      // through it, from the game's camera looking down, the hole and its trapdoors under it; a chrome bezel; the vane over it
+      bake(new MeshPhysicalMaterial({ color: 0xDDEFFF, transparent: true, opacity: 0.16, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.6, depthWrite: false }),
+        new LatheGeometry(roundOpen([[21, -0.2], [21, 0.9], [0, 1.4]], 1.0, 6).map(([r2, h]) => new Vector2(r2, h)), 48), hx, hy, H1);
       bake(M.chrome, flat(new TorusGeometry(23, 2.6, 12, 56)), hx, hy, H1 + 0.6);
       const vane = new Group(); vane.position.set(WX(hx), H1 + 1.2, WZ(hy)); scene.add(vane);
       vane.add(atPos(new Mesh(new CylinderGeometry(2.2, 2.2, 7, 20), M.chrome), 0, 3.5, 0));
@@ -4638,28 +4705,160 @@ export function create(o) {
       TNKB.divLamp = LAMPM('#FFB43C', 0.9);
       vane.add(atPos(new Mesh(new SphereGeometry(3.6, 16, 10), TNKB.divLamp), 0, 11, 0));
       TNKB.divHalo = new Mesh(flat(new PlaneGeometry(52, 52)), glowMat('#FFB43C', 0.28)); TNKB.divHalo.position.set(WX(hx), H1 + 16, WZ(hy)); TNKB.divHalo.renderOrder = 6; scene.add(TNKB.divHalo);
-      // its settings: toward the deck's chute (down its left side) and up the line (to the ring); the vane turns between them
+      // its settings: toward the deck (the door's side, left) and up the line (to the ring); the vane turns between them
       Object.assign(TNKB, { vane, vDeck: Math.PI, vUp: Math.PI / 2, vCur: Math.PI });
       vane.rotation.y = Math.PI;
-      word3('TO THE CAPSULE', 530, F4(84), RH + 0.2, 4.2, 0);
+      // (its two settings printed on the glass round its edge, TO THE CAPSULE up the line and TO THE DECK toward the door, an amber
+      // tick at each where the vane's tip points. TO THE CAPSULE was printed on the riser's top under the girder, where no one saw
+      // it (sheet S). Each word on a dark band, as every printed word in this room: the model's had none, and cream on the glass
+      // over the orange girder was under 4.5:1)
+      { const n = 512, c = cv(n, n), g = c.getContext('2d'), u = n / 42, C0 = n / 2;
+        const arc = (txt, mid, rr, px) => { g.font = '800 ' + px + 'px AscentInter, Inter, sans-serif'; const chs = [...txt], ws = chs.map((ch) => g.measureText(ch).width + px * 0.12), tot = ws.reduce((a, b) => a + b, 0);
+          g.strokeStyle = 'rgba(7,10,19,0.82)'; g.lineWidth = px * 1.45; g.lineCap = 'round'; g.beginPath(); g.arc(C0, C0, rr, mid - tot / 2 / rr, mid + tot / 2 / rr); g.stroke();
+          g.fillStyle = '#FFF3DC'; g.textAlign = 'center'; g.textBaseline = 'middle'; let a = mid - tot / 2 / rr;
+          for (let i = 0; i < ws.length; i++) { const da = ws[i] / rr, am = a + da / 2; g.save(); g.translate(C0 + rr * Math.cos(am), C0 + rr * Math.sin(am)); g.rotate(am + Math.PI / 2); g.fillText(chs[i], 0, 0); g.restore(); a += da; } };
+        arc('TO THE CAPSULE', -Math.PI / 2, 15.2 * u, 2.9 * u);
+        arc('TO THE DECK', Math.PI, 15.2 * u, 2.9 * u);
+        g.fillStyle = '#FFB43C'; for (const a of [-Math.PI / 2, Math.PI]) { g.beginPath(); g.arc(C0 + 19.4 * u * Math.cos(a), C0 + 19.4 * u * Math.sin(a), 0.9 * u, 0, Math.PI * 2); g.fill(); }
+        const t = ctex(c); t.anisotropy = maxAniso;
+        const m = new Mesh(flat(new CircleGeometry(21, 64)), new MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false, color: new Color(0.92, 0.92, 0.92), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+        m.position.set(WX(hx), H1 + 1.16, WZ(hy)); m.renderOrder = 5; scene.add(m); TNKB.words.push(['TO THE CAPSULE', hx, 46 - 15.2, H1 + 1.16], ['TO THE DECK', hx - 15.2, 46, H1 + 1.16]); }
       inv('guide', 530, F4(90), 'riser'); inv('moving', hx, hy, 'diverter');
-    }
-    // THE DIVERTER's CHUTE onto the deck (FEED_DOWN): out of the housing's side, a steel channel down onto the deck. Where the
-    // physics walls it (low over the deck) its walls are plates from the deck to the ball's centre; above that, a floor and lips
-    {
-      const r = SIM.FEED_DOWN, W = KK.R + 4, s0 = Math.max(0, TK.feedIn - 10);
-      // (its floor sunk by the slope where it is steep, R (1 / cos - 1): the ball is drawn R over its path, so on a 67 degree drop
-      // a flat floor at the path stood 9 into it)
-      const sag = (A, i) => { const a = A[Math.max(0, i - 1)], b = A[Math.min(A.length - 1, i + 1)], dp = Math.hypot(b[0] - a[0], b[1] - a[1]), dz = Math.abs(b[2] - a[2]), L3 = Math.hypot(dp, dz) || 1; return Math.min(22, KK.R * (L3 / Math.max(dp, 1e-3) - 1)); };
-      let sOut = 0; for (let sv = 0; sv <= r.L; sv += 1) { const p = SIM.railPos(r, sv); if (Math.hypot(p[0] - 530, p[1] - F4(46)) > (TNKB.drumR || 24) + 0.5) { sOut = sv; break; } }
-      const hi = rp(r, 2, sOut, s0 + 2), hp = hi.map((p) => [p[0], p[1]]), Lh = laterals(hp, false);
-      if (hi.length > 1) { sweep(std({ color: 0x6F8496, roughness: 0.3, metalness: 0.85, side: DoubleSide }), hp, (i) => pillProf(W, hi[i][2] - sag(hi, i) - 1.4, hi[i][2] - sag(hi, i)), { smooth: true });
-        for (const sd of [1, -1]) { sweep(M.satin, hp.map((p, i) => [p[0] + Lh[i][0] * sd * W, p[1] + Lh[i][1] * sd * W]), (i) => pillProf(0.65, hi[i][2] - 1.4, hi[i][2] + 10), { smooth: true }); tube(M.chrome, hi.map((p, i) => [p[0] + Lh[i][0] * sd * W, p[1] + Lh[i][1] * sd * W, p[2] + 10.6]), 1.1, 8); } }
-      const lo = rp(r, 2, s0, r.L), lp = lo.map((p) => [p[0], p[1]]), Ll = laterals(lp, false);
-      sweep(std({ color: 0x6F8496, roughness: 0.3, metalness: 0.85, side: DoubleSide }), lp, (i) => pillProf(W, Math.max(DK - 1.4, lo[i][2] - sag(lo, i) - 1.4), Math.max(DK, lo[i][2] - sag(lo, i))), { smooth: true });
-      for (const sd of [1, -1]) { sweep(M.satin, lp.map((p, i) => [p[0] + Ll[i][0] * sd * W, p[1] + Ll[i][1] * sd * W]), (i) => pillProf(0.65, DK, Math.max(DK + 12, lo[i][2] + R)), { smooth: true }); tube(M.chrome, lo.map((p, i) => [p[0] + Ll[i][0] * sd * W, p[1] + Ll[i][1] * sd * W, Math.max(DK + 12, p[2] + R) + 0.6]), 1.1, 8); }
-      for (let i = 1; i < lo.length; i++) { const a = lo[i - 1], b = lo[i]; deckSh.push([(c) => { c.lineWidth = 2 * W; c.lineCap = 'round'; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); }, Math.max(1, (a[2] + b[2]) / 2 - DK), 0.25]); }
-      inv('guide', 490, F4(50), 'diverter chute');
+
+      // THE HOLE UNDER THE GAUGE (its floor cut with the girder's, above). THE THROAT: dark walls from the floor's cut edges down into
+      // the riser (0.4 inside the walls' inner faces, 0.15 inside the floor's ends), a warm amber light at its bottom (the pit, a
+      // lamp, and its glow over it: the model's riser top stood over them, at 89, so its pictures showed the riser's grey top there).
+      // Its front and back edges rolled over in red (the flared mouth), an amber lamp line just inside each. THE TRAPDOORS: two steel leaves hinged at those edges, an amber strip along each free edge; set for the capsule they lie
+      // shut, flush with the floor (each tilted with its half of the floor: the model's lay level at 107.6, the floor runs from 105.3
+      // to 113.5), and the ball rolls over them; set for the deck they hang down into the lit throat (TNKB.towerUpd)
+      let glow = null, pit = null; const doors = [];
+      if (HO) { const aT = HO.aIn - 0.4, hBot = 70, yF = HO.yF - 0.15, yB = HO.yB + 0.15, ys = []; for (let y = yB; y < yF - 0.5; y += 2) ys.push(y); ys.push(yF);
+        { const g = new GB(), q = (P, nx, ny) => { const ids = P.map(([x, y, h]) => g.v(WX(x), h, WZ(y), nx, 0, ny)); g.quad(ids[0], ids[1], ids[2], ids[3]); };
+          for (let k = 1; k < ys.length; k++) { const A0 = HO.at(ys[k - 1]), B0 = HO.at(ys[k]); for (const sg of [-1, 1]) q([[A0.x + sg * aT, ys[k - 1], A0.top - 0.3], [B0.x + sg * aT, ys[k], B0.top - 0.3], [B0.x + sg * aT, ys[k], hBot], [A0.x + sg * aT, ys[k - 1], hBot]], -sg, 0); }
+          for (const [y, ny] of [[yF, -1], [yB, 1]]) { const C = HO.at(y); q([[C.x - aT, y, C.top - 0.3], [C.x + aT, y, C.top - 0.3], [C.x + aT, y, hBot], [C.x - aT, y, hBot]], 0, ny); }
+          lput(INS, g.geo()); }
+        const cx = (HO.F.p[0] + HO.B.p[0]) / 2, cy = (yF + yB) / 2;
+        glow = new Mesh(flat(new PlaneGeometry(2 * aT, yF - yB)), glowMat('#FFB43C', 0.85)); glow.position.set(WX(cx), 74, WZ(cy)); glow.renderOrder = 4; scene.add(glow);
+        pit = new Mesh(flat(new PlaneGeometry(2 * aT, yF - yB)), LAMPM('#FFB43C', 0.5)); pit.position.set(WX(cx), 72, WZ(cy)); scene.add(pit);
+        for (const sd of [1, -1]) { const yE = sd > 0 ? HO.yF : HO.yB, E = HO.at(yE), C = HO.at(hy), y = yE + sd * 0.3;
+          // (the lip's top flush with the floor's, so a ball rolling over it set for the capsule sinks no deeper into it than into
+          // the floor: the model's stood 0.9 proud; the lamp line under it 0.9 lower with it)
+          tube(RED, [[E.x - aT + 0.2, y, E.top - 1.9], [E.x + aT - 0.2, y, E.top - 1.9]], 1.9, 12, true);
+          tube(AMB3, [[E.x - aT + 1.2, yE - sd * 1.3, E.top - 4.3], [E.x + aT - 1.2, yE - sd * 1.3, E.top - 4.3]], 0.65, 8, true);
+          freePts('hole', [[E.x - aT, y, E.top - 3.8, 1.9, 3.8], [E.x + aT, y, E.top - 3.8, 1.9, 3.8]]);
+          // (a leaf from its hinge to the middle: its far end at the floor's top there; shut, it lies 0.1 under the floor's top)
+          const dz = C.top - E.top, Lh = Math.hypot(Math.abs(hy - yE), dz) - 0.4, ph0 = Math.asin(clamp(sd * dz / Lh, -1, 1));
+          const hinge = new Group(); hinge.position.set(WX(E.x), E.top - 0.7, WZ(yE)); scene.add(hinge);
+          const pl = new Mesh(new RoundedBoxGeometry(2 * aT - 0.8, 1.2, Lh, 2, 0.5), MT.steelLt); pl.position.set(0, 0, -sd * (Lh / 2 + 0.2)); hinge.add(pl);
+          const ed = new Mesh(new RoundedBoxGeometry(2 * aT - 1.6, 0.5, 1.4, 2, 0.22), AMB3); ed.position.set(0, 0.5, -sd * (Lh - 0.8)); hinge.add(ed);
+          hinge.rotation.x = ph0; doors.push({ hinge, sd, ph0 }); }
+        TNKB.info.throat = { x: [+(cx - aT).toFixed(2), +(cx + aT).toFixed(2)], y: [+(yB - y4).toFixed(2), +(yF - y4).toFixed(2)], bottom: hBot, pit: PIT, leaves: doors.map((d) => +(d.ph0 * 180 / Math.PI).toFixed(2)) };
+        inv('guide', hx, hy, 'the hole under the gauge'); }
+
+      // ---- THE TOWER DOOR's parts swept along the ride itself, tilting with it (the owner's model's kit): the ball's centre C (its
+      // path + R), the path's 3D tangent T, the lateral B (level), and U, square to T and up. A profile point [l, h] is at
+      // C + B l + U (h - R): h = 0 is the ball's contact, square to the path ----
+      const frames3 = (A) => A.map((p, i) => { const a = A[Math.max(0, i - 2)], b = A[Math.min(A.length - 1, i + 2)]; let tx = b[0] - a[0], ty = b[1] - a[1], tz = b[2] - a[2]; const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+        let bx = ty, by = -tx; const bl = Math.hypot(bx, by) || 1; bx /= bl; by /= bl; const ux = -tz * tx, uy = -tz * ty, uz = 1 - tz * tz, ul = Math.hypot(ux, uy, uz) || 1;
+        return { C: [p[0], p[1], p[2] + R], T: [tx, ty, tz], B: [bx, by, 0], U: [ux / ul, uy / ul, uz / ul] }; });
+      const at3 = (F, l, h) => [F.C[0] + F.B[0] * l + F.U[0] * (h - R), F.C[1] + F.B[1] * l + F.U[1] * (h - R), F.C[2] + F.U[2] * (h - R)];
+      const sweep3 = (gb, Fr, prof, o) => { o = o || {}; const n = Fr.length, m = prof(0).length, lim = 0.72;
+        const EN = Fr.map((F, i) => { const P = prof(i); let cl = 0, ch = 0; for (const q of P) { cl += q[0]; ch += q[1]; } cl /= m; ch /= m; const row = [];
+          for (let j = 0; j < m; j++) { const q0 = P[j], q1 = P[(j + 1) % m], el = q1[0] - q0[0], eh = q1[1] - q0[1], eL = Math.hypot(el, eh) || 1; let nl = eh / eL, nh = -el / eL;
+            // (o.cw: the profile runs clockwise round the solid (l right, h up), so each edge's outward normal is (-dh, dl))
+            if (o.cw) { nl = -eh / eL; nh = el / eL; } else if (nl * ((q0[0] + q1[0]) / 2 - cl) + nh * ((q0[1] + q1[1]) / 2 - ch) < 0) { nl = -nl; nh = -nh; } row.push(eL > 1e-6 ? [nl, nh] : null); } return row; });
+        const blend = (a, b) => { if (!a || !b || a[0] * b[0] + a[1] * b[1] < lim) return a || b; const x = a[0] + b[0], y = a[1] + b[1], l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
+        const V = (F, q, nn) => { const w = at3(F, q[0], q[1]), nx = F.B[0] * nn[0] + F.U[0] * nn[1], ny = F.B[1] * nn[0] + F.U[1] * nn[1], nz = F.U[2] * nn[1]; return gb.v(WX(w[0]), w[2], WZ(w[1]), nx, nz, ny); };
+        for (let j = 0; j < m; j++) { const jp = j > 0 ? j - 1 : m - 1, jn = j < m - 1 ? j + 1 : 0, j2 = (j + 1) % m; let base = -1;
+          for (let i = 0; i < n; i++) { const P = prof(i), e = EN[i][j] || [1, 0], nA = blend(e, EN[i][jp]), nB = blend(e, EN[i][jn]), ia = V(Fr[i], P[j], nA), ib = V(Fr[i], P[j2], nB); if (base >= 0) gb.quad(base, base + 1, ib, ia); base = ia; } } };
+      const arcP = (out, cl, ch, rad, a0, a1, k) => { for (let j = 0; j <= k; j++) { const a = a0 + (a1 - a0) * j / k; out.push([cl + rad * Math.cos(a), ch + rad * Math.sin(a)]); } return out; };
+      // its passage into the tower: a dark arched tunnel along the ride (the ball's own path), from inside the riser to the door,
+      // its floor a steel plate, and a lit amber hoop 7 inside the door: the way lit
+      const FrT = frames3(rp(r, 1.0, Math.max(0, sD - 18), sD + 0.6));
+      { const g = new GB(); sweep3(g, FrT, () => { const o = [[DWd, -1.2]]; arcP(o, 0, hS - DK - 1.2, DWd, 0, Math.PI, 20); o.push([-DWd, -1.2]); return o; }); lput(INS, g.geo()); }
+      { const g = new GB(); sweep3(g, FrT, () => [[-DWd + 0.5, -1.1], [DWd - 0.5, -1.1], [DWd - 0.5, -1.0], [-DWd + 0.5, -1.0]]); lput(MT.steelDk, g.geo()); }
+      { const F = FrT[Math.max(0, FrT.length - 8)], P = [[DWd - 0.8, -1]]; arcP(P, 0, hS - DK - 1.2, DWd - 0.8, 0, Math.PI, 24); P.push([-(DWd - 0.8), -1]); tube(AMB, P.map((q) => at3(F, q[0], q[1])), 0.9, 8, true); }
+      // THE SURROUND: a red arch 4.6 wide round the opening, 2 proud of the face, its feet flaring out into the deck (the mouth),
+      // every edge rolled; the inner one the door's lip
+      const RO = 23.4, FLr = 10, xs = xF - 2.0;
+      const inner = [[-DWd - 0.3, DK]]; arcP(inner, 0, hS, DWd + 0.3, Math.PI, 0, 40); inner.push([DWd + 0.3, DK]);
+      const outer = []; arcP(outer, -RO - FLr, DK + FLr, FLr, -Math.PI / 2, 0, 10); arcP(outer, 0, hS, RO, Math.PI, 0, 40); arcP(outer, RO + FLr, DK + FLr, FLr, Math.PI, 1.5 * Math.PI, 10);
+      const resampleL = (P, N) => { const L = [0]; for (let i = 1; i < P.length; i++) L.push(L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); const out = [];
+        for (let k = 0; k <= N; k++) { const t = L[L.length - 1] * k / N; let j = 1; while (j < L.length - 1 && L[j] < t) j++; const f = (t - L[j - 1]) / ((L[j] - L[j - 1]) || 1); out.push([P[j - 1][0] + (P[j][0] - P[j - 1][0]) * f, P[j - 1][1] + (P[j][1] - P[j - 1][1]) * f]); } return out; };
+      const In = resampleL(inner, 90), Ou = resampleL(outer, 90);
+      { const g = new GB(), ids = (P) => P.map(([d, h]) => g.v(WX(xs), h, WZ(yc + d), -1, 0, 0)), a = ids(In), b = ids(Ou); for (let k = 1; k <= 90; k++) g.quad(a[k - 1], b[k - 1], b[k], a[k]); lput(RED, g.geo()); }
+      tube(RED, In.map(([d, h]) => [xs + 1.0, yc + d, h]), 1.1, 10, true);
+      tube(RED, Ou.filter(([, h]) => h > DK + 1.2).map(([d, h]) => [xs + 1.0, yc + d, h]), 1.1, 10, true);
+      freePts('surround', Ou.concat(In).map(([d, h]) => [xs, yc + d, h, 1.2, 0]));
+      // THE CANOPY: a red hood over the door, a half-round slab 10 out from the face and 27 either side, its edge rolled, a lamp
+      // line round its top near the edge (the game's camera looks down on it, not under it) and another under its lip, the pool of
+      // its light on the apron. (Its back runs 4 into the riser and is closed: the riser's top falls with the line, and at the
+      // canopy's front end it is lower than the canopy)
+      const PO = 10, PW = 27, c0h = DK + 38.6, c1h = DK + 42, KC = 40, pl = []; for (let k = 0; k <= KC; k++) { const a = Math.PI * k / KC; pl.push([xF - PO * Math.sin(a), yc - PW * Math.cos(a)]); }
+      { const g = new GB(), xb = xF + 4, top = [[xb, yc - PW]].concat(pl, [[xb, yc + PW]]), c0 = g.v(WX(xb), c1h, WZ(yc), 0, 1, 0), c1 = g.v(WX(xb), c0h, WZ(yc), 0, -1, 0);
+        const T = top.map(([x, y]) => g.v(WX(x), c1h, WZ(y), 0, 1, 0)), Bt = top.map(([x, y]) => g.v(WX(x), c0h, WZ(y), 0, -1, 0));
+        for (let k = 1; k < top.length; k++) { g.tri(c0, T[k - 1], T[k]); g.tri(c1, Bt[k], Bt[k - 1]); }
+        const b0 = g.v(WX(xb), c0h, WZ(yc - PW), 1, 0, 0), b1 = g.v(WX(xb), c1h, WZ(yc - PW), 1, 0, 0), b2 = g.v(WX(xb), c1h, WZ(yc + PW), 1, 0, 0), b3 = g.v(WX(xb), c0h, WZ(yc + PW), 1, 0, 0); g.quad(b0, b1, b2, b3);
+        for (const [ya, sg] of [[yc - PW, -1], [yc + PW, 1]]) { const q0 = g.v(WX(xF), c0h, WZ(ya), 0, 0, sg), q1 = g.v(WX(xF), c1h, WZ(ya), 0, 0, sg), q2 = g.v(WX(xb), c1h, WZ(ya), 0, 0, sg), q3 = g.v(WX(xb), c0h, WZ(ya), 0, 0, sg); g.quad(q0, q1, q2, q3); }
+        lput(RED, g.geo()); }
+      tube(RED, pl.map(([x, y]) => [x, y, (c0h + c1h) / 2]), (c1h - c0h) / 2, 12, true);
+      tube(AMB, pl.slice(3, KC - 2).map(([x, y]) => [xF + (x - xF) * 0.78, yc + (y - yc) * 0.84, c1h + 0.15]), 0.7, 8, true);
+      tube(AMB, pl.slice(4, KC - 3).map(([x, y]) => [xF + (x - xF) * 0.82, yc + (y - yc) * 0.86, c0h - 0.5]), 0.75, 8, true);
+      deckSh.push([(c) => { c.beginPath(); c.moveTo(xF + 4, pl[0][1]); for (const p of pl) c.lineTo(p[0], p[1]); c.lineTo(xF + 4, pl[KC][1]); c.closePath(); c.fill(); }, c1h - DK, 0.45]);
+      const pool = new Mesh(flat(new CircleGeometry(22, 40)), glowMat('#FFB43C', 0.5)); pool.position.set(WX(xF - 14), DK + 0.6, WZ(yc + 3)); pool.renderOrder = 4; scene.add(pool);
+      freePts('canopy', pl.map(([x, y]) => [x, y, c0h - 1.8, 1.8, 3.4 + 1.8]));
+      // THE DECK RUN: from the door to the flap, two low red side plates rising out of the deck (a fillet at their feet), their tops
+      // rolled, 20.5 high at the door falling in one curve to 12 at the flap, a chrome bead along each top (the run's edges read
+      // from the game's camera: red on the red deck otherwise); between them a dark apron with two lit chevrons
+      const A = rp(r, 1.0, sD + 2.2, r.L), Fr = frames3(A), dd = (i) => A[i][3] - sD;
+      const hP = (i) => 12 + 8.5 * Math.pow(1 - ss(0, 24, dd(i)), 2), fr = 2.0, tr = 1.2, wi = 17.8, wo = 20.2;
+      const plate = (sd) => (i) => { const H = hP(i), o = []; arcP(o, wi - fr, 0.8, fr, -Math.PI / 2, 0, 5); arcP(o, (wi + wo) / 2, H - tr, tr, Math.PI, 0, 8); arcP(o, wo + fr, 0.8, fr, Math.PI, 1.5 * Math.PI, 5); o.push([wo + fr, -1.4], [wi - fr, -1.4]);
+        return sd > 0 ? o : o.map(([l, h]) => [-l, h]).reverse(); };
+      for (const sd of [-1, 1]) { const g = new GB(), pf = plate(sd); sweep3(g, Fr, pf, { cw: true }); lput(RED, g.geo());
+        tube(M.chrome, Fr.map((F, i) => at3(F, sd * (wi + wo) / 2, hP(i) - tr)), 1.2, 10, true);
+        freePts('plates', Fr.flatMap((F, i) => pf(i).map((q) => { const w = at3(F, q[0], q[1]); return [w[0], w[1], w[2], 0.4, 0]; }))); }
+      { const g = new GB(); sweep3(g, Fr, () => [[-16.6, -0.75], [16.6, -0.75], [16.6, -0.95], [-16.6, -0.95]]); lput(MT.steelDk, g.geo()); }
+      const chev = [];
+      for (const d0 of [7, 17]) { const i = A.findIndex((p) => p[3] - sD >= d0); if (i < 0) continue; const F = Fr[i], g = new GB(), Pc = [[-9, -3.5], [0, 3.5], [9, -3.5], [9, -0.5], [0, 6.5], [-9, -0.5]];
+        const at = (l, f) => [F.C[0] + F.B[0] * l + F.T[0] * f, F.C[1] + F.B[1] * l + F.T[1] * f], ids = Pc.map(([l, f]) => { const w = at(l, f); return g.v(WX(w[0]), DK + 0.55, WZ(w[1]), 0, 1, 0); });
+        g.tri(ids[0], ids[1], ids[4]); g.tri(ids[0], ids[4], ids[5]); g.tri(ids[1], ids[2], ids[3]); g.tri(ids[1], ids[3], ids[4]);
+        const m = LAMPM('#FFB43C', 1.0); m.side = DoubleSide; lput(m, g.geo()); chev.push(m); }
+      for (let i = 1; i < A.length; i++) { const a = A[i - 1], b = A[i], F = Fr[i]; for (const sd of [-1, 1]) deckSh.push([(c) => { c.lineWidth = 3.5; c.beginPath(); c.moveTo(a[0] + F.B[0] * sd * 20.5, a[1] + F.B[1] * sd * 20.5); c.lineTo(b[0] + F.B[0] * sd * 20.5, b[1] + F.B[1] * sd * 20.5); c.stroke(); }, hP(i) * 0.6, 0.22]); }
+      // THE FLAP across the run's end (the physics' gate: out only): steel posts out of the plates' ends with lit amber heads, a
+      // chrome bar, a red flap with a chrome band; it swings as the game's flaps do (the gates' loop leaves this one to the room)
+      const G = SIM.GATES.find((q) => q.rail === r.id);
+      if (G) { const hold = new Group(), swing = new Group(), mx = (G.a[0] + G.b[0]) / 2, my = (G.a[1] + G.b[1]) / 2, ang = Math.atan2(G.b[1] - G.a[1], G.b[0] - G.a[0]), len = Math.hypot(G.b[0] - G.a[0], G.b[1] - G.a[1]), H = DK + 31, drop = 25;
+        hold.add(swing); hold.position.set(WX(mx), H, WZ(my)); hold.rotation.y = -ang;
+        hold.add(new Mesh(new CylinderGeometry(1.35, 1.35, len - 2, 16).rotateZ(Math.PI / 2), M.chrome));
+        const fl = new Mesh(new RoundedBoxGeometry(len - 9, drop, 2.0, 3, 0.9), RED); fl.position.y = -drop / 2 - 1.2; swing.add(fl);
+        const band = new Mesh(new RoundedBoxGeometry(len - 9, 2.6, 2.4, 3, 1.1), M.chrome); band.position.y = -drop + 0.2; swing.add(band);
+        for (const sd of [-1, 1]) { const x0 = sd * (len / 2); hold.add(atPos(new Mesh(new CylinderGeometry(1.6, 1.6, H - DK + 1, 20), MT.steelLt), x0, -(H - DK + 1) / 2 + 1, 0)); hold.add(atPos(new Mesh(new SphereGeometry(2.7, 20, 12), AMB), x0, 1.6, 0)); }
+        scene.add(hold); gates.push({ swing, a: 0, v: 0, G });
+        deckSh.push([(c) => { c.lineWidth = 3; c.beginPath(); c.moveTo(G.a[0], G.a[1]); c.lineTo(G.b[0], G.b[1]); c.stroke(); }, 31, 0.4]);
+        for (const p of [G.a, G.b]) deckSh.push([(c) => { c.beginPath(); c.arc(p[0], p[1], 2.4, 0, Math.PI * 2); c.fill(); }, 8, 0.4]); }
+      inv('guide', 490, F4(46), 'the tower door');
+
+      // the diverter's state drives the hole's trapdoors and every lamp of the hole and the door: set for the deck the trapdoors hang
+      // open and the throat, its lips, the hoop, the canopy, the chevrons and the flap's heads are lit; set for the capsule they are
+      // shut and dark. They ease (a fifth of a second), as the vane turns, so a diverter switched fast never flashes them
+      let dk = 1;
+      TNKB.towerUpd = (open, rdt) => { const tgt = open ? 0 : 1; dk = REDUCED ? tgt : dk + (tgt - dk) * Math.min(1, (rdt || 0.016) * 5);
+        for (const d of doors) d.hinge.rotation.x = d.ph0 + (-d.sd * 1.5 - d.ph0) * dk;
+        const k = 0.06 + 0.94 * dk; AMB.emissiveIntensity = 1.1 * k; for (const m of chev) m.emissiveIntensity = 1.0 * k; pool.material.opacity = 0.5 * k;
+        AMB3.emissiveIntensity = 0.08 + 1.12 * dk; if (glow) glow.material.opacity = 0.85 * dk; if (pit) pit.material.emissiveIntensity = 0.5 * dk; };
+      // (harness: does a free ball reach any of these parts: each part's points against the room's flood map, FREE4. FREE4 floods
+      // through the gates, so it counts the ride's own corridor as reachable: a centre within 19 of the ride where it is walled, and
+      // on its side of the flap, is the ride's ball, not a free one)
+      { const RPc = rp(r, 1.0, 0, r.L).filter((p) => p[2] < DK + 40), gs = (x, y) => (G ? (G.b[0] - G.a[0]) * (y - G.a[1]) - (G.b[1] - G.a[1]) * (x - G.a[0]) : 1), inSide = Math.sign(gs(RPc[0] ? RPc[0][0] : xF, RPc[0] ? RPc[0][1] : yc));
+        // (the corridor as a mask over its box, 1 to the unit: read per cell of every point's disc)
+        let bx0 = 1e9, bx1 = -1e9, by0 = 1e9, by1 = -1e9; for (const p of RPc) { bx0 = Math.min(bx0, p[0]); bx1 = Math.max(bx1, p[0]); by0 = Math.min(by0, p[1]); by1 = Math.max(by1, p[1]); }
+        bx0 = Math.floor(bx0 - 20); by0 = Math.floor(by0 - 20); const bw = Math.ceil(bx1 + 20) - bx0 + 1, bh = Math.ceil(by1 + 20) - by0 + 1, MASK = new Uint8Array(Math.max(1, bw * bh));
+        for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) { const x = bx0 + i, y = by0 + j; if (Math.sign(gs(x, y)) === inSide && RPc.some((p) => (p[0] - x) ** 2 + (p[1] - y) ** 2 < 361)) MASK[j * bw + i] = 1; }
+        const inCorr = (x, y) => { const i = Math.round(x) - bx0, j = Math.round(y) - by0; return i >= 0 && j >= 0 && i < bw && j < bh && MASK[j * bw + i] === 1; };
+        const reach = (x, y, rad, z0, z1) => { for (const fl of [0, 1]) { const Hc = (fl ? DK : 0) + R, dh = Math.min(z1, Math.max(z0, Hc)) - Hc; if (Math.abs(dh) >= R) continue; const rr = rad + Math.sqrt(R * R - dh * dh);
+          for (let dy = -rr; dy <= rr; dy += 1) for (let dx = -rr; dx <= rr; dx += 1) if (dx * dx + dy * dy <= rr * rr && FREE4(x + dx, y + dy, fl) && !(fl && inCorr(x + dx, y + dy))) return true; } return false; };
+        const hits = {}; for (const [name, pts] of Object.entries(free)) hits[name] = [pts.filter(([x, y, z, rad, hh]) => reach(x, y, rad, z, z + hh)).length, pts.length];
+        TNKB.info.door = { sDoor: +sD.toFixed(1), door: [xF, +(yc - y4).toFixed(2)], crown: +(hS + DWd).toFixed(1), free: hits }; }
     }
 
     // ======== THE RING FRAMES' ARCH: a riveted steel ring frame on the right wall behind the bank, its two end plates the
@@ -4903,6 +5102,8 @@ export function create(o) {
     // the diverter: its vane turns to the way it is set (up once the separation is armed), its lamp amber or cool white
     { const want = open ? TNKB.vUp : TNKB.vDeck; let d = want - TNKB.vCur; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; TNKB.vCur = REDUCED ? want : TNKB.vCur + clamp(d, -rdt * 6, rdt * 6); TNKB.vane.rotation.y = TNKB.vCur;
       TNKB.divLamp.emissive.set(open ? '#E6F0FF' : '#FFB43C'); TNKB.divLamp.color.set(open ? '#3A4048' : '#3A2A10'); TNKB.divHalo.material.color.set(open ? '#E6F0FF' : '#FFB43C'); TNKB.divLamp.emissiveIntensity = open ? 0.6 + 0.6 * br : 0.8; }
+    // the hole's trapdoors and the hole's and the door's lamps, with the diverter (THE TOWER DOOR)
+    if (TNKB.towerUpd) TNKB.towerUpd(open, rdt);
     // the staging lamps: the separation's two missions (or the exam) lighting them; all three steady once armed
     { const P = M4m ? M4m.passed : [-1, -1, -1, -1], n = open ? 3 : Math.min(2, P.slice(0, 3).filter((v) => v >= 0).length); TNKB.stage.forEach((m, i) => { m.emissiveIntensity = i < n ? 1.3 : 0.06; }); }
     // the separation ring's lamps: a slow breath once it is armed (the way up), dim before
@@ -7116,6 +7317,12 @@ export function create(o) {
       ballBlob.position.set(WX(bx) + LX * up, blobH + 0.5, WZ(by) + LY * up); ballBlob.scale.set(sz, 1, sz * 1.08);
       // (the oxygen locker's chute runs under the floor: the ball is seen only sinking into the cup and coming up the hatch)
       if (ENGm && SIM.CHUTE_E && w.rail === SIM.CHUTE_E.id) { const r = SIM.CHUTE_E, near = Math.min(Math.hypot(w.x - r.X[0], w.y - r.Y[0]), Math.hypot(w.x - r.X[r.n - 1], w.y - r.Y[r.n - 1])); if (near > 12) ball.visible = ballBlob.visible = false; }
+      // (the fuel tanks' tower door, 2026-12-04: set for the deck, the ball is seen going down into the hole under the gauge, and
+      // hidden, its shadow too, from when it is half under the channel's floor (its path under 92) until it is clear of the lit pit
+      // under the throat (x 507.5): to there its top would stand up through the pit's floor (66, x from 510.4). It is seen again
+      // inside the door, in its tunnel. Unseen 0.104 s at the model's pace, the same as the owner's model with its see-through
+      // ghost taken away (0.071 s with it, and the ghost is gone from the game))
+      if (TNKm && w.rail === SIM.FEED_DOWN.id && w.x > 507.5 && (w.z || 0) < 92) ball.visible = ballBlob.visible = false;
       // (2026-12-04, the owner, "Yes, all rooms": a ball under a part is hidden, as on a real machine, in every room. There is no
       // ghost any more (a see-through copy of the ball drawn wherever something nearer hid it: from the Climb, where every
       // plastic stood over the ball; here it read as a picture of a ball sliding over the parts). A ball under an opaque part is
