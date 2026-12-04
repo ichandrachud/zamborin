@@ -673,13 +673,36 @@ const SIM = (function () {
   const HOUSE_POST = 85, HOUSE_TIP = [88, 770, 3];      // the post's outlane side; its round tip (centre, radius), under the star post
   const HOUSE = [];
   // the house's inlane side, left side, room-local: over the post's tip, then the owner's curve, a cubic leaving the tip
-  // straight down and meeting the inlane guide's line at x 146 along it (tangent at both ends), then the guide to its end
+  // straight down and meeting the inlane guide's line at x 146 along it (tangent at both ends), then the feed (below)
   function houseGuideL() {
     const gy = (x) => 826 + (x - 88) * 47 / 105, gl = Math.hypot(105, 47), G = [105 / gl, 47 / gl], E = [146, gy(146)], x1 = 2 * HOUSE_TIP[0] - HOUSE_POST;
     const C = [[x1, HOUSE_TIP[1]], [x1, 810], [E[0] - G[0] * 30, E[1] - G[1] * 30], E];
     const bz = (t) => { const u = 1 - t; return [0, 1].map((k) => u * u * u * C[0][k] + 3 * u * u * t * C[1][k] + 3 * u * t * t * C[2][k] + t * t * t * C[3][k]); };
     const tip = Array.from({ length: 13 }, (_, j) => { const a = Math.PI * (1 + j / 12); return [HOUSE_TIP[0] + Math.cos(a) * HOUSE_TIP[2], HOUSE_TIP[1] + Math.sin(a) * HOUSE_TIP[2]]; });
-    return tip.concat(Array.from({ length: 32 }, (_, j) => bz((j + 1) / 32)), [[193, 873]]);
+    return tip.concat(Array.from({ length: 32 }, (_, j) => bz((j + 1) / 32)), houseFeedL(E, G));
+  }
+  // THE FEED (2026-12-04): the guide's last stretch, from x 146 to its end, bends down onto the flipper's resting top
+  // surface. It ran straight on at the guide's slope (24 degrees) to (193, 873). The owner's smooth curve keeps about 94% of
+  // a falling ball's speed (the old sharp corner threw away about 41%), and at that speed the ball flew off the guide's end
+  // and over the resting flipper, 9 to 16 clear of it: of 150 balls down each inlane, 73 reached the flipper and 71 drained
+  // untouched. Now a cubic leaves x 146 along the guide's line and ends tangent to the flipper's top surface at rest (40
+  // degrees), on that surface's line, where it meets the circle the house wraps round the pivot (r1 + 3.5, render3d): the
+  // ball leaves the guide along the flipper and rolls onto it, as on a real table: 140 of 150 reach the flipper, 4 drain.
+  // It turns 16 degrees over 56 units, its tightest radius 138: no corner. The end moves from (193, 873) to (193.6, 880.6).
+  // The owner's curve is untouched. Two things it does not do: a ball this fast still rolls up and over a RAISED flipper
+  // (3 of 150 caught; it was 2), and the cradle of a raised flipper moves 5.7 left, to (199.9, 866.3) (holdBall still puts
+  // the ball at 205.6, 864.9: it rolls in), which narrows the boil-off vent's window from there (8 ms to 4).
+  const HOUSE_FL = [192, 900, 261.6, 947, 16, 7];      // the left flipper, room-local (FLIPPERS, below): pivot, tip, radii
+  function houseFeedL(E, G) {
+    const [px, py, tx, ty, r1, r2] = HOUSE_FL, a = Math.atan2(ty - py, tx - px), n = [Math.sin(a), -Math.cos(a)];
+    // the flipper's top surface at rest, from over its pivot to over its tip, and its direction T
+    const A0 = [px + n[0] * r1, py + n[1] * r1], A1 = [tx + n[0] * r2, ty + n[1] * r2], l = Math.hypot(A1[0] - A0[0], A1[1] - A0[1]), T = [(A1[0] - A0[0]) / l, (A1[1] - A0[1]) / l];
+    // run back up that line to the house's circle round the pivot: |A0 - s T - pivot| = r1 + 3.5
+    const f = [A0[0] - px, A0[1] - py], b = f[0] * T[0] + f[1] * T[1], s = b + Math.sqrt(b * b - f[0] * f[0] - f[1] * f[1] + (r1 + 3.5) ** 2);
+    const P = [A0[0] - T[0] * s, A0[1] - T[1] * s], k = Math.hypot(P[0] - E[0], P[1] - E[1]) / 3;
+    const C = [E, [E[0] + G[0] * k, E[1] + G[1] * k], [P[0] - T[0] * k, P[1] - T[1] * k], P];
+    const bz = (t) => { const u = 1 - t; return [0, 1].map((m) => u * u * u * C[0][m] + 3 * u * u * t * C[1][m] + 3 * u * t * t * C[2][m] + t * t * t * C[3][m]); };
+    return Array.from({ length: 24 }, (_, j) => bz((j + 1) / 24));
   }
   for (let r = 0; r < ROOMS.length; r++) {
     const R0 = ROOMS[r], y0 = R0.y0, xl = R0.xl, xr = R0.xr;
