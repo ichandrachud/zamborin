@@ -209,6 +209,8 @@ const SIM = (function () {
                           // shorten the bounces between lanes and beacons, and the simulator's launch rang them less)
     BUOY_KICK: 0.6,       // the rescue station's lifebuoys kick this share of a pop bumper's kick (soft: under the gantry they kept a ball up)
     DIVE_MAX: 520,        // the dive hole takes a ball rolling slower than this
+    SINK_V: 700,          // the fuel tanks' sinkhole (option B, 2026-12-04) takes a ball slower than this: a hard shot flies over it
+    GAUGE_N: 3,           // the fuel tanks' gauge bumpers: hits to put one's needle in the red (Pressurise: all three)
     SPIN_PER: 90,         // the hall's spinner turns once for every SPIN_PER units a second of the ball passing it (12 at most)
   };
   const DT = 1 / K.HZ;
@@ -530,17 +532,41 @@ const SIM = (function () {
     // and held 50 of 60 balls off the spillway)
     pumpMouth: [210, 452, -22], pumpHalf: 24, pumpHold: [178, 404],
     pump: [[210.0, 452.0, 0.0], [201.8, 431.6, 5.0], [193.5, 411.2, 11.0], [178.0, 404.0, 16.0], [127.5, 400.9, 20.0], [115.4, 397.7, 21.7], [98.7, 389.0, 24.3], [84.8, 376.3, 26.9], [74.7, 360.4, 29.5], [69.1, 342.5, 32.1], [68.3, 323.7, 34.7], [72.3, 305.4, 37.3], [81.0, 288.7, 39.9], [93.7, 274.8, 42.5], [109.6, 264.7, 45.1], [127.5, 259.1, 47.7], [146.3, 258.3, 50.3], [164.6, 262.3, 52.9], [181.3, 271.0, 55.5], [195.2, 283.7, 58.1], [205.3, 299.6, 60.7], [210.9, 317.5, 63.3], [211.7, 336.3, 65.9], [207.7, 354.6, 68.5], [199.0, 371.3, 71.1], [186.3, 385.2, 73.7], [170.4, 395.3, 76.3], [152.5, 400.9, 78.9], [133.7, 401.7, 81.5], [115.4, 397.7, 84.1], [98.7, 389.0, 86.7], [84.8, 376.3, 89.3], [74.7, 360.4, 91.9], [69.1, 342.5, 94.5], [68.3, 323.7, 97.1], [72.3, 305.4, 99.7], [81.0, 288.7, 102.3], [117.4, 250.8, 106.0], [140.0, 228.2, 102.0], [161.2, 207.0, 96.0], [181.0, 187.2, 90.0], [192.3, 175.9, 80.0], [200.8, 167.4, 62.0], [207.9, 160.3, 46.5]],
-    // THE FEED LINE: its mouth turned 13 degrees to the left flipper, up the right side into the riser, its diverter at the top
-    feed: [[345, 585, 0], [351.7, 555.8, 19], [358.5, 526.5, 39], [380, 452, 48], [412, 396, 55], [452, 336, 60], [490, 270, 64], [516, 206, 66], [528, 150, 68], [530, 120, 88], [530, 80, 102], [530, 46, 108]],
-    feedMouth: 20, fork: [530, 46],
+    // THE FEED LINE: up the right side into the riser, its diverter at the top. (Option B, 2026-12-04: shortened, the owner's
+    // "make the orange ramp smaller": its mouth at (412, 372), turned 12 degrees to the left flipper, eased up into the old line
+    // at (490, 270); its run across the well is gone. 24 ms of timing off the left flipper, measured.)
+    feed: [[412, 372, 0], [417.7, 354.9, 2.8], [426.3, 340.7, 10], [436.9, 328.6, 20.3], [448.7, 317.8, 32], [460.7, 307.3, 43.8], [472.2, 296.4, 54], [482.2, 284.3, 61.3], [490, 270, 64], [516, 206, 66], [528, 150, 68], [530, 120, 88], [530, 80, 102], [530, 46, 108]],
+    feedMouth: 22, fork: [530, 46],
     feedDown: [[530, 46, 108], [510, 46, 104], [494, 48, 88], [480, 52, 54], [468, 56, 47]],
-    // THE SPILLWAY's chute and THE DRAIN VALVE: the hood's mouth turned -15 degrees to the right flipper, 48 wide inside, its
-    // hole 22 in; THE DRAIN LINE under the floor round the sump to the hatch over the right inlane
-    spillway: [[232, 252, 45], [240, 272, 38], [243, 296, 25], [237, 318, 14], [229, 334, 9]],
+    // THE SPILLWAY's chute, from the deck's lowest corner down the tank's right side onto the floor. Until option B it ran into
+    // the drain valve's hood at (229, 334), over the plinth's edge. With the hood gone it runs on 55 and sets the ball down clear
+    // of the plinth, aimed at the sinkhole: it rolls in at 629, untouched (measured 2026-12-04; aimed straight down it went down
+    // the middle, aimed left it glanced off the pump's intake). So the deck still drains into the valve, now in view.
+    // `valve` and `hole` are the old hood's: the 3D reads them until it is rebuilt.
+    spillway: [[232, 252, 45], [240, 272, 38], [243, 296, 25], [242, 318, 14], [247, 342, 6], [254, 366, 1], [264, 388, 0]],
     valve: [240, 380, -15, 24, 50], hole: 16,
-    drain: [[234.3, 358.7, -22], [249, 400, -22], [262, 450, -22], [270, 520, -22], [270, 600, -22], [266, 660, -22], [264.2, 710.2, -22], [244.6, 722, -22], [236, 740, -22], [244.6, 758, -22], [268, 771.2, -22], [300, 776, -22], [332, 771.2, -22], [382, 752, -22], [420, 725, -22], [460, 701, -22], [500, 692, 0]],
+    // THE SINKHOLE (option B, 2026-12-04; the owner: "a slight hole with curved edges. To get in you must hit softly. If you hit
+    // hard the ball will fly right over the hole"): set in the glass over the spiral well, it takes a ball slower than K.SINK_V.
+    // THE SPIRAL WELL under level glass: the drain line runs from the sinkhole round its cone (the ball's path from r0 at angle
+    // a0, degrees clockwise on the screen, in by `pitch` a turn to r1, the channel's rim R0), down its heart and under the floor
+    // to the hatch over the right inlane. The channel's floor is at wellH(r) = -22 - 0.48 (R0 - r).
+    sink: [300, 556, 16],
+    well: { C: [330, 640], R0: 108, r0: 87.6, r1: 27.1, a0: -118.06, pitch: 39 },
     sump: [300, 740, 92, 58], hatch: [500, 692], wayIn: [100, 692],
+    // OPTION B's LOWER HALF (the owner's pick on sheet J: "use the gauge bumpers and leak valve targets on opposite sides. Make
+    // the gauge bumpers a little bigger"): THE GAUGE BUMPERS right of the well (Pressurise: fill all three into the red), THE
+    // LEAK TARGETS on the left wall, faces turned to the right flipper (Leak hunt: the lit one, the leak)
+    gauges: [[452, 492, 23], [528, 520, 23], [486, 594, 23]],
+    leaks: [[74, 516], [80, 564], [86, 612]], leakHalf: 13.5, leakAim: [368, 862],
   };
+  FP.wellH = (r) => -22 - 0.48 * (FP.well.R0 - r);
+  // the drain line: from the sinkhole onto the spiral just past it, round to the heart (r1), down it, under the floor to the hatch
+  FP.drain = (() => { const W = FP.well, C = W.C, H = FP.wellH, S = FP.sink;
+    const at = (a) => { const r = W.r0 - W.pitch * a / 360, t = (W.a0 + a) * Math.PI / 180; return [C[0] + Math.cos(t) * r, C[1] + Math.sin(t) * r, H(r)]; };
+    const aS = Math.atan2(S[1] - C[1], S[0] - C[0]) * 180 / Math.PI - W.a0, aE = (W.r0 - W.r1) * 360 / W.pitch;
+    const P = [[S[0], S[1], H(Math.hypot(S[0] - C[0], S[1] - C[1]))]];
+    for (let a = aS + 10; a < aE; a += 8) P.push(at(a));
+    return P.concat([at(aE), [C[0] + 4, C[1] + 6, -90], [400, 688, -96], [460, 701, -40], [FP.hatch[0], FP.hatch[1], 0]]); })();
   // THE CAPSULE as a BUILDING (2026-12-02; the owner's plan, "the third flipper liked": iCloud sketches/2026-12-02-capsule-
   // building, capsulescene.js). The cockpit: the window with the Earth in it, its padded walls curving in to the nose. THE
   // CABIN FLOOR (floor 0): the guidance stars in the window, THE UPPER FLIPPER on the left wall fed by the stowage lane, the
@@ -741,9 +767,13 @@ const SIM = (function () {
   // the capsule's scrubbers, in the life support bay (2026-12-02)
   const FANS = [];
   CP.fans.forEach(([x, ly, r]) => { FANS.push(BUMPERS.length); BUMPERS.push([x, ROOMS[5].y0 + ly, r, 5]); });
+  // the fuel tanks' gauge bumpers, right of the spiral well on the LOX floor (option B, 2026-12-04; after the capsule's, so
+  // every older index stands)
+  const TGAUGES = [];
+  FP.gauges.forEach(([x, ly, r]) => { TGAUGES.push(BUMPERS.length); BUMPERS.push([x, ROOMS[4].y0 + ly, r, 4]); });
   // (the gantry's bumpers stand on the tank's floor 1; the hall's beacons on its gallery since 2026-12-01; the bottles on the
   // deck; the scrubbers in the bay)
-  BUMPERS.forEach(([x, y, r, rm], i) => CIRC.push([x, y, r, PUMPS.includes(i) ? TURBINE : BUMPER, i, GANTRY.includes(i) || BOTTLES.includes(i) || FANS.includes(i) || rm === 2 ? 1 : -1]));
+  BUMPERS.forEach(([x, y, r, rm], i) => CIRC.push([x, y, r, PUMPS.includes(i) ? TURBINE : BUMPER, i, GANTRY.includes(i) || BOTTLES.includes(i) || FANS.includes(i) || rm === 2 ? 1 : TGAUGES.includes(i) ? 0 : -1]));
   // the weight rack: a three-target drop bank on the rack, facing left
   function bank(centres, dir, half) { const L = Math.hypot(dir[0], dir[1]); return centres.map(([x, y]) => [x, y, dir[0] / L, dir[1] / L, half]); }
   const WEIGHTS = bank([[541, 2598], [541, 2632], [541, 2666]], [0, 1], 13);
@@ -895,6 +925,10 @@ const SIM = (function () {
   // 26-28: THE CAPSULE's guidance stars (2026-12-02): drums standing in the window, struck from any side (GAUGEC, as the
   // engines' gauges, but no face)
   const STARS = CP.stars.map(([x, ly]) => { const id = STANDS.length; stand(x, ROOMS[5].y0 + ly, 1, 0, CP.starR, 0, 0, 'star', 0, 0); return id; });
+  // 29-31: THE FUEL TANKS' LEAK TARGETS (option B, 2026-12-04): three standups on the left wall, each face turned to the right
+  // flipper; one is lit (the leak, F.leak)
+  const LEAKS = FP.leaks.map(([x, ly]) => { const dx = FP.leakAim[0] - x, dy = FP.leakAim[1] - ly, L = Math.hypot(dx, dy), nx = dx / L, ny = dy / L, id = STANDS.length;
+    stand(x, F4(ly), -ny, nx, FP.leakHalf, nx, ny, 'leak', 4, 0); return id; });
   const R_DRILLS = [
     // the engines' (R3): RED a pump, then the fuel line while it spins, twice; BLUE one umbilical arm, then the other
     // within UMB_WIN; AMBER the four gauges
@@ -954,10 +988,11 @@ const SIM = (function () {
     { x: EP.hole[0], y: ROOMS[3].y0 + EP.hole[1], cap: EP.hole[2], kick: [0, 0], kind: 'stack', room: 3, noTank: true, noHood: true, fl: 0 },
   ];
   const WATCH = SAUCERS.length - 2, STACK_HOLE = SAUCERS.length - 1;
-  // THE FUEL TANKS' DRAIN VALVE (2026-12-02): the hole inside its hood; it takes the ball (the right flipper's shot, or the
-  // spillway's end), and the drain line takes it under the floor to the right flipper. The oxygen tap rides on it: lit, air
+  // THE FUEL TANKS' DRAIN VALVE: since option B (2026-12-04) the SINKHOLE in the well's glass (it was the hole inside the
+  // hood, 2026-12-02). It takes a ball slower than K.SINK_V from any side, holds it a moment, and the drain line takes it round
+  // the spiral well to the right flipper. The oxygen tap rides on it: lit, air. (VDIR, VPER: the old hood's, for the 3D)
   const VDIR = [Math.sin(FP.valve[2] * Math.PI / 180), -Math.cos(FP.valve[2] * Math.PI / 180)], VPER = [-VDIR[1], VDIR[0]];
-  SAUCERS.push({ x: FP.valve[0] + VDIR[0] * 22, y: F4(FP.valve[1] + VDIR[1] * 22), cap: FP.hole, kick: [0, 0], kind: 'valve', room: 4, noTank: true, noHood: true, fl: 0 });
+  SAUCERS.push({ x: FP.sink[0], y: F4(FP.sink[1]), cap: FP.sink[2], kick: [0, 0], kind: 'valve', room: 4, noTank: true, noHood: true, fl: 0 });
   const VALVE = SAUCERS.length - 1; SAUCERS[VALVE].i = VALVE;
   // THE CAPSULE's (2026-12-02): the checklist, at the life support ramp's top on the bay's deck (only the ramp puts the ball
   // in it: it holds it while a mission is chosen, then lets it up into the scrubbers); the vent's hole in the bay's corner
@@ -1420,9 +1455,17 @@ const SIM = (function () {
     const vp = (a, b) => [Mx + VPER[0] * a + VDIR[0] * b, F4(My + VPER[1] * a + VDIR[1] * b)];
     TNK.hood = { mouthR: vp(HW, 0), mouthL: vp(-HW, 0), backR: vp(HW, HL), backL: vp(-HW, HL) };
     TNK.face = PS(FP.face);
-    wall(TNK.face.concat(PS([[258, 268], [260, 296], [255, 318]]), [TNK.hood.backR, TNK.hood.mouthR]), { fl: 0, draw: false, kind: 'face', rad: 3 });
-    wall([TNK.hood.backR, TNK.hood.backL, TNK.hood.mouthL], { fl: 0, draw: false, kind: 'hood', rad: 3 });
+    // (option B, 2026-12-04: the hood is gone, and its walls with it; TNK.hood stays for the 3D until it is rebuilt)
+    wall(TNK.face.concat(PS([[258, 268], [260, 296], [255, 318]])), { fl: 0, draw: false, kind: 'face', rad: 3 });
     for (const ly of [304, 420]) { wall([P(560, ly), P(538, ly)], { fl: 0, draw: false, rad: 5, kind: 'frame' }); }
+    // the leak targets' bodies (option B): each target stands on a wedge from the side wall, its roof falling 30 degrees from
+    // the wall to the face's upper end and its underside 30 degrees back up to the wall. (Bare, a target's back sloped down to
+    // the wall and held a ball in the corner: 18 of 1,248 drops, measured 2026-12-04.) TNK.leakBody: the 3D's outlines.
+    TNK.leakBody = LEAKS.map((id) => { const [x, y, tx, ty, h] = STANDS[id], e1 = [x + tx * h, y + ty * h], e2 = [x - tx * h, y - ty * h];
+      const U = e1[1] < e2[1] ? e1 : e2, L = U === e1 ? e2 : e1, X0 = 40, k = Math.tan(30 * Math.PI / 180);
+      const W = [X0, U[1] - (U[0] - X0) * k], B = [X0, L[1] + (L[0] - X0) * k];
+      wall([W, U], { fl: 0, draw: false, rad: 3, kind: 'leakBody' }); wall([L, B], { fl: 0, draw: false, rad: 3, kind: 'leakBody' });
+      return [W, U, L, B]; });
     { const inIsl = (i) => Math.hypot(PUMP.X[i] - FP.island[0], PUMP.Y[i] - F4(FP.island[1])) < FP.island[2] - 4;
       let sIn = PUMP.L; for (let i = 0; i < PUMP.n; i++) if (inIsl(i)) { sIn = PUMP.S[i]; break; }
       for (const sd of [1, -1]) wall(railSide(PUMP, 8, sIn + 6, sd * (FP.pumpHalf - 2)), { fl: 0, draw: false });
@@ -1619,7 +1662,7 @@ const SIM = (function () {
            ventUsed: [-99, -99], fuelPumped: false },
       // THE FUEL TANKS' kit (2026-12-02): the L O X lanes and the bottles' level, the feed line's ladder (and the extra ball it
       // lights at the oxygen tap), the separation bolts' round (which of the three lit ones have been hit, and since when)
-      F: { lanes: [0, 0, 0], lvl: 0, lvlT: 0, rung: 0, rungT: 0, rideEndT: -99, extraLit: false, extraGot: false, round: [0, 0, 0], roundT: -99 },
+      F: { lanes: [0, 0, 0], lvl: 0, lvlT: 0, rung: 0, rungT: 0, rideEndT: -99, extraLit: false, extraGot: false, round: [0, 0, 0], roundT: -99, gauge: [0, 0, 0], leak: 1 },
       C: { rung: 0, rungT: 0, rideEndT: -99, extraLit: false, extraGot: false } };
   }
   function clone(w) {
@@ -1737,8 +1780,8 @@ const SIM = (function () {
   // through the ring
   MISSIONS[4] = [
     { key: 'chill', name: 'Chill-down', grade: 1, steps: [{ part: 'valve', n: 3, say: 'The drain valve three times' }] },
-    { key: 'press', name: 'Pressurise', grade: 2, steps: [{ part: 'bottle', n: 5, say: 'The helium bottles five times' }, { part: 'vent', clock: K.MIS_CLOCK, say: 'The boil-off vent' }] },
-    { key: 'leak', name: 'Leak hunt', grade: 3, steps: [{ part: 'frame', say: 'Knock down a ring frame' }, { part: 'vent', say: 'The boil-off vent' }, { part: 'pump', say: 'The pump' }] },
+    { key: 'press', name: 'Pressurise', grade: 2, steps: [{ part: 'gauge', n: 3, distinct: true, say: 'All three gauges into the red' }, { part: 'vent', clock: K.MIS_CLOCK, say: 'The boil-off vent' }] },
+    { key: 'leak', name: 'Leak hunt', grade: 3, steps: [{ part: 'leak', say: 'The lit leak' }, { part: 'vent', say: 'The boil-off vent' }, { part: 'pump', say: 'The pump' }] },
     { key: 'staging', name: 'Staging', grade: 4, clock: K.EXAM_T, steps: [{ part: 'bolt', say: 'The lit separation bolt' }, { part: 'pump', say: 'The pump' }, { part: 'vent', say: 'The boil-off vent' }, { part: 'up', say: 'The feed line: up through the ring' }] },
   ];
   // THE CAPSULE's (2026-12-02), chosen at the checklist: Comms, the four radio switches; Life support, the scrubbers five times,
@@ -1806,6 +1849,7 @@ const SIM = (function () {
   function passMis(w, r) {
     const g = w.g, M = g.M[r], k = M.run, m = MISSIONS[r][k], gi = m.grade - 1;
     M.passed[k] = w.t; M.run = -1; M.opened = false; w.stats.misPass[r][k] = w.stats.ballTime;
+    if (r === 4 && m.key === 'press') g.F.gauge = [0, 0, 0];      // (the fuel tanks' gauges: pressure let off)
     score(w, K.MIS_PTS[gi]);
     const before = g.o2; g.o2 = Math.min(K.O2_MAX, g.o2 + K.MIS_O2[gi]); g.lowWarned = false; w.stats.o2Gained += g.o2 - before;
     let pay = fmt(K.MIS_PTS[gi]) + '  +' + Math.round(g.o2 - before) + ' s air';
@@ -1953,6 +1997,21 @@ const SIM = (function () {
   }
   // a helium bottle: points by the bottles' level (the L O X lanes raise it); Pressurise
   function bottleHit(w) { score(w, LVL_PTS[w.g.F.lvl]); shot(w, 'bottle'); mis(w, 4, 'bottle'); }
+  // the gauge bumpers (option B, 2026-12-04): every hit raises that gauge's needle a notch, K.GAUGE_N notches is the red, and a
+  // gauge in the red is Pressurise's first part (all three, any order). The needles fall back when Pressurise is passed.
+  function gaugeHitF(w, k) {
+    const F = w.g.F; score(w, LVL_PTS[F.lvl]); shot(w, 'gauge');
+    if (F.gauge[k] < K.GAUGE_N && ++F.gauge[k] === K.GAUGE_N) note(w, 'Gauge in the red', 'score');
+    if (F.gauge[k] >= K.GAUGE_N) mis(w, 4, 'gauge', 1, k);
+  }
+  // the leak targets (option B): the lit one is the leak, 5,000 and Leak hunt's first part, and the leak moves to another of
+  // the three; a dark one 500
+  function leakHit(w, k) {
+    const F = w.g.F; shot(w, 'leak');
+    if (k !== F.leak) { score(w, 500); return; }
+    score(w, 5000); note(w, 'Leak found  5,000', 'score'); mis(w, 4, 'leak');
+    F.leak = (F.leak + 1 + Math.floor(rng(w) * 2)) % 3;
+  }
   function laneSetF(w) {
     const F = w.g.F; F.lanes = [0, 0, 0]; score(w, 5000); ev(w, 'bank');
     if (F.lvl < LVL_PTS.length - 1) { F.lvl++; note(w, 'L O X: bottles up to level ' + (F.lvl + 1), 'score'); } else note(w, 'L O X  5,000', 'score');
@@ -2055,7 +2114,7 @@ const SIM = (function () {
   function hitBumper(w, i) {
     const g = w.g; w.bumpT[i] = w.t; ev(w, 'bump');
     if (BUMPERS[i][3] === 3) return hitBumperE(w, i);
-    if (BUMPERS[i][3] === 4) return bottleHit(w);
+    if (BUMPERS[i][3] === 4) return TGAUGES.includes(i) ? gaugeHitF(w, TGAUGES.indexOf(i)) : bottleHit(w);
     if (BUMPERS[i][3] === 5) return fanHit(w);
     score(w, 100); shot(w, 'bumpers');
     // the tank's: the gantry bumpers (Spacewalk repair) and the lifebuoys (Water rescue: all three); the hall's beacons
@@ -2133,6 +2192,7 @@ const SIM = (function () {
     }
     else if (kind === 'vault') { score(w, 2500); shot(w, 'vault'); w.stats.vaults++; note(w, 'Vault  2,500', 'score'); mis(w, 0, 'vault'); }
     else if (kind === 'gauge') return gaugeE(w, GAUGES.indexOf(id));
+    else if (kind === 'leak') return leakHit(w, LEAKS.indexOf(id));
     else if (kind === 'vent') return ventE(w, VENTS_E.indexOf(id));
     else if (kind === 'bolt') return boltHit(w, BOLTS.indexOf(id));
     else if (kind === 'star') return starHit(w, STARS.indexOf(id));
@@ -2484,8 +2544,9 @@ const SIM = (function () {
       const v = K.FEED_V[0] + (K.FEED_V[1] - K.FEED_V[0]) * rng(w);
       release(w, r.X[r.n - 1], r.Y[r.n - 1], r.t1[0] * v, r.t1[1] * v, r.fl1);
     } else if (r === SPILLW) {
-      // down the chute into the drain valve's back: the valve takes it
-      w.stats.spills++; shot(w, 'spill'); valveIn(w); enterRail(w, DRAINL, K.PIPE_V);
+      // down the chute and out onto the LOX floor, heading down the table (until option B it ran into the drain valve's back)
+      w.stats.spills++; shot(w, 'spill');
+      release(w, r.X[r.n - 1], r.Y[r.n - 1], r.t1[0] * K.SPILL_V, r.t1[1] * K.SPILL_V, 0);
     } else if (r === DRAINL) {
       // up through the hatch over the right inlane: the right flipper
       shot(w, 'drainOut'); ev(w, 'holeOut');
@@ -2675,6 +2736,7 @@ const SIM = (function () {
       const sink = s.kind === 'hole' || s.kind === 'outlet' || s.kind === 'watch' || s.kind === 'stack' || s.kind === 'valve' || s.kind === 'vent5' || (s.kind === 'can' && s.room === 5);      // (the capsule's canister: its alcove is its only way in)
       if (!sink && w.vy > -40) continue;
       if (s.kind === 'hole' && Math.hypot(w.vx, w.vy) > K.DIVE_MAX) continue;
+      if (s.kind === 'valve' && Math.hypot(w.vx, w.vy) > K.SINK_V) continue;      // (the fuel tanks' sinkhole: a hard shot flies over)
       if (w.relS === s.i && w.t - w.relST < 0.6) continue;     // the ball it has just let out does not drop straight back in
       // THE TANK's (2026-12-01): the dive hole drops the ball into the glass tank; an outlet takes it into the drain pipe; the
       // airlock holds it, then floods (stepHold); the booth is a mission part
@@ -2979,11 +3041,11 @@ const SIM = (function () {
     HALL, SIMR, GP, GYM, TRACK, WATCH, VAULT_ID, BAYF, TP, HP, HOIST, FEED, AIRLIFT, DIVE, PIPES, TUBES, TANK, LOOP, GANTRY, MISSIONS, EXAM, RANKS, RANK_PER, misPassed, wayEarned, misStep,
     EP, KIT, MULTS, LVL_PTS, SKILL_GAUGE, VALVES, PUMPS, UMB, THROTTLE, FREE_DROP, GAUGES, VENTS_E, RAMP_F, POSTS, pumpOn, ventLit, ventTurn,
     ENG, LOX_DOWN, RAMP_E2, CHUTE_E, STACK_HOLE, loxUp,
-    FP, TNK, FEED_DOWN, PUMP, SPILLW, DRAINL, VALVE, BOLTS, VENT4, BOTTLES, FRAMES, boltLit,
+    FP, TNK, FEED_DOWN, PUMP, SPILLW, DRAINL, VALVE, BOLTS, VENT4, BOTTLES, FRAMES, boltLit, TGAUGES, LEAKS,
     CP, CAP, LIFE, VENTR, CLIP, VENT5, STARS, FANS, RADIO, starLit, ringAt,
     _rules: { refill, hitBumper, hitDrop, hitStand, catchBall, graduate, footDrain, railEnd, enterRail, completeDrill, passLane, completeDrillT, ride, loseBall, newBall, completeDrillH,
       completeDrillR, staging, orbit, roomDrain, armKick, fuelRide, bankE, gaugeE, ventE, laneSetE, stepKit,
-      boltHit, bottleHit, laneSetF, feedRide, valveIn, stepKitF,
+      boltHit, bottleHit, gaugeHitF, leakHit, laneSetF, feedRide, valveIn, stepKitF,
       starHit, fanHit, lifeRide, stepKitC, toClip,
       mis, openMenu, moveMenu, closeMenu, passMis, failMis, stepMis, spin, openWay, shutWay, toWatch, toCapsule } };
 })();

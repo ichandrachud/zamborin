@@ -445,11 +445,13 @@ const rocketAt = (room, x, ly, vx, vy) => { const w = S.create({ seed: 4, stage:
   ok(w.phase === 'drain' && w.g.balls === K.BALLS - 1 && w.stats.drainsR[1] === 1 && w.room === 4, 'in flight a ball past the flippers is lost (nothing falls to the room below)');
   S.steps(w, HZ * (K.DRAIN_WAIT + 0.05)); ok(w.phase === 'held' && w.room === 4 && w.g.o2 === K.O2_MAX, 'the next waits on that room\'s left flipper, a full tank'); }
 { // (2026-12-02, the fuel tanks as a building: missions chosen at the pump; two passed arm the separation)
-  const w = rocketAt(4, 300, 500), a = S.beatText(w); startMis(w, 4, 0); for (let i = 0; i < 3; i++) R.mis(w, 4, 'valve'); startMis(w, 4, 1); for (let i = 0; i < 5; i++) R.mis(w, 4, 'bottle'); R.mis(w, 4, 'vent');
-  ok(a === 'Shoot the pump' && w.g.M[4].passed[0] >= 0 && w.g.M[4].passed[1] >= 0 && !S.rocketOpen(w, 1), 'the fuel tanks: Chill-down (the drain valve three times) and Pressurise (five bottles, then the vent) passed; the separation arms after the light');
+  // (option B, 2026-12-04: Pressurise is the three gauge bumpers into the red, through their hits)
+  const w = rocketAt(4, 300, 500), a = S.beatText(w); startMis(w, 4, 0); for (let i = 0; i < 3; i++) R.mis(w, 4, 'valve'); startMis(w, 4, 1);
+  for (const k of [0, 1, 2]) for (let i = 0; i < K.GAUGE_N; i++) R.hitBumper(w, S.TGAUGES[k]); R.mis(w, 4, 'vent');
+  ok(a === 'Shoot the pump' && w.g.M[4].passed[0] >= 0 && w.g.M[4].passed[1] >= 0 && !S.rocketOpen(w, 1), 'the fuel tanks: Chill-down (the drain valve three times) and Pressurise (three gauges into the red, then the vent) passed; the separation arms after the light');
   hold(w, K.DRILL_TRAVEL + K.GATE_DROP + 0.05); ok(S.rocketOpen(w, 1) && w.notes.some((n) => n.text === 'Separation armed') && S.beatText(w) === 'Up to the capsule', 'then it is armed: ' + S.beatText(w)); }
-{ const w = rocketAt(4, 300, 500); startMis(w, 4, 2); R.mis(w, 4, 'vent'); const early = w.g.M[4].step; R.mis(w, 4, 'frame'); R.mis(w, 4, 'vent'); R.mis(w, 4, 'pump');
-  ok(early === 0 && w.g.M[4].passed[2] >= 0, 'Leak hunt: in order only (the vent first counts nothing); a ring frame, the vent, the pump pass it'); }
+{ const w = rocketAt(4, 300, 500); startMis(w, 4, 2); R.mis(w, 4, 'vent'); const early = w.g.M[4].step; R.mis(w, 4, 'leak'); R.mis(w, 4, 'vent'); R.mis(w, 4, 'pump');
+  ok(early === 0 && w.g.M[4].passed[2] >= 0, 'Leak hunt: in order only (the vent first counts nothing); the lit leak, the vent, the pump pass it'); }
 { const w = rocketAt(4, 300, 500); startMis(w, 4, 3); for (const p of ['bolt', 'pump', 'vent']) R.mis(w, 4, p); const open = S.rocketOpen(w, 1) || w.g.gateRAt[1] === w.t;
   R.enterRail(w, S.RAMP_T, 700); run(w, 8, (q) => q.room === 5 && q.rail < 0);
   ok(open && w.room === 5 && w.g.M[4].passed[3] >= 0, 'Staging, the exam: the lit bolt, the pump, the vent open the way at once; up the feed line through the ring passes it'); }
@@ -633,10 +635,34 @@ const tanks = (x, ly, vx, vy, fl) => { const w = rocketAt(4, x, ly, vx, vy); w.g
   const r = S.PUMP, w = tanks(r.X[0] - r.t0[0] * 40, r.Y[0] - S.ROOMS[4].y0 - r.t0[1] * 40, r.t0[0] * 500, r.t0[1] * 500);
   let menu = false; run(w, 9, (q) => { if (q.g.M[4].menu) menu = true; return q.rail < 0 && q.fl === 1; });
   ok(menu && w.fl === 1 && w.rail < 0 && w.g.M[4].run === 0, 'the pump: its drum holds the ball while the menu is open, then the helix carries it onto the deck (Chill-down running)'); }
-{ // the drain valve: a shot into its hood goes down the drain line and up through the hatch into the right inlane
-  const V = S.SAUCERS[S.VALVE], d = [Math.sin(S.FP.valve[2] * Math.PI / 180), -Math.cos(S.FP.valve[2] * Math.PI / 180)], w = tanks(V.x - d[0] * 80, V.y - S.ROOMS[4].y0 - d[1] * 80, d[0] * 600, d[1] * 600);
-  let held = false; run(w, 5, (q) => { if (q.hold === S.VALVE) held = true; return q.rail < 0 && q.hold < 0 && q.y - S.ROOMS[4].y0 > 740; });
-  ok(held && w.x > 440 && w.stats.valves === 1, 'the drain valve takes a shot into its hood; the drain line brings it up the right inlane (' + w.x.toFixed(0) + ')'); }
+{ // the drain valve (option B, 2026-12-04: the sinkhole in the well's glass): a soft shot drops in, the drain line takes it round
+  // the spiral well and up through the hatch into the right inlane; a hard one flies over it
+  const V = S.SAUCERS[S.VALVE], d = [0.25, -0.97], at = (v) => tanks(V.x - d[0] * 60, V.y - S.ROOMS[4].y0 - d[1] * 60, d[0] * v, d[1] * v);
+  const w = at(560); let held = false, deep = 0; run(w, 6, (q) => { if (q.hold === S.VALVE) held = true; if (q.rail === S.DRAINL.id) deep = Math.min(deep, q.z == null ? 0 : q.z); return q.rail < 0 && q.hold < 0 && q.y - S.ROOMS[4].y0 > 740; });
+  const h = at(1100); let hHeld = false; run(h, 0.6, (q) => { if (q.hold === S.VALVE) hHeld = true; return false; });
+  ok(held && w.x > 440 && w.stats.valves === 1 && !hHeld && h.stats.valves === 0, 'the sinkhole takes a soft shot (560) round the well and up the right inlane (' + w.x.toFixed(0) + '); a hard one (1100) flies over it'); }
+{ // the spiral well: the drain line runs from the sinkhole round the cone, in, and down: under the glass all the way
+  const r = S.DRAINL, C = S.FP.well.C, y0 = S.ROOMS[4].y0; let turns = 0, prev = null, inWell = true, below = true;
+  for (let i = 0; i < r.n; i++) { const dx = r.X[i] - C[0], dy = r.Y[i] - y0 - C[1], a = Math.atan2(dy, dx); if (Math.hypot(dx, dy) > S.FP.well.R0 && r.Z[i] < -40) inWell = inWell && true;
+    if (prev != null && Math.hypot(dx, dy) < S.FP.well.R0 && r.Z[i] > -70) { let da = a - prev; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI; turns += da / (2 * Math.PI); } prev = a;
+    if (i < r.n - 1 && r.Z[i] > 0.5) below = false; }
+  ok(turns > 1.4 && turns < 1.7 && below, 'the drain line goes round the spiral well ' + turns.toFixed(2) + ' turns, under the floor all the way to the hatch'); }
+{ // the spillway's ball (option B: the hood is gone) rolls out across the floor into the sinkhole: Chill-down's part, in view
+  const w = tanks(300, 300, 0, 0, 1); R.enterRail(w, S.SPILLW, K.SPILL_V); let rolled = false;
+  run(w, 4, (q) => { if (q.rail < 0 && q.hold < 0 && q.fl === 0) rolled = true; return q.hold === S.VALVE; });
+  ok(rolled && w.hold === S.VALVE && w.stats.valves === 1, 'the deck\'s spillway sets the ball on the floor, and it rolls into the sinkhole'); }
+{ // the gauge bumpers: each hit a notch; GAUGE_N to the red; Pressurise counts each gauge once, in the red; passed, they fall back
+  const w = tanks(300, 500); startMis(w, 4, 1); for (let i = 0; i < K.GAUGE_N - 1; i++) R.hitBumper(w, S.TGAUGES[0]);
+  const st0 = w.g.M[4].cnt; for (let i = 0; i < 3; i++) R.hitBumper(w, S.TGAUGES[0]); const st1 = w.g.M[4].cnt, red0 = w.g.F.gauge[0];
+  R.hitBumper(w, S.TGAUGES[1]); for (let i = 0; i < K.GAUGE_N; i++) { R.hitBumper(w, S.TGAUGES[1]); R.hitBumper(w, S.TGAUGES[2]); } const step = w.g.M[4].step; R.mis(w, 4, 'vent');
+  ok(st0 === 0 && st1 === 1 && red0 === K.GAUGE_N && step === 1 && w.g.M[4].passed[1] >= 0 && w.g.F.gauge.every((q) => q === 0), 'the gauges: ' + K.GAUGE_N + ' hits put one in the red, each counts once, all three then the vent pass Pressurise, and the needles fall back'); }
+{ // the leak targets: only the lit one is the leak; found, it moves to another
+  const w = tanks(300, 500); startMis(w, 4, 2); const lit = w.g.F.leak, dark = (lit + 1) % 3; R.hitStand(w, S.LEAKS[dark]); const s0 = w.g.M[4].step;
+  R.hitStand(w, S.LEAKS[lit]); ok(s0 === 0 && w.g.M[4].step === 1 && w.g.F.leak !== lit && w.g.F.leak >= 0 && w.g.F.leak < 3, 'the leak targets: a dark one counts nothing; the lit one is Leak hunt\'s, and the leak moves (' + lit + ' -> ' + w.g.F.leak + ')'); }
+{ // the leak targets through the physics: a ball rolled at each one's face (lit) strikes it and counts
+  const hit = [0, 1, 2].map((k) => { const T = S.STANDS[S.LEAKS[k]], y0 = S.ROOMS[4].y0, w = tanks(T[0] + T[5] * 50, T[1] - y0 + T[6] * 50, -T[5] * 600, -T[6] * 600); startMis(w, 4, 2); w.g.F.leak = k;
+    run(w, 1, (q) => q.g.M[4].step > 0); return w.g.M[4].step === 1; });
+  ok(hit.every(Boolean), 'a ball rolled at each leak target\'s face strikes it (' + hit.map((q) => q ? 'hit' : 'missed').join(', ') + ')'); }
 { // the deck's one way down is the spillway, into the valve: balls dropped all over it (seeded)
   const D = [[40, 12], [500, 12]].concat(S.FP.face, S.FP.isl, S.FP.slope.slice(1)), inP = (x, y) => { let c = false; for (let i = 0, j = D.length - 1; i < D.length; j = i++) { const a = D[i], b = D[j]; if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
   const clear = (x, y) => S.SEG.every((g) => { if (g[7] === 0) return true; const dx = g[2] - g[0], dy = g[3] - g[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - g[0]) * dx + (y - g[1]) * dy) / l2)); return Math.hypot(x - g[0] - t * dx, y - g[1] - t * dy) > K.R + g[6] + 1; }) && S.CIRC.every((c) => c[5] === 0 || Math.hypot(x - c[0], y - c[1]) > K.R + c[2] + 1);

@@ -352,6 +352,9 @@ function misOutcome(w0, side, flipAt) {
     // (the capsule as a building, 2026-12-02: the life support ramp is the start shot; which guidance star, and the lit one)
     if (SIM.LIFE && w.rail === SIM.LIFE.id) { r.add('lifeRide'); break; }
     if (SIM.STARS) SIM.STARS.forEach((id, k) => { if (w.standT[id] === w.t) { r.add('star' + k); if (k === SIM.starLit(w)) r.add('starLit'); } });
+    // (the fuel tanks, option B, 2026-12-04: which gauge bumper, which leak target)
+    if (SIM.TGAUGES) SIM.TGAUGES.forEach((b, k) => { if (w.bumpT[b] === w.t) r.add('gauge' + k); });
+    if (SIM.LEAKS) SIM.LEAKS.forEach((id, k) => { if (w.standT[id] === w.t) r.add('leak' + k); });
     if (SIM.RADIO && room === 5) for (let k = 0; k < 4; k++) if (w0.drops[24 + k] && !w.drops[24 + k]) r.add('radio' + k);
     if (w.rail === SIM.AIRLIFT.id) { r.add('airlift'); break; }
     if (w.rail === SIM.LOOP.id && w.rs_ > SIM.LOOP.L * 0.6) { r.add('loopRide'); break; }
@@ -397,6 +400,9 @@ function misValue(room, w, r) {
     else if (st.part === 'bottle') v = r.has('bottle') ? 1 : deck ? 0.8 : 0;
     else if (st.part === 'vent') v = r.has('vent4') ? 1 : 0;
     else if (st.part === 'frame') v = r.has('frames') ? 1 : 0;
+    // (option B, 2026-12-04: a gauge not yet counted, the lit leak; a dark leak is a third of it, as a bolt)
+    else if (st.part === 'gauge') v = [0, 1, 2].some((k) => r.has('gauge' + k) && !w.g.M[4].seen.includes(k)) ? 1 : r.has('gauge') ? 0.5 : 0;
+    else if (st.part === 'leak') v = r.has('leak' + w.g.F.leak) ? 1 : [0, 1, 2].some((k) => r.has('leak' + k)) ? 0.33 : 0;
     else if (st.part === 'bolt') v = r.has('bolt') ? 0.33 : 0;
   }
   else if (room === 0) {
