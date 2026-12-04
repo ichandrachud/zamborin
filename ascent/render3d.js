@@ -66,6 +66,10 @@ const GUIDE_H = 24;         // inner guides: metal bands on posts
 const SLAB_H = 58;          // floors and ceilings between the rooms
 const CAB_H = 44;           // the cabinet's sides, a little prouder than the rooms' walls
 const CABINET = false;      // (2026-12-01: no cabinet; the backdrop stands behind the rooms' walls)
+// THE ROOMS WITH SOFT CORNERS (2026-12-04, owner: "Everything needs to have soft graceful corners"). A shared builder (the
+// posts' nuts, the slings' rubber, the flaps, the side walls, the slab between floors) draws its soft form only in these rooms,
+// so every other room stays as it was until it is given its own pass
+const SOFT_ROOMS = [4];
 const CAB_X0 = -22, CAB_X1 = 622;          // the cabinet's outer faces
 const CAB_TOP = -3150;      // the cabinet's top end, over the rocket's capsule (it was -150, over the hall's roof, before the rocket)
 // the apron: from the gym's floor to the lockdown bar. A lip, nothing on it: it was 182 tall and carried two rules
@@ -240,7 +244,9 @@ function softBody(P, H, bev, o) {
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i, x = x0 + i * step, y = y0 + j * step; X[k] = x; Y[k] = y; if (inPoly(P, x, y)) { inside[k] = 1; D[k] = near(x, y)[0]; } }
   const used = new Uint8Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; if (!inside[k]) continue; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const q = (j + dj) * nx + i + di; if (j + dj < 0 || j + dj >= ny || i + di < 0 || i + di >= nx || inside[q] || used[q]) continue; const [, bx, by] = near(X[q], Y[q]); X[q] = bx; Y[q] = by; D[q] = 0; used[q] = 2; } used[k] = 1; }
-  const hOf = (k) => { const d = D[k]; let h = d >= bev ? H : H - bev + Math.sqrt(Math.max(0, bev * bev - (bev - d) * (bev - d))); if (o.relief && d > 0) h += o.relief(X[k], Y[k], d) * ss(bev * 0.6, bev * 1.6, d); return h; };
+  // (o.hAt(x, y): a top that is not level, its height at each point; H is then its highest)
+  const Hat = (x, y) => (o.hAt ? Math.min(H, o.hAt(x, y)) : H);
+  const hOf = (k) => { const d = D[k], Hk = Hat(X[k], Y[k]); let h = d >= bev ? Hk : Hk - bev + Math.sqrt(Math.max(0, bev * bev - (bev - d) * (bev - d))); if (o.relief && d > 0) h += o.relief(X[k], Y[k], d) * ss(bev * 0.6, bev * 1.6, d); return h; };
   const Hh = new Float32Array(nx * ny); for (let k = 0; k < nx * ny; k++) if (used[k]) Hh[k] = hOf(k);
   const bx = o.uvBox || [0, 0, 600, 3000], g = new GB(), id = new Int32Array(nx * ny).fill(-1);
   const at = (i, j) => { i = clamp(i, 0, nx - 1); j = clamp(j, 0, ny - 1); const k = j * nx + i; return used[k] ? k : -1; };
@@ -269,11 +275,12 @@ function softBody(P, H, bev, o) {
       if (use.get(key(a, b)) !== 1) continue;
       const ax = g.p[a * 3], ay = g.p[a * 3 + 1], az = g.p[a * 3 + 2], bx2 = g.p[b * 3], by2 = g.p[b * 3 + 1], bz = g.p[b * 3 + 2];
       const na = near(ax + 300, az + 1500)[3], nb = near(bx2 + 300, bz + 1500)[3], y0s = H - bev - 1.5;
-      const v0 = g.v(ax, ay, az, na[0], 0, na[1]), v1 = g.v(bx2, by2, bz, nb[0], 0, nb[1]), v2 = g.v(bx2, y0s, bz, nb[0], 0, nb[1]), v3 = g.v(ax, y0s, az, na[0], 0, na[1]);
+      const ya = o.hAt ? Hat(ax + 300, az + 1500) - bev - 1.5 : y0s, yb = o.hAt ? Hat(bx2 + 300, bz + 1500) - bev - 1.5 : y0s;
+      const v0 = g.v(ax, ay, az, na[0], 0, na[1]), v1 = g.v(bx2, by2, bz, nb[0], 0, nb[1]), v2 = g.v(bx2, yb, bz, nb[0], 0, nb[1]), v3 = g.v(ax, ya, az, na[0], 0, na[1]);
       g.quad(v0, v1, v2, v3);
     } }
   // the sides: straight down from where the round-over starts (its outer edge, H - bev) to the floor
-  const side = new GB(); prism(side, P, o.base || 0, H - bev, { top: false, smooth: true });
+  const side = new GB(); prism(side, P, o.base || 0, H - bev, { top: false, smooth: true, y1At: o.hAt ? (p) => Hat(p[0], p[1]) - bev : null });
   return { top: g.geo(), side: side.geo() };
 }
 // a repeatable scatter: a number in [0, 1) from two
@@ -370,6 +377,28 @@ function sweepFaces(gb, pts, prof, opts) {
   const o = opts || {}, n = pts.length, L = laterals(pts, o.closed);
   const P0 = prof(0), m = P0.length;
   const at = (i, j) => { const q = prof(i)[j]; return [pts[i][0] + L[i][0] * q[0], q[1], pts[i][1] + L[i][1] * q[0]]; };
+  // (o.smooth, 2026-12-04, the soft rooms: a bend in the profile gentler than about 44 degrees is shaded as a curve, its two
+  // facets sharing one normal, so a half-round top of 10 facets reads as round and not as 10 flat stripes; a real corner
+  // (a wall's foot, a floor's edge) stays a corner)
+  if (o.smooth) {
+    const ne = m - (o.openProfile ? 1 : 0), lim = 0.72, EN = [];
+    for (let i = 0; i < n; i++) { const P = prof(i); let cl = 0, cy = 0; for (const q of P) { cl += q[0]; cy += q[1]; } cl /= m; cy /= m; const row = [];
+      for (let j = 0; j < ne; j++) { const q0 = P[j], q1 = P[(j + 1) % m], el = q1[0] - q0[0], ey = q1[1] - q0[1], eL = Math.hypot(el, ey) || 1; let fl = ey / eL, fy = -el / eL;
+        if (fl * ((q0[0] + q1[0]) / 2 - cl) + fy * ((q0[1] + q1[1]) / 2 - cy) < 0) { fl = -fl; fy = -fy; } row.push(eL > 1e-6 ? [fl, fy] : null); }
+      EN.push(row); }
+    const blend = (a, b) => { if (!a || !b || a[0] * b[0] + a[1] * b[1] < lim) return a || b; const x = a[0] + b[0], y = a[1] + b[1], l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
+    for (let j = 0; j < ne; j++) {
+      const jp = j > 0 ? j - 1 : o.openProfile ? -1 : ne - 1, jn = j < ne - 1 ? j + 1 : o.openProfile ? -1 : 0, j2 = (j + 1) % m;
+      let base = -1;
+      for (let i = 0; i < n; i++) {
+        const e = EN[i][j] || [1, 0], nA = blend(e, jp >= 0 ? EN[i][jp] : null), nB = blend(e, jn >= 0 ? EN[i][jn] : null), a = at(i, j), b = at(i, j2), s = i / (n - 1);
+        const ia = gb.v(WX(a[0]), a[1], WZ(a[2]), L[i][2] * nA[0], nA[1], L[i][3] * nA[0], s * (o.uLen || 1), 0);
+        const ib = gb.v(WX(b[0]), b[1], WZ(b[2]), L[i][2] * nB[0], nB[1], L[i][3] * nB[0], s * (o.uLen || 1), 1);
+        if (base >= 0) gb.quad(base, base + 1, ib, ia);
+        base = ia;
+      }
+    }
+  } else
   for (let j = 0; j < m - (o.openProfile ? 1 : 0); j++) {
     const j2 = (j + 1) % m;
     let base = -1;
@@ -395,6 +424,14 @@ function sweepFaces(gb, pts, prof, opts) {
   }
 }
 const boxProf = (hw, y0, y1, c) => { const o = c || 0; return [[o + hw, y1], [o + hw, y0], [o - hw, y0], [o - hw, y1]]; };
+// (2026-12-04, soft corners) a plate's section with its thin edges rounded right over: a tall thin plate's top and foot, a wide
+// flat plate's two sides (for sweepFaces with { smooth: true })
+const pillProf = (hw, y0, y1, c) => { const o = c || 0, h = y1 - y0, out = [], K = 6;
+  if (2 * hw <= h) { const r = hw; for (let k = 0; k <= K; k++) { const t = k / K * Math.PI; out.push([o + r * Math.cos(t), y1 - r + r * Math.sin(t)]); } for (let k = 0; k <= K; k++) { const t = Math.PI + k / K * Math.PI; out.push([o + r * Math.cos(t), y0 + r + r * Math.sin(t)]); } }
+  else { const r = h / 2, ym = (y0 + y1) / 2; for (let k = 0; k <= K; k++) { const t = -Math.PI / 2 + k / K * Math.PI; out.push([o + hw - r + r * Math.cos(t), ym + r * Math.sin(t)]); } for (let k = 0; k <= K; k++) { const t = Math.PI / 2 + k / K * Math.PI; out.push([o - hw + r + r * Math.cos(t), ym + r * Math.sin(t)]); } }
+  return out; };
+// a short tube with a wall (r0 inside, r1 outside, L long, on Y), its two rims rounded over (a lathe)
+const tubeLathe = (r0, r1, L, ro, seg) => new LatheGeometry(roundOpen([[r1, 0], [r1, L / 2], [r0, L / 2], [r0, -L / 2], [r1, -L / 2], [r1, 0]], ro, 6).map(([r, y]) => new Vector2(r, y)), seg || 48);
 // a round tube along a 3D path [[x, y, h]]; its frame is carried along the path, so a corkscrew never twists
 function tube3(gb, P, r, seg, opts) {
   const o = opts || {}, n = P.length;
@@ -411,7 +448,15 @@ function tube3(gb, P, r, seg, opts) {
     rings.push(ring);
   }
   for (let i = 1; i < n; i++) for (let k = 0; k < seg; k++) gb.quad(rings[i - 1][k], rings[i][k], rings[i][k + 1], rings[i - 1][k + 1]);
-  if (o.caps) for (const i of [0, n - 1]) {
+  // (o.dome: each end closed by a half ball, not a flat disc: a tube that ends, ends round)
+  if (o.dome) for (const i of [0, n - 1]) {
+    const T = F[i].T.clone().multiplyScalar(i === 0 ? -1 : 1), { N, B } = F[i], K = Math.max(3, Math.round(seg / 3)); let prev = rings[i];
+    for (let j = 1; j <= K; j++) { const ph = j / K * Math.PI / 2, cr = Math.cos(ph), sr = Math.sin(ph), ring = [];
+      for (let k = 0; k <= seg; k++) { const ang = (k / seg) * Math.PI * 2, c = Math.cos(ang), s2 = Math.sin(ang), nx = (N.x * c + B.x * s2) * cr + T.x * sr, ny = (N.y * c + B.y * s2) * cr + T.y * sr, nz = (N.z * c + B.z * s2) * cr + T.z * sr;
+        ring.push(gb.v(W[i].x + nx * r, W[i].y + ny * r, W[i].z + nz * r, nx, ny, nz)); }
+      for (let k = 0; k < seg; k++) gb.quad(prev[k], ring[k], ring[k + 1], prev[k + 1]); prev = ring; }
+  }
+  if (o.caps && !o.dome) for (const i of [0, n - 1]) {
     const T = F[i].T.clone().multiplyScalar(i === 0 ? -1 : 1);
     const c = gb.v(W[i].x, W[i].y, W[i].z, T.x, T.y, T.z);
     const ids = rings[i].map((id) => gb.v(gb.p[id * 3], gb.p[id * 3 + 1], gb.p[id * 3 + 2], T.x, T.y, T.z));
@@ -454,8 +499,9 @@ function prism(gb, poly, y0, y1, opts) {
       if (pa[0] * na[0] + pa[1] * na[1] > 0.8) { const x = pa[0] + na[0], y = pa[1] + na[1], L = Math.hypot(x, y); na = [x / L, y / L]; }
       if (pb[0] * nb[0] + pb[1] * nb[1] > 0.8) { const x = pb[0] + nb[0], y = pb[1] + nb[1], L = Math.hypot(x, y); nb = [x / L, y / L]; }
     }
-    const v0 = sb.v(WX(a[0]), y0, WZ(a[1]), na[0], 0, na[1]), v1 = sb.v(WX(a[0]), y1, WZ(a[1]), na[0], 0, na[1]);
-    const v2 = sb.v(WX(b[0]), y1, WZ(b[1]), nb[0], 0, nb[1]), v3 = sb.v(WX(b[0]), y0, WZ(b[1]), nb[0], 0, nb[1]);
+    const ya = o.y1At ? o.y1At(a) : y1, yb = o.y1At ? o.y1At(b) : y1;      // (o.y1At(p): the sides' top, where it is not level)
+    const v0 = sb.v(WX(a[0]), y0, WZ(a[1]), na[0], 0, na[1]), v1 = sb.v(WX(a[0]), ya, WZ(a[1]), na[0], 0, na[1]);
+    const v2 = sb.v(WX(b[0]), yb, WZ(b[1]), nb[0], 0, nb[1]), v3 = sb.v(WX(b[0]), y0, WZ(b[1]), nb[0], 0, nb[1]);
     sb.quad(v0, v1, v2, v3);
   }
 }
@@ -467,7 +513,10 @@ function filletPrism(gb, poly, y0, y1, bev, opts) {
   // middle to the edges as over a gently domed moulding (the top stays flat; only its shading is a dome's)
   const o = opts || {}, steps = o.steps || 5, n = poly.length, sb = o.sideGB || gb, bx = o.uvBox || [0, 0, 600, 3000], f0 = o.dome || 0;
   const g1 = grow(poly, 1), out = poly.map((p, i) => { const dx = g1[i][0] - p[0], dy = g1[i][1] - p[1], L = Math.hypot(dx, dy) || 1; return [dx / L, dy / L]; });
-  const ring = (d) => poly.map((p, i) => [p[0] + out[i][0] * d, p[1] + out[i][1] * d]);
+  // (o.unloop, 2026-12-04: a corner rounded tighter than the roll-over, or a tooth narrower than two of it, inset by it, crosses
+  // itself; the top's earcut then drops part of the top (a fuel-tanks deck tooth, the saddle, a 7-wide bar). Each small loop is
+  // closed at its crossing instead: the vertices inside it all sit there, so the count stays and the rows still pair)
+  const ring0 = (d) => poly.map((p, i) => [p[0] + out[i][0] * d, p[1] + out[i][1] * d]), ring = o.unloop ? (d) => unloop(ring0(d)) : ring0;
   const top = ring(-bev * (1 - Math.sin(f0))), I = earcut(top), yT = y1 - bev * (1 - Math.cos(f0));
   const ids = top.map((p, i) => gb.v(WX(p[0]), yT, WZ(p[1]), out[i][0] * Math.sin(f0), Math.cos(f0), out[i][1] * Math.sin(f0), (p[0] - bx[0]) / bx[2], 1 - (p[1] - bx[1]) / bx[3]));
   for (let k = 0; k < I.length; k += 3) gb.tri(ids[I[k]], ids[I[k + 1]], ids[I[k + 2]]);
@@ -478,6 +527,18 @@ function filletPrism(gb, poly, y0, y1, bev, opts) {
   }
   if (y1 - bev > y0 + 0.01) rows.push(poly.map((p, i) => sb.v(WX(p[0]), y0, WZ(p[1]), out[i][0], 0, out[i][1])));
   for (let s = 1; s < rows.length; s++) for (let i = 0; i < n; i++) { const j = (i + 1) % n; sb.quad(rows[s - 1][i], rows[s - 1][j], rows[s][j], rows[s][i]); }
+}
+// a closed ring's small self-crossing loops (up to a quarter of its points) closed at their crossings, its point count kept
+function unloop(P) {
+  const n = P.length, K = Math.max(3, Math.floor(n / 4));
+  const X = (a, b, c, d) => { const r = [b[0] - a[0], b[1] - a[1]], s = [d[0] - c[0], d[1] - c[1]], den = r[0] * s[1] - r[1] * s[0]; if (Math.abs(den) < 1e-12) return null;
+    const t = ((c[0] - a[0]) * s[1] - (c[1] - a[1]) * s[0]) / den, u = ((c[0] - a[0]) * r[1] - (c[1] - a[1]) * r[0]) / den; return t > 1e-9 && t < 1 - 1e-9 && u > 1e-9 && u < 1 - 1e-9 ? [a[0] + r[0] * t, a[1] + r[1] * t] : null; };
+  for (let pass = 0; pass < 4; pass++) { let hit = false;
+    for (let i = 0; i < n; i++) for (let k = 2; k <= K; k++) { const j = (i + k) % n; if ((j + 1) % n === i) continue;
+      const q = X(P[i], P[(i + 1) % n], P[j], P[(j + 1) % n]); if (!q) continue;
+      for (let m = 1; m <= k; m++) P[(i + m) % n] = q.slice(); hit = true; break; }
+    if (!hit) break; }
+  return P;
 }
 function grow(P, d) {
   const n = P.length; let A = 0; for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n]; A += a[0] * b[1] - b[0] * a[1]; }
@@ -740,6 +801,7 @@ export function create(o) {
   // shadow casters, painted into the room each lies in: fn(g) draws in world units
   const shadowJobs = [];
   const castShadow = (fn, h, alpha, blur, y) => shadowJobs.push({ fn, h, alpha, blur, room: SIM.roomOf(y) });
+  const SOFTR = (r) => SOFT_ROOMS.includes(r), SOFTY = (y) => SOFTR(SIM.roomOf(y));      // (a soft room, by its index or a table y in it)
   const shadowSeg = [];   // [x0, y0, x1, y1, h, width, alpha]
   const whenLoaded = (im, fn) => { if (im.complete && im.naturalWidth) fn(); else im.addEventListener('load', fn, { once: true }); };
   const ARTIMG = (name) => { const im = new Image(); try { im.fetchPriority = 'low'; } catch (_) {} im.decoding = 'async'; im.src = new URL('./art/' + name, import.meta.url).href; return im; };
@@ -883,9 +945,25 @@ export function create(o) {
   for (const wl of SIM.DRAW.walls) {
     // (off the table: the hall's old simulator scoop stands at x -400 since 2026-12-01, its index kept; nothing of it is drawn)
     if (wl.pts.some((p) => p[0] < 0 || p[0] > 600)) continue;
-    if (wl.kind === 'side' && CAPm && wl.room === 5) continue;      // (the capsule's: teal, the building's (CAPB))
+    // (a side wall's room, 2026-12-04: by its middle. wl.room is the room of its top end's first point less 1, so every room's own
+    // side walls carry the room above's number: judged by it, the fuel tanks' were skipped with the capsule's, and none was drawn)
+    const wly = wl.kind === 'side' ? (Math.min(...wl.pts.map((p) => p[1])) + Math.max(...wl.pts.map((p) => p[1]))) / 2 : 0, wRoom = wl.kind === 'side' ? SIM.roomOf(wly) : wl.room;
+    if (wl.kind === 'side' && CAPm && wRoom === 5) continue;      // (the capsule's: teal, the building's (CAPB))
     if ((SIM.HOUSE || []).some((H) => H.out === wl.pts || H.guide === wl.pts || H.funnel === wl.pts)) continue;      // (the flipper house's walls are its faces)
-    if (wl.kind === 'side') {
+    if (wl.kind === 'side' && SOFTR(wRoom) && wl.pts.length === 2 && wl.pts[0][0] === wl.pts[1][0]) {
+      // A SOFT ROOM's side wall (2026-12-04): its inner face on the physics' line (centred on it, it stood 4 into a ball's way), 8
+      // thick, its top a half round (radius 4) under a chrome cap, each end a rounded nose; its top end 11 into the slab. In the
+      // fuel tanks the left one rises to 18 over the deck's top (64) where the deck meets it, so a ball on the deck meets a wall
+      const xs = wl.pts[0][0], out = xs < 300 ? -1 : 1, ya = Math.min(wl.pts[0][1], wl.pts[1][1]) - 11, yb = Math.max(wl.pts[0][1], wl.pts[1][1]), ry0 = SIM.ROOMS[wRoom].y0;
+      const hi = wRoom === 4 && TNKm && out < 0 ? TNKm.deck + 18 : WALL_H, hAt = (x, y) => WALL_H + (hi - WALL_H) * (1 - ss(170, 212, y - ry0));
+      // (a sweep of its section along its middle, finer only where its top changes height; each end a round nose, a post of radius 4)
+      const xm = xs + out * 4, ys = [ya]; for (let y = ry0 + 160; y <= ry0 + 222; y += 3) if (hi !== WALL_H && y > ya && y < yb) ys.push(y); ys.push(yb);
+      const sect = (h) => { const o = [[4, 0], [4, h - 4]]; for (let k = 1; k < 8; k++) { const t = k / 8 * Math.PI; o.push([4 * Math.cos(t), h - 4 + 4 * Math.sin(t)]); } o.push([-4, h - 4], [-4, 0]); return o; };
+      const wg = new GB(); sweepFaces(wg, ys.map((y) => [xm, y]), (i) => sect(hAt(0, ys[i])), { smooth: true }); put('wallSide', wg.geo());
+      for (const y of [ya, yb]) { const h = hAt(0, y); put('wallSide', placed(new CylinderGeometry(4, 4, h - 4, 24, 1, true), xm, y, (h - 4) / 2)); put('wallSide', placed(new SphereGeometry(4, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2), xm, y, h - 4)); }
+      const cg = new GB(); tube3(cg, ys.map((y) => [xm, y, hAt(0, y) + 0.4]), 2.6, 12, { dome: true }); put('chrome', cg.geo());
+      castShadow((c) => { c.lineWidth = 10; c.beginPath(); c.moveTo(xs + out * 4, ya); c.lineTo(xs + out * 4, yb); c.stroke(); }, WALL_H, 0.5, null, wly);
+    } else if (wl.kind === 'side') {
       // a room's own wall: the cabinet side's inner face, painted steel with a chrome cap
       const g = new GB(); sweepFaces(g, wl.pts, () => boxProf(4, 0, WALL_H)); put('wallSide', g.geo());
       const cg = new GB(); tube3(cg, wl.pts.map((p) => [p[0], p[1], WALL_H + 1.5]), 2.6, 10, { caps: true }); put('chrome', cg.geo());
@@ -905,9 +983,13 @@ export function create(o) {
     const hs = holes.filter(Boolean).sort((a, b) => a[0] - b[0]), spans = []; let x = x0 == null ? 0 : x0;
     for (const [a, b] of hs) { if (a > x) spans.push([x, a]); x = Math.max(x, b); }
     if (x < (x1 == null ? 600 : x1)) spans.push([x, x1 == null ? 600 : x1]);
+    // (2026-12-04: under a soft room, its face on that room's side 3 further back (behind the ring's, in the fuel tanks) and its
+    // top edge there rolled over at 7: it stood 2.6 proud of the ring, a sharp ledge a ball on the deck sank 1.7 into)
+    const soft = SOFTY(yb + 1);
     for (const [a, b] of spans) {
       const top = new GB(), side = new GB();
-      prism(top, [[a, yb - 12], [b, yb - 12], [b, yb + 14], [a, yb + 14]], 0, SLAB_H, { sideGB: side });
+      prism(top, [[a, yb - 12], [b, yb - 12], [b, yb + (soft ? 4 : 14)], [a, yb + (soft ? 4 : 14)]], 0, SLAB_H, { sideGB: side });
+      if (soft) sweepFaces(side, [[a, yb], [b, yb]], () => { const o = [[-4, SLAB_H]]; for (let k = 1; k <= 8; k++) { const t = k / 8 * Math.PI / 2; o.push([-4 - 7 * Math.sin(t), SLAB_H - 7 + 7 * Math.cos(t)]); } o.push([-11, 0], [-4, 0]); return o; }, { smooth: true });
       put('slabTop', top.geo()); put('slab', side.geo());
       const cg = new GB(); tube3(cg, [[a + 2, yb - 12, SLAB_H - 2], [b - 2, yb - 12, SLAB_H - 2]], 2.4, 8, { caps: true }); put('chrome', cg.geo());
       castShadow((c) => c.fillRect(a, yb - 12, b - a, 26), SLAB_H, 0.55, null, yb + 13);
@@ -929,9 +1011,11 @@ export function create(o) {
   const starPoly = (x, y, ro, ri) => Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? ri : ro; return [x + Math.cos(a) * rr, y + Math.sin(a) * rr]; });
   // a post's top (2026-11-30): a hex nut and a domed acorn over it, chrome. Seen from the player's end a flat nut read as
   // a grey hexagon; the dome's highlight makes the post read as a round solid
-  const acorn = (x, y, h, r) => { put('chrome', placed(new CylinderGeometry(r, r, 2.2, 6), x, y, h + 1.1)); put('chrome', placed(new SphereGeometry(r * 0.84, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), x, y, h + 2.2)); };
+  // (in a soft room, 2026-12-04: a round collar with its edges rolled over, not a hex nut, and a finer dome)
+  const acorn = (x, y, h, r) => { if (SOFTY(y)) { put('chrome', placed(new LatheGeometry(roundOpen([[0, 0], [r, 0], [r, 2.2], [0, 2.2]], 0.7, 3).map(([q, z]) => new Vector2(Math.max(0, q), z)), 20), x, y, h)); put('chrome', placed(new SphereGeometry(r * 0.84, 20, 6, 0, Math.PI * 2, 0, Math.PI / 2), x, y, h + 2.2)); return; }
+    put('chrome', placed(new CylinderGeometry(r, r, 2.2, 6), x, y, h + 1.1)); put('chrome', placed(new SphereGeometry(r * 0.84, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), x, y, h + 2.2)); };
   for (const [x, y, r] of SIM.DRAW.posts) {
-    { const g = new GB(); prism(g, starPoly(x, y, 4.2, 2.8), 0, 32, { smooth: false }); put('chrome', g.geo()); }
+    { const g = new GB(); if (SOFTY(y)) prism(g, roundPoly(starPoly(x, y, 4.2, 2.8), 0.8, 4), 0, 32, { smooth: true }); else prism(g, starPoly(x, y, 4.2, 2.8), 0, 32, { smooth: false }); put('chrome', g.geo()); }      // (a soft room's: its flutes rounded)
     put('rubberRed', placed(flat(new TorusGeometry(Math.max(1.5, r - 1.2), 2.2, 10, 24)), x, y, 12));
     acorn(x, y, 32, 3.8);
     castShadow((c) => { c.beginPath(); c.arc(x, y, r + 1, 0, Math.PI * 2); c.fill(); }, 28, 0.45, null, y);
@@ -949,9 +1033,11 @@ export function create(o) {
       const top = new GB(); filletPrism(top, grow(tri, -2.5), 17, 25, 3.4, { dome: 0.35 });
       const tm = new Mesh(top.geo(), M.slingTop.clone()); scene.add(tm); slingFaces.push(tm);
     }
-    const band = grow(resampleClosed(tri, 5), 3.4);
-    const bg = new GB(); tube3(bg, band.concat([band[0]]).map((p) => [p[0], p[1], 12]), 3.1, 10); put('rubber', bg.geo());
-    for (const p of tri) { put('chrome', placed(new CylinderGeometry(2.6, 2.6, 30, 12), p[0], p[1], 15)); acorn(p[0], p[1], 30, 3.6); inv('post', p[0], p[1], 'sling post'); }
+    // (in a soft room, 2026-12-04: the rubber's middle 0.9 inside the physics' line, not 3.4 outside it, so a ball against the sling
+    // meets the rubber's surface (it sank 4.18 into it); its posts 2.0, not 2.6 (a ball at a corner sank 0.6 into them))
+    const sft = SOFTY(tri[0][1]), band = grow(resampleClosed(tri, 5), sft ? -0.9 : 3.4);
+    const bg = new GB(); tube3(bg, band.concat([band[0]]).map((p) => [p[0], p[1], 12]), 3.1, sft ? 14 : 10); put('rubber', bg.geo());
+    for (const p of tri) { put('chrome', placed(new CylinderGeometry(sft ? 2.0 : 2.6, sft ? 2.0 : 2.6, 30, sft ? 20 : 12), p[0], p[1], 15)); acorn(p[0], p[1], 30, 3.6); inv('post', p[0], p[1], 'sling post'); }
     castShadow((c) => { c.beginPath(); tri.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); c.lineWidth = 7; c.stroke(); }, 26, 0.5, null, tri[0][1]);
     inv('moving', (tri[0][0] + tri[2][0]) / 2, (tri[0][1] + tri[2][1]) / 2, 'slingshot');
   }
@@ -959,10 +1045,13 @@ export function create(o) {
   for (const D of SIM.DEFLECT) {
     const tri = D.pts;
     if (SIM.GYM && tri[0][0] < 300 && SIM.roomOf(tri[0][1]) === 0) continue;      // (the gym's left one is the wall bars' bay's tail: built with the bay)
-    const g = new GB(); filletPrism(g, grow(tri, -5), 0, 18, 3); put('gun', g.geo());
-    const band = grow(resampleClosed(tri, 5), 2.8);
-    const bg = new GB(); tube3(bg, band.concat([band[0]]).map((p) => [p[0], p[1], 11]), 2.7, 10); put('rubber', bg.geo());
-    for (const p of tri) { put('chrome', placed(new CylinderGeometry(2.4, 2.4, 26, 12), p[0], p[1], 13)); acorn(p[0], p[1], 26, 3.3); inv('post', p[0], p[1], 'deflector post'); }
+    // (in a soft room, 2026-12-04: the plate's corners rounded 6; its rubber 0.4 inside the physics' line, not 2.8 outside it (a
+    // ball sank 2.95 into it), its posts 2.0, not 2.4)
+    const sft = SOFTY(tri[0][1]);
+    const g = new GB(); filletPrism(g, sft ? cleanPoly(roundPoly(grow(tri, -5), 6, 8)) : grow(tri, -5), 0, 18, 3); put('gun', g.geo());
+    const band = grow(resampleClosed(tri, 5), sft ? -0.4 : 2.8);
+    const bg = new GB(); tube3(bg, band.concat([band[0]]).map((p) => [p[0], p[1], 11]), 2.7, sft ? 14 : 10); put('rubber', bg.geo());
+    for (const p of tri) { put('chrome', placed(new CylinderGeometry(sft ? 2.0 : 2.4, sft ? 2.0 : 2.4, 26, sft ? 20 : 12), p[0], p[1], 13)); acorn(p[0], p[1], 26, 3.3); inv('post', p[0], p[1], 'deflector post'); }
     castShadow((c) => { c.beginPath(); tri.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, 22, 0.45, null, tri[0][1]);
   }
   // ============================================================
@@ -1043,7 +1132,7 @@ export function create(o) {
     // no square edge), its underside closed
     const plastic = (r, Q, h, side, y0, W, sling, box) => {
       const T = canvasFor(Q, W, box ? { side, y0, sling, box } : { side, y0, sling }), tex = ctex(T.c); tex.anisotropy = maxAniso; paintArt(r, T, tex);
-      const top = new GB(), sd = new GB(); softPrism(top, Q, h - HS.plate, h, { bev: 1.0, round: 0, uvBox: T.box, sideGB: sd });
+      const top = new GB(), sd = new GB(); softPrism(top, Q, h - HS.plate, h, { bev: 1.0, round: 0, uvBox: T.box, sideGB: sd, unloop: SOFTR(r) });      // (unloop: its cut edge's inset crossed itself once, 4 triangles short)
       const under = new GB(); prism(under, Q, h - HS.plate, h, { top: false, bottom: true, sides: false });
       const mat = printMat(tex), m = new Mesh(top.geo(), mat), e = new Mesh(merge([sd.geo(), under.geo()]), plateEdge);
       m.userData.part = e.userData.part = sling ? 'house sling plastic' : 'house plastic'; scene.add(m, e);
@@ -1079,7 +1168,7 @@ export function create(o) {
   for (const p of SIM.INLANES.concat(SIM.OUTLANES)) put('satin', placed(new CylinderGeometry(5, 5.5, 1.2, 16), p.x, p.y, 0.6));
   for (const x of SIM.LANE_X) put('satin', placed(new CylinderGeometry(5, 5.5, 1.2, 16), x, SIM.LANE_Y - 14, 0.6));
   // (the engines' I G N lanes are gaps in the skirt's rim since 2026-12-02: no rollovers; their lamps are on the deck)
-  for (const Ln of SIM.LANES.filter((q) => q.room >= 3 && !q.gaps)) for (const x of Ln.x) put('satin', placed(new CylinderGeometry(5, 5.5, 1.2, 16), x, Ln.y - 14, (Ln.fl === 1 ? deckOf(Ln.room) : 0) + 0.6));
+  for (const Ln of SIM.LANES.filter((q) => q.room >= 3 && !q.gaps)) for (const x of Ln.x) put('satin', SOFTY(Ln.y) ? placed(new LatheGeometry(roundOpen([[5.5, 0], [5.0, 1.2], [0, 1.2]], 0.5, 4).map(([q, z]) => new Vector2(q, z)), 24), x, Ln.y - 14, Ln.fl === 1 ? deckOf(Ln.room) : 0) : placed(new CylinderGeometry(5, 5.5, 1.2, 16), x, Ln.y - 14, (Ln.fl === 1 ? deckOf(Ln.room) : 0) + 0.6));      // (a soft room's: its rim rolled)
   // the rocket's centre posts (R3): a chrome post with a red rubber ring, sunk flush while down; it rises when earned
   const posts = (SIM.POSTS || []).map((p) => {
     const g = new Group(); g.position.set(WX(p.x), 0, WZ(p.y)); scene.add(g);
@@ -1522,11 +1611,13 @@ export function create(o) {
     const b0 = base || 0; h += b0;
     const mx = (ax + bx) / 2, my = (ay + by) / 2, len = Math.hypot(bx - ax, by - ay), ang = Math.atan2(by - ay, bx - ax);
     const holder = new Group(); holder.position.set(WX(mx), h, WZ(my)); holder.rotation.y = -ang; scene.add(holder);
-    holder.add(new Mesh(new CylinderGeometry(1.4, 1.4, len, 8).rotateZ(Math.PI / 2), M.chrome));
+    // (in a soft room, 2026-12-04: the flap and its band rounded plates, the wire and the posts finer, so they read round)
+    const soft = SOFTY(my), sg = soft ? 2 : 1;
+    holder.add(new Mesh(new CylinderGeometry(1.4, 1.4, len, 8 * sg).rotateZ(Math.PI / 2), M.chrome));
     const swing = new Group(); holder.add(swing);
-    const flap = new Mesh(new BoxGeometry(len - 6, drop, 1.6), mat || M.satin); flap.position.y = -drop / 2 - 1; swing.add(flap);
-    const band = new Mesh(new BoxGeometry(len - 6, 2.4, 1.9), M.chrome); band.position.y = -drop + 0.4; swing.add(band);
-    for (const [x, y] of [[ax, ay], [bx, by]]) { put('chrome', placed(new CylinderGeometry(2.2, 2.2, h + 2 - b0, 10), x, y, b0 + (h + 2 - b0) / 2)); put('chrome', placed(new SphereGeometry(2.8, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), x, y, h + 2)); }
+    const flap = new Mesh(soft ? new RoundedBoxGeometry(len - 6, drop, 1.6, 2, 0.7) : new BoxGeometry(len - 6, drop, 1.6), mat || M.satin); flap.position.y = -drop / 2 - 1; swing.add(flap);
+    const band = new Mesh(soft ? new RoundedBoxGeometry(len - 6, 2.4, 1.9, 2, 0.9) : new BoxGeometry(len - 6, 2.4, 1.9), M.chrome); band.position.y = -drop + 0.4; swing.add(band);
+    for (const [x, y] of [[ax, ay], [bx, by]]) { put('chrome', placed(new CylinderGeometry(2.2, 2.2, h + 2 - b0, 10 * sg), x, y, b0 + (h + 2 - b0) / 2)); put('chrome', placed(new SphereGeometry(2.8, 10 * sg, 6 * sg, 0, Math.PI * 2, 0, Math.PI / 2), x, y, h + 2)); }
     castShadow((c) => { c.lineWidth = 3; c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke(); }, h, 0.4, null, my);
     inv('moving', mx, my, 'gate');
     return { swing, a: 0, v: 0 };
@@ -2011,20 +2102,24 @@ export function create(o) {
     const t = ctex(c); t.wrapS = RepeatWrapping; t.anisotropy = maxAniso; return t; })();
   function heliumBottle(x, y, r, i) {
     const D0 = TNKm.deck, g = new Group(); g.position.set(WX(x), D0, WZ(y)); scene.add(g);
-    g.add(atPos(new Mesh(new CylinderGeometry(r * 1.18, r * 1.22, 4, 40), [M.iron, M.steel, M.iron]), 0, 2, 0));
+    // (2026-12-04, soft corners: the base a lathe, its top edge rolled over (1.2) and drawn in to 27 at its top; the skirt's scallops one
+    // smooth wave (no flats and creases between them), its top edge rolled 2.5. Every height of both inside a ball's reach round
+    // the physics' circle: it sank 2.2 into the old skirt)
+    g.add(new Mesh(new LatheGeometry(roundOpen([[r * 1.22, 0], [27.0, 4.0], [0, 4.0]], 1.5, 6).map(([q, h]) => new Vector2(q, h)), 64), M.iron));
+    g.add(atPos(new Mesh(flat(new RingGeometry(r * 0.6, 25.8, 64)), M.steel), 0, 4.02, 0));
     const skirtMat = std({ color: 0x1D6FA6, roughness: 0.18, transparent: true, opacity: 0.9, emissive: new Color(0x1D6FA6).multiplyScalar(0.5), emissiveIntensity: 0.6 });
-    { const N = 12, poly = []; for (let k = 0; k < N * 6; k++) { const a = k / (N * 6) * Math.PI * 2, rr = r * (1.06 + 0.1 * Math.max(0, Math.cos(a * N))); poly.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]); }
-      const sg = new GB(); prism(sg, poly, 4, 8.5, { smooth: true }); const geo = sg.geo(); geo.translate(-WX(x), 0, -WZ(y)); g.add(new Mesh(geo, skirtMat)); }
+    { const N = 12, poly = []; for (let k = 0; k < N * 8; k++) { const a = k / (N * 8) * Math.PI * 2, rr = r * (1.04 + 0.06 * (0.5 + 0.5 * Math.cos(a * N))); poly.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]); }
+      const sg = new GB(); filletPrism(sg, poly, 4, 8.5, 2.5, { steps: 6 }); const geo = sg.geo(); geo.translate(-WX(x), 0, -WZ(y)); g.add(new Mesh(geo, skirtMat)); }
     const bodyMat = std({ color: 0xE8F6FF, emissive: 0x9FE3FF, emissiveIntensity: 1.0, roughness: 0.25 });
     g.add(new Mesh(new LatheGeometry([[0.64, 6.5], [0.6, 7 + 0.12 * r], [0.57, 7 + 0.4 * r], [0.62, 7 + 0.62 * r], [0.68, 7 + 0.72 * r]].map(([q, h]) => new Vector2(q * r, h)), 36), bodyMat));
     const ring = new Mesh(flat(new TorusGeometry(r * 0.9, Math.max(1.4, r * 0.07), 10, 40)), M.chrome); ring.position.y = R; g.add(ring);
     // the bottle: a steel collar on the body, the wound sphere, its waist band, its valve
     const top = 7 + 0.72 * r;
-    g.add(atPos(new Mesh(new CylinderGeometry(r * 0.62, r * 0.68, 4, 36), M.steel), 0, top + 2, 0));
+    g.add(atPos(new Mesh(new LatheGeometry(roundOpen([[r * 0.68, -2], [r * 0.62, 2], [0, 2]], 1.2, 6).map(([q, h]) => new Vector2(q, h)), 48), M.steel), 0, top + 2, 0));
     const capMat = std({ map: WRAP, roughness: 0.34, metalness: 0.25, emissive: 0x9FE3FF, emissiveIntensity: 0.05 });
     const RS = r * 0.74; g.add(atPos(new Mesh(new SphereGeometry(RS, 36, 24), capMat), 0, top + 2 + RS, 0));
     g.add(atPos(new Mesh(flat(new TorusGeometry(RS + 0.2, 1.4, 8, 36)), M.chrome), 0, top + 2 + RS, 0));
-    g.add(atPos(new Mesh(new CylinderGeometry(2.6, 2.6, 5, 12), M.chrome), 0, top + 2 + 2 * RS + 2, 0));
+    g.add(atPos(new Mesh(new CylinderGeometry(2.6, 2.6, 5, 24), M.chrome), 0, top + 2 + 2 * RS + 2, 0));
     g.add(atPos(new Mesh(new SphereGeometry(3.4, 12, 8), std({ color: 0xC0322B, roughness: 0.4 })), 0, top + 2 + 2 * RS + 5.4, 0));
     const glow = new Mesh(flat(new PlaneGeometry(r * 4.4, r * 4.4)), glowMat('#7FD8FF', 0.3)); glow.position.y = 0.6; g.add(glow);
     tnkDeckSh.push([(c) => { c.beginPath(); c.arc(x, y, r * 1.1, 0, Math.PI * 2); c.fill(); }, top + 2 * RS, 0.5]);
@@ -2233,7 +2328,9 @@ export function create(o) {
       const [, , , , , nx, ny] = T, g = new Group(); g.position.set(WX(x - nx * 3), 0, WZ(y - ny * 3)); g.rotation.y = Math.atan2(nx, ny); scene.add(g);
       g.add(atPos(new Mesh(new RoundedBoxGeometry(34, 30, 0.6, 2, 0.25), std({ color: 0x1A2430, roughness: 0.45, metalness: 0.5 })), 0, 22, 3.0));
       for (const [u, v] of [[-13, 10], [13, 10], [-13, 34], [13, 34]]) g.add(atPos(new Mesh(new CylinderGeometry(1.6, 1.6, 0.6, 10).rotateX(Math.PI / 2), M.chrome), u, v, 3.4));
-      g.add(atPos(new Mesh(new CylinderGeometry(9.6, 9.6, 2.4, 6).rotateX(Math.PI / 2), M.steel), 0, 22, 4.5));
+      // (its hex head's six corners rounded 2.5 and its face's edge rolled 0.8, 2026-12-04)
+      { const hb = new GB(); filletPrism(hb, roundPoly(Array.from({ length: 6 }, (_, k) => [300 + 9.6 * Math.sin(k * Math.PI / 3), 1500 + 9.6 * Math.cos(k * Math.PI / 3)]), 2.5, 6), -1.2, 1.2, 0.8, { steps: 4 });
+        g.add(atPos(new Mesh(hb.geo().rotateX(Math.PI / 2), M.steel), 0, 22, 4.5)); }
       const lens = std({ color: 0x7A1610, emissive: new Color('#FF3B2E'), emissiveIntensity: 0.1, roughness: 0.18 });
       const d = new Mesh(new SphereGeometry(7.2, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2), lens); d.scale.z = 0.18; d.position.set(0, 22, 5.6); g.add(d);
       castShadow((c) => { c.save(); c.translate(x, y); c.rotate(Math.atan2(T[3], T[2])); c.fillRect(-15, -3, 30, 6); c.restore(); }, 30, 0.3, null, y);
@@ -3987,7 +4084,8 @@ export function create(o) {
     const FP = TNKm, TK = SIM.TNK, DK = FP.deck, y4 = SIM.ROOMS[4].y0, F4 = (ly) => y4 + ly, P4 = (p) => [p[0], F4(p[1])], D2R = Math.PI / 180, KK = SIM.K;
     const LB = new Map(), lput = (mat, geo) => { if (!LB.has(mat)) LB.set(mat, []); LB.get(mat).push(geo); return geo; };
     const pr = (mat, poly, y0, y1, opts) => { const g = new GB(); prism(g, poly, y0, y1, opts); return lput(mat, g.geo()); };
-    const tube = (mat, pts, r, seg, caps) => { const g = new GB(); tube3(g, pts, r, seg || 8, { caps: caps !== false }); return lput(mat, g.geo()); };
+    // (2026-12-04, soft corners: a capped tube in this room ends in a half ball)
+    const tube = (mat, pts, r, seg, caps) => { const g = new GB(); tube3(g, pts, r, seg || 8, { dome: caps !== false }); return lput(mat, g.geo()); };
     const sweep = (mat, plan, prof, o) => { const g = new GB(); sweepFaces(g, plan, prof, o); return lput(mat, g.geo()); };
     const bake = (mat, geo, x, y, h, rotY) => lput(mat, placed(geo, x, y, h, rotY));
     // a geometry stood along a direction: its local +y onto (dx, dy) in plan and dz up, its middle at (x, y, h)
@@ -4045,11 +4143,14 @@ export function create(o) {
     // the slab between the stages, never past the physics' ceiling at 12), red lamps along its top, SEPARATION PLANE printed ========
     {
       const yA = F4(-12), yB = F4(11.4), RH = 74;
-      fpr2(MT.wallDk, MT.wallDk, [[40, yA], [500, yA], [500, yB], [40, yB]], 0, RH, 2.4);
-      bake(MT.wallLt, new BoxGeometry(460, 2, 6), 270, F4(6), RH + 1);
-      bake(MT.haz, new BoxGeometry(460, 3.6, 1.2).translate(0, 0, 0), 270, yB - 0.5, DK + 6);
+      // (2026-12-04, soft corners: its two ends rounded 8 in plan and its top edge rolled 4 (from 2.4); the light bar and the hazard
+      // strip rounded bars; each lamp in a bezel with a rolled rim, not on a flat disc)
+      fpr2(MT.wallDk, MT.wallDk, cleanPoly(roundPoly([[40, yA], [500, yA], [500, yB], [40, yB]], 8, 8)), 0, RH, 4);
+      bake(MT.wallLt, new RoundedBoxGeometry(452, 2, 6, 2, 0.9), 270, F4(3.5), RH + 1);
+      bake(MT.haz, new RoundedBoxGeometry(452, 3.6, 1.2, 2, 0.5), 270, yB - 0.5, DK + 6);
       TNKB.ringLamps = [];
-      for (let x = 60; x < 500; x += 34) { bake(MT.steelDk, new CylinderGeometry(4.6, 4.6, 1.6, 16), x, F4(-2), RH + 0.8); TNKB.ringLamps.push([x, F4(-2)]); }
+      const bezel = new LatheGeometry(roundOpen([[4.8, -0.8], [4.8, 0.8], [0, 0.8]], 0.7, 6).map(([r, h]) => new Vector2(r, h)), 28);
+      for (let x = 60; x < 500; x += 34) { bake(MT.steelDk, bezel, x, F4(-2), RH + 0.8); TNKB.ringLamps.push([x, F4(-2)]); }
       TNKB.ringLampMat = LAMPM('#FF5A4A', 0.5);
       const im = new InstancedMesh(new SphereGeometry(3.2, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), TNKB.ringLampMat, TNKB.ringLamps.length);
       TNKB.ringLamps.forEach(([x, y], k) => { im.setMatrixAt(k, new Matrix4().makeTranslation(WX(x), RH + 1.6, WZ(y))); inv('lamp', x, y, 'separation ring lamp'); }); scene.add(im);
@@ -4064,14 +4165,19 @@ export function create(o) {
     const fn = (i) => { let nx = -LF[i][0], ny = -LF[i][1]; if (ny < 0) { nx = -nx; ny = -ny; } return [nx, ny]; };
     const faceOut = FACE.map((p, i) => { const [nx, ny] = fn(i); const k = Math.hypot(LF[i][0], LF[i][1]); return [p[0] + nx * 2.7 * k, p[1] + ny * 2.7 * k]; });
     const DECKP = [P4([40, 12]), P4([500, 12])].concat(FACE, [P4(FP.spill[1])], FP.isl.map(P4), FP.slope.slice(1).map(P4));
-    const DPo = [P4([40, 12]), P4([500, 12])].concat(faceOut, [P4(FP.spill[1])], FP.isl.map(P4), FP.slope.slice(1).map(P4));
+    // (2026-12-04, soft corners: the face's panels run on a smooth curve (their 10-20 degree creases rounded at 30: within 0.3 of
+    // them), the deck's corners rounded (6; 8 at the spillway; where it meets the ring and the riser, square), its top edge
+    // rolled 2.5 where no lip runs)
+    const faceS = roundOpen(faceOut, 30, 4), LFS = laterals(faceS, false), fnS = (i) => { let nx = -LFS[i][0], ny = -LFS[i][1]; if (ny < 0) { nx = -nx; ny = -ny; } return [nx, ny]; };
+    const DPo0 = [P4([40, 12]), P4([500, 12])].concat(faceS, [P4(FP.spill[1])], FP.isl.map(P4), FP.slope.slice(1).map(P4));
+    const DPo = cleanPoly(roundPoly(DPo0, DPo0.map((p, i) => (i < 2 ? 0.01 : i === faceS.length + 2 ? 8 : 6)), 6));
     const onDeck = (x, y) => inPoly(DECKP, x, y);
     TNKB.onDeck = onDeck;
-    pr(MT.wall, DPo, 0, DK - 3, { top: false });
+    pr(MT.wall, DPo, 0, DK - 3, { top: false, smooth: true });
     // the deck's top: the painting (the copper fuel tank), the room's own grade, lit as the floor is
     TNKB.deckMat = new MeshPhysicalMaterial({ color: 0xA2A2A2, roughness: 0.5, metalness: 0, emissive: 0xFFFFFF, emissiveIntensity: ROCKET_LOOK.emissive * 1.08, clearcoat: 0.2, clearcoatRoughness: 0.09, envMapIntensity: 0.06 });
     TNKB.deckMat.envMap = scene.environment;
-    { const g = new GB(), sg = new GB(); prism(g, DPo, DK - 3, DK, { uvBox: [0, y4, 600, 1000], sideGB: sg }); scene.add(new Mesh(g.geo(), TNKB.deckMat)); lput(MT.wallDk, sg.geo()); }
+    { const g = new GB(), sg = new GB(); filletPrism(g, DPo, DK - 3, DK, 2.5, { unloop: true, uvBox: [0, y4, 600, 1000], sideGB: sg, steps: 5 }); scene.add(new Mesh(g.geo(), TNKB.deckMat)); lput(MT.wallDk, sg.geo()); }
     inv('guide', 300, F4(120), 'fuel deck');
     // the face: navy panels, a light band along each one's top and a shadowed seam at its edge (value, not line), rivets
     {
@@ -4081,17 +4187,18 @@ export function create(o) {
       for (const [u, v] of [[34, 40], [222, 40], [34, 470], [222, 470]]) { const rg = g.createRadialGradient(u - 3, v - 3, 1, u, v, 10); rg.addColorStop(0, '#A9BCD0'); rg.addColorStop(0.55, '#4C6078'); rg.addColorStop(1, 'rgba(10,14,20,0)'); g.fillStyle = rg; g.beginPath(); g.arc(u, v, 10, 0, Math.PI * 2); g.fill(); }
       const ft = ctex(pc); ft.wrapS = RepeatWrapping; ft.anisotropy = maxAniso;
       const fg = new GB(); let acc = 0;
-      for (let i = 0; i < faceOut.length; i++) {
-        if (i) acc += Math.hypot(faceOut[i][0] - faceOut[i - 1][0], faceOut[i][1] - faceOut[i - 1][1]);
-        const [nx, ny] = fn(i), px = faceOut[i][0] + nx * 0.15, py = faceOut[i][1] + ny * 0.15;
+      for (let i = 0; i < faceS.length; i++) {
+        if (i) acc += Math.hypot(faceS[i][0] - faceS[i - 1][0], faceS[i][1] - faceS[i - 1][1]);
+        const [nx, ny] = fnS(i), px = faceS[i][0] + nx * 0.15, py = faceS[i][1] + ny * 0.15;
         fg.v(WX(px), DK - 4, WZ(py), nx, 0, ny, acc / 30, 1); fg.v(WX(px), 0, WZ(py), nx, 0, ny, acc / 30, 0);
         if (i) fg.quad(2 * i - 2, 2 * i - 1, 2 * i + 1, 2 * i);
       }
       lput(std({ map: ft, roughness: 0.44, metalness: 0.4 }), fg.geo());
-      const off = (d) => faceOut.map((p, i) => { const [nx, ny] = fn(i); return [p[0] - nx * d, p[1] - ny * d]; });
+      const off = (d) => faceS.map((p, i) => { const [nx, ny] = fnS(i); return [p[0] - nx * d, p[1] - ny * d]; });
       // a kick plate along its foot (low: a ball against the face clears it), the hazard band and the yellow lip along its top
-      sweep(MT.steelDk, off(0.7), () => boxProf(0.8, 0, 3.2));
-      sweep(MT.haz, off(-0.25), () => boxProf(0.3, DK - 11, DK - 4.6), { uLen: 9 });
+      // (their edges rounded over, 2026-12-04)
+      sweep(MT.steelDk, off(0.7), () => pillProf(0.8, 0, 3.2), { smooth: true });
+      sweep(MT.haz, off(-0.25), () => pillProf(0.3, DK - 11, DK - 4.6), { uLen: 9, smooth: true });
       tube(MT.yellow, off(0.4).map((p) => [p[0], p[1], DK - 2.2]), 2.2, 10);
       // a row of amber lamps along it, a socket each (none where a bolt is set into it)
       const LP = []; { let s2 = 0; const segs = []; for (let i = 1; i < faceOut.length; i++) { const L2 = Math.hypot(faceOut[i][0] - faceOut[i - 1][0], faceOut[i][1] - faceOut[i - 1][1]); segs.push([i, s2, L2]); s2 += L2; }
@@ -4100,7 +4207,7 @@ export function create(o) {
       TNKB.faceLampMat = LAMPM('#FFB43C', 0.8);
       const lim = new InstancedMesh(new SphereGeometry(2.3, 14, 8), TNKB.faceLampMat, LP.length);
       LP.forEach(([x, y], k) => { lim.setMatrixAt(k, new Matrix4().makeTranslation(WX(x), 31, WZ(y))); inv('lamp', x, y, 'deck face lamp'); }); scene.add(lim);
-      for (const [x, y, nx, ny] of LP) lput(MT.navyDk, placed(new CylinderGeometry(3.8, 3.8, 1.2, 16).rotateX(Math.PI / 2).lookAt(new Vector3(nx, 0, ny)), x - nx * 0.6, y - ny * 0.6, 31));
+      for (const [x, y, nx, ny] of LP) lput(MT.navyDk, placed(new LatheGeometry(roundOpen([[3.9, -0.6], [3.9, 0.6], [0, 0.6]], 0.5, 5).map(([r, h]) => new Vector2(r, h)), 24).rotateX(Math.PI / 2).lookAt(new Vector3(nx, 0, ny)), x - nx * 0.6, y - ny * 0.6, 31));
       castShadow((c) => { c.beginPath(); faceOut.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); for (let i = faceOut.length - 1; i >= 0; i--) c.lineTo(faceOut[i][0] - 30, faceOut[i][1] - 60); c.closePath(); c.fill(); }, DK, 0.55, null, F4(200));
       inv('guide', 380, F4(196), 'deck face');
     }
@@ -4125,16 +4232,23 @@ export function create(o) {
     // STACK between the plinth and the left wall, louvred on top, its frost plume over it (the boil-off vent's target was on its
     // face until 2026-12-04; it is on the spillway chute's outer side now, built with the standups) ========
     {
-      const sad = FP.saddle.map(P4), vst = FP.vstack.map(P4);
-      fpr2(MT.wall, MT.frostFlat, sad, 0, DK + 6, 2.2, { uvBox: [40, F4(176), 140, 140] });
+      const sad0 = FP.saddle.map(P4), vst0 = FP.vstack.map(P4);
+      // (2026-12-04, soft corners: their plan corners rounded inside the physics' outline (the saddle's tip 6, its end 4, where
+      // they meet the wall 2; the stack's upright corner 14, its blade's tip 5 (it runs on under the leak bank), its curve's
+      // facets 10) and their top edges rolled 3.5, from 2.2)
+      const sad = cleanPoly(roundPoly(sad0, sad0.map((p, i) => (p[0] <= 40.01 ? 2 : i === 2 ? 6 : i === sad0.length - 2 ? 4 : 8), 8)));
+      const vst = cleanPoly(roundPoly(vst0, vst0.map((p, i) => (i === 0 ? 2 : i === 1 ? 6 : i === vst0.length - 2 ? 14 : i === vst0.length - 1 ? 5 : 10), 8)));
+      // (as soft bodies: their tops' roll-over taken off the distance to the outline, so the acute corners at the wall stay whole;
+      // inset as a fillet they crossed themselves and the tops lost two thirds of their triangles: they rendered dark)
+      { const B = softBody(sad, DK + 6, 3.5, { step: 2, uvBox: [40, F4(176), 140, 140] }); lput(MT.frostFlat, B.top); lput(MT.wall, B.side); }
       // (its straps end on it, 3 short of its edge: one that ran past its curved edge stood in the pump's helix)
       for (let k = 0; k < 3; k++) { const a = P4([50, 214 + k * 24]), b0 = P4([90, 233 + k * 24]); if (!inPoly(sad, (a[0] + b0[0]) / 2, (a[1] + b0[1]) / 2)) continue;
         const Lk = Math.hypot(b0[0] - a[0], b0[1] - a[1]), at = (t) => [a[0] + (b0[0] - a[0]) * t, a[1] + (b0[1] - a[1]) * t]; let t = 1; while (t > 0.5 && !inPoly(sad, ...at(t + 3 / Lk))) t -= 0.01;
         const b = at(t); tube(MT.steelDk, [[a[0], a[1], DK + 6.6], [b[0], b[1], DK + 6.6]], 1.6, 6); }
       castShadow((c) => { c.beginPath(); sad.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, DK + 6, 0.5, null, F4(260));
       inv('guide', 80, F4(270), 'saddle');
-      fpr2(MT.wall, MT.steelLt, vst, 0, 44, 2.2);
-      for (let k = 0; k < 4; k++) { const ly = 396 + k * 9, xr = 40 + (88.6 - 40) * (1 - (ly - 406.3) / (482 - 406.3)), x1 = Math.min(xr - 6, 80); if (x1 - 46 < 10) continue; bake(MT.steelDk, new BoxGeometry(x1 - 46, 3, 4.2), (46 + x1) / 2, F4(ly), 45.4); }
+      { const B = softBody(vst, 44, 3.5, { step: 2 }); lput(MT.steelLt, B.top); lput(MT.wall, B.side); }
+      for (let k = 0; k < 4; k++) { const ly = 396 + k * 9, xr = 40 + (88.6 - 40) * (1 - (ly - 406.3) / (482 - 406.3)), x1 = Math.min(xr - 6, 80); if (x1 - 46 < 10) continue; bake(MT.steelDk, new RoundedBoxGeometry(x1 - 46, 3, 4.2, 2, 1.2), (46 + x1) / 2, F4(ly), 45.2); }
       castShadow((c) => { c.beginPath(); vst.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, 44, 0.5, null, F4(400));
       inv('guide', 56, F4(420), 'vent stack');
       // the plume: a few soft puffs of frost rising off its top, above the vent (glass-like, nothing a ball meets)
@@ -4149,16 +4263,17 @@ export function create(o) {
       bake(MT.yellow, flat(new TorusGeometry(IR - 2.6, 1.9, 10, 112)), IC[0], IC[1], 8);
       const prof = [[0.01, 0], [TR + 3, 0], [TR + 3, 6], [TR, 8], [TR, 100]];
       for (let k = 1; k <= 14; k++) { const t = (k / 14) * (Math.PI / 2); prof.push([TR * Math.cos(t) + 0.01, 100 + 36 * Math.sin(t)]); }
-      bake(MT.frost, new LatheGeometry(prof.map(([r, h]) => new Vector2(r, h)), 72), IC[0], IC[1], 0);
+      bake(MT.frost, new LatheGeometry(roundOpen(prof, 1.5, 6).map(([r, h]) => new Vector2(r, h)), 72), IC[0], IC[1], 0);      // (its foot's flange rounded, 2026-12-04)
       for (const h of [24, 56, 88]) bake(MT.steelLt, flat(new TorusGeometry(TR + 0.8, 2.2, 10, 72)), IC[0], IC[1], h);
       // the sight glass, on the side the camera sees (down the table)
-      bake(MT.steelDk, new BoxGeometry(14, 80, 3), IC[0], IC[1] + TR + 0.6, 54);
-      const lox = new Mesh(new BoxGeometry(9, 50, 3.4), new MeshBasicMaterial({ color: new Color('#46D7FF').multiplyScalar(0.9), toneMapped: false })); lox.position.set(WX(IC[0]), 40, WZ(IC[1] + TR + 1.2)); scene.add(lox);
-      bake(MT.dark, new BoxGeometry(9, 22, 3.4), IC[0], IC[1] + TR + 1.0, 78);
+      // (2026-12-04, soft corners: its frame, the glowing oxygen and the cap over it rounded boxes, their backs inside the tank)
+      bake(MT.steelDk, new RoundedBoxGeometry(14, 80, 3, 2, 1.2), IC[0], IC[1] + TR + 0.6, 54);
+      const lox = new Mesh(new RoundedBoxGeometry(9, 50, 3.4, 2, 1.0), new MeshBasicMaterial({ color: new Color('#46D7FF').multiplyScalar(0.9), toneMapped: false })); lox.position.set(WX(IC[0]), 40, WZ(IC[1] + TR + 1.2)); scene.add(lox);
+      bake(MT.dark, new RoundedBoxGeometry(9, 22, 3.4, 2, 1.0), IC[0], IC[1] + TR + 1.0, 78);
       { const gl = new Mesh(flat(new PlaneGeometry(44, 70)), glowMat('#46D7FF', 0.16)); gl.rotation.x = 0; gl.position.set(WX(IC[0]), 9, WZ(IC[1] + TR + 8)); gl.renderOrder = 6; scene.add(gl); }
       tube(MT.steelLt, [[IC[0], IC[1] - 20, 131], [IC[0], IC[1] - 20, 150]], 3.6, 10);
       bake(MT.red, flat(new TorusGeometry(9, 2, 8, 24)), IC[0], IC[1] - 20, 150);
-      for (let k = 0; k < 3; k++) bake(MT.red, new BoxGeometry(18, 1.6, 2).rotateY(k * Math.PI / 3), IC[0], IC[1] - 20, 150);
+      for (let k = 0; k < 3; k++) bake(MT.red, new CylinderGeometry(0.95, 0.95, 18, 12).rotateZ(Math.PI / 2).rotateY(k * Math.PI / 3), IC[0], IC[1] - 20, 150);      // (round spokes, 2026-12-04)
       word3('LOX', IC[0], IC[1] + 3, 136.2, 7.5);
       castShadow((c) => { c.beginPath(); c.arc(IC[0], IC[1], TR + 3, 0, Math.PI * 2); c.fill(); }, 136, 0.55, null, IC[1]);
       castShadow((c) => { c.beginPath(); c.arc(IC[0], IC[1], IR, 0, Math.PI * 2); c.fill(); }, 8, 0.4, null, IC[1]);
@@ -4175,11 +4290,11 @@ export function create(o) {
     // zb (the floor's top), zt (the walls' top), zBase (their foot), dip, thick, and per side (sd) a, the wall's inner face,
     // and bLow under hSplit: its outer face held in below that height (a flange over the ball's head above it) }
     const sweepU = (plan, fn, floorMat, wallMat) => {
-      const fl = new GB(); sweepFaces(fl, plan, (i) => { const q = fn(i), out = []; for (let k = 0; k <= 10; k++) { const l = q.wIn - 2 * q.wIn * k / 10; out.push([l, q.zb + (q.dip || 0) * (l / q.wIn) * (l / q.wIn)]); } for (let k = 0; k <= 10; k++) out.push([-q.wIn + 2 * q.wIn * k / 10, q.zb - (q.thick || 2.5)]); return out; }); scene.add(new Mesh(fl.geo(), floorMat));
+      const fl = new GB(); sweepFaces(fl, plan, (i) => { const q = fn(i), out = []; for (let k = 0; k <= 10; k++) { const l = q.wIn - 2 * q.wIn * k / 10; out.push([l, q.zb + (q.dip || 0) * (l / q.wIn) * (l / q.wIn)]); } for (let k = 0; k <= 10; k++) out.push([-q.wIn + 2 * q.wIn * k / 10, q.zb - (q.thick || 2.5)]); return out; }, { smooth: true }); scene.add(new Mesh(fl.geo(), floorMat));
       for (const sd of [1, -1]) { const wg = new GB(); sweepFaces(wg, plan, (i) => { const q = fn(i, sd), a = q.a != null ? q.a : q.wIn - 0.5, b = q.wOut, rr = (b - a) / 2, c = (a + b) / 2, out = [[sd * a, q.zBase]];
           for (let k = 0; k <= 10; k++) { const t = Math.PI - k / 10 * Math.PI; out.push([sd * (c + Math.cos(t) * rr), q.zt + Math.sin(t) * rr]); }
           const bl = q.bLow != null ? Math.min(q.bLow, b) : b, step = bl < b - 0.05 && q.hSplit > q.zBase && q.hSplit < q.zt, h1 = step ? Math.min(q.zt, q.hSplit + Math.min(1.2, b - bl)) : (q.zBase + q.zt) / 2, h0 = step ? q.hSplit : h1;
-          out.push([sd * b, h1], [sd * (step ? bl : b), h0], [sd * (step ? bl : b), q.zBase]); const bb = step ? bl : b; for (let k = 1; k < 6; k++) out.push([sd * (bb - (bb - a) * k / 6), q.zBase]); return out; }); scene.add(new Mesh(wg.geo(), wallMat)); }
+          out.push([sd * b, h1], [sd * (step ? bl : b), h0], [sd * (step ? bl : b), q.zBase]); const bb = step ? bl : b; for (let k = 1; k < 6; k++) out.push([sd * (bb - (bb - a) * k / 6), q.zBase]); return out; }, { smooth: true }); scene.add(new Mesh(wg.geo(), wallMat)); }
     };
     // WHERE A FREE BALL CAN BE in this room, as the physics keeps it: its centre clear by R of every wall and post of its
     // floor (not the drops, one-way walls and gates it goes through), on floor 1 on the deck, and reached from the open
@@ -4231,22 +4346,30 @@ export function create(o) {
       // over the plinth inside the island's circle, and the deck's railing where it crosses the deck; R + 4 where it comes down
       // to the deck, walled there. The model's mouth flared to 44: balls on the floor stood in it)
       const wIn = (i) => R + 1.5 + 2.5 * Math.pow(1 - clamp(all[i][3] / 12, 0, 1), 2);
-      const qa = all.map((p, i) => { const z = p[2] - sg[i], zBase = z < 30 ? 0 : z - 8, zt = z + R + 4, h = holdIn(p, Lr[i], wIn(i), wIn(i) + 7, zBase, zt);
-        return { wIn: wIn(i), zb: z + 0.5, zt, zBase, dip: 4 * ss(4, 18, p[3]), h }; });
+      // (2026-12-04, soft corners: its walls rise out of the floor over the mouth's first 22, as the feed line's do, and its floor
+      // meets the table and the deck flush at its two ends; each wall's end a rounded nose)
+      const rise = (i) => 0.08 + 0.92 * ss(0, 22, all[i][3]), flush = (i) => ss(0, 6, all[i][3]) * ss(0, 6, PU.L - all[i][3]);
+      const qa = all.map((p, i) => { const z = p[2] - sg[i], zBase = z < 30 ? 0 : z - 8, zt = z + 0.5 + (R + 3.5) * rise(i), h = holdIn(p, Lr[i], wIn(i), wIn(i) + 7, zBase, zt);
+        return { wIn: wIn(i), zb: z + 0.5 * flush(i), zt, zBase, dip: 4 * ss(4, 18, p[3]), h }; });
       smoothIn(qa.map((q) => q.h)); for (const q of qa) q.wIn = Math.min(q.wIn, q.h[1].bLow - 0.4, q.h[-1].bLow - 0.4);
       sweepU(plan, (i, sd) => { const q = qa[i]; if (!sd) return q; const h = q.h[sd]; return { ...q, a: h.a, wOut: h.b, bLow: h.bLow, hSplit: h.hs }; }, ICE, ICE);
+      for (const i of [0, n - 1]) for (const sd of [1, -1]) { const q = qa[i], h = q.h[sd], r = (h.b - h.a) / 2, o = (h.a + h.b) / 2, x = all[i][0] + Lr[i][0] * sd * o, y = all[i][1] + Lr[i][1] * sd * o;
+        lput(ICE, placed(new CylinderGeometry(r, r, Math.max(0.05, q.zt - q.zBase), 16), x, y, (q.zt + q.zBase) / 2)); lput(ICE, placed(new SphereGeometry(r, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), x, y, q.zt)); }
       // its light: a glow strip along the run's floor
       const gl = new GB(); sweepFaces(gl, plan, (i) => { const z = all[i][2] - sg[i]; return boxProf(qa[i].wIn * 0.55, z + 0.6, z + 0.9); }); scene.add(new Mesh(gl.geo(), new MeshBasicMaterial({ color: new Color('#5FD4FF'), transparent: true, opacity: 0.35, toneMapped: false })));
       // icicles under the outer lip, where the run is up off the floor
       const icM = new MeshPhysicalMaterial({ color: 0xEAF8FF, emissive: new Color('#5FC4F0'), emissiveIntensity: 0.25, transparent: true, opacity: 0.85, roughness: 0.2, clearcoat: 1 });
       for (let i = 4; i < n; i += 4) { const p = all[i], z = p[2] - sg[i]; if (z < 26) continue; for (const sd of [1, -1]) { const L = 4 + 6 * fhHash(i, sd + 3), h = qa[i].h[sd], o = (h.a + h.bLow) / 2, x = p[0] + Lr[i][0] * sd * o, y = p[1] + Lr[i][1] * sd * o;
         if (reachAt(x, y, z - 8 - L, z - 8, 0, Lr[i][0] * sd, Lr[i][1] * sd) || reachAt(x, y, z - 8 - L, z - 8, 1, Lr[i][0] * sd, Lr[i][1] * sd) || reachAt(x, y, z - 8 - L, z - 8, 0, -Lr[i][0] * sd, -Lr[i][1] * sd) || reachAt(x, y, z - 8 - L, z - 8, 1, -Lr[i][0] * sd, -Lr[i][1] * sd)) continue;
-        const m = new Mesh(new CylinderGeometry(1.6, 0, L, 8), icM); m.position.set(WX(x), z - 8 - L / 2, WZ(y)); scene.add(m); } }
+        const m = new Mesh(merge([new CylinderGeometry(1.6, 0.6, L, 10, 1, true).translate(0, -L / 2, 0), new SphereGeometry(0.6, 10, 3, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).translate(0, -L, 0)]), icM); m.position.set(WX(x), z - 8, WZ(y)); scene.add(m); } }      // (2026-12-04: a blunt, rounded tip, not a needle; one mesh each, as before)
       // the cryo-pump's drum where it holds the ball: a frosted steel housing, an amber ring round its intake (22 across, inside
       // the intake's walls: the model's 26.5 stood out over the floor where the walls end)
       { const i = all.findIndex((p) => p[3] >= HS), p = all[Math.max(0, i)], q = all[Math.min(n - 1, i + 2)], d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
-        lput(MT.steelLt, along(new CylinderGeometry(20.6, 20.6, 30, 48, 1, true), p[0], p[1], p[2] + R, d[0], d[1], d[2]));
-        lput(MT.frostPipe, along(new CylinderGeometry(21.8, 21.8, 8, 48, 1, true), p[0], p[1], p[2] + R, d[0], d[1], d[2]));
+        // (2026-12-04, soft corners: a shell 1.5 thick with its ends rounded over and a rolled bead round each rim, and the frost
+        // band a ring with rounded edges: two open cylinders before, paper thin. Nothing of it farther out than the 21.8 it was)
+        lput(MT.steelLt, along(tubeLathe(19.9, 21.4, 30, 0.75, 64), p[0], p[1], p[2] + R, d[0], d[1], d[2]));
+        { const dl = Math.hypot(d[0], d[1], d[2]) || 1; for (const e of [-14.4, 14.4]) lput(MT.steelLt, along(new TorusGeometry(20.65, 1.15, 12, 64).rotateX(Math.PI / 2), p[0] + d[0] / dl * e, p[1] + d[1] / dl * e, p[2] + R + d[2] / dl * e, d[0], d[1], d[2])); }
+        lput(MT.frostPipe, along(tubeLathe(20.9, 21.8, 8, 0.45, 64), p[0], p[1], p[2] + R, d[0], d[1], d[2]));
         TNKB.drumMat = LAMPM('#FFB347', 0.9); lput(TNKB.drumMat, along(new TorusGeometry(20.6, 1.6, 10, 40).rotateX(Math.PI / 2), p[0] - d[0] * 0.6, p[1] - d[1] * 0.6, p[2] + R - d[2] * 0.6, d[0], d[1], d[2]));
         TNKB.drumGlow = new Mesh(flat(new PlaneGeometry(80, 80)), glowMat('#FFB347', 0)); TNKB.drumGlow.position.set(WX(FP.pumpMouth[0]), 1.2, WZ(F4(FP.pumpMouth[1]))); TNKB.drumGlow.renderOrder = 4; scene.add(TNKB.drumGlow);
         inv('moving', p[0], p[1], 'pump drum'); TNKB.info.drum = { at: [+p[0].toFixed(1), +(p[1] - y4).toFixed(1), +(p[2] + R).toFixed(1)], r: 21.8 }; }
@@ -4313,15 +4436,24 @@ export function create(o) {
         const meet = (a, b, c, d) => { const r = [b[0] - a[0], b[1] - a[1]], s = [d[0] - c[0], d[1] - c[1]], den = r[0] * s[1] - r[1] * s[0];
           if (Math.abs(den) < 1e-6) return [(b[0] + c[0]) / 2, (b[1] + c[1]) / 2]; const t = ((c[0] - a[0]) * s[1] - (c[1] - a[1]) * s[0]) / den; return [a[0] + r[0] * t, a[1] + r[1] * t]; };
         const P = [], R = [];
+        // (2026-12-04, soft corners: the vent stack's blade ran down into the bank's top end in a sharp V. The bank now begins up
+        // the blade (S1, inside the stack), so its face meets the blade at C, where the two cross, in an inside round of 12: a
+        // ball in that crook stands 21.8 from C at the nearest, out of the round's reach)
+        const VA = FP.vstack[FP.vstack.length - 2], VT = FP.vstack[FP.vstack.length - 1], W0 = LBD[0][0], U0 = LBD[0][1];
+        // (its side along the blade 2.2 inside the blade's line, so that, grown by 2 with the rest of the bank (whose physics faces
+        // have rad 2; the blade's has none), it stands on the line: on it, a ball against the blade sank 0.96 into the bank)
+        const vd = Math.hypot(VA[0] - VT[0], VA[1] - VT[1]), bx = (VA[0] - VT[0]) / vd, by = (VA[1] - VT[1]) / vd; let nx = -by, ny = bx;
+        if ((45 - (VA[0] + VT[0]) / 2) * nx + (440 - (VA[1] + VT[1]) / 2) * ny < 0) { nx = -nx; ny = -ny; }
+        const C0 = meet(P4([VT[0] + nx * 2.2, VT[1] + ny * 2.2]), P4([VA[0] + nx * 2.2, VA[1] + ny * 2.2]), W0, U0), S1 = [C0[0] + bx * 30, C0[1] + by * 30];
         LBD.forEach((q, k) => { const [W, U, L, B] = q;
-          if (k === 0) { P.push(W); R.push(6); }
+          if (k === 0) { P.push(S1, C0); R.push(0.01, 12); }
           P.push(U, L); R.push(5, 5);
           if (k < LBD.length - 1) { const nx = LBD[k + 1]; P.push(meet(L, B, nx[0], nx[1])); R.push(12); } else { P.push(B); R.push(6); } });
-        const outl = P.concat([[X0 - 8, P[P.length - 1][1]], [X0 - 8, P[0][1]]]), rr = R.concat([0.01, 0.01]);
+        const outl = P.concat([[X0 - 8, P[P.length - 1][1]], [X0 - 8, P[0][1]]]), rr = R.concat([0.01, 0.01]), yW = LBD[0][0][1];
         const bank = cleanPoly(roundPoly(grow(outl, 2), rr, 10));
         const BANKSIDE = rimShade(std({ color: 0x5A7489, roughness: 0.55, metalness: 0.18 }), 0.35);   // (metal 0.5 mirrored the dark room: black, a hole)
         const BANKTOP = std({ color: 0x6A8296, map: MT.frostFlat.map, roughness: 0.48, metalness: 0.35 });
-        fpr2(BANKSIDE, BANKTOP, bank, 0, BH, 3.2, { uvBox: [X0 - 8, P[0][1], 80, 240], dome: 0.3 });
+        fpr2(BANKSIDE, BANKTOP, bank, 0, BH, 3.2, { uvBox: [X0 - 8, yW, 80, 240], dome: 0.3 });
         castShadow((c) => { c.beginPath(); bank.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, BH, 0.5, null, P[0][1] + 100);
         TNKB.leakBank = bank; inv('guide', X0 + 20, (P[0][1] + P[P.length - 1][1]) / 2, 'leak bank'); }
       const GUN = std({ color: 0x3C454F, metalness: 0.8, roughness: 0.34 }), CHR = std({ color: 0xF2F5F8, metalness: 0.92, roughness: 0.15 }), RED = std({ color: 0xC22A1C, roughness: 0.38, metalness: 0.2 });
@@ -4333,7 +4465,7 @@ export function create(o) {
         const hx = x - n[0] * 0.5, hy = y - n[1] * 0.5;
         lput(CHR, placed(new CylinderGeometry(1.2, 1.2, 6, 12), hx, hy, 36));
         lput(RED, placed(flat(new TorusGeometry(6.2, 1.25, 10, 32)), hx, hy, 39));
-        for (let k = 0; k < 3; k++) { const a = k * Math.PI * 2 / 3; lput(RED, new BoxGeometry(6.2, 1.1, 1.1).translate(3.1, 0, 0).rotateY(a).translate(WX(hx), 39, WZ(hy))); }
+        for (let k = 0; k < 3; k++) { const a = k * Math.PI * 2 / 3; lput(RED, new CylinderGeometry(0.6, 0.6, 6.2, 10).rotateZ(Math.PI / 2).translate(3.1, 0, 0).rotateY(a).translate(WX(hx), 39, WZ(hy))); }      // (round spokes, 2026-12-04)
         lput(CHR, placed(new SphereGeometry(1.8, 12, 8), hx, hy, 39.2));
         castShadow((c) => { c.beginPath(); c.ellipse(x - n[0] * 8, y - n[1] * 8, 18, 9, ang + Math.PI / 2, 0, Math.PI * 2); c.fill(); }, 34, 0.42, null, y);
         S.glow = new Mesh(flat(new RingGeometry(0.01, 18, 48)), glowMat('#7FE6FF', 0)); S.glow.position.set(WX(x + n[0] * 12), 0.6, WZ(y + n[1] * 12)); S.glow.renderOrder = 7; scene.add(S.glow);
@@ -4345,11 +4477,14 @@ export function create(o) {
     // ball reaches it) ========
     {
       const S = SIM.SPILLW, sp = rp(S, 2, 0, S.L), plan = sp.map((p) => [p[0], p[1]]), Ls = laterals(plan, false), W = 16;
-      sweep(std({ color: 0x6F8496, roughness: 0.3, metalness: 0.85, side: DoubleSide }), plan, (i) => boxProf(W, sp[i][2] - 1.4, sp[i][2]));
+      // (2026-12-04, soft corners: the floor plate's edges and the side plates' tops rounded over; the sides rise out of the floor
+      // over their first 10, not cut off square; the yellow edges end round)
+      sweep(std({ color: 0x6F8496, roughness: 0.3, metalness: 0.85, side: DoubleSide }), plan, (i) => pillProf(W, sp[i][2] - 1.4, sp[i][2]), { smooth: true });
       // (its sides from 8 in: from the deck's edge itself, a ball on the deck at the edge's ends stood in their first lengths)
       const k8 = Math.max(0, sp.findIndex((p, i) => i > 0 && Math.hypot(p[0] - sp[0][0], p[1] - sp[0][1]) >= 8)), spS = sp.slice(k8), LsS = Ls.slice(k8);
-      for (const sd of [1, -1]) { sweep(M.satin, spS.map((p, i) => [p[0] + LsS[i][0] * sd * (W - 0.8), p[1] + LsS[i][1] * sd * (W - 0.8)]), (i) => boxProf(0.8, spS[i][2] - 1.4, spS[i][2] + 9));
-        tube(MT.yellow, spS.map((p, i) => [p[0] + LsS[i][0] * sd * (W - 0.8), p[1] + LsS[i][1] * sd * (W - 0.8), p[2] + 9.4]), 1.3, 6); }
+      const sAcc = [0]; for (let i = 1; i < spS.length; i++) sAcc.push(sAcc[i - 1] + Math.hypot(spS[i][0] - spS[i - 1][0], spS[i][1] - spS[i - 1][1])); const hS = (i) => 1.6 + 7.4 * ss(0, 10, sAcc[i]);
+      for (const sd of [1, -1]) { sweep(M.satin, spS.map((p, i) => [p[0] + LsS[i][0] * sd * (W - 0.8), p[1] + LsS[i][1] * sd * (W - 0.8)]), (i) => pillProf(0.8, spS[i][2] - 1.4, spS[i][2] + hS(i)), { smooth: true });
+        tube(MT.yellow, spS.map((p, i) => [p[0] + LsS[i][0] * sd * (W - 0.8), p[1] + LsS[i][1] * sd * (W - 0.8), p[2] + hS(i) + 0.4]), 1.3, 8); }
       word3('SPILL', 204, F4(226), DK, 6, -0.5);
       inv('guide', 240, F4(296), 'spillway chute');
     }
@@ -4378,6 +4513,10 @@ export function create(o) {
         return { wIn: wIn(i), zb, zt, zBase, thick: under(i) ? Math.max(1, Math.min(18, zb - HB)) : Math.min(18, Math.max(1, z - 0.5)), h }; });
       smoothIn(ga.map((q) => q.h)); for (const q of ga) q.wIn = Math.min(q.wIn, q.h[1].bLow - 0.4, q.h[-1].bLow - 0.4);
       sweepU(plan, (i, sd) => { const q = ga[i]; if (!sd) return q; const h = q.h[sd]; return { ...q, a: h.a, wOut: h.b, bLow: h.bLow, hSplit: h.hs }; }, CHAN, ORANGE);
+      TNKB.girder = { all, ga };      // (the riser sits under it: THE RISER)
+      // (2026-12-04, soft corners: each wall's end at the mouth a rounded nose, not a flat cut)
+      for (const sd of [1, -1]) { const q = ga[0], h = q.h[sd], r = (h.b - h.a) / 2, o = (h.a + h.b) / 2, x = all[0][0] + Lr[0][0] * sd * o, y = all[0][1] + Lr[0][1] * sd * o;
+        lput(ORANGE, placed(new CylinderGeometry(r, r, Math.max(0.05, q.zt - q.zBase), 16), x, y, (q.zt + q.zBase) / 2)); lput(ORANGE, placed(new SphereGeometry(r, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), x, y, q.zt)); }
       { const gg = new GB(); sweepFaces(gg, plan, (i) => boxProf(1.1, all[i][2] + 0.7, all[i][2] + 0.95)); addM(gg.geo(), std({ color: 0x3A1206, emissive: new Color('#FF7A3A'), emissiveIntensity: 1.2, roughness: 0.4 })); }
       // the mouth: a steel lip on the floor before it; the way up's arrows aim at it (TNKB.neckB)
       { const p0 = all[0], q0 = all[3], dl = Math.hypot(q0[0] - p0[0], q0[1] - p0[1]), d0 = [(q0[0] - p0[0]) / dl, (q0[1] - p0[1]) / dl], n0 = [-d0[1], d0[0]], w0 = wIn(0) + 6;
@@ -4400,7 +4539,8 @@ export function create(o) {
       // (none where a ball reaches it: the first inside the walled stretch, its web clear of the wall across it at lowIn)
       for (let s0 = 64; s0 < sRing - 20; s0 += 85) { const i = all.findIndex((p) => p[3] >= s0); if (i < 0) continue; const p = all[i], z = p[2]; if (z < 34 || touches(p[0], p[1], 8, 0, z - 16)) continue;
         const th = Math.atan2(-(all[Math.min(n - 1, i + 1)][1] - p[1]), all[Math.min(n - 1, i + 1)][0] - p[0]);
-        for (const [w, d] of [[14, 2.2], [2.4, 10]]) { const m = new Mesh(new BoxGeometry(w, z - 16, d), std({ color: 0x4A535C, metalness: 0.7, roughness: 0.38 })); m.position.set(WX(p[0]), (z - 16) / 2, WZ(p[1])); m.rotation.y = th + Math.PI / 2; scene.add(m); }
+        for (const [w, d] of [[14, 2.2], [2.4, 10]]) { const m = new Mesh(new RoundedBoxGeometry(w, z - 16, d, 2, 0.8), std({ color: 0x4A535C, metalness: 0.7, roughness: 0.38 }));      // (its edges rounded, 2026-12-04)
+        m.position.set(WX(p[0]), (z - 16) / 2, WZ(p[1])); m.rotation.y = th + Math.PI / 2; scene.add(m); }
         bake(std({ color: 0x3A424A, metalness: 0.7, roughness: 0.4 }), new RoundedBoxGeometry(22, 0.9, 22, 2, 0.4), p[0], p[1], 0.45); }
       for (let i = 1; i < n; i++) { const a = all[i - 1], b = all[i]; if (b[2] > 8) shadowSeg.push([a[0], a[1], b[0], b[1], (a[2] + b[2]) / 2, 2 * W + 18, 0.2]); }
       inv('guide', 430, F4(360), 'feed line (girder bridge)');
@@ -4410,27 +4550,59 @@ export function create(o) {
     // pipe comes out of its top into the diverter's housing (red, a chrome ring and a vane on top that points the way it is set:
     // onto the deck, or up through the ring), its lamp amber or the way up's cool white
     {
-      const RS = TK.riser, RH = 92;
-      const g = new GB(), sg = new GB(); prism(g, RS, 0, RH, { sideGB: sg, uvBox: [500, F4(12), 60, 60] }); lput(MT.frostDS, sg.geo()); lput(MT.steelLt, g.geo());
-      // (the painting's red bands, round it: 0.3 proud of the physics' outline at most)
-      for (const h of [34, 64]) { const g2 = new GB(); prism(g2, RS.map(([x, y]) => [530 + (x - 530) * 1.004, F4(94) + (y - F4(94)) * 1.003]), h, h + 7, { top: false }); lput(MT.red, g2.geo()); }
+      const RS = TK.riser, RH = 92, GD = TNKB.girder;
+      // (2026-12-04, soft corners: the girder sits ON the riser. Its walls are the riser's width and its floor climbs out of the
+      // riser's top, so a flat cap at 92 cut through it: the walls' tops stood out of the cap in blunt tongues, and a ball on the
+      // line rose through the solid cap. The riser's top now follows the girder's underside (0.6 under it) and is 92 behind it;
+      // its edges roll over at 4, its back corners round at 6, its front's facets at 10)
+      const under = (() => { const S = []; if (GD) for (let i = 0; i < GD.all.length; i++) { const p = GD.all[i], q = GD.ga[i]; if (p[0] > 470 && p[1] > F4(-40) && p[1] < F4(240)) S.push([p[0], p[1], Math.min(q.zBase, q.zb - q.thick) - 0.6]); }
+        return (x, y) => { if (S.length < 2) return RH; let best = 1e9, h = RH; for (let i = 1; i < S.length; i++) { const a = S[i - 1], b = S[i], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1e-9, t = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / L2, 0, 1), ex = a[0] + dx * t - x, ey = a[1] + dy * t - y, d = ex * ex + ey * ey; if (d < best) { best = d; h = a[2] + (b[2] - a[2]) * t; } } return h; }; })();
+      const RSr = resampleClosed(cleanPoly(roundPoly(RS, RS.map((p, i) => (i < 2 ? 6 : 10)), 8)), 2);
+      { const B = softBody(RSr, RH, 4, { hAt: under, step: 2, uvBox: [500, F4(12), 60, 60] }); lput(MT.frostDS, B.side); lput(MT.steelLt, B.top); }
+      // (the painting's red bands, round it: 0.3 proud of the physics' outline at most; both under the girder's foot)
+      for (const h of [12, 32]) { const g2 = new GB(); prism(g2, RSr.map(([x, y]) => [530 + (x - 530) * 1.004, F4(94) + (y - F4(94)) * 1.003]), h, h + 7, { top: false, smooth: true }); lput(MT.red, g2.geo()); }
       castShadow((c) => { c.beginPath(); RS.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, RH, 0.55, null, F4(150));
-      const hx = 530, hy = F4(46), H0 = RH, H1 = 146;
-      // (a port in its side where the chute to the deck leaves it, toward the left, from the riser's top to 134: whole, the ball
-      // went out through its wall)
-      { const P0 = H0, P1 = 134, gap = 0.75;
-        bake(MT.redDS, new CylinderGeometry(24, 24, P1 - P0, 40, 1, true, 1.5 * Math.PI + gap, 2 * Math.PI - 2 * gap), hx, hy, (P0 + P1) / 2);
-        bake(MT.redDS, new CylinderGeometry(24, 24, H1 - P1, 40, 1, true), hx, hy, (P1 + H1) / 2); bake(MT.redDS, flat(new CircleGeometry(24, 40)), hx, hy, H1);
-        bake(MT.darkDS, new CylinderGeometry(23.4, 23.4, P1 - P0, 40, 1, true, 1.5 * Math.PI + gap, 2 * Math.PI - 2 * gap), hx, hy, (P0 + P1) / 2); }
-      bake(M.chrome, flat(new TorusGeometry(19, 2.6, 10, 40)), hx, hy, H1 + 0.6);
-      bake(MT.steelDk, new CylinderGeometry(17, 17, 1, 32), hx, hy, H1 + 0.3);
+      // THE DIVERTER's DRUM (2026-12-04, soft corners): one red shell 1.5 thick, its top rolled over at 3 into the lid; open where
+      // the line goes in (front), where it goes on up (back) and at the port to the deck's chute (left), each opening's edge a
+      // rolled red lip, so the ball goes through openings and never through its wall; its dark inside seen through them. 6
+      // taller (for the ball's top at the back opening) and 4 wider (radius 28, for its wall to stand between the openings)
+      const hx = 530, hy = F4(46), H0 = RH, H1 = 152, DR = 28, DW = 1.5, HR = H1 - 3; TNKB.drumR = DR;
+      { // (the openings' sides stand inside the girder's walls (their inner faces 17.5 out), so only their arches show over the line)
+        const OP = [{ c: 0, w: 19.5, top: 138, rc: 7 }, { c: Math.PI, w: 19.5, top: 147, rc: 7 }, { c: 1.5 * Math.PI, w: 16.4, top: 134, rc: 6 }];
+        const dAng = (a, c) => { let d = a - c; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
+        const loAt = (th) => { let lo = H0; for (const o of OP) { const d = dAng(th, o.c); if (Math.abs(d) >= Math.PI / 2) continue; const dx = DR * Math.abs(Math.sin(d)); if (dx > o.w) continue;
+          lo = Math.max(lo, dx < o.w - o.rc ? o.top : o.top - o.rc + Math.sqrt(Math.max(0, o.rc * o.rc - (dx - (o.w - o.rc)) ** 2))); } return lo; };
+        // the columns round the drum: even steps, each opening's edge just outside and just inside it, its corners finely
+        const T = []; for (let k = 0; k < 144; k++) T.push(k / 144 * 2 * Math.PI);
+        for (const o of OP) { const e = Math.asin(o.w / DR), ec = Math.asin((o.w - o.rc) / DR); for (const sg of [-1, 1]) { T.push(o.c + sg * e - 1e-4, o.c + sg * e + 1e-4); for (let j = 1; j < 8; j++) T.push(o.c + sg * (ec + (e - ec) * j / 8)); } }
+        const col = T.map((a) => { const th = ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); return { th, lo: loAt(th) }; }).sort((p, q) => p.th - q.th);
+        for (const [r0, mat, sgn] of [[DR, MT.redDS, 1], [DR - DW, MT.darkDS, -1]]) {
+          const g = new GB(), vtx = (th, h) => g.v(WX(hx + r0 * Math.sin(th)), h, WZ(hy + r0 * Math.cos(th)), sgn * Math.sin(th), 0, sgn * Math.cos(th));
+          for (let k = 0; k < col.length; k++) { const A = col[k], B = col[(k + 1) % col.length]; let tb = B.th; if (k === col.length - 1) tb += 2 * Math.PI; if (tb - A.th < 1e-7) continue;
+            if (A.lo >= HR - 0.01 && B.lo >= HR - 0.01) continue; const a0 = vtx(A.th, Math.min(A.lo, HR)), a1 = vtx(A.th, HR), b1 = vtx(tb, HR), b0 = vtx(tb, Math.min(B.lo, HR)); g.quad(a0, a1, b1, b0); }
+          lput(mat, g.geo()); }
+        // the roll-over into the lid, and the lid
+        bake(MT.redDS, new LatheGeometry(roundOpen([[DR, HR - 0.01], [DR, H1], [0, H1]], 3, 10).map(([r, h]) => new Vector2(Math.max(0, r), h - H1)), 64), hx, hy, H1);
+        // each opening's lip: a red bead along its edge, over the shell's cut
+        for (const o of OP) { const e = o.w - o.rc, pts = [[-o.w, H0 - 2], [-o.w, o.top - o.rc]];
+          for (let j = 1; j <= 8; j++) { const t = Math.PI / 2 * j / 8; pts.push([-e - o.rc * Math.cos(t), o.top - o.rc + o.rc * Math.sin(t)]); }
+          for (let j = 1; j < 12; j++) pts.push([-e + 2 * e * j / 12, o.top]);
+          for (let j = 0; j <= 8; j++) { const t = Math.PI / 2 * j / 8; pts.push([e + o.rc * Math.sin(t), o.top - o.rc * (1 - Math.cos(t))]); }
+          pts.push([o.w, H0 - 2]);
+          const rl = DR - DW / 2, P3 = pts.map(([dx, h]) => { const th = o.c + Math.asin(clamp(dx / DR, -1, 1)); return [hx + rl * Math.sin(th), hy + rl * Math.cos(th), h]; });
+          tube(MT.redDS, P3, 1.15, 10, false); } }
+      // (the vane's seat: a steel disc, its rim rounded)
+      bake(MT.steelDk, new LatheGeometry(roundOpen([[21, -0.4], [21, 1.1], [0, 1.1]], 1.2, 6).map(([r, h]) => new Vector2(r, h)), 48), hx, hy, H1);
+      bake(M.chrome, flat(new TorusGeometry(23, 2.6, 12, 56)), hx, hy, H1 + 0.6);
       const vane = new Group(); vane.position.set(WX(hx), H1 + 1.2, WZ(hy)); scene.add(vane);
-      vane.add(atPos(new Mesh(new CylinderGeometry(2.2, 2.2, 7, 10), M.chrome), 0, 3.5, 0));
+      vane.add(atPos(new Mesh(new CylinderGeometry(2.2, 2.2, 7, 20), M.chrome), 0, 3.5, 0));
       vane.add(atPos(new Mesh(new RoundedBoxGeometry(24, 6, 2, 2, 0.8), M.chrome), 8, 7, 0));
-      vane.add(atPos(new Mesh(new ConeGeometryLite(4.6, 8), M.chrome), 22, 7, 0));
+      // (its pointer's tip a ball, not a needle)
+      vane.add(atPos(new Mesh(new CylinderGeometry(0.85, 4.6, 7.2, 24).rotateZ(-Math.PI / 2), M.chrome), 21.6, 7, 0));
+      vane.add(atPos(new Mesh(new SphereGeometry(0.95, 12, 8), M.chrome), 25.2, 7, 0));
       TNKB.divLamp = LAMPM('#FFB43C', 0.9);
       vane.add(atPos(new Mesh(new SphereGeometry(3.6, 16, 10), TNKB.divLamp), 0, 11, 0));
-      TNKB.divHalo = new Mesh(flat(new PlaneGeometry(44, 44)), glowMat('#FFB43C', 0.28)); TNKB.divHalo.position.set(WX(hx), H1 + 16, WZ(hy)); TNKB.divHalo.renderOrder = 6; scene.add(TNKB.divHalo);
+      TNKB.divHalo = new Mesh(flat(new PlaneGeometry(52, 52)), glowMat('#FFB43C', 0.28)); TNKB.divHalo.position.set(WX(hx), H1 + 16, WZ(hy)); TNKB.divHalo.renderOrder = 6; scene.add(TNKB.divHalo);
       // its settings: toward the deck's chute (down its left side) and up the line (to the ring); the vane turns between them
       Object.assign(TNKB, { vane, vDeck: Math.PI, vUp: Math.PI / 2, vCur: Math.PI });
       vane.rotation.y = Math.PI;
@@ -4444,13 +4616,13 @@ export function create(o) {
       // (its floor sunk by the slope where it is steep, R (1 / cos - 1): the ball is drawn R over its path, so on a 67 degree drop
       // a flat floor at the path stood 9 into it)
       const sag = (A, i) => { const a = A[Math.max(0, i - 1)], b = A[Math.min(A.length - 1, i + 1)], dp = Math.hypot(b[0] - a[0], b[1] - a[1]), dz = Math.abs(b[2] - a[2]), L3 = Math.hypot(dp, dz) || 1; return Math.min(22, KK.R * (L3 / Math.max(dp, 1e-3) - 1)); };
-      let sOut = 0; for (let sv = 0; sv <= r.L; sv += 1) { const p = SIM.railPos(r, sv); if (Math.hypot(p[0] - 530, p[1] - F4(46)) > 24.5) { sOut = sv; break; } }
+      let sOut = 0; for (let sv = 0; sv <= r.L; sv += 1) { const p = SIM.railPos(r, sv); if (Math.hypot(p[0] - 530, p[1] - F4(46)) > (TNKB.drumR || 24) + 0.5) { sOut = sv; break; } }
       const hi = rp(r, 2, sOut, s0 + 2), hp = hi.map((p) => [p[0], p[1]]), Lh = laterals(hp, false);
-      if (hi.length > 1) { sweep(std({ color: 0x6F8496, roughness: 0.3, metalness: 0.85, side: DoubleSide }), hp, (i) => boxProf(W, hi[i][2] - sag(hi, i) - 1.4, hi[i][2] - sag(hi, i)));
-        for (const sd of [1, -1]) { sweep(M.satin, hp.map((p, i) => [p[0] + Lh[i][0] * sd * W, p[1] + Lh[i][1] * sd * W]), (i) => boxProf(0.65, hi[i][2] - 1.4, hi[i][2] + 10)); tube(M.chrome, hi.map((p, i) => [p[0] + Lh[i][0] * sd * W, p[1] + Lh[i][1] * sd * W, p[2] + 10.6]), 1.1, 6); } }
+      if (hi.length > 1) { sweep(std({ color: 0x6F8496, roughness: 0.3, metalness: 0.85, side: DoubleSide }), hp, (i) => pillProf(W, hi[i][2] - sag(hi, i) - 1.4, hi[i][2] - sag(hi, i)), { smooth: true });
+        for (const sd of [1, -1]) { sweep(M.satin, hp.map((p, i) => [p[0] + Lh[i][0] * sd * W, p[1] + Lh[i][1] * sd * W]), (i) => pillProf(0.65, hi[i][2] - 1.4, hi[i][2] + 10), { smooth: true }); tube(M.chrome, hi.map((p, i) => [p[0] + Lh[i][0] * sd * W, p[1] + Lh[i][1] * sd * W, p[2] + 10.6]), 1.1, 8); } }
       const lo = rp(r, 2, s0, r.L), lp = lo.map((p) => [p[0], p[1]]), Ll = laterals(lp, false);
-      sweep(std({ color: 0x6F8496, roughness: 0.3, metalness: 0.85, side: DoubleSide }), lp, (i) => boxProf(W, Math.max(DK - 1.4, lo[i][2] - sag(lo, i) - 1.4), Math.max(DK, lo[i][2] - sag(lo, i))));
-      for (const sd of [1, -1]) { sweep(M.satin, lp.map((p, i) => [p[0] + Ll[i][0] * sd * W, p[1] + Ll[i][1] * sd * W]), (i) => boxProf(0.65, DK, Math.max(DK + 12, lo[i][2] + R))); tube(M.chrome, lo.map((p, i) => [p[0] + Ll[i][0] * sd * W, p[1] + Ll[i][1] * sd * W, Math.max(DK + 12, p[2] + R) + 0.6]), 1.1, 6); }
+      sweep(std({ color: 0x6F8496, roughness: 0.3, metalness: 0.85, side: DoubleSide }), lp, (i) => pillProf(W, Math.max(DK - 1.4, lo[i][2] - sag(lo, i) - 1.4), Math.max(DK, lo[i][2] - sag(lo, i))), { smooth: true });
+      for (const sd of [1, -1]) { sweep(M.satin, lp.map((p, i) => [p[0] + Ll[i][0] * sd * W, p[1] + Ll[i][1] * sd * W]), (i) => pillProf(0.65, DK, Math.max(DK + 12, lo[i][2] + R)), { smooth: true }); tube(M.chrome, lo.map((p, i) => [p[0] + Ll[i][0] * sd * W, p[1] + Ll[i][1] * sd * W, Math.max(DK + 12, p[2] + R) + 0.6]), 1.1, 8); }
       for (let i = 1; i < lo.length; i++) { const a = lo[i - 1], b = lo[i]; deckSh.push([(c) => { c.lineWidth = 2 * W; c.lineCap = 'round'; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); }, Math.max(1, (a[2] + b[2]) / 2 - DK), 0.25]); }
       inv('guide', 490, F4(50), 'diverter chute');
     }
@@ -4460,8 +4632,11 @@ export function create(o) {
     {
       const RF = MT.steelLt, x0 = FP.frames.x + 5, ya = F4(FP.frames.ys[0] - 26), yb = F4(FP.frames.ys[2] + 26);
       // (a frame overhead, from over a ball's top: with the targets down a ball rolls to the wall under it)
-      pr(RF, [[x0, ya], [560, ya], [560, yb], [x0, yb]], 32, 46, { bottom: true });
-      for (const ly of [304, 420]) { const g = new GB(); filletPrism(g, [[538, F4(ly) - 5], [560, F4(ly) - 5], [560, F4(ly) + 5], [538, F4(ly) + 5]], 0, 30, 2.2); lput(RF, g.geo()); }
+      // (2026-12-04, soft corners: the bar 7 wide, so its top a half round (3.5), its ends round, its underside kept; each end plate's free
+      // end a half round of 5, as the physics' plate is (a capsule, rad 5): square, it stood 5 short of where a ball bounces)
+      { const AB = cleanPoly(roundPoly([[x0, ya], [560, ya], [560, yb], [x0, yb]], 3.4, 8)), B = softBody(AB, 46, 3.5, { step: 1, base: 32 }), g = new GB(); prism(g, AB, 32, 46, { top: false, sides: false, bottom: true }); lput(RF, B.top); lput(RF, B.side); lput(RF, g.geo()); }
+      for (const ly of [304, 420]) { const y0 = F4(ly), P = [[560, y0 - 5], [538, y0 - 5]]; for (let k = 1; k < 12; k++) { const t = -Math.PI / 2 - k / 12 * Math.PI; P.push([538 + 5 * Math.cos(t), y0 + 5 * Math.sin(t)]); } P.push([538, y0 + 5], [560, y0 + 5]);
+        const g = new GB(); filletPrism(g, P, 0, 30, 2.2); lput(RF, g.geo()); }
       for (let ly = FP.frames.ys[0] - 20; ly <= FP.frames.ys[2] + 20; ly += 13) bake(MT.steelDk, new SphereGeometry(1.8, 8, 6), x0 + 2, F4(ly), 46);
       castShadow((c) => c.fillRect(538, F4(299), 22, 126), 46, 0.45, null, F4(362));
       inv('guide', 554, F4(362), 'ring frame arch');
@@ -4473,8 +4648,9 @@ export function create(o) {
       { const m = new Mesh(new CylinderGeometry(18.6, 18.6, 44, 32, 1, true), MT.darkDS); m.position.set(WX(hx), -22, WZ(hy)); scene.add(m); const b = new Mesh(flat(new CircleGeometry(18.6, 32)), MT.dark); b.position.set(WX(hx), -43.5, WZ(hy)); scene.add(b); }
       { const m = new Mesh(flat(new RingGeometry(15.4, 21, 48, 1)), std({ map: HAZ_RING, roughness: 0.45, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); m.position.set(WX(hx), 0.3, WZ(hy)); m.renderOrder = 1; scene.add(m); }
       put('chrome', placed(flat(new TorusGeometry(15.6, 0.9, 8, 40)), hx, hy, 0.0));
-      const lid = new Mesh(new CylinderGeometry(13.5, 13.5, 0.7, 36), MT.wallLt); lid.position.set(WX(hx), 0.36, WZ(hy - 36)); scene.add(lid);
-      put('chrome', placed(new CylinderGeometry(4.4, 4.4, 0.3, 20), hx, hy - 36, 0.75));
+      // (the lid 0.4 thick with its rim rolled over, its knob a low dome: 2026-12-04)
+      const lid = new Mesh(new LatheGeometry(roundOpen([[13.5, 0], [13.5, 0.45], [0, 0.45]], 0.4, 5).map(([r, h]) => new Vector2(r, h)), 48), MT.wallLt); lid.position.set(WX(hx), 0, WZ(hy - 36)); scene.add(lid);
+      put('chrome', placed(new LatheGeometry(roundOpen([[4.4, 0], [4.4, 0.3], [0, 0.3]], 0.28, 5).map(([r, h]) => new Vector2(r, h)), 28), hx, hy - 36, 0.45));
       const glow = new Mesh(flat(new PlaneGeometry(60, 60)), glowMat('#FFD25A', 0.1)); glow.position.set(WX(hx), 1.2, WZ(hy)); glow.renderOrder = 2; scene.add(glow);
       inv('hole', hx, hy, k ? 'drain line hatch' : 'way-in hatch');
       return { glow, cur: 0, x: hx, y: hy };
@@ -4533,8 +4709,13 @@ export function create(o) {
       { const thL = WL.a0 * D2R - 0.15, lipP = [];
         for (let k = 0; k < 12; k++) { const r = WR0 - WL.pitch * k / 11; lipP.push([WC[0] + Math.cos(thL) * r, WC[1] + Math.sin(thL) * r]); }
         for (let phi = 0; ; phi += 0.02) { const r = WR0 - WL.pitch - WL.pitch * phi / (2 * Math.PI); if (r < WRE + 4) break; lipP.push([WC[0] + Math.cos(thL + phi) * r, WC[1] + Math.sin(thL + phi) * r]); }
-        const L = roundOpen(lipP.slice(0, 1).concat(lipP.slice(8)), 18, 10), plan = L.map((p) => [p[0], F4(p[1])]), g = new GB(), T6 = 6;
-        sweepFaces(g, plan, (i) => { const r = Math.hypot(L[i][0] - WC[0], L[i][1] - WC[1]), zb = hAt(r) - 3, zt = hAt(r) + 19, rr = T6 / 2, out = [[-rr, zb], [-rr, zt]]; for (let k = 1; k < 10; k++) { const a = Math.PI - k / 10 * Math.PI; out.push([Math.cos(a) * rr, zt + Math.sin(a) * rr]); } out.push([rr, zt]); out.push([rr, zb]); return out; });
+        // (2026-12-04, soft corners: the corner where the straight run turns into the spiral rounded at 12. Filleted on the closely
+        // spaced points it was capped at under 2: a mitre. Now the run goes straight in to the corner and the round joins the
+        // spiral where its tangent does)
+        const rC = WR0 - WL.pitch, C = [WC[0] + Math.cos(thL) * rC, WC[1] + Math.sin(thL) * rC], rp1 = -WL.pitch / (2 * Math.PI), tx = rp1 * Math.cos(thL) - rC * Math.sin(thL), ty = rp1 * Math.sin(thL) + rC * Math.cos(thL), tl = Math.hypot(tx, ty);
+        const F = roundOpen([lipP[0], C, [C[0] + tx / tl * 40, C[1] + ty / tl * 40]], 12, 10); F.pop(); const tLen = Math.hypot(F[F.length - 1][0] - C[0], F[F.length - 1][1] - C[1]);
+        const L = F.concat(lipP.slice(12 + Math.ceil((tLen + 0.5) / (0.02 * rC)))), plan = L.map((p) => [p[0], F4(p[1])]), g = new GB(), T6 = 6;
+        sweepFaces(g, plan, (i) => { const r = Math.hypot(L[i][0] - WC[0], L[i][1] - WC[1]), zb = hAt(r) - 3, zt = hAt(r) + 19, rr = T6 / 2, out = [[-rr, zb], [-rr, zt]]; for (let k = 1; k < 10; k++) { const a = Math.PI - k / 10 * Math.PI; out.push([Math.cos(a) * rr, zt + Math.sin(a) * rr]); } out.push([rr, zt]); out.push([rr, zb]); return out; }, { smooth: true });
         addM(g.geo(), LIPM);
         const e = L[L.length - 1], r = Math.hypot(e[0] - WC[0], e[1] - WC[1]); bake(LIPM, new SphereGeometry(3, 16, 8), e[0], F4(e[1]), hAt(r) + 19);
         TNKB.info.well = { C: WC, R0: WR0, heart: WRE, lipPts: lipP.length, lip0: lipP[0].map((v) => +v.toFixed(2)) }; }
@@ -4617,7 +4798,7 @@ export function create(o) {
       for (const gx of FP.lanes.guides) {
         const a = F4(FP.lanes.g0), b = F4(FP.lanes.g1);
         const g = new GB(); filletPrism(g, [[gx - 2.6, a], [gx + 2.6, a], [gx + 2.6, b], [gx - 2.6, b]], DK, DK + 14, 1.6); lput(MT.steelLt, g.geo());
-        for (const y of [a, b]) { tube(M.chrome, [[gx, y, DK], [gx, y, DK + 22]], 4.2, 12); acorn(gx, y, DK + 22, 4.0); deckSh.push([(c) => { c.beginPath(); c.arc(gx, y, 4.4, 0, Math.PI * 2); c.fill(); }, 22, 0.45]); }
+        for (const y of [a, b]) { tube(M.chrome, [[gx, y, DK], [gx, y, DK + 22]], 4.2, 24); acorn(gx, y, DK + 22, 4.0); deckSh.push([(c) => { c.beginPath(); c.arc(gx, y, 4.4, 0, Math.PI * 2); c.fill(); }, 22, 0.45]); }
         deckSh.push([(c) => { c.fillRect(gx - 3, a, 6, b - a); }, 14, 0.4]);
       }
       const LN = SIM.LANES.find((q) => q.room === 4);
