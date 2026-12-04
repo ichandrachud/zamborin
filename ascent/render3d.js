@@ -4350,6 +4350,20 @@ export function create(o) {
       for (const h of H) for (const sd of [1, -1]) { const q = h[sd]; q.b = Math.max(q.b, q.bLow); q.a = Math.min(q.a, q.bLow - 1.6); } };
     // the room's ice: frosted, lit from within, a clear coat
     const ICE = new MeshPhysicalMaterial({ color: 0xE2F6FF, map: frostT(5, 1), emissive: new Color('#3FA9E0'), emissiveIntensity: 0.32, transparent: true, opacity: 0.88, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 1.0 });
+    // A BALL UNDER THE ICE (2026-12-04, the owner on the ice run over the deck: "when a ball goes under it, it can still be seen.
+    // It should look like the ball is going under"). The ghost no longer draws it in this room (render: the ball). The ice
+    // itself shows it, as frosted ice would: where the ice stands between the eye and the ball, a soft shape the ball's size,
+    // darker than the ice and of its blue, a little lighter at its middle (it is round), with no highlight of its own. Per
+    // pixel, from the ball's place (TNKB.frost, set each frame): nothing of it on ice that is behind the ball.
+    TNKB.frost = { ball: { value: new Float32Array([0, -1e4, 0, R]) }, k: { value: 0 } };
+    ICE.onBeforeCompile = (sh) => {
+      sh.uniforms.uFrostBall = TNKB.frost.ball; sh.uniforms.uFrostK = TNKB.frost.k;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFrostW;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvFrostW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFrostW;\nuniform vec4 uFrostBall;\nuniform float uFrostK;').replace('#include <opaque_fragment>',
+        'if (uFrostK > 0.0) { vec3 fR = normalize(vFrostW - cameraPosition); float fTB = dot(uFrostBall.xyz - cameraPosition, fR), fD = length(cameraPosition + fR * fTB - uFrostBall.xyz);\n' +
+        '  float fM = uFrostK * step(length(vFrostW - cameraPosition), fTB) * (1.0 - smoothstep(uFrostBall.w * 0.4, uFrostBall.w * 1.2, fD)), fC = 1.0 - smoothstep(0.0, uFrostBall.w, fD);\n' +
+        '  outgoingLight = mix(outgoingLight, mix(vec3(0.05, 0.11, 0.21), vec3(0.15, 0.28, 0.42), fC * fC), fM * 0.6); diffuseColor.a = mix(diffuseColor.a, 1.0, fM * 0.8); }\n#include <opaque_fragment>'); };
+    ICE.customProgramCacheKey = () => 'iceFrost';
     {
       for (const g0 of PU.gate) { tube(M.chrome, [[g0[0], g0[1], 0], [g0[0], g0[1], 26]], 4.6, 14); acorn(g0[0], g0[1], 26, 4.4); castShadow((c) => { c.beginPath(); c.arc(g0[0], g0[1], 5, 0, Math.PI * 2); c.fill(); }, 26, 0.45, null, g0[1]); inv('post', g0[0], g0[1], 'pump intake post'); }
       const all = rp(PU, 3, 0, PU.L), plan = all.map((p) => [p[0], p[1]]), n = all.length, Lr = laterals(plan, false);
@@ -7058,7 +7072,7 @@ export function create(o) {
     const orbiting = CAPm && w.phase === 'won' && w.room === 5 && !FX.noOrbit;
     if (orbiting && CAPB.wonAt == null) CAPB.wonAt = clock; else if (!orbiting) CAPB.wonAt = null;
     const show = w.phase !== 'drain' && w.phase !== 'over' && (!(w.phase === 'won' && w.y < -100) || orbiting);
-    ball.visible = ballBlob.visible = show && !FX.noBall; ghost.visible = false;
+    ball.visible = ballBlob.visible = show && !FX.noBall; ghost.visible = false; if (TNKB.frost) TNKB.frost.k.value = 0;
     if (show) {
       // (a ball on the tank's gantry rides at its height, and its shadow falls on the gantry; on the gym's pier, the same)
       let floorH = w.rail < 0 && w.fl === 1 ? deckOf(w.room) : 0;
@@ -7092,7 +7106,13 @@ export function create(o) {
       }
       if (orbiting) { const r = SIM.RAMP_O, lap = r.L - r.joinS, sv = r.joinS + ((REDUCED ? 0 : (clock - CAPB.wonAt) * 300) % lap), q = SIM.railPos(r, sv); bx = q[0]; by = q[1]; h = q[2] + R; ballFall.h = h; }
       ball.position.set(WX(bx), h, WZ(by));
-      ghost.visible = w.hold < 0 && !FX.noBall && !under; ghost.position.copy(ball.position);
+      // (the fuel tanks, 2026-12-04: no ghost in this room. The owner: a ball crossing under the feed line's girder "travels
+      // over the ramp as if it is an image on the ground", and under the ice run "it can still be seen". Under the girder, the
+      // drum's housing and the apron the ball is hidden, as it would be; under the ice the ice itself shows it, frosted
+      // (TNKB.frost, with the ice). The other rooms keep their ghost until each is looked at.)
+      const room4 = TNKm && w.room === 4;
+      ghost.visible = w.hold < 0 && !FX.noBall && !under && !room4; ghost.position.copy(ball.position);
+      if (TNKB.frost) { TNKB.frost.k.value = room4 && ball.visible && !under ? 1 : 0; TNKB.frost.ball.value.set([ball.position.x, ball.position.y, ball.position.z, R]); }
       const blobH = ENGm && w.room === 3 && floorH > 0 && floorH < deckOf(3) ? 0 : floorH;
       const up = Math.max(0, h - R - blobH), sz = 30 + up * 0.35;
       ballBlob.position.set(WX(bx) + LX * up, blobH + 0.5, WZ(by) + LY * up); ballBlob.scale.set(sz, 1, sz * 1.08);
