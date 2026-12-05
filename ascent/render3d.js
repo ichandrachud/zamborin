@@ -69,7 +69,7 @@ const CABINET = false;      // (2026-12-01: no cabinet; the backdrop stands behi
 // THE ROOMS WITH SOFT CORNERS (2026-12-04, owner: "Everything needs to have soft graceful corners"). A shared builder (the
 // posts' nuts, the slings' rubber, the flaps, the side walls, the slab between floors) draws its soft form only in these rooms,
 // so every other room stays as it was until it is given its own pass
-const SOFT_ROOMS = [4];
+const SOFT_ROOMS = [4, 5];
 const CAB_X0 = -22, CAB_X1 = 622;          // the cabinet's outer faces
 const CAB_TOP = -3150;      // the cabinet's top end, over the rocket's capsule (it was -150, over the hall's roof, before the rocket)
 // the apron: from the gym's floor to the lockdown bar. A lip, nothing on it: it was 182 tall and carried two rules
@@ -1183,7 +1183,30 @@ export function create(o) {
     const HS = { H: 26, bev: 7, face: 0.5, round: 9, slH: 18, slBev: 5, lift: 10, plate: 2.4, step: 2 };
     // each room's base colour, and its art: the picture, where it sits on each side's plastic ([px, py] of the picture at the
     // left side's room-local [x, y], sw px of it across the plastic) and each sling's crop ([px, py] at its middle, sw px)
-    const HOUSE_LOOK = { 4: { col: 0x1C3A5E, file: 'fh-art-tanks.jpg', at: [[480, 200, 150, 905, 900], [1370, 160, 462, 918, 1000]], sling: [[235, 390, 360], [1372, 165, 320]] } };
+    const HOUSE_LOOK = { 4: { col: 0x1C3A5E, file: 'fh-art-tanks.jpg', at: [[480, 200, 150, 905, 900], [1370, 160, 462, 918, 1000]], sling: [[235, 390, 360], [1372, 165, 320]] },
+      // (the capsule, 2026-12-05: the model's own, fh-dress.js FH_PRINT[5]: the astronaut in his couch on the left, the Earth in
+      // the window on the right)
+      5: { col: 0x1F5A63, file: 'fh-art-capsule.jpg', at: [[270, 250, 128, 900, 760], [1250, 400, 470, 930, 760]], sling: [[712, 230, 300], [1010, 250, 330]] } };
+    // THE PADDED INLANE (the capsule, play.js HOUSE_PAD): a cream cushion over the house's inlane face, from the post's tip down
+    // the owner's curve to the flipper, its front 0.3 behind the wall's line (the house's own face 0.5), tufted with buttons;
+    // its ends roll down to the floor. The ball rolling along it slows (play.js PAD_ROLL), so a held flipper catches it
+    const PADM = rimShade(new MeshPhysicalMaterial({ color: 0xE6D8B8, roughness: 0.72, sheen: 0.8, sheenRoughness: 0.45, sheenColor: new Color(0xFFF2D8) }), 0.45);
+    const PADB = std({ color: 0x9C8A66, roughness: 0.5 });
+    const padInlane = (H, P) => {
+      const gl = H.guide.slice(13), Lg = laterals(gl, false), mid = Math.floor(gl.length / 2);
+      const sd = inPoly(P, gl[mid][0] + Lg[mid][2] * 5, gl[mid][1] + Lg[mid][3] * 5) ? 1 : -1;
+      const sv = [0]; for (let i = 1; i < gl.length; i++) sv.push(sv[i - 1] + Math.hypot(gl[i][0] - gl[i - 1][0], gl[i][1] - gl[i - 1][1])); const Lc = sv[sv.length - 1];
+      const top = (i) => 5 + 13 * ss(0, 10, sv[i]) * ss(0, 10, Lc - sv[i]), rr = 3, U = 0.3;      // (its top 18: under the house's rolled edge, which starts at 19)
+      const g = new GB(); sweepFaces(g, gl, (i) => { const zt = top(i), out = [[sd * 6, 0], [sd * U, 0], [sd * U, zt - rr]];
+        for (let k = 1; k <= 6; k++) { const a = k / 6 * Math.PI / 2; out.push([sd * (U + rr - Math.cos(a) * rr), zt - rr + Math.sin(a) * rr]); } out.push([sd * 6, zt]); return out; }, { smooth: true });
+      const m = new Mesh(g.geo(), PADM); m.userData.part = 'padded inlane'; scene.add(m);
+      // (its buttons: every 11 along it, at its middle's height, set in so their fronts stay 0.1 behind the line)
+      const bg = []; for (let i = 1, acc = 0; i < gl.length - 1; i++) { acc += sv[i] - sv[i - 1]; if (acc < 11 || sv[i] < 9 || Lc - sv[i] < 9) continue; acc = 0;
+        bg.push(placed(new SphereGeometry(1.1, 10, 6), gl[i][0] + Lg[i][2] * sd * (U + 1.2), gl[i][1] + Lg[i][3] * sd * (U + 1.2), top(i) * 0.5)); }
+      if (bg.length) { const bm = new Mesh(merge(bg), PADB); bm.userData.part = 'padded inlane'; scene.add(bm); }
+      inv('guide', gl[mid][0], gl[mid][1], 'padded inlane');
+      return { from: [+gl[0][0].toFixed(1), +gl[0][1].toFixed(1)], to: [+gl[gl.length - 1][0].toFixed(1), +gl[gl.length - 1][1].toFixed(1)], len: +Lc.toFixed(1), buttons: bg.length };
+    };
     // THE OUTLINE, in the left side's room-local terms (y down the room), from the walls: the outlane's floor and the post's
     // outlane side, the post's tip and the owner's curve into the inlane guide, the funnel; each face HS.face behind its line.
     // Round the flipper's pivot it clears the flipper's base by 3.5. inset > 0: the same outline moved that much further in
@@ -1264,7 +1287,8 @@ export function create(o) {
         put('chrome', placed(new SphereGeometry(2.6, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), ax, ay, HS.H + HS.lift));
       }
       const bx = boxOf(P); inv('guide', bx[0] + bx[2] / 2, bx[1] + bx[3] / 2, 'flipper house'); inv('plastic', bx[0] + bx[2] / 2, bx[1] + bx[3] / 2, 'flipper house art');
-      HOUSEB.info.houses.push({ room: r, side: H.side, P, Q });
+      const pad = (SIM.HOUSE_PAD || []).includes(r) ? padInlane(H, P) : null;
+      HOUSEB.info.houses.push({ room: r, side: H.side, P, Q, pad });
     }
     // THE SLINGS in the house's design (the owner, 2026-12-03: "make sure 1 and 2 are related in design"): a kick lights the plastic
     for (let si = 0; si < SIM.SLINGS.length; si++) {
@@ -5835,20 +5859,20 @@ export function create(o) {
       // the ride's ball (its centre R over the path) and under it the lowest of its underside over each place along it
       const RS = rp(VR, 0.5, 0, VR.L).map((p) => [p[0], p[1], p[2] + R, p[3]]);
       const env = (x, y) => { let z = 1e9; for (const q of RS) { const d2 = (q[0] - x) ** 2 + (q[1] - y) ** 2; if (d2 < R * R) z = Math.min(z, q[2] - Math.sqrt(R * R - d2)); } return z; };
-      const sBed = 16.5, sWall = 7, sLook = sVentOut;
+      const sBed = 16.5, sWall = 19, sLook = sVentOut;      // (the walls from the deck's edge: on the deck beside the hole, a ball rolling to it went 1.1 into them)
       // the chute's stations: where its underside (its bed 2.3 under the ball, the slab 1 under that at least) clears a floor ball
       const ST = []; let sEnd = VR.L;
-      for (let sv = sWall; sv <= VR.L; sv += 1.5) { const p = SIM.railPos(VR, sv), e = env(p[0], p[1]), bed = e - 2.3, base = sv < sBed ? DK - 0.3 : Math.max(bed - 5, FLR);
-        if (sv > sBed && bed - base < 1) { sEnd = sv; break; } ST.push({ s: sv, x: p[0], y: p[1], hc: p[2] + R, e, bed, base }); }
-      const pl = ST.map((q) => [q.x, q.y]);
-      // its walls: soft-topped, rising from the deck at the ring over their first 8 (a fin, no cut end)
+      for (let sv = sBed; sv <= VR.L; sv += 1.5) { const p = SIM.railPos(VR, sv), e = env(p[0], p[1]), bed = e - 2.3, base = Math.max(bed - 5, FLR);
+        if (bed - base < 1) { sEnd = sv; break; } ST.push({ s: sv, x: p[0], y: p[1], hc: p[2] + R, e, bed, base }); }
+      const pl = ST.map((q) => [q.x, q.y]), iW = ST.findIndex((q) => q.s >= sWall), STW = ST.slice(iW), plW = pl.slice(iW);
+      // its walls: soft-topped, rising from the deck's edge over their first 8 (a fin, no cut end)
       const topOf = (q) => DK + 1.2 + (q.hc + 3.5 - DK - 1.2) * ss(sWall, sWall + 8, q.s);
       const GTEAL = rimShade(std({ color: 0x1F5A63, roughness: 0.4, metalness: 0.25 }), 0.45);
-      for (const sd of [1, -1]) sweep(GTEAL, pl, (i) => { const q = ST[i], zt = topOf(q), r = GT / 2, out = [[sd * GW, q.base], [sd * GW, zt]];
+      for (const sd of [1, -1]) sweep(GTEAL, plW, (i) => { const q = STW[i], zt = topOf(q), r = GT / 2, out = [[sd * GW, q.base], [sd * GW, zt]];
         for (let k = 1; k < 8; k++) { const a = k / 8 * Math.PI; out.push([sd * (GM - Math.cos(a) * r), zt + Math.sin(a) * r]); }
         out.push([sd * (GW + GT), zt], [sd * (GW + GT), q.base]); return out; }, { smooth: true });
       // its floor: the slab, the warm light on it, the slats over that
-      const iB = ST.findIndex((q) => q.s >= sBed), plB = pl.slice(iB), STB = ST.slice(iB);
+      const plB = pl, STB = ST;
       sweep(GTEAL, plB, (i) => boxProf(GM, STB[i].base, STB[i].bed));
       sweep(std({ color: 0x3A1A05, emissive: new Color('#FF9A3A'), emissiveIntensity: 0.45, roughness: 0.6 }), plB, (i) => boxProf(GW - 0.2, STB[i].bed - 0.1, STB[i].bed + 0.3));
       const SLAT = std({ color: 0x4A5A64, metalness: 0.8, roughness: 0.32 }), sH = 1.1 * Math.sin(0.5) + 0.45 * Math.cos(0.5);
@@ -5860,7 +5884,7 @@ export function create(o) {
         bake(SLAT, new BoxGeometry(2 * GW - 1, 0.9, 2.2).rotateX(0.5), p[0], p[1], zc, Math.atan2(-(p2[0] - p[0]), -(p2[1] - p[1]))); nSlat++; }
       // the brass lips on the walls' tops
       const BRASS = std({ color: 0xC9973C, roughness: 0.3, metalness: 0.85 }), LG = laterals(pl, false);
-      for (const sd of [1, -1]) tube(BRASS, ST.map((q, i) => [q.x + LG[i][0] * sd * GM, q.y + LG[i][1] * sd * GM, topOf(q) + GT / 2 - 0.3]), 1.3, 8);
+      for (const sd of [1, -1]) tube(BRASS, STW.map((q, i) => [q.x + LG[iW + i][0] * sd * GM, q.y + LG[iW + i][1] * sd * GM, topOf(q) + GT / 2 - 0.3]), 1.3, 8);
       // teal brackets from the right wall to the chute's outer face, under its walls' feet, where there is room for one
       for (const sv of [100, 145]) { const i = ST.findIndex((q) => q.s >= sv); if (i < 0) continue; const q = ST[i], ox = q.x + LG[i][0] * (GW + GT), oy = q.y + LG[i][1] * (GW + GT);
         if (SIM.ROOMS[5].xr - ox < 6) continue; tube(MT.teal, [[SIM.ROOMS[5].xr + 2, oy, q.base + 2.6], [ox - 1, oy, q.base + 2.6]], 2.2, 10); }

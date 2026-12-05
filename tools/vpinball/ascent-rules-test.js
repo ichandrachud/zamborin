@@ -526,6 +526,12 @@ const capAt = (x, ly, vx, vy, fl) => { const w = rocketAt(5, x, ly, vx, vy); w.g
   const V = S.SAUCERS[S.VENT5], w = capAt(V.x, V.y - y5, 0, 0, 1); w.hold = V.i; w.holdT = 0; w.x = V.x; w.y = V.y; w.vx = w.vy = 0;
   let rode = false; run(w, 5, (q) => { if (q.rail === VR.id) rode = true; return rode && q.rail < 0; });
   ok(rode && w.rail < 0 && w.fl === 0 && w.vy > 0 && Math.hypot(w.x - VR.X[VR.n - 1], w.y - VR.Y[VR.n - 1]) < 8, 'the vent: held in it, the ball rides the air grille and is let go at its end, going down (' + w.x.toFixed(0) + ', ' + (w.y - y5).toFixed(0) + ')'); }
+{ // the capsule's flipper house (2026-12-05): its inlane face is padded, so a flipper held up catches a ball falling down the
+  // inlane (it rests in the cradle); a flipper at rest still has it roll on down; the fuel tanks' bare face does not
+  const y5 = S.ROOMS[5].y0, catchIn = (room, held) => { const y0 = S.ROOMS[room].y0, w = room === 5 ? capAt(108, 730, 0, 150) : rocketAt(room, 108, 730, 0, 150); w.g.saveUntil = -1;
+    S.setKeys(w, held, false); let still = 0, caught = false; run(w, 4, (q) => { still = Math.hypot(q.vx, q.vy) < 4 ? still + 1 / HZ : 0; if (still > 1 && Math.hypot(q.x - 199.9, q.y - y0 - 866.3) < 6) { caught = true; return true; } return false; }); S.setKeys(w, false, false); return caught; };
+  ok(S.HOUSE.filter((H) => H.room === 5).length === 2 && S.HOUSE_PAD.includes(5), 'the capsule has the flipper house, its inlane faces padded');
+  ok(catchIn(5, true) && !catchIn(5, false) && !catchIn(4, true), 'the capsule\'s padded inlane: a held flipper catches the ball in its cradle; at rest it rolls on; the fuel tanks\' bare face lets it over'); }
 { // staging: the feed line comes up under the capsule's floor and out of the hatch in the middle of the cabin, going up
   const w = rocketAt(4, 300, 500); w.g.gateRAt[1] = 0; R.enterRail(w, S.RAMP_T, 600); w.rs_ = S.RAMP_T.forkS + 5;
   run(w, 8, (q) => q.room === 5 && q.rail < 0);

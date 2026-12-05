@@ -37,6 +37,7 @@ const SIM = (function () {
     E_WALL: 0.42, E_RUBBER: 0.62, E_FLIP: 0.22,
     REST: 50,             // below this closing speed a contact does not bounce
     ROLL: 0.35,           // rolling drag while touching something, per second
+    PAD_ROLL: 2.8,        // (2026-12-05) the same, rolling along a padded face (the capsule's flipper house: HOUSE_PAD)
     AIR: 0.04,            // drag in the air, per second
     VMAX: 3000,
     SWING: 54 * Math.PI / 180,
@@ -748,7 +749,14 @@ const SIM = (function () {
   // body's faces, 0.5 in front of them, so a ball never sinks into it: render3d builds the body from these very walls
   // (HOUSE). Measured: the narrowest gap a ball passes, the curve to the sling's corner, 39.5 -> 34.3 (the ball 30 and
   // the sling's rubber 2: 2.3 to spare); the outlane 48 -> 45 wide. The other rooms keep the thin guide for now.
-  const HOUSE_ROOMS = [4];
+  const HOUSE_ROOMS = [4, 5];
+  // THE PADDED INLANE (2026-12-05, the capsule): in the fuel tanks the owner's smooth curve keeps a falling ball's speed, so a
+  // flipper held up to catch an inlane ball almost never does (3 of 150; the old sharp corner threw the speed away and 96
+  // were caught). The capsule's house has the curve too, and its inlane face is padded, as the couch is: a ball rolling along
+  // it drags at PAD_ROLL, not ROLL, so it comes off the curve slower (median 193 at the flipper, 338 bare, 186 with the old
+  // corner) and a held flipper catches it: 102 of 150 (99 with the old corner, 8 bare). The curve's shape is untouched; a
+  // flipper at rest still reaches all it did (135 of 150, the other 15 dropped into the outlane, as before).
+  const HOUSE_PAD = [5], PAD = -7;      // (PAD: the id a padded face's walls carry)
   const FUNNEL_SEG = [];      // (the funnels' walls, by their place in SEG: collide holds the ball out of them after the flippers)
   const HOUSE_POST = 85, HOUSE_TIP = [88, 770, 3];      // the post's outlane side; its round tip (centre, radius), under the star post
   const HOUSE = [];
@@ -814,7 +822,7 @@ const SIM = (function () {
         wall([S(xw, 0), S(xw, 700), S(88, 766)], { kind: 'side', w: 7 });
       }
       const guide = house ? houseGuideL().map(([x, ly]) => S(x, ly)) : [S(88, 766), S(88, 826), S(193, 873)];
-      wall(guide, { kind: 'guide' }); GUIDES.push(guide);
+      wall(guide, { kind: 'guide', id: house && HOUSE_PAD.includes(r) ? PAD : -1 }); GUIDES.push(guide);
       const sl = [S(140, 738), S(140, 806), S(184, 826)];
       const [a, b, c] = sl;
       SEG.push([a[0], a[1], c[0], c[1], SLING, SLINGS.length, 2]);
@@ -2491,7 +2499,7 @@ const SIM = (function () {
   }
 
   function collide(w) {
-    let touched = false, hit = 0, hitK = '';
+    let touched = false, padded = false, hit = 0, hitK = '';
     const R = K.R;
     w.onFlip = false;
     stampN++;
@@ -2534,6 +2542,7 @@ const SIM = (function () {
           kind = W_;
         }
         w.x += nx * (lim - d); w.y += ny * (lim - d);
+        if (SID[i] === PAD) padded = true;
         const vn = w.vx * nx + w.vy * ny;
         if (vn < 0) {
           const el = steel ? K.E_WALL : kind === W_ ? (SRAD[i] > 0 ? K.E_RUBBER : K.E_WALL) : kind === STAND ? 0.3 : kind === DROP ? 0.25 : K.E_RUBBER;
@@ -2628,7 +2637,7 @@ const SIM = (function () {
       }
       touched = true;
     }
-    if (touched) { const k = 1 - K.ROLL * DT; w.vx *= k; w.vy *= k; }
+    if (touched) { const k = 1 - (padded ? K.PAD_ROLL : K.ROLL) * DT; w.vx *= k; w.vy *= k; }
     if (hit > 260) { ev(w, 'hit'); if (hit > (w.hitV || 0)) { w.hitV = hit; w.hitK = hitK; } }   // for the sound: the page reads and clears them
     return touched;
   }
@@ -3297,7 +3306,7 @@ const SIM = (function () {
 
   return { K, DT, FL, SEG, CIRC, RAILS, TUBE, RAMP_G, RAMP_P, LOAD, RAMPS, DRAW, ROOMS, NECKS, BELTS, BUMPERS, WEIGHTS, PENNANTS, DROPS, BANKS, STANDS, MARKS,
     WATER, VENTS, CF, HATCH, SAUCERS, CANS, SLINGS, GUIDES, FOOTS, TOP_Y, FOOT_Y,
-    PIN_FOOT, HOUSE, HOUSE_ROOMS, INLANES, OUTLANES, KICKS, DEFLECT, GATES, LANE_X, LANE_Y, LANES, BACKSTROKE, FLAGS,
+    PIN_FOOT, HOUSE, HOUSE_ROOMS, HOUSE_PAD, INLANES, OUTLANES, KICKS, DEFLECT, GATES, LANE_X, LANE_Y, LANES, BACKSTROKE, FLAGS,
     create, clone, setKeys, setPlunger, launch, tick, steps, stepOnce, railPos, roomOf, heightM, fmt, beatText, roomText, engTask, nextDrillR,
     canLit, ventOn, cupPos, cupVel, cupNear, wrapA, toPlunger, DRILLS, DOOR_SEG, gateOpen, drillsDone,
     DRILLS_T, HATCH_SEG, HATCH_Y, hatchOpen, drillsDoneT, HUNG_BUOY, extraLit, STAGES,
