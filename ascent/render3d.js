@@ -7624,28 +7624,61 @@ export function create(o) {
   // triangle in that band: no glow, decal or moving part), a cell a unit, per floor (0 and the deck). It takes 0.1 s on a Mac
   // (more on a phone): built when the page is next idle after loading, not the first time a ball arrives in the room, where it
   // stalled that frame (if the ball gets there first, built then)
-  let RIDE4 = null;
-  if (TNKm && typeof window !== 'undefined') (window.requestIdleCallback || ((f) => setTimeout(f, 1500)))(() => { if (!RIDE4) RIDE4 = rideField4(); }, { timeout: 4000 });
+  // (2026-12-06) Built in one go, the field froze the owner's iPhone 1.9 s in the middle of the shader wait (WebKit has no idle
+  // callback: it landed 1.5 s after loading). Now: each part is taken as it stands when the build starts (so the slices that follow
+  // see the room as it was then), a part whose box lies wholly outside the room is passed over (none of its triangles would count),
+  // and the rest is built ~6 ms at a time. If the ball gets to the room first, what is left is built then, in one go.
+  let RIDE4 = null; const RIDE = { gen: null, ms: 0, max: 0, n: 0, sync: 0, at: 0, parts: 0, skipped: 0 };
+  function rideSlice() {
+    if (RIDE4) return; const t0 = performance.now(); if (!RIDE.gen) RIDE.gen = rideGen();
+    let r; do r = RIDE.gen.next(); while (!r.done && performance.now() - t0 < 6);
+    const dt = performance.now() - t0; RIDE.ms += dt; RIDE.max = Math.max(RIDE.max, dt); RIDE.n++;
+    if (r.done) { RIDE4 = r.value; RIDE.at = performance.now(); } else setTimeout(rideSlice, 0);
+  }
   function rideField4() {
+    const t0 = performance.now(); if (!RIDE.gen) RIDE.gen = rideGen();
+    let r; do r = RIDE.gen.next(); while (!r.done);
+    RIDE.sync = +(performance.now() - t0).toFixed(1); RIDE.at = performance.now(); return r.value;
+  }
+  if (TNKm && typeof window !== 'undefined') (window.requestIdleCallback || ((f) => setTimeout(f, 1500)))(rideSlice, { timeout: 4000 });
+  function* rideGen() {
     const y4 = SIM.ROOMS[4].y0, X0 = 0, X1 = 600, Y0 = y4 - 40, Y1 = y4 + 1040, NX = X1 - X0, NY = Y1 - Y0, DKh = deckOf(4), BAND = 2.2;
     const F = [new Uint8Array(NX * NY), new Uint8Array(NX * NY)], lv = [0, DKh];
     const vis = (o) => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; };
-    scene.updateMatrixWorld(true);
     const put1 = (f, x, y, h) => { const i = Math.floor(x - X0), j = Math.floor(y - Y0); if (i < 0 || j < 0 || i >= NX || j >= NY) return; const v = Math.min(255, Math.ceil((h - lv[f]) * 100)); const k = j * NX + i; if (v > F[f][k]) F[f][k] = v; };
-    scene.traverse((o) => { if (!o.isMesh || o === ball || !o.geometry || !o.geometry.attributes.position || !vis(o)) return; const m = Array.isArray(o.material) ? o.material[0] : o.material;
-      if (!m || m.blending === AdditiveBlending || (m.type === 'MeshBasicMaterial' && m.depthWrite === false) || m.type === 'ShaderMaterial') return;
-      const g = o.geometry, P = g.attributes.position, I = g.index, n = I ? I.count : P.count, inst = o.isInstancedMesh ? o.count : 1;
+    // (a part's lowest and highest machine y over its box's eight corners, the same sum the triangles' corners take below)
+    const yr = (b, e) => { let lo = Infinity, hi = -Infinity; for (let k = 0; k < 8; k++) { const x = k & 1 ? b.max.x : b.min.x, y = k & 2 ? b.max.y : b.min.y, z = k & 4 ? b.max.z : b.min.z, v = e[2] * x + e[6] * y + e[10] * z + e[14] + 1500; if (v < lo) lo = v; if (v > hi) hi = v; } return [lo, hi]; };
+    // (first, at ease: the parts that could count, and each shape's box (a pass over its points, the first time); then, in one go,
+    // every part as it stands now)
+    const all = [];
+    scene.traverse((o) => { if (!o.isMesh || o === ball || !o.geometry || !o.geometry.attributes.position) return; const m = Array.isArray(o.material) ? o.material[0] : o.material;
+      if (!m || m.blending === AdditiveBlending || (m.type === 'MeshBasicMaterial' && m.depthWrite === false) || m.type === 'ShaderMaterial') return; all.push(o); });
+    for (let k = 0; k < all.length; k++) { const g = all[k].geometry; if (!g.boundingBox) g.computeBoundingBox(); if (k % 24 === 23) yield; }
+    yield;
+    const parts = [];
+    scene.updateMatrixWorld(true);
+    for (const o of all) { if (!vis(o)) continue;
+      const g = o.geometry, inst = o.isInstancedMesh ? o.count : 1, es = [];
       for (let q = 0; q < inst; q++) { let e = o.matrixWorld.elements; if (o.isInstancedMesh) { const im = new Matrix4(); o.getMatrixAt(q, im); im.premultiply(o.matrixWorld); e = im.elements; }
+        // (the part's box wholly outside the room: none of its triangles would count)
+        const [ylo, yhi] = yr(g.boundingBox, e); if (yhi < Y0 || ylo > Y1) { RIDE.skipped++; continue; }
+        es.push(e.slice()); }
+      if (es.length) { parts.push([g, es]); RIDE.parts++; } }
+    yield;
+    // (the work counted as it goes, a triangle 20 and a cell or an edge's sample 1: a slice yields every ~4000, inside a big triangle too)
+    let wk = 0;
+    for (const [g, es] of parts) { const P = g.attributes.position, I = g.index, n = I ? I.count : P.count;
+      for (const e of es) {
         const W = (i) => { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); return [e[0] * x + e[4] * y + e[8] * z + e[12] + 300, e[2] * x + e[6] * y + e[10] * z + e[14] + 1500, e[1] * x + e[5] * y + e[9] * z + e[13]]; };
-        for (let t = 0; t + 2 < n; t += 3) { const A = W(I ? I.getX(t) : t), B = W(I ? I.getX(t + 1) : t + 1), C = W(I ? I.getX(t + 2) : t + 2);
+        for (let t = 0; t + 2 < n; t += 3) { if (wk > 4000) { wk = 0; yield; } wk += 20; const A = W(I ? I.getX(t) : t), B = W(I ? I.getX(t + 1) : t + 1), C = W(I ? I.getX(t + 2) : t + 2);
           if (Math.max(A[1], B[1], C[1]) < Y0 || Math.min(A[1], B[1], C[1]) > Y1) continue; const hi = Math.max(A[2], B[2], C[2]), lo = Math.min(A[2], B[2], C[2]);
           for (let f = 0; f < 2; f++) { if (hi <= lv[f] + 0.03 || lo > lv[f] + BAND || hi > lv[f] + BAND + 0.5) continue;
             // (its edges sampled every half unit, and its inside at every cell's middle: a part's height where it lies)
-            for (const [U, V] of [[A, B], [B, C], [C, A]]) { const L = Math.hypot(V[0] - U[0], V[1] - U[1]), K = Math.max(1, Math.ceil(L / 0.5)); for (let k = 0; k <= K; k++) { const u = k / K, h = U[2] + (V[2] - U[2]) * u; if (h > lv[f] + 0.03 && h <= lv[f] + BAND) put1(f, U[0] + (V[0] - U[0]) * u, U[1] + (V[1] - U[1]) * u, h); } }
+            for (const [U, V] of [[A, B], [B, C], [C, A]]) { const L = Math.hypot(V[0] - U[0], V[1] - U[1]), K = Math.max(1, Math.ceil(L / 0.5)); wk += K; for (let k = 0; k <= K; k++) { const u = k / K, h = U[2] + (V[2] - U[2]) * u; if (h > lv[f] + 0.03 && h <= lv[f] + BAND) put1(f, U[0] + (V[0] - U[0]) * u, U[1] + (V[1] - U[1]) * u, h); } }
             const x0 = Math.floor(Math.min(A[0], B[0], C[0])), x1 = Math.ceil(Math.max(A[0], B[0], C[0])), y0 = Math.floor(Math.min(A[1], B[1], C[1])), y1 = Math.ceil(Math.max(A[1], B[1], C[1]));
             const d = (B[1] - C[1]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[1] - C[1]); if (Math.abs(d) < 1e-9) continue;
-            for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const px = x + 0.5, py = y + 0.5, a = ((B[1] - C[1]) * (px - C[0]) + (C[0] - B[0]) * (py - C[1])) / d, b = ((C[1] - A[1]) * (px - C[0]) + (A[0] - C[0]) * (py - C[1])) / d, c = 1 - a - b;
-              if (a < -1e-6 || b < -1e-6 || c < -1e-6) continue; const h = a * A[2] + b * B[2] + c * C[2]; if (h > lv[f] + 0.03 && h <= lv[f] + BAND) put1(f, px, py, h); } } } } });
+            for (let y = y0; y <= y1; y++) { if (wk > 4000) { wk = 0; yield; } wk += x1 - x0 + 1; for (let x = x0; x <= x1; x++) { const px = x + 0.5, py = y + 0.5, a = ((B[1] - C[1]) * (px - C[0]) + (C[0] - B[0]) * (py - C[1])) / d, b = ((C[1] - A[1]) * (px - C[0]) + (A[0] - C[0]) * (py - C[1])) / d, c = 1 - a - b;
+              if (a < -1e-6 || b < -1e-6 || c < -1e-6) continue; const h = a * A[2] + b * B[2] + c * C[2]; if (h > lv[f] + 0.03 && h <= lv[f] + BAND) put1(f, px, py, h); } } } } } }
     // (the lift: the most any cell within R asks, a cell's nearest point to the ball's centre)
     const lift = (x, y, fl) => { const G = F[fl ? 1 : 0], ci = Math.floor(x - X0), cj = Math.floor(y - Y0); let best = 0;
       for (let j = cj - 15; j <= cj + 15; j++) { if (j < 0 || j >= NY) continue; const dy = Math.max(0, Math.max(j - (y - Y0), (y - Y0) - (j + 1)));
@@ -8437,7 +8470,7 @@ export function create(o) {
     shadowStep: () => (SHD.on ? shadowStep() : null),
     // every material a lit mesh wears, once: its colour, metal, roughness, map, clear coat, how many meshes, which rooms
     boot: () => ({ on: BOOT.on, ready: BOOT.ready, ext: BOOT.ext, goes: BOOT.goes, issueMs: +BOOT.issueMs.toFixed(1), issueMax: +BOOT.issueMax.toFixed(1), waitMs: +BOOT.waitMs.toFixed(1), linkN: BOOT.linkN, linkMs: +BOOT.linkMs.toFixed(1), linkMax: +BOOT.linkMax.toFixed(1), readyAt: +BOOT.readyAt.toFixed(1), forced: BOOT.forced, firstDraw: BOOT.firstDraw, programs: renderer.info.programs.length,
-      texN: BOOT.texN, texMs: +BOOT.texMs.toFixed(1), texMax: +BOOT.texMax.toFixed(1), texAt: +BOOT.texAt.toFixed(1), texSlow: BOOT.texSlow, createMs: +CREATE_MS.toFixed(1) }),
+      texN: BOOT.texN, texMs: +BOOT.texMs.toFixed(1), texMax: +BOOT.texMax.toFixed(1), texAt: +BOOT.texAt.toFixed(1), texSlow: BOOT.texSlow, createMs: +CREATE_MS.toFixed(1), ride4: RIDE4 ? 1 : 0, ride4Ms: +RIDE.ms.toFixed(1), ride4Max: +RIDE.max.toFixed(1), ride4N: RIDE.n, ride4Sync: RIDE.sync, ride4At: +RIDE.at.toFixed(1) }),
     warm: (on) => { if (on === false) WARM.on = false; return { on: WARM.on, done: WARM.done, rooms: WARM.n, left: WARM.left ? WARM.left.slice() : null, ms: +WARM.ms.toFixed(1), max: +(WARM.max || 0).toFixed(1), compile: +(WARM.cpMs || 0).toFixed(1), compileMax: +(WARM.cpMax || 0).toFixed(1), compileGoes: WARM.cpN || 0, compileWait: +(WARM.cpWait || 0).toFixed(1) }; },
     mats: () => { const by = new Map(); scene.traverse((o) => { if (!o.isMesh) return; for (const m of (Array.isArray(o.material) ? o.material : [o.material])) { if (!m || !m.isMeshStandardMaterial) continue; let e = by.get(m); if (!e) by.set(m, (e = { m, n: 0, inst: 0, cast: 0, z: [] }));
       e.n++; if (o.isInstancedMesh) e.inst++; if (o.castShadow) e.cast++; if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const v = o.geometry.boundingSphere.center.clone().applyMatrix4(o.matrixWorld); e.z.push(SIM.roomOf(v.z + 1500)); } });
