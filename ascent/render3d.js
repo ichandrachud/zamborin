@@ -5930,7 +5930,9 @@ export function create(o) {
           rows.push(row); }
         for (let j = 1; j < rows.length; j++) for (let i = 1; i <= NU; i++) { const a = rows[j - 1][i - 1], b = rows[j - 1][i], c = rows[j][i], e = rows[j][i - 1]; if (a.open || b.open || c.open || e.open || (a.out && b.out && c.out && e.out)) continue; g.quad(a.v, e.v, c.v, b.v); }
         const geo = g.geo(); geo.computeVertexNormals();
-        CAPB.troughMat = rimShade(std({ color: 0x1A4A52, roughness: 0.45, metalness: 0.15, side: DoubleSide }), 0.6);
+        // (the model's teal, as the model paints it (2026-12-06, pass 2): the rim shade 0.4, it was 0.6, near black on a phone;
+        // its arrows 3.1-3.9 : 1 on it now, on the painted pixel (tools chevpx), and faint before)
+        CAPB.troughMat = rimShade(std({ color: 0x1A4A52, roughness: 0.5, metalness: 0.1, side: DoubleSide }), 0.4);
         scene.add(new Mesh(geo, CAPB.troughMat)); }
       // the curbs, on the physics' (from the mouth's posts round the iris and back), a soft round top 10 high, 2 either side
       { const C0 = [lane(0, HW)].concat(ORB.curb.map(([x, ly]) => [x, F5(ly)]), [lane(0, -HW)]);
@@ -5938,7 +5940,8 @@ export function create(o) {
         tube(M.chrome, C0.map((q) => [q[0], q[1], 10.2]), 0.9, 8);
         castShadow((c) => { c.lineWidth = 4; c.lineJoin = 'round'; c.beginPath(); C0.forEach((q, i) => (i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]))); c.stroke(); }, 10, 0.4, null, F5(500));
         inv('guide', lane(sI * 0.5, 0)[0], lane(sI * 0.5, 0)[1], 'orbit lane'); }
-      // its chevrons on the trough's floor, amber, lit while the GO gate is (CAPB.update)
+      // its chevrons on the trough's floor, amber, lit while the GO gate is (CAPB.update): unlit amber, 3:1 on the trough's painted
+      // pixel (pass 2: they were amber at an eighth to a quarter, faint; tools chevpx); lit a pale gold
       CAPB.chevIn = [0.42, 0.62, 0.82].map((f) => { const q = lane(sI * f, 0), m = new Mesh(flat(new PlaneGeometry(16, 16)), new MeshBasicMaterial({ map: CHEV, color: new Color('#FFB347'), transparent: true, opacity: 0.25, depthWrite: false, toneMapped: false }));
         m.position.set(WX(q[0]), zOf(sI * f) + 0.5, WZ(q[1])); m.rotation.y = Math.atan2(-d[1], d[0]); m.renderOrder = 4; scene.add(m); return m; });
       // THE IRIS: a chrome bezel flush in the trough's floor round the throat, eight blades (CAPB.irisIn: open while the GO gate
@@ -5987,7 +5990,16 @@ export function create(o) {
       // (its samples counted back from the kicker, 3 apart, so the last bend before the straight is the ride's own)
       const SP = []; for (let sv = RO.holdS - 3; sv >= sW; sv -= 3) SP.unshift(SIM.railPos(RO, sv));
       { const qh = SIM.railPos(RO, RO.holdS), qp = SP[SP.length - 1], tl = Math.hypot(qh[0] - qp[0], qh[1] - qp[1]); for (const e of [0, 4, 8]) SP.push([qh[0] + (qh[0] - qp[0]) / tl * e, qh[1] + (qh[1] - qp[1]) / tl * e, qh[2]]); }
-      { const g = new GB(); sweepFaces(g, SP.map((q) => [q[0], q[1]]), (i) => pillProf(15, SP[i][2] - 3, SP[i][2] - 0.1), { smooth: true }); lput(MT.teal, g.geo()); }
+      // (its end at the kicker ROUND (2026-12-06, pass 2: it was cut flat across): the strip stops 15 short of its end and a
+      // half turn of its own section, turned round its last point, closes it)
+      { let cut = SP.length - 1; for (let i = SP.length - 1, L = 0; i > 0; i--) { L += Math.hypot(SP[i][0] - SP[i - 1][0], SP[i][1] - SP[i - 1][1]); if (L >= 15) { cut = i; break; } }
+        const ST = SP.slice(0, cut), g = new GB(); sweepFaces(g, ST.map((q) => [q[0], q[1]]), (i) => pillProf(15, ST[i][2] - 3, ST[i][2] - 0.1), { smooth: true }); lput(MT.teal, g.geo());
+        const e = ST[ST.length - 1], e0 = ST[ST.length - 2], fd = Math.atan2(e[0] - e0[0], e[1] - e0[1]);
+        // (its top at the lowest of the strip's last 15 (the shelf falls toward the kicker): at the strip's end's own height it stood
+        // 0.3 into a ball at the kicker (bt-rides5))
+        const zc = Math.min(...SP.slice(cut - 1).map((q) => q[2])), half = pillProf(15, zc - 3, zc - 0.1).slice(0, 7);
+        const cap = new LatheGeometry([new Vector2(0, zc - 3)].concat(half.map(([x, h]) => new Vector2(Math.max(0, x), h)), [new Vector2(0, zc - 0.1)]), 24, fd - Math.PI / 2, Math.PI);
+        bake(MT.teal, cap, e[0], e[1], 0); }
       // (the lips end 17 short of the kicker: off it the ball goes out over the outer one's line, and on the winning ride in
       // over the inner one's)
       { const Ls = laterals(SP.map((q) => [q[0], q[1]]), false), nL = Math.max(0, SP.length - 3 - 6); for (const sd of [1, -1]) tube(MT.bezel, SP.slice(0, nL).map((q, i) => [q[0] + Ls[i][0] * sd * 13.5, q[1] + Ls[i][1] * sd * 13.5, q[2] + 2.6]), 1.5, 8); }
@@ -6113,6 +6125,7 @@ export function create(o) {
     CAPB.finish();
   }
   // each frame: the checklist's ladder and its clip, the radio switches' lamps, the staging hatch as the ball comes up it
+  const CHEV_U = new Color('#F2A030'), CHEV_L = new Color('#FFE8B0');      // (the GO trough's arrows, unlit and lit)
   CAPB.update = (w, t, rdt) => {
     if (!CAPm) return;
     const g = w.g, C = g.C, br = REDUCED ? 1 : 0.55 + 0.45 * Math.cos(clock * Math.PI * 2 * 0.8);
@@ -6135,7 +6148,7 @@ export function create(o) {
     if (CAPB.irisIn) {
       const RO = SIM.RAMP_O, on = w.rail === RO.id, lit = SIM.rocketOpen(w, 2) && w.phase !== 'won', st5 = SIM.misStep ? SIM.misStep(w, 5) : null, want = lit && st5 && st5.part === 'up';
       const kIn = lit ? (want ? 0.55 + 0.45 * br : 0.8) : 0.08;
-      for (const m of CAPB.chevIn) m.material.opacity = 0.12 + 0.8 * kIn;
+      for (const m of CAPB.chevIn) { m.material.opacity = 1; m.material.color.lerpColors(CHEV_U, CHEV_L, kIn); }
       for (const o of CAPB.irisLamps) o.tgt = kIn;
       const openIn = lit || (on && w.rs_ < RO.shelfS) ? 1 : 0, openOut = (on && w.rs_ >= RO.holdS - 1 && (w.kickHold >= 0 || w.kickDone)) || (w.rail < 0 && w.fromRail === RO.id && w.t - (w.relT || 0) < 0.6) ? 1 : 0;
       for (const [I, o] of [[CAPB.irisIn, openIn], [CAPB.irisOut, openOut]]) { I.cur = step(I.cur, o, 0.25, 0.4); const dn = Math.min(1, I.cur / 0.3), sw = clamp((I.cur - 0.15) / 0.85, 0, 1); I.blades.forEach((b) => { b.position.y = -3.2 * dn; b.rotation.y = Math.PI / 2 * sw; }); I.glow.material.opacity = (I === CAPB.irisIn ? 0.35 * kIn : 0.45 * I.cur); }
