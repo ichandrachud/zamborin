@@ -3198,6 +3198,7 @@ const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FLAT = /[?&]flat=1(&|$)/.test(location.search);
 const glCanvas = document.getElementById('world3d');
 let r3d = null;
+let await3D = !FLAT && !!glCanvas, cover3D = null;     // the 3D is still coming (draw the wash, not the flat table); its cover until it shows
 
 // ---------- CANVAS ----------
 let LW, LH;
@@ -4091,7 +4092,8 @@ function render() {
   if (r3d) {
     try { r3d.render(world, cam); } catch (e) { drop3D(e); return render(); }
     ctx.clearRect(0, 0, LW, LH);
-  } else { drawWash(); drawFlat(); }
+    const k = coverAlpha(); if (k > 0) { ctx.save(); ctx.globalAlpha = k; drawWash(); ctx.restore(); }
+  } else { drawWash(); if (!await3D) drawFlat(); }
   if (!noWords) { if (card === 'map' && MODE === 'mobile') { pills = []; drawCard(); } else { drawAwards(world); drawHud(); drawCard(); } }
   if (strobe) { const on = Math.floor(simClockVirtual * strobe * 2) % 2 === 0; ctx.fillStyle = on ? '#FFFFFF' : '#000000'; ctx.fillRect(0, 0, LW, LH); }
 }
@@ -4520,17 +4522,33 @@ if (HARNESS) {
 }
 
 // ---------- THE 3D WORLD: start it when its module has arrived ----------
+// (2026-12-05: until the 3D has the room on screen with its painting, the world is the plain wash, never the flat table: the
+// owner saw the flat drawing come up first on every load. The 3D then fades in over the wash, 0.3 s (at once, reduced motion).
+// The flat table draws only when the 3D cannot run: its module (or three.js) fails to load, it fails to start or loses its
+// context, or 30 s pass without it)
+function coverAlpha() {
+  if (!cover3D) return 0;
+  const now = performance.now();
+  if (cover3D.shown < 0) { if (r3d.painted[world.room] || now - cover3D.t0 > 4000) cover3D.shown = now; else return 1; }
+  const u = REDUCED_MOTION ? 1 : (now - cover3D.shown) / 300;
+  if (u >= 1) { cover3D = null; return 0; }
+  return 1 - u * u * (3 - 2 * u);
+}
+const no3D = () => { if (!r3d && await3D) { await3D = false; render(); } };
+setTimeout(no3D, 30000);
+root.addEventListener('error', (e) => { const el = e && e.target; if (el && el.tagName === 'SCRIPT' && /render3d\.js|three-r\d+/.test(el.src || '')) no3D(); }, true);
 function start3D() {
   if (FLAT || r3d || !glCanvas || !root.AscentR3D) return;
   try { r3d = root.AscentR3D.create({ canvas: glCanvas, SIM, mode: MODE, stage: world.g.stage, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches }); }
-  catch (e) { r3d = null; glCanvas.style.display = 'none'; return; }
+  catch (e) { r3d = null; await3D = false; glCanvas.style.display = 'none'; return; }
+  cover3D = { t0: performance.now(), shown: -1 };
   glCanvas.style.display = 'block';
   glCanvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); drop3D(); });
   layout(); render();
 }
 function drop3D(err) {
   if (err && root.console) console.warn('ascent: 3D world off,', err && err.message);
-  r3d = null; if (glCanvas) glCanvas.style.display = 'none';
+  r3d = null; await3D = false; cover3D = null; if (glCanvas) glCanvas.style.display = 'none';
   layout();
 }
 root.addEventListener('ascent-r3d', start3D);
