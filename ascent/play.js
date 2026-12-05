@@ -4566,7 +4566,8 @@ if (HARNESS) {
 function coverAlpha() {
   if (!cover3D) return 0;
   const now = performance.now();
-  if (cover3D.shown < 0) { if (r3d.painted[world.room] || now - cover3D.t0 > 4000) cover3D.shown = now; else return 1; }
+  // (2026-12-05: and not before its shaders are built: render3d draws nothing until then, see its BOOT)
+  if (cover3D.shown < 0) { if (r3d.ready !== false && (r3d.painted[world.room] || now - cover3D.t0 > 4000)) cover3D.shown = now; else return 1; }
   const u = REDUCED_MOTION ? 1 : (now - cover3D.shown) / 300;
   if (u >= 1) { cover3D = null; return 0; }
   return 1 - u * u * (3 - 2 * u);

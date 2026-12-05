@@ -21,7 +21,7 @@ export default async ({ page }) => {
   for (const sz of (process.env.SIZES || 'p390').split(',')) {
     const [w, h, mob, dpr] = DIMS[sz];
     await page.viewport(w, h, mob, dpr);
-    await page.goto('http://localhost:5302/ascent/?harness=1&v=' + Date.now(), 5000);
+    await page.goto('http://localhost:5302/ascent/?harness=1&tone=live&v=' + Date.now(), 5000);
     for (let i = 0; i < 80; i++) { const p = await page.eval('JSON.stringify(window.__ascent && window.__ascent.r3d && window.__ascent.r3d.painted)'); if (p && p !== 'null' && p !== 'undefined' && JSON.parse(p) && JSON.parse(p).every(Boolean)) break; await page.sleep(250); }
     await page.eval('window.__ascent.manual(true), window.__ascent.firstPress(), window.__ascent.skipIntro(), 1');
     const r = JSON.parse(await page.eval(`JSON.stringify(document.getElementById('game').getBoundingClientRect())`));

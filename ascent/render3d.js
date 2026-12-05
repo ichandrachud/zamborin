@@ -7276,6 +7276,21 @@ export function create(o) {
   }
   const lumOf = (src) => { const c = cv(src.width >> 1, src.height >> 1), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(src, 0, 0, c.width, c.height); const d = g.getImageData(0, 0, c.width, c.height).data, f = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; let s = 0, n = 0; for (let i = 0; i < d.length; i += 4 * 3) { s += 0.2126 * f(d[i]) + 0.7152 * f(d[i + 1]) + 0.0722 * f(d[i + 2]); n++; } return s / n; };
   const painted = SIM.ROOMS.map(() => false), baseCanvas = SIM.ROOMS.map(() => null);
+  // ---- THE BAKED GRADE (2026-12-05, the owner on the phone: "it plays well, except for the load time") ----
+  // tone() grades 2.1 million pixels per painting in JS, five rooms: the iPhone froze 6-17 s on a load, a share of it here. So
+  // each graded painting is made ahead of time (node --experimental-websocket tools/vpinball/look/cdp3d.mjs
+  // tools/vpinball/bake-tone.mjs) and loaded as a picture, art/toned/<painting>-<key>.jpg; the key is a hash of what made it:
+  // tone()'s own code, the room's TONE, the painting's path and the hall's overlay. When one of those changes and nobody
+  // re-bakes, no file has the new key: the game grades at load as it did before (slow on a phone) and says so in the console.
+  // ?tone=live grades at load always (tuning TONE through measure.retone); ?tone=bake keeps each graded canvas for the bake.
+  // (The painting itself is not in the key: a painting replaced under the same name needs the bake run again; the bake's
+  // manifest, art/toned/manifest.json, records each painting's sha1 and `bake-tone.mjs check` compares them.)
+  const TONE_Q = (typeof location !== 'undefined' && (/[?&]tone=(live|bake)(&|$)/.exec(location.search) || [])[1]) || '';
+  const TONE_STAT = typeof location !== 'undefined' && /[?&]tonestat=1(&|$)/.test(location.search);
+  const bakedOut = {};
+  const toneKey = (room) => { const src = tone.toString() + '|' + JSON.stringify(TONE[room]) + '|' + ART[SIM.ROOMS[room].key] + '|' + (room === 2 ? !!HPm : '');
+    let h = 0x811c9dc5; for (let i = 0; i < src.length; i++) { h ^= src.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); };
+  const bakedPath = (room) => './art/toned/' + SIM.ROOMS[room].key + '-' + toneKey(room) + '.jpg';
   function applyBase(room, img, noTone) {
     const isP = !!img;
     const W = isP ? 1117 : 300, H = isP ? 1862 : 500;
@@ -7285,7 +7300,7 @@ export function create(o) {
     // over its ramp): the painting's left strip (x 0-220, y 470-1000), mirrored, is laid over the right from x 380,
     // feathered 40 in from its left edge and 30 down from its top (the plan's own mask). (destination-in is unbounded in
     // Chrome: each gradient fills the whole strip.)
-    if (isP && room === 2 && HPm) {
+    if (isP && room === 2 && HPm && noTone !== 'baked') {
       const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height, sx = W / 600, sy = H / 1000;
       const c2 = cv(Math.round(220 * sx), Math.round(530 * sy)), x2 = c2.getContext('2d');
       x2.translate(c2.width, 0); x2.scale(-1, 1); x2.drawImage(img, 0, 0.47 * ih, (220 / 600) * iw, 0.53 * ih, 0, 0, c2.width, c2.height);
@@ -7294,7 +7309,10 @@ export function create(o) {
       const fv = x2.createLinearGradient(0, 0, 0, 30 * sy); fv.addColorStop(0, 'rgba(0,0,0,0)'); fv.addColorStop(1, 'rgba(0,0,0,1)'); x2.fillStyle = fv; x2.fillRect(0, 0, c2.width, c2.height);
       g.drawImage(c2, Math.round(380 * sx), Math.round(470 * sy));
     }
-    if (isP && TONE[room] && !noTone) { toneStat[room] = { before: +lumOf(c).toFixed(4) }; tone(room, g, W, H); toneStat[room].after = +lumOf(c).toFixed(4); }
+    // (the mean light before and after, for the measure, only on ?tonestat=1: it read each painting twice more, 266 ms of a Mac's load)
+    if (isP && TONE[room] && !noTone) { if (TONE_STAT) toneStat[room] = { before: +lumOf(c).toFixed(4) }; tone(room, g, W, H); if (TONE_STAT) toneStat[room].after = +lumOf(c).toFixed(4); }
+    if (isP && noTone === 'baked') toneStat[room] = { baked: true };
+    if (isP && TONE_Q === 'bake' && TONE[room] && !noTone) { const b = cv(W, H); b.getContext('2d').drawImage(c, 0, 0); bakedOut[room] = { canvas: b, key: toneKey(room), path: bakedPath(room), src: ART[SIM.ROOMS[room].key] }; }
     if (isP && room === 0 && GS) gymFloorArt(g, W, H);
     if (isP && room === 5 && CAPB.paintFloor) CAPB.paintFloor(g, W, H);
     if (isP) { baseCanvas[room] = cv(W, H); baseCanvas[room].getContext('2d').drawImage(c, 0, 0); }
@@ -7344,11 +7362,14 @@ export function create(o) {
     const vg = g.createLinearGradient(0, 0, W, 0); vg.addColorStop(0, 'rgba(0,0,0,0.42)'); vg.addColorStop(0.14, 'rgba(0,0,0,0)'); vg.addColorStop(0.86, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.42)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
     return c;
   }
-  const loadArt = (i, hi, then) => {
+  const loadArt = (i, hi, then, live) => {
     if (i === 1 && SIM.TANK) { const c = tankFloor(); applyBase(1, c, true); painted[1] = true; artImg[1] = c; if (then) then(); return; }
+    const baked = !live && !TONE_Q && !!TONE[i];
     const im = new Image(); try { im.fetchPriority = hi ? 'high' : 'low'; } catch (_) {} im.decoding = 'async';
-    im.onload = () => { (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => { applyBase(i, im); painted[i] = true; artImg[i] = im; if (then) then(); }); };
-    im.src = new URL(ART[SIM.ROOMS[i].key], import.meta.url).href;
+    im.onload = () => { (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => { applyBase(i, im, baked ? 'baked' : undefined); painted[i] = true; if (!baked) artImg[i] = im; if (then) then(); }); };
+    // (no baked picture with this key: the painting, graded here)
+    if (baked) im.onerror = () => { if (typeof console !== 'undefined') console.warn('ascent: no baked grade for ' + SIM.ROOMS[i].key + ' (' + bakedPath(i) + '): grading at load; run tools/vpinball/bake-tone.mjs'); loadArt(i, hi, then, true); };
+    im.src = new URL(baked ? bakedPath(i) : ART[SIM.ROOMS[i].key], import.meta.url).href;
   };
   {
     const first = SIM.ROOMS.map((Rm, i) => i).filter((i) => SIM.ROOMS[i].stage === (o.stage || 0)), rest = SIM.ROOMS.map((Rm, i) => i).filter((i) => first.indexOf(i) < 0);
@@ -7752,7 +7773,48 @@ export function create(o) {
     if (WARM.cpAll && !WARM.cpDone) return;
     WARM.pending = true; idle(warmOne);
   }
+  // ---- THE SHADERS BEFORE THE FIRST FRAME (2026-12-05, the owner on the phone: "it plays well, except for the load time") ----
+  // The first frame built every shader its room draws with (52 programs in the fuel tanks, 65 in the whole machine) and waited
+  // for each: about 0.8 s of a Mac's load, and on an iPhone, which builds shaders far slower, most of a 6-17 s frozen page (the
+  // first load the longest: Safari keeps built shaders between visits). Now they are all asked for at the first frame, a few
+  // parts at a time, and the 3D is not drawn until the GPU has them: with KHR_parallel_shader_compile the page never waits on
+  // one; without it, each is waited for in its own task, so the page still draws between. Until then the page shows its wash
+  // (play.js waits on `ready`); after 25 s it draws anyway. ?boot=0: the old way, every shader built in the first frame.
+  const BOOT = { on: QV('boot', 1) !== 0, ready: false, started: false, t0: 0, units: null, cps: [], goes: 0, issueMs: 0, issueMax: 0, ext: false, waitMs: 0, linkN: 0, linkMs: 0, linkMax: 0, forced: false, readyAt: 0, firstDraw: 0 };
+  if (!BOOT.on) BOOT.ready = true;
+  function bootIssue() {
+    const t0 = performance.now(), rt = FX.on ? FX.rt : null;
+    renderer.setRenderTarget(rt);
+    while (BOOT.units.length && performance.now() - t0 < 8) { const o = BOOT.units.shift(); if (o.children.length && cnt24(o)) { const kids = o.children; o.children = []; BOOT.cps.push(renderer.compileAsync(o, camera, scene)); o.children = kids; } else BOOT.cps.push(renderer.compileAsync(o, camera, scene)); BOOT.goes++; }
+    // (the glow's three passes: two drawn into its own targets, the last onto the screen)
+    if (!BOOT.units.length && FX.on && FX.rt) { for (const [m, tg] of [[FX.bright, FX.h1], [FX.blur, FX.h1], [FX.comp, null]]) if (m) { FX.quad.material = m; renderer.setRenderTarget(tg); BOOT.cps.push(renderer.compileAsync(FX.quad, camera, FX.scene)); } }
+    renderer.setRenderTarget(null);
+    const dt = performance.now() - t0; BOOT.issueMs += dt; BOOT.issueMax = Math.max(BOOT.issueMax, dt);
+    if (BOOT.units.length) { setTimeout(bootIssue, 0); return; }
+    const tw = performance.now();
+    Promise.all(BOOT.cps).then(() => { BOOT.waitMs = performance.now() - tw; if (BOOT.ext) bootDone(); else bootLink(renderer.info.programs.slice()); }, () => bootDone());
+  }
+  // (no parallel compile: isReady() says yes at once, so each program's link is waited for here, one per task)
+  function bootLink(P) {
+    if (BOOT.ready) return;
+    if (!P.length) { bootDone(); return; }
+    const t0 = performance.now(), p = P.shift(); try { p.getUniforms(); } catch (_) {}
+    const dt = performance.now() - t0; BOOT.linkN++; BOOT.linkMs += dt; BOOT.linkMax = Math.max(BOOT.linkMax, dt);
+    setTimeout(() => bootLink(P), 0);
+  }
+  function bootDone() { if (BOOT.ready) return; BOOT.ready = true; BOOT.readyAt = performance.now() - BOOT.t0; }
+  function bootStart() {
+    BOOT.started = true; BOOT.t0 = performance.now(); BOOT.ext = !!renderer.extensions.get('KHR_parallel_shader_compile');
+    const units = [], cnt = (o) => { let n = 0; o.traverse((q) => { if (q.material) n++; }); return n; };
+    (function split(o) { for (const c of o.children) { if (c.isLight || c.getObjectByProperty('isLight', true)) continue; if (c.children.length && cnt(c) > 24) { if (c.material) units.push(c); split(c); } else units.push(c); } })(scene);
+    BOOT.units = units;
+    setTimeout(bootIssue, 0);
+    setTimeout(() => { if (!BOOT.ready) { BOOT.forced = true; bootDone(); } }, 25000);
+  }
   function render(w, v) {
+    // (the shaders first: nothing is drawn until they are built; see BOOT)
+    // (the shadows set up first: they change the parts' materials, and the shaders built must be the ones drawn)
+    if (!BOOT.ready) { if (!BOOT.started) { if (v) setView(v); if (SHD.on && !SHD.done) shadowSetup(); bootStart(); } return; }
     const c0 = performance.now();
     // (2026-12-05: a lower picture quality, chosen on a slow machine at the end of the last frame, takes effect here, before this
     // frame is drawn: resizing the canvas clears it, and done after a draw it left that frame blank)
@@ -8186,6 +8248,7 @@ export function create(o) {
     for (let r = 0; r < INSS.length; r++) { const Ls = INSS[r].update(w, rdt); drawLampMap(r, r === 0 && gateLights.length ? Ls.concat(gateLights) : r === 1 && hatchLights.length ? Ls.concat(hatchLights) : r === 2 && hallLights.length ? Ls.concat(hallLights) : rocketLights[r] && rocketLights[r].length ? Ls.concat(rocketLights[r]) : Ls); }
     draw();
     const c1 = performance.now(), cpu = c1 - c0;
+    if (!BOOT.firstDraw) BOOT.firstDraw = +cpu.toFixed(1);
     st.frames++; st.cpu += cpu; st.cpuMax = Math.max(st.cpuMax, cpu);
     if (st.tPrev) {
       const gap = c1 - st.tPrev; st.gaps.push(gap); if (st.gaps.length > 600) st.gaps.shift();
@@ -8232,7 +8295,9 @@ export function create(o) {
     attract(on) { for (const q of INSS) q.ctl.attract = on == null ? null : !!on; },
     tone: () => Object.assign({}, toneStat),
     // harness: grade a room's painting again with other TONE settings (to try a grade without a reload)
-    retone(room, T) { if (T) TONE[room] = Object.assign({}, TONE[room], T); if (artImg[room]) applyBase(room, artImg[room]); return TONE[room]; },
+    retone(room, T) { if (T) TONE[room] = Object.assign({}, TONE[room], T); if (artImg[room]) applyBase(room, artImg[room]); else if (room !== 1) loadArt(room, true, null, true); return TONE[room]; },
+    baked: (mime) => Object.fromEntries(Object.entries(bakedOut).map(([r, b]) => [r, { key: b.key, path: b.path, src: b.src, jpg: b.canvas.toDataURL(mime || 'image/jpeg', +(typeof location !== 'undefined' && (/[?&]bakeq=([0-9.]+)/.exec(location.search) || [])[1]) || 0.92) }])),
+    bakedKeys: () => SIM.ROOMS.map((Rm, i) => (TONE[i] && i !== 1 ? { room: i, key: toneKey(i), path: bakedPath(i), src: ART[Rm.key] } : null)).filter(Boolean),
     // the inserts as drawn: world position, shape, how lit, and where an arrow points
     inserts: (room) => INSS[room || 0].list.map((o) => ({ id: o.id, key: o.key, shape: o.shape, x: o.x, y: o.y, ang: o.ang || 0, len: o.len || 0, w: o.w || 0, r: o.r || o.sz || 0, cur: +o.cur.toFixed(3), col: '#' + o.c.getHexString() })),
     mouth: (room) => [[SIM.RAMP_G.X[0], SIM.RAMP_G.Y[0]], [SIM.RAMP_P.X[0], SIM.RAMP_P.Y[0]], [SIM.LOAD.X[0], SIM.LOAD.Y[0]]][room || 0],
@@ -8332,16 +8397,21 @@ export function create(o) {
     shadows: (probe) => { if (probe != null) SHD.probe = probe; return SHD.on ? { on: true, lvl: SHD.lvl, dead: SHD.dead, every: SHD.every, map: SHD.ms.slice(), hw: SHD.hw, hh: SHD.hh, zr: SHD.zr, texel: [+(2 * SHD.hw / SHD.ms[0]).toFixed(3), +(2 * SHD.hh / SHD.ms[1]).toFixed(3)], radius: +key.shadow.radius.toFixed(2), bias: key.shadow.bias, fits: SHD.fits, moves: SHD.moves, setupMs: SHD.setupMs, key: +key.intensity.toFixed(3), coated: (SHD.coated || []).length, chromed: (SHD.chromed || []).length } : { on: false }; },
     shadowStep: () => (SHD.on ? shadowStep() : null),
     // every material a lit mesh wears, once: its colour, metal, roughness, map, clear coat, how many meshes, which rooms
+    boot: () => ({ on: BOOT.on, ready: BOOT.ready, ext: BOOT.ext, goes: BOOT.goes, issueMs: +BOOT.issueMs.toFixed(1), issueMax: +BOOT.issueMax.toFixed(1), waitMs: +BOOT.waitMs.toFixed(1), linkN: BOOT.linkN, linkMs: +BOOT.linkMs.toFixed(1), linkMax: +BOOT.linkMax.toFixed(1), readyAt: +BOOT.readyAt.toFixed(1), forced: BOOT.forced, firstDraw: BOOT.firstDraw, programs: renderer.info.programs.length }),
     warm: (on) => { if (on === false) WARM.on = false; return { on: WARM.on, done: WARM.done, rooms: WARM.n, left: WARM.left ? WARM.left.slice() : null, ms: +WARM.ms.toFixed(1), max: +(WARM.max || 0).toFixed(1), compile: +(WARM.cpMs || 0).toFixed(1), compileMax: +(WARM.cpMax || 0).toFixed(1), compileGoes: WARM.cpN || 0, compileWait: +(WARM.cpWait || 0).toFixed(1) }; },
     mats: () => { const by = new Map(); scene.traverse((o) => { if (!o.isMesh) return; for (const m of (Array.isArray(o.material) ? o.material : [o.material])) { if (!m || !m.isMeshStandardMaterial) continue; let e = by.get(m); if (!e) by.set(m, (e = { m, n: 0, inst: 0, cast: 0, z: [] }));
       e.n++; if (o.isInstancedMesh) e.inst++; if (o.castShadow) e.cast++; if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const v = o.geometry.boundingSphere.center.clone().applyMatrix4(o.matrixWorld); e.z.push(SIM.roomOf(v.z + 1500)); } });
       return [...by.values()].map(({ m, n, inst, cast, z }) => ({ col: '#' + m.color.getHexString(), type: m.type, metal: +m.metalness.toFixed(2), rough: +m.roughness.toFixed(2), map: !!m.map, em: +(m.emissiveIntensity || 0).toFixed(2), tr: m.transparent ? +m.opacity.toFixed(2) : 1, env: m.envMap === SHD.env ? 'cab' : m.envMap === ballEnv ? 'ball' : m.envMap ? 'own' : '-', coat: !!(m.userData.shCoat || m.clearcoat > 0), n, inst, cast, rooms: [...new Set(z)].sort().join('') })); },
     _scene: scene, _roomMats: roomMats, _lights: { key }, _camera: camera,
   };
-  return { layout, render, project, stats, renderer, setView, FX, measure, get painted() { return painted.slice(); }, get view() { return Object.assign({}, view); } };
+  return { layout, render, project, stats, renderer, setView, FX, measure, get painted() { return painted.slice(); }, get view() { return Object.assign({}, view); }, get ready() { return BOOT.ready; } };
 }
 
 if (typeof window !== 'undefined') {
   window.AscentR3D = { create };
-  window.dispatchEvent(new Event('ascent-r3d'));
+  // (2026-12-05, the phone's load: the 3D is built a frame later, so the page has painted its wash and its words first: built
+  // as this module ran, the iPhone showed a blank page until the build was done)
+  let told = false; const tell = () => { if (told) return; told = true; window.dispatchEvent(new Event('ascent-r3d')); };
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => setTimeout(tell, 0));
+  setTimeout(tell, 250);
 }
