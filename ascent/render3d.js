@@ -5263,11 +5263,12 @@ export function create(o) {
       TNKB.lanes = LN.x.map((x, i) => { const o = lamp3(x, LN.y, DK, 8.5, '#46D7FF'); word3(LN.word[i], x, LN.y + 18, DK, 7); return o; });
       inv('guide', 297, F4(54), 'L O X lanes');
     }
-    // ======== on the deck: the bottles' level (four lamps) and Pressurise's count (five), by the bottles; HE printed ========
+    // ======== on the deck: the bottles' level (four lamps), by the bottles; HE printed ========
+    // (the five blue lamps above LEVEL, once Pressurise's count of bottle hits, are gone: the owner's option 2, 2026-12-05.
+    // Pressurise has been the three gauges since option B, so they never lit, and the L O X lanes are the deck's one lit shot)
     {
       TNKB.level = [0, 1, 2, 3].map((i) => lamp3(96 + i * 22, F4(120), DK, 5.2, '#FFF4E2'));
       word3('LEVEL', 129, F4(138), DK, 5.4);
-      TNKB.press = [0, 1, 2, 3, 4].map((i) => lamp3(90 + i * 18, F4(84), DK, 4.6, DRILL.blue));
       word3('He', 338, F4(176), DK, 6.4);
     }
     // the oxygen tap's canister (off the table in the physics since 2026-12-02: its lit state is the tap's); the way up's flasher,
@@ -5293,7 +5294,7 @@ export function create(o) {
     TNKB.finish();
   }
   function ConeGeometryLite(r, h) { const g = new CylinderGeometry(0, r, h, 16); g.rotateZ(-Math.PI / 2); return g; }
-  // each frame: the deck's lamps (the L O X lanes, the bottles' level, Pressurise's count), the drum's ring (the start shot, and
+  // each frame: the deck's lamps (the L O X lanes, the bottles' level), the drum's ring (the start shot, and
   // while the pump holds the ball), the sinkhole's (its ring and Chill-down's count), the oxygen tap's lamp (lit with its
   // canister), the diverter's vane (it turns as the separation arms), the staging lamps on the girder, the hatches as the ball
   // comes up them, the route chevrons on the glass
@@ -5305,7 +5306,6 @@ export function create(o) {
     if (F) {
       TNKB.lanes.forEach((o, i) => { o.tgt = F.lanes[i] ? 1 : 0.1; });
       TNKB.level.forEach((o, i) => { o.tgt = i < F.lvl ? 1 : 0.06; });
-      TNKB.press.forEach((o, i) => { o.tgt = part === 'bottle' ? (i < M4m.cnt ? 1 : 0.2 + 0.3 * br) : 0; });
     }
     let lit = false;
     for (const o of TNKB.lamps) { const was = o.cur; o.cur = step(o.cur, o.tgt, 0.06, 0.14); if (o.cur === was && !o.dirty) continue; o.dirty = false; lit = true;
@@ -6866,7 +6866,7 @@ export function create(o) {
   // can be done at any time, each by its part: the feed line's ladder (10K, JACKPOT, POST, EXTRA BALL, 250K) and the ring
   // frames' multiplier (2X 3X 5X, the engines' throttle's) on the floor between the feed line and the right wall; the extra
   // ball by the drain valve (the oxygen tap on it gives it); the kickbacks, ball save, the inlane stars. On the machine
-  // itself (TNKB): the L O X lanes, the bottles' level and Pressurise's count on the deck, the bolts' lamps on the bolts,
+  // itself (TNKB): the L O X lanes and the bottles' level on the deck, the bolts' lamps on the bolts,
   // Chill-down's count on the valve's hood, the oxygen tap's lamp on its canister, the staging lamps on the feed line.
   // (routes: the frame's is the real one, the ball's way back down off the deck's face into the bank; the chevrons near it)
   // (tools/vpinball/ascent-routes.js's method, option B's targets: the sinkhole (valve), the gauge bumpers, the leak targets, 2026-12-04;
