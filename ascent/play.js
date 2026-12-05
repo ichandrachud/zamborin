@@ -673,7 +673,10 @@ const SIM = (function () {
     // two posts 4, and a ball 30 wide had 2 to cross it clean; its seat dished `dish` deep across)
     life: { mouth: [410, 600], a: 35, half: 43, nose: 5, inW: 22, flare: 16, flareL: 42, bw: [7, 14], shell: 3, dish: 5 },
     vent: [540, 532], ventHole: 16,
-    ventWire: [[540, 532, 44], [547, 596, 43], [538, 648, 41], [514, 690, 36], [499, 724, 22], [490, 748, 8], [486, 760, 1]],
+    // (the vent's ride, 2026-12-05: the air grille's chute rides it, 17 clear either side of the ball and 3.3 walls, so it runs
+    // 8 further in than the wire did (its outer face within the right wall's at x 560: at 547 it stood over the wall's top), and
+    // it starts 1 over the deck (the ball crossed the deck's edge 0.3 into it))
+    ventWire: [[540, 532, 45], [538, 596, 43], [532, 648, 41], [514, 690, 36], [499, 724, 22], [490, 748, 8], [486, 760, 1]],
     // THE ORBIT: its mouth (the GO gate), its turn, its half width.
     // (its mouth 40 between the posts' centres, 32 clear: the plan's 36 left 28 between the posts, and the ball is 30)
     // THROUGH THE WINDOW (2026-12-05, the design pass's round 2; until then a tilted ring over it): the GO lane a trough sunk

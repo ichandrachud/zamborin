@@ -5817,26 +5817,59 @@ export function create(o) {
       word3('RADIO', 434, F5(429), DK, 5.4, -Math.PI / 2);
     }
 
-    // ======== THE VENT (17): its funnel in the deck's corner (the hole: with the saucers), a chrome channel flush in the deck out
-    // to the edge, then its chrome wire down the right wall inside the outlane's deflector into the right inlane. The wire ends
-    // where it is still clear of a ball on the floor under it; the ball leaves its end ========
+    // ======== THE VENT (17): its funnel in the deck's corner (the hole: with the saucers), and from it THE AIR GRILLE (the design
+    // pass's round 2, 2026-12-05; until then a chrome wire): an open teal chute down the right wall on the vent's ride, its
+    // walls 17 clear of the ball either side with brass lips on their round tops, a louvred floor of gunmetal slats every 4
+    // with warm light under them, teal brackets to the wall. Its floor is the ball's underside, carved: the lowest of the
+    // ball over each point of the ride (the ride's slope eases and steepens: a floor at the path's middle stood into it).
+    // The hole's chrome ring opens where the chute leaves it (the ball crossed it 1.5 into it), its ends in the walls. The
+    // chute ends where its underside is still clear of a ball on the floor under it; the ball leaves its end ========
     {
-      const V = SIM.SAUCERS[SIM.VENT5];
+      const V = SIM.SAUCERS[SIM.VENT5], GW = 17, GT = 3.3, GM = GW + GT / 2, FLR = 2 * R + 0.8;
       bake(MT.steelLt, new CylinderGeometry(V.cap + 4.2, V.cap + 0.4, 2.4, 40, 1, true), V.x, V.y, DK - 1.2);
-      bake(M.chrome, flat(new TorusGeometry(V.cap + 4.2, 1.1, 8, 40)), V.x, V.y, DK + 0.1);
-      const ch = rp(VR, 2, 0, sVentOut + 2), chp = ch.map((p) => [p[0], p[1]]), Lc = laterals(chp, false);
-      for (const sd of [1, -1]) sweep(M.chrome, chp.map((p, i) => [p[0] + Lc[i][0] * sd * 13, p[1] + Lc[i][1] * sd * 13]), () => boxProf(1.4, DK - 0.4, DK + 0.4));
-      sweep(MT.dark, chp, () => boxProf(11.5, DK + 0.02, DK + 0.12));
-      let sEnd = VR.L; for (let sv = sVentOut; sv <= VR.L; sv += 1) { const p = SIM.railPos(VR, sv); if (p[2] < 2 * R + 3) { sEnd = sv; break; } }
-      const C = rp(VR, 3, sVentOut - 6, sEnd).map((p) => [p[0], p[1], p[2] + R]);
-      const vw = wireform(C, { every: 30, hoop0: 20 });
-      // its posts: from the right wall's top up to the wire's outer guide (over the wall, clear of the ball beside it)
-      for (const i of [Math.round(C.length * 0.18), Math.round(C.length * 0.55)]) { const gp = vw.at(i, 17, 3); if (gp[0] < 562) continue; tube(M.chrome, [[566, gp[1], WALL_H + 1], [566, gp[1], gp[2]], [gp[0], gp[1], gp[2]]], 1.5, 6); }
-      for (let i = 1; i < C.length; i++) { const a = C[i - 1], b = C[i]; shadowSeg.push([a[0], a[1], b[0], b[1], (a[2] + b[2]) / 2, 30, 0.18]); }
+      // (the ring: open across the chute's mouth, between its walls' middles; its ends domed, inside the walls)
+      { const t = VR.t0, ring = [], RR = V.cap + 4.2;
+        let a0 = Math.atan2(t[1], t[0]), gap = Math.asin(Math.min(1, (GM - 0.3) / RR));
+        for (let k = 0; k <= 96; k++) { const th = a0 + gap + (2 * Math.PI - 2 * gap) * k / 96; ring.push([V.x + Math.cos(th) * RR, V.y + Math.sin(th) * RR, DK + 0.1]); }
+        const g = new GB(); tube3(g, ring, 1.1, 8, { dome: true }); lput(M.chrome, g.geo()); }
+      // the ride's ball (its centre R over the path) and under it the lowest of its underside over each place along it
+      const RS = rp(VR, 0.5, 0, VR.L).map((p) => [p[0], p[1], p[2] + R, p[3]]);
+      const env = (x, y) => { let z = 1e9; for (const q of RS) { const d2 = (q[0] - x) ** 2 + (q[1] - y) ** 2; if (d2 < R * R) z = Math.min(z, q[2] - Math.sqrt(R * R - d2)); } return z; };
+      const sBed = 16.5, sWall = 7, sLook = sVentOut;
+      // the chute's stations: where its underside (its bed 2.3 under the ball, the slab 1 under that at least) clears a floor ball
+      const ST = []; let sEnd = VR.L;
+      for (let sv = sWall; sv <= VR.L; sv += 1.5) { const p = SIM.railPos(VR, sv), e = env(p[0], p[1]), bed = e - 2.3, base = sv < sBed ? DK - 0.3 : Math.max(bed - 5, FLR);
+        if (sv > sBed && bed - base < 1) { sEnd = sv; break; } ST.push({ s: sv, x: p[0], y: p[1], hc: p[2] + R, e, bed, base }); }
+      const pl = ST.map((q) => [q.x, q.y]);
+      // its walls: soft-topped, rising from the deck at the ring over their first 8 (a fin, no cut end)
+      const topOf = (q) => DK + 1.2 + (q.hc + 3.5 - DK - 1.2) * ss(sWall, sWall + 8, q.s);
+      const GTEAL = rimShade(std({ color: 0x1F5A63, roughness: 0.4, metalness: 0.25 }), 0.45);
+      for (const sd of [1, -1]) sweep(GTEAL, pl, (i) => { const q = ST[i], zt = topOf(q), r = GT / 2, out = [[sd * GW, q.base], [sd * GW, zt]];
+        for (let k = 1; k < 8; k++) { const a = k / 8 * Math.PI; out.push([sd * (GM - Math.cos(a) * r), zt + Math.sin(a) * r]); }
+        out.push([sd * (GW + GT), zt], [sd * (GW + GT), q.base]); return out; }, { smooth: true });
+      // its floor: the slab, the warm light on it, the slats over that
+      const iB = ST.findIndex((q) => q.s >= sBed), plB = pl.slice(iB), STB = ST.slice(iB);
+      sweep(GTEAL, plB, (i) => boxProf(GM, STB[i].base, STB[i].bed));
+      sweep(std({ color: 0x3A1A05, emissive: new Color('#FF9A3A'), emissiveIntensity: 0.45, roughness: 0.6 }), plB, (i) => boxProf(GW - 0.2, STB[i].bed - 0.1, STB[i].bed + 0.3));
+      const SLAT = std({ color: 0x4A5A64, metalness: 0.8, roughness: 0.32 }), sH = 1.1 * Math.sin(0.5) + 0.45 * Math.cos(0.5);
+      let nSlat = 0, slatTop = -1e9;
+      for (let sv = sLook + 2; sv < sEnd - 1.5; sv += 4) { const p = SIM.railPos(VR, sv), p2 = SIM.railPos(VR, sv + 0.5);
+        // (each slat's top 0.35 under the lowest of the ball over its depth, either side of its middle)
+        let e = 1e9; for (let k = -1.3; k <= 1.3; k += 0.65) { const pk = SIM.railPos(VR, sv + k); e = Math.min(e, env(pk[0], pk[1])); }
+        const zc = e - 0.35 - sH; slatTop = Math.max(slatTop, zc + sH - e);
+        bake(SLAT, new BoxGeometry(2 * GW - 1, 0.9, 2.2).rotateX(0.5), p[0], p[1], zc, Math.atan2(-(p2[0] - p[0]), -(p2[1] - p[1]))); nSlat++; }
+      // the brass lips on the walls' tops
+      const BRASS = std({ color: 0xC9973C, roughness: 0.3, metalness: 0.85 }), LG = laterals(pl, false);
+      for (const sd of [1, -1]) tube(BRASS, ST.map((q, i) => [q.x + LG[i][0] * sd * GM, q.y + LG[i][1] * sd * GM, topOf(q) + GT / 2 - 0.3]), 1.3, 8);
+      // teal brackets from the right wall to the chute's outer face, under its walls' feet, where there is room for one
+      for (const sv of [100, 145]) { const i = ST.findIndex((q) => q.s >= sv); if (i < 0) continue; const q = ST[i], ox = q.x + LG[i][0] * (GW + GT), oy = q.y + LG[i][1] * (GW + GT);
+        if (SIM.ROOMS[5].xr - ox < 6) continue; tube(MT.teal, [[SIM.ROOMS[5].xr + 2, oy, q.base + 2.6], [ox - 1, oy, q.base + 2.6]], 2.2, 10); }
+      for (let i = 1; i < ST.length; i++) { const a = ST[i - 1], b = ST[i]; shadowSeg.push([a.x, a.y, b.x, b.y, (a.base + b.base) / 2, 2 * (GW + GT), 0.18]); }
       word3('VENT', V.x, V.y - 25, DK, 5.4);
-      CAPB.info.vent = { out: +sVentOut.toFixed(1), end: +sEnd.toFixed(1), L: +VR.L.toFixed(1), endAt: SIM.railPos(VR, sEnd).map((v, k) => +(k === 1 ? v - y5 : v).toFixed(1)) };
+      CAPB.info.vent = { out: +sVentOut.toFixed(1), end: +sEnd.toFixed(1), L: +VR.L.toFixed(1), endAt: SIM.railPos(VR, sEnd).map((v, k) => +(k === 1 ? v - y5 : v).toFixed(1)),
+        slats: nSlat, slatTopOverBall: +slatTop.toFixed(2), baseMin: +Math.min(...ST.filter((q) => q.s >= sBed).map((q) => q.base)).toFixed(1) };
       CAPB.ventEnd = sEnd;
-      inv('guide', 540, F5(640), 'vent wire');
+      inv('guide', 540, F5(640), 'air grille');
     }
 
     // ======== THE ORBIT (2) THROUGH THE WINDOW (2026-12-05, the design pass's round 2; the ring over the window, its wireform and

@@ -516,6 +516,16 @@ const capAt = (x, ly, vx, vy, fl) => { const w = rocketAt(5, x, ly, vx, vy); w.g
   for (let k = 0; k < 600 && n < 40; k++) { const x = 418 + rnd() * 142, ly = 296 + rnd() * 256; if (!inP(x, ly) || !clear(x, S.ROOMS[5].y0 + ly)) continue; n++;
     const w = capAt(x, ly, (rnd() - 0.5) * 300, (rnd() - 0.5) * 300, 1); run(w, 30, (q) => q.hold === S.VENT5 || q.fl === 0); if (q => 0, w.hold === S.VENT5) out++; }
   ok(n === 40 && out === n, 'the life support bay: 40 balls dropped all over its deck all leave by the vent (' + out + ')'); }
+{ // the air grille (2026-12-05): the vent's ride, the chute's middle, stays clear of the deck it crosses and inside the right
+  // wall by the chute's half width (17 clear of the ball, a 3.3 wall); held in the vent, the ball rides it and is let go in the
+  // right inlane going down
+  const VR = S.VENTR, B = S.CP.bay, y5 = S.ROOMS[5].y0, inP = (x, y) => { let c = false; for (let i = 0, j = B.length - 1; i < B.length; j = i++) { const a = B[i], b = B[j]; if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+  let deckLow = 1e9, wallGap = 1e9; for (let s = 0; s <= VR.L; s += 0.5) { const p = S.railPos(VR, s); if (inP(p[0], p[1] - y5)) deckLow = Math.min(deckLow, p[2] - S.CP.deck); else if (p[2] > 2 * K.R) wallGap = Math.min(wallGap, S.ROOMS[5].xr - p[0]); }
+  ok(deckLow >= 0.3, 'the vent: its ride over the deck stays over it (lowest ' + deckLow.toFixed(2) + ' over its top)');
+  ok(wallGap >= 20.3, 'the vent: its ride stays the air grille\'s half width inside the right wall (' + wallGap.toFixed(2) + ' >= 20.3)');
+  const V = S.SAUCERS[S.VENT5], w = capAt(V.x, V.y - y5, 0, 0, 1); w.hold = V.i; w.holdT = 0; w.x = V.x; w.y = V.y; w.vx = w.vy = 0;
+  let rode = false; run(w, 5, (q) => { if (q.rail === VR.id) rode = true; return rode && q.rail < 0; });
+  ok(rode && w.rail < 0 && w.fl === 0 && w.vy > 0 && Math.hypot(w.x - VR.X[VR.n - 1], w.y - VR.Y[VR.n - 1]) < 8, 'the vent: held in it, the ball rides the air grille and is let go at its end, going down (' + w.x.toFixed(0) + ', ' + (w.y - y5).toFixed(0) + ')'); }
 { // staging: the feed line comes up under the capsule's floor and out of the hatch in the middle of the cabin, going up
   const w = rocketAt(4, 300, 500); w.g.gateRAt[1] = 0; R.enterRail(w, S.RAMP_T, 600); w.rs_ = S.RAMP_T.forkS + 5;
   run(w, 8, (q) => q.room === 5 && q.rail < 0);
