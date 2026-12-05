@@ -164,7 +164,10 @@ function printShotMap(map) {
 // ---------- the gym's drill map: the gate closed, 2 ms steps ----------
 // For each flip from each cradle: which drop targets go down (0-2 the weights, 3-5 the pennants), how many
 // dumbbell hits, whether it strikes the gate, whether it ends at the foot, all before the ball is back down.
-const DSTEP = 2, DSWEEP = [150, 720];
+// (2026-12-05: to 1000, was 720. In a flipper house the cradle sits 5.7 nearer the pivot, so a ball let go takes longer to roll to
+// where it is struck: the capsule's left flipper's life ramp window runs 690-790 ms, and a map cut at 720 saw a third of it. The
+// aimer, aiming at the middle of what it saw, missed the mission it was on: orbit 58% with the wider map, 20% without)
+const DSTEP = 2, DSWEEP = [150, 1000];
 function drillOutcome(w0, side, flipAt, hold) {
   const w = SIM.clone(w0), y0 = SIM.ROOMS[0].y0; hold = hold || 250;
   SIM.setKeys(w, false, false); w.events.length = 0;
