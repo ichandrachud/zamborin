@@ -702,6 +702,7 @@ function beltTex() {
 // THE RENDERER
 // ============================================================
 export function create(o) {
+  const CREATE_T0 = performance.now(); let CREATE_MS = 0;      // (how long this build took: reported by measure.boot)
   const SIM = o.SIM, MODE = o.mode, REDUCED = !!o.reduced;
   const R = SIM.K.R;
   const canvas = o.canvas;
@@ -5228,9 +5229,12 @@ export function create(o) {
         const m = addM(new LatheGeometry(prof.reverse(), 120), LIPM); m.position.set(WX(WC[0]), 0, WZ(F4(WC[1])));
         const cp = []; for (let k = 0; k <= 40; k++) { const r = WR0 - (WR0 - WRE) * k / 40; cp.push(new Vector2(r, hAt(r))); }
         const cc = cv(512, 512), cg2 = cc.getContext('2d'); cg2.fillStyle = '#7FB8E0'; cg2.fillRect(0, 0, 512, 512);
-        { const img = cg2.getImageData(0, 0, 512, 512), dd = img.data; for (let j = 0; j < 512; j++) for (let i = 0; i < 512; i++) { const u = i / 512 * Math.PI * 2, v = j / 512 * Math.PI * 2;
-            let w = 0; for (const [a2, b2, c2, ph] of [[3, 1, 2, 0.3], [-2, 3, 1, 1.7], [1, -4, 3, 2.9], [4, 2, -2, 4.1]]) w += Math.sin(a2 * u + b2 * v + ph + c2 * Math.sin(b2 * u - a2 * v));
-            const c3 = Math.pow(Math.max(0, 1 - Math.abs(w) * 0.85), 6), o = (j * 512 + i) * 4; dd[o] = clamp(dd[o] * 0.8 + 100 * c3, 0, 255); dd[o + 1] = clamp(dd[o + 1] * 0.85 + 90 * c3, 0, 255); dd[o + 2] = clamp(dd[o + 2] * 0.9 + 70 * c3, 0, 255); } cg2.putImageData(img, 0, 0); }
+        // (2026-12-05, the phone's load: the waves' four terms from one flat table, not four arrays made for every pixel: the same
+        // sums in the same order, so the same bytes, in a third of the time; it was the costliest line of the whole build)
+        { const img = cg2.getImageData(0, 0, 512, 512), dd = img.data, WV = [3, 1, 2, 0.3, -2, 3, 1, 1.7, 1, -4, 3, 2.9, 4, 2, -2, 4.1];
+          for (let j = 0; j < 512; j++) { const v = j / 512 * Math.PI * 2; for (let i = 0; i < 512; i++) { const u = i / 512 * Math.PI * 2;
+            let w = 0; for (let q = 0; q < 16; q += 4) { const a2 = WV[q], b2 = WV[q + 1], c2 = WV[q + 2], ph = WV[q + 3]; w += Math.sin(a2 * u + b2 * v + ph + c2 * Math.sin(b2 * u - a2 * v)); }
+            const c3 = Math.pow(Math.max(0, 1 - Math.abs(w) * 0.85), 6), o = (j * 512 + i) * 4; dd[o] = clamp(dd[o] * 0.8 + 100 * c3, 0, 255); dd[o + 1] = clamp(dd[o + 1] * 0.85 + 90 * c3, 0, 255); dd[o + 2] = clamp(dd[o + 2] * 0.9 + 70 * c3, 0, 255); } } cg2.putImageData(img, 0, 0); }
         const ct = ctex(cc); ct.wrapS = ct.wrapT = RepeatWrapping; ct.repeat.set(5, 2);
         const CONE = deepen(new MeshPhysicalMaterial({ map: ct, emissiveMap: ct, emissive: 0xFFFFFF, emissiveIntensity: 0.24, color: 0xFFFFFF, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.2, side: DoubleSide }));
         const cm = addM(new LatheGeometry(cp, 120), CONE); cm.position.set(WX(WC[0]), 0, WZ(F4(WC[1])));
@@ -7553,6 +7557,21 @@ export function create(o) {
   }
   const lumOf = (src) => { const c = cv(src.width >> 1, src.height >> 1), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(src, 0, 0, c.width, c.height); const d = g.getImageData(0, 0, c.width, c.height).data, f = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; let s = 0, n = 0; for (let i = 0; i < d.length; i += 4 * 3) { s += 0.2126 * f(d[i]) + 0.7152 * f(d[i + 1]) + 0.0722 * f(d[i + 2]); n++; } return s / n; };
   const painted = SIM.ROOMS.map(() => false), baseCanvas = SIM.ROOMS.map(() => null);
+  // ---- THE BAKED GRADE (2026-12-05, the owner on the phone: "it plays well, except for the load time") ----
+  // tone() grades 2.1 million pixels per painting in JS, five rooms: the iPhone froze 6-17 s on a load, a share of it here. So
+  // each graded painting is made ahead of time (node --experimental-websocket tools/vpinball/look/cdp3d.mjs
+  // tools/vpinball/bake-tone.mjs) and loaded as a picture, art/toned/<painting>-<key>.jpg; the key is a hash of what made it:
+  // tone()'s own code, the room's TONE, the painting's path and the hall's overlay. When one of those changes and nobody
+  // re-bakes, no file has the new key: the game grades at load as it did before (slow on a phone) and says so in the console.
+  // ?tone=live grades at load always (tuning TONE through measure.retone); ?tone=bake keeps each graded canvas for the bake.
+  // (The painting itself is not in the key: a painting replaced under the same name needs the bake run again; the bake's
+  // manifest, art/toned/manifest.json, records each painting's sha1 and `bake-tone.mjs check` compares them.)
+  const TONE_Q = (typeof location !== 'undefined' && (/[?&]tone=(live|bake)(&|$)/.exec(location.search) || [])[1]) || '';
+  const TONE_STAT = typeof location !== 'undefined' && /[?&]tonestat=1(&|$)/.test(location.search);
+  const bakedOut = {};
+  const toneKey = (room) => { const src = tone.toString() + '|' + JSON.stringify(TONE[room]) + '|' + ART[SIM.ROOMS[room].key] + '|' + (room === 2 ? !!HPm : '');
+    let h = 0x811c9dc5; for (let i = 0; i < src.length; i++) { h ^= src.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); };
+  const bakedPath = (room) => './art/toned/' + SIM.ROOMS[room].key + '-' + toneKey(room) + '.jpg';
   function applyBase(room, img, noTone) {
     const isP = !!img;
     const W = isP ? 1117 : 300, H = isP ? 1862 : 500;
@@ -7562,7 +7581,7 @@ export function create(o) {
     // over its ramp): the painting's left strip (x 0-220, y 470-1000), mirrored, is laid over the right from x 380,
     // feathered 40 in from its left edge and 30 down from its top (the plan's own mask). (destination-in is unbounded in
     // Chrome: each gradient fills the whole strip.)
-    if (isP && room === 2 && HPm) {
+    if (isP && room === 2 && HPm && noTone !== 'baked') {
       const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height, sx = W / 600, sy = H / 1000;
       const c2 = cv(Math.round(220 * sx), Math.round(530 * sy)), x2 = c2.getContext('2d');
       x2.translate(c2.width, 0); x2.scale(-1, 1); x2.drawImage(img, 0, 0.47 * ih, (220 / 600) * iw, 0.53 * ih, 0, 0, c2.width, c2.height);
@@ -7571,7 +7590,10 @@ export function create(o) {
       const fv = x2.createLinearGradient(0, 0, 0, 30 * sy); fv.addColorStop(0, 'rgba(0,0,0,0)'); fv.addColorStop(1, 'rgba(0,0,0,1)'); x2.fillStyle = fv; x2.fillRect(0, 0, c2.width, c2.height);
       g.drawImage(c2, Math.round(380 * sx), Math.round(470 * sy));
     }
-    if (isP && TONE[room] && !noTone) { toneStat[room] = { before: +lumOf(c).toFixed(4) }; tone(room, g, W, H); toneStat[room].after = +lumOf(c).toFixed(4); }
+    // (the mean light before and after, for the measure, only on ?tonestat=1: it read each painting twice more, 266 ms of a Mac's load)
+    if (isP && TONE[room] && !noTone) { if (TONE_STAT) toneStat[room] = { before: +lumOf(c).toFixed(4) }; tone(room, g, W, H); if (TONE_STAT) toneStat[room].after = +lumOf(c).toFixed(4); }
+    if (isP && noTone === 'baked') toneStat[room] = { baked: true };
+    if (isP && TONE_Q === 'bake' && TONE[room] && !noTone) { const b = cv(W, H); b.getContext('2d').drawImage(c, 0, 0); bakedOut[room] = { canvas: b, key: toneKey(room), path: bakedPath(room), src: ART[SIM.ROOMS[room].key] }; }
     if (isP && room === 0 && GS) gymFloorArt(g, W, H);
     if (isP && room === 5 && CAPB.paintFloor) CAPB.paintFloor(g, W, H);
     if (isP) { baseCanvas[room] = cv(W, H); baseCanvas[room].getContext('2d').drawImage(c, 0, 0); }
@@ -7621,11 +7643,14 @@ export function create(o) {
     const vg = g.createLinearGradient(0, 0, W, 0); vg.addColorStop(0, 'rgba(0,0,0,0.42)'); vg.addColorStop(0.14, 'rgba(0,0,0,0)'); vg.addColorStop(0.86, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.42)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
     return c;
   }
-  const loadArt = (i, hi, then) => {
+  const loadArt = (i, hi, then, live) => {
     if (i === 1 && SIM.TANK) { const c = tankFloor(); applyBase(1, c, true); painted[1] = true; artImg[1] = c; if (then) then(); return; }
+    const baked = !live && !TONE_Q && !!TONE[i];
     const im = new Image(); try { im.fetchPriority = hi ? 'high' : 'low'; } catch (_) {} im.decoding = 'async';
-    im.onload = () => { (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => { applyBase(i, im); painted[i] = true; artImg[i] = im; if (then) then(); }); };
-    im.src = new URL(ART[SIM.ROOMS[i].key], import.meta.url).href;
+    im.onload = () => { (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => { applyBase(i, im, baked ? 'baked' : undefined); painted[i] = true; if (!baked) artImg[i] = im; if (then) then(); }); };
+    // (no baked picture with this key: the painting, graded here)
+    if (baked) im.onerror = () => { if (typeof console !== 'undefined') console.warn('ascent: no baked grade for ' + SIM.ROOMS[i].key + ' (' + bakedPath(i) + '): grading at load; run tools/vpinball/bake-tone.mjs'); loadArt(i, hi, then, true); };
+    im.src = new URL(baked ? bakedPath(i) : ART[SIM.ROOMS[i].key], import.meta.url).href;
   };
   {
     const first = SIM.ROOMS.map((Rm, i) => i).filter((i) => SIM.ROOMS[i].stage === (o.stage || 0)), rest = SIM.ROOMS.map((Rm, i) => i).filter((i) => first.indexOf(i) < 0);
@@ -7717,7 +7742,7 @@ export function create(o) {
   // ============================================================
   // BLOOM: a bright pass at half size, separable blurs, added back (climb's)
   // ============================================================
-  const FX = { on: true, rt: null, h1: null, h2: null, q1: null, q2: null };
+  const FX = { on: true, glow: true, rt: null, h1: null, h2: null, q1: null, q2: null };
   {
     const fsGeo = new BufferGeometry();
     fsGeo.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
@@ -7748,6 +7773,15 @@ export function create(o) {
         #include <colorspace_fragment>
         gl_FragColor.a = clamp(c.a + (1.0 - c.a) * max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)), 0.0, 1.0);
       }`, { tScene: { value: null }, tB1: { value: null }, tB2: { value: null }, uK: { value: 0.85 } }, true);
+    // (the glow off: the same picture as the composite with no bloom added, so the parts keep the shaders they were built with)
+    FX.plain = mk(`uniform sampler2D tScene; varying vec2 vUv;
+      void main() {
+        vec4 c = texture2D(tScene, vUv);
+        gl_FragColor = vec4(c.rgb, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        gl_FragColor.a = clamp(c.a + (1.0 - c.a) * max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)), 0.0, 1.0);
+      }`, { tScene: { value: null } }, true);
   }
   const rtOpt = (extra) => Object.assign({ type: HALF_FLOAT, minFilter: LINEAR, magFilter: LINEAR, depthBuffer: false, generateMipmaps: false }, extra || {});
   function sizeFX() {
@@ -7765,6 +7799,10 @@ export function create(o) {
     if (!FX.on) { renderer.setRenderTarget(null); renderer.render(scene, camera); FX.calls = renderer.info.render.calls; FX.tris = renderer.info.render.triangles; return; }
     const [W, H, hw, hh, qw, qh] = FX.size;
     renderer.setRenderTarget(FX.rt); renderer.clear(); renderer.render(scene, camera); FX.calls = renderer.info.render.calls; FX.tris = renderer.info.render.triangles;
+    // (the quality ladder's glow off, 2026-12-06: the parts still draw into the glow's target and only the bloom is left out. Drawn
+    // straight onto the screen instead, every part needed a second shader (the screen's tone and colour done in the part, not
+    // after): ~46 new shaders built in one frame, 11.6 s frozen on the owner's iPhone 20 s into a first visit)
+    if (!FX.glow) { FX.plain.uniforms.tScene.value = FX.rt.texture; pass(FX.plain, null); return; }
     const B = FX.bright.uniforms; B.tSrc.value = FX.rt.texture; B.uTexel.value.set(1 / W, 1 / H); pass(FX.bright, FX.h1);
     const U = FX.blur.uniforms;
     U.tSrc.value = FX.h1.texture; U.uDir.value.set(1 / hw, 0); pass(FX.blur, FX.h2);
@@ -7863,28 +7901,61 @@ export function create(o) {
   // triangle in that band: no glow, decal or moving part), a cell a unit, per floor (0 and the deck). It takes 0.1 s on a Mac
   // (more on a phone): built when the page is next idle after loading, not the first time a ball arrives in the room, where it
   // stalled that frame (if the ball gets there first, built then)
-  let RIDE4 = null;
-  if (TNKm && typeof window !== 'undefined') (window.requestIdleCallback || ((f) => setTimeout(f, 1500)))(() => { if (!RIDE4) RIDE4 = rideField4(); }, { timeout: 4000 });
+  // (2026-12-06) Built in one go, the field froze the owner's iPhone 1.9 s in the middle of the shader wait (WebKit has no idle
+  // callback: it landed 1.5 s after loading). Now: each part is taken as it stands when the build starts (so the slices that follow
+  // see the room as it was then), a part whose box lies wholly outside the room is passed over (none of its triangles would count),
+  // and the rest is built ~6 ms at a time. If the ball gets to the room first, what is left is built then, in one go.
+  let RIDE4 = null; const RIDE = { gen: null, ms: 0, max: 0, n: 0, sync: 0, at: 0, parts: 0, skipped: 0 };
+  function rideSlice() {
+    if (RIDE4) return; const t0 = performance.now(); if (!RIDE.gen) RIDE.gen = rideGen();
+    let r; do r = RIDE.gen.next(); while (!r.done && performance.now() - t0 < 6);
+    const dt = performance.now() - t0; RIDE.ms += dt; RIDE.max = Math.max(RIDE.max, dt); RIDE.n++;
+    if (r.done) { RIDE4 = r.value; RIDE.at = performance.now(); } else setTimeout(rideSlice, 0);
+  }
   function rideField4() {
+    const t0 = performance.now(); if (!RIDE.gen) RIDE.gen = rideGen();
+    let r; do r = RIDE.gen.next(); while (!r.done);
+    RIDE.sync = +(performance.now() - t0).toFixed(1); RIDE.at = performance.now(); return r.value;
+  }
+  if (TNKm && typeof window !== 'undefined') (window.requestIdleCallback || ((f) => setTimeout(f, 1500)))(rideSlice, { timeout: 4000 });
+  function* rideGen() {
     const y4 = SIM.ROOMS[4].y0, X0 = 0, X1 = 600, Y0 = y4 - 40, Y1 = y4 + 1040, NX = X1 - X0, NY = Y1 - Y0, DKh = deckOf(4), BAND = 2.2;
     const F = [new Uint8Array(NX * NY), new Uint8Array(NX * NY)], lv = [0, DKh];
     const vis = (o) => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; };
-    scene.updateMatrixWorld(true);
     const put1 = (f, x, y, h) => { const i = Math.floor(x - X0), j = Math.floor(y - Y0); if (i < 0 || j < 0 || i >= NX || j >= NY) return; const v = Math.min(255, Math.ceil((h - lv[f]) * 100)); const k = j * NX + i; if (v > F[f][k]) F[f][k] = v; };
-    scene.traverse((o) => { if (!o.isMesh || o === ball || !o.geometry || !o.geometry.attributes.position || !vis(o)) return; const m = Array.isArray(o.material) ? o.material[0] : o.material;
-      if (!m || m.blending === AdditiveBlending || (m.type === 'MeshBasicMaterial' && m.depthWrite === false) || m.type === 'ShaderMaterial') return;
-      const g = o.geometry, P = g.attributes.position, I = g.index, n = I ? I.count : P.count, inst = o.isInstancedMesh ? o.count : 1;
+    // (a part's lowest and highest machine y over its box's eight corners, the same sum the triangles' corners take below)
+    const yr = (b, e) => { let lo = Infinity, hi = -Infinity; for (let k = 0; k < 8; k++) { const x = k & 1 ? b.max.x : b.min.x, y = k & 2 ? b.max.y : b.min.y, z = k & 4 ? b.max.z : b.min.z, v = e[2] * x + e[6] * y + e[10] * z + e[14] + 1500; if (v < lo) lo = v; if (v > hi) hi = v; } return [lo, hi]; };
+    // (first, at ease: the parts that could count, and each shape's box (a pass over its points, the first time); then, in one go,
+    // every part as it stands now)
+    const all = [];
+    scene.traverse((o) => { if (!o.isMesh || o === ball || !o.geometry || !o.geometry.attributes.position) return; const m = Array.isArray(o.material) ? o.material[0] : o.material;
+      if (!m || m.blending === AdditiveBlending || (m.type === 'MeshBasicMaterial' && m.depthWrite === false) || m.type === 'ShaderMaterial') return; all.push(o); });
+    for (let k = 0; k < all.length; k++) { const g = all[k].geometry; if (!g.boundingBox) g.computeBoundingBox(); if (k % 24 === 23) yield; }
+    yield;
+    const parts = [];
+    scene.updateMatrixWorld(true);
+    for (const o of all) { if (!vis(o)) continue;
+      const g = o.geometry, inst = o.isInstancedMesh ? o.count : 1, es = [];
       for (let q = 0; q < inst; q++) { let e = o.matrixWorld.elements; if (o.isInstancedMesh) { const im = new Matrix4(); o.getMatrixAt(q, im); im.premultiply(o.matrixWorld); e = im.elements; }
+        // (the part's box wholly outside the room: none of its triangles would count)
+        const [ylo, yhi] = yr(g.boundingBox, e); if (yhi < Y0 || ylo > Y1) { RIDE.skipped++; continue; }
+        es.push(e.slice()); }
+      if (es.length) { parts.push([g, es]); RIDE.parts++; } }
+    yield;
+    // (the work counted as it goes, a triangle 20 and a cell or an edge's sample 1: a slice yields every ~4000, inside a big triangle too)
+    let wk = 0;
+    for (const [g, es] of parts) { const P = g.attributes.position, I = g.index, n = I ? I.count : P.count;
+      for (const e of es) {
         const W = (i) => { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); return [e[0] * x + e[4] * y + e[8] * z + e[12] + 300, e[2] * x + e[6] * y + e[10] * z + e[14] + 1500, e[1] * x + e[5] * y + e[9] * z + e[13]]; };
-        for (let t = 0; t + 2 < n; t += 3) { const A = W(I ? I.getX(t) : t), B = W(I ? I.getX(t + 1) : t + 1), C = W(I ? I.getX(t + 2) : t + 2);
+        for (let t = 0; t + 2 < n; t += 3) { if (wk > 4000) { wk = 0; yield; } wk += 20; const A = W(I ? I.getX(t) : t), B = W(I ? I.getX(t + 1) : t + 1), C = W(I ? I.getX(t + 2) : t + 2);
           if (Math.max(A[1], B[1], C[1]) < Y0 || Math.min(A[1], B[1], C[1]) > Y1) continue; const hi = Math.max(A[2], B[2], C[2]), lo = Math.min(A[2], B[2], C[2]);
           for (let f = 0; f < 2; f++) { if (hi <= lv[f] + 0.03 || lo > lv[f] + BAND || hi > lv[f] + BAND + 0.5) continue;
             // (its edges sampled every half unit, and its inside at every cell's middle: a part's height where it lies)
-            for (const [U, V] of [[A, B], [B, C], [C, A]]) { const L = Math.hypot(V[0] - U[0], V[1] - U[1]), K = Math.max(1, Math.ceil(L / 0.5)); for (let k = 0; k <= K; k++) { const u = k / K, h = U[2] + (V[2] - U[2]) * u; if (h > lv[f] + 0.03 && h <= lv[f] + BAND) put1(f, U[0] + (V[0] - U[0]) * u, U[1] + (V[1] - U[1]) * u, h); } }
+            for (const [U, V] of [[A, B], [B, C], [C, A]]) { const L = Math.hypot(V[0] - U[0], V[1] - U[1]), K = Math.max(1, Math.ceil(L / 0.5)); wk += K; for (let k = 0; k <= K; k++) { const u = k / K, h = U[2] + (V[2] - U[2]) * u; if (h > lv[f] + 0.03 && h <= lv[f] + BAND) put1(f, U[0] + (V[0] - U[0]) * u, U[1] + (V[1] - U[1]) * u, h); } }
             const x0 = Math.floor(Math.min(A[0], B[0], C[0])), x1 = Math.ceil(Math.max(A[0], B[0], C[0])), y0 = Math.floor(Math.min(A[1], B[1], C[1])), y1 = Math.ceil(Math.max(A[1], B[1], C[1]));
             const d = (B[1] - C[1]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[1] - C[1]); if (Math.abs(d) < 1e-9) continue;
-            for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const px = x + 0.5, py = y + 0.5, a = ((B[1] - C[1]) * (px - C[0]) + (C[0] - B[0]) * (py - C[1])) / d, b = ((C[1] - A[1]) * (px - C[0]) + (A[0] - C[0]) * (py - C[1])) / d, c = 1 - a - b;
-              if (a < -1e-6 || b < -1e-6 || c < -1e-6) continue; const h = a * A[2] + b * B[2] + c * C[2]; if (h > lv[f] + 0.03 && h <= lv[f] + BAND) put1(f, px, py, h); } } } } });
+            for (let y = y0; y <= y1; y++) { if (wk > 4000) { wk = 0; yield; } wk += x1 - x0 + 1; for (let x = x0; x <= x1; x++) { const px = x + 0.5, py = y + 0.5, a = ((B[1] - C[1]) * (px - C[0]) + (C[0] - B[0]) * (py - C[1])) / d, b = ((C[1] - A[1]) * (px - C[0]) + (A[0] - C[0]) * (py - C[1])) / d, c = 1 - a - b;
+              if (a < -1e-6 || b < -1e-6 || c < -1e-6) continue; const h = a * A[2] + b * B[2] + c * C[2]; if (h > lv[f] + 0.03 && h <= lv[f] + BAND) put1(f, px, py, h); } } } } } }
     // (the lift: the most any cell within R asks, a cell's nearest point to the ball's centre)
     const lift = (x, y, fl) => { const G = F[fl ? 1 : 0], ci = Math.floor(x - X0), cj = Math.floor(y - Y0); let best = 0;
       for (let j = cj - 15; j <= cj + 15; j++) { if (j < 0 || j >= NY) continue; const dy = Math.max(0, Math.max(j - (y - Y0), (y - Y0) - (j + 1)));
@@ -8029,7 +8100,68 @@ export function create(o) {
     if (WARM.cpAll && !WARM.cpDone) return;
     WARM.pending = true; idle(warmOne);
   }
+  // ---- THE SHADERS BEFORE THE FIRST FRAME (2026-12-05, the owner on the phone: "it plays well, except for the load time") ----
+  // The first frame built every shader its room draws with (52 programs in the fuel tanks, 65 in the whole machine) and waited
+  // for each: about 0.8 s of a Mac's load, and on an iPhone, which builds shaders far slower, most of a 6-17 s frozen page (the
+  // first load the longest: Safari keeps built shaders between visits). Now they are all asked for at the first frame, a few
+  // parts at a time, and the 3D is not drawn until the GPU has them: with KHR_parallel_shader_compile the page never waits on
+  // one; without it, each is waited for in its own task, so the page still draws between. Until then the page shows its wash
+  // (play.js waits on `ready`); after 25 s it draws anyway. ?boot=0: the old way, every shader built in the first frame.
+  const BOOT = { on: QV('boot', 1) !== 0, ready: false, started: false, t0: 0, units: null, cps: [], goes: 0, issueMs: 0, issueMax: 0, ext: false, waitMs: 0, linkN: 0, linkMs: 0, linkMax: 0, forced: false, readyAt: 0, firstDraw: 0,
+    cpDone: false, tex: null, texSeen: null, texDone: false, texN: 0, texMs: 0, texMax: 0, texSlow: [], texAt: 0 };
+  if (!BOOT.on) BOOT.ready = true;
+  function bootIssue() {
+    const t0 = performance.now(), rt = FX.on ? FX.rt : null;
+    renderer.setRenderTarget(rt);
+    while (BOOT.units.length && performance.now() - t0 < 8) { const o = BOOT.units.shift(); if (o.children.length && cnt24(o)) { const kids = o.children; o.children = []; BOOT.cps.push(renderer.compileAsync(o, camera, scene)); o.children = kids; } else BOOT.cps.push(renderer.compileAsync(o, camera, scene)); BOOT.goes++; }
+    // (the glow's passes: two drawn into its own targets, the composite onto the screen, and the composite without the glow)
+    if (!BOOT.units.length && FX.on && FX.rt) { for (const [m, tg] of [[FX.bright, FX.h1], [FX.blur, FX.h1], [FX.comp, null], [FX.plain, null]]) if (m) { FX.quad.material = m; renderer.setRenderTarget(tg); BOOT.cps.push(renderer.compileAsync(FX.quad, camera, FX.scene)); } }
+    renderer.setRenderTarget(null);
+    const dt = performance.now() - t0; BOOT.issueMs += dt; BOOT.issueMax = Math.max(BOOT.issueMax, dt);
+    if (BOOT.units.length) { setTimeout(bootIssue, 0); return; }
+    const tw = performance.now();
+    Promise.all(BOOT.cps).then(() => { BOOT.waitMs = performance.now() - tw; if (BOOT.ext) bootCp(); else bootLink(renderer.info.programs.slice()); }, () => bootCp());
+    setTimeout(bootTex, 0);
+  }
+  // THE PICTURES TOO (2026-12-05, the phone's report: with its shaders built, its first frame still took 2.8 s, and the
+  // pictures that frame sends the GPU are most of what it does that a Mac does in 55 ms). Every picture the parts wear is sent
+  // while the GPU builds the shaders, a few at a time (about 8 ms a go), so the first frame draws with them already there.
+  // A painting that arrives later is sent when it is next seen here; one still on its way is not waited for.
+  function bootTex() {
+    if (BOOT.ready) return;
+    const seen = BOOT.texSeen || (BOOT.texSeen = new Set());
+    if (!BOOT.tex || !BOOT.tex.length) { const list = BOOT.tex || (BOOT.tex = []);
+      scene.traverse((o) => { if (!o.material) return; for (const m of (Array.isArray(o.material) ? o.material : [o.material])) for (const k in m) { const t = m[k]; if (t && t.isTexture && !t.isRenderTargetTexture && t.version > 0 && !seen.has(t)) { seen.add(t); list.push(t); } } }); }
+    const t0 = performance.now();
+    while (BOOT.tex.length && performance.now() - t0 < 8) { const t = BOOT.tex.shift(), a = performance.now(); try { renderer.initTexture(t); } catch (_) {}
+      const d = performance.now() - a, im = t.image; BOOT.texN++; BOOT.texMs += d; BOOT.texMax = Math.max(BOOT.texMax, d);
+      if (d > 4) { BOOT.texSlow.push([Math.round(d), im ? (im.width || 0) + 'x' + (im.height || 0) : '?']); BOOT.texSlow.sort((p, q) => q[0] - p[0]); BOOT.texSlow.length = Math.min(BOOT.texSlow.length, 4); } }
+    if (BOOT.tex.length) { setTimeout(bootTex, 0); return; }
+    if (!BOOT.texDone) { BOOT.texDone = true; BOOT.texAt = performance.now() - BOOT.t0; }
+    if (BOOT.cpDone) bootDone(); else setTimeout(bootTex, 100);
+  }
+  function bootCp() { BOOT.cpDone = true; if (BOOT.texDone) bootDone(); }
+  // (no parallel compile: isReady() says yes at once, so each program's link is waited for here, one per task)
+  function bootLink(P) {
+    if (BOOT.ready) return;
+    if (!P.length) { bootCp(); return; }
+    const t0 = performance.now(), p = P.shift(); try { p.getUniforms(); } catch (_) {}
+    const dt = performance.now() - t0; BOOT.linkN++; BOOT.linkMs += dt; BOOT.linkMax = Math.max(BOOT.linkMax, dt);
+    setTimeout(() => bootLink(P), 0);
+  }
+  function bootDone() { if (BOOT.ready) return; BOOT.ready = true; BOOT.readyAt = performance.now() - BOOT.t0; }
+  function bootStart() {
+    BOOT.started = true; BOOT.t0 = performance.now(); BOOT.ext = !!renderer.extensions.get('KHR_parallel_shader_compile');
+    const units = [], cnt = (o) => { let n = 0; o.traverse((q) => { if (q.material) n++; }); return n; };
+    (function split(o) { for (const c of o.children) { if (c.isLight || c.getObjectByProperty('isLight', true)) continue; if (c.children.length && cnt(c) > 24) { if (c.material) units.push(c); split(c); } else units.push(c); } })(scene);
+    BOOT.units = units;
+    setTimeout(bootIssue, 0);
+    setTimeout(() => { if (!BOOT.ready) { BOOT.forced = true; bootDone(); } }, 25000);
+  }
   function render(w, v) {
+    // (the shaders first: nothing is drawn until they are built; see BOOT)
+    // (the shadows set up first: they change the parts' materials, and the shaders built must be the ones drawn)
+    if (!BOOT.ready) { if (!BOOT.started) { if (v) setView(v); if (SHD.on && !SHD.done) shadowSetup(); bootStart(); } return; }
     const c0 = performance.now();
     // (2026-12-05: a lower picture quality, chosen on a slow machine at the end of the last frame, takes effect here, before this
     // frame is drawn: resizing the canvas clears it, and done after a draw it left that frame blank)
@@ -8466,6 +8598,7 @@ export function create(o) {
     for (let r = 0; r < INSS.length; r++) { const Ls = INSS[r].update(w, rdt); drawLampMap(r, r === 0 && gateLights.length ? Ls.concat(gateLights) : r === 1 && hatchLights.length ? Ls.concat(hatchLights) : r === 2 && hallLights.length ? Ls.concat(hallLights) : rocketLights[r] && rocketLights[r].length ? Ls.concat(rocketLights[r]) : Ls); }
     draw();
     const c1 = performance.now(), cpu = c1 - c0;
+    if (!BOOT.firstDraw) BOOT.firstDraw = +cpu.toFixed(1);
     st.frames++; st.cpu += cpu; st.cpuMax = Math.max(st.cpuMax, cpu);
     if (st.tPrev) {
       const gap = c1 - st.tPrev; st.gaps.push(gap); if (st.gaps.length > 600) st.gaps.shift();
@@ -8475,7 +8608,7 @@ export function create(o) {
       // then the picture, as before)
       if (slow > 90 && !FX.hold) {
         if (SHD.on && SHD.lvl === 0) { shadowStep(); slow = 0; }
-        else if (FX.on) { FX.on = false; slow = 0; }
+        else if (FX.glow) { FX.glow = false; slow = 0; }
         else if (SHD.on && SHD.lvl === 1) { shadowStep(); slow = 0; }
         else if (prWant - prDrop > 1) { prDrop += 0.25; slow = 0; reSize = true; }
         else if (SHD.on && SHD.lvl === 2) { shadowStep(); slow = 0; }
@@ -8488,7 +8621,7 @@ export function create(o) {
   function stats(reset) {
     const gp = st.gaps.slice().sort((a, b) => a - b), q = (f) => gp.length ? +gp[Math.min(gp.length - 1, Math.floor(gp.length * f))].toFixed(2) : 0;
     const out = { frames: st.frames, cpuAvgMs: +(st.cpu / Math.max(1, st.frames)).toFixed(2), cpuMaxMs: +st.cpuMax.toFixed(2), frameMedMs: q(0.5), frameP95Ms: q(0.95),
-      calls: FX.calls, tris: FX.tris, painted: painted.slice(), pixelRatio: renderer.getPixelRatio(), bloom: FX.on, shadows: SHD.on ? (SHD.dead ? 'off' : SHD.lvl) : null };
+      calls: FX.calls, tris: FX.tris, painted: painted.slice(), pixelRatio: renderer.getPixelRatio(), bloom: FX.on && FX.glow, shadows: SHD.on ? (SHD.dead ? 'off' : SHD.lvl) : null };
     if (reset) { st.frames = 0; st.cpu = 0; st.cpuMax = 0; st.gaps.length = 0; st.tPrev = 0; }
     return out;
   }
@@ -8508,11 +8641,15 @@ export function create(o) {
       FX.hold = !!mode; FX.on = !mode;
     },
     draw: () => draw(),
+    // the ladder's glow step by hand (a test: the shaders built before and after it)
+    glow(on) { if (on != null) FX.glow = !!on; return FX.glow; },
     noWords(on) { NOWORDS = !!on; INSS.forEach((q) => q.paint()); paintApron(); paintSign(); },
     attract(on) { for (const q of INSS) q.ctl.attract = on == null ? null : !!on; },
     tone: () => Object.assign({}, toneStat),
     // harness: grade a room's painting again with other TONE settings (to try a grade without a reload)
-    retone(room, T) { if (T) TONE[room] = Object.assign({}, TONE[room], T); if (artImg[room]) applyBase(room, artImg[room]); return TONE[room]; },
+    retone(room, T) { if (T) TONE[room] = Object.assign({}, TONE[room], T); if (artImg[room]) applyBase(room, artImg[room]); else if (room !== 1) loadArt(room, true, null, true); return TONE[room]; },
+    baked: (mime) => Object.fromEntries(Object.entries(bakedOut).map(([r, b]) => [r, { key: b.key, path: b.path, src: b.src, jpg: b.canvas.toDataURL(mime || 'image/jpeg', +(typeof location !== 'undefined' && (/[?&]bakeq=([0-9.]+)/.exec(location.search) || [])[1]) || 0.92) }])),
+    bakedKeys: () => SIM.ROOMS.map((Rm, i) => (TONE[i] && i !== 1 ? { room: i, key: toneKey(i), path: bakedPath(i), src: ART[Rm.key] } : null)).filter(Boolean),
     // the inserts as drawn: world position, shape, how lit, and where an arrow points
     inserts: (room) => INSS[room || 0].list.map((o) => ({ id: o.id, key: o.key, shape: o.shape, x: o.x, y: o.y, ang: o.ang || 0, len: o.len || 0, w: o.w || 0, r: o.r || o.sz || 0, cur: +o.cur.toFixed(3), col: '#' + o.c.getHexString() })),
     mouth: (room) => [[SIM.RAMP_G.X[0], SIM.RAMP_G.Y[0]], [SIM.RAMP_P.X[0], SIM.RAMP_P.Y[0]], [SIM.LOAD.X[0], SIM.LOAD.Y[0]]][room || 0],
@@ -8614,16 +8751,23 @@ export function create(o) {
     shadows: (probe) => { if (probe != null) SHD.probe = probe; return SHD.on ? { on: true, lvl: SHD.lvl, dead: SHD.dead, every: SHD.every, map: SHD.ms.slice(), hw: SHD.hw, hh: SHD.hh, zr: SHD.zr, texel: [+(2 * SHD.hw / SHD.ms[0]).toFixed(3), +(2 * SHD.hh / SHD.ms[1]).toFixed(3)], radius: +key.shadow.radius.toFixed(2), bias: key.shadow.bias, fits: SHD.fits, moves: SHD.moves, setupMs: SHD.setupMs, key: +key.intensity.toFixed(3), coated: (SHD.coated || []).length, chromed: (SHD.chromed || []).length } : { on: false }; },
     shadowStep: () => (SHD.on ? shadowStep() : null),
     // every material a lit mesh wears, once: its colour, metal, roughness, map, clear coat, how many meshes, which rooms
+    boot: () => ({ on: BOOT.on, ready: BOOT.ready, ext: BOOT.ext, goes: BOOT.goes, issueMs: +BOOT.issueMs.toFixed(1), issueMax: +BOOT.issueMax.toFixed(1), waitMs: +BOOT.waitMs.toFixed(1), linkN: BOOT.linkN, linkMs: +BOOT.linkMs.toFixed(1), linkMax: +BOOT.linkMax.toFixed(1), readyAt: +BOOT.readyAt.toFixed(1), forced: BOOT.forced, firstDraw: BOOT.firstDraw, programs: renderer.info.programs.length,
+      texN: BOOT.texN, texMs: +BOOT.texMs.toFixed(1), texMax: +BOOT.texMax.toFixed(1), texAt: +BOOT.texAt.toFixed(1), texSlow: BOOT.texSlow, createMs: +CREATE_MS.toFixed(1), ride4: RIDE4 ? 1 : 0, ride4Ms: +RIDE.ms.toFixed(1), ride4Max: +RIDE.max.toFixed(1), ride4N: RIDE.n, ride4Sync: RIDE.sync, ride4At: +RIDE.at.toFixed(1) }),
     warm: (on) => { if (on === false) WARM.on = false; return { on: WARM.on, done: WARM.done, rooms: WARM.n, left: WARM.left ? WARM.left.slice() : null, ms: +WARM.ms.toFixed(1), max: +(WARM.max || 0).toFixed(1), compile: +(WARM.cpMs || 0).toFixed(1), compileMax: +(WARM.cpMax || 0).toFixed(1), compileGoes: WARM.cpN || 0, compileWait: +(WARM.cpWait || 0).toFixed(1) }; },
     mats: () => { const by = new Map(); scene.traverse((o) => { if (!o.isMesh) return; for (const m of (Array.isArray(o.material) ? o.material : [o.material])) { if (!m || !m.isMeshStandardMaterial) continue; let e = by.get(m); if (!e) by.set(m, (e = { m, n: 0, inst: 0, cast: 0, z: [] }));
       e.n++; if (o.isInstancedMesh) e.inst++; if (o.castShadow) e.cast++; if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const v = o.geometry.boundingSphere.center.clone().applyMatrix4(o.matrixWorld); e.z.push(SIM.roomOf(v.z + 1500)); } });
       return [...by.values()].map(({ m, n, inst, cast, z }) => ({ col: '#' + m.color.getHexString(), type: m.type, metal: +m.metalness.toFixed(2), rough: +m.roughness.toFixed(2), map: !!m.map, em: +(m.emissiveIntensity || 0).toFixed(2), tr: m.transparent ? +m.opacity.toFixed(2) : 1, env: m.envMap === SHD.env ? 'cab' : m.envMap === ballEnv ? 'ball' : m.envMap ? 'own' : '-', coat: !!(m.userData.shCoat || m.clearcoat > 0), n, inst, cast, rooms: [...new Set(z)].sort().join('') })); },
     _scene: scene, _roomMats: roomMats, _lights: { key }, _camera: camera,
   };
-  return { layout, render, project, stats, renderer, setView, FX, measure, get painted() { return painted.slice(); }, get view() { return Object.assign({}, view); } };
+  CREATE_MS = performance.now() - CREATE_T0;
+  return { layout, render, project, stats, renderer, setView, FX, measure, get painted() { return painted.slice(); }, get view() { return Object.assign({}, view); }, get ready() { return BOOT.ready; } };
 }
 
 if (typeof window !== 'undefined') {
   window.AscentR3D = { create };
-  window.dispatchEvent(new Event('ascent-r3d'));
+  // (2026-12-05, the phone's load: the 3D is built a frame later, so the page has painted its wash and its words first: built
+  // as this module ran, the iPhone showed a blank page until the build was done)
+  let told = false; const tell = () => { if (told) return; told = true; window.dispatchEvent(new Event('ascent-r3d')); };
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => setTimeout(tell, 0));
+  setTimeout(tell, 250);
 }

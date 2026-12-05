@@ -1,0 +1,41 @@
+{
+  "note": "Made by tools/vpinball/bake-tone.mjs. Each file is a painting graded by render3d.js tone(); its name carries the key render3d computes.",
+  "quality": 93,
+  "rooms": {
+    "0": {
+      "file": "./art/toned/gym-460edf72.jpg",
+      "key": "460edf72",
+      "src": "./art/gym.jpg",
+      "srcSha1": "eabea8e759a860ea68ee27b08b14d8c4371def72",
+      "bytes": 326039
+    },
+    "2": {
+      "file": "./art/toned/sim-18535c9e.jpg",
+      "key": "18535c9e",
+      "src": "./art/sim.jpg",
+      "srcSha1": "210776033da5535353c7e23ff3da0ac17dcb2892",
+      "bytes": 459898
+    },
+    "3": {
+      "file": "./art/toned/pad-d8187259.jpg",
+      "key": "d8187259",
+      "src": "./art/pad.jpg",
+      "srcSha1": "f165f74787aa88e07eef6a926156643856de6458",
+      "bytes": 454028
+    },
+    "4": {
+      "file": "./art/toned/tanks-eeb78c1e.jpg",
+      "key": "eeb78c1e",
+      "src": "./art/tanks.jpg",
+      "srcSha1": "24c082fe3bdcc5963360299f63f288fe08da8562",
+      "bytes": 308353
+    },
+    "5": {
+      "file": "./art/toned/capsule-daa4ede5.jpg",
+      "key": "daa4ede5",
+      "src": "./art/capsule.jpg",
+      "srcSha1": "6c5ccf1cea607d937d06652a3f151d4c45ba68c3",
+      "bytes": 432841
+    }
+  }
+}
