@@ -790,6 +790,16 @@ for (const [r, mk] of [[S.RAMP_F, (x, y) => engines(x, y - S.ROOMS[3].y0)], [S.R
     run(w, 0.2, (q) => q.rail >= 0); if (w.rail === r.id) rode++; }
   ok(rode === 3, 'the fuel line\'s mouth takes a ball rolling into it on the middle and at either side (' + rode + ' of 3)'); }
 
+console.log('the capsule: the scrubbers\' corner (2026-12-06, pass 2)');
+// a ball kicked up into the corner over the lower scrubber, against the right wall, gets out: 2000 drops round it (a fixed seed,
+// any way at up to 700), none stays within 60 of (520, 360) on the bay's deck 6 s at a stretch (at 536, 452 the lower
+// scrubber closed that corner: 8 of 4000 such drops stayed over 6 s, the longest 7.3 s)
+{ let sd = 11, worst = 0; const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; }, y5 = S.ROOMS[5].y0, fans = S.FANS.map((i) => S.BUMPERS[i]);
+  for (let n = 0; n < 2000; n++) { let x, ly; do { x = 480 + rnd() * 76; ly = 290 + rnd() * 140; } while (fans.some((b) => Math.hypot(b[0] - x, b[1] - y5 - ly) < b[2] + 17));
+    const a = rnd() * Math.PI * 2, v = rnd() * 700, w = capAt(x, ly, Math.cos(a) * v, Math.sin(a) * v, 1); let st = 0;
+    for (let i = 0; i < HZ * 8; i++) { S.stepOnce(w); if (w.phase !== 'play' || w.rail >= 0 || w.hold >= 0) break; const near = w.fl === 1 && Math.hypot(w.x - 520, w.y - y5 - 360) < 60; st = near ? st + 1 / HZ : 0; worst = Math.max(worst, st); } }
+  ok(worst < 6, 'no ball circles in the scrubbers\' corner: the longest of 2000 drops ' + worst.toFixed(1) + ' s (under 6)'); }
+
 console.log('height');
 { const w = at(300, 2500); S.stepOnce(w); ok(Math.abs(S.heightM(w.g.minY) - 5) < 0.01, 'a ball at y 2500 has climbed 5.0 m'); }
 { const w = S.create({ seed: 9 }); ok(S.heightM(w.g.minY) === 0, 'a new run starts at 0 m'); }

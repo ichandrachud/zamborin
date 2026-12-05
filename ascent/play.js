@@ -665,7 +665,11 @@ const SIM = (function () {
     // floor), the life support ramp (mouth, its turn, its half width), the vent's hole and its wire to the right inlane
     // (its top edge slopes down from the wall: flat, as drawn first, a ball coming down the right padding rested on it)
     bay: [[560, 276], [508, 298], [462, 314], [432, 346], [418, 396], [420, 450], [434, 496], [462, 526], [506, 544], [560, 552]],
-    fans: [[490, 372, 22], [536, 452, 22]],
+    // (the lower scrubber 10 straight down (2026-12-06, pass 2): at 536, 452 it closed the corner over it against the right
+    // wall, and a ball kicked up into the cage between it, the upper scrubber and the wall circled there (8 s once in 240 games;
+    // tools pocket5.js: 206 of 4000 drops over 3 s, 8 over 6 s; now 2 and 0, the longest 3.2 s). 6 left and 8 down did it too
+    // but changed the game more: the aimer's balls lost 1.27 -> 1.48 a game, against 1.36 here)
+    fans: [[490, 372, 22], [536, 462, 22]],
     radio: [[421, 384], [418, 414], [420, 444], [426, 474]],
     // (2026-12-05, THE CREW COUCH, the design pass's round 2: the ramp is an astronaut's couch, its mouth flared wide to the left
     // flipper as drawn. Its inner face (inW, where a riding ball's side meets it) flares from 38 at the mouth to 22 at flareL; its
