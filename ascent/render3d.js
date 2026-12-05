@@ -774,7 +774,8 @@ export function create(o) {
   // every SHD.every frames (1: the ball moves every frame; &shevery=2 halves its cost, its shadow a frame behind). Harness knobs,
   // by address, for the look only: shsun (the sun's offset, 1.3), shkey (the key's raise, 1.25), shek (how far the painting
   // darkens in shadow, 0.55), shnofloor=1 (the floors take none), shcoat=0 (no clear coat), shwire=1 (the engines' wireforms
-  // mirror the cabinet too), shlvl=N (start N steps down the slow machine's ladder)
+  // mirror the cabinet too), shlvl=N (start N steps down the slow machine's ladder), shfloor=N and shwarm=1 (the cabinet's floor,
+  // below), shsatin (how much the satin metals mirror, 1)
   const SHADOWS = !(typeof location !== 'undefined' && /[?&]shadows=0(&|$)/.test(location.search));
   const QV = (k, d) => { const m = typeof location !== 'undefined' && new RegExp('[?&]' + k + '=([0-9.]+)').exec(location.search); return m ? +m[1] : d; };      // (harness: a number from the address)
   const SUNK = QV('shsun', 1.3), SHEK = QV('shek', 0.55);
@@ -792,10 +793,16 @@ export function create(o) {
     // the light's own frame: Z toward the sun, X along the table's width, Y up the table (as its camera's lookAt makes them)
     SHD.Z.copy(SHD.dir); SHD.X.crossVectors(key.shadow.camera.up, SHD.Z).normalize(); SHD.Y.crossVectors(SHD.Z, SHD.X);
     SHD.env = (() => {
-      // (its floor the playfield under the parts, warm and lit, which a part's sides mirror; a dark band at the horizon, the
-      // cabinet's walls, the hard line across every piece of chrome; over it a dim cabinet with the light in it)
+      // (its floor the playfield under the parts, which a part's sides mirror; a dark band at the horizon, the cabinet's walls,
+      // the hard line across every piece of chrome; over it a dim cabinet with the light in it. The floor is a dark neutral, the
+      // cabinet's own grey: until 2026-12-05 it was a lit warm brown (#806A5A), and the posts (chrome, #f2f4f7) mirrored it evenly
+      // on their flat sides, the steels too, and stood tan in rooms whose floors are blue or red: wood or plastic, not metal.
+      // Neutral, the posts stay gunmetal with the cabinet's lights in them: at 72 a post's sides are as bright as they were with
+      // no shadows (44 read black, 96 pale). &shfloor=N its level (0-255, 72), &shwarm=1 the old brown)
       const s = new Scene(), sph = new SphereGeometry(100, 48, 32), pos = sph.attributes.position, col = [];
-      const K = [[-1, '#806A5A'], [-0.35, '#6E5C50'], [-0.06, '#4A4038'], [0, '#0E0F13'], [0.07, '#22262E'], [0.5, '#3A3F4A'], [1, '#505662']].map(([y, h]) => [y, new Color(h)]);
+      const FL = QV('shfloor', 72) / 255, nt = (k) => new Color().setRGB(FL * k * 0.94, FL * k * 0.97, FL * k * 1.04, SRGBColorSpace);
+      const K = (QV('shwarm', 0) ? [[-1, new Color('#806A5A')], [-0.35, new Color('#6E5C50')], [-0.06, new Color('#4A4038')]] : [[-1, nt(1)], [-0.35, nt(0.9)], [-0.06, nt(0.62)]])
+        .concat([[0, '#0E0F13'], [0.07, '#22262E'], [0.5, '#3A3F4A'], [1, '#505662']].map(([y, h]) => [y, new Color(h)]));
       for (let i = 0; i < pos.count; i++) { const y = pos.getY(i) / 100; let c = K[K.length - 1][1]; for (let k = 1; k < K.length; k++) if (y <= K[k][0]) { c = K[k - 1][1].clone().lerp(K[k][1], (y - K[k - 1][0]) / (K[k][0] - K[k - 1][0])); break; } col.push(c.r, c.g, c.b); }
       sph.setAttribute('color', new Float32BufferAttribute(col, 3)); s.add(new Mesh(sph, new MeshBasicMaterial({ side: BackSide, vertexColors: true })));
       const strip = (w, h, p, hex, k) => { const m = new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ color: new Color(hex).multiplyScalar(k), side: DoubleSide })); m.position.set(p[0], p[1], p[2]); m.lookAt(0, 0, 0); s.add(m); };
@@ -7601,7 +7608,7 @@ export function create(o) {
       if ((m.envMap === ballEnv && !wire) || m.userData.shKeepEnv) continue;
       if (m.metalness >= 0.6) { m.envMap = SHD.env;
         if (m.metalness >= 0.85 && m.roughness <= 0.22) { m.metalness = 1; m.roughness = Math.max(0.04, m.roughness * 0.5); m.envMapIntensity = 1.1; }
-        else m.envMapIntensity = Math.max(1, m.envMapIntensity == null ? 1 : m.envMapIntensity);
+        else m.envMapIntensity = Math.max(1, m.envMapIntensity == null ? 1 : m.envMapIntensity) * QV('shsatin', 1);
         SHD.chromed.push(m); }
       // (painted metal: metal enough to be steel, rough enough not to be chrome, solid, not a lamp: a thin clear coat over it)
       const em = m.emissive ? Math.max(m.emissive.r, m.emissive.g, m.emissive.b) * m.emissiveIntensity : 0;
