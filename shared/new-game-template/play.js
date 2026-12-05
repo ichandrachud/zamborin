@@ -82,6 +82,12 @@
     // the board and anything the player can press.
   }
 
+  // ---------- RULES CARD ----------
+  // TODO: the card the Rules button opens (DESIGN-SYSTEM 5). On a phone the
+  // first row of its body is "Read the full guide": README, "What you still
+  // have to do", item 6. Then, beside the ?harness=1 handle:
+  //   if (window.ZAM_GUIDE) { ZAM_GUIDE.openRules = ...; ZAM_GUIDE.rulesFit = ...; }
+
   // ---------- INPUT ----------
   // Touch to logical coords. The y scale MUST use LH: using LW for both is a
   // real bug that lands taps on the wrong row, because LW !== LH on mobile.

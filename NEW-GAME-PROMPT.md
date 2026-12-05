@@ -36,6 +36,10 @@ have to do in a dashboard.
   map or a menu.
 - The rules live one tap away on a Rules button, and they are not where a new
   player has to begin.
+- On a phone the page never scrolls, so the rules card is the only way to the
+  written guide under the game. The first row of the card's body is "Read the
+  full guide", from `shared/guide.js` (the template README, item 6, has the
+  rule).
 - The one move the game is made of is **shown at rest**, not explained: a ghost
   piece and a hand that loops on the first board and stops at the first input.
   An affordance that only exists mid-gesture leaves an inert board on screen.
@@ -124,7 +128,8 @@ is judged on next-day return.
 
 `node --check`, zero console 404s, zero errors in the harness, AA contrast swept
 on painted pixels, fit checks passing at every size above, the input path driven
-end to end, and stills for me to look at.
+end to end, `tools/guide-lock.mjs <slug>` printing `ok`, and stills for me to
+look at.
 
 ## END OF PROMPT
 
