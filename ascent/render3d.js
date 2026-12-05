@@ -909,6 +909,10 @@ export function create(o) {
   // shadow casters, painted into the room each lies in: fn(g) draws in world units
   const shadowJobs = [];
   const castShadow = (fn, h, alpha, blur, y) => shadowJobs.push({ fn, h, alpha, blur, room: SIM.roomOf(y) });
+  // THE CAPSULE's merged meshes in four bands by height (2026-12-06, pass 2): merged over the whole room, every one of them
+  // reached down into the fuel tanks' view and the whole room was drawn under it (the tanks' phone frame 5.48 -> 6.44 ms in
+  // pass 1). Banded, the camera's frustum leaves out the bands it does not see. y: a table y; the band 0 (top) to 3.
+  const CAP_BAND = 250, capBand = (y) => Math.max(0, Math.min(3, Math.floor((y - SIM.ROOMS[5].y0) / CAP_BAND)));
   const SOFTR = (r) => SOFT_ROOMS.includes(r), SOFTY = (y) => SOFTR(SIM.roomOf(y));      // (a soft room, by its index or a table y in it)
   const shadowSeg = [];   // [x0, y0, x1, y1, h, width, alpha]
   const whenLoaded = (im, fn) => { if (im.complete && im.naturalWidth) fn(); else im.addEventListener('load', fn, { once: true }); };
@@ -6116,7 +6120,9 @@ export function create(o) {
       const halo = new InstancedMesh(flat(new PlaneGeometry(5, 5)), new MeshBasicMaterial({ map: GLOW, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false }), Math.max(1, N));
       CAPB.lamps.forEach((o, k) => { lens.setMatrixAt(k, new Matrix4().compose(new Vector3(WX(o.x), o.h + 0.45, WZ(o.y)), Q, new Vector3(o.r, 1, o.r))); halo.setMatrixAt(k, new Matrix4().compose(new Vector3(WX(o.x), o.h + 0.9, WZ(o.y)), Q, new Vector3(o.r, 1, o.r))); lens.setColorAt(k, k0); halo.setColorAt(k, k0); });
       lens.frustumCulled = halo.frustumCulled = false; halo.renderOrder = 6; scene.add(lens, halo); CAPB.lens = lens; CAPB.halo = halo;
-      for (const [mat, list] of LB) { const m = new Mesh(merge(list), mat); if (mat.transparent) m.renderOrder = 7; scene.add(m); }
+      // (in bands by height, capBand: the frustum culls the bands out of view)
+      for (const [mat, list] of LB) { const by = new Map(); for (const g of list) { if (!g.boundingBox) g.computeBoundingBox(); const b = capBand((g.boundingBox.min.z + g.boundingBox.max.z) / 2 + 1500); if (!by.has(b)) by.set(b, []); by.get(b).push(g); }
+        for (const [b, gl] of by) { const m = new Mesh(merge(gl), mat); m.userData.room = 5; m.userData.band = b; if (mat.transparent) m.renderOrder = 7; scene.add(m); } }
       LB.clear();
     };
     // the way up's flasher, on the GO gate's left post (cool white, as every room's way up)
@@ -7453,8 +7459,8 @@ export function create(o) {
   // (SHADOWS: one draw call per material per ROOM, so that the shadow map draws only the rooms its camera sees, and so does the
   // game's camera: merged over the whole machine, every part of every room went through both every frame)
   const LATE = (k) => k === 'tube' || k === 'clearFloor' || k === 'clearWall' || k === 'gymFloor' || k === 'gymWall' || k === 'hallFloor' || k === 'hallWall' || k === 'simFloor' || k === 'simWall';
-  if (SHD.on) for (const k in BIN) { const by = new Map(); for (const g of BIN[k]) { if (!g.boundingBox) g.computeBoundingBox(); const r = SIM.roomOf((g.boundingBox.min.z + g.boundingBox.max.z) / 2 + 1500); if (!by.has(r)) by.set(r, []); by.get(r).push(g); }
-    if (by.size > 1) { BIN[k] = []; for (const [r, list] of by) { const m = new Mesh(merge(list), M[k]); m.userData.room = r; if (LATE(k)) m.renderOrder = 3; scene.add(m); } } }
+  if (SHD.on) for (const k in BIN) { const by = new Map(); for (const g of BIN[k]) { if (!g.boundingBox) g.computeBoundingBox(); const cy = (g.boundingBox.min.z + g.boundingBox.max.z) / 2 + 1500, r0 = SIM.roomOf(cy), r = r0 === 5 ? 5 + capBand(cy) / 10 : r0; if (!by.has(r)) by.set(r, []); by.get(r).push(g); }
+    if (by.size > 1) { BIN[k] = []; for (const [r, list] of by) { const m = new Mesh(merge(list), M[k]); m.userData.room = Math.floor(r); if (LATE(k)) m.renderOrder = 3; scene.add(m); } } }
   for (const k in BIN) if (BIN[k].length) { const mesh = new Mesh(merge(BIN[k]), M[k]); if (LATE(k)) mesh.renderOrder = 3; scene.add(mesh); }
 
   // ============================================================
