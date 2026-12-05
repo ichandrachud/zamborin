@@ -6,9 +6,12 @@
      - nothing selects (body user-select), a contextmenu and iOS's gesturestart
        are refused, and a real two-finger move is refused;
      - the rules card (ZAM_GUIDE.openRules) draws "Read the full guide", at
-       least 44 high and inside the screen;
-     - a scroll-drag that starts on the link does not open the guide; a real
-       tap on it does (body.guide-open, the guide at the top of the screen);
+       least 44 high and inside the screen, at 4.5:1 or more against the
+       pixels painted beside it;
+     - a scroll-drag that starts on the link does not open the guide, and on
+       a card whose body scrolls (its rulesFit says so) it scrolls it; a
+       real tap on the link opens the guide (body.guide-open, the guide at
+       the top of the screen);
      - a real tap on "Back to the game" pins the page again at scrollY 0, and
        so does scrolling back up to the top;
    then, at every size in SIZES, reloaded, the rules card again: the link is
@@ -20,7 +23,7 @@
    call into the game. Serves --root itself (default: this checkout), so a null
    test is: --root <a copy of the old build>.
 
-     node --experimental-websocket tools/guide-lock.mjs [--root DIR] [--quick] [--jobs N] [game ...]
+     node --experimental-websocket tools/guide-lock.mjs [--root DIR] [--quick] [--jobs N] [--phone WxH] [--sizes WxH,...] [--json FILE] [game ...]
    (the flag is for Node 20; Node 22 has WebSocket built in)
 
    Needs chrome-headless-shell (tools/chrome.mjs). Instruments, not the site. */
@@ -38,6 +41,8 @@ const ROOT = path.resolve(opt('--root', path.join(HERE, '..')));
 const JOBS = +opt('--jobs', 3);
 const QUICK = flag('--quick');          // the 390x844 checks only, no size sweep
 const JSON_OUT = opt('--json', null);
+const PHONE = opt('--phone', '390x844').split('x').map(Number);   // the size the phone checks run at
+const SIZES_ARG = opt('--sizes', null);   // e.g. 568x320,390x844m (m: a mouse, not a touch phone)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const ALL = fs.readdirSync(ROOT).filter((d) => {
@@ -49,7 +54,7 @@ const GAMES = args.length ? args : ALL;
 
 // w, h, touch phone?  The phone and tablet sizes are touch; the last two are a
 // desktop window narrow enough to be pinned (1000) and one that is not (1280).
-const SIZES = [
+const SIZES = SIZES_ARG ? SIZES_ARG.split(',').map((t) => { const [w, h] = t.split('x'); return [+w, parseInt(h, 10), !/m$/.test(t)]; }) : [
   [390, 844, true], [320, 568, true], [480, 360, true], [667, 375, true], [844, 390, true],
   [768, 1024, true], [1024, 768, true], [1000, 700, false], [1280, 800, false],
 ];
@@ -87,14 +92,22 @@ async function openBrowser() {
     const third = e && (/_vercel|googlesyndication|adtrafficquality|doubleclick|google\.com|gstatic/.test(e.url || '') || /report-only Content Security Policy/.test(e.text || ''));
     if (d.method === 'Log.entryAdded' && e.level === 'error' && !third) errors.push(e.text + ' ' + (e.url || ''));
   };
-  const send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+  // Every call answers within 30 s or fails: a hung browser must fail the game, not the run.
+  const send = (method, params = {}) => new Promise((r, j) => {
+    const i = ++id;
+    const t = setTimeout(() => { pending.delete(i); j(new Error(`${method}: no answer in 30 s`)); }, 30000);
+    pending.set(i, (d) => { clearTimeout(t); r(d); });
+    ws.send(JSON.stringify({ id: i, method, params }));
+  });
   const ev = async (expr) => {
     const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
     if (r.result.exceptionDetails) throw new Error(expr.slice(0, 60) + ' -> ' + (r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text));
     return r.result.result.value;
   };
   await send('Page.enable'); await send('Runtime.enable'); await send('Log.enable');
+  let touchOn = false;
   const size = async (w, h, touch) => {
+    touchOn = touch;
     await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: touch });
     await send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
     await send('Emulation.setEmitTouchEventsForMouse', { enabled: touch, configuration: touch ? 'mobile' : 'desktop' });
@@ -104,8 +117,17 @@ async function openBrowser() {
     await send('Network.clearBrowserCache').catch(() => {});
     await send('Page.navigate', { url: 'about:blank' }); await sleep(100);
     await send('Page.navigate', { url });
+    // On a touch screen Marble's and Litmus's covers wait for "Tap to play"
+    // (their needTap): a cover still up after 6 s gets the tap a player gives it.
     let gone = false;
-    for (let i = 0; i < 200 && !gone; i++) { await sleep(100); try { gone = await ev(`document.readyState !== 'loading' && !document.getElementById('splash')`); } catch (e) {} }
+    for (let i = 0; i < 250 && !gone; i++) {
+      await sleep(100);
+      try { gone = await ev(`document.readyState !== 'loading' && !document.getElementById('splash')`); } catch (e) {}
+      if (!gone && (i === 60 || i === 150) && touchOn) {
+        const c = await ev(`(() => { const s = document.getElementById('splash'); if (!s) return null; const r = s.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`).catch(() => null);
+        if (c) await tap(c[0], c[1]);
+      }
+    }
     await sleep(700);
     return gone;
   };
@@ -119,6 +141,10 @@ async function openBrowser() {
   return { send, ev, size, load, touch, tap, drag, get errors() { return errors; }, clearErrors() { errors = []; }, close() { try { ws.close(); } catch (e) {} kill(); } };
 }
 
+const hexRgb = (h) => { h = String(h).trim().replace('#', ''); if (h.length === 3) h = h.split('').map((c) => c + c).join(''); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); };
+const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+
 const STATE = `({ y: Math.round(window.scrollY), open: document.body.classList.contains('guide-open'),
   ext: Math.max(0, document.scrollingElement.scrollHeight - window.innerHeight),
   infoTop: (() => { const i = document.querySelector('.game-info'); return i ? Math.round(i.getBoundingClientRect().top) : null; })() })`;
@@ -129,10 +155,10 @@ const openRules = async (p) => p.ev(`(async () => { const G = window.ZAM_GUIDE; 
 async function phone(p, base, game) {
   const R = { game, fails: [] };
   const fail = (m) => R.fails.push(m);
-  await p.size(390, 844, true);
+  const [W, H] = PHONE;
+  await p.size(W, H, true);
   if (!(await p.load(`${base}/${game}/`))) fail('splash never went');
   p.clearErrors();
-  const W = 390, H = 844;
   // the lock
   let s = await p.ev(STATE);
   R.extent = s.ext; if (s.ext > 0) fail(`page scrolls ${s.ext}px`);
@@ -161,10 +187,29 @@ async function phone(p, base, game) {
   if (!L) { fail('no link drawn on the rules card'); R.errors = p.errors.slice(); return R; }
   if (L.h < 43) fail(`link only ${L.h.toFixed(1)}px high`);
   if (L.x < 0 || L.y < 0 || L.x + L.w > W || L.y + L.h > H) fail('link off the screen');
-  // a scroll-drag that starts on the link is not a tap
+  // its contrast, on the pixels actually painted beside the words (16px 600 is
+  // normal text: 4.5:1)
+  const ground = await p.ev(`window.ZAM_GUIDE.groundBeside ? window.ZAM_GUIDE.groundBeside() : null`);
+  R.contrast = ground && L.ink ? +Math.min(...ground.map((g) => contrast(hexRgb(L.ink), g))).toFixed(2) : null;
+  if (R.contrast === null) fail('link contrast not measurable');
+  else if (R.contrast < 4.5) fail(`link contrast ${R.contrast}:1 on its ground (${ground.map((g) => 'rgb(' + g + ')').join(', ')})`);
+  // Does the card's body scroll? (its own detector says so: more content than view)
+  const fit0 = await p.ev(`(() => { const f = window.ZAM_GUIDE.rulesFit; const r = typeof f === 'function' && f(); return r ? JSON.parse(JSON.stringify(r)) : null; })()`);
+  R.scrolls = !!fit0 && (fit0.scrollMax > 0 || (fit0.contentH > fit0.viewportH));
+  // a scroll-drag that starts on the link is not a tap; on a card whose body
+  // scrolls, it scrolls it (DESIGN-SYSTEM 5.3: wheel, drag and touch all scroll)
   await p.drag(L.x + L.w / 2, L.y + L.h / 2, L.x + L.w / 2, L.y + L.h / 2 - 40, 6); await sleep(500);
   s = await p.ev(STATE); R.dragOpened = s.open;
   if (s.open) { fail('a drag on the link opened the guide'); await p.ev('ZAM_GUIDE.close()'); }
+  const L2 = await p.ev(`(() => { const L = window.ZAM_GUIDE.link; return L ? Object.assign({}, L) : null; })()`);
+  // the link's row went up with the body: gone (cut off) or its bottom edge
+  // 20 higher, or as far as the card can scroll when that is less (Ricochet's
+  // whole range at 390x844 is 18)
+  const range = fit0 ? (fit0.scrollMax > 0 ? fit0.scrollMax : Math.max(0, fit0.contentH - fit0.viewportH)) : 0;
+  const need = Math.max(4, Math.min(20, range - 2));
+  R.fingerScroll = !L2 || (L2.t !== L.t && L2.y + L2.h < L.y + L.h - need);
+  if (R.scrolls && !R.fingerScroll) fail('the rules card scrolls, but not by finger');
+  if (R.fingerScroll) { await p.drag(L.x + L.w / 2, L.y + L.h / 2, L.x + L.w / 2, L.y + L.h / 2 + 80, 6); await sleep(400); }
   await openRules(p); L = await p.ev(LINK);
   if (!L) { fail('link gone after re-opening the card'); R.errors = p.errors.slice(); return R; }
   // a real tap opens the guide
@@ -216,17 +261,23 @@ const { base, srv } = await serve(ROOT);
 const results = [];
 const queue = GAMES.slice();
 await Promise.all(Array.from({ length: Math.min(JOBS, queue.length) }, async () => {
-  const p = await openBrowser();
+  let p = await openBrowser();
   try {
     while (queue.length) {
       const g = queue.shift();
       let r;
-      try { r = await phone(p, base, g); if (!QUICK) { r.sizes = await sweep(p, base, g); r.errors = r.errors.concat(p.errors.filter((e) => !r.errors.includes(e))); } }
-      catch (e) { r = { game: g, fails: ['harness: ' + e.message] }; }
+      const limit = (ms) => new Promise((_, j) => setTimeout(() => j(new Error(`no result in ${ms / 1000} s`)), ms));
+      try {
+        r = await Promise.race([phone(p, base, g), limit(240000)]);
+        if (!QUICK) { r.sizes = await Promise.race([sweep(p, base, g), limit(600000)]); r.errors = r.errors.concat(p.errors.filter((e) => !r.errors.includes(e))); }
+      } catch (e) {
+        r = { game: g, fails: ['harness: ' + e.message] };
+        p.close(); p = await openBrowser();          // whatever hung is not left running into the next game
+      }
       results.push(r);
-      const bad = (r.sizes || []).filter((x) => !x.ok).map((x) => x.size + (x.fits === false ? ' (card does not fit)' : x.link !== x.wanted ? ` (link ${x.link}, wanted ${x.wanted})` : ' (link off screen)'));
-      const fitN = (r.sizes || []).filter((x) => x.fits !== null).length;
-      console.log(`${(r.fails.length || bad.length) ? 'FAIL' : 'ok  '} ${g.padEnd(9)} swipe ${r.swipe ?? '-'}  extent ${r.extent ?? '-'}  link ${r.link ? r.link.w + 'x' + r.link.h : '-'}  tap ${r.afterTap ? (r.afterTap.open ? 'opens' : 'NO') : '-'}  back ${r.afterBack ? (!r.afterBack.open && !r.afterBack.y ? 'pins' : 'NO') : '-'}  sizes ${r.sizes ? (r.sizes.length - bad.length) + '/' + r.sizes.length : '-'}  fit-detector ${r.sizes ? (fitN ? fitN + ' sizes' : 'none') : '-'}  errors ${(r.errors || []).length}`);
+      const bad = (r.sizes || []).filter((x) => !x.ok).map((x) => x.size + (x.err ? ` (${x.err})` : x.fits === false ? ' (card does not fit)' : x.link !== x.wanted ? ` (link ${x.link}, wanted ${x.wanted})` : ' (link off screen)'));
+      const fitN = (r.sizes || []).filter((x) => x.fits != null).length;
+      console.log(`${(r.fails.length || bad.length) ? 'FAIL' : 'ok  '} ${g.padEnd(9)} swipe ${r.swipe ?? '-'}  card-scroll ${r.scrolls ? (r.fingerScroll ? 'finger' : 'NO-FINGER') : 'none'}  extent ${r.extent ?? '-'}  link ${r.link ? r.link.w + 'x' + r.link.h : '-'} ${r.contrast ? r.contrast + ':1' : ''}  tap ${r.afterTap ? (r.afterTap.open ? 'opens' : 'NO') : '-'}  back ${r.afterBack ? (!r.afterBack.open && !r.afterBack.y ? 'pins' : 'NO') : '-'}  sizes ${r.sizes ? (r.sizes.length - bad.length) + '/' + r.sizes.length : '-'}  fit-detector ${r.sizes ? (fitN ? fitN + ' sizes' : 'none') : '-'}  errors ${(r.errors || []).length}`);
       for (const f of r.fails) console.log('       - ' + f);
       for (const b of bad) console.log('       - ' + b);
       for (const e of (r.errors || []).slice(0, 3)) console.log('       ! ' + String(e).slice(0, 160));

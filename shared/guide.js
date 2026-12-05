@@ -46,6 +46,7 @@
   // The page is pinned: a game page under the breakpoint with the guide shut.
   function pinned() { return mq.matches && isGamePage() && !isOpen(); }
 
+  var last = null;                // the canvas and points the last link was drawn at
   var api = {
     ROW: 44,                      // the link's row: a 44 high touch target
     GAP: 8,                       // between it and the first rule
@@ -63,27 +64,51 @@
     isOpen: isOpen,
 
     /* Draw the link centred on cx in a row ROW high whose top is y, in the
-       ctx's own units. Coral text (the accent-text token), underlined, no
-       number: it is a link, not a rule. Returns its touch box in the same
-       units, at least 44 high, cut to `clip` ({ top, bottom }) when given, or
-       null when none of it is visible. */
-    drawLink: function (ctx, cx, y, clip) {
-      var ink = '';
-      try { ink = getComputedStyle(root).getPropertyValue('--accent-text').trim(); } catch (e) { /* no styles yet */ }
+       ctx's own units. Coral text, underlined, no number: it is a link, not a
+       rule. The coral is the accent-text token (#FF6B5C, for a dark card); on a
+       light card pass { light: true } for the accent token (#C24A39), because
+       accent-text on white is 2.80:1 (DESIGN-SYSTEM 1.4). Returns its touch box
+       in the same units, at least 44 high, cut to `clip` ({ top, bottom }) when
+       given, or null when none of it is visible. */
+    drawLink: function (ctx, cx, y, clip, opts) {
+      var light = !!(opts && opts.light), ink = '';
+      try { ink = getComputedStyle(root).getPropertyValue(light ? '--accent' : '--accent-text').trim(); } catch (e) { /* no styles yet */ }
+      ink = ink || (light ? '#C24A39' : '#FF6B5C');
       ctx.save();
       ctx.font = '600 16px Inter, sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = ink || '#FF6B5C';
+      ctx.fillStyle = ink;
       var tw = ctx.measureText(api.LABEL).width;
       ctx.fillText(api.LABEL, cx, y + 22);
       ctx.fillRect(cx - tw / 2, y + 32, tw, 1.5);
+      var m = null;
+      try { m = ctx.getTransform(); } catch (e) { /* very old canvas */ }
       ctx.restore();
       var top = y, bot = y + api.ROW;
       if (clip) { top = Math.max(top, clip.top); bot = Math.min(bot, clip.bottom); }
       if (bot - top < 1) { api.link = null; return null; }
       var box = { x: cx - tw / 2 - 16, y: top, w: tw + 32, h: bot - top };
       api.link = toCss(ctx, box);
+      // Where to read the ground the words are painted on: beside them, at
+      // their middle, in the padding left and right (for a harness only).
+      if (api.link && m) {
+        var gy = y + 22, pts = [[cx - tw / 2 - 8, gy], [cx + tw / 2 + 8, gy]].map(function (q) {
+          return [m.a * q[0] + m.c * q[1] + m.e, m.b * q[0] + m.d * q[1] + m.f];
+        });
+        last = { canvas: ctx.canvas, pts: pts };
+        api.link.ink = ink;
+      }
       return box;
+    },
+    /* The painted ground beside the last link drawn, as [[r, g, b], ...] (for
+       a harness: contrast is measured on the painted pixel). */
+    groundBeside: function () {
+      if (!last) return null;
+      try {
+        var c2 = last.canvas.getContext('2d');
+        if (!c2) return null;
+        return last.pts.map(function (q) { var d = c2.getImageData(Math.round(q[0]), Math.round(q[1]), 1, 1).data; return [d[0], d[1], d[2]]; });
+      } catch (e) { return null; }
     },
     inBox: function (box, x, y) {
       return !!box && x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
