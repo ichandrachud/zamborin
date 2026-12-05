@@ -132,7 +132,9 @@ const TONE = [
   // (the fuel tanks, option B, 2026-12-04, the design pass's: the painting steps back, darker, most in its bright blue lower half
   // where the well is (exp), and crisp again (soft): the parts are the figure)
   { exp: [[0, 0.36], [0.42, 0.36], [0.58, 0.2], [1, 0.18]], sat: 2.6, satLo: 1.3, satC: [0.35, 0.7], soft: [3, 0.06], cap: [0.06, 0.12], shadow: [0.75, 0.88, 1.15], con: 0.45, vignette: 0.5 },   // the fuel tanks: the oxygen tank orange (not red: the red drill reads on it), the fuel blue
-  { exp: [[0, 0.4], [1, 0.44]], sat: 4.6, satLo: 1.5, satC: [0.35, 0.7], soft: [12, 0.3], duo: [0.1, 0.6, 0.7], duoK: 0.4, duoC: [0.25, 0.5], cap: [0.06, 0.12], shadow: [0.6, 0.95, 1.12], con: 0.45, vignette: 0.45 },   // the capsule: teal panels, the Earth and space deep
+  // (the capsule, 2026-12-05, the design pass's round 2: its painting crisp again (soft [12, 0.3] blurred the panels to mud);
+  // the grade otherwise unchanged)
+  { exp: [[0, 0.4], [1, 0.44]], sat: 4.6, satLo: 1.5, satC: [0.35, 0.7], soft: [3, 0.06], duo: [0.1, 0.6, 0.7], duoK: 0.4, duoC: [0.25, 0.5], cap: [0.06, 0.12], shadow: [0.6, 0.95, 1.12], con: 0.45, vignette: 0.45 },   // the capsule: teal panels, the Earth and space deep
 ];
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -2508,21 +2510,30 @@ export function create(o) {
       inv('moving', x, y, 'separation bolt');
       return { faceMat: lens, base: 0.1, gain: 1.6, bolt: (SIM.BOLTS || []).indexOf(si) };
     }
-    // THE CAPSULE's GUIDANCE STARS (2026-12-02), the plan's star sightings standing in the window: a solid drum, the physics'
-    // (CP.starR, struck from any side), from the glass to a ball's top: a steel foot, a red body with a darker rubber band at a
-    // ball's middle, a chrome collar; on top, above any ball against it, the star cap, lit while it is the lit star
+    // THE CAPSULE's STAR TRACKERS (2026-12-05, the design pass's round 2, "the stars are getting lost"; until then a red drum):
+    // a faceted star of lit glass held in two gimbal rings, brass and steel, on a slim column standing on the window's glass,
+    // a glass bubble round the star, its light on the glass round its foot. Everything a ball can reach is inside the physics'
+    // target (CP.starR, 15, struck from any side): the model's rings (19 and 15.5 round) stood 4 out from it, so they are
+    // drawn 14.7 and 12.4 round here, the star 11 (the model's 13.5) inside them. A ball against the target never reaches them.
     if (CAPm && kind === 'star') {
-      const RB = CAPm.starR, k = (SIM.STARS || []).indexOf(si), H = 30, g = new Group(); g.position.set(WX(x), 0, WZ(y)); scene.add(g);
-      g.add(atPos(new Mesh(new CylinderGeometry(RB - 0.6, RB - 0.2, 4, 32), M.gun), 0, 2, 0));
-      g.add(atPos(new Mesh(new CylinderGeometry(RB - 0.4, RB - 0.6, H - 10, 36), std({ color: 0x8F2A22, roughness: 0.32, metalness: 0.15 })), 0, 4 + (H - 10) / 2, 0));
-      g.add(atPos(new Mesh(new CylinderGeometry(RB - 0.1, RB - 0.1, 7, 36), std({ color: 0x3A1210, roughness: 0.55 })), 0, R, 0));
-      g.add(atPos(new Mesh(new CylinderGeometry(RB - 1.2, RB - 0.3, 6, 36), M.chrome), 0, H - 3, 0));
-      const capMat = std({ color: 0x5A1610, emissive: new Color('#FF5A4A'), emissiveIntensity: 0.12, roughness: 0.22 });
-      const cg = new GB(); filletPrism(cg, starPoly(x, y, 14.5, 6.6), H, H + 5.5, 1.6, { dome: 0.3 }); const cm = new Mesh(cg.geo(), capMat); scene.add(cm);
-      const glow = new Mesh(flat(new PlaneGeometry(64, 64)), glowMat('#FF5A4A', 0)); glow.position.set(WX(x), 1.6, WZ(y)); glow.renderOrder = 2; scene.add(glow);
-      castShadow((c) => { c.beginPath(); c.arc(x, y, RB, 0, Math.PI * 2); c.fill(); }, H + 4, 0.45, null, y);
-      inv('moving', x, y, 'guidance star');
-      return { faceMat: capMat, base: 0.12, gain: 1.4, star: k, glow };
+      const k = (SIM.STARS || []).indexOf(si), g = new Group(), HC = 22; g.position.set(WX(x), 0, WZ(y)); scene.add(g);
+      const brass = std({ color: 0xD9A441, metalness: 0.9, roughness: 0.24 }), steel = std({ color: 0xC9D3DA, metalness: 1, roughness: 0.16 });
+      // the foot on the glass, the column up to the gimbal
+      g.add(atPos(new Mesh(new CylinderGeometry(8.6, 9.4, 1.8, 32), steel), 0, 0.9, 0));
+      g.add(atPos(new Mesh(new CylinderGeometry(4.2, 6.2, 3.2, 24), std({ color: 0x0E2C31, metalness: 0.5, roughness: 0.4 })), 0, 3.4, 0));
+      g.add(atPos(new Mesh(new CylinderGeometry(2.2, 2.9, 12, 16), steel), 0, 11, 0));
+      // the gimbal: the brass ring tilted, the steel one crossing it, brass pivots where the brass ring is held
+      const ga = new Mesh(new TorusGeometry(13.2, 1.5, 12, 72), brass); ga.position.y = HC; ga.rotation.set(Math.PI / 2 - 0.55, 0.35, 0); g.add(ga);
+      const gb = new Mesh(new TorusGeometry(11.2, 1.25, 12, 64), steel); gb.position.y = HC; gb.rotation.set(Math.PI / 2 + 0.5, -0.6, 0.4); g.add(gb);
+      for (const sd of [1, -1]) g.add(atPos(new Mesh(new SphereGeometry(1.8, 12, 8), brass), sd * 13.2 * Math.cos(0.35), HC, -sd * 13.2 * Math.sin(0.35)));
+      // the star: faceted glass lit from inside (dimly while it is not the lit star, so all three read), its bubble
+      const capMat = std({ color: 0x7A1A12, emissive: new Color('#FF6A4A'), emissiveIntensity: 0.3, roughness: 0.12, metalness: 0.1 });
+      const sg = new GB(); filletPrism(sg, starPoly(x, y, 11, 4.8), HC - 3.2, HC + 3.2, 1.7, { dome: 0.45 }); scene.add(new Mesh(sg.geo(), capMat));
+      const shell = new Mesh(new SphereGeometry(8.6, 24, 16), new MeshPhysicalMaterial({ color: 0xFFE2D6, transparent: true, opacity: 0.16, roughness: 0.05, clearcoat: 1, depthWrite: false })); shell.position.y = HC; g.add(shell);
+      const glow = new Mesh(flat(new PlaneGeometry(96, 96)), glowMat('#FF6A4A', 0)); glow.position.set(WX(x), 0.9, WZ(y)); glow.renderOrder = 9; scene.add(glow);
+      castShadow((c) => { c.beginPath(); c.arc(x, y, 13, 0, Math.PI * 2); c.fill(); }, HC + 6, 0.35, null, y);
+      inv('moving', x, y, 'star tracker');
+      return { faceMat: capMat, base: 0.3, gain: 1.6, star: k, glow };
     }
     // the hanging suit's body is a target in the world (the suit drill counts a hit anywhere on it) but nothing to build:
     // the suit is the painting's own
@@ -5514,20 +5525,37 @@ export function create(o) {
       inv('guide', hx, hy, 'docking hatch');
     }
 
-    // ======== THE WINDOW (1): the Earth under glass (the painting's own, kept bright: TONE), a chrome bezel flush with the floor
-    // round it, rivets set flat in the bezel, the guidance reticle on the glass; the ball rolls over all of it ========
-    const WC = P5(CP.window), WR = CP.window[2];
+    // ======== THE WINDOW (1) DIPS (2026-12-05, the design pass's round 2): a round well under level glass, so the ball still
+    // rolls over it. A rolled teal rim from the floor down into its wall, the wall's own shadow inside it, the painting's own
+    // Earth at its floor (the window as it was painted), a soft light round its floor; a chrome bead flush round the cut. The
+    // floor's painting is cut round it (CAPB.holes). It is WD deep: the orbit's shelf winds round its wall more than once, a
+    // lap under a lap, and a ball on the lower lap passes a ball's height and the shelf under the one above it ========
+    const WC = P5(CP.window), WR = CP.window[2], WCUT = WR + 9, WD = 84;
+    CAPB.well = { C: WC, R: WR, cut: WCUT, D: WD };
     {
-      const gl = new Mesh(flat(new CircleGeometry(WR, 96)), MT.glass); gl.position.set(WX(WC[0]), 0.3, WZ(WC[1])); gl.renderOrder = 8; scene.add(gl);
-      { const m = new Mesh(flat(new RingGeometry(WR - 1, WR + 10, 120, 1)), MT.bezel); m.position.set(WX(WC[0]), 0.22, WZ(WC[1])); scene.add(m); }
-      { const m = new Mesh(flat(new TorusGeometry(WR + 4.5, 3.2, 10, 120)), MT.bezel); m.scale.set(1, 0.16, 1); m.position.set(WX(WC[0]), 0.3, WZ(WC[1])); scene.add(m); }
-      for (let k = 0; k < 40; k++) { const an = k / 40 * Math.PI * 2; bake(M.chrome, new CylinderGeometry(1.7, 1.7, 0.5, 10), WC[0] + Math.cos(an) * (WR + 7.5), WC[1] + Math.sin(an) * (WR + 7.5), 0.55); }
+      const prof = [new Vector2(WCUT, 0.2)]; for (let k = 1; k <= 8; k++) { const a = k / 8 * Math.PI / 2; prof.push(new Vector2(WCUT - Math.sin(a) * 9, 0.2 - (1 - Math.cos(a)) * 9)); }
+      prof.push(new Vector2(WR, -WD + 4)); for (let k = 1; k <= 4; k++) { const a = k / 4 * Math.PI / 2; prof.push(new Vector2(WR - 4 + 4 * Math.cos(a), -WD + 4 - 4 * Math.sin(a))); } prof.push(new Vector2(0, -WD));
+      CAPB.wellMat = rimShade(std({ color: 0x1A4A52, roughness: 0.42, metalness: 0.15, side: DoubleSide }), 0.6);
+      const wl = new Mesh(new LatheGeometry(prof, 120), CAPB.wellMat); wl.position.set(WX(WC[0]), 0, WZ(WC[1])); scene.add(wl);
+      // the well's own shadow: dark round its wall, falling off toward the middle (its depth reads from it)
+      { const sc = cv(512, 512), sg2 = sc.getContext('2d'), gr = sg2.createRadialGradient(256, 256, 150, 256, 256, 256); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.7, 'rgba(0,6,10,0.35)'); gr.addColorStop(1, 'rgba(0,6,10,0.85)'); sg2.fillStyle = gr; sg2.fillRect(0, 0, 512, 512);
+        const sm = new Mesh(flat(new CircleGeometry(WR - 2, 96)), new MeshBasicMaterial({ map: ctex(sc), transparent: true, depthWrite: false })); sm.position.set(WX(WC[0]), -WD + 1.2, WZ(WC[1])); sm.renderOrder = 3; scene.add(sm); }
+      // its floor: the painting's own Earth, lit from below the glass (the window is the room's light)
+      const ec = cv(1024, 1024), eg = ec.getContext('2d'), et = ctex(ec); et.anisotropy = maxAniso;
+      const im = ARTIMG('capsule.jpg'); whenLoaded(im, () => { const k2 = im.naturalWidth / 600, r2 = (WR - 6) * k2; eg.save(); eg.beginPath(); eg.arc(512, 512, 512, 0, 7); eg.clip(); eg.drawImage(im, WC[0] * k2 - r2, (WC[1] - y5) * k2 - r2, 2 * r2, 2 * r2, 0, 0, 1024, 1024);
+        const vg = eg.createRadialGradient(512, 512, 300, 512, 512, 512); vg.addColorStop(0, 'rgba(0,10,20,0)'); vg.addColorStop(1, 'rgba(0,10,20,0.65)'); eg.fillStyle = vg; eg.fillRect(0, 0, 1024, 1024); eg.restore(); et.needsUpdate = true; });
+      const ef = new Mesh(flat(new CircleGeometry(WR - 4, 96)), std({ map: et, emissiveMap: et, emissive: 0xFFFFFF, emissiveIntensity: 0.55, roughness: 0.6 })); ef.position.set(WX(WC[0]), -WD + 0.3, WZ(WC[1])); scene.add(ef);
+      { const lt = new Mesh(flat(new RingGeometry(WR - 14, WR + 2, 96)), glowMat('#7FE6FF', 0.18)); lt.position.set(WX(WC[0]), -WD + 6, WZ(WC[1])); lt.renderOrder = 3; scene.add(lt); }
+      // the glass, level with the floor (its top 0.45 over it, 2.8 thick), over the whole cut; a chrome bead flush round it
+      for (const [h, ny] of [[0.45, 1], [-2.4, -1]]) { const gl = new Mesh(flat(new CircleGeometry(WCUT, 120)), MT.glass); if (ny < 0) gl.rotation.x = Math.PI; gl.position.set(WX(WC[0]), h, WZ(WC[1])); gl.renderOrder = 8; scene.add(gl); }
+      { const N = 180, loop = []; for (let i = 0; i <= N; i++) { const a = i / N * Math.PI * 2; loop.push([WC[0] + Math.cos(a) * (WCUT + 0.6), WC[1] + Math.sin(a) * (WCUT + 0.6), -2]); } tube(MT.bezel, loop, 2.2, 10, false); }
+      // the guidance reticle on the glass
       const rc = cv(512, 512), rg = rc.getContext('2d'); rg.strokeStyle = 'rgba(120,230,255,0.5)'; rg.lineWidth = 3;
       for (const r0 of [80, 160, 240]) { rg.beginPath(); rg.arc(256, 256, r0, 0, Math.PI * 2); rg.stroke(); }
       rg.beginPath(); rg.moveTo(0, 256); rg.lineTo(512, 256); rg.moveTo(256, 0); rg.lineTo(256, 512); rg.stroke();
       const rt = ctex(rc); rt.anisotropy = maxAniso;
-      const ret = new Mesh(flat(new PlaneGeometry(2 * WR, 2 * WR)), new MeshBasicMaterial({ map: rt, transparent: true, depthWrite: false, toneMapped: false, color: new Color(0.7, 0.7, 0.7) })); ret.position.set(WX(WC[0]), 0.45, WZ(WC[1])); ret.renderOrder = 8; scene.add(ret);
-      inv('guide', WC[0], WC[1], 'window');
+      const ret = new Mesh(flat(new PlaneGeometry(2 * WR, 2 * WR)), new MeshBasicMaterial({ map: rt, transparent: true, depthWrite: false, toneMapped: false, color: new Color(0.7, 0.7, 0.7) })); ret.position.set(WX(WC[0]), 0.5, WZ(WC[1])); ret.renderOrder = 8; scene.add(ret);
+      inv('hole', WC[0], WC[1], 'window well (under glass)');
     }
 
     // ======== THE UPPER FLIPPER's MOUNT (4) on the left wall: the physics' slope (CP.mount), a teal moulding; THE STOWAGE LANE (5):
@@ -5786,7 +5814,9 @@ export function create(o) {
       // (and the Earth itself a little brighter than the cabin round it: the window is the room's light)
       g.save(); g.beginPath(); g.arc(cx, cy, r0 + k, 0, Math.PI * 2); g.clip(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.45; g.drawImage(g.canvas, 0, 0); g.restore(); };
     // the floor's hole at the staging hatch (the painting is cut there: applyBase, room 5), in room-local units
-    CAPB.holes = (g, k) => { g.save(); g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000'; g.beginPath(); g.arc(SH[0] * k, (SH[1] - y5) * k, 18.6 * k, 0, Math.PI * 2); g.fill(); g.restore(); };
+    // (and, since 2026-12-05, round the window's well: CAPB.well)
+    CAPB.holes = (g, k) => { g.save(); g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000'; g.beginPath(); g.arc(SH[0] * k, (SH[1] - y5) * k, 18.6 * k, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.arc(WC[0] * k, (WC[1] - y5) * k, WCUT * k, 0, Math.PI * 2); g.fill(); g.restore(); };
     // a dark well under the hatch's room: nothing under the floor shows the page behind it
     { const m = new Mesh(flat(new PlaneGeometry(120, 120)), new MeshBasicMaterial({ color: 0x05080C })); m.position.set(WX(SH[0]), -47, WZ(SH[1])); scene.add(m); }
 
@@ -7836,9 +7866,10 @@ export function create(o) {
       // two dark ones dim)
       if (S.leak != null && S.leak >= 0 && g.F) { const st4 = SIM.misStep ? SIM.misStep(w, 4) : null, lit = w.phase !== 'won' && g.F.leak === S.leak, want = lit && st4 && st4.part === 'leak';
         b2 = lit ? (want ? 0.6 + 0.5 * faceBr : 0.9) : 0.22; if (S.glow) S.glow.material.opacity = lit ? (want ? 0.18 + 0.2 * faceBr : 0.3) : 0; }
-      // (the capsule's guidance stars: the lit one's cap lit, the one a mission wants breathing over it; dark once won)
+      // (the capsule's star trackers: each lit dimly from inside, the lit one bright and its light on the glass, the one a mission
+      // wants breathing; dim once won)
       if (S.star != null && S.star >= 0) { const st5 = SIM.misStep ? SIM.misStep(w, 5) : null, lit = SIM.starLit(w) === S.star, want = st5 && w.phase !== 'won' && (st5.part === 'star' + S.star || (st5.part === 'starLit' && lit));
-        b2 = w.phase === 'won' ? 0.1 : (lit ? 1.0 : 0.1) + (want ? 0.35 + 0.55 * faceBr : 0); S.glow.material.opacity = w.phase === 'won' ? 0 : (lit ? 0.32 : 0) + (want ? 0.2 * faceBr : 0); }
+        b2 = w.phase === 'won' ? 0.2 : (lit ? 1.2 : 0.3) + (want ? 0.35 + 0.55 * faceBr : 0); S.glow.material.opacity = w.phase === 'won' ? 0 : (lit ? 0.4 : 0) + (want ? 0.2 * faceBr : 0); }
       S.faceMat.emissiveIntensity = (S.vault && gymPart(w) === 'vault' ? 0.3 + 0.8 * faceBr : b2) + (REDUCED ? 0 : k * S.gain); }
     // ---- dumbbells: their bodies lit, a 150 ms flash when hit, and their light on the paint ----
     const hallLights = [];          // the hall's lamps' light on its paint: its beacons, its screens, its shutter's lamps

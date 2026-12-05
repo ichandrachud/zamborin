@@ -640,7 +640,9 @@ const SIM = (function () {
     window: [300, 262, 150],
     // the padding: from the side wall at y 320 in to the nose (the left one; the right is its mirror)
     pad: [[40, 320], [44, 250], [58, 180], [84, 114], [124, 62], [176, 26], [222, 12]],
-    stars: [[226, 330], [300, 236], [374, 318]], starR: 11,
+    // (starR 15 since 2026-12-05: the stars are star trackers, their gimbal rings 15 round, and the physics' target is the
+    // drawn part's own reach: 11 left a ball inside the rings)
+    stars: [[226, 330], [300, 236], [374, 318]], starR: 15,
     // the upper flipper: pivot, rest tip; its mount on the wall; the stowage lane's guide down to it
     // (its mount a slope from the wall down onto the bat's root: square-topped, as drawn first, a ball from the stowage lane
     // rested on it, 4 times in 60 games)
