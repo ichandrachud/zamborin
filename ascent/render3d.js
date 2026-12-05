@@ -7388,7 +7388,10 @@ export function create(o) {
     G.stars = SIM.INLANES.filter((p) => p.room === room).map((p) => add({ shape: 'star', x: p.x, y: p.y - 12, r: 9, col: CRM, light: 30, key: 'inlane' }));
     // ---- the routes last, fitted round everything above and each other ----
     G.lifeR = fitRoute(add0, CR.life, y0, [30, 60], DRILL.white, 'drill shot', true, occ, [-8, 12]);
-    G.radioR = fitRoute(add0, CR.radio, y0, [30, 62, 94], DRILL.blue, 'drill shot', true, occ);
+    // (since the window's exit (2026-12-05) its iris, lamps and chevrons stand at the radio route's head: its chevrons slide back along
+    // the measured route, as the stars' do, to the open floor under the exit's chevrons. Without the room they found no place and
+    // fell back to their first one, a chevron under an exit lamp)
+    G.radioR = fitRoute(add0, CR.radio, y0, [30, 62, 94], DRILL.blue, 'drill shot', true, occ, [-24, 110]);
     // (the stars stand inside the ring: their chevrons slide back along their routes out from under its near half. The right
     // star's is the upper flipper's line (the plan's): the left flipper's runs up beside the radio switches' own route, and where
     // the ring does not hide it the radio's chevrons fill it)
