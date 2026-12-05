@@ -372,7 +372,35 @@ body.focus-mode #game { width: 100%; height: 100%; }
     box-shadow: none;
   }
   body #game { width: 100%; height: 100%; }
+
+  /* THE GAME IS LOCKED, THE GUIDE IS BY LINK (2026-12-05, the owner, on an
+     iPhone: a swipe scrolled the game away, a long press selected and called
+     out Copy / Look Up, a pinch zoomed). Every game page used to undo the pin
+     above so its .game-info could be scrolled to; none does now. Pinned,
+     nothing selects or calls out. The rules card's "Read the full guide"
+     (shared/guide.js) sets .guide-open, which unpins the page; "Back to the
+     game" takes it off again. */
+  body.game-content-page:not(.guide-open) {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  body.game-content-page.guide-open {
+    position: static;
+    overflow: visible;
+    height: auto;
+    width: auto;
+    top: auto;
+    left: auto;
+    touch-action: auto;
+  }
+  body.game-content-page.guide-open .site-footer { display: flex; }
+  body.game-content-page .guide-back { display: inline-flex; margin: 16px 0 4px; }
 }
+
+/* "Back to the game", which shared/guide.js puts at the guide's top and end:
+   only a pinned page has a game to go back to. */
+.guide-back { display: none; }
 
 /* The game -> guide link. For a long time every guide linked back to its game
    and no game linked forward, so the strongest pages on the site passed the

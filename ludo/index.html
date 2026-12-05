@@ -28,7 +28,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../shared/tokens.css?v=1" />
-  <link rel="stylesheet" href="../shared/chrome.css?v=20" />
+  <link rel="stylesheet" href="../shared/chrome.css?v=21" />
   <link rel="stylesheet" href="./play.css?v=3" />
   <!-- Google AdSense -->
   <meta name="google-adsense-account" content="ca-pub-9207689324865969">
@@ -61,10 +61,8 @@
     .game-info strong { color: var(--text); font-weight: 600; }
     .game-info a { color: #4DC3FF; }
     @media (max-width: 720px) { .game-info { padding: 8px 18px 40px; } .game-info h1 { font-size: 24px; } }
-    @media (max-width: 1151px) {
-      body.game-content-page { position: static; overflow: visible; height: auto; width: auto; top: auto; left: auto; touch-action: auto; }
-      body.game-content-page .site-footer { display: flex; }
-    }
+    /* Phones (2026-12-05, the owner): the page stays pinned under the game and nothing on it selects or zooms;
+       the guide below opens from the rules card's 'Read the full guide'. shared/guide.js, shared/chrome.css. */
   </style>
 </head>
 <body class="game-content-page">
@@ -169,6 +167,7 @@
   <script src="../shared/sfx.js?v=5"></script>
   <script src="../shared/analytics.js?v=3"></script>
   <script src="../shared/embed.js?v=1"></script>
+  <script src="../shared/guide.js?v=1"></script>
   <script defer src="../shared/ads.js?v=2"></script>
   <script src="./play.js?v=17"></script>
   <script>

@@ -490,6 +490,11 @@
                       'Water flows from the tap through the pipes that line up.',
                       'A flower blooms only when the water reaches it. Open them all.'];
   let menuFitState = null;              // last card fit, read by the debug handle
+  /* On a phone the page is pinned under the game (2026-12-05, the owner), so the
+     written guide below opens from the card: 'Read the full guide', first under
+     the subtitle so it is seen at once. shared/guide.js draws it and opens it. */
+  let guideBox = null;
+  const guideLink = () => !!(window.ZAM_GUIDE && ZAM_GUIDE.wanted());
 
   function menuOverlay() {
     ctx.fillStyle = 'rgba(10,16,28,0.88)'; ctx.fillRect(0, 0, LW, LH);
@@ -508,6 +513,7 @@
       let h = 34 * ts + 54 * ts;
       ctx.font = '600 ' + (17 * ts).toFixed(2) + 'px Inter, sans-serif';
       h = wrapText(MENU_SUB, 0, h, pw - 70, 24 * ts, 'center', true) + 18 * ts;
+      if (guideLink()) h += ZAM_GUIDE.ROW + ZAM_GUIDE.GAP;
       ctx.font = '500 ' + (15 * ts).toFixed(2) + 'px Inter, sans-serif';
       for (const r of MENU_RULES) h = wrapText(r, 0, h, pw - 100, 21 * ts, 'left', true) + 13 * ts;
       return h + 14 * ts + 50 + 32 * ts;   // clearance, PLAY button, bottom pad
@@ -526,6 +532,8 @@
     ctx.fillStyle = 'rgba(255,255,255,0.82)';
     ctx.font = '600 ' + (17 * ts).toFixed(2) + 'px Inter, sans-serif';
     y = wrapText(MENU_SUB, cx, y, pw - 70, 24 * ts); y += 18 * ts;
+    guideBox = null;
+    if (guideLink()) { guideBox = ZAM_GUIDE.drawLink(ctx, cx, y); y += ZAM_GUIDE.ROW + ZAM_GUIDE.GAP; }
     const rules = MENU_RULES;
     const rx = px + 32, dotR = 12 * ts;
     for (let i = 0; i < rules.length; i++) {
@@ -550,6 +558,7 @@
     ctx.fillStyle = '#3DDC84'; roundRect(bx, by, bw, bh, bh / 2); ctx.fill();
     ctx.fillStyle = '#0E1726'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, cx, by + bh / 2 + 1);
     uiButtons.push({ x: bx, y: by, w: bw, h: bh, act: () => { phase = 'play'; T().gameStart(); render(performance.now()); } });
+    if (guideBox) uiButtons.push({ ...guideBox, act: () => ZAM_GUIDE.open() });
   }
 
   // ---------- debug ----------
@@ -562,6 +571,11 @@
     solve() { for (let i = 0; i < R * C; i++) if (type[i] === TYPE_PIPE) { conn[i] = sol[i]; } computeWater(); const [w, t] = flowersWatered(); if (w === t) { phase = 'won'; wonT = performance.now() - BLOOM_DUR - 350; } render(performance.now()); return this.state; },
     next() { genLevel(level + 1); }, goto(n) { genLevel(n); },
   };
+
+  if (window.ZAM_GUIDE) {
+    ZAM_GUIDE.openRules = () => { phase = 'menu'; render(performance.now()); };
+    ZAM_GUIDE.rulesFit = () => window.__bloom.menuFit();
+  }
 
   // ---------- boot ----------
   setCanvasVars();
