@@ -5658,36 +5658,102 @@ export function create(o) {
       inv('guide', 420, F5(430), 'bay face');
     }
 
-    // ======== THE LIFE SUPPORT RAMP (7), the start shot: off the left flipper, its mouth turned to face it (the physics' mouth and
-    // side rails, its walls to the floor where it is lower than a ball on the floor, CP.life), clear plastic up onto the bay's
-    // deck to the checklist; its walls end at the face (on the deck the railing takes over), its floor runs on flush to its end.
-    // THE ORBIT's (2): the same clear ramp off the right flipper through the GO gate, up to where the wireform takes the ball ========
-    const clearRamp = (r, s1, W, sWalls) => {
-      const pts = rp(r, 3, 0, s1), plan = pts.map((p) => [p[0], p[1]]), Lr = laterals(plan, false);
-      const sg = pts.map((p, i) => sagOf(pts, i));
-      // the flap at the mouth, flush (steel, as every solid ramp's), the clear floor from it
-      { const k = pts.findIndex((p) => p[3] >= r.skirtIn); const fp = pts.slice(0, k + 1);
-        sweep(M.steel, fp.map((p) => [p[0], p[1]]), (i) => boxProf(r.mouth + (W - r.mouth) * clamp(fp[i][3] / r.skirtIn, 0, 1), 0, 1.2)); }
-      const k0 = Math.max(0, pts.findIndex((p) => p[3] >= r.skirtIn * 0.6)), fl = pts.slice(k0), fsg = sg.slice(k0);
-      const fg = new GB(); sweepFaces(fg, fl.map((p) => [p[0], p[1]]), (i) => boxProf(W - 0.6, Math.max(0.3, fl[i][2] - fsg[i] - 1.2), Math.max(1.2, fl[i][2] - fsg[i]))); const fm = new Mesh(fg.geo(), MT.clear); fm.renderOrder = 7; scene.add(fm);
-      // the mouth's side rails (the physics' walls, r.side long): satin plates, as every solid ramp's
-      if (r.side) for (const g0 of r.gate) sweep(M.satin, [g0, [g0[0] + r.t0[0] * r.side, g0[1] + r.t0[1] * r.side]], () => boxProf(1.3, 0, 22));
-      // its walls: from the side rails' end to sWalls, to the floor while it is lower than a ball on the floor (lowIn), then hung
-      // under its own floor; a chrome rail along their tops
-      const wi = pts.map((p, i) => i).filter((i) => pts[i][3] >= r.skirtIn && pts[i][3] <= sWalls);
+    // ======== THE CREW COUCH (7, 2026-12-05, the design pass's round 2; until then a clear plastic ramp), the start shot: the life
+    // support ramp is an astronaut's couch, off the left flipper up onto the bay's deck to the checklist. Its faces are the
+    // physics' own (SIM.LIFE.inW, bw, outW, dish): a dished cream seat the ball rides, rolled cream bolsters either side (low and
+    // narrow at the hips by the mouth, high and wide at the shoulders by the bay), buttoned on top; a teal moulded shell round
+    // them, standing on the floor from the mouth's two round noses (the physics' posts) to the bay's face; padded head cushions
+    // on the bolsters' top ends; a red X harness over the seat to a chrome buckle 2R + 6 over it, the ball passing under ========
+    const CREAM = rimShade(new MeshPhysicalMaterial({ color: 0xE6D8B8, roughness: 0.72, sheen: 0.8, sheenRoughness: 0.45, sheenColor: new Color(0xFFF2D8) }), 0.45);
+    const crewCouch = (r, sFace) => {
+      const pts = rp(r, 1.5, 0, r.L), n = pts.length, plan = pts.map((p) => [p[0], p[1]]), Lr = laterals(plan, false);
+      // where the ball can be: its centre on the path (on the table before the mouth), up to latMax across it (LIFE.lat's widest),
+      // lifted up the dish there. The seat's floor is the highest no place of the ball reaches into (a floor at the path less its
+      // sag, the clear ramp's, stood up to 0.66 into the ball where the slope eased); what passes over it clears its top
+      const RL = CP.life, sst = (a, b, x) => ss(a, b, x);
+      const latMax = (sv) => sv < 0 ? 0 : r.room(sv) * (1 - sst(0, r.lowIn, sv));
+      const RS = []; for (let sv = -R; sv <= r.L + 1e-6; sv += 0.5) { const q = SIM.railPos(r, Math.max(0, sv)), e = Math.min(0, sv), m = latMax(sv), c = sv < 0 ? 0 : r.dish(sv) / (r.inW(sv) * r.inW(sv));
+        RS.push([q[0] + r.t0[0] * e, q[1] + r.t0[1] * e, q[2], m, c * m * m + R * (Math.sqrt(1 + 4 * c * c * m * m) - 1)]); }
+      const nrm0 = [r.t0[1], -r.t0[0]], dSeg = (x, y, q) => { const dx = x - q[0], dy = y - q[1], a = dx * nrm0[0] + dy * nrm0[1], b = dx * r.t0[0] + dy * r.t0[1], ac = Math.max(0, Math.abs(a) - q[3]); return Math.hypot(ac, b); };
+      const zEnv = (x, y) => { let z = 1e9; for (const q of RS) { const d = Math.hypot(x - q[0], y - q[1]); if (d < R) z = Math.min(z, q[2] + R - Math.sqrt(R * R - d * d)); } return z; };
+      const ballTop = (x, y) => { let z = -1e9; for (const q of RS) { const d = dSeg(x, y, q); if (d < R) z = Math.max(z, q[2] + q[4] + R + Math.sqrt(R * R - d * d)); } return z; };
+      const sg = pts.map((p, i) => sagOf(pts, i)), ZF = pts.map((p, i) => Math.min(p[2] - sg[i], zEnv(p[0], p[1]) - 0.1)), zf = (i) => ZF[i], S = (i) => pts[i][3];
+      // (and across: every place of the ball, its centre where the physics puts it (LIFE.lat's widest, up the dish), on the table
+      // before the mouth as far across as the noses let it; under(x, y, sv) the lowest of their undersides over (x, y). The seat's
+      // top is never over it: where the seat climbs and its dish deepens, a ball off the middle met the seat ahead of it)
+      const BSK = []; for (let sv = -R; sv <= r.L + 1e-6; sv += 0.5) { const q = SIM.railPos(r, Math.max(0, sv)), e = Math.min(0, sv), m = sv < 0 ? 23 : latMax(sv), c = sv < 0 ? 0 : r.dish(sv) / (r.inW(sv) * r.inW(sv)), nd = Math.max(0, Math.ceil(2 * m)), row = [];
+        for (let k = 0; k <= nd; k++) { const d = nd ? -m + 2 * m * k / nd : 0; row.push([q[0] + r.t0[0] * e + nrm0[0] * d, q[1] + r.t0[1] * e + nrm0[1] * d, (sv < 0 ? 0 : q[2]) + c * d * d + R * (Math.sqrt(1 + 4 * c * c * d * d) - 1) + R]); }
+        BSK.push(row); }
+      const under = (x, y, sv) => { let z = 1e9; const k0 = Math.max(0, Math.floor((sv - 0.25 * R) / 0.5)), k1 = Math.min(BSK.length - 1, Math.ceil((sv + 2.25 * R + 2) / 0.5));      // (a path length either side: up the slope it is longer than the plan's)
+        for (let k = k0; k <= k1; k++) for (const q of BSK[k]) { const d2 = (x - q[0]) * (x - q[0]) + (y - q[1]) * (y - q[1]); if (d2 < R * R) z = Math.min(z, q[2] - Math.sqrt(R * R - d2)); } return z; };
+      const wi = (i) => r.inW(S(i)), bw = (i) => r.bw(S(i)), bh = (i) => R + 2 + 9 * ss(0.3, 0.9, S(i) / sFace);
+      const iOf = (sv) => clamp(Math.round(sv / 1.5), 0, n - 1), side = (i, l) => [plan[i][0] + Lr[i][0] * l, plan[i][1] + Lr[i][1] * l];
+      // the seat: the physics' dish, from under the floor at the mouth (it rises out of it: the ball's path drawn R over it, a
+      // floor at the path less its sag) to the bay's face (on the deck the ball rolls on the deck)
+      const dish = (i) => r.dish(S(i)), iSE = iOf(sFace + 1);
+      // (each station's dish as deep as the physics' where every place of the ball clears it, shallower where one would not: a dish
+      // cut down only under the ball stood in steps, and their walls showed black)
+      const SEAT = plan.slice(0, iSE + 1).map((pp, i) => { const w = wi(i), U = []; for (let k = 0; k <= 32; k++) { const l = (w + 1) * (1 - 2 * k / 32), q = side(i, l); U.push([l, under(q[0], q[1], S(i)) - 0.25]); }
+        let z = Math.min(zf(i), ...U.map((u) => u[1])), d = dish(i); for (const [l, u] of U) { const f = (l / w) * (l / w); if (f > 1e-6) d = Math.min(d, Math.max(0, (u - z) / f)); }
+        return U.map(([l]) => [l, z + d * (l / w) * (l / w)]); });
+      // (it begins where all of it is 0.35 over the floor: its front edge on the floor. Nearer the mouth it lay a hair over or under
+      // the floor's painting, and the two showed through each other in black flecks)
+      let iS0 = 0; while (iS0 < iSE && SEAT[iS0].some((q) => q[1] < 0.35)) iS0++;
+      CAPB.info.seatFrom = +S(iS0).toFixed(1);
+      sweep(CREAM, plan.slice(iS0, iSE + 1), (j) => { const i = j + iS0, z = zf(i), w = wi(i), out = SEAT[i].slice();
+        for (let k = 0; k <= 32; k++) out.push([-(w + 1) * (1 - 2 * k / 32), z - 14]); return out; }, { smooth: true, capStrip: true });      // (14 deep: its normals face away from its middle, and a dished top's edges must face up)
+      // the bolsters: to 8 short of the bay's face, their ends rounded over (the last half-width of each shrinks to its middle)
+      const iBE = iOf(sFace - 8), endK = (i) => { const rr = bw(i) / 2, e = S(i) - (S(iBE) - rr); return e > 0 ? rr * (1 - Math.sqrt(Math.max(0, 1 - (e / rr) * (e / rr)))) : 0; };
+      const SHELL = rimShade(std({ color: 0x1F5A63, roughness: 0.4, metalness: 0.25 }), 0.45);
       for (const sd of [1, -1]) {
-        const wp = wi.map((i) => [pts[i][0] + Lr[i][0] * sd * W, pts[i][1] + Lr[i][1] * sd * W]);
-        const wg = new GB(); sweepFaces(wg, wp, (j) => { const i = wi[j]; return boxProf(0.6, pts[i][3] <= r.lowIn ? 0 : pts[i][2] - sg[i] - 1.2, pts[i][2] + R + 5); }); const wm = new Mesh(wg.geo(), MT.clearWall); wm.renderOrder = 7; scene.add(wm);
-        tube(M.chrome, wi.map((i) => [pts[i][0] + Lr[i][0] * sd * W, pts[i][1] + Lr[i][1] * sd * W, pts[i][2] + R + 5.6]), 1.3, 8);
+        const PB = plan.slice(0, iBE + 1);
+        sweep(CREAM, PB, (i) => { const z = zf(i), a = wi(i), b = a + bw(i), e = endK(i), c = (a + b) / 2, rr = Math.max(0.4, (b - a) / 2 - e), top = z + bh(i) - e, out = [[sd * (c - rr), z - 4]];
+          for (let k = 0; k <= 10; k++) { const t = Math.PI - k / 10 * Math.PI; out.push([sd * (c + Math.cos(t) * rr), top + Math.sin(t) * rr]); } out.push([sd * (c + rr), z - 4]); return out; }, { smooth: true });
+        // the shell: from under the floor up round the bolster's foot to a rolled lip; on to the bay's face (where this side's
+        // middle crosses it), its lip let down into the deck there
+        let iE = n - 1; for (let i = iBE; i < n; i++) { if (onDeck(...side(i, sd * (wi(i) + bw(i) + 1.5)))) { iE = i; break; } }
+        const lipK = (i) => { const e = S(i) - (S(iE) - 8); return e > 0 ? 9 * ss(0, 8, e) : 0; };
+        sweep(SHELL, plan.slice(0, iE + 1), (i) => { const z = zf(i), b = wi(i) + bw(i), o = b + 3, lip = z + 2.5 - lipK(i), yb = Math.min(-6, z - 7), out = [[sd * (b - 1), yb], [sd * (b - 1), lip]];
+          for (let k = 1; k < 8; k++) { const t = Math.PI - k / 8 * Math.PI; out.push([sd * (b + 1 + Math.cos(t) * 2), lip + Math.sin(t) * 2]); } out.push([sd * o, lip]); out.push([sd * o, yb]); return out; }, { smooth: true });
+        // the nose at the mouth (the physics' post, CP.life.nose): the bolster's round front end on the shell's
+        const g = r.gate[sd > 0 ? 0 : 1], NR = CP.life.nose, nt = zf(0) + bh(0) + bw(0) / 2 - NR, base = zf(0) + 2.5;
+        bake(SHELL, new CylinderGeometry(NR, NR, base + 1, 28), g[0], g[1], (base - 1) / 2);
+        bake(CREAM, new CylinderGeometry(NR, NR, nt - base, 28), g[0], g[1], (nt + base) / 2);
+        bake(CREAM, new SphereGeometry(NR, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2), g[0], g[1], nt);
+        inv('post', g[0], g[1], 'crew couch nose');
       }
-      // across its underside where it clears a ball on the floor (the physics' own wall there)
-      { const i = pts.findIndex((p) => p[3] >= r.lowIn); if (i > 0) { const p = pts[i]; const ag = new GB(); sweepFaces(ag, [[p[0] + Lr[i][0] * W, p[1] + Lr[i][1] * W], [p[0] - Lr[i][0] * W, p[1] - Lr[i][1] * W]], () => boxProf(0.6, 0, p[2] - sg[i] - 1.2)); const am = new Mesh(ag.geo(), MT.clearWall); am.renderOrder = 7; scene.add(am); } }
-      for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; if (!onDeck(b[0], b[1])) shadowSeg.push([a[0], a[1], b[0], b[1], (a[2] + b[2]) / 2 + 2, 2 * W, 0.12]); }
-      return pts;
+      // tufting: buttons along the bolsters' tops, and on the seat where the ball passes clear of them (near the bolsters from
+      // 24 on, between from 60 on, where the ball is in the middle)
+      const BTN = std({ color: 0x9C8A66, roughness: 0.5 });
+      for (let i = iOf(6), k = 0; i < iBE - 4; i += 6, k++) { const z = zf(i);
+        for (const sd of [1, -1]) bake(BTN, new SphereGeometry(1.4, 10, 6), ...side(i, sd * (wi(i) + bw(i) / 2)), z + bh(i) + bw(i) / 2 - endK(i) - 0.4);
+        // (a button only where it clears every place of the ball by 0.1)
+        if (S(i) >= 24 && S(i) <= sFace - 10) for (const l of (k % 2 && S(i) >= 60 ? [-0.5, 0.5] : [-0.95, 0.95])) { const q = side(i, l * wi(i)), h = Math.min(z + dish(i) * l * l, under(q[0], q[1], S(i)) - 0.1) + 0.3;
+          let ok = true; for (let a = 0; a < 8 && ok; a++) { const qa = [q[0] + Math.cos(a * Math.PI / 4) * 1.2, q[1] + Math.sin(a * Math.PI / 4) * 1.2]; if (under(qa[0], qa[1], S(i)) < h + 0.1) ok = false; } if (under(q[0], q[1], S(i)) < h + 1.3) ok = false;
+          if (ok) bake(BTN, new SphereGeometry(1.2, 10, 6), q[0], q[1], h); }
+      }
+      // the head cushions: on the bolsters' top ends, the ball passing between them
+      for (const sd of [1, -1]) { const i = iOf(S(iBE) - 14), c = wi(i) + bw(i) / 2, q = side(i, sd * c), t = [plan[i + 1][0] - plan[i - 1][0], plan[i + 1][1] - plan[i - 1][1]];
+        const hc = new Mesh(new RoundedBoxGeometry(22, 12, bw(i), 4, 4.5), CREAM); hc.position.set(WX(q[0]), zf(i) + bh(i) + bw(i) / 2 - 3 + 6, WZ(q[1])); hc.rotation.set(0, Math.atan2(-t[1], t[0]), 0); scene.add(hc); }
+      // the harness: two red straps from each bolster crossing over the seat to a round chrome buckle, 2R + 6 over the seat
+      // (2R + 6 over the seat under it, and higher if it must be: a ball further up the slope stands higher, so the buckle and
+      // every strap clear the top of every place of the ball by 1.5)
+      { const iB = iOf(60), B = [plan[iB][0], plan[iB][1], zf(iB) + 2 * R + 6 + 2], ends = [[46, 1], [46, -1], [74, 1], [74, -1]];
+        const strapOf = (sv, sd) => { const ia = iOf(sv), A = [...side(ia, sd * (wi(ia) + bw(ia) / 2)), zf(ia) + bh(ia) + bw(ia) / 2];
+          return Array.from({ length: 13 }, (_, j) => { const t = j / 12; return [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * Math.sin(t * Math.PI / 2)]; }); };
+        const clears = () => { for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2; for (const rr of [0, 2.6, 5.5]) if (B[2] - 0.7 < ballTop(B[0] + Math.cos(a) * rr, B[1] + Math.sin(a) * rr) + 1.5) return false; }
+          for (const [sv, sd] of ends) { const Q = strapOf(sv, sd); for (let j = 1; j < Q.length; j++) { const dx = Q[j][0] - Q[j - 1][0], dy = Q[j][1] - Q[j - 1][1], l = Math.hypot(dx, dy) || 1;
+            for (const o of [-2.6, 0, 2.6]) if (Q[j][2] - 0.5 < ballTop(Q[j][0] - dy / l * o, Q[j][1] + dx / l * o) + 1.5) return false; } } return true; };
+        let lifted = 0; while (!clears() && lifted < 30) { B[2] += 0.5; lifted += 0.5; }
+        for (const [sv, sd] of ends) { const Q = strapOf(sv, sd); sweep(MT.strap, Q.map((q) => [q[0], q[1]]), (j) => pillProf(2.6, Q[j][2] - 0.5, Q[j][2] + 0.5), { smooth: true }); }
+        const bk = new Mesh(new TorusGeometry(4.2, 1.3, 12, 32), M.chrome); bk.rotation.x = Math.PI / 2; bk.position.set(WX(B[0]), B[2] + 0.6, WZ(B[1])); scene.add(bk);
+        bake(M.chrome, new CylinderGeometry(2.6, 2.6, 1.4, 20), B[0], B[1], B[2] + 0.6);
+        CAPB.info.couch = { buckle: [+B[0].toFixed(1), +(B[1] - y5).toFixed(1), +B[2].toFixed(1)], buckleOverSeat: +(B[2] - zf(iB)).toFixed(1), lifted, bolsterEnd: +S(iBE).toFixed(1) }; }
+      for (let i = 1; i < n; i++) { const a = pts[i - 1], b = pts[i]; if (!onDeck(b[0], b[1])) shadowSeg.push([a[0], a[1], b[0], b[1], (a[2] + b[2]) / 2 + 8, 2 * r.outW(S(i)), 0.18]); }
     };
     const LIFE = SIM.LIFE;
     let sFace = LIFE.L; for (let sv = 0; sv <= LIFE.L; sv += 0.5) { const p = SIM.railPos(LIFE, sv); if (onDeck(p[0], p[1])) { sFace = sv; break; } }
-    clearRamp(LIFE, LIFE.L, LIFE.skirtW, sFace - 1);
+    crewCouch(LIFE, sFace);
     CAPB.info.life = { sFace: +sFace.toFixed(1), L: +LIFE.L.toFixed(1) };
     inv('guide', 440, F5(560), 'life support ramp');
 
@@ -5697,14 +5763,14 @@ export function create(o) {
     const CL = SIM.SAUCERS[SIM.CLIP], tl = LIFE.t1, nl = [tl[1], -tl[0]];
     {
       const bc = [CL.x + tl[0] * 26, CL.y + tl[1] * 26], ang = Math.atan2(tl[0], tl[1]);
-      bake(MT.board, new RoundedBoxGeometry(42, 0.8, 52, 2, 0.35), bc[0], bc[1], DK + 0.4, ang);
+      bake(MT.board, new RoundedBoxGeometry(42, 0.8, 52, 2, 0.35), bc[0], bc[1], DK - 0.35, ang);      // (2026-12-05: let into the deck, its top 0.05 over it: lying on it, it stood 0.3 into the ball the clip holds)
       const sc = cv(128, 160), sx = sc.getContext('2d'); sx.fillStyle = '#F2ECDD'; sx.fillRect(0, 0, 128, 160);
       sx.fillStyle = '#7A7466'; for (let i = 0; i < 5; i++) sx.fillRect(40, 30 + i * 26, 72, 4);
       const stx = ctex(sc); stx.anisotropy = maxAniso;
-      const sh = new Mesh(flat(new PlaneGeometry(36, 45)), std({ map: stx, roughness: 0.7 })); sh.rotation.y = ang; sh.position.set(WX(bc[0]), DK + 0.86, WZ(bc[1])); scene.add(sh);
-      bake(M.chrome, new RoundedBoxGeometry(22, 0.8, 4, 2, 0.35), bc[0] + tl[0] * 24, bc[1] + tl[1] * 24, DK + 0.75, ang);
+      const sh = new Mesh(flat(new PlaneGeometry(36, 45)), std({ map: stx, roughness: 0.7 })); sh.rotation.y = ang; sh.position.set(WX(bc[0]), DK + 0.1, WZ(bc[1])); scene.add(sh);
+      bake(M.chrome, new RoundedBoxGeometry(22, 0.8, 4, 2, 0.35), bc[0] + tl[0] * 24, bc[1] + tl[1] * 24, DK + 0.3, ang);
       // the ladder's five boxes, from the clip's end of the sheet up
-      CAPB.ladder = [0, 1, 2, 3, 4].map((i) => { const u = -16 + i * 7.4, v = -11; return lamp3(bc[0] - tl[0] * u + nl[0] * v, bc[1] - tl[1] * u + nl[1] * v, DK + 0.9, 2.6, '#FFD27A'); });
+      CAPB.ladder = [0, 1, 2, 3, 4].map((i) => { const u = -16 + i * 7.4, v = -11; return lamp3(bc[0] - tl[0] * u + nl[0] * v, bc[1] - tl[1] * u + nl[1] * v, DK + 0.15, 2.6, '#FFD27A'); });
       deckSh.push([(c) => { c.save(); c.translate(bc[0], bc[1]); c.rotate(-ang); c.fillRect(-21, -26, 42, 52); c.restore(); }, 1, 0.3]);
       word3('CHECKLIST', bc[0] - nl[0] * 27, bc[1] - nl[1] * 27, DK, 5.2, -Math.atan2(tl[1], tl[0]));
       inv('guide', bc[0], bc[1], 'checklist board');

@@ -666,7 +666,12 @@ const SIM = (function () {
     bay: [[560, 276], [508, 298], [462, 314], [432, 346], [418, 396], [420, 450], [434, 496], [462, 526], [506, 544], [560, 552]],
     fans: [[490, 372, 22], [536, 452, 22]],
     radio: [[421, 384], [418, 414], [420, 444], [426, 474]],
-    life: { mouth: [410, 600], a: 35, half: 20 },
+    // (2026-12-05, THE CREW COUCH, the design pass's round 2: the ramp is an astronaut's couch, its mouth flared wide to the left
+    // flipper as drawn. Its inner face (inW, where a riding ball's side meets it) flares from 38 at the mouth to 22 at flareL; its
+    // bolsters bw wide (hips to shoulders), its shell `shell` round them: the outer face, where a ball on the floor meets it. A
+    // round nose `nose` closes each side at the mouth, between the faces; half: the noses' centres. Until then the mouth was 20,
+    // two posts 4, and a ball 30 wide had 2 to cross it clean; its seat dished `dish` deep across)
+    life: { mouth: [410, 600], a: 35, half: 43, nose: 5, inW: 22, flare: 16, flareL: 42, bw: [7, 14], shell: 3, dish: 5 },
     vent: [540, 532], ventHole: 16,
     ventWire: [[540, 532, 44], [547, 596, 43], [538, 648, 41], [514, 690, 36], [499, 724, 22], [490, 748, 8], [486, 760, 1]],
     // THE ORBIT: its mouth (the GO gate), its turn, its half width.
@@ -1189,7 +1194,7 @@ const SIM = (function () {
     if (solid) {
       if (def.mouth) for (let i = 0; i < n; i++) if (Z[i] >= K.RAMP_CLEAR) { r.lowIn = S[i]; break; }
       for (let i = n - 1; i >= 0; i--) if (Z[i] >= K.RAMP_CLEAR) { r.lowOut = S[i]; break; }
-      r.skirtIn = Math.max(SKIRT_S0, def.side || 0);
+      r.skirtIn = def.skirtIn || Math.max(SKIRT_S0, def.side || 0);     // (skirtIn: the crew couch's walls begin where its mouth's flare ends)
       // (each walled stretch is closed where the ramp clears the table: a ball rolling under the ramp toward its low end
       // meets the ramp's underside there, as it would on a real machine, and never gets in between its sides)
       const across = (sv) => { const a = railSide(r, sv, sv, r.skirtW)[0], b = railSide(r, sv, sv, -r.skirtW)[0]; wall([a, b], { draw: false, rad: 2, id: SKIRT }); };
@@ -1316,7 +1321,45 @@ const SIM = (function () {
   // THE LIFE SUPPORT RAMP (the capsule's start shot): off the left flipper, up onto the bay's deck to the checklist; THE VENT's
   // wire: from the hole in the bay's corner down the right wall into the right inlane
   const LIFE = (() => { const L = CP.life, d = [Math.sin(L.a * Math.PI / 180), -Math.cos(L.a * Math.PI / 180)], M = L.mouth, Y = (ly) => RY(5, ly);
-    return rail({ name: 'life', mouth: L.half, side: 30, skirtW: 24, fl0: 0, fl1: 1, pts: [[M[0], Y(M[1]), 0], [M[0] + d[0] * 30, Y(M[1] + d[1] * 30), 19], [M[0] + d[0] * 60, Y(M[1] + d[1] * 60), 39], [M[0] + d[0] * 84, Y(M[1] + d[1] * 84), 43], [M[0] + d[0] * 108, Y(M[1] + d[1] * 108), CP.deck + 0.5]] }); })();
+    return rail({ name: 'life', mouth: L.half, skirtIn: L.flareL, skirtW: 24, fl0: 0, fl1: 1, pts: [[M[0], Y(M[1]), 0], [M[0] + d[0] * 30, Y(M[1] + d[1] * 30), 19], [M[0] + d[0] * 60, Y(M[1] + d[1] * 60), 39], [M[0] + d[0] * 84, Y(M[1] + d[1] * 84), CP.deck + 0.3], [M[0] + d[0] * 108, Y(M[1] + d[1] * 108), CP.deck + 0.5]] }); })();
+  // (2026-12-05: its path level with the deck from 84 on, where it was 43, 1 under it: a ball crossing the bay's face sank 0.7 into
+  // the deck's edge)
+  // THE CREW COUCH's faces (CP.life), the 3D's to draw and the physics' own: inW the inner face's half width, bw the bolsters',
+  // outW the shell's outer face, dish the seat's depth across (it comes in from flush at the mouth), all by path length. faceS:
+  // where its path crosses onto the bay's deck. The shell stands on the floor from nose to bay: its outer face is a wall on the
+  // floor, each side from its nose to inside the bay's face; a ball on the floor never gets under it or between its sides.
+  {
+    const L = CP.life, sst = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    let faceS = LIFE.L; for (let sv = 0; sv <= LIFE.L; sv += 0.5) { const p = railPos(LIFE, sv); if (inPoly(p[0], p[1] - ROOMS[5].y0, BAYC)) { faceS = sv; break; } }
+    LIFE.faceS = faceS;
+    // (its flare an S, level with the path at the mouth: drawn as the model's trumpet, steepest at the mouth, a ball crossing the
+    // mouth beside a nose stood 3.3 into the bolster's face just inside it)
+    LIFE.inW = (sv) => L.inW + L.flare * (1 - sst(0, L.flareL, sv));
+    LIFE.bw = (sv) => L.bw[0] + (L.bw[1] - L.bw[0]) * sst(0.25, 0.85, sv / faceS);
+    LIFE.outW = (sv) => LIFE.inW(sv) + LIFE.bw(sv) + L.shell;
+    LIFE.dish = (sv) => L.dish * sst(0, 60, sv);      // (in over 60: where it deepened faster, a ball off the middle met the seat rising ahead of it)
+    // a riding ball's offset across the couch: carried on along its own line from where it crossed the mouth (off, slope m per
+    // unit of path), held inside the inner face, eased to the middle by lowIn (where the old ramp's walls began to close on it)
+    // room: how far across the ball's centre may be at sv, every place of the inner face within R along the path counted (the nose
+    // before the mouth), not only the face beside it: where the faces close in, the ball reaches the face ahead of it first
+    // (along the path in plan: its length runs on up the slope, 1.13 times the plan's at the mouth)
+    const RMS = 0.5, RM = [], PL = (sv) => { const p = railPos(LIFE, Math.max(0, sv)); return Math.hypot(p[0] - LIFE.X[0], p[1] - LIFE.Y[0]) + Math.min(0, sv); };
+    for (let k = 0; k * RMS <= LIFE.L + RMS; k++) { const sv = k * RMS, p0 = PL(sv); let m = 1e9;
+      for (let q = sv - 2 * K.R; q <= sv + 2 * K.R; q += 0.25) { const e = PL(q) - p0; if (Math.abs(e) >= K.R) continue;
+        const f = q >= 0 ? LIFE.inW(q) : -q < L.nose ? L.half - Math.sqrt(L.nose * L.nose - q * q) : 1e9; m = Math.min(m, f - Math.sqrt(K.R * K.R - e * e)); }
+      RM.push(m); }
+    LIFE.room = (sv) => { const k = Math.max(0, Math.min(RM.length - 2, Math.floor(sv / RMS))), u = Math.max(0, Math.min(1, sv / RMS - k)); return RM[k] + (RM[k + 1] - RM[k]) * u; };
+    LIFE.lat = (off, m, sv) => { const room = LIFE.room(sv); return Math.max(-room, Math.min(room, off + m * sv)) * (1 - sst(0, LIFE.lowIn, sv)); };
+    const nrm = (i) => { const j0 = Math.max(0, i - 1), j1 = Math.min(LIFE.n - 1, i + 1), tx = LIFE.X[j1] - LIFE.X[j0], ty = LIFE.Y[j1] - LIFE.Y[j0], l = Math.hypot(tx, ty) || 1; return [ty / l, -tx / l]; };
+    LIFE.nrm = nrm;
+    for (const sd of [1, -1]) {
+      const C = []; let inB = 0;      // (on into the bay's face 6, its wall)
+      for (let i = 0; i < LIFE.n; i++) { const sv = LIFE.S[i], q = nrm(i), o = sd * (LIFE.outW(sv) - 2), x = LIFE.X[i] + q[0] * o, y = LIFE.Y[i] + q[1] * o;
+        C.push([x, y]); if (inPoly(x, y - ROOMS[5].y0, BAYC) && ++inB >= 3) break; }
+      wall(C, { fl: 0, draw: false, kind: 'couch', rad: 2 });
+      post(LIFE.gate[sd > 0 ? 0 : 1][0], LIFE.gate[sd > 0 ? 0 : 1][1], L.nose, false, 0);
+    }
+  }
   const VENTR = rail({ name: 'vent5', noSkirt: true, fl0: 1, fl1: 0, pts: CP.ventWire.map(([x, ly, z]) => [x, RY(5, ly), z]) });
   const RAMPS_R = [RAMP_E, RAMP_T, RAMP_O];
   RAMP_G.dest = 1; RAMP_P.dest = 2; RAMP_E.dest = 4; RAMP_E2.dest = 4; RAMP_T.dest = 5;
@@ -1754,7 +1797,7 @@ const SIM = (function () {
       rs: (o.seed >>> 0) || 1, t: 0, acc: 0,
       phase: 'ready', timer: 0,
       x: TUBE.X[0], y: TUBE.Y[0], vx: 0, vy: 0, z: 0, fl: 0,
-      rail: -1, rs_: 0, rv: 0, railT: 0,
+      rail: -1, rs_: 0, rv: 0, railT: 0, rlat: 0, rlm: 0,
       hold: -1, holdT: 0,
       keyL: false, keyR: false, keyP: false, pull: 0,
       fa: new Float64Array(NF), fw: new Float64Array(NF), fn: new Uint8Array(NF),
@@ -2626,7 +2669,7 @@ const SIM = (function () {
     const u = (s - r.S[lo]) / (r.S[hi] - r.S[lo] || 1);
     return [r.X[lo] + (r.X[hi] - r.X[lo]) * u, r.Y[lo] + (r.Y[hi] - r.Y[lo]) * u, r.Z[lo] + (r.Z[hi] - r.Z[lo]) * u, lo];
   }
-  function enterRail(w, r, v) { w.rail = r.id; w.rs_ = 0.5; w.rv = v; w.railT = 0; ev(w, 'rail'); }
+  function enterRail(w, r, v) { w.rail = r.id; w.rs_ = 0.5; w.rv = v; w.railT = 0; w.rlat = 0; w.rlm = 0; ev(w, 'rail'); }
   // (fl: the floor it lands on; a rail lets the ball out on its end's floor (fl1) or, rolled back, its mouth's (fl0))
   function release(w, x, y, vx, vy, fl) {
     w.fromRail = w.rail; w.relT = w.t; w.rail = -1; w.x = x; w.y = y; w.vx = vx; w.vy = vy; w.px = x; w.py = y; w.z = 0; w.fl = fl || 0; w.wet = false; w.stackJoin = false;
@@ -2703,6 +2746,7 @@ const SIM = (function () {
       const q = railPos(LOX_DOWN, w.rs_); w.x = q[0]; w.y = q[1]; w.z = q[2]; return;
     }
     const p = railPos(r, w.rs_); w.x = p[0]; w.y = p[1]; w.z = p[2];
+    if (r === LIFE && w.rlat) lifeLat(w, p[3]);
     if (w.railT > 9) { w.stats.railNudges++; w.stats.pockets.push(['rail:' + r.name, Math.round(w.x), Math.round(w.y)]); w.rs_ = r.L + 1; w.rv = 200; }
     if (w.rs_ >= r.L) return railEnd(w, r);
     if (w.rs_ <= 0 && w.rv <= 0) return railBack(w, r);
@@ -2843,6 +2887,12 @@ const SIM = (function () {
     w.rs_ = SIMR.holdS; w.rv = 0; w.simHold = 0; w.railT = 0; ev(w, 'hole');
     w.stats.scoops++; score(w, 5000); shot(w, 'scoop'); w.g.simRuns++; if (!openMenu(w, 2)) note(w, 'Simulator  5,000', 'score');
   }
+  // a ball on the crew couch, off its middle: w.x, w.y, w.z (at its path) moved across by LIFE.lat, and up its dished seat
+  function lifeLat(w, i) {
+    const sv = w.rs_, d = LIFE.lat(w.rlat, w.rlm, sv); if (!d) return;
+    const q = LIFE.nrm(i), wi = LIFE.inW(sv), c = LIFE.dish(sv) / (wi * wi), sl = 2 * c * Math.abs(d);
+    w.x += q[0] * d; w.y += q[1] * d; w.z += c * d * d + K.R * (Math.sqrt(1 + sl * sl) - 1);
+  }
   function railBack(w, r) {
     if (r === TUBE) { toPlunger(w); return; }
     // (the LOX line's down branch rolled back: back onto the line at its fork, on down it)
@@ -2852,8 +2902,8 @@ const SIM = (function () {
     if (r === RAMP_F) { w.stats.E.fuelFails++; shot(w, 'fuelFail'); ev(w, 'rampFail'); }
     if (r === LOOP) { w.stats.loopFails++; shot(w, 'loopFail'); ev(w, 'rampFail'); }
     if (r === TRACK) { w.stats.trackFails++; shot(w, 'trackFail'); ev(w, 'rampFail'); }
-    const v = Math.min(-60, w.rv);
-    release(w, r.X[0] - r.t0[0] * 2, r.Y[0] - r.t0[1] * 2, r.t0[0] * v, r.t0[1] * v, r.fl0);
+    const v = Math.min(-60, w.rv), d = r === LIFE ? LIFE.lat(w.rlat, w.rlm, 0) : 0;      // (off the couch where it came in)
+    release(w, r.X[0] - r.t0[0] * 2 + r.t0[1] * d, r.Y[0] - r.t0[1] * 2 - r.t0[0] * d, r.t0[0] * v, r.t0[1] * v, r.fl0);
     w.gateCool = r.id;
   }
 
@@ -2928,6 +2978,8 @@ const SIM = (function () {
         if (r === SIMR) { w.simHold = -1; w.simDone = false; shot(w, 'simIn'); }
         if (r === PUMP) { w.pumpHold = -1; w.pumpDone = false; shot(w, 'pumpIn'); }
         if (r === RAMP_O) { w.kickHold = -1; w.kickDone = false; shot(w, 'orbitIn'); }
+        // (the crew couch: carried in along the line it crossed the mouth on, LIFE.lat)
+        if (r === LIFE) { const nx = r.t0[1], ny = -r.t0[0]; w.rlat = (w.x - r.X[0]) * nx + (w.y - r.Y[0]) * ny; w.rlm = Math.max(-0.4, Math.min(0.4, (w.vx * nx + w.vy * ny) / Math.max(1, vin))); const p = railPos(r, w.rs_); w.x = p[0]; w.y = p[1]; w.z = p[2]; lifeLat(w, p[3]); }
         if (r.tube != null) shot(w, 'tube' + r.tube);
         return true;
       }

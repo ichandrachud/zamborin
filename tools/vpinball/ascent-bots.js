@@ -91,6 +91,10 @@ function outcome(w0, side, flipAt, holdMs) {
     const on = tms >= flipAt && tms < flipAt + hold;
     SIM.setKeys(w, on && side === 'L', on && side === 'R');
     SIM.stepOnce(w);
+    // (the capsule's way up since 2026-12-05 is the ride through the window, and under K.ORBIT_WIN 'exam' only the exam's ride
+    // wins: off the exam the kicker sends the ball back out, and the map never saw a way up from the capsule. The shot is the
+    // ball in the GO lane's mouth)
+    if (room === 5 && SIM.RAMP_O && w.rail === SIM.RAMP_O.id) return { shot: 'neck', t: tms - flipAt };
     for (const e of w.events) if (e === 'S:vent0' || e === 'S:vent1') { if (w.tVent == null) w.tVent = tms - flipAt; }
     for (const e of w.events) if (e.startsWith('S:') && NAMED.has(e.slice(2))) {
       let s = e.slice(2);

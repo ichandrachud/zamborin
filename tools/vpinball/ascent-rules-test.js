@@ -484,6 +484,31 @@ const capAt = (x, ly, vx, vy, fl) => { const w = rocketAt(5, x, ly, vx, vy); w.g
   const r = S.LIFE, w = capAt(r.X[0] - r.t0[0] * 40, r.Y[0] - S.ROOMS[5].y0 - r.t0[1] * 40, r.t0[0] * 700, r.t0[1] * 700);
   let menu = false, deck = false, vent = false; run(w, 12, (q) => { if (q.g.M[5].menu && q.hold === S.CLIP) menu = true; if (q.fl === 1 && q.hold < 0 && q.rail < 0) deck = true; if (q.hold === S.VENT5) vent = true; return vent && q.rail < 0 && q.hold < 0 && q.fl === 0; });
   ok(menu && deck && vent && w.fl === 0 && w.x > 440 && w.y - S.ROOMS[5].y0 > 740 && w.stats.lifes === 1, 'the life support ramp: the checklist holds the ball with the menu open, lets it up into the bay; the vent\'s wire sets it down in the right inlane (' + w.x.toFixed(0) + ')'); }
+{ // THE CREW COUCH (2026-12-05): its mouth as wide as it is drawn. A ball crossing it anywhere between the noses rides it to the
+  // checklist, carried in along its own line (no jump at the mouth), held inside the inner faces with the faces' slope counted
+  const r = S.LIFE, t = r.t0, n = [t[1], -t[0]], y5 = S.ROOMS[5].y0, res = [];
+  for (const off of [-22, -12, 0, 12, 22]) { const w = capAt(r.X[0] + n[0] * off - t[0] * 40, r.Y[0] - y5 + n[1] * off - t[1] * 40, t[0] * 700, t[1] * 700);
+    let jump = 0, inside = 0, lastFree = null, rode = false;
+    run(w, 6, (q) => { if (q.rail === r.id) { if (!rode && lastFree) jump = Math.hypot(q.x - lastFree[0], q.y - lastFree[1]); rode = true;
+        const dx = q.x - r.X[0], dy = q.y - r.Y[0], lat = Math.abs(dx * n[0] + dy * n[1]); if (lat > r.room(q.rs_) + 0.01) inside++; }
+      else lastFree = [q.x, q.y]; return q.hold === S.CLIP; });
+    res.push([off, rode, w.hold === S.CLIP, +jump.toFixed(2), inside]); }
+  ok(res.every(([, rode, clip, jump, inside]) => rode && clip && jump < 6 && inside === 0) && r.room(0) > 22.5, 'the crew couch: a ball crossing its mouth 0, 12 or 22 off its middle rides to the checklist, carried in along its line, inside the inner faces (' + JSON.stringify(res) + ')'); }
+{ // (and rolled back, it comes out of the mouth where it went in, clear of the noses)
+  const r = S.LIFE, t = r.t0, n = [t[1], -t[0]], y5 = S.ROOMS[5].y0, w = capAt(r.X[0] + n[0] * 20 - t[0] * 30, r.Y[0] - y5 + n[1] * 20 - t[1] * 30, t[0] * 380, t[1] * 380);
+  let out = null; run(w, 4, (q) => { if (q.fromRail === r.id && q.rail < 0 && !out) out = [q.x, q.y]; return !!out; });
+  const lat = out ? (out[0] - r.X[0]) * n[0] + (out[1] - r.Y[0]) * n[1] : null;
+  ok(out && Math.abs(lat - 20) < 1.5 && r.gate.every((g) => Math.hypot(out[0] - g[0], out[1] - g[1]) > K.R + S.CP.life.nose - 0.01), 'the crew couch: a ball too slow for it rolls back out of its mouth where it went in (' + (lat == null ? 'never' : lat.toFixed(1)) + ' off its middle), clear of the noses'); }
+{ // (its shell stands on the floor from nose to bay: balls thrown at its sides and its noses from the floor never get inside its
+  // outer faces, nor under it)
+  const r = S.LIFE, t = r.t0, n = [t[1], -t[0]], y5 = S.ROOMS[5].y0; let worst = 1e9, k = 0;
+  // (its faces go by path length, which runs on up the slope: the path length where the plan's distance from the mouth is a)
+  const sOf = (a) => { let lo = 0, hi = r.L; for (let j = 0; j < 40; j++) { const m = (lo + hi) / 2, p = S.railPos(r, m); if (Math.hypot(p[0] - r.X[0], p[1] - r.Y[0]) < a) lo = m; else hi = m; } return lo; };
+  for (const sv of [-6, 10, 30, 50, 70, 90]) for (const sd of [1, -1]) for (const ang of [-0.6, 0, 0.6]) { const sx = Math.max(0, sv), o = sd * (r.outW(sx) + 40), dir = [-n[0] * sd * Math.cos(ang) + t[0] * Math.sin(ang), -n[1] * sd * Math.cos(ang) + t[1] * Math.sin(ang)];
+    const w = capAt(r.X[0] + t[0] * sv + n[0] * o, r.Y[0] - y5 + t[1] * sv + n[1] * o, dir[0] * 600, dir[1] * 600); k++;
+    run(w, 1.2, (q) => { if (q.rail >= 0 || q.fl !== 0 || q.room !== 5) return true; const dx = q.x - r.X[0], dy = q.y - r.Y[0], a = dx * t[0] + dy * t[1], b = Math.abs(dx * n[0] + dy * n[1]);
+      if (a > 2 && sOf(a) < r.faceS) worst = Math.min(worst, b - (r.outW(sOf(a)) + K.R)); return false; }); }
+  ok(worst > -0.1, 'the crew couch: ' + k + ' balls thrown at its sides from the floor stay outside its shell (nearest ' + worst.toFixed(2) + ' from it)'); }
 { // the bay's one way down is the vent: balls dropped all over its deck (seeded)
   const B = S.CP.bay, inP = (x, y) => { let c = false; for (let i = 0, j = B.length - 1; i < B.length; j = i++) { const a = B[i], b = B[j]; if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
   const clear = (x, y) => S.SEG.every((g) => { if (g[7] === 0) return true; const dx = g[2] - g[0], dy = g[3] - g[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - g[0]) * dx + (y - g[1]) * dy) / l2)); return Math.hypot(x - g[0] - t * dx, y - g[1] - t * dy) > K.R + g[6] + 1; }) && S.CIRC.every((c) => c[5] === 0 || Math.hypot(x - c[0], y - c[1]) > K.R + c[2] + 1);
