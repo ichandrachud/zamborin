@@ -756,27 +756,41 @@ export function create(o) {
   scene.add(new HemisphereLight(0xE8EEFF, 0x1A2236, 0.55));
   // ---------- SHADOWS AND CHROME (2026-12-05, the owner: "Objects are not casting shadows on the floor or other objects as they
   // should and it is making everything look like it is floating and look very plasticky and fake. I am also missing the chrome
-  // feel of real pinball machines"). The plan's steps 1-4 (sketches/2026-12-04-shadows-chrome/PLAN.md), the fuel tanks only, ON
-  // ONLY WITH ?shadows=1 until the owner approves it. (1) Real shadows from the key light: a shadow map (PCF, soft), its
-  // orthographic camera fitted to the fuel tanks while they are in view, 2048 on a desktop and 1024 on a phone; every solid
-  // part casts and every lit surface takes them, the painted floor and the deck too (their painting is emitted light, which a
-  // shadow map does not darken: SHD.shadeEmissive darkens it by the shadow the key light finds there). The sun a little lower
-  // than the painted shadows' (1.3 times their offset), so that from the game's camera a shadow reaches out from under its part.
+  // feel of real pinball machines"). The plan's steps 1-4 (sketches/2026-12-04-shadows-chrome/PLAN.md), modelled in the fuel tanks
+  // and approved by the owner the same day ("Yes  shadows and chrome go on in every room"): ON in every room, ?shadows=0 turns
+  // them off (the escape hatch, and every comparison). (1) Real shadows from the key light: a shadow map (PCF, soft) whose
+  // orthographic camera is fitted to what is on screen (shadowFit: the canvas's corners met at the floor and at the tallest part,
+  // in the light's own frame, its up the table's, so the map is long as the view is), and moved only in whole texels, so a
+  // shadow's edge does not crawl as the camera climbs; where the view spans two rooms both are in it. Every solid part casts and
+  // every lit surface takes them, the painted floors and the fuel deck too (their painting is emitted light, which a shadow map
+  // does not darken: SHD.shadeEmissive darkens it by the shadow the key light finds there). The sun a little lower than the
+  // painted shadows' (1.3 times their offset), so that from the game's camera a shadow reaches out from under its part.
   // (2) The painted silhouettes kept only as contact shadows, tight and dark at each part's foot. (3) Chrome: a second room to
-  // mirror for every metal in the fuel tanks, near black with hard bright strips in it (the cabinet's light rails down both
-  // sides, the backbox over the top, warm bulbs low), blurred only by each metal's own roughness; chrome's roughness halved and
-  // its metal 1. The ball keeps its own room to mirror (it read too dark in this one; &ballchrome=1 shows it). (4) The shadow
-  // map is drawn only while the fuel tanks are in view, every SHD.every frames (1: the ball moves every frame; &shevery=2 halves
-  // its cost, its shadow a frame behind). Harness knobs, by address, for the look only: shsun (the sun's offset, 1.3), shkey (the
-  // key's raise, 1.25), shek (how far the painting darkens in shadow, 0.55), shnofloor=1 (the floor takes none)
-  const SHADOWS = !!TNKm && typeof location !== 'undefined' && /[?&]shadows=1(&|$)/.test(location.search);
+  // mirror for every metal, near black with hard bright strips in it (the cabinet's light rails down both sides, the backbox over
+  // the top, warm bulbs low), blurred only by each metal's own roughness; chrome's roughness halved and its metal 1. The ball keeps
+  // its own room to mirror (it read too dark in this one; &ballchrome=1 shows it). (4) A clear coat on painted metal (the girders,
+  // the house bodies, painted steel): a thin lacquer that mirrors the same strips. (5) On a slow machine the shadows step down
+  // with the picture (SHD.lvl, in the frame loop): drawn every second frame, then a map half the size, then none. The map is drawn
+  // every SHD.every frames (1: the ball moves every frame; &shevery=2 halves its cost, its shadow a frame behind). Harness knobs,
+  // by address, for the look only: shsun (the sun's offset, 1.3), shkey (the key's raise, 1.25), shek (how far the painting
+  // darkens in shadow, 0.55), shnofloor=1 (the floors take none), shcoat=0 (no clear coat), shwire=1 (the engines' wireforms
+  // mirror the cabinet too), shlvl=N (start N steps down the slow machine's ladder)
+  const SHADOWS = !(typeof location !== 'undefined' && /[?&]shadows=0(&|$)/.test(location.search));
   const QV = (k, d) => { const m = typeof location !== 'undefined' && new RegExp('[?&]' + k + '=([0-9.]+)').exec(location.search); return m ? +m[1] : d; };      // (harness: a number from the address)
   const SUNK = QV('shsun', 1.3), SHEK = QV('shek', 0.55);
-  const SHD = { on: SHADOWS, inR4: null, every: +((typeof location !== 'undefined' && /[?&]shevery=(\d+)/.exec(location.search)) || [0, 1])[1], ballChrome: /[?&]ballchrome=1/.test(typeof location !== 'undefined' ? location.search : ''), dir: new Vector3(-LX * SUNK, 1, -LY * SUNK).normalize(), env: null, pairs: [], done: false, n: 0 };
+  const SHD = { on: SHADOWS, every: QV('shevery', 1), ballChrome: /[?&]ballchrome=1/.test(typeof location !== 'undefined' ? location.search : ''), dir: new Vector3(-LX * SUNK, 1, -LY * SUNK).normalize(), env: null, done: false, n: 0,
+    lvl: 0, dead: false, nosnap: QV('shsnap', 1) === 0, hw: 0, hh: 0, ms: [0, 0], pen: 0, X: new Vector3(), Y: new Vector3(), Z: new Vector3(), fits: 0, moves: 0, last: [0, 0] };
   if (SHADOWS) {
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap; renderer.shadowMap.autoUpdate = false;
-    const ms = MODE === 'mobile' ? 1024 : 2048; key.shadow.mapSize.set(ms, ms); key.shadow.bias = -0.0006; key.shadow.normalBias = 0.9; key.shadow.radius = MODE === 'mobile' ? 2.5 : 3.5;
+    // (the map is long as the view is: about 660 x 1390 of the light's frame on a phone, 650 x 1200 on a desktop. A phone's
+    // 768 x 1536 is 0.9 of a unit a texel, a desktop's 1280 x 2560 0.5: each as fine or finer than the fuel tanks' approved 1024
+    // and 2048 squares fitted to the room (1.1 and 0.55). Its softness is set in units, as the approved one was: 2.75 a phone, 1.9)
+    SHD.ms = MODE === 'mobile' ? [768, 1536] : [1280, 2560]; SHD.pen = MODE === 'mobile' ? 2.75 : 1.9;
+    key.shadow.mapSize.set(SHD.ms[0], SHD.ms[1]); key.shadow.bias = -0.0006; key.shadow.normalBias = 0.9; key.shadow.radius = 2.5;
+    key.shadow.camera.up.set(0, 0, -1);
     key.castShadow = true;
+    // the light's own frame: Z toward the sun, X along the table's width, Y up the table (as its camera's lookAt makes them)
+    SHD.Z.copy(SHD.dir); SHD.X.crossVectors(key.shadow.camera.up, SHD.Z).normalize(); SHD.Y.crossVectors(SHD.Z, SHD.X);
     SHD.env = (() => {
       // (its floor the playfield under the parts, warm and lit, which a part's sides mirror; a dark band at the horizon, the
       // cabinet's walls, the hard line across every piece of chrome; over it a dim cabinet with the light in it)
@@ -794,14 +808,37 @@ export function create(o) {
       const pm = new PMREMGenerator(renderer), tex = pm.fromScene(s, 0.004).texture; pm.dispose(); return tex; })();
     // (a painted surface's emitted light darkened where the key light finds a shadow: by its shadowed share of the key's direct
     // light, k of the way; that share is the direct light it got over what it would have got unshadowed, worked out as three.js's
-    // RE_Direct_Physical works it: a lit point 1, null-tested on screen)
+    // RE_Direct_Physical works it: a lit point 1, null-tested on screen. What darkens is the PAINTING: where a shader marks it
+    // (/*SHPAINT*/, the floors': after the printed inserts and words are laid on it, before a lit insert's glow and the lamps'
+    // light, which are light and are not shadowed), else all of the emitted light. Until 2026-12-05 it was taken before the printed
+    // words were laid on, so a shadow subtracted the painting under a word from the word)
     SHD.shadeEmissive = (mat, k) => { const prev = mat.onBeforeCompile, pk = mat.customProgramCacheKey;
       mat.onBeforeCompile = (sh, r) => { if (prev) prev.call(mat, sh, r);
-        sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nvec3 shPaint = totalEmissiveRadiance;')
+        const mark = sh.fragmentShader.includes('/*SHPAINT*/');
+        sh.fragmentShader = (mark ? sh.fragmentShader.replace('/*SHPAINT*/', '/*SHPAINT*/\nvec3 shPaint = totalEmissiveRadiance;') : sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nvec3 shPaint = totalEmissiveRadiance;'))
           .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0\n{ vec3 shL = directionalLights[0].direction, shH = normalize(shL + geometryViewDir); float shNl = saturate(dot(geometryNormal, shL));\n' +
             '  vec3 shFull = directionalLights[0].color * shNl * BRDF_Lambert(material.diffuseContribution) * (1.0 - F_Schlick(material.specularColor, material.specularF90, saturate(dot(geometryViewDir, shH))));\n' +
             '  float shA = dot(shFull, vec3(1.0)), shB = dot(reflectedLight.directDiffuse, vec3(1.0)), shF = shA > 1e-5 ? clamp(shB / shA, 0.0, 1.0) : 1.0;\n  totalEmissiveRadiance -= shPaint * (1.0 - shF) * ' + k.toFixed(2) + '; }\n#endif'); };
       mat.customProgramCacheKey = () => (pk ? pk.call(mat) : '') + '|shE' + k; mat.needsUpdate = true; };
+    // (the shadow's soft edge: four of the map's own filtered samples at fixed places round the point, a texel of each axis
+    // its own (three.js's five turned by a per-pixel noise read as grain, and the grain stood still on the screen while the
+    // table moved under it: the edge boiled as the camera climbed; and its reach was in the map's width's texels both ways, so on
+    // a long map twice as soft up the table as across it). The same on every surface that takes shadows: SHD.pcf)
+    SHD.PCF = QV('shign', 0) ? '' : '\n#undef getShadow\n#if defined( USE_SHADOWMAP ) && defined( SHADOWMAP_TYPE_PCF )\nfloat getShadow( sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {\n' +
+      '  float shadow = 1.0; shadowCoord.xyz /= shadowCoord.w; shadowCoord.z += shadowBias;\n' +
+      '  if ( shadowCoord.x >= 0.0 && shadowCoord.x <= 1.0 && shadowCoord.y >= 0.0 && shadowCoord.y <= 1.0 && shadowCoord.z <= 1.0 ) {\n' +
+      '    vec2 d = 0.5 * shadowRadius / shadowMapSize;\n' +
+      '    shadow = 0.25 * ( texture( shadowMap, vec3( shadowCoord.xy + vec2( -d.x, -d.y ), shadowCoord.z ) ) + texture( shadowMap, vec3( shadowCoord.xy + vec2( d.x, -d.y ), shadowCoord.z ) ) +\n' +
+      '      texture( shadowMap, vec3( shadowCoord.xy + vec2( -d.x, d.y ), shadowCoord.z ) ) + texture( shadowMap, vec3( shadowCoord.xy + vec2( d.x, d.y ), shadowCoord.z ) ) ); }\n' +
+      '  return mix( 1.0, shadow, shadowIntensity ); }\n#endif\n';
+    SHD.pcf = (mat) => { if (!SHD.PCF || mat.userData.shPcf) return; mat.userData.shPcf = true; const prev = mat.onBeforeCompile, pk = mat.customProgramCacheKey;
+      mat.onBeforeCompile = (sh, r) => { if (prev) prev.call(mat, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <shadowmap_pars_fragment>', '#define getShadow getShadowIGN\n#include <shadowmap_pars_fragment>' + SHD.PCF); };
+      mat.customProgramCacheKey = () => (pk ? pk.call(mat) : '') + '|shP'; mat.needsUpdate = true; };
+    // (a clear coat on a MeshStandardMaterial in place: the same material, so whatever lights or recolours it each frame still
+    // does; its program the physical one's with USE_CLEARCOAT, its two numbers uniforms of its own)
+    SHD.coat = (mat, c, cr) => { if (mat.userData.shCoat) return; mat.userData.shCoat = true; const prev = mat.onBeforeCompile, pk = mat.customProgramCacheKey;
+      mat.onBeforeCompile = (sh, r) => { if (prev) prev.call(mat, sh, r); sh.uniforms.clearcoat = { value: c }; sh.uniforms.clearcoatRoughness = { value: cr }; sh.fragmentShader = '#define USE_CLEARCOAT\n' + sh.fragmentShader; };
+      mat.customProgramCacheKey = () => (pk ? pk.call(mat) : '') + '|shC' + c + ',' + cr; mat.needsUpdate = true; };
   }
 
   // ---------- materials ----------
@@ -1853,7 +1890,8 @@ export function create(o) {
     { const p = at(GATE_S1 + 6), q = at(GATE_S1 + 10), a = Math.atan2(q[1] - p[1], q[0] - p[0]);
       const hb = new Mesh(new BoxGeometry(14, 12, HW * 2 + 10), [M.gun, M.gun, std({ color: 0x4A525E, metalness: 0.7, roughness: 0.3 }), M.gun, M.gun, M.gun]);
       hb.position.set(WX(p[0]), Math.max(0, p[2]) + TOP + 4, WZ(p[1])); hb.rotation.y = -a; scene.add(hb); }
-    const shadow = new Mesh(flat(new PlaneGeometry(HW * 2 + 40, 90)), M.blob.clone()); { const p = at(10); shadow.position.set(WX(p[0]) + LX * 20, 0.6, WZ(p[1]) + LY * 20); shadow.rotation.y = -Math.atan2(t0[1], t0[0]) + Math.PI / 2; } scene.add(shadow);
+    // (SHADOWS: its painted shadow only the contact along its foot; the shadow map casts the rest)
+    const shadow = new Mesh(flat(new PlaneGeometry(HW * 2 + (SHD.on ? 10 : 40), SHD.on ? 20 : 90)), M.blob.clone()); { const p = at(10), ho = SHD.on ? 0 : 20; shadow.position.set(WX(p[0]) + LX * ho, 0.6, WZ(p[1]) + LY * ho); shadow.rotation.y = -Math.atan2(t0[1], t0[0]) + Math.PI / 2; } scene.add(shadow);
     inv('moving', r0.X[0], r0.Y[0], 'gate');
     const comets = [0, 1, 2].map(() => [0, 1, 2, 3].map(() => { const m = new Mesh(flat(new PlaneGeometry(1, 1)), glowMat('#FFFFFF', 0)); m.renderOrder = 8; m.visible = false; scene.add(m); return m; }));
     // the plane's direction: up the ramp, level
@@ -1955,7 +1993,8 @@ export function create(o) {
     { const q = at(HG_S1 + 10), a = Math.atan2(q[1] - hp[1], q[0] - hp[0]);
       const hb = new Mesh(new BoxGeometry(14, 12, HW * 2 + 10), [M.gun, M.gun, std({ color: 0x4A525E, metalness: 0.7, roughness: 0.3 }), M.gun, M.gun, M.gun]);
       hb.position.set(WX(hp[0]), Math.max(0, hp[2]) + TOP + 4, WZ(hp[1])); hb.rotation.y = -a; scene.add(hb); }
-    const shadow = new Mesh(flat(new PlaneGeometry(HW * 2 + 40, 90)), M.blob.clone()); { const p = at(10); shadow.position.set(WX(p[0]) + LX * 20, 0.6, WZ(p[1]) + LY * 20); shadow.rotation.y = -Math.atan2(t0[1], t0[0]) + Math.PI / 2; } scene.add(shadow);
+    // (SHADOWS: its painted shadow only the contact along its foot; the shadow map casts the rest)
+    const shadow = new Mesh(flat(new PlaneGeometry(HW * 2 + (SHD.on ? 10 : 40), SHD.on ? 20 : 90)), M.blob.clone()); { const p = at(10), ho = SHD.on ? 0 : 20; shadow.position.set(WX(p[0]) + LX * ho, 0.6, WZ(p[1]) + LY * ho); shadow.rotation.y = -Math.atan2(t0[1], t0[0]) + Math.PI / 2; } scene.add(shadow);
     inv('moving', r0.X[0], r0.Y[0], 'shutter');
     const comets = [0, 1, 2].map(() => [0, 1, 2, 3].map(() => { const m = new Mesh(flat(new PlaneGeometry(1, 1)), glowMat('#FFFFFF', 0)); m.renderOrder = 8; m.visible = false; scene.add(m); return m; }));
     const pA = at(0), pB = at(HG_S1), dir = new Vector3(pB[0] - pA[0], 0, pB[1] - pA[1]).normalize();
@@ -1994,7 +2033,7 @@ export function create(o) {
         const wx = G.m[0] + Math.cos(ang) * u, wy = G.m[1] + Math.sin(ang) * u; inv('lamp', wx, wy, 'GO lamp');
         return { j, mat, glow, col, cur: 0, wx, wy };
       });
-      const shadow = new Mesh(flat(new PlaneGeometry(len + 30, 46)), M.blob.clone()); shadow.position.set(WX(G.m[0]) + LX * 16, 0.6, WZ(G.m[1]) + LY * 16); shadow.rotation.y = -ang; scene.add(shadow);
+      const ho = SHD.on ? 0 : 16, shadow = new Mesh(flat(new PlaneGeometry(len + (SHD.on ? 8 : 30), SHD.on ? 16 : 46)), M.blob.clone()); shadow.position.set(WX(G.m[0]) + LX * ho, 0.6, WZ(G.m[1]) + LY * ho); shadow.rotation.y = -ang; scene.add(shadow);
       inv('moving', G.m[0], G.m[1], 'GO gate');
       return { k, room: 3 + k, body, lamps, shadow, G, go: true };
     }
@@ -2010,7 +2049,7 @@ export function create(o) {
       inv('lamp', wx, wy, 'gate lamp');
       return { d, mat, glow, col, dim, cur: 0, wx, wy };
     });
-    const shadow = new Mesh(flat(new PlaneGeometry(len + 40, 60)), M.blob.clone()); shadow.position.set(WX(G.m[0]) + LX * 16, 0.6, WZ(G.m[1]) + LY * 16); shadow.rotation.y = -ang; scene.add(shadow);
+    const ho = SHD.on ? 0 : 16, shadow = new Mesh(flat(new PlaneGeometry(len + (SHD.on ? 8 : 40), SHD.on ? 18 : 60)), M.blob.clone()); shadow.position.set(WX(G.m[0]) + LX * ho, 0.6, WZ(G.m[1]) + LY * ho); shadow.rotation.y = -ang; scene.add(shadow);
     inv('moving', G.m[0], G.m[1], 'gate');
     return { k, room: 3 + k, body, lamps, shadow, G };
   });
@@ -2134,7 +2173,8 @@ export function create(o) {
     const glow = new Mesh(flat(new PlaneGeometry(r * 3.4, r * 3.4)), glowMat(DRILL.amber, 0)); glow.position.y = 1; glow.renderOrder = 7; g.add(glow);
     if (float) {
       // its shadow in the water under it: soft, and it rides with the ring
-      const sh = new Mesh(flat(new PlaneGeometry(r * 2.6, r * 2.6)), M.blob.clone()); sh.material.opacity = 0.45; sh.position.set(LX * RING_H, 0.5, LY * RING_H); g.add(sh);
+      // (SHADOWS: the shadow map casts it onto the tank's floor; nothing painted)
+      if (!SHD.on) { const sh = new Mesh(flat(new PlaneGeometry(r * 2.6, r * 2.6)), M.blob.clone()); sh.material.opacity = 0.45; sh.position.set(LX * RING_H, 0.5, LY * RING_H); g.add(sh); }
     } else {
       // a chrome hook on the railing's mid rail and a rope sling from it to the ring's crown
       const ropeMat = std({ color: 0xCDBE9C, roughness: 0.85, metalness: 0 });
@@ -2191,7 +2231,8 @@ export function create(o) {
     const band = new Mesh(new CylinderGeometry(r * 1.015, r * 1.015, 4, 44, 1, true), M.rubberRed || M.rubber); band.position.y = 12; g.add(band);
     for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, rv = new Mesh(new SphereGeometry(1.5, 8, 6), M.chrome); rv.position.set(Math.cos(a) * r * 1.12, 31.5, Math.sin(a) * r * 1.12); g.add(rv); }
     const fan = new Group(); fan.position.y = 22; g.add(fan);
-    const bladeMat = std({ color: 0xD8DEE8, metalness: 0.85, roughness: 0.22, emissive: 0xFF8A4A, emissiveIntensity: 0 });
+    // (SHADOWS: its blades keep the room's reflection: mirrored in the cabinet's dark, deep in the well, they read as a black disc)
+    const bladeMat = std({ color: 0xD8DEE8, metalness: 0.85, roughness: 0.22, emissive: 0xFF8A4A, emissiveIntensity: 0 }); bladeMat.userData.shKeepEnv = true;
     for (let k = 0; k < 9; k++) { const a = k * Math.PI * 2 / 9, bl = new Mesh(new BoxGeometry(r * 0.62, 1.4, 7), bladeMat); bl.position.set(Math.cos(a) * r * 0.5, 0, Math.sin(a) * r * 0.5); bl.rotation.set(0, -a, 0.55, 'YXZ'); fan.add(bl); }
     fan.add(new Mesh(new LatheGeometry([[0.3, -3], [0.28, 1], [0.18, 5], [0.04, 7.5], [0, 7.6]].map(([q, h]) => new Vector2(q * r, h)), 28), M.chrome));
     const glow = new Mesh(flat(new PlaneGeometry(r * 4.4, r * 4.4)), glowMat('#FF9A5A', 0)); glow.position.y = 0.6; g.add(glow);
@@ -2869,8 +2910,8 @@ export function create(o) {
     });
     // the pocket it slides into: a gunmetal housing on the cabinet's side, the tank's way-up flasher on it
     put('gun', placed(new BoxGeometry(24, 6, yb(X1) + 6 - (Y0 - 8)), 596, (Y0 - 8 + yb(X1) + 6) / 2, CAB_H + 3));
-    const shadow = new Mesh(flat(new PlaneGeometry(bw + 40, bh + 40)), M.blob.clone()); shadow.material.opacity = 0.6;
-    const sx = WX(X0 + bw / 2) + LX * 18, sz = WZ(Y0 + bh / 2) + LY * 18; shadow.position.set(sx, 0.7, sz); scene.add(shadow);
+    const shadow = new Mesh(flat(new PlaneGeometry(bw + (SHD.on ? 10 : 40), bh + (SHD.on ? 10 : 40))), M.blob.clone()); shadow.material.opacity = 0.6;
+    const ho = SHD.on ? 0 : 18, sx = WX(X0 + bw / 2) + LX * ho, sz = WZ(Y0 + bh / 2) + LY * ho; shadow.position.set(sx, 0.7, sz); scene.add(shadow);
     inv('moving', (X0 + X1) / 2, (Y0 + yb(X1)) / 2, 'hatch');
     const comets = [0, 1, 2].map(() => [0, 1, 2, 3].map(() => { const m = new Mesh(flat(new PlaneGeometry(1, 1)), glowMat('#FFFFFF', 0)); m.renderOrder = 8; m.visible = false; scene.add(m); return m; }));
     return { body, lamps, lipMat, shadow, sx, comets, slide: bw + 10, TOP, mid: [(X0 + X1) / 2, (hatchLineY(X0) + hatchLineY(X1)) / 2] };
@@ -2989,7 +3030,8 @@ export function create(o) {
     CFB.cupGlow = new Mesh(flat(new PlaneGeometry(76, 76)), glowMat('#FFC25A', 0.2)); CFB.cupGlow.position.set(0, CFH.rim + 1.5, 0); CFB.cupGlow.renderOrder = 6; cup.add(CFB.cupGlow);
     mergeGroup(arm); mergeGroup(cup);
     // its shadow on the floor, moving with it (the light comes from up the wall and the left: LX, LY a unit of height)
-    CFB.shadow = new Mesh(flat(new PlaneGeometry(56, 56)), M.blob.clone()); CFB.shadow.material.opacity = 0.42; scene.add(CFB.shadow);
+    // (SHADOWS: the cup rides high; the shadow map casts it, nothing painted)
+    if (!SHD.on) { CFB.shadow = new Mesh(flat(new PlaneGeometry(56, 56)), M.blob.clone()); CFB.shadow.material.opacity = 0.42; scene.add(CFB.shadow); }
     inv('moving', CF.load[0], CF.load[1], 'centrifuge cup');
   }
   const cfLamps = new InstancedMesh(flat(new PlaneGeometry(2, 2)), glowMat('#FFB84A', 1), 16); cfLamps.frustumCulled = false; cfLamps.renderOrder = 2; scene.add(cfLamps);
@@ -3615,9 +3657,12 @@ export function create(o) {
       for (let y = DY0 + 6.5, j = 0; y < DY1; y += 13, j++) for (let x = DX0 + 6.5 + (j % 2) * 6.5, i = 0; x < DX1; x += 13, i++) {
         g.save(); g.translate(X(x), Y(y)); g.rotate((i + j) % 2 ? Math.PI / 4 : -Math.PI / 4);
         const gr = g.createLinearGradient(0, -2.4 * k, 0, 2.4 * k); gr.addColorStop(0, '#5A6E84'); gr.addColorStop(1, '#151D27'); g.fillStyle = gr; g.beginPath(); g.ellipse(0, 0, 4.6 * k, 1.3 * k, 0, 0, Math.PI * 2); g.fill(); g.restore(); }
-      for (const [fn, h, a] of deckSh) { g.save(); g.filter = 'blur(' + ((2 + h * 0.2) * k).toFixed(1) + 'px)'; g.setTransform(k, 0, 0, k, (-DX0 + LX * h) * k, (-DY0 + LY * h) * k); g.fillStyle = g.strokeStyle = 'rgba(0,0,0,' + a + ')'; fn(g); g.restore(); }
+      // (SHADOWS: only their contact, the shadow map casts the rest)
+      for (const [fn, h0, a0] of deckSh) { const h = SHD.on ? Math.min(h0, 1.5) : h0, a = SHD.on ? Math.min(0.6, a0 * 0.95) : a0;
+        g.save(); g.filter = 'blur(' + ((SHD.on ? 2 : 2 + h * 0.2) * k).toFixed(1) + 'px)'; g.setTransform(k, 0, 0, k, (-DX0 + LX * h) * k, (-DY0 + LY * h) * k); g.fillStyle = g.strokeStyle = 'rgba(0,0,0,' + a + ')'; fn(g); g.restore(); }
       // the beacons' shadows (each a disc as wide as its rim, from its dome's height)
-      for (const b of bumps) if (b.hallB) { g.save(); g.filter = 'blur(' + (9 * k).toFixed(1) + 'px)'; g.setTransform(k, 0, 0, k, (-DX0 + LX * 40) * k, (-DY0 + LY * 40) * k); g.fillStyle = 'rgba(0,0,0,0.5)'; g.beginPath(); g.arc(b.x, b.y, 23, 0, Math.PI * 2); g.fill(); g.restore(); }
+      // (SHADOWS: only the contact round each one's foot)
+      for (const b of bumps) if (b.hallB) { const hb = SHD.on ? 1.5 : 40; g.save(); g.filter = 'blur(' + ((SHD.on ? 2.5 : 9) * k).toFixed(1) + 'px)'; g.setTransform(k, 0, 0, k, (-DX0 + LX * hb) * k, (-DY0 + LY * hb) * k); g.fillStyle = 'rgba(0,0,0,' + (SHD.on ? 0.45 : 0.5) + ')'; g.beginPath(); g.arc(b.x, b.y, SHD.on ? 26 : 23, 0, Math.PI * 2); g.fill(); g.restore(); }
       // a soft light band along the deck's lip (its edge catching the light: value, not line)
       g.save(); g.setTransform(k, 0, 0, k, -DX0 * k, -DY0 * k); g.strokeStyle = 'rgba(170,200,235,0.08)'; g.lineWidth = 6; g.beginPath(); arcP(RE, A_END, FR - 3, 2).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); g.restore();
       dkT.needsUpdate = true;
@@ -4145,7 +4190,9 @@ export function create(o) {
       for (let y = DY0 + 6.5, j = 0; y < DY1; y += 13, j++) for (let x = DX0 + 6.5 + (j % 2) * 6.5, i = 0; x < DX1; x += 13, i++) {
         g.save(); g.translate(X(x), Y(y)); g.rotate((i + j) % 2 ? Math.PI / 4 : -Math.PI / 4);
         const gr = g.createLinearGradient(0, -2.4 * k, 0, 2.4 * k); gr.addColorStop(0, '#5A6E84'); gr.addColorStop(1, '#151D27'); g.fillStyle = gr; g.beginPath(); g.ellipse(0, 0, 4.6 * k, 1.3 * k, 0, 0, Math.PI * 2); g.fill(); g.restore(); }
-      for (const [fn, h, a] of deckSh) { g.save(); g.filter = 'blur(' + ((2 + h * 0.2) * k).toFixed(1) + 'px)'; g.setTransform(k, 0, 0, k, (-DX0 + LX * h) * k, (-DY0 + LY * h) * k); g.fillStyle = g.strokeStyle = 'rgba(0,0,0,' + a + ')'; fn(g); g.restore(); }
+      // (SHADOWS: only their contact, the shadow map casts the rest)
+      for (const [fn, h0, a0] of deckSh) { const h = SHD.on ? Math.min(h0, 1.5) : h0, a = SHD.on ? Math.min(0.6, a0 * 0.95) : a0;
+        g.save(); g.filter = 'blur(' + ((SHD.on ? 2 : 2 + h * 0.2) * k).toFixed(1) + 'px)'; g.setTransform(k, 0, 0, k, (-DX0 + LX * h) * k, (-DY0 + LY * h) * k); g.fillStyle = g.strokeStyle = 'rgba(0,0,0,' + a + ')'; fn(g); g.restore(); }
       // a soft light band along the deck's lip (its edge catching the light: value, not line)
       g.save(); g.setTransform(k, 0, 0, k, -DX0 * k, -DY0 * k); g.strokeStyle = 'rgba(170,200,235,0.08)'; g.lineWidth = 6; g.beginPath(); RW.forEach(([x, y], i) => (i ? g.lineTo(x, y - 3) : g.moveTo(x, y - 3))); g.stroke(); g.restore();
       dkT.needsUpdate = true;
@@ -5744,7 +5791,8 @@ export function create(o) {
       g.save(); TF(); g.strokeStyle = 'rgba(8,30,34,0.35)'; g.lineWidth = 1.6;
       for (const r0 of [60, 110, 160]) { g.beginPath(); g.arc(560, F5(414), r0, Math.PI * 0.5, Math.PI * 1.5); g.stroke(); }
       g.restore();
-      for (const [fn2, h, a] of deckSh) { g.save(); g.filter = 'blur(' + ((2 + h * 0.2) * k).toFixed(1) + 'px)'; TF(h); g.fillStyle = g.strokeStyle = 'rgba(0,0,0,' + a + ')'; fn2(g); g.restore(); }
+      // (SHADOWS: only their contact, the shadow map casts the rest)
+      for (const [fn2, h0, a0] of deckSh) { const h = SHD.on ? Math.min(h0, 1.5) : h0, a = SHD.on ? Math.min(0.6, a0 * 0.95) : a0; g.save(); g.filter = 'blur(' + ((SHD.on ? 2 : 2 + h * 0.2) * k).toFixed(1) + 'px)'; TF(h); g.fillStyle = g.strokeStyle = 'rgba(0,0,0,' + a + ')'; fn2(g); g.restore(); }
       g.save(); TF(); g.strokeStyle = 'rgba(200,255,250,0.16)'; g.lineWidth = 5; g.beginPath(); FACE.forEach(([x, y], i) => { const [nx, ny] = fn(i); return i ? g.lineTo(x - nx * 3, y - ny * 3) : g.moveTo(x - nx * 3, y - ny * 3); }); g.stroke(); g.restore();
       const t = ctex(c); t.anisotropy = maxAniso; CAPB.deckMat.map = t; CAPB.deckMat.needsUpdate = true;
     }
@@ -6044,8 +6092,9 @@ export function create(o) {
     const rb = grow(shape, -3.2); const rg = new GB(); tube3(rg, rb.concat([rb[0]]).map((p) => [p[0], p[1], 12]), 3.4, 10); g.add(new Mesh(rg.geo(), M.rubberRed));
     g.add(new Mesh(merge([new CylinderGeometry(6.6, 6.8, 1.2, 28).translate(0, 21.4, 0), new CylinderGeometry(4.8, 4.8, 2.8, 6).translate(0, 23.4, 0),
       new SphereGeometry(4.0, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 24.8, 0)]), M.chrome));
-    const blob = new Group(); blob.position.set(WX(f.px) + LX * 12, 0.45, WZ(f.py) + LY * 12); scene.add(blob);
-    const bmh = new Mesh(flat(new PlaneGeometry(f.len + 44, 44)), M.blob); bmh.position.x = f.len / 2; blob.add(bmh);
+    // (SHADOWS: its painted shadow only the contact under it, tight; the shadow map casts the rest)
+    const fo = SHD.on ? 0 : 12, blob = new Group(); blob.position.set(WX(f.px) + LX * fo, 0.45, WZ(f.py) + LY * fo); scene.add(blob);
+    const bmh = new Mesh(flat(new PlaneGeometry(f.len + (SHD.on ? 16 : 44), SHD.on ? 24 : 44)), M.blob); bmh.position.x = f.len / 2; blob.add(bmh);
     put('satin', placed(new CylinderGeometry(9, 9, 1.4, 20), f.px, f.py, 0.7));
     inv('moving', f.px, f.py, 'flipper');
     return { g, blob, bodyMat };
@@ -6246,6 +6295,7 @@ export function create(o) {
       emissive: `
         totalEmissiveRadiance = mix(totalEmissiveRadiance, insU.rgb * emissive * 0.75, insU.a);
         totalEmissiveRadiance *= 1.0 - 0.92 * insInk;
+        /*SHPAINT*/
         totalEmissiveRadiance += insL.r * insL.a * insS.rgb * uInsGain;`,
     };
     // ---- states ----
@@ -7069,10 +7119,12 @@ export function create(o) {
   // ============================================================
   // MERGE the static parts: one draw call per material
   // ============================================================
-  if (SHD.on) { const z0 = WZ(SIM.ROOMS[4].y0) - 40, z1 = WZ(SIM.ROOMS[4].y0 + 1000) + 24;
-    for (const k in BIN) { const mine = [], rest = []; for (const g of BIN[k]) { if (!g.boundingBox) g.computeBoundingBox(); const zc = (g.boundingBox.min.z + g.boundingBox.max.z) / 2; (zc > z0 && zc < z1 ? mine : rest).push(g); }
-      if (mine.length && rest.length) { BIN[k] = rest; const m4 = new Mesh(merge(mine), M[k]); m4.userData.r4 = true; if (k === 'tube' || k === 'clearFloor' || k === 'clearWall') m4.renderOrder = 3; scene.add(m4); } } }
-  for (const k in BIN) if (BIN[k].length) { const mesh = new Mesh(merge(BIN[k]), M[k]); if (k === 'tube' || k === 'clearFloor' || k === 'clearWall' || k === 'gymFloor' || k === 'gymWall' || k === 'hallFloor' || k === 'hallWall' || k === 'simFloor' || k === 'simWall') mesh.renderOrder = 3; scene.add(mesh); }
+  // (SHADOWS: one draw call per material per ROOM, so that the shadow map draws only the rooms its camera sees, and so does the
+  // game's camera: merged over the whole machine, every part of every room went through both every frame)
+  const LATE = (k) => k === 'tube' || k === 'clearFloor' || k === 'clearWall' || k === 'gymFloor' || k === 'gymWall' || k === 'hallFloor' || k === 'hallWall' || k === 'simFloor' || k === 'simWall';
+  if (SHD.on) for (const k in BIN) { const by = new Map(); for (const g of BIN[k]) { if (!g.boundingBox) g.computeBoundingBox(); const r = SIM.roomOf((g.boundingBox.min.z + g.boundingBox.max.z) / 2 + 1500); if (!by.has(r)) by.set(r, []); by.get(r).push(g); }
+    if (by.size > 1) { BIN[k] = []; for (const [r, list] of by) { const m = new Mesh(merge(list), M[k]); m.userData.room = r; if (LATE(k)) m.renderOrder = 3; scene.add(m); } } }
+  for (const k in BIN) if (BIN[k].length) { const mesh = new Mesh(merge(BIN[k]), M[k]); if (LATE(k)) mesh.renderOrder = 3; scene.add(mesh); }
 
   // ============================================================
   // THE PAINTED WALLS: placeholder, then the painting, toned; shadows baked in
@@ -7086,8 +7138,8 @@ export function create(o) {
       g.fillStyle = g.strokeStyle = '#000000'; draw(g); g.restore();
     };
     const mine = shadowJobs.filter((s) => s.room === room);
-    // (SHADOWS, the fuel tanks: the shadow map casts them; painted, only the contact at each part's foot, tight and dark)
-    if (SHD.on && room === 4) {
+    // (SHADOWS, every room: the shadow map casts them; painted, only the contact at each part's foot, tight and dark)
+    if (SHD.on) {
       for (const s of mine) job(s.fn, 1.5, Math.min(0.6, s.alpha * 0.95), 2.2);
       for (const [x0, y0s, x1, y1, , w, a] of shadowSeg) if (SIM.roomOf((y0s + y1) / 2) === room) job((cc) => { cc.lineWidth = w; cc.lineCap = 'round'; cc.beginPath(); cc.moveTo(x0, y0s); cc.lineTo(x1, y1); cc.stroke(); }, 1.5, a * 0.6, 2.5);
       return c;
@@ -7420,7 +7472,7 @@ export function create(o) {
   const FOV = 30 * Math.PI / 180;
   let prWant = 1, prDrop = 0, slow = 0, reSize = false;
   function sizeBuffer() { renderer.setPixelRatio(Math.max(1, prWant - prDrop)); renderer.setSize(canvas.clientWidth || LW, canvas.clientHeight || LH, false); sizeFX(); }
-  function layout(lw, lh, r, dpr) { LW = lw; LH = lh; rect = r; prWant = Math.min(DPR_CAP, dpr || window.devicePixelRatio || 1); sizeBuffer(); placeCamera(); }
+  function layout(lw, lh, r, dpr) { LW = lw; LH = lh; rect = r; prWant = Math.min(DPR_CAP, dpr || window.devicePixelRatio || 1); sizeBuffer(); placeCamera(); if (SHD.on) { SHD.hw = SHD.hh = 0; SHD.zr = null; } }
   const proj = new Matrix4();
   // TILT (2026-11-29, owner: "the game pieces in general look like a flat 2d game rather than something 3 dimensional"):
   // the camera stood square to the wall, so every part was seen from straight above, its top and nothing else. Tilted,
@@ -7526,50 +7578,142 @@ export function create(o) {
           const need = v / 100 - (R - Math.sqrt(R * R - d2)); if (need > best) best = need; } } return best; };
     return { lift, F, X0, Y0, NX, NY };
   }
-  // SHADOWS (?shadows=1): once everything is built, the fuel tanks' meshes set to cast and take shadows and their metals given the
-  // chrome room (each metal a copy, its colour and light copied from the original every frame: SHD.pairs); the floor's and the
-  // deck's painting darkened in the shadows
+  // SHADOWS: once everything is built, every solid mesh set to cast and every lit one to take shadows; the metals given the
+  // chrome room and painted metal its clear coat (in place: the same materials, so whatever lights or recolours them each frame
+  // still does); the floors' and the fuel deck's painting darkened in the shadows. Instanced meshes take shadows, and cast them
+  // when they are parts (the gym's chain-lift links, the capsule's rivets), not when they are lamps lit from inside.
   function shadowSetup() {
-    SHD.done = true; const y4 = SIM.ROOMS[4].y0, z0 = WZ(y4) - 40, z1 = WZ(y4 + 1000) + 24, v = new Vector3(), sharp = new Map();
-    const sharpen = (m) => { if (!m || !m.isMeshStandardMaterial || m.metalness < 0.6) return m; if (sharp.has(m)) return sharp.get(m);
-      const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; c.envMap = SHD.env;
-      if (m.metalness >= 0.85 && m.roughness <= 0.22) { c.metalness = 1; c.roughness = Math.max(0.04, m.roughness * 0.5); c.envMapIntensity = 1.1; }
-      else c.envMapIntensity = Math.max(1, m.envMapIntensity == null ? 1 : m.envMapIntensity);
-      sharp.set(m, c); SHD.pairs.push([m, c]); return c; };
+    SHD.done = true; const mats = new Set(), t0 = performance.now();
     scene.updateMatrixWorld(true);
-    scene.traverse((o) => { if (!o.isMesh || o.isInstancedMesh || o === ball || o === ballBlob) return; const g = o.geometry; if (!g || !g.attributes || !g.attributes.position) return;
-      if (!g.boundingSphere) g.computeBoundingSphere(); v.copy(g.boundingSphere.center).applyMatrix4(o.matrixWorld);
-      if (!(o.userData.r4 || (v.z > z0 && v.z < z1 && g.boundingSphere.radius < 900))) return;
+    scene.traverse((o) => { if (!o.isMesh || o === ball) return; const g = o.geometry; if (!g || !g.attributes || !g.attributes.position) return;
       const ms = Array.isArray(o.material) ? o.material : [o.material];
+      // (glows, the words' and the lamps' decals, the painted blobs: MeshBasic, light or paint, not parts)
       if (!ms.every((m) => m && (m.isMeshStandardMaterial || m.isMeshLambertMaterial))) return;
-      o.receiveShadow = !(QV('shnofloor', 0) && ms.includes(roomMats[4]));
-      if (!ms.includes(roomMats[4]) && ms.every((m) => (!m.transparent || m.opacity >= 0.8) && m.depthWrite !== false)) o.castShadow = true;
-      o.material = Array.isArray(o.material) ? o.material.map(sharpen) : sharpen(o.material); });
-    SHD.shadeEmissive(roomMats[4], SHEK); if (TNKB.deckMat) SHD.shadeEmissive(TNKB.deckMat, 0.5);
+      const floor = ms.some((m) => roomMats.includes(m));
+      o.receiveShadow = !(QV('shnofloor', 0) && floor);
+      // (instanced parts cast too: the gym's chain-lift links, the capsule's rivets; not the instanced lamps, lit from inside)
+      const lamp = o.isInstancedMesh && ms.some((m) => m.emissive && Math.max(m.emissive.r, m.emissive.g, m.emissive.b) * m.emissiveIntensity >= 0.05);
+      if (!floor && !lamp && ms.every((m) => (!m.transparent || m.opacity >= 0.8) && m.depthWrite !== false)) o.castShadow = true;
+      for (const m of ms) mats.add(m); });
+    const coat = QV('shcoat', 1), wire = QV('shwire', 0); SHD.coated = []; SHD.chromed = [];
+    for (const m of mats) { if (!m.isMeshStandardMaterial || m === M.ball || roomMats.includes(m) || m === TNKB.deckMat) continue;
+      // (the engines' wireforms mirror the ball's studio on purpose, 2026-12-02: in the room's dull one they read grey)
+      if ((m.envMap === ballEnv && !wire) || m.userData.shKeepEnv) continue;
+      if (m.metalness >= 0.6) { m.envMap = SHD.env;
+        if (m.metalness >= 0.85 && m.roughness <= 0.22) { m.metalness = 1; m.roughness = Math.max(0.04, m.roughness * 0.5); m.envMapIntensity = 1.1; }
+        else m.envMapIntensity = Math.max(1, m.envMapIntensity == null ? 1 : m.envMapIntensity);
+        SHD.chromed.push(m); }
+      // (painted metal: metal enough to be steel, rough enough not to be chrome, solid, not a lamp: a thin clear coat over it)
+      const em = m.emissive ? Math.max(m.emissive.r, m.emissive.g, m.emissive.b) * m.emissiveIntensity : 0;
+      if (coat && m.metalness >= 0.25 && !(m.metalness >= 0.85 && m.roughness <= 0.22) && !m.transparent && !m.map && em < 0.05) {
+        if (m.isMeshPhysicalMaterial) { if (!(m.clearcoat > 0)) { m.clearcoat = 0.5; m.clearcoatRoughness = 0.08; m.needsUpdate = true; } } else SHD.coat(m, 0.5, 0.08);
+        SHD.coated.push(m); } }
+    roomMats.forEach((m) => SHD.shadeEmissive(m, SHEK)); if (TNKB.deckMat) SHD.shadeEmissive(TNKB.deckMat, 0.5);
+    for (const m of mats) SHD.pcf(m);
     ball.castShadow = true;
+    SHD.key0 = key.intensity;
+    // (the lower sun falls on the floor at a lower angle, and less of its glare off the floor's coat reaches the eye: its light
+    // raised by the angle's share and by 1.25, so that a lit floor is as bright as before (the fuel tanks, on screen, the points
+    // the geometry says are lit: 1.00 of before; the parts' lit faces 1.06; their shadowed ones 0.81, the floor's 0.49))
+    key.intensity = SHD.key0 * new Vector3(-LX, 1, -LY).normalize().y / SHD.dir.y * QV('shkey', 1.25);
+    if (SHD.ballChrome) M.ball.envMap = SHD.env;
+    SHD.setupMs = +(performance.now() - t0).toFixed(1);
+    if (QV('shlvl', 0)) for (let k = 0; k < QV('shlvl', 0); k++) shadowStep();
+  }
+  // THE SHADOW MAP FOLLOWS THE VIEW. The region seen: the canvas's four corners, each ray met at the floor (h -4) and over the
+  // tallest part (h 220), clipped to the machine; in the light's frame its box. The box's size only grows (a size in steps of
+  // 24, so one fit holds for the whole climb) and its middle moves only in whole texels, so the map's texels stand still on the
+  // table as the camera climbs: a shadow's edge does not crawl. Its depth from the casters above (to h 320) to under the floor.
+  const SHV = { a: new Vector3(), b: new Vector3(), p: new Vector3(), E: new Vector3() };
+  function shadowFit() {
+    const { a, b, p, E } = SHV, X = SHD.X, Y = SHD.Y, Z = SHD.Z, x0 = WX(CAB_X0 - 6), x1 = WX(CAB_X1 + 6), z0 = WZ(CAB_TOP - 40), z1 = WZ(APRON_Y1 + 40), dz = SHD.probe || 0;
+    let lx0 = 1e9, lx1 = -1e9, ly0 = 1e9, ly1 = -1e9, lz0 = 1e9, lz1 = -1e9, n = 0;
+    const add = (x, h, z) => { p.set(x, h, z + dz); const u = p.dot(X), v = p.dot(Y), w = p.dot(Z); if (u < lx0) lx0 = u; if (u > lx1) lx1 = u; if (v < ly0) ly0 = v; if (v > ly1) ly1 = v; if (w < lz0) lz0 = w; if (w > lz1) lz1 = w; n++; };
+    for (const h of [-4, 220]) {
+      // (the canvas's corners on the plane at h, as a polygon in x, z; clipped to the machine's box)
+      let poly = [];
+      for (const [nx, ny] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { a.set(nx, ny, -1).unproject(camera); b.set(nx, ny, 1).unproject(camera); const dy = b.y - a.y; if (Math.abs(dy) < 1e-6) continue; const t = (h - a.y) / dy; if (t < 0) continue; poly.push([a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t]); }
+      for (const [ax, lim, s] of [[0, x0, 1], [0, x1, -1], [1, z0, 1], [1, z1, -1]]) { const out = []; for (let i = 0; i < poly.length; i++) { const P = poly[i], Q = poly[(i + 1) % poly.length], inP = (P[ax] - lim) * s >= 0, inQ = (Q[ax] - lim) * s >= 0;
+        if (inP) out.push(P); if (inP !== inQ) { const t = (lim - P[ax]) / (Q[ax] - P[ax]); out.push([P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t]); } } poly = out; }
+      for (const [x, z] of poly) add(x, h, z); }
+    if (!n) return;
+    // (the casters over what is seen lie along the light from it, inside the same box: only the depth reaches up to them, to h
+    // 320, and down under the floor to the wells, h -60)
+    lz1 += 324 / Z.y; lz0 -= 56 / Z.y;
+    const ms = SHD.ms, cx = (lx0 + lx1) / 2, cy = (ly0 + ly1) / 2;
+    // (its size: grown, never shrunk; then the texel, and the middle moved to a whole number of texels)
+    const ex = (lx1 - lx0) / 2 + 2 * (2 * SHD.hw / ms[0] || 1), ey = (ly1 - ly0) / 2 + 2 * (2 * SHD.hh / ms[1] || 1);
+    if (ex > SHD.hw || ey > SHD.hh) { SHD.hw = Math.max(SHD.hw, Math.ceil(ex / 24) * 24); SHD.hh = Math.max(SHD.hh, Math.ceil(ey / 24) * 24); SHD.fits++; SHD.zr = null;
+      const sc = key.shadow.camera; sc.left = -SHD.hw; sc.right = SHD.hw; sc.bottom = -SHD.hh; sc.top = SHD.hh;
+      key.shadow.radius = SHD.pen / (2 * SHD.hw / ms[0]); }
+    const tx = 2 * SHD.hw / ms[0], ty = 2 * SHD.hh / ms[1], sx = SHD.nosnap ? cx : Math.round(cx / tx) * tx, sy = SHD.nosnap ? cy : Math.round(cy / ty) * ty, cz = SHD.nosnap ? (lz0 + lz1) / 2 : Math.round((lz0 + lz1) / 16) * 8;
+    // (its depth: the same span round the middle wherever the view is; grown, never shrunk; the middle moved in steps of 8, so the
+    // depths stored for a surface do not change as the camera climbs a little: a surface on the edge of its own shadow flickered)
+    const dzh = (lz1 - lz0) / 2 + 10; if (!SHD.zr || dzh > SHD.zr) { SHD.zr = Math.ceil(dzh / 50) * 50; const sc = key.shadow.camera; sc.near = 400 - SHD.zr; sc.far = 400 + SHD.zr; key.shadow.bias = -0.52 / (2 * SHD.zr); }
+    E.copy(X).multiplyScalar(sx).addScaledVector(Y, sy).addScaledVector(Z, cz + 400);
+    if (sx !== SHD.last[0] || sy !== SHD.last[1]) { SHD.moves++; SHD.last[0] = sx; SHD.last[1] = sy; }
+    key.position.copy(E); key.target.position.copy(E).addScaledVector(Z, -400);
+    key.updateMatrixWorld(); key.target.updateMatrixWorld(); key.shadow.camera.updateProjectionMatrix();
+  }
+  // THE SLOW MACHINE'S LADDER for the shadows (render: each step when the frames have run slow for a while; the glow and the
+  // picture's sharpness have their own steps between these): drawn every second frame; a map half the size; none (the shadow
+  // camera put where nothing is, drawn once, so every surface reads lit, with no shader rebuilt mid-game)
+  function shadowStep() {
+    SHD.lvl++;
+    if (SHD.lvl === 1) SHD.every = Math.max(2, SHD.every);
+    // (the new map drawn on the very next frame, whatever the every-other-frame count says: left a frame without one, the frame
+    // was drawn black, 2026-12-05, the blank-frame check)
+    else if (SHD.lvl === 2) { SHD.ms = [SHD.ms[0] / 2, SHD.ms[1] / 2]; key.shadow.mapSize.set(SHD.ms[0], SHD.ms[1]); if (key.shadow.map) { key.shadow.map.dispose(); key.shadow.map = null; } SHD.hw = SHD.hh = 0; renderer.shadowMap.needsUpdate = true; }
+    else if (SHD.lvl === 3) SHD.dead = true;
+    return SHD.lvl;
   }
   function shadowView() {
-    if (!SHD.done) { shadowSetup(); SHD.key0 = key.intensity; }
-    const vr = SIM.roomOf(lookAt ? lookAt[4] : view.cy), in4 = vr === 4;
-    if (in4 !== SHD.inR4) {
-      SHD.inR4 = in4;
-      if (in4) {
-        const y4 = SIM.ROOMS[4].y0, T = new Vector3(0, 60, WZ(y4 + 500)), sc = key.shadow.camera, q = new Vector3();
-        key.target.position.copy(T); key.position.copy(T).addScaledVector(SHD.dir, 1600);
-        sc.position.copy(key.position); sc.lookAt(T); sc.updateMatrixWorld(true);
-        let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, zA = 1e9, zB = -1e9;
-        for (const X of [-312, 312]) for (const Y of [-4, 214]) for (const Z of [WZ(y4) - 40, WZ(y4 + 1000) + 24]) { q.set(X, Y, Z).applyMatrix4(sc.matrixWorldInverse); x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); zA = Math.min(zA, q.z); zB = Math.max(zB, q.z); }
-        sc.left = x0 - 4; sc.right = x1 + 4; sc.bottom = y0 - 4; sc.top = y1 + 4; sc.near = Math.max(1, -zB - 20); sc.far = -zA + 20; sc.updateProjectionMatrix();
-        if (SHD.ballChrome) M.ball.envMap = SHD.env;
-        // (the lower sun falls on the floor at a lower angle, and less of its glare off the floor's coat reaches the eye: its
-        // light raised by the angle's share and by 1.25, so that a lit floor is as bright as before (on screen, the points the
-        // geometry says are lit: 1.00 of before; the parts' lit faces 1.06; their shadowed ones 0.81, the floor's 0.49))
-        key.intensity = SHD.key0 * new Vector3(-LX, 1, -LY).normalize().y / SHD.dir.y * QV('shkey', 1.25);
-      } else { key.position.set(-LX * 1000, 1000, -LY * 1000); key.target.position.set(0, 0, 0); M.ball.envMap = ballEnv; key.intensity = SHD.key0; }
-      key.updateMatrixWorld(); key.target.updateMatrixWorld(); renderer.shadowMap.needsUpdate = true;
+    if (!SHD.done) shadowSetup();
+    if (SHD.dead) { if (!SHD.deadDone) { SHD.deadDone = true; key.target.position.set(0, -1e5, 0); key.position.copy(key.target.position).addScaledVector(SHD.Z, 400); key.updateMatrixWorld(); key.target.updateMatrixWorld(); renderer.shadowMap.needsUpdate = true; } return; }
+    shadowFit();
+    if ((SHD.n++ % SHD.every) === 0) renderer.shadowMap.needsUpdate = true;
+  }
+  // ---- WARM-UP AT IDLE (2026-12-05) ----
+  // The first frame in a room built the shaders its parts use and sent the GPU their shapes and pictures: entering the tank from
+  // the gym took 48 ms of the CPU before the shadows (the hall 24) and 55 with them (the hall 44), a stall as the ball rode in.
+  // While the ball is not in play (in the plunger lane, or held for the first press), at idle time, one room at a time: drawn once
+  // from the game's camera over it, then the frame drawn again from where the camera is, in the same task, so only that one is
+  // ever shown. After it the first frame in every room costs what any frame does (the tank 10 ms, the hall 7). ?warm=0: off.
+  const WARM = { on: QV('warm', 1) !== 0, left: null, pending: false, done: false, ms: 0, n: 0, w: null };
+  const still = (w) => w.phase !== 'play';
+  function warmOne() {
+    WARM.pending = false; const w = WARM.w; if (!w || !still(w) || lookAt || !WARM.left || !WARM.left.length) return;
+    const t0 = performance.now(), r = WARM.left.shift(), v0 = view;
+    view = Object.assign({}, view, { cy: SIM.ROOMS[r].y0 + 500 }); placeCamera(); draw();
+    view = v0; placeCamera(); draw();
+    const dt = performance.now() - t0; WARM.ms += dt; WARM.max = Math.max(WARM.max || 0, dt); WARM.n++; if (!WARM.left.length) WARM.done = true;
+  }
+  const idle = (f) => (typeof requestIdleCallback === 'function' ? requestIdleCallback : (g) => setTimeout(g, 50))(f, { timeout: 1000 });
+  function compileSome() {
+    // (a branch that holds more than 24 materials but is itself a part: its own material only, the branch's children go on their own)
+    WARM.pending = false; const w = WARM.w; if (!w || !still(w) || lookAt || !WARM.cl.length) return;
+    const t0 = performance.now(); renderer.setRenderTarget(FX.on ? FX.rt : null);
+    do { const o = WARM.cl.shift(); if (o.children.length && cnt24(o)) { const kids = o.children; o.children = []; WARM.cps.push(renderer.compileAsync(o, camera, scene)); o.children = kids; } else WARM.cps.push(renderer.compileAsync(o, camera, scene)); WARM.cpN++; }
+    while (WARM.cl.length && performance.now() - t0 < 6);
+    renderer.setRenderTarget(null); const dt = performance.now() - t0; WARM.cpMs += dt; WARM.cpMax = Math.max(WARM.cpMax, dt);
+  }
+  const cnt24 = (o) => { let n = 0; o.traverse((q) => { if (q.material) n++; }); return n > 24; };
+  function warmTick(w) {
+    if (!WARM.on || WARM.done || WARM.pending || lookAt || !w || !still(w) || !painted.every(Boolean) || st.frames < 10) return;
+    if (!WARM.left) { const cur = SIM.roomOf(view.cy); WARM.left = [0, 1, 2, 3, 4, 5].filter((r) => r !== cur); }
+    // First every shader the scene holds, a few parts at a time (about 6 ms a go) and finished in the background where the browser
+    // can (KHR_parallel_shader_compile). Built while drawing the rooms, the shaders held the page up to 256 ms in one go on this
+    // Mac; built all at once, 56-141 ms. The parts are cut where a branch holds more than 24 materials.
+    WARM.w = w;
+    if (!WARM.cl && renderer.compileAsync) {
+      const units = [], cnt = (o) => { let n = 0; o.traverse((q) => { if (q.material) n++; }); return n; };
+      (function split(o) { for (const c of o.children) { if (c.isLight || c.getObjectByProperty('isLight', true)) continue; if (c.children.length && cnt(c) > 24) { if (c.material) units.push(c); split(c); } else units.push(c); } })(scene);
+      WARM.cl = units; WARM.cps = []; WARM.cpMs = 0; WARM.cpMax = 0; WARM.cpN = 0;
     }
-    if (in4 && (SHD.n++ % SHD.every) === 0) renderer.shadowMap.needsUpdate = true;
-    for (const [a, b] of SHD.pairs) { b.color.copy(a.color); if (a.emissive) b.emissive.copy(a.emissive); b.emissiveIntensity = a.emissiveIntensity; b.opacity = a.opacity; b.visible = a.visible; if (b.map !== a.map) { b.map = a.map; b.needsUpdate = true; } }
+    if (WARM.cl && WARM.cl.length) { WARM.pending = true; idle(compileSome); return; }
+    if (WARM.cps && !WARM.cpAll) { const t0 = performance.now(); WARM.cpAll = Promise.all(WARM.cps).then(() => { WARM.cpWait = performance.now() - t0; WARM.cpDone = true; }, () => { WARM.cpDone = true; }); }
+    if (WARM.cpAll && !WARM.cpDone) return;
+    WARM.pending = true; idle(warmOne);
   }
   function render(w, v) {
     const c0 = performance.now();
@@ -7652,7 +7796,7 @@ export function create(o) {
       if (TNKB.frost) { TNKB.frost.k.value = ball.visible && !under ? 1 : 0; TNKB.frost.ball.value.set([ball.position.x, ball.position.y, ball.position.z, R]); }
       ballBlob.material.opacity = clamp(0.8 - up * 0.006, 0.2, 0.8);
       // (SHADOWS: the ball casts its own; its painted blob is only the contact under it, on its floor)
-      if (SHD.on && SHD.inR4) { if (up > 3) ballBlob.visible = false; else { ballBlob.position.set(WX(bx), blobH + 0.5, WZ(by)); ballBlob.scale.set(20, 1, 21); ballBlob.material.opacity = 0.75; } }
+      if (SHD.on && !SHD.dead) { if (up > 3) ballBlob.visible = false; else { ballBlob.position.set(WX(bx), blobH + 0.5, WZ(by)); ballBlob.scale.set(20, 1, 21); ballBlob.material.opacity = 0.75; } }
       // (and a ball whose middle is under the floor it would shade casts nothing on it: the line from the tank runs on under the
       // hall's floor to its hatch over the right inlane, and with the ghost gone its shadow alone went on across the floor)
       if (under || h < blobH) ballBlob.visible = false;
@@ -8008,16 +8152,25 @@ export function create(o) {
     if (st.tPrev) {
       const gap = c1 - st.tPrev; st.gaps.push(gap); if (st.gaps.length > 600) st.gaps.shift();
       if (gap > 19.5 && gap < 80) slow++; else if (gap < 17.5 && slow > 0) slow--;
-      if (slow > 90 && FX.on && !FX.hold) { FX.on = false; slow = 0; }
-      else if (slow > 90 && prWant - prDrop > 1 && !FX.hold) { prDrop += 0.25; slow = 0; reSize = true; }
+      // (the ladder, a step each time the frames have run slow for a while: the shadows drawn every second frame; the glow off;
+      // the shadows' map halved; the picture a quarter less sharp, as often as it can; then no shadows. With ?shadows=0 the glow,
+      // then the picture, as before)
+      if (slow > 90 && !FX.hold) {
+        if (SHD.on && SHD.lvl === 0) { shadowStep(); slow = 0; }
+        else if (FX.on) { FX.on = false; slow = 0; }
+        else if (SHD.on && SHD.lvl === 1) { shadowStep(); slow = 0; }
+        else if (prWant - prDrop > 1) { prDrop += 0.25; slow = 0; reSize = true; }
+        else if (SHD.on && SHD.lvl === 2) { shadowStep(); slow = 0; }
+      }
     }
     st.tPrev = c1;
+    warmTick(w);
   }
   FX.lampK = 1;
   function stats(reset) {
     const gp = st.gaps.slice().sort((a, b) => a - b), q = (f) => gp.length ? +gp[Math.min(gp.length - 1, Math.floor(gp.length * f))].toFixed(2) : 0;
     const out = { frames: st.frames, cpuAvgMs: +(st.cpu / Math.max(1, st.frames)).toFixed(2), cpuMaxMs: +st.cpuMax.toFixed(2), frameMedMs: q(0.5), frameP95Ms: q(0.95),
-      calls: FX.calls, tris: FX.tris, painted: painted.slice(), pixelRatio: renderer.getPixelRatio(), bloom: FX.on };
+      calls: FX.calls, tris: FX.tris, painted: painted.slice(), pixelRatio: renderer.getPixelRatio(), bloom: FX.on, shadows: SHD.on ? (SHD.dead ? 'off' : SHD.lvl) : null };
     if (reset) { st.frames = 0; st.cpu = 0; st.cpuMax = 0; st.gaps.length = 0; st.tPrev = 0; }
     return out;
   }
@@ -8046,6 +8199,9 @@ export function create(o) {
     inserts: (room) => INSS[room || 0].list.map((o) => ({ id: o.id, key: o.key, shape: o.shape, x: o.x, y: o.y, ang: o.ang || 0, len: o.len || 0, w: o.w || 0, r: o.r || o.sz || 0, cur: +o.cur.toFixed(3), col: '#' + o.c.getHexString() })),
     mouth: (room) => [[SIM.RAMP_G.X[0], SIM.RAMP_G.Y[0]], [SIM.RAMP_P.X[0], SIM.RAMP_P.Y[0]], [SIM.LOAD.X[0], SIM.LOAD.Y[0]]][room || 0],
     contrast: (room) => INSS[room || 0].contrast(baseCanvas[room || 0]),
+    // (harness, 2026-12-05) where the printed words are, room terms: each label's box, each arrow's name (the on-screen contrast reads these)
+    words: (room) => { const I = INSS[room || 0]; return { y0: SIM.ROOMS[room || 0].y0, labels: I.labels.filter((L) => L.box).map((L) => ({ text: L.text, box: L.box.slice() })),
+      arrows: I.list.filter((o) => o.name).map((o) => ({ name: o.name, x: o.x, y: o.y, ang: o.ang || 0, len: o.len, w: o.w })) }; },
     overlaps: (room, gap) => INSS[room || 0].overlaps(gap),
     routeFails: () => fitRoute.fails.slice(),
     // (the capsule's: where the feed line's ball is drawn, under the floor and up the staging hatch; its parts' numbers)
@@ -8133,6 +8289,15 @@ export function create(o) {
     // a section through the capsule along its axis (side +1 or -1 keeps that half; 0 whole again)
     podCut(side) { const C = HALLB.podCut; if (!C) return false; const n = C.Sd.clone().multiplyScalar(side || 1), pl = { normal: n, constant: -n.dot(C.A) };
       for (const m of C.mats) { m.clippingPlanes = side ? [pl] : null; m.clipShadows = false; m.needsUpdate = true; } return true; },
+    // the shadows as set: on, their step down the slow machine's ladder, the fit (its size in the light's frame, its texel, how
+    // often it was regrown and moved), the setup's time; `probe` offsets the fit's view up the table (the edge-crawl test)
+    shadows: (probe) => { if (probe != null) SHD.probe = probe; return SHD.on ? { on: true, lvl: SHD.lvl, dead: SHD.dead, every: SHD.every, map: SHD.ms.slice(), hw: SHD.hw, hh: SHD.hh, zr: SHD.zr, texel: [+(2 * SHD.hw / SHD.ms[0]).toFixed(3), +(2 * SHD.hh / SHD.ms[1]).toFixed(3)], radius: +key.shadow.radius.toFixed(2), bias: key.shadow.bias, fits: SHD.fits, moves: SHD.moves, setupMs: SHD.setupMs, key: +key.intensity.toFixed(3), coated: (SHD.coated || []).length, chromed: (SHD.chromed || []).length } : { on: false }; },
+    shadowStep: () => (SHD.on ? shadowStep() : null),
+    // every material a lit mesh wears, once: its colour, metal, roughness, map, clear coat, how many meshes, which rooms
+    warm: (on) => { if (on === false) WARM.on = false; return { on: WARM.on, done: WARM.done, rooms: WARM.n, left: WARM.left ? WARM.left.slice() : null, ms: +WARM.ms.toFixed(1), max: +(WARM.max || 0).toFixed(1), compile: +(WARM.cpMs || 0).toFixed(1), compileMax: +(WARM.cpMax || 0).toFixed(1), compileGoes: WARM.cpN || 0, compileWait: +(WARM.cpWait || 0).toFixed(1) }; },
+    mats: () => { const by = new Map(); scene.traverse((o) => { if (!o.isMesh) return; for (const m of (Array.isArray(o.material) ? o.material : [o.material])) { if (!m || !m.isMeshStandardMaterial) continue; let e = by.get(m); if (!e) by.set(m, (e = { m, n: 0, inst: 0, cast: 0, z: [] }));
+      e.n++; if (o.isInstancedMesh) e.inst++; if (o.castShadow) e.cast++; if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const v = o.geometry.boundingSphere.center.clone().applyMatrix4(o.matrixWorld); e.z.push(SIM.roomOf(v.z + 1500)); } });
+      return [...by.values()].map(({ m, n, inst, cast, z }) => ({ col: '#' + m.color.getHexString(), type: m.type, metal: +m.metalness.toFixed(2), rough: +m.roughness.toFixed(2), map: !!m.map, em: +(m.emissiveIntensity || 0).toFixed(2), tr: m.transparent ? +m.opacity.toFixed(2) : 1, env: m.envMap === SHD.env ? 'cab' : m.envMap === ballEnv ? 'ball' : m.envMap ? 'own' : '-', coat: !!(m.userData.shCoat || m.clearcoat > 0), n, inst, cast, rooms: [...new Set(z)].sort().join('') })); },
     _scene: scene, _roomMats: roomMats, _lights: { key }, _camera: camera,
   };
   return { layout, render, project, stats, renderer, setView, FX, measure, get painted() { return painted.slice(); }, get view() { return Object.assign({}, view); } };
