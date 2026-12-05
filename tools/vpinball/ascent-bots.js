@@ -718,7 +718,10 @@ function aimerKeys(w, st, aim, sigma, r, refill) {
         if (w.room === 5 && w.g.gateRAt[2] >= 0 && !SIM.rocketOpen(w, 2)) return [side === 'L', side === 'R'];     // the GO gate dropping: hold
         const ms = SIM.misStep(w, w.room), open = w.room === 0 ? SIM.gateOpen(w) : w.room === 1 ? SIM.hatchOpen(w) : w.room === 4 ? SIM.rocketOpen(w, 1) : w.room === 5 ? SIM.rocketOpen(w, 2) : SIM.hallOpen(w);
         const allDone = SIM.misPassed(w.g.M[w.room]) === 4;
-        const goUp = open && (ms ? ms.part === 'up' : (!st.misAll || allDone));
+        // (the capsule since 2026-12-05 (K.ORBIT_WIN 'exam'): only the Orbit exam's last step wins; any other ride through the window
+        // is kicked back out, so the bot rides only for the exam)
+        const examOnly = w.room === 5 && SIM.K.ORBIT_WIN === 'exam';
+        const goUp = open && (ms ? ms.part === 'up' : !examOnly && (!st.misAll || allDone));
         // the control booth (the tank's canister) is the left bubbles' shot: the aimer's own, timed to a burst
         if (ms && ms.part === 'booth' && usable(here, 'can')) pick = 'can';
         else if (ms && ms.part === 'booth' && usable(there, 'can') && usable(here, 'pass') && !st.passed) pick = 'pass';
@@ -823,7 +826,8 @@ function play(policy, seed, maxT, aim, opts) {
     if (w.phase === 'held') { SIM.setKeys(w, policy !== 'idle', false); SIM.stepOnce(w); continue; }
     let keys = [false, false];
     // a mission menu open (the hoist or the simulator has the ball): tap toward the mission the policy wants
-    const Mn = w.room <= 2 && w.g.M[w.room];
+    // (and the fuel tanks' pump and the capsule's checklist, 2026-12-05: until then the bot took whatever the menu showed there)
+    const Mn = (w.room <= 2 || w.room >= 4) && w.g.M[w.room];
     if (w.phase === 'play' && Mn && Mn.menu && policy === 'aimer') {
       const want = misChoice(w, w.room, o.mis == null ? 'order' : o.mis);
       const tap = Mn.sel !== want && !w.keyR && !w.keyL;

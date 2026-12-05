@@ -729,7 +729,7 @@ export function create(o) {
   const tnkDeckSh = [];        // (the shadows that fall on the fuel deck, its parts' and the bottles': TNKB.paintDeck)
   // THE CAPSULE as a building (2026-12-02): the cabin floor and the window, the padded walls, the life support bay, the
   // orbit's ring round the window, the staging hatch (play.js CP, CAP, LIFE, VENTR)
-  const CAPm = SIM.CP && SIM.CAP && SIM.LIFE && SIM.VENTR && SIM.RAMP_O && SIM.RAMP_O.joinS != null ? SIM.CP : null;
+  const CAPm = SIM.CP && SIM.CAP && SIM.LIFE && SIM.VENTR && SIM.RAMP_O && SIM.ORB && SIM.RAMP_O.holdS != null ? SIM.CP : null;
   const capDeckSh = [];        // (the shadows that fall on the bay's deck: CAPB.paintDeck)
   // a room's raised floor (its floor 1): the gym's balcony and pier (2026-12-01), the tank's gantry, the hall's gallery,
   // the engines' tank skirt (2026-12-02), the fuel tanks' fuel deck (2026-12-02), the capsule's life support bay (2026-12-02)
@@ -5529,14 +5529,58 @@ export function create(o) {
     // rolls over it. A rolled teal rim from the floor down into its wall, the wall's own shadow inside it, the painting's own
     // Earth at its floor (the window as it was painted), a soft light round its floor; a chrome bead flush round the cut. The
     // floor's painting is cut round it (CAPB.holes). It is WD deep: the orbit's shelf winds round its wall more than once, a
-    // lap under a lap, and a ball on the lower lap passes a ball's height and the shelf under the one above it ========
-    const WC = P5(CP.window), WR = CP.window[2], WCUT = WR + 9, WD = 84;
+    // lap under a lap, and a ball on the lower lap passes a ball's height and the shelf under the one above it; it starts 50
+    // down, where the ride from the iris comes in under the trough's floor (play.js CP.orbit.z0) ========
+    const WC = P5(CP.window), WR = CP.window[2], WCUT = WR + 9, WD = 100;
     CAPB.well = { C: WC, R: WR, cut: WCUT, D: WD };
     {
-      const prof = [new Vector2(WCUT, 0.2)]; for (let k = 1; k <= 8; k++) { const a = k / 8 * Math.PI / 2; prof.push(new Vector2(WCUT - Math.sin(a) * 9, 0.2 - (1 - Math.cos(a)) * 9)); }
-      prof.push(new Vector2(WR, -WD + 4)); for (let k = 1; k <= 4; k++) { const a = k / 4 * Math.PI / 2; prof.push(new Vector2(WR - 4 + 4 * Math.cos(a), -WD + 4 - 4 * Math.sin(a))); } prof.push(new Vector2(0, -WD));
+      // (its wall has the orbit's ports through it (2026-12-05): between ZIN and ZIN1 where the ride comes in from the iris, and
+      // between ZOUT0 and ZOUT1 where the kicker sends it out to the exit's shaft; THA/THB: their angles, from the ride's own
+      // path, a ball and 2 either side)
+      const RO = SIM.RAMP_O, rAt = (sv) => { const q = SIM.railPos(RO, sv); return [Math.hypot(q[0] - WC[0], q[1] - WC[1]), Math.atan2(q[1] - WC[1], q[0] - WC[0]) / D2R, q[2]]; };
+      const portSpan = (s0, s1) => { let lo = 1e9, hi = -1e9, zl = 1e9, zh = -1e9; for (let sv = s0; sv <= s1; sv += 0.5) { const [r, a, z] = rAt(sv); if (r > WCUT + 2 || r < WR - 17) continue; const da = 17 / WR / D2R; lo = Math.min(lo, a - da); hi = Math.max(hi, a + da); zl = Math.min(zl, z); zh = Math.max(zh, z); } return [lo, hi, zl, zh]; };
+      const PIN = portSpan(RO.dropS, RO.shelfS), POUT = portSpan(RO.holdS, RO.L);
+      const ZIN = PIN[2] - 3, ZIN1 = Math.min(-10, PIN[3] + 33), ZOUT0 = POUT[2] - 2, ZOUT1 = POUT[3] + 33;
+      const rim = [[WCUT, 0.2]]; for (let k = 1; k <= 8; k++) { const a = k / 8 * Math.PI / 2; rim.push([WCUT - Math.sin(a) * 9, 0.2 - (1 - Math.cos(a)) * 9]); }
+      const foot = [[WR, -WD + 4]]; for (let k = 1; k <= 4; k++) { const a = k / 4 * Math.PI / 2; foot.push([WR - 4 + 4 * Math.cos(a), -WD + 4 - 4 * Math.sin(a)]); } foot.push([0, -WD]);
+      const PROF = { all: rim.concat(foot), below: [[WR, ZIN]].concat(foot), above: rim.concat([[WR, ZIN1]]), upper: rim.concat([[WR, ZOUT1]]), lower: ZOUT0 <= -WD + 4 ? foot : [[WR, ZOUT0]].concat(foot) };
       CAPB.wellMat = rimShade(std({ color: 0x1A4A52, roughness: 0.42, metalness: 0.15, side: DoubleSide }), 0.6);
-      const wl = new Mesh(new LatheGeometry(prof, 120), CAPB.wellMat); wl.position.set(WX(WC[0]), 0, WZ(WC[1])); scene.add(wl);
+      // (a piece of the well's lathe between plan angles a and b, degrees clockwise on the screen from its right)
+      const piece = (prof, a, b) => { const g = new LatheGeometry(prof.map(([r, z]) => new Vector2(r, z)), Math.max(2, Math.ceil((b - a) / 3)), Math.PI / 2 - b * D2R, (b - a) * D2R); const m = new Mesh(g, CAPB.wellMat); m.position.set(WX(WC[0]), 0, WZ(WC[1])); scene.add(m); };
+      const wrap = (a) => ((a % 360) + 360) % 360, inA = wrap(PIN[0]), inB = inA + (PIN[1] - PIN[0]), outA = wrap(POUT[0]), outB = outA + (POUT[1] - POUT[0]);
+      // (the two ports apart, in order round from the entry's: all, below the entry, all, the exit's upper and lower, all)
+      const oA = outA < inA ? outA + 360 : outA, oB = oA + (outB - outA);
+      // (the wall across each port: a grid on the wall, a cell left out only where the whole of it is inside the ride's
+      // tunnel, 19 round the ball's centre: the hole is the tunnel's own section, so the dark tunnel closes it and nothing
+      // behind the wall shows; a ball, 15 round, misses every cell that is left and the bead round it)
+      const portWall = (a, b, z0, z1, s0, s1) => { const T = []; for (let sv = s0; sv <= s1; sv += 1) { const q = SIM.railPos(RO, Math.min(sv, s1)); T.push([q[0], q[1], q[2] + R]); }
+        const inT = (x, y, z) => T.some((q) => (q[0] - x) ** 2 + (q[1] - y) ** 2 + (q[2] - z) ** 2 < 19 * 19);
+        const g = new GB(), NA = Math.ceil((b - a) / 0.6), NZ = Math.ceil((z1 - z0) / 1.0), V = [];
+        for (let j = 0; j <= NZ; j++) { const row = []; for (let i = 0; i <= NA; i++) { const th = (a + (b - a) * i / NA) * D2R, z = z0 + (z1 - z0) * j / NZ, x = WC[0] + Math.cos(th) * WR, y = WC[1] + Math.sin(th) * WR;
+          row.push({ v: g.v(WX(x), z, WZ(y), -Math.cos(th), 0, -Math.sin(th), i / NA, j / NZ), h: inT(x, y, z) }); } V.push(row); }
+        let cut = 0; const top = [], bot = [];
+        for (let i = 1; i <= NA; i++) { let lo = null, hi = null; for (let j = 1; j <= NZ; j++) { const c = [V[j - 1][i - 1], V[j - 1][i], V[j][i], V[j][i - 1]]; if (c.every((o) => o.h)) { cut++; if (lo == null) lo = j - 1; hi = j; continue; } g.quad(c[0].v, c[1].v, c[2].v, c[3].v); }
+          if (lo != null) { const th = a + (b - a) * (i - 0.5) / NA; top.push([th, z0 + (z1 - z0) * hi / NZ]); bot.push([th, z0 + (z1 - z0) * lo / NZ]); } }
+        scene.add(new Mesh(g.geo(), CAPB.wellMat));
+        // its lip: a chrome bead round the hole on the wall's face, the cells' steps smoothed out under it
+        if (top.length > 2) { const L = top.concat(bot.reverse()), sm = L.map((_, k) => { let th = 0, z = 0; for (let d = -2; d <= 2; d++) { const q = L[(k + d + L.length) % L.length]; th += q[0]; z += q[1]; } return [th / 5, z / 5]; });
+          // (pushed out from the hole's middle wherever the smoothing drew it in nearer a ball than 17.4)
+          const cth = sm.reduce((t, q) => t + q[0], 0) / sm.length, cz = sm.reduce((t, q) => t + q[1], 0) / sm.length, at = ([th, z]) => [WC[0] + Math.cos(th * D2R) * (WR - 0.3), WC[1] + Math.sin(th * D2R) * (WR - 0.3), z];
+          const near = (p) => Math.min(...T.map((q) => Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2])));
+          const P = sm.map((q) => { let [th, z] = q; const ux = (th - cth) * D2R * WR, uz = z - cz, ul = Math.hypot(ux, uz) || 1; for (let it = 0; it < 60 && near(at([th, z])) < 17.4; it++) { th += 0.25 * ux / ul / WR / D2R; z += 0.25 * uz / ul; } return at([th, z]); });
+          P.push(P[0]); tube(MT.bezel, P, 1.2, 8, false); }
+        return cut; };
+      piece(PROF.below, inA, inB); piece(PROF.above, inA, inB); piece(PROF.all, inB, oA); piece(PROF.upper, oA, oB); piece(PROF.lower, oA, oB); piece(PROF.all, oB, inA + 360);
+      // (the tunnels' spans, for the holes and the tunnels drawn in the orbit's block: in, from the throat's foot (its first
+      // ring clear of the ball falling down the throat) to where
+      // the ball, on the shelf, no longer reaches the wall; out, from where it reaches it again off the kicker to the shaft's
+      // open side, where the tunnel's last ring is still clear of the ball going up the shaft)
+      const rC = (sv) => { const q = SIM.railPos(RO, sv); return Math.hypot(q[0] - WC[0], q[1] - WC[1]); }, firstS = (a, b, f) => { for (let sv = a; sv < b; sv += 0.5) if (f(sv)) return sv; return b; };
+      const tin0 = firstS(RO.dropS, RO.shelfS, (sv) => { const q = SIM.railPos(RO, sv); return Math.hypot(q[0] - SIM.ORB.I[0], q[1] - F5(SIM.ORB.I[1])) > 16.6; }), tin1 = firstS(tin0, RO.holdS, (sv) => rC(sv) < WR - R - 0.5);
+      const tout0 = firstS(RO.holdS, RO.L, (sv) => rC(sv) > WR - R - 0.5), tout1 = firstS(RO.holdS, RO.L, (sv) => rC(sv) > CP.orbit.rOut - 16.6);
+      CAPB.well.tun = { in: [tin0, tin1], out: [tout0, tout1] };
+      const cutIn = portWall(inA, inB, ZIN, ZIN1, tin0, tin1), cutOut = portWall(oA, oB, ZOUT0, ZOUT1, tout0, tout1);
+      CAPB.info.wellPorts = { cells: [cutIn, cutOut], in: [+inA.toFixed(1), +inB.toFixed(1), +ZIN.toFixed(1), +ZIN1.toFixed(1)], out: [+outA.toFixed(1), +outB.toFixed(1), +ZOUT0.toFixed(1), +ZOUT1.toFixed(1)] };
       // the well's own shadow: dark round its wall, falling off toward the middle (its depth reads from it)
       { const sc = cv(512, 512), sg2 = sc.getContext('2d'), gr = sg2.createRadialGradient(256, 256, 150, 256, 256, 256); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.7, 'rgba(0,6,10,0.35)'); gr.addColorStop(1, 'rgba(0,6,10,0.85)'); sg2.fillStyle = gr; sg2.fillRect(0, 0, 512, 512);
         const sm = new Mesh(flat(new CircleGeometry(WR - 2, 96)), new MeshBasicMaterial({ map: ctex(sc), transparent: true, depthWrite: false })); sm.position.set(WX(WC[0]), -WD + 1.2, WZ(WC[1])); sm.renderOrder = 3; scene.add(sm); }
@@ -5729,39 +5773,129 @@ export function create(o) {
       inv('guide', 540, F5(640), 'vent wire');
     }
 
-    // ======== THE ORBIT (2): its clear ramp off the right flipper through the GO gate, then a chrome wireform up onto THE RING, a
-    // tilted chrome ring round the window (low on the left, high over the bay), once round and closed on itself; hung from the
-    // walls, the padding and the nose by chrome arms ========
-    const RO = SIM.RAMP_O, JS = RO.joinS, OR = CP.orbit.R;
+    // ======== THE ORBIT (2) THROUGH THE WINDOW (2026-12-05, the design pass's round 2; the ring over the window, its wireform and
+    // its six arms are gone). THE GO LANE: a trough sunk in the floor (the physics' ride, its depth the ride's), soft teal curbs
+    // either side on the physics' curbs (ORB.curb, 3 either side), lit chevrons in it, THE IRIS at its end: the ball drops through
+    // its throat and a port in the well's wall onto THE SHELF, a teal strip with chrome lips round the well's wall a turn and
+    // more, on brackets; THE KICKER at its end, under THE EXIT: a port out of the wall, a shaft up to the exit's iris in the floor,
+    // cyan chevrons from it to the flippers ========
+    const RO = SIM.RAMP_O, ORB = SIM.ORB, OC = CP.orbit;
     {
-      // (the clear ramp's walls end where the ring, coming round to the join, would pass through them: 24 clear at 140, 8 at 160)
-      const sWire = Math.min(JS - 55, 138);
-      clearRamp(RO, sWire + 8, RO.skirtW, sWire + 2);
-      // the entry's wire, from the clear ramp's end to the join
-      const ringC = (a) => { const p = SIM.ringAt(a); return [p[0], F5(p[1]), p[2] + R]; };
-      const EC = rp(RO, 3, sWire, JS).map((p) => [p[0], p[1], p[2] + R]);
-      // (where the entry comes in across the ring from outside, each one's rails give way where the other's ball passes: a rail is
-      // left out where it is within a ball (and a rail) of the other ride's ball, except where the two paths are one, at the join)
-      const RC = [], J0 = CP.orbit.join; for (let a = J0; a <= J0 + 362; a += 2) RC.push(ringC(a));
-      const OFF = [[7, -15], [-7, -15], [17, 3], [-17, 3]];
-      const railPt = (C, i, k) => { const a = C[Math.max(0, i - 1)], b = C[Math.min(C.length - 1, i + 1)], tx = b[0] - a[0], ty = b[1] - a[1], L = Math.hypot(tx, ty) || 1, [u, v] = OFF[k];
-        return [C[i][0] + ty / L * u, C[i][1] - tx / L * u, C[i][2] + v]; };
-      const crossed = (C, i, k, other) => { const q = railPt(C, i, k), own = C[i]; return other.some((o) => Math.hypot(o[0] - q[0], o[1] - q[1], o[2] - q[2]) < R + 2 && Math.hypot(o[0] - own[0], o[1] - own[1], o[2] - own[2]) > 6); };
-      const lapEnd = RC.slice(Math.floor(RC.length * 0.8));
-      wireform(EC, { skip: (i, k) => crossed(EC, i, k, lapEnd) });
-      const ring = wireform(RC, { skip: (i, k) => crossed(RC, i, k, EC) });
-      // its arms: from the padding, the walls and the nose to the ring's outer guide
-      const arms = [[146, [40, 380], WALL_H + 6], [180, [36, 262], 56], [225, [64, 90], 56], [270, [300, 37], SLAB_H + 5], [315, [536, 90], 56], [0, [564, 262], 56]];
-      for (const [a, w0, hw] of arms) {
-        const i = Math.round(((a - CP.orbit.join + 720) % 360) / 2), g = ring.at(i, 17, 3), wp = [w0[0], F5(w0[1]), hw];
-        tube(M.chrome, [wp, g], 2.2, 8); bake(M.chrome, new SphereGeometry(4, 14, 10), wp[0], wp[1], wp[2]);
-        shadowSeg.push([wp[0], wp[1], g[0], g[1], (wp[2] + g[2]) / 2, 5, 0.18]);
-      }
-      for (let i = 1; i < RC.length; i++) { const a = RC[i - 1], b = RC[i]; if (!onDeck(b[0], b[1])) shadowSeg.push([a[0], a[1], b[0], b[1], a[2], 34, 0.14]); else deckSh.push([(c) => { c.lineWidth = 34; c.lineCap = 'round'; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); }, a[2] - DK, 0.12]); }
-      for (let i = 1; i < EC.length; i++) { const a = EC[i - 1], b = EC[i]; shadowSeg.push([a[0], a[1], b[0], b[1], a[2], 34, 0.14]); }
-      CAPB.ringC = ringC;
-      CAPB.info.orbit = { wireFrom: +sWire.toFixed(1), join: +JS.toFixed(1), L: +RO.L.toFixed(1) };
-      inv('guide', 300, F5(80), 'orbit ring'); inv('guide', 236, F5(520), 'orbit ramp');
+      const d = ORB.d, M5 = OC.mouth, nx = -d[1], ny = d[0], HW = OC.half, I = P5(ORB.I), sI = ORB.sI;
+      const lane = (sv, u) => [M5[0] + d[0] * sv + nx * u, F5(M5[1] + d[1] * sv + ny * u)];
+      // the trough's depth along the lane: under the ride's ball wherever it is (the lowest of its underside over each point,
+      // so where the ride falls, the floor falls with it and the ball never dips into it)
+      const RS = []; for (let k = 0; k <= RO.dropS; k += 0.5) { const q = SIM.railPos(RO, k); RS.push([(q[0] - M5[0]) * d[0] + (q[1] - F5(M5[1])) * d[1], q[2]]); }
+      const zAt = (sv) => { let z = 0; for (const [al, zk] of RS) { const dd = Math.abs(al - sv); if (dd < R) z = Math.min(z, zk + R - Math.sqrt(R * R - dd * dd)); } return z; };
+      const ZT = []; for (let sv = 0; sv <= sI + 1; sv += 1) ZT.push(zAt(sv)); const zOf = (sv) => ZT[clamp(Math.round(sv), 0, ZT.length - 1)];
+      // the trough: a soft U (no edge), out to 17.5 from the lane's middle, the curbs over its rim; round at its end, open over
+      // the iris's throat (17 round); none of it past the curbs, where it would bridge the well's cut
+      // (its end a round bowl, OC.bowl round the iris on the physics' curb: a flat floor round the throat for the iris, rising
+      // soft to the curb; the lane and the bowl are one hollow, the lower of the two)
+      { const g = new GB(), BW = OC.bowl, S0 = 26, S1 = sI + BW + 1, DS = 1.5, DU = 1.25, UW = BW + 1, NU = Math.round(2 * UW / DU), rows = [];
+        const zBowl = (r) => (r <= 21 ? zOf(sI) : r >= BW - 2 ? 0 : zOf(sI) * (1 - Math.pow((r - 21) / (BW - 23), 2)));
+        for (let sv = S0, j = 0; sv <= S1 + 1e-6; sv += DS, j++) { const row = [];
+          for (let i = 0; i <= NU; i++) { const u = -UW + i * DU, dep = -zOf(Math.min(sv, sI)), dB = Math.hypot(sv - sI, u);
+            const zL = sv <= sI && Math.abs(u) < 17.5 ? -dep * (1 - Math.pow(Math.abs(u) / 17.5, 4)) : 1, zB = dB < BW - 2 ? zBowl(dB) : 1;
+            const inside = (sv <= ORB.sI && Math.abs(u) <= HW + 0.5) || dB <= BW + 0.5;
+            const z = Math.min(zL, zB) < 1 ? Math.min(zL, zB) : inside ? 0 : -0.4, q = lane(sv, u), open = Math.hypot(q[0] - I[0], q[1] - I[1]) < 17;
+            row.push({ v: g.v(WX(q[0]), z, WZ(q[1]), 0, 1, 0, u / 40, sv / 40), open, out: !inside && z < 0 && Math.min(zL, zB) >= 1 }); }
+          rows.push(row); }
+        for (let j = 1; j < rows.length; j++) for (let i = 1; i <= NU; i++) { const a = rows[j - 1][i - 1], b = rows[j - 1][i], c = rows[j][i], e = rows[j][i - 1]; if (a.open || b.open || c.open || e.open || (a.out && b.out && c.out && e.out)) continue; g.quad(a.v, e.v, c.v, b.v); }
+        const geo = g.geo(); geo.computeVertexNormals();
+        CAPB.troughMat = rimShade(std({ color: 0x1A4A52, roughness: 0.45, metalness: 0.15, side: DoubleSide }), 0.6);
+        scene.add(new Mesh(geo, CAPB.troughMat)); }
+      // the curbs, on the physics' (from the mouth's posts round the iris and back), a soft round top 10 high, 2 either side
+      { const C0 = [lane(0, HW)].concat(ORB.curb.map(([x, ly]) => [x, F5(ly)]), [lane(0, -HW)]);
+        const g = new GB(); sweepFaces(g, C0, () => pillProf(2, 0, 10), { smooth: true }); lput(MT.tealLt, g.geo());
+        tube(M.chrome, C0.map((q) => [q[0], q[1], 10.2]), 0.9, 8);
+        castShadow((c) => { c.lineWidth = 4; c.lineJoin = 'round'; c.beginPath(); C0.forEach((q, i) => (i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]))); c.stroke(); }, 10, 0.4, null, F5(500));
+        inv('guide', lane(sI * 0.5, 0)[0], lane(sI * 0.5, 0)[1], 'orbit lane'); }
+      // its chevrons on the trough's floor, amber, lit while the GO gate is (CAPB.update)
+      CAPB.chevIn = [0.42, 0.62, 0.82].map((f) => { const q = lane(sI * f, 0), m = new Mesh(flat(new PlaneGeometry(16, 16)), new MeshBasicMaterial({ map: CHEV, color: new Color('#FFB347'), transparent: true, opacity: 0.25, depthWrite: false, toneMapped: false }));
+        m.position.set(WX(q[0]), zOf(sI * f) + 0.5, WZ(q[1])); m.rotation.y = Math.atan2(-d[1], d[0]); m.renderOrder = 4; scene.add(m); return m; });
+      // THE IRIS: a chrome bezel flush in the trough's floor round the throat, eight blades (CAPB.irisIn: open while the GO gate
+      // is lit or a ball rides), amber lamps on the floor round the lane's end; its throat down to the port
+      const iris = (c, h, IR, n, glowCol) => { const grp = new Group(); grp.position.set(WX(c[0]), h, WZ(c[1])); scene.add(grp);
+        { const bz = new Mesh(flat(new TorusGeometry(IR + 1.6, 1.6, 10, 48)), MT.bezel); bz.scale.y = 0.3; bz.position.y = 0.1; grp.add(bz); }
+        const blade = std({ color: 0x3B464D, metalness: 0.75, roughness: 0.32 }), blades = [];
+        for (let k = 0; k < n; k++) { const t = k / n * Math.PI * 2, pv = new Group(); pv.position.set(Math.cos(t) * IR, 0, Math.sin(t) * IR); grp.add(pv);
+          // (a blade in the pivot's frame: from the rim, round it a little, in toward the middle; opening, it drops under the floor
+          // and swings a quarter turn out about the pivot, clear of the throat: CAPB.update)
+          const P = [[0, 0], [Math.cos(t + 0.95) * IR - Math.cos(t) * IR, Math.sin(t + 0.95) * IR - Math.sin(t) * IR], [-Math.cos(t) * IR * 0.98 + Math.cos(t + 0.55) * 1.5, -Math.sin(t) * IR * 0.98 + Math.sin(t + 0.55) * 1.5]];
+          const bg = new GB(); filletPrism(bg, P.map(([u, v]) => [u + 300, v + 1500]), 0.05, 0.35 + k * 0.02, 0.15); const bm = new Mesh(bg.geo(), blade); bm.position.set(0, 0, 0); pv.add(bm); blades.push(pv); }
+        const glow = new Mesh(flat(new RingGeometry(IR + 1.5, IR * 2, 48)), glowMat(glowCol, 0)); glow.position.y = 0.8; glow.renderOrder = 6; grp.add(glow);
+        return { grp, blades, glow, cur: 0 }; };
+      // (a shaft under a hole, 17.5 round: whole from zTop down to zSplit, below it open 70 degrees either side of the plan
+      // angle dirA, where a tunnel leaves it; dark floor at zBot)
+      const shaft = (c, zTop, zBot, zSplit, dirA) => { const zs = Math.max(zBot, Math.min(zTop, zSplit)), add = (g, y) => { const m = new Mesh(g, MT.darkDS); m.position.set(WX(c[0]), y, WZ(c[1])); scene.add(m); };
+        if (zTop > zs) add(new CylinderGeometry(17.5, 17.5, zTop - zs, 32, 1, true), (zTop + zs) / 2);
+        if (zs > zBot) add(new CylinderGeometry(17.5, 17.5, zs - zBot, 24, 1, true, Math.PI / 2 - dirA + 70 * D2R, Math.PI * 2 - 140 * D2R), (zs + zBot) / 2);
+        add(flat(new CircleGeometry(17.5, 32)), zBot); };
+      CAPB.irisIn = iris(I, zOf(sI) + 0.02, 18, 8, '#FFB347');
+      // (its throat: whole down to the tunnel's top, below that open toward the tunnel, 70 degrees either side of it)
+      { const tq = SIM.railPos(RO, CAPB.well.tun.in[0] + 30), tA = Math.atan2(tq[1] - I[1], tq[0] - I[0]);
+        shaft(I, zOf(sI), OC.z0 - 1.5, OC.z0 + 2.5 + 2 * R + 1.5, tA); }
+      CAPB.irisLamps = []; for (let k = 0; k < 10; k++) { const t = Math.atan2(d[1], d[0]) - Math.PI * 0.6 + k / 9 * Math.PI * 1.2, q = [I[0] + Math.cos(t) * (OC.bowl + 7), I[1] + Math.sin(t) * (OC.bowl + 7)];
+        const o = { x: q[0], y: q[1], h: 0.05, r: 1.9, c: new Color('#FFB347'), cur: 0, tgt: 0, k: CAPB.lamps.length, dirty: true }; CAPB.lamps.push(o); CAPB.irisLamps.push(o); inv('lamp', q[0], q[1], 'iris lamp'); }
+      inv('hole', I[0], I[1], 'orbit iris');
+      // the tunnels under the floor (seen through the glass and the wall's ports): round the ball's path, dark
+      // (19 round the ball's centre, the holes' own radius; none of it inside the well's wall, so it lines the port behind
+      // the hole and never stands out into the well)
+      const tunnel = (s0, s1) => { const g = new GB(), N = 28, rows = [], WCw = CAPB.well.C, WRw = CAPB.well.R;
+        for (let sv = s0; sv <= s1 + 1e-6; sv += 1.5) { const s2 = Math.min(sv, s1), q = SIM.railPos(RO, s2), qa = SIM.railPos(RO, Math.max(0, s2 - 1)), qb = SIM.railPos(RO, Math.min(RO.L, s2 + 1));
+          let tx = qb[0] - qa[0], ty = qb[1] - qa[1], tz = qb[2] - qa[2]; const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+          let ax = -ty, ay = tx; const al = Math.hypot(ax, ay); if (al < 0.2) { ax = 1; ay = 0; } else { ax /= al; ay /= al; } const bx = -tz * ay, by = tz * ax, bz = tx * ay - ty * ax, row = [];
+          for (let k = 0; k <= N; k++) { const f = k / N * Math.PI * 2, c = Math.cos(f), sn = Math.sin(f), ux = ax * c + bx * sn, uy = ay * c + by * sn, uz = bz * sn, x = q[0] + ux * 19, y = q[1] + uy * 19, z = q[2] + R + uz * 19;
+            row.push({ v: g.v(WX(x), z, WZ(y), -ux, -uz, -uy), out: Math.hypot(x - WCw[0], y - WCw[1]) > WRw - 0.3 }); }
+          rows.push(row); }
+        for (let j = 1; j < rows.length; j++) for (let k = 1; k <= N; k++) { const c = [rows[j - 1][k - 1], rows[j - 1][k], rows[j][k], rows[j][k - 1]]; if (c.some((o) => o.out)) g.quad(c[0].v, c[1].v, c[2].v, c[3].v); }
+        scene.add(new Mesh(g.geo(), MT.darkDS)); };
+      let sT0 = RO.dropS; for (let sv = RO.dropS; sv < RO.shelfS; sv += 0.5) if (SIM.railPos(RO, sv)[2] < OC.z0 + 4) { sT0 = sv; break; }
+      tunnel(CAPB.well.tun.in[0], CAPB.well.tun.in[1] + 8);
+      // THE SHELF: from where the ride comes in through the wall round to the kicker, on the ride's own path; a soft teal strip
+      // 15 either side of it (its outer edge at the wall), chrome lips 13.5 out; brackets from the wall every 30 degrees
+      let sW = RO.shelfS; for (let sv = sT0; sv < RO.shelfS; sv += 0.5) { const q = SIM.railPos(RO, sv); if (Math.hypot(q[0] - WC[0], q[1] - WC[1]) < WR - 0.5) { sW = sv; break; } }
+      // (past the kicker it runs on straight, along the shelf's own line, not round the ride's turn out to the exit)
+      // (its samples counted back from the kicker, 3 apart, so the last bend before the straight is the ride's own)
+      const SP = []; for (let sv = RO.holdS - 3; sv >= sW; sv -= 3) SP.unshift(SIM.railPos(RO, sv));
+      { const qh = SIM.railPos(RO, RO.holdS), qp = SP[SP.length - 1], tl = Math.hypot(qh[0] - qp[0], qh[1] - qp[1]); for (const e of [0, 4, 8]) SP.push([qh[0] + (qh[0] - qp[0]) / tl * e, qh[1] + (qh[1] - qp[1]) / tl * e, qh[2]]); }
+      { const g = new GB(); sweepFaces(g, SP.map((q) => [q[0], q[1]]), (i) => pillProf(15, SP[i][2] - 3, SP[i][2] - 0.1), { smooth: true }); lput(MT.teal, g.geo()); }
+      // (the lips end 17 short of the kicker: off it the ball goes out over the outer one's line, and on the winning ride in
+      // over the inner one's)
+      { const Ls = laterals(SP.map((q) => [q[0], q[1]]), false), nL = Math.max(0, SP.length - 3 - 6); for (const sd of [1, -1]) tube(MT.bezel, SP.slice(0, nL).map((q, i) => [q[0] + Ls[i][0] * sd * 13.5, q[1] + Ls[i][1] * sd * 13.5, q[2] + 2.6]), 1.5, 8); }
+      const clearOf = (P3) => { for (let sv = RO.shelfS - 60; sv <= RO.L; sv += 1) { const b = SIM.railPos(RO, sv); for (const p of P3) if (Math.hypot(b[0] - p[0], b[1] - p[1], b[2] + R - p[2]) < R + 2) return false; } return true; };
+      for (let i = 4; i < SP.length - 2; i += 10) { const q = SP[i], a = Math.atan2(q[1] - WC[1], q[0] - WC[0]), B0 = [WC[0] + Math.cos(a) * (WR - 0.4), WC[1] + Math.sin(a) * (WR - 0.4), Math.max(q[2] - 9, -WD + 3)], B1 = [WC[0] + Math.cos(a) * (WR - 10), WC[1] + Math.sin(a) * (WR - 10), q[2] - 3.2];
+        if (!clearOf([0, 0.25, 0.5, 0.75, 1].map((f) => B0.map((v, j) => v + (B1[j] - v) * f)))) continue; tube(MT.steelDk, [[WC[0] + Math.cos(a) * (WR - 0.4), WC[1] + Math.sin(a) * (WR - 0.4), Math.max(q[2] - 9, -WD + 3)], [WC[0] + Math.cos(a) * (WR - 10), WC[1] + Math.sin(a) * (WR - 10), q[2] - 3.2]], 1.4, 6); }
+      inv('guide', WC[0], WC[1] - 134, 'orbit shelf');
+      // THE KICKER at the shelf's end: a chrome plate under the ball, its cyan ring lit while it holds it (CAPB.kick)
+      { const q = SIM.railPos(RO, RO.holdS); bake(MT.steelLt, new CylinderGeometry(10, 11, 2, 28), q[0], q[1], q[2] - 1.15);
+        CAPB.kick = { mat: LAMPM('#7FE6FF', 0.15), cur: 0 }; bake(CAPB.kick.mat, flat(new RingGeometry(10.5, 12.5, 28)), q[0], q[1], q[2] - 0.1); inv('moving', q[0], q[1], 'orbit kicker'); }
+      // out: the port, the shaft up to the floor, THE EXIT's iris flush in it, cyan lamps round it and chevrons to the flippers
+      let sX = RO.holdS; for (let sv = RO.holdS; sv < RO.L; sv += 0.5) { const q = SIM.railPos(RO, sv); if (Math.hypot(q[0] - WC[0], q[1] - WC[1]) > OC.rOut - 2) { sX = sv; break; } }
+      tunnel(CAPB.well.tun.out[0], CAPB.well.tun.out[1]);
+      const XO = P5(ORB.out);
+      shaft(XO, 0, ORB.zEnd - 4, ORB.zEnd + 10 + 2 * R + 1.5, Math.atan2(WC[1] - XO[1], WC[0] - XO[0]));
+      CAPB.irisOut = iris(XO, 0.02, 18, 8, '#7FE6FF');
+      CAPB.exitLamps = []; for (let k = 0; k < 10; k++) { const t = k / 10 * Math.PI * 2, q = [XO[0] + Math.cos(t) * 26, XO[1] + Math.sin(t) * 26]; if (Math.hypot(q[0] - WC[0], q[1] - WC[1]) < CAPB.well.cut + 4) continue;
+        const o = { x: q[0], y: q[1], h: 0.05, r: 1.9, c: new Color('#7FE6FF'), cur: 0, tgt: 0, k: CAPB.lamps.length, dirty: true }; CAPB.lamps.push(o); CAPB.exitLamps.push(o); inv('lamp', q[0], q[1], 'exit lamp'); }
+      CAPB.chevOut = [1.9, 2.8, 3.7].map((f) => { const q = [XO[0] - 0.1 * 18 * f, XO[1] + 18 * f], m = new Mesh(flat(new PlaneGeometry(15, 15)), new MeshBasicMaterial({ map: CHEV, color: new Color('#7FE6FF'), transparent: true, opacity: 0.25, depthWrite: false, toneMapped: false }));
+        m.position.set(WX(q[0]), 0.6, WZ(q[1])); m.rotation.y = Math.atan2(-1, -0.1); m.renderOrder = 4; scene.add(m); return m; });
+      inv('hole', XO[0], XO[1], 'orbit exit');
+      CAPB.troughHole = { curb: [lane(0, HW)].concat(ORB.curb.map(([x, ly]) => [x, F5(ly)]), [lane(0, -HW)]), out: XO };
+      // a winning ball circles the Earth under the glass until the end card: off the kicker onto the well's floor, round at 100
+      // (it rolls in across the kicker to the shelf's inner edge, over it (round the edge, the floor 10 under), and on round,
+      // turning faster until it runs at V: under the lap above all the while, never over a lip)
+      // (the shelf's edge is round, 1.45 round at 13.55 out from its middle: the ball turns over it on that, a ball and a hair
+      // and 0.35 from its centre (the shelf's line wanders a little round the ride's); the Earth's disc is 0.3 over the floor)
+      { const q0 = SIM.railPos(RO, RO.holdS), a0 = Math.atan2(q0[1] - WC[1], q0[0] - WC[0]), r0 = Math.hypot(q0[0] - WC[0], q0[1] - WC[1]), V = 260, RB = 100, zf = -WD + 0.35 + R, zt = q0[2] - 0.1;
+        const rc = r0 - 13.55, zc = zt - 1.45, RP = R + 1.9, TA = 0.35, vA = 2 * (r0 - rc) / TA, W = V / RB;
+        CAPB.wonBall = (tt) => { let rr, h;
+          if (tt < TA) { const u = tt / TA; rr = r0 - (r0 - rc) * u * u; h = q0[2] + R; }
+          else { rr = Math.max(RB, rc - vA * (tt - TA)); const dr = rc - rr; h = Math.min(q0[2] + R, dr >= RP ? zf : Math.max(zf, zc + Math.sqrt(RP * RP - dr * dr))); }
+          const u2 = clamp(tt - TA, 0, 1), a = a0 - W * (tt <= TA ? 0 : u2 < 1 ? (u2 * u2 * u2) / 3 : 1 / 3 + (tt - TA - 1));
+          return [WC[0] + Math.cos(a) * rr, WC[1] + Math.sin(a) * rr, h]; }; }
+      CAPB.info.orbit = { sI: +sI.toFixed(1), drop: +RO.dropS.toFixed(1), shelf: +RO.shelfS.toFixed(1), hold: +RO.holdS.toFixed(1), L: +RO.L.toFixed(1), turns: +ORB.turns.toFixed(3), zEnd: +ORB.zEnd.toFixed(1) };
     }
 
     // ======== THE STAGING HATCH (14), the way in: the feed line comes up under the floor and out of a round hatch in the middle of
@@ -5816,7 +5950,9 @@ export function create(o) {
     // the floor's hole at the staging hatch (the painting is cut there: applyBase, room 5), in room-local units
     // (and, since 2026-12-05, round the window's well: CAPB.well)
     CAPB.holes = (g, k) => { g.save(); g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000'; g.beginPath(); g.arc(SH[0] * k, (SH[1] - y5) * k, 18.6 * k, 0, Math.PI * 2); g.fill();
-      g.beginPath(); g.arc(WC[0] * k, (WC[1] - y5) * k, WCUT * k, 0, Math.PI * 2); g.fill(); g.restore(); };
+      g.beginPath(); g.arc(WC[0] * k, (WC[1] - y5) * k, WCUT * k, 0, Math.PI * 2); g.fill();
+      const TH = CAPB.troughHole; if (TH) { g.beginPath(); TH.curb.forEach(([x, y], i) => (i ? g.lineTo(x * k, (y - y5) * k) : g.moveTo(x * k, (y - y5) * k))); g.closePath(); g.fill(); g.beginPath(); g.arc(TH.out[0] * k, (TH.out[1] - y5) * k, 18 * k, 0, Math.PI * 2); g.fill(); }
+      g.restore(); };
     // a dark well under the hatch's room: nothing under the floor shows the page behind it
     { const m = new Mesh(flat(new PlaneGeometry(120, 120)), new MeshBasicMaterial({ color: 0x05080C })); m.position.set(WX(SH[0]), -47, WZ(SH[1])); scene.add(m); }
 
@@ -5866,6 +6002,20 @@ export function create(o) {
       for (const d of drops) if (d.radioLamp) { const i = drops.indexOf(d), down = !w.drops[i]; d.radioLamp.emissiveIntensity = down ? 1.4 : want ? 0.2 + 0.7 * br : 0.06; } }
     // the canister's cup: its lamp ring lit while the canister will take the ball
     { const c = cans[CAPB.canI]; if (c && c.ringMat) c.ringMat.emissiveIntensity = SIM.canLit(w, CAPB.canI) ? 0.9 + 0.5 * br : 0.12; }
+    // the orbit (2026-12-05): the lane's chevrons and the iris's lamps lit while the GO gate is (breathing while the Orbit exam
+    // wants it), the iris open while it is lit or a ball rides; the kicker's ring while it holds the ball; the exit opening as
+    // the ball comes up its shaft, its lamps and chevrons lit after
+    if (CAPB.irisIn) {
+      const RO = SIM.RAMP_O, on = w.rail === RO.id, lit = SIM.rocketOpen(w, 2) && w.phase !== 'won', st5 = SIM.misStep ? SIM.misStep(w, 5) : null, want = lit && st5 && st5.part === 'up';
+      const kIn = lit ? (want ? 0.55 + 0.45 * br : 0.8) : 0.08;
+      for (const m of CAPB.chevIn) m.material.opacity = 0.12 + 0.8 * kIn;
+      for (const o of CAPB.irisLamps) o.tgt = kIn;
+      const openIn = lit || (on && w.rs_ < RO.shelfS) ? 1 : 0, openOut = (on && w.rs_ >= RO.holdS - 1 && (w.kickHold >= 0 || w.kickDone)) || (w.rail < 0 && w.fromRail === RO.id && w.t - (w.relT || 0) < 0.6) ? 1 : 0;
+      for (const [I, o] of [[CAPB.irisIn, openIn], [CAPB.irisOut, openOut]]) { I.cur = step(I.cur, o, 0.25, 0.4); const dn = Math.min(1, I.cur / 0.3), sw = clamp((I.cur - 0.15) / 0.85, 0, 1); I.blades.forEach((b) => { b.position.y = -3.2 * dn; b.rotation.y = Math.PI / 2 * sw; }); I.glow.material.opacity = (I === CAPB.irisIn ? 0.35 * kIn : 0.45 * I.cur); }
+      const held = on && w.kickHold >= 0; CAPB.kick.cur = step(CAPB.kick.cur, held ? 1 : 0, 0.05, 0.3); CAPB.kick.mat.emissiveIntensity = 0.15 + 1.6 * CAPB.kick.cur;
+      const recent = w.rail < 0 && w.fromRail === RO.id && w.t - (w.relT || 0) < 2.5, kOut = recent || openOut ? 0.6 + 0.4 * br : 0.1;
+      for (const o of CAPB.exitLamps) o.tgt = kOut; for (const m of CAPB.chevOut) m.material.opacity = 0.12 + 0.8 * kOut;
+    }
     // the staging hatch: lit as the ball comes up it
     { const r = SIM.RAMP_T, up = w.rail === r.id && w.room === 5 && r.L - w.rs_ < 120, fl = g.stageAt != null && w.t - g.stageAt < SIM.K.FLOAT_T && w.room === 5; CAPB.hatchK = step(CAPB.hatchK || 0, up || fl ? 1 : 0, 0.08, 0.5); CAPB.hatchGlow.material.opacity = 0.1 + 0.5 * CAPB.hatchK; }
   };
@@ -7081,8 +7231,9 @@ export function create(o) {
     for (const [x, y] of CP.stars) occ.push({ c: [x, y, CP.starR + 3] });
     for (const T of SIM.RADIO) occ.push({ c: [T[0] + T[5] * 2, T[1] - y0 + T[6] * 2, 15] });
     occ.push({ b: [CP.lane.x, (CP.lane.y0 + CP.lane.y1) / 2, 1, 0, 6, (CP.lane.y1 - CP.lane.y0) / 2 + 6] });
-    // (and where the orbit's ring, high over the floor, hides it from the game's camera: its near half, seen up the table)
-    for (let a = 10; a <= 170; a += 4) { const p = SIM.ringAt(a); occ.push({ c: [p[0], p[1] - 0.62 * p[2], 16] }); }
+    // (and, since 2026-12-05, the orbit's lane and its curbs, the exit's iris with its lamps, and its chevrons)
+    for (const [x, y] of SIM.ORB.curb) occ.push({ c: [x, y, 6] });
+    occ.push({ c: [SIM.ORB.out[0], SIM.ORB.out[1], 30] }); for (const f of [1.9, 2.8, 3.7]) occ.push({ c: [SIM.ORB.out[0] - 1.8 * f, SIM.ORB.out[1] + 18 * f, 9] });
     for (const [a, b] of CP.alcove) occ.push({ b: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (b[0] - a[0]) / Math.hypot(b[0] - a[0], b[1] - a[1]), (b[1] - a[1]) / Math.hypot(b[0] - a[0], b[1] - a[1]), Math.hypot(b[0] - a[0], b[1] - a[1]) / 2 + 3, 5] });
 
     // ---- the way up: two arrows on the orbit's shot (the right flipper's) up to the GO gate, ORBIT in the lead ----
@@ -7813,7 +7964,8 @@ export function create(o) {
       if (CAPm && w.rail >= 0 && w.rail === SIM.RAMP_T.id && w.y < SIM.ROOMS[5].y0 + 1000 && w.rs_ >= (TNKB.feedRing || 0)) {
         const q = CAPB.ballAt(w.rs_); bx = q[0]; by = q[1]; h = q[2]; under = h < R - 1; ballFall.h = h;
       }
-      if (orbiting) { const r = SIM.RAMP_O, lap = r.L - r.joinS, sv = r.joinS + ((REDUCED ? 0 : (clock - CAPB.wonAt) * 300) % lap), q = SIM.railPos(r, sv); bx = q[0]; by = q[1]; h = q[2] + R; ballFall.h = h; }
+      // (since 2026-12-05 under the window's glass: off the kicker onto the well's floor and round the Earth, CAPB.wonBall)
+      if (orbiting && CAPB.wonBall) { const q = CAPB.wonBall(REDUCED ? 3 : clock - CAPB.wonAt); bx = q[0]; by = q[1]; h = q[2]; ballFall.h = h; under = true; }
       ball.position.set(WX(bx), h, WZ(by));
       const blobH = ENGm && w.room === 3 && floorH > 0 && floorH < deckOf(3) ? 0 : floorH;
       const up = Math.max(0, h - R - blobH), sz = 30 + up * 0.35;
@@ -7837,6 +7989,8 @@ export function create(o) {
       // (and a ball whose middle is under the floor it would shade casts nothing on it: the line from the tank runs on under the
       // hall's floor to its hatch over the right inlane, and with the ghost gone its shadow alone went on across the floor)
       if (under || h < blobH) ballBlob.visible = false;
+      // (the capsule's orbit, 2026-12-05: down in its trough and under the window's glass the ball's contact is not the floor's)
+      if (CAPm && w.rail >= 0 && w.rail === SIM.RAMP_O.id && (w.z || 0) < -0.5) ballBlob.visible = false;
     }
     // ---- flippers: the live ones a touch brighter ----
     for (let i = 0; i < flippers.length; i++) { const f = flippers[i]; f.g.rotation.y = -w.fa[i]; f.blob.rotation.y = -w.fa[i]; f.bodyMat.emissiveIntensity = w.fn[i] ? 0.08 : 0; }
@@ -8244,6 +8398,8 @@ export function create(o) {
     routeFails: () => fitRoute.fails.slice(),
     // (the capsule's: where the feed line's ball is drawn, under the floor and up the staging hatch; its parts' numbers)
     capBallAt: (sv) => (CAPB.ballAt ? CAPB.ballAt(sv) : null), capInfo: () => JSON.parse(JSON.stringify(CAPB.info)),
+    capState: () => (CAPB.irisIn ? { irisIn: CAPB.irisIn.cur, irisOut: CAPB.irisOut.cur, kick: CAPB.kick.cur } : null),
+    capWon: (tt) => (CAPB.wonBall ? CAPB.wonBall(tt) : null),
     // (2026-12-02) which of a room's inserts and labels a part of the machine hides from the camera as it stands: rays from the
     // camera to points on each (its centre and round its edge), against every solid in the scene; the floor itself (a hit
     // under 0.6 high), see-through glass and glows do not count. Returns each hidden one with the share of its points hidden.

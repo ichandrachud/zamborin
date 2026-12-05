@@ -131,6 +131,11 @@ const SIM = (function () {
     ROCKET_DOOR: true,    // tools only: false leaves the rocket's three ways up open from the start
     R_HITS: 2,            // the grey box's drills: hits on a drill's standup (each room's three; R3-R5 give them real parts)
     R_LIFT: 520,          // the rocket's ways up are pumped lines (the tank's bubble line): once in the mouth, the ball rides
+    // THE CAPSULE's ORBIT through the window (2026-12-05, the design pass's round 2). ORBIT_WIN: what a ride through the window
+    // does. 'exam' (the round 2 rules): only the ride that is the Orbit exam's last step wins the rocket; any other ride (the GO
+    // gate lit by two missions) scores, counts, and the kicker under the exit pops the ball back out. 'way': any ride wins (as
+    // the ring did until 2026-12-05). The shelf's speed, the kicker's hold and its kick, the ride's points.
+    ORBIT_WIN: 'exam', ORBIT_V: 400, KICK_HOLD: 0.4, KICK_V: 640, KICK_OUT: 150, ORBIT_RIDE_PTS: 25000,
     // THE ENGINES' RULES (R3, 2026-11-29). The owner: each screen "as intricate and engaging as Space cadet in terms of how
     // much has to be done or can be done". Measured then: Space Cadet runs about 14 goals at once, 7 kinds of reward that
     // change how you play, 7 ladders; every room here ran one checklist. So the engines get a RULES KIT (the other rooms
@@ -664,13 +669,26 @@ const SIM = (function () {
     life: { mouth: [410, 600], a: 35, half: 20 },
     vent: [540, 532], ventHole: 16,
     ventWire: [[540, 532, 44], [547, 596, 43], [538, 648, 41], [514, 690, 36], [499, 724, 22], [490, 748, 8], [486, 760, 1]],
-    // THE ORBIT: its mouth (the GO gate), its turn, its half width; the ring round the window (radius, low on the left 44,
-    // high on the right 96, joined at 124 degrees)
+    // THE ORBIT: its mouth (the GO gate), its turn, its half width.
     // (its mouth 40 between the posts' centres, 32 clear: the plan's 36 left 28 between the posts, and the ball is 30)
-    orbit: { mouth: [255, 585], a: -13, half: 20, R: 180, join: 124 },
+    // THROUGH THE WINDOW (2026-12-05, the design pass's round 2; until then a tilted ring over it): the GO lane a trough sunk
+    // `trough` into the floor, straight on from the mouth to the IRIS at `iris` from the window's centre; the ball drops through
+    // it and a port in the well's wall onto the SHELF (radius rS, from z0, down `pitch` a turn: a lap passes a ball and the shelf
+    // under the one above it) round the well's wall the other way, about 1.12 turns from the iris to the exit at aOut degrees
+    // (clockwise on the screen from its right); the KICKER there pops it out through a port and up a shaft to the EXIT iris in
+    // the floor at rOut, toward the flippers.
+    orbit: { mouth: [255, 585], a: -13, half: 20, trough: 12, bowl: 28, iris: 192, rS: 132, z0: -50, pitch: 38, aOut: 70, rOut: 184 },
     hatch: [300, 704],
   };
-  const ringAt = (a) => { const r = a * Math.PI / 180; return [CP.window[0] + CP.orbit.R * Math.cos(r), CP.window[1] + CP.orbit.R * Math.sin(r), 70 + 26 * Math.cos(r)]; };
+  // the orbit's ride through the window, from CP.orbit (room-local x, y; z over the floor): ORB
+  const ORB = (() => { const O = CP.orbit, Wc = CP.window, d = [Math.sin(O.a * Math.PI / 180), -Math.cos(O.a * Math.PI / 180)], M = O.mouth, D2R = Math.PI / 180;
+    // the iris: where the lane, straight on from the mouth, is `iris` from the window's centre
+    const ox = M[0] - Wc[0], oy = M[1] - Wc[1], b = ox * d[0] + oy * d[1], sI = -b - Math.sqrt(b * b - (ox * ox + oy * oy - O.iris * O.iris));
+    const I = [M[0] + d[0] * sI, M[1] + d[1] * sI], aI = Math.atan2(I[1] - Wc[1], I[0] - Wc[0]) / D2R;
+    const pol = (r, a, z) => [Wc[0] + Math.cos(a * D2R) * r, Wc[1] + Math.sin(a * D2R) * r, z];
+    // the shelf: from a0 (22 past the iris, the way the port turns) round to aOut a turn and more on, the angle falling
+    const a0 = aI - 22, span = a0 - (O.aOut - 360), shelfAt = (ph) => pol(O.rS, a0 - ph, O.z0 - O.pitch * ph / 360);
+    return { d, M, sI, I, aI, a0, span, turns: (aI - O.aOut + 360) / 360, pol, shelfAt, zEnd: O.z0 - O.pitch * span / 360, out: pol(O.rOut, O.aOut, 0) }; })();
   // (tools may try other layouts: ASCENT_EP, ASCENT_TP, ASCENT_HP, ASCENT_GP, JSON objects of keys to replace, read only under Node)
   if (typeof process !== 'undefined' && process.env && process.env.ASCENT_GP) Object.assign(GP, JSON.parse(process.env.ASCENT_GP));
   if (typeof process !== 'undefined' && process.env && process.env.ASCENT_EP) Object.assign(EP, JSON.parse(process.env.ASCENT_EP));
@@ -1266,13 +1284,35 @@ const SIM = (function () {
   // hole under the floor, round the sump, up through the hatch over the right inlane)
   const SPILLW = rail({ name: 'spillway', flat: true, lift: K.SPILL_V, fl0: 1, fl1: 0, pts: FP.spillway.map(([x, ly, z]) => [x, RY(4, ly), z]) });
   const DRAINL = rail({ name: 'drainLine', flat: true, lift: K.PIPE_V, fl0: 0, fl1: 0, pts: FP.drain.map(([x, ly, z]) => [x, RY(4, ly), z]) });
-  // THE ORBIT (2026-12-02, the capsule as a building): off the right flipper through the narrow GO gate, up onto the tilted
-  // ring round the window, and once round it (the win as it comes round to where it joined; the 3D keeps it circling)
-  const RAMP_O = (() => { const O = CP.orbit, d = [Math.sin(O.a * Math.PI / 180), -Math.cos(O.a * Math.PI / 180)], M = O.mouth, Y = (ly) => RY(5, ly);
-    const pts = [[M[0], Y(M[1]), 0], [M[0] + d[0] * 30, Y(M[1] + d[1] * 30), 19], [M[0] + d[0] * 60, Y(M[1] + d[1] * 60), 39], [228, Y(478), 46], [212, Y(440), 52]];
-    for (let a = O.join; a <= O.join + 360; a += 15) { const p = ringAt(a); pts.push([p[0], Y(p[1]), p[2]]); }
-    return rail({ name: 'orbit', mouth: O.half, side: 30, lift: K.R_LIFT, pts }); })();
-  RAMP_O.joinS = (() => { const J = ringAt(CP.orbit.join); let b = 0, bd = 1e9; for (let i = 0; i < RAMP_O.n / 2; i++) { const d = Math.hypot(RAMP_O.X[i] - J[0], RAMP_O.Y[i] - RY(5, J[1])); if (d < bd) { bd = d; b = i; } } return RAMP_O.S[b]; })();
+  // THE ORBIT (2026-12-05, through the window): off the right flipper through the narrow GO gate, along the trough, down
+  // through the iris and round the window's well on the shelf to the kicker (holdS), then out and up the exit's shaft to the
+  // floor (the win, the Orbit exam's last step, stops at the kicker). A pumped line at its own speeds (liftAt): R_LIFT in the
+  // trough, ORBIT_V round the shelf, KICK_V once kicked
+  const RAMP_O = (() => { const O = CP.orbit, d = ORB.d, M = O.mouth, Y = (ly) => RY(5, ly), T = O.trough, at = (s, z) => [M[0] + d[0] * s, Y(M[1] + d[1] * s), z];
+    const P = [at(0, 0), at(30, 0), at(50, -T * 0.6), at(70, -T), at(ORB.sI * 0.55, -T), at(ORB.sI - 10, -T), at(ORB.sI, -T - 1), at(ORB.sI, O.z0 + 2.5)];
+    // the port: under the floor and through the well's wall onto the shelf, turning the way it runs (2026-12-05: the throat
+    // drops the ball deep enough first that all of it passes under the bowl's floor, its top 5 under it, never through it)
+    for (const [r, a, z] of [[178, ORB.aI - 4, O.z0 + 2], [160, ORB.aI - 10, O.z0 + 1.2], [145, ORB.aI - 16, O.z0 + 0.5]]) { const q = ORB.pol(r, a, z); P.push([q[0], Y(q[1]), z]); }
+    for (let ph = 0; ; ph = Math.min(ORB.span, ph + 10)) { const q = ORB.shelfAt(ph); P.push([q[0], Y(q[1]), q[2]]); if (ph >= ORB.span) break; }
+    // out: through the wall's lower port to under the exit, up its shaft to the floor
+    for (const [r, z] of [[150, ORB.zEnd + 0.5], [168, ORB.zEnd + 3], [O.rOut, ORB.zEnd + 10], [O.rOut, -40], [O.rOut, -12], [O.rOut, 0]]) { const q = ORB.pol(r, O.aOut, z); P.push([q[0], Y(q[1]), z]); }
+    const r = rail({ name: 'orbit', mouth: O.half, side: 30, flat: true, lift: K.R_LIFT, fl0: 0, fl1: 0, pts: P });
+    const near = (q) => { let bI = 0, bd = 1e9; for (let i = 0; i < r.n; i++) { const dd = Math.hypot(r.X[i] - q[0], r.Y[i] - q[1], r.Z[i] - q[2]); if (dd < bd) { bd = dd; bI = i; } } return r.S[bI]; };
+    const kq = ORB.shelfAt(ORB.span); r.holdS = near([kq[0], Y(kq[1]), kq[2]]);
+    const sq = ORB.shelfAt(0); r.shelfS = near([sq[0], Y(sq[1]), sq[2]]);
+    r.dropS = near(at(ORB.sI, -T - 1));
+    r.liftAt = (s, w) => (s < r.dropS ? K.R_LIFT : s <= r.holdS + 0.01 || !w.kickDone ? K.ORBIT_V : K.KICK_V);
+    return r; })();
+  // its trough's curbs: a free ball on the floor meets them along both sides of the lane, round the iris at its end, and
+  // never rolls into it (the mouth, behind the GO gate, is its only way in)
+  // (the lane HW either side; at its end a round bowl, its curb BOWL round the iris, so the iris lies in a floor of its own)
+  { const d = ORB.d, M = CP.orbit.mouth, HW = CP.orbit.half, BOWL = CP.orbit.bowl, I = ORB.I, Y = (ly) => RY(5, ly), nx = -d[1], ny = d[0], C = [];
+    const sB = ORB.sI - Math.sqrt(BOWL * BOWL - HW * HW), P = (s, u) => [M[0] + d[0] * s + nx * u, Y(M[1] + d[1] * s + ny * u)];
+    for (let s = 30; s < sB; s += 12) C.push(P(s, HW)); C.push(P(sB, HW));
+    const f0 = Math.atan2(HW, sB - ORB.sI); for (let k = 0; k <= 24; k++) { const f = f0 - k * 2 * f0 / 24; C.push(P(ORB.sI + Math.cos(f) * BOWL, Math.sin(f) * BOWL)); }
+    for (let s = sB; s > 31; s -= 12) C.push(P(s, -HW));
+    C.push(P(30, -HW));
+    wall(C, { kind: 'curb5', draw: false, rad: 3 }); ORB.curb = C.map(([x, y]) => [x, y - ROOMS[5].y0]); }
   // THE LIFE SUPPORT RAMP (the capsule's start shot): off the left flipper, up onto the bay's deck to the checklist; THE VENT's
   // wire: from the hole in the bay's corner down the right wall into the right inlane
   const LIFE = (() => { const L = CP.life, d = [Math.sin(L.a * Math.PI / 180), -Math.cos(L.a * Math.PI / 180)], M = L.mouth, Y = (ly) => RY(5, ly);
@@ -1736,7 +1776,7 @@ const SIM = (function () {
                gateT: -1, doorHits: 0, drillT: [-1, -1, -1], hatchT: -1, hatchHits: 0, drillTT: [-1, -1, -1], rides: [0, 0],
                ballsLost: 0, lostAir: 0, extraBalls: 0, gateHT: -1, drillHT: [-1, -1, -1],
                misTries: { 0: [0, 0, 0, 0], 1: [0, 0, 0, 0], 2: [0, 0, 0, 0], 4: [0, 0, 0, 0], 5: [0, 0, 0, 0] }, misPass: { 0: [-1, -1, -1, -1], 1: [-1, -1, -1, -1], 2: [-1, -1, -1, -1], 4: [-1, -1, -1, -1], 5: [-1, -1, -1, -1] }, loops: 0, loopFails: 0, hoists: 0,
-               misFail: { 0: [[], [], [], []], 1: [[], [], [], []], 2: [[], [], [], []], 4: [[], [], [], []], 5: [[], [], [], []] }, laps: 0, trackFails: 0, vaults: 0, pumps: 0, valves: 0, feeds: 0, spills: 0, lifes: 0, vents5: 0,
+               misFail: { 0: [[], [], [], []], 1: [[], [], [], []], 2: [[], [], [], []], 4: [[], [], [], []], 5: [[], [], [], []] }, laps: 0, trackFails: 0, vaults: 0, pumps: 0, valves: 0, feeds: 0, spills: 0, lifes: 0, vents5: 0, orbitRides: 0,
                // the rocket
                roomDrains: 0, drainsR: [0, 0, 0], rocketHits: 0, necksR: [0, 0], liftT: -1, stageT: -1, orbitT: -1, orbited: false, rocketT0: -1,
                drillRT: [[-1, -1, -1], [-1, -1, -1], [-1, -1, -1]],
@@ -2215,6 +2255,12 @@ const SIM = (function () {
     g.balls += K.STAGE_BALL;
     score(w, 250000); note(w, 'Orbit', 'big'); shot(w, 'neck'); ev(w, 'win');
   }
+  // a ride through the window that does not win (2026-12-05, ORBIT_WIN 'exam'): points, counted, and told what does win
+  function orbitRide(w) {
+    w.stats.orbitRides++; score(w, K.ORBIT_RIDE_PTS);
+    const M = w.g.M[5], ex = M.run === EXAM;
+    note(w, 'Orbit ride  ' + fmt(K.ORBIT_RIDE_PTS) + (ex ? '' : M.passed[EXAM] >= 0 ? '' : '. The Orbit mission wins the rocket'), 'big'); ev(w, 'misStep');
+  }
   // the next machine, in the same game: its first room's ball waits on the left flipper, a full tank
   function nextStage(w) {
     const g = w.g; if (g.stage + 1 >= STAGES.length) return false;
@@ -2601,7 +2647,7 @@ const SIM = (function () {
     w.rv += a * DT;
     if (r.tube != null) w.rv -= w.rv * Math.min(1, (K.WATER_K + K.WATER_Q * Math.abs(w.rv)) * DT);
     // a bubble line: the pool's way up is a pipe the bubbles push the ball along
-    const lift = r === RAMP_F ? (w.g.E.fuelPumped || w.stackJoin ? K.FUEL_LIFT : 0) : r.tube != null ? (ventOn(w, r.tube) ? K.TUBE_LIFT : 0) : r === RAMP_G ? (w.rs_ > r.loopS[1] ? K.CLIMB_LIFT : 0) : r.lift;
+    const lift = r === RAMP_F ? (w.g.E.fuelPumped || w.stackJoin ? K.FUEL_LIFT : 0) : r.tube != null ? (ventOn(w, r.tube) ? K.TUBE_LIFT : 0) : r === RAMP_G ? (w.rs_ > r.loopS[1] ? K.CLIMB_LIFT : 0) : r.liftAt ? r.liftAt(w.rs_, w) : r.lift;
     if (lift && w.rv < lift) w.rv += (lift - w.rv) * Math.min(1, 6 * DT);
     if (r.flat && lift) w.rv = lift;                                       // (a chain lift runs at its own speed, up or level)
     if (v0 > 0 && w.rv < 0 && slope >= 0) w.rv = 0;
@@ -2626,6 +2672,20 @@ const SIM = (function () {
     if (r === PUMP && !w.pumpDone && w.rs_ + w.rv * DT >= r.holdS) {
       w.rs_ = r.holdS; w.pumpHold = 0; w.railT = 0; ev(w, 'hole'); w.stats.pumps++; score(w, 2500); shot(w, 'pump'); mis(w, 4, 'pump');
       if (!openMenu(w, 4)) note(w, 'LOX pump  2,500', 'score');
+      return;
+    }
+    // THE CAPSULE's ORBIT (2026-12-05): its kicker at the shelf's end, under the exit. The Orbit exam's last step (or any ride,
+    // ORBIT_WIN 'way') wins there and the ball stays under the glass; any other ride is held KICK_HOLD, then kicked out
+    if (r === RAMP_O && w.kickHold >= 0) {
+      w.kickHold += DT; w.rv = 0; w.rs_ = r.holdS; w.railT = 0; const p = railPos(r, w.rs_); w.x = p[0]; w.y = p[1]; w.z = p[2];
+      if (w.kickHold >= K.KICK_HOLD) { w.kickHold = -1; w.kickDone = true; w.rv = K.KICK_V; ev(w, 'holeOut'); shot(w, 'orbitKick'); }
+      return;
+    }
+    if (r === RAMP_O && !w.kickDone && w.rs_ + w.rv * DT >= r.holdS) {
+      w.rs_ = r.holdS; const p = railPos(r, w.rs_); w.x = p[0]; w.y = p[1]; w.z = p[2];
+      const st = misStep(w, 5);
+      if (K.ORBIT_WIN === 'way' || (st && st.part === 'up')) { mis(w, 5, 'up'); orbit(w); return; }
+      w.kickHold = 0; w.railT = 0; ev(w, 'hole'); orbitRide(w);
       return;
     }
     const s0 = w.rs_;
@@ -2712,7 +2772,9 @@ const SIM = (function () {
       shot(w, 'chute'); ev(w, 'holeOut');
       release(w, r.X[r.n - 1], r.Y[r.n - 1], 10 * jit(w, 0.5), 160 * jit(w, 0.1), r.fl1);
     } else if (r === RAMP_O) {
-      mis(w, 5, 'up'); orbit(w);
+      // (2026-12-05) up out of the exit iris, toward the flippers
+      w.kickDone = false; ev(w, 'holeOut');
+      release(w, r.X[r.n - 1], r.Y[r.n - 1], (rng(w) - 0.6) * 60, K.KICK_OUT * jit(w, 0.15), 0);
     } else if (r === LIFE) {
       toClip(w);
     } else if (r === VENTR) {
@@ -2865,6 +2927,7 @@ const SIM = (function () {
         if (r === TRACK) { w.lapFull = true; score(w, 1000); shot(w, 'trackIn'); }
         if (r === SIMR) { w.simHold = -1; w.simDone = false; shot(w, 'simIn'); }
         if (r === PUMP) { w.pumpHold = -1; w.pumpDone = false; shot(w, 'pumpIn'); }
+        if (r === RAMP_O) { w.kickHold = -1; w.kickDone = false; shot(w, 'orbitIn'); }
         if (r.tube != null) shot(w, 'tube' + r.tube);
         return true;
       }
@@ -3149,7 +3212,7 @@ const SIM = (function () {
       return rocketOpen(w, 1) ? 'Up to the capsule' : 'Shoot the pump'; }
     // (the capsule's missions since 2026-12-02: as the fuel tanks')
     if (w.room === 5) { const M5 = w.g.M[5]; if (M5.menu) return 'Choose: ' + MISSIONS[5][M5.sel].name; if (M5.run >= 0) return MISSIONS[5][M5.run].steps[M5.step].say;
-      return rocketOpen(w, 2) ? 'Ride into orbit' : 'Shoot the life support ramp'; }
+      return rocketOpen(w, 2) && K.ORBIT_WIN === 'way' ? 'Ride into orbit' : rocketOpen(w, 2) ? 'Life support ramp: choose Orbit' : 'Shoot the life support ramp'; }
     // the training rooms: the menu, the mission running and its part, else the start shot or the way up
     const M = w.g.M[w.room];
     if (M && M.menu) return 'Choose: ' + MISSIONS[w.room][M.sel].name;
@@ -3189,7 +3252,7 @@ const SIM = (function () {
     EP, KIT, MULTS, LVL_PTS, SKILL_GAUGE, VALVES, PUMPS, UMB, THROTTLE, FREE_DROP, GAUGES, VENTS_E, RAMP_F, POSTS, pumpOn, ventLit, ventTurn,
     ENG, LOX_DOWN, RAMP_E2, CHUTE_E, STACK_HOLE, loxUp,
     FP, TNK, FEED_DOWN, PUMP, SPILLW, DRAINL, VALVE, BOLTS, VENT4, BOTTLES, FRAMES, boltLit, TGAUGES, LEAKS,
-    CP, CAP, LIFE, VENTR, CLIP, VENT5, STARS, FANS, RADIO, starLit, ringAt,
+    CP, CAP, LIFE, VENTR, CLIP, VENT5, STARS, FANS, RADIO, starLit, ORB,
     _rules: { refill, hitBumper, hitDrop, hitStand, catchBall, graduate, footDrain, railEnd, enterRail, completeDrill, passLane, completeDrillT, ride, loseBall, newBall, completeDrillH,
       completeDrillR, staging, orbit, roomDrain, armKick, fuelRide, bankE, gaugeE, ventE, laneSetE, stepKit,
       boltHit, bottleHit, gaugeHitF, leakHit, laneSetF, feedRide, valveIn, stepKitF,

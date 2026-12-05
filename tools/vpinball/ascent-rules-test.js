@@ -519,8 +519,26 @@ const capAt = (x, ly, vx, vy, fl) => { const w = rocketAt(5, x, ly, vx, vy); w.g
   const w = capAt(300, 500); startMis(w, 5, 3); R.hitDrop(w, 24); w.t = S.K.STAR_T * 2 + 0.1; R.starHit(w, S.starLit(w)); R.mis(w, 5, 'life'); const open = S.rocketOpen(w, 2) || w.g.gateRAt[2] === w.t;
   R.enterRail(w, S.RAMP_O, 600); run(w, 8, (q) => q.phase !== 'play');
   ok(open && w.phase === 'won' && w.g.M[5].passed[3] >= 0, 'Orbit, the exam: a radio switch, the lit star, the life support ramp open the GO gate at once; the orbit passes it'); }
-{ const w = rocketAt(5, 300, 500); w.g.gateRAt[2] = 0; const b = w.g.balls; R.enterRail(w, S.RAMP_O, 600); run(w, 8, (q) => q.phase !== 'play');
-  ok(w.phase === 'won' && w.stats.orbited && w.g.balls === b + K.STAGE_BALL && Math.abs(S.heightM(w.g.minY) - 60) < 0.01, 'the capsule\'s loop made: orbit, a ball more, 60 m'); }
+{ // (the exam's winning ride, 2026-12-05: it stops at the kicker, under the glass on the shelf)
+  const w = capAt(300, 500); startMis(w, 5, 3); R.hitDrop(w, 24); w.t = S.K.STAR_T * 2 + 0.1; R.starHit(w, S.starLit(w)); R.mis(w, 5, 'life'); const b = w.g.balls;
+  R.enterRail(w, S.RAMP_O, 600); let at = null; run(w, 8, (q) => { if (q.phase === 'won' && !at) at = [q.x, q.y, q.z]; return q.phase !== 'play'; });
+  const C = S.CP.window, rr = at && Math.hypot(at[0] - C[0], at[1] - S.ROOMS[5].y0 - C[1]);
+  ok(w.phase === 'won' && w.stats.orbited && w.g.balls === b + K.STAGE_BALL && Math.abs(S.heightM(w.g.minY) - 60) < 0.01 && at && Math.abs(rr - S.CP.orbit.rS) < 2 && at[2] < -60,
+    'the capsule\'s orbit made (the exam\'s ride): orbit, a ball more, 60 m; the ball stopped on the shelf under the glass, ' + (at ? 'r ' + rr.toFixed(1) + ', z ' + at[2].toFixed(1) : 'nowhere')); }
+{ // THE WINDOW's RIDE (2026-12-05): the GO gate lit by two missions, not the exam: the kicker pops the ball out of the exit iris
+  const w = capAt(300, 500); w.g.gateRAt[2] = 0; const p0 = w.g.points; R.enterRail(w, S.RAMP_O, 600); let held = 0;
+  run(w, 8, (q) => { if (q.kickHold >= 0) held += 1 / HZ; return q.rail < 0; });
+  const O = S.ORB.out;
+  ok(w.phase === 'play' && w.rail < 0 && w.stats.orbitRides === 1 && w.g.points - p0 >= K.ORBIT_RIDE_PTS && Math.abs(held - K.KICK_HOLD) < 0.05 && Math.hypot(w.x - O[0], w.y - S.ROOMS[5].y0 - O[1]) < 1 && w.vy > 0 && w.fl === 0,
+    'a ride through the window with the GO gate lit by two missions: ' + K.ORBIT_RIDE_PTS + ' points, counted, held ' + held.toFixed(2) + ' s on the kicker, then out of the exit iris heading down'); }
+{ // (ORBIT_WIN 'way': any ride wins, as the ring did)
+  const W0 = K.ORBIT_WIN; K.ORBIT_WIN = 'way'; const w = capAt(300, 500); w.g.gateRAt[2] = 0; const b = w.g.balls; R.enterRail(w, S.RAMP_O, 600); run(w, 8, (q) => q.phase !== 'play'); K.ORBIT_WIN = W0;
+  ok(w.phase === 'won' && w.g.balls === b + K.STAGE_BALL, 'ORBIT_WIN way: any ride through the window wins'); }
+{ // the trough's curbs: a ball rolled across the lane from either side bounces off them and never gets in
+  const d = S.ORB.d, M = S.CP.orbit.mouth, mid = [M[0] + d[0] * 100, M[1] + d[1] * 100], nx = -d[1], ny = d[0]; let inside = 0, rode = 0;
+  for (const sd of [1, -1]) for (const v of [200, 500, 900]) { const w = capAt(mid[0] + sd * nx * 60, mid[1] + sd * ny * 60, -sd * nx * v, -sd * ny * v);
+    run(w, 1.2, (q) => { const ux = q.x - (M[0] + d[0] * 100), uy = q.y - S.ROOMS[5].y0 - (M[1] + d[1] * 100); const sl = 100 + ux * d[0] + uy * d[1]; if (Math.abs(ux * nx + uy * ny) < 18 && sl > 30 && sl < S.ORB.sI + 20 && q.rail < 0) inside++; if (q.rail === S.RAMP_O.id) rode++; return false; }); }
+  ok(inside === 0 && rode === 0, 'the GO lane\'s trough: a ball rolled at it from either side, slow or fast, bounces off its curbs (' + inside + ' steps inside)'); }
 { const w = at(255, 640); w.cfA = S.CF.loadAng; R.catchBall(w); for (let i = 0; i < HZ * 8 && w.phase !== 'won'; i++) S.stepOnce(w); const b = w.g.balls;
   const went = S.nextStage(w); ok(went && w.g.stage === 1 && w.phase === 'held' && w.room === 3 && w.g.balls === b && w.g.o2 === K.O2_MAX, 'training complete, on into the rocket: the same game, its ball held on the pad');
   ok(!S.nextStage(Object.assign(w, { phase: 'won' })), 'there is no machine after the rocket yet'); }
@@ -708,7 +726,9 @@ console.log('solid ramps');
   // (the plunger's tube runs low in its own walled lane; only its end, over the gym, counts)
   for (const r of S.RAILS) { if (!r.solid) continue;
     for (let i = 0; i < r.n; i++) if (r.Z[i] < K.RAMP_CLEAR && r.S[i] > r.lowIn && r.S[i] < r.lowOut && r !== S.TUBE) { bad.push(r.name + '@' + r.S[i].toFixed(0)); break; } }
-  ok(bad.length === 0 && S.RAILS.filter((r) => r.solid).length === 11, 'every ramp (the loop the ninth, the gym\'s running track the tenth, the capsule\'s life support ramp the eleventh; the hoist, its feed and the lines under the floors are lifts) is ' + K.RAMP_CLEAR + ' over the table except at its walled ends' + (bad.length ? ' (low: ' + bad.join(', ') + ')' : '')); }
+  // (the capsule's orbit since 2026-12-05 is a trough sunk in the floor and a ride under the window's glass, walled by curbs: no
+  // longer a ramp over the table)
+  ok(bad.length === 0 && S.RAILS.filter((r) => r.solid).length === 10, 'every ramp (the loop the eighth, the gym\'s running track the ninth, the capsule\'s life support ramp the tenth; the hoist, its feed, the lines under the floors and the capsule\'s orbit are lifts) is ' + K.RAMP_CLEAR + ' over the table except at its walled ends' + (bad.length ? ' (low: ' + bad.join(', ') + ')' : '')); }
 // a ball thrown at a ramp's low end, square to it, from each side that has room: it comes back, never through
 const sideOf = (r, sv) => { const p = S.railPos(r, sv), q = S.railPos(r, sv + 3), a = S.railPos(r, sv - 3), tx = q[0] - a[0], ty = q[1] - a[1], l = Math.hypot(tx, ty); return { p, nx: ty / l, ny: -tx / l }; };
 const clearAt = (x, y, rid) => S.SEG.every((g) => { if (g[5] === -2) return true; const dx = g[2] - g[0], dy = g[3] - g[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - g[0]) * dx + (y - g[1]) * dy) / l2)); return Math.hypot(x - g[0] - t * dx, y - g[1] - t * dy) > K.R + g[6] + 2; })
