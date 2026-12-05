@@ -1615,8 +1615,8 @@ export function create(o) {
   // GATES: hinged flaps on a wire between two posts
   // ============================================================
   const gates = [];
-  function hinged(ax, ay, bx, by, h, drop, mat, base) {
-    const b0 = base || 0; h += b0;
+  function hinged(ax, ay, bx, by, h, drop, mat, base, postR) {
+    const b0 = base || 0, PR = postR || 1.9; h += b0;
     const mx = (ax + bx) / 2, my = (ay + by) / 2, len = Math.hypot(bx - ax, by - ay), ang = Math.atan2(by - ay, bx - ax);
     const holder = new Group(); holder.position.set(WX(mx), h, WZ(my)); holder.rotation.y = -ang; scene.add(holder);
     // (in a soft room, 2026-12-04: the flap and its band rounded plates, the wire and the posts finer, so they read round)
@@ -1625,10 +1625,12 @@ export function create(o) {
     const swing = new Group(); holder.add(swing);
     const flap = new Mesh(soft ? new RoundedBoxGeometry(len - 6, drop, 1.6, 2, 0.7) : new BoxGeometry(len - 6, drop, 1.6), mat || M.satin); flap.position.y = -drop / 2 - 1; swing.add(flap);
     const band = new Mesh(soft ? new RoundedBoxGeometry(len - 6, 2.4, 1.9, 2, 0.9) : new BoxGeometry(len - 6, 2.4, 1.9), M.chrome); band.position.y = -drop + 0.4; swing.add(band);
-    for (const [x, y] of [[ax, ay], [bx, by]]) { put('chrome', placed(new CylinderGeometry(2.2, 2.2, h + 2 - b0, 10 * sg), x, y, b0 + (h + 2 - b0) / 2)); put('chrome', placed(new SphereGeometry(2.8, 10 * sg, 6 * sg, 0, Math.PI * 2, 0, Math.PI / 2), x, y, h + 2)); }
+    // (2026-12-05: the posts 1.9 round, inside the physics' end of the gate (2): at 2.2 a ball against the gate's end stood 0.2 in them)
+    for (const [x, y] of [[ax, ay], [bx, by]]) { put('chrome', placed(new CylinderGeometry(PR, PR, h + 2 - b0, 10 * sg), x, y, b0 + (h + 2 - b0) / 2)); put('chrome', placed(new SphereGeometry(2.8, 10 * sg, 6 * sg, 0, Math.PI * 2, 0, Math.PI / 2), x, y, h + 2)); }
     castShadow((c) => { c.lineWidth = 3; c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke(); }, h, 0.4, null, my);
     inv('moving', mx, my, 'gate');
-    return { swing, a: 0, v: 0 };
+    // (push: the flap's own numbers for flapClear: from 1 to drop + 1 down from the bar, 0.95 half thick (its band), w either side)
+    return { swing, a: 0, v: 0, push: { hold: holder, r0: 1, r1: drop + 1, half: 0.95, w: (len - 6) / 2 } };
   }
   // the plunger lane's exit: one way, out of the tube and into the gym
   // (the hall's doorway flap, 2026-12-01: on the gallery, at the deck's height)
@@ -1637,13 +1639,52 @@ export function create(o) {
   // flap itself, in the door's red with lit heads on its posts: THE TOWER DOOR)
   const onDeckFlap = (G) => (ENGm && G.rail != null && (G.rail === SIM.LOX_DOWN.id || G.rail === SIM.RAMP_F.id) ? ENGm.deck : 0);
   for (const G of SIM.GATES) { if (TNKm && G.rail != null && G.rail === SIM.FEED_DOWN.id) continue;
-    const hall = HPm && G === SIM.GATES[SIM.HALL.flap]; const dk = onDeckFlap(G), g = hinged(G.a[0], G.a[1], G.b[0], G.b[1], dk ? 33 : 30, dk ? 27 : 24, std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 }), hall ? HPm.deck : dk || 0); g.G = G; gates.push(g); }
+    // (2026-12-05: where a ball rolls on under the bar (its floor, the hall's deck), the bar is 2 higher and the flap 2 longer: at 30
+    // over its floor the ball's top, 30 up, stood 1.4 into the bar. Not across a ride that ends higher, over the line (the gym ramp's
+    // end, at 30: its ball sits on the bar), nor under a raised floor (the tank's gantry, the fuel deck), where no ball comes)
+    const hall = HPm && G === SIM.GATES[SIM.HALL.flap], low = G.rail == null ? G.room !== 1 || G === SIM.GATES[0] : G.rail === SIM.SPILLW.id;
+    // (2026-12-05: the spillway's gate is 32 long and the ball 30 across, between walls 1 round: the ball leaving it passes 16.0 from
+    // each post's middle, so there the posts are 0.9 round (at 1.9 it stood 0.9 into both, every time it came down the spillway))
+    const pr = G.rail != null && G.rail === SIM.SPILLW.id ? 0.9 : 1.9;
+    const dk = onDeckFlap(G), g = hinged(G.a[0], G.a[1], G.b[0], G.b[1], dk ? 33 : low ? 32 : 30, dk ? 27 : low ? 26 : 24, std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 }), hall ? HPm.deck : dk || 0, pr); g.G = G; gates.push(g); }
   // across the neck's ramp, over the flap: the ball pushes it up the ramp (and back, if it rolls back)
   let neckGate = null;
   {
     const s = 14, p = SIM.railPos(RG, s), hw = 33;
-    neckGate = hinged(p[0] - hw, p[1], p[0] + hw, p[1], p[2] + 31, 26, std({ color: 0xE8ECF2, metalness: 0.7, roughness: 0.25 }));
+    // (2026-12-05: 5 higher, the flap 5 longer: at 31 over the ramp the ball climbing on past it, the ramp rising a third as fast as it
+    // runs, stood 1.2 into the bar 10 beyond it; at 36 the bar is 1.3 clear of it)
+    neckGate = hinged(p[0] - hw, p[1], p[0] + hw, p[1], p[2] + 36, 31, std({ color: 0xE8ECF2, metalness: 0.7, roughness: 0.25 }));
     neckGate.s = s;
+  }
+  // A FLAP NEVER STANDS IN THE BALL (2026-12-05, the owner's rule: a ball never passes through a solid part). The angles at which a
+  // flap (r0 to r1 down from its bar, half thick, w either side of its middle) would be in the drawn ball are one span, lo to hi.
+  // A flap over the ball (riding on it as the ball goes out under it) stays at hi or higher; a flap short of the ball (shut with
+  // the ball outside it, or dropping behind a ball that has gone out) at lo or lower. A flap the ball has come into this frame goes
+  // the shorter way out of it (the ball pushes it aside, it does not jump over), and a one-way flap only outward: it cannot swing in
+  // past its line, so a ball coming out under it lifts it over the ball.
+  // A ball against a shut flap from outside therefore does not lift it (the physics keeps that ball 17 from its line, clear of the
+  // flap). The swing the game gives the flap when the ball goes through (a0) is kept as the least it stands, so it still bounces;
+  // let go by the ball, a flap falls back at most FLAP_FALL a second instead of snapping down (at once with reduced motion).
+  // (FLAP_MAX2: a flap that swings both ways, the neck's, over a ramp as steep as a third: it rides on over a ball climbing away)
+  const FLAP_FALL = 8, FLAP_MAX = 1.75, FLAP_MAX2 = 2.4, vFl = new Vector3();
+  function flapClear(gt, a0, two, dt) {
+    const P = gt.push, cur = gt.cur || 0; let tgt = a0, lo = null, hi = null;
+    if (P && ball.visible) {
+      if (!P.inv) { P.hold.updateWorldMatrix(true, false); P.inv = P.hold.matrixWorld.clone().invert(); }
+      const q = vFl.copy(ball.position).applyMatrix4(P.inv), ex = Math.max(0, Math.abs(q.x) - P.w);
+      if (ex < R && q.y * q.y + q.z * q.z < (P.r1 + R + P.half) * (P.r1 + R + P.half)) {
+        const cl = P.half + Math.sqrt(R * R - ex * ex), cl2 = cl * cl, aM = two ? FLAP_MAX2 : FLAP_MAX, a1 = two ? -aM : 0;
+        const inBall = (a2) => { const dz = Math.sin(a2), dy = -Math.cos(a2), al = clamp(q.z * dz + q.y * dy, P.r0, P.r1), ez = q.z - dz * al, ey = q.y - dy * al; return ez * ez + ey * ey < cl2; };
+        for (let a2 = aM; a2 >= a1; a2 -= 0.004) if (inBall(a2)) { hi = a2 + 0.004; break; }
+        if (hi != null) { for (let a2 = a1; a2 <= hi; a2 += 0.004) if (inBall(a2)) { lo = a2 - 0.004; break; }
+          let over = cur >= hi ? true : cur <= lo ? false : hi - cur < cur - lo;
+          if (!two && lo < 0) over = true;
+          tgt = over ? Math.max(a0, hi) : Math.min(a0, lo); } }
+    }
+    // away from rest at once (the ball or the game's swing lifts it); back toward rest at most FLAP_FALL a second, never into the ball
+    let nx = (tgt >= 0 ? tgt >= cur && cur >= 0 : tgt <= cur && cur <= 0) ? tgt : cur > tgt ? Math.max(tgt, cur - (REDUCED ? 9 : FLAP_FALL * dt)) : Math.min(tgt, cur + (REDUCED ? 9 : FLAP_FALL * dt));
+    if (hi != null && nx > lo && nx < hi) nx = tgt;
+    gt.cur = nx; return nx;
   }
 
   // ============================================================
@@ -7468,18 +7509,13 @@ export function create(o) {
     // ---- the treadmill runs ----
     for (const b of belts) b.tex.offset.x = (b.tex.offset.x - b.B.v * dt / 48) % 1;
     // ---- gates swing as the ball pushes through ----
-    for (const gt of gates) { const age = t - w.gateT[SIM.GATES.indexOf(gt.G)]; let a = REDUCED || age < 0 ? 0 : 1.15 * (age < 0.06 ? age / 0.06 : Math.exp(-(age - 0.06) / 0.22));
-      // (a flap with push (the fuel tanks' tower door's): while the ball comes on its ride, or has just been let go off its end or gone out through it, the flap
-      // stands at least where it clears the ball: the least angle above every angle at which the flap (from r0 to r1 down from its
-      // bar, half thick) would be in the ball. A ball against it from outside does not lift it: the flap is shut, out only)
-      const P = gt.push; if (P && ball.visible && (w.rail === P.rail || (w.rail < 0 && w.fromRail === P.rail && w.t - w.relT < 0.8) || (age >= 0 && age < 0.6))) { const q = P.hold.worldToLocal(ball.position.clone());
-        if (Math.abs(q.x) < P.w + R) { const cl = R + P.half; let need = 0;
-          for (let a2 = 1.6; a2 >= -1.6; a2 -= 0.004) { const dz = Math.sin(a2), dy = -Math.cos(a2), along = clamp(q.z * dz + q.y * dy, P.r0, P.r1), ez = q.z - dz * along, ey = q.y - dy * along;
-            if (ez * ez + ey * ey < cl * cl) { need = a2 + 0.004; break; } }
-          a = Math.max(a, need); } }
-      gt.swing.rotation.x = -a; }
+    // (2026-12-05, every flap, a ball never passes through a solid part: each flap stands where it clears the drawn ball, flapClear)
+    for (const gt of gates) { const age = t - w.gateT[SIM.GATES.indexOf(gt.G)], a0 = REDUCED || age < 0 ? 0 : 1.15 * (age < 0.06 ? age / 0.06 : Math.exp(-(age - 0.06) / 0.22));
+      gt.swing.rotation.x = -flapClear(gt, a0, false, dt); }
+    // (the neck's flap swings both ways: up the ramp ahead of a ball going up, down it ahead of one rolling back; on the world's
+    // clock, as the others, so it stands still while the game is paused)
     { const G = neckGate, on = w.rail === RG.id ? w.rs_ - G.s : 999, want = Math.abs(on) < 20 ? Math.sign(w.rv || 1) * 1.2 : 0;
-      G.a += (want - G.a) * (1 - Math.exp(-rdt * (want ? 30 : 5))); G.swing.rotation.x = REDUCED ? 0 : G.a; }
+      G.a += (want - G.a) * (1 - Math.exp(-dt * (want ? 30 : 5))); G.swing.rotation.x = -flapClear(G, REDUCED ? 0 : -G.a, true, dt); }
     // ---- the gym's gate: its lamps light as each mission's light arrives (the first and second passed, the Fitness test;
     // 2026-12-01, they were its three drills'); the way earned rolls the shutter up (GATE_DROP), the ramp lights up ----
     const gateLights = [];
