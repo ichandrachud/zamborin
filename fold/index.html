@@ -61,11 +61,12 @@
     .game-info strong { color: var(--text); font-weight: 600; }
     .game-info a { color: #4DC3FF; }
     @media (max-width: 720px) { .game-info { padding: 8px 18px 40px; } .game-info h1 { font-size: 24px; } }
-    /* Phones (2026-12-05, the owner): the page stays pinned under the game and nothing on it selects or zooms;
-       the guide below opens from the rules card's 'Read the full guide'. shared/guide.js, shared/chrome.css. */
+    /* Phones (2026-12-05, the owner): Fold has no rules card to carry 'Read the full guide', so its page is left
+       scrollable down to the guide below (body.guide-scrolls). Only the game itself refuses a pinch and the
+       long-press callout. shared/guide.js, shared/chrome.css. */
   </style>
 </head>
-<body class="game-content-page">
+<body class="game-content-page guide-scrolls">
   <header class="site-header">
     <a class="brand" href="/" aria-label="Zamborin Games home">
       <img class="brand-logo" src="../images/zamborin-logo.svg?v=2" alt="Zamborin" />

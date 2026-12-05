@@ -19,6 +19,12 @@
    (when the game sets it) says the card fits. Console errors are counted
    throughout, the site's third-party scripts excepted.
 
+   A page the owner left scrollable (body.guide-scrolls: Fold, which has no
+   rules card) is measured as one: the page scrolls down to its guide, a swipe
+   on the game does not move it, the game refuses a pinch, a two-finger move
+   and the callout while the guide's text answers all three, no link is wanted
+   at any size and there is no "Back to the game".
+
    Every touch goes through Input.dispatchTouchEvent, the input path, never a
    call into the game. Serves --root itself (default: this checkout), so a null
    test is: --root <a copy of the old build>.
@@ -152,6 +158,56 @@ const LINK = `(() => { const G = window.ZAM_GUIDE; const L = G && G.link; return
 const openRules = async (p) => p.ev(`(async () => { const G = window.ZAM_GUIDE; if (!G || typeof G.openRules !== 'function') return false;
   await G.openRules(); await new Promise((r) => setTimeout(r, 450)); return true; })()`);
 
+// A pinch, a callout or a two-finger move that starts on `sel`: refused?
+const refusedOn = (sel, type) => `(() => { const t = document.querySelector('${sel}'); if (!t) return null;
+  const e = ${type === 'contextmenu' ? "new MouseEvent('contextmenu', { bubbles: true, cancelable: true })" : "new Event('" + type + "', { bubbles: true, cancelable: true })"};
+  t.dispatchEvent(e); return e.defaultPrevented; })()`;
+
+// The page the owner left scrollable (body.guide-scrolls).
+async function scrollPage(p, base, game, R) {
+  const fail = (m) => R.fails.push(m);
+  const [W, H] = PHONE;
+  R.mode = 'scrolls';
+  let s = await p.ev(STATE);
+  R.extent = s.ext; if (!(s.ext > 0)) fail('the page does not scroll (the guide cannot be reached)');
+  R.wanted = await p.ev(`window.ZAM_GUIDE ? ZAM_GUIDE.wanted() : null`);
+  if (R.wanted !== false) fail(`a link is wanted (${R.wanted})`);
+  // a swipe that starts on the game does not move the page
+  const g = await p.ev(`(() => { const r = document.getElementById('game').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()`);
+  const gx = g[0] + g[2] / 2, gy0 = g[1] + g[3] * 0.72, gy1 = g[1] + g[3] * 0.22;
+  await p.drag(gx, gy0, gx, gy1, 12); await sleep(400);
+  s = await p.ev(STATE); R.swipe = s.y; if (s.y) fail(`a swipe on the game scrolled the page ${s.y}px`);
+  await p.ev(`window.scrollTo(0, 0)`); await sleep(100);
+  // the guide is reached by scrolling, all the way to its top
+  await p.ev(`document.querySelector('.game-info').scrollIntoView({ block: 'start' })`); await sleep(300);
+  s = await p.ev(STATE); R.toGuide = { y: s.y, infoTop: s.infoTop };
+  if (!(s.y > 100) || Math.abs(s.infoTop) > 40) fail(`the guide is not reached by scrolling (y ${s.y}, guide top ${s.infoTop})`);
+  await p.ev(`window.scrollTo(0, 0)`); await sleep(100);
+  // the game does not select, call out or zoom; the guide's text does
+  R.select = { game: await p.ev(`getComputedStyle(document.querySelector('.game-wrap')).userSelect`),
+               guide: await p.ev(`getComputedStyle(document.querySelector('.game-info')).userSelect`) };
+  if (R.select.game !== 'none') fail(`the game selects (${R.select.game})`);
+  if (R.select.guide === 'none') fail('the guide text does not select');
+  R.contextmenu = { game: await p.ev(refusedOn('#game', 'contextmenu')), guide: await p.ev(refusedOn('.game-info p', 'contextmenu')) };
+  if (R.contextmenu.game !== true) fail('contextmenu on the game not refused');
+  if (R.contextmenu.guide !== false) fail('contextmenu on the guide refused');
+  R.gesture = { game: await p.ev(refusedOn('#game', 'gesturestart')), guide: await p.ev(refusedOn('.game-info p', 'gesturestart')) };
+  if (R.gesture.game !== true) fail('gesturestart on the game not refused');
+  if (R.gesture.guide !== false) fail('gesturestart on the guide refused (the guide cannot be zoomed)');
+  await p.ev(`window.__tm2 = null; window.addEventListener('touchmove', (e) => { if (e.touches.length > 1) window.__tm2 = e.defaultPrevented; }, { passive: true })`);
+  const cy = g[1] + g[3] / 2;
+  await p.touch('touchStart', [[gx - 40, cy], [gx + 40, cy]]); await sleep(20);
+  for (let i = 1; i <= 4; i++) { await p.touch('touchMove', [[gx - 40 - i * 15, cy], [gx + 40 + i * 15, cy]]); await sleep(16); }
+  await p.touch('touchEnd', []); await sleep(200);
+  R.twoFinger = await p.ev(`window.__tm2`);
+  if (R.twoFinger !== true) fail(`two-finger move on the game not refused (${R.twoFinger})`);
+  R.backLinks = await p.ev(`document.querySelectorAll('.guide-back').length`);
+  if (R.backLinks) fail(`${R.backLinks} "Back to the game" on a page with no pin`);
+  R.errors = p.errors.slice();
+  if (R.errors.length) fail(`${R.errors.length} console errors`);
+  return R;
+}
+
 async function phone(p, base, game) {
   const R = { game, fails: [] };
   const fail = (m) => R.fails.push(m);
@@ -159,6 +215,7 @@ async function phone(p, base, game) {
   await p.size(W, H, true);
   if (!(await p.load(`${base}/${game}/`))) fail('splash never went');
   p.clearErrors();
+  if (await p.ev(`document.body.classList.contains('guide-scrolls')`)) return scrollPage(p, base, game, R);
   // the lock
   let s = await p.ev(STATE);
   R.extent = s.ext; if (s.ext > 0) fail(`page scrolls ${s.ext}px`);
@@ -243,6 +300,14 @@ async function sweep(p, base, game) {
     await p.size(w, h, touch);
     await p.load(`${base}/${game}/`);
     const row = { size: `${w}x${h}${touch ? '' : ' mouse'}` };
+    if (await p.ev(`document.body.classList.contains('guide-scrolls')`)) {
+      // left scrollable: the guide can be scrolled to and no link is wanted
+      row.wanted = await p.ev(`window.ZAM_GUIDE ? ZAM_GUIDE.wanted() : null`);
+      row.ext = await p.ev(`Math.max(0, document.scrollingElement.scrollHeight - window.innerHeight)`);
+      row.ok = row.wanted === false && row.ext > 0;
+      if (!row.ok) row.err = row.wanted !== false ? `link wanted (${row.wanted})` : 'page does not scroll';
+      out.push(row); continue;
+    }
     const ok = await openRules(p);
     if (!ok) { row.err = 'no openRules'; out.push(row); continue; }
     row.wanted = await p.ev(`ZAM_GUIDE.wanted()`);
@@ -277,7 +342,8 @@ await Promise.all(Array.from({ length: Math.min(JOBS, queue.length) }, async () 
       results.push(r);
       const bad = (r.sizes || []).filter((x) => !x.ok).map((x) => x.size + (x.err ? ` (${x.err})` : x.fits === false ? ' (card does not fit)' : x.link !== x.wanted ? ` (link ${x.link}, wanted ${x.wanted})` : ' (link off screen)'));
       const fitN = (r.sizes || []).filter((x) => x.fits != null).length;
-      console.log(`${(r.fails.length || bad.length) ? 'FAIL' : 'ok  '} ${g.padEnd(9)} swipe ${r.swipe ?? '-'}  card-scroll ${r.scrolls ? (r.fingerScroll ? 'finger' : 'NO-FINGER') : 'none'}  extent ${r.extent ?? '-'}  link ${r.link ? r.link.w + 'x' + r.link.h : '-'} ${r.contrast ? r.contrast + ':1' : ''}  tap ${r.afterTap ? (r.afterTap.open ? 'opens' : 'NO') : '-'}  back ${r.afterBack ? (!r.afterBack.open && !r.afterBack.y ? 'pins' : 'NO') : '-'}  sizes ${r.sizes ? (r.sizes.length - bad.length) + '/' + r.sizes.length : '-'}  fit-detector ${r.sizes ? (fitN ? fitN + ' sizes' : 'none') : '-'}  errors ${(r.errors || []).length}`);
+      if (r.mode === 'scrolls') console.log(`${(r.fails.length || bad.length) ? 'FAIL' : 'ok  '} ${g.padEnd(9)} SCROLLS  page ${r.extent ?? '-'}px  guide ${r.toGuide ? (r.toGuide.y > 100 && Math.abs(r.toGuide.infoTop) <= 40 ? 'reached' : 'NOT reached') : '-'}  game-swipe ${r.swipe ?? '-'}  game refuses ${['contextmenu', 'gesture'].filter((k) => r[k] && r[k].game).concat(r.twoFinger ? ['two-finger'] : []).join('+') || 'nothing'}  guide allows ${['contextmenu', 'gesture'].filter((k) => r[k] && r[k].guide === false).join('+') || 'nothing'}  sizes ${r.sizes ? (r.sizes.length - bad.length) + '/' + r.sizes.length : '-'}  errors ${(r.errors || []).length}`);
+      else console.log(`${(r.fails.length || bad.length) ? 'FAIL' : 'ok  '} ${g.padEnd(9)} swipe ${r.swipe ?? '-'}  card-scroll ${r.scrolls ? (r.fingerScroll ? 'finger' : 'NO-FINGER') : 'none'}  extent ${r.extent ?? '-'}  link ${r.link ? r.link.w + 'x' + r.link.h : '-'} ${r.contrast ? r.contrast + ':1' : ''}  tap ${r.afterTap ? (r.afterTap.open ? 'opens' : 'NO') : '-'}  back ${r.afterBack ? (!r.afterBack.open && !r.afterBack.y ? 'pins' : 'NO') : '-'}  sizes ${r.sizes ? (r.sizes.length - bad.length) + '/' + r.sizes.length : '-'}  fit-detector ${r.sizes ? (fitN ? fitN + ' sizes' : 'none') : '-'}  errors ${(r.errors || []).length}`);
       for (const f of r.fails) console.log('       - ' + f);
       for (const b of bad) console.log('       - ' + b);
       for (const e of (r.errors || []).slice(0, 3)) console.log('       ! ' + String(e).slice(0, 160));

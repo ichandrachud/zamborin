@@ -31,6 +31,13 @@
 
    iOS Safari zooms whatever the viewport tag says, so its gesture events and
    any two-finger move are refused while the page is pinned.
+
+   A PAGE THAT KEEPS ITS SCROLL: <body class="game-content-page guide-scrolls">.
+   Fold has no rules card to carry the link, and the owner chose (2026-12-05)
+   to leave its page scrollable rather than give it one. There the page is
+   never pinned and no link is wanted: the guide is reached by scrolling, as
+   before. Only the game itself (.game-wrap) still refuses a pinch, a two-finger
+   move and the long-press callout; the guide's text selects and zooms.
    ============================================================ */
 (function () {
   'use strict';
@@ -43,8 +50,17 @@
   function info() { return doc.querySelector('.game-info'); }
   function isGamePage() { var B = body(); return !!B && B.classList.contains('game-content-page'); }
   function isOpen() { var B = body(); return !!B && B.classList.contains('guide-open'); }
+  // A game page the owner left scrollable (Fold): never pinned.
+  function scrolls() { var B = body(); return !!B && B.classList.contains('guide-scrolls'); }
   // The page is pinned: a game page under the breakpoint with the guide shut.
-  function pinned() { return mq.matches && isGamePage() && !isOpen(); }
+  function pinned() { return mq.matches && isGamePage() && !scrolls() && !isOpen(); }
+  // Refuse this zoom or callout: anywhere on a pinned page; on a page that
+  // scrolls, only on the game.
+  function guarded(e) {
+    if (pinned()) return true;
+    var t = e && e.target;
+    return mq.matches && isGamePage() && scrolls() && !!(t && t.closest && t.closest('.game-wrap'));
+  }
 
   var last = null;                // the canvas and points the last link was drawn at
   var api = {
@@ -58,9 +74,10 @@
        guide cannot be scrolled to) and there is a guide to open. An embed has
        none: embed mode hides .game-info. */
     wanted: function () {
-      return mq.matches && isGamePage() && !root.classList.contains('embed') && !!info();
+      return mq.matches && isGamePage() && !scrolls() && !root.classList.contains('embed') && !!info();
     },
     pinned: pinned,
+    scrolls: scrolls,
     isOpen: isOpen,
 
     /* Draw the link centred on cx in a row ROW high whose top is y, in the
@@ -158,12 +175,12 @@
 
   // ---------- while pinned, nothing answers but the game ----------
   ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (ev) {
-    doc.addEventListener(ev, function (e) { if (pinned()) e.preventDefault(); }, { passive: false });
+    doc.addEventListener(ev, function (e) { if (guarded(e)) e.preventDefault(); }, { passive: false });
   });
   doc.addEventListener('touchmove', function (e) {
-    if (pinned() && e.touches && e.touches.length > 1) e.preventDefault();
+    if (e.touches && e.touches.length > 1 && guarded(e)) e.preventDefault();
   }, { passive: false });
-  doc.addEventListener('contextmenu', function (e) { if (pinned()) e.preventDefault(); });
+  doc.addEventListener('contextmenu', function (e) { if (guarded(e)) e.preventDefault(); });
 
   // Scrolled back up to the game: pin it again.
   window.addEventListener('scroll', function () {
@@ -183,7 +200,8 @@
   }
   function addBackLinks() {
     var el = info();
-    if (!el || !isGamePage() || el.querySelector('.guide-back')) return;
+    // A page that scrolls has no pinned game to go back to.
+    if (!el || !isGamePage() || scrolls() || el.querySelector('.guide-back')) return;
     el.insertBefore(backLink(), el.firstChild);
     el.appendChild(backLink());
   }

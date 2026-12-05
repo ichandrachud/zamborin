@@ -396,6 +396,30 @@ body.focus-mode #game { width: 100%; height: 100%; }
   }
   body.game-content-page.guide-open .site-footer { display: flex; }
   body.game-content-page .guide-back { display: inline-flex; margin: 16px 0 4px; }
+
+  /* Fold keeps its scroll (body.guide-scrolls, the owner, 2026-12-05): it has
+     no rules card to carry the link, so its guide is reached by scrolling, as
+     before. The page is never pinned and the guide's text selects; only the
+     game does not select or call out (shared/guide.js also keeps a pinch and
+     a two-finger move off the game). */
+  body.game-content-page.guide-scrolls {
+    position: static;
+    overflow: visible;
+    height: auto;
+    width: auto;
+    top: auto;
+    left: auto;
+    touch-action: auto;
+    -webkit-user-select: auto;
+    user-select: auto;
+    -webkit-touch-callout: default;
+  }
+  body.game-content-page.guide-scrolls .site-footer { display: flex; }
+  body.game-content-page.guide-scrolls .game-wrap {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
 }
 
 /* "Back to the game", which shared/guide.js puts at the guide's top and end:
