@@ -7465,7 +7465,7 @@ export function create(o) {
   // ============================================================
   // BLOOM: a bright pass at half size, separable blurs, added back (climb's)
   // ============================================================
-  const FX = { on: true, rt: null, h1: null, h2: null, q1: null, q2: null };
+  const FX = { on: true, glow: true, rt: null, h1: null, h2: null, q1: null, q2: null };
   {
     const fsGeo = new BufferGeometry();
     fsGeo.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
@@ -7496,6 +7496,15 @@ export function create(o) {
         #include <colorspace_fragment>
         gl_FragColor.a = clamp(c.a + (1.0 - c.a) * max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)), 0.0, 1.0);
       }`, { tScene: { value: null }, tB1: { value: null }, tB2: { value: null }, uK: { value: 0.85 } }, true);
+    // (the glow off: the same picture as the composite with no bloom added, so the parts keep the shaders they were built with)
+    FX.plain = mk(`uniform sampler2D tScene; varying vec2 vUv;
+      void main() {
+        vec4 c = texture2D(tScene, vUv);
+        gl_FragColor = vec4(c.rgb, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        gl_FragColor.a = clamp(c.a + (1.0 - c.a) * max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)), 0.0, 1.0);
+      }`, { tScene: { value: null } }, true);
   }
   const rtOpt = (extra) => Object.assign({ type: HALF_FLOAT, minFilter: LINEAR, magFilter: LINEAR, depthBuffer: false, generateMipmaps: false }, extra || {});
   function sizeFX() {
@@ -7513,6 +7522,10 @@ export function create(o) {
     if (!FX.on) { renderer.setRenderTarget(null); renderer.render(scene, camera); FX.calls = renderer.info.render.calls; FX.tris = renderer.info.render.triangles; return; }
     const [W, H, hw, hh, qw, qh] = FX.size;
     renderer.setRenderTarget(FX.rt); renderer.clear(); renderer.render(scene, camera); FX.calls = renderer.info.render.calls; FX.tris = renderer.info.render.triangles;
+    // (the quality ladder's glow off, 2026-12-06: the parts still draw into the glow's target and only the bloom is left out. Drawn
+    // straight onto the screen instead, every part needed a second shader (the screen's tone and colour done in the part, not
+    // after): ~46 new shaders built in one frame, 11.6 s frozen on the owner's iPhone 20 s into a first visit)
+    if (!FX.glow) { FX.plain.uniforms.tScene.value = FX.rt.texture; pass(FX.plain, null); return; }
     const B = FX.bright.uniforms; B.tSrc.value = FX.rt.texture; B.uTexel.value.set(1 / W, 1 / H); pass(FX.bright, FX.h1);
     const U = FX.blur.uniforms;
     U.tSrc.value = FX.h1.texture; U.uDir.value.set(1 / hw, 0); pass(FX.blur, FX.h2);
@@ -7791,8 +7804,8 @@ export function create(o) {
     const t0 = performance.now(), rt = FX.on ? FX.rt : null;
     renderer.setRenderTarget(rt);
     while (BOOT.units.length && performance.now() - t0 < 8) { const o = BOOT.units.shift(); if (o.children.length && cnt24(o)) { const kids = o.children; o.children = []; BOOT.cps.push(renderer.compileAsync(o, camera, scene)); o.children = kids; } else BOOT.cps.push(renderer.compileAsync(o, camera, scene)); BOOT.goes++; }
-    // (the glow's three passes: two drawn into its own targets, the last onto the screen)
-    if (!BOOT.units.length && FX.on && FX.rt) { for (const [m, tg] of [[FX.bright, FX.h1], [FX.blur, FX.h1], [FX.comp, null]]) if (m) { FX.quad.material = m; renderer.setRenderTarget(tg); BOOT.cps.push(renderer.compileAsync(FX.quad, camera, FX.scene)); } }
+    // (the glow's passes: two drawn into its own targets, the composite onto the screen, and the composite without the glow)
+    if (!BOOT.units.length && FX.on && FX.rt) { for (const [m, tg] of [[FX.bright, FX.h1], [FX.blur, FX.h1], [FX.comp, null], [FX.plain, null]]) if (m) { FX.quad.material = m; renderer.setRenderTarget(tg); BOOT.cps.push(renderer.compileAsync(FX.quad, camera, FX.scene)); } }
     renderer.setRenderTarget(null);
     const dt = performance.now() - t0; BOOT.issueMs += dt; BOOT.issueMax = Math.max(BOOT.issueMax, dt);
     if (BOOT.units.length) { setTimeout(bootIssue, 0); return; }
@@ -8282,7 +8295,7 @@ export function create(o) {
       // then the picture, as before)
       if (slow > 90 && !FX.hold) {
         if (SHD.on && SHD.lvl === 0) { shadowStep(); slow = 0; }
-        else if (FX.on) { FX.on = false; slow = 0; }
+        else if (FX.glow) { FX.glow = false; slow = 0; }
         else if (SHD.on && SHD.lvl === 1) { shadowStep(); slow = 0; }
         else if (prWant - prDrop > 1) { prDrop += 0.25; slow = 0; reSize = true; }
         else if (SHD.on && SHD.lvl === 2) { shadowStep(); slow = 0; }
@@ -8295,7 +8308,7 @@ export function create(o) {
   function stats(reset) {
     const gp = st.gaps.slice().sort((a, b) => a - b), q = (f) => gp.length ? +gp[Math.min(gp.length - 1, Math.floor(gp.length * f))].toFixed(2) : 0;
     const out = { frames: st.frames, cpuAvgMs: +(st.cpu / Math.max(1, st.frames)).toFixed(2), cpuMaxMs: +st.cpuMax.toFixed(2), frameMedMs: q(0.5), frameP95Ms: q(0.95),
-      calls: FX.calls, tris: FX.tris, painted: painted.slice(), pixelRatio: renderer.getPixelRatio(), bloom: FX.on, shadows: SHD.on ? (SHD.dead ? 'off' : SHD.lvl) : null };
+      calls: FX.calls, tris: FX.tris, painted: painted.slice(), pixelRatio: renderer.getPixelRatio(), bloom: FX.on && FX.glow, shadows: SHD.on ? (SHD.dead ? 'off' : SHD.lvl) : null };
     if (reset) { st.frames = 0; st.cpu = 0; st.cpuMax = 0; st.gaps.length = 0; st.tPrev = 0; }
     return out;
   }
@@ -8315,6 +8328,8 @@ export function create(o) {
       FX.hold = !!mode; FX.on = !mode;
     },
     draw: () => draw(),
+    // the ladder's glow step by hand (a test: the shaders built before and after it)
+    glow(on) { if (on != null) FX.glow = !!on; return FX.glow; },
     noWords(on) { NOWORDS = !!on; INSS.forEach((q) => q.paint()); paintApron(); paintSign(); },
     attract(on) { for (const q of INSS) q.ctl.attract = on == null ? null : !!on; },
     tone: () => Object.assign({}, toneStat),
