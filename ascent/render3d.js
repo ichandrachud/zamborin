@@ -56,7 +56,7 @@ import {
   CylinderGeometry, SphereGeometry, TorusGeometry, BoxGeometry, RoundedBoxGeometry, PlaneGeometry, CircleGeometry, RingGeometry, LatheGeometry,
   MeshStandardMaterial, MeshBasicMaterial, CanvasTexture, Color, Vector2, Vector3, Matrix4, Quaternion,
   DirectionalLight, HemisphereLight, PMREMGenerator, SRGBColorSpace, AdditiveBlending, MeshPhysicalMaterial,
-  DoubleSide, BackSide, RepeatWrapping, DynamicDrawUsage, ShaderMaterial, WebGLRenderTarget, DataTexture,
+  DoubleSide, BackSide, RepeatWrapping, DynamicDrawUsage, ShaderMaterial, WebGLRenderTarget, DataTexture, PCFShadowMap,
 } from './assets/three-r186.min.js';
 const ACES = 4, HALF_FLOAT = 1016, LINEAR = 1006, NEAREST = 1003;
 
@@ -426,7 +426,11 @@ function sweepFaces(gb, pts, prof, opts) {
     const tdx = pts[i === 0 ? 1 : n - 1][0] - pts[i === 0 ? 0 : n - 2][0], tdy = pts[i === 0 ? 1 : n - 1][1] - pts[i === 0 ? 0 : n - 2][1], tl = Math.hypot(tdx, tdy) || 1;
     const sg = i === 0 ? -1 : 1, nx = sg * tdx / tl, nz = sg * tdy / tl;
     const ids = []; for (let j = 0; j < m; j++) { const a = at(i, j); ids.push(gb.v(WX(a[0]), a[1], WZ(a[2]), nx, 0, nz)); }
-    for (let j = 1; j < m - 1; j++) gb.tri(ids[0], ids[j], ids[j + 1]);
+    // (o.capStrip, 2026-12-05: a profile of a top run and a bottom run back, point for point (a channel's dished floor): its end
+    // closed in strips across, top to bottom. A fan from its first point crossed over the dish, and at the ice run's end on the
+    // deck stood 3.8 into the ball)
+    if (o.capStrip) for (let j = 0; j < m / 2 - 1; j++) gb.quad(ids[j], ids[j + 1], ids[m - 2 - j], ids[m - 1 - j]);
+    else for (let j = 1; j < m - 1; j++) gb.tri(ids[0], ids[j], ids[j + 1]);
   }
 }
 const boxProf = (hw, y0, y1, c) => { const o = c || 0; return [[o + hw, y1], [o + hw, y0], [o - hw, y0], [o - hw, y1]]; };
@@ -750,6 +754,55 @@ export function create(o) {
   const ballEnv = makeEnv(new Color('#5E5650'), new Color('#8C8780'), new Color('#C9CED8'));
   const key = new DirectionalLight(0xFFF1E0, 1.25); key.position.set(-LX * 1000, 1000, -LY * 1000); scene.add(key, key.target);
   scene.add(new HemisphereLight(0xE8EEFF, 0x1A2236, 0.55));
+  // ---------- SHADOWS AND CHROME (2026-12-05, the owner: "Objects are not casting shadows on the floor or other objects as they
+  // should and it is making everything look like it is floating and look very plasticky and fake. I am also missing the chrome
+  // feel of real pinball machines"). The plan's steps 1-4 (sketches/2026-12-04-shadows-chrome/PLAN.md), the fuel tanks only, ON
+  // ONLY WITH ?shadows=1 until the owner approves it. (1) Real shadows from the key light: a shadow map (PCF, soft), its
+  // orthographic camera fitted to the fuel tanks while they are in view, 2048 on a desktop and 1024 on a phone; every solid
+  // part casts and every lit surface takes them, the painted floor and the deck too (their painting is emitted light, which a
+  // shadow map does not darken: SHD.shadeEmissive darkens it by the shadow the key light finds there). The sun a little lower
+  // than the painted shadows' (1.3 times their offset), so that from the game's camera a shadow reaches out from under its part.
+  // (2) The painted silhouettes kept only as contact shadows, tight and dark at each part's foot. (3) Chrome: a second room to
+  // mirror for every metal in the fuel tanks, near black with hard bright strips in it (the cabinet's light rails down both
+  // sides, the backbox over the top, warm bulbs low), blurred only by each metal's own roughness; chrome's roughness halved and
+  // its metal 1. The ball keeps its own room to mirror (it read too dark in this one; &ballchrome=1 shows it). (4) The shadow
+  // map is drawn only while the fuel tanks are in view, every SHD.every frames (1: the ball moves every frame; &shevery=2 halves
+  // its cost, its shadow a frame behind). Harness knobs, by address, for the look only: shsun (the sun's offset, 1.3), shkey (the
+  // key's raise, 1.25), shek (how far the painting darkens in shadow, 0.55), shnofloor=1 (the floor takes none)
+  const SHADOWS = !!TNKm && typeof location !== 'undefined' && /[?&]shadows=1(&|$)/.test(location.search);
+  const QV = (k, d) => { const m = typeof location !== 'undefined' && new RegExp('[?&]' + k + '=([0-9.]+)').exec(location.search); return m ? +m[1] : d; };      // (harness: a number from the address)
+  const SUNK = QV('shsun', 1.3), SHEK = QV('shek', 0.55);
+  const SHD = { on: SHADOWS, inR4: null, every: +((typeof location !== 'undefined' && /[?&]shevery=(\d+)/.exec(location.search)) || [0, 1])[1], ballChrome: /[?&]ballchrome=1/.test(typeof location !== 'undefined' ? location.search : ''), dir: new Vector3(-LX * SUNK, 1, -LY * SUNK).normalize(), env: null, pairs: [], done: false, n: 0 };
+  if (SHADOWS) {
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap; renderer.shadowMap.autoUpdate = false;
+    const ms = MODE === 'mobile' ? 1024 : 2048; key.shadow.mapSize.set(ms, ms); key.shadow.bias = -0.0006; key.shadow.normalBias = 0.9; key.shadow.radius = MODE === 'mobile' ? 2.5 : 3.5;
+    key.castShadow = true;
+    SHD.env = (() => {
+      // (its floor the playfield under the parts, warm and lit, which a part's sides mirror; a dark band at the horizon, the
+      // cabinet's walls, the hard line across every piece of chrome; over it a dim cabinet with the light in it)
+      const s = new Scene(), sph = new SphereGeometry(100, 48, 32), pos = sph.attributes.position, col = [];
+      const K = [[-1, '#806A5A'], [-0.35, '#6E5C50'], [-0.06, '#4A4038'], [0, '#0E0F13'], [0.07, '#22262E'], [0.5, '#3A3F4A'], [1, '#505662']].map(([y, h]) => [y, new Color(h)]);
+      for (let i = 0; i < pos.count; i++) { const y = pos.getY(i) / 100; let c = K[K.length - 1][1]; for (let k = 1; k < K.length; k++) if (y <= K[k][0]) { c = K[k - 1][1].clone().lerp(K[k][1], (y - K[k - 1][0]) / (K[k][0] - K[k - 1][0])); break; } col.push(c.r, c.g, c.b); }
+      sph.setAttribute('color', new Float32BufferAttribute(col, 3)); s.add(new Mesh(sph, new MeshBasicMaterial({ side: BackSide, vertexColors: true })));
+      const strip = (w, h, p, hex, k) => { const m = new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ color: new Color(hex).multiplyScalar(k), side: DoubleSide })); m.position.set(p[0], p[1], p[2]); m.lookAt(0, 0, 0); s.add(m); };
+      // the cabinet's light rails, both sides, the length of the table, just over the horizon; two lamps overhead along it; the
+      // backbox over its top; the apron's warm lamps; a warm and a cool bulb low
+      strip(8, 170, [-80, 22, 0], '#FFF1DC', 6.0); strip(8, 170, [80, 22, 0], '#FFF1DC', 5.2);
+      strip(4, 160, [-26, 92, 0], '#FFFFFF', 5.0); strip(4, 160, [26, 92, 0], '#FFFFFF', 5.0);
+      strip(70, 26, [0, 42, -84], '#E6EEFF', 4.2); strip(64, 7, [0, 26, 92], '#FFD3A0', 3.0);
+      strip(12, 12, [-84, 10, 34], '#FF9A5A', 3.4); strip(10, 10, [84, 8, -42], '#7FB2FF', 3.2);
+      const pm = new PMREMGenerator(renderer), tex = pm.fromScene(s, 0.004).texture; pm.dispose(); return tex; })();
+    // (a painted surface's emitted light darkened where the key light finds a shadow: by its shadowed share of the key's direct
+    // light, k of the way; that share is the direct light it got over what it would have got unshadowed, worked out as three.js's
+    // RE_Direct_Physical works it: a lit point 1, null-tested on screen)
+    SHD.shadeEmissive = (mat, k) => { const prev = mat.onBeforeCompile, pk = mat.customProgramCacheKey;
+      mat.onBeforeCompile = (sh, r) => { if (prev) prev.call(mat, sh, r);
+        sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nvec3 shPaint = totalEmissiveRadiance;')
+          .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0\n{ vec3 shL = directionalLights[0].direction, shH = normalize(shL + geometryViewDir); float shNl = saturate(dot(geometryNormal, shL));\n' +
+            '  vec3 shFull = directionalLights[0].color * shNl * BRDF_Lambert(material.diffuseContribution) * (1.0 - F_Schlick(material.specularColor, material.specularF90, saturate(dot(geometryViewDir, shH))));\n' +
+            '  float shA = dot(shFull, vec3(1.0)), shB = dot(reflectedLight.directDiffuse, vec3(1.0)), shF = shA > 1e-5 ? clamp(shB / shA, 0.0, 1.0) : 1.0;\n  totalEmissiveRadiance -= shPaint * (1.0 - shF) * ' + k.toFixed(2) + '; }\n#endif'); };
+      mat.customProgramCacheKey = () => (pk ? pk.call(mat) : '') + '|shE' + k; mat.needsUpdate = true; };
+  }
 
   // ---------- materials ----------
   const std = (p) => new MeshStandardMaterial(p);
@@ -996,7 +1049,12 @@ export function create(o) {
     const soft = SOFTY(yb + 1);
     for (const [a, b] of spans) {
       const top = new GB(), side = new GB();
-      prism(top, [[a, yb - 12], [b, yb - 12], [b, yb + (soft ? 4 : 14)], [a, yb + (soft ? 4 : 14)]], 0, SLAB_H, { sideGB: side });
+      // (2026-12-05: its corners at the drain's mouth cut 2 by 2 along the funnels' lines: square, each stood 1.4 past its funnel's
+      // end, and a ball running off the funnel into the drain went through it)
+      const yf = yb + (soft ? 4 : 14), pl = [[a, yb - 12], [b, yb - 12], [b, yf], [a, yf]];
+      if (b === 262) pl.splice(1, 1, [b - 2, yb - 12], [b, yb - 10]);
+      if (a === 338) pl.splice(0, 1, [a, yb - 10], [a + 2, yb - 12]);
+      prism(top, pl, 0, SLAB_H, { sideGB: side });
       if (soft) sweepFaces(side, [[a, yb], [b, yb]], () => { const o = [[-4, SLAB_H]]; for (let k = 1; k <= 8; k++) { const t = k / 8 * Math.PI / 2; o.push([-4 - 7 * Math.sin(t), SLAB_H - 7 + 7 * Math.cos(t)]); } o.push([-11, 0], [-4, 0]); return o; }, { smooth: true });
       put('slabTop', top.geo()); put('slab', side.geo());
       const cg = new GB(); tube3(cg, [[a + 2, yb - 12, SLAB_H - 2], [b - 2, yb - 12, SLAB_H - 2]], 2.4, 8, { caps: true }); put('chrome', cg.geo());
@@ -1244,6 +1302,17 @@ export function create(o) {
   // ============================================================
   const rp = (r, step, s0, s1) => { const out = [], a = s0 || 0, b = s1 == null ? r.L : s1; for (let s = a; s < b + step * 0.5; s += step) { const q = Math.min(s, b), p = SIM.railPos(r, q); out.push([p[0], p[1], p[2], q]); } return out; };
   const railPts = (r, step) => rp(r, step).map((p) => [p[0], p[1], p[2] + R, p[3]]);
+  // (2026-12-05) THE FLOOR A RIDING BALL ROLLS ON. A ball on a rail is drawn upright, its centre R over its path; on a slope, and
+  // over a crest, its underside reaches lower than its path under it (by R(sec - 1) on a slope), so a floor drawn at the path's
+  // height stood in it: the girder's 8.9 deep where it tips over, the ice run's 3.2 at its steep end. rollEnv(r) gives, at any
+  // (x, y) near the line at s, the highest a floor can be and clear every place of the ball within 40 along (min over the
+  // ball's places within R across of z + R - sqrt(R^2 - d^2)); farther along is another turn of the line, not this floor
+  const rollEnv = (r) => { const B = []; for (let s = 0; s <= r.L + 1e-6; s += 0.5) { const p = SIM.railPos(r, Math.min(s, r.L)); B.push([p[0], p[1], p[2], s]); }
+    return (x, y, s) => { let m = Infinity; const k0 = Math.max(0, Math.floor((s - 40) / 0.5)), k1 = Math.min(B.length - 1, Math.ceil((s + 40) / 0.5));
+      for (let k = k0; k <= k1; k++) { const b = B[k], d2 = (b[0] - x) * (b[0] - x) + (b[1] - y) * (b[1] - y); if (d2 < R * R) m = Math.min(m, b[2] + R - Math.sqrt(R * R - d2)); } return m; }; };
+  // (the floor's top at a sample p = [x, y, z, s] of plan laterals L: the lowest of the envelope across it, at half and full its
+  // half width w, less its dish there)
+  const rollTop = (env, p, L, w, dip) => { let m = Infinity; for (const f of [-1, -0.5, 0, 0.5, 1]) { const l = f * w * 0.7; m = Math.min(m, env(p[0] + L[0] * l, p[1] + L[1] * l, p[3]) - (dip || 0) * (l / w) * (l / w)); } return m; };
   // a cage of four rods round the ball's path, on hoops: it reads as a wire ramp however the path turns
   function cage(r, s0, every) {
     const pts = railPts(r, 5).filter((p) => p[3] >= (s0 || 0));
@@ -1638,7 +1707,8 @@ export function create(o) {
   // (the fuel tanks' diverter chute, 2026-12-02: its flap on the fuel deck. Since the tower door, 2026-12-04, the room draws that
   // flap itself, in the door's red with lit heads on its posts: THE TOWER DOOR)
   const onDeckFlap = (G) => (ENGm && G.rail != null && (G.rail === SIM.LOX_DOWN.id || G.rail === SIM.RAMP_F.id) ? ENGm.deck : 0);
-  for (const G of SIM.GATES) { if (TNKm && G.rail != null && G.rail === SIM.FEED_DOWN.id) continue;
+  // (2026-12-05: and the pump line's end flap, on the fuel deck, is the ice run's: THE ICE RUN's END)
+  for (const G of SIM.GATES) { if (TNKm && G.rail != null && (G.rail === SIM.FEED_DOWN.id || G.rail === SIM.PUMP.id)) continue;
     // (2026-12-05: where a ball rolls on under the bar (its floor, the hall's deck), the bar is 2 higher and the flap 2 longer: at 30
     // over its floor the ball's top, 30 up, stood 1.4 into the bar. Not across a ride that ends higher, over the line (the gym ramp's
     // end, at 30: its ball sits on the bar), nor under a raised floor (the tank's gantry, the fuel deck), where no ball comes)
@@ -2303,7 +2373,9 @@ export function create(o) {
       // MOULDED (2026-11-30): a plastic blade with every edge rounded (the rounding catches the light along its top and
       // down its corners), its printed top toward the player, its face to the ball in the plastic's own colour, the sides a
       // shade darker. It was an iron box with a picture on top: a flat strip.
-      const len = half * 2 + 8, th = 11, col = new Color(DROP_COL[kind]);
+      // (2026-12-05: 9.6 thick, from 11: its face stood 0.5 in front of the physics' line (the drop's bar, rad 5), in the ball
+      // that rolls up against it)
+      const len = half * 2 + 8, th = 9.6, col = new Color(DROP_COL[kind]);
       const faceMat = std({ map: FACES[kind], roughness: 0.3, metalness: 0.15, emissive: 0xFFFFFF, emissiveMap: FACES[kind], emissiveIntensity: 0.1 });
       const front = std({ color: col, roughness: 0.28 }), side = std({ color: col.clone().multiplyScalar(0.5), roughness: 0.36 });
       body.add(atPos(new Mesh(new RoundedBoxGeometry(len, 30, th, 2, 3.2), [side, side, faceMat, side, front, side]), 0, 16, 0));
@@ -4237,6 +4309,13 @@ export function create(o) {
     const DPo = cleanPoly(roundPoly(DPo0, DPo0.map((p, i) => (i < 2 ? 0.01 : i === faceS.length + 2 ? 8 : 6)), 6));
     const onDeck = (x, y) => inPoly(DECKP, x, y);
     TNKB.onDeck = onDeck;
+    // (2026-12-05) A BALL GOING OVER THE DECK'S EDGE. The spillway's line falls from 7 inside the deck's edge, so the ball, drawn
+    // R over it, sank up to 3.3 into the deck's rolled edge and its side as it left. Drawn, it rolls over the edge as a ball does:
+    // its centre no nearer the edge than R. The lowest its centre can be at (x, y): DK + R on the deck, DK + sqrt(R^2 - d^2) within
+    // R past its edge (d, the distance to the edge), no limit beyond (render: the ball on SIM.SPILLW)
+    TNKB.deckClear = (x, y) => { if (onDeck(x, y)) return DK + R; let d2 = Infinity; for (let i = 0; i < DPo.length; i++) { const a = DPo[i], b = DPo[(i + 1) % DPo.length], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1e-9;
+      let u = ((x - a[0]) * dx + (y - a[1]) * dy) / l2; u = u < 0 ? 0 : u > 1 ? 1 : u; const ex = x - a[0] - dx * u, ey = y - a[1] - dy * u; d2 = Math.min(d2, ex * ex + ey * ey); }
+      return d2 < R * R ? DK + Math.sqrt(R * R - d2) : -Infinity; };
     pr(MT.wall, DPo, 0, DK - 3, { top: false, smooth: true });
     // the deck's top: the painting (the copper fuel tank), the room's own grade, lit as the floor is
     TNKB.deckMat = new MeshPhysicalMaterial({ color: 0xA2A2A2, roughness: 0.5, metalness: 0, emissive: 0xFFFFFF, emissiveIntensity: ROCKET_LOOK.emissive * 1.08, clearcoat: 0.2, clearcoatRoughness: 0.09, envMapIntensity: 0.06 });
@@ -4312,7 +4391,19 @@ export function create(o) {
       castShadow((c) => { c.beginPath(); sad.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, DK + 6, 0.5, null, F4(260));
       inv('guide', 80, F4(270), 'saddle');
       { const B = softBody(vst, 44, 3.5, { step: 2 }); lput(MT.steelLt, B.top); lput(MT.wall, B.side); }
-      for (let k = 0; k < 4; k++) { const ly = 396 + k * 9, xr = 40 + (88.6 - 40) * (1 - (ly - 406.3) / (482 - 406.3)), x1 = Math.min(xr - 6, 80); if (x1 - 46 < 10) continue; bake(MT.steelDk, new RoundedBoxGeometry(x1 - 46, 3, 4.2, 2, 1.2), (46 + x1) / 2, F4(ly), 45.2); }
+      // (2026-12-05: its louvres moulded, not four dark bars laid on its top: each a slot, a dark well with a rolled steel rim
+      // round it, and over it a blade of light steel tilted 34 degrees toward the floor, so its top face takes the light and the
+      // slot shows dark under its edge: value, not line)
+      // (their ends held 0.5 under the pump line's ball as it climbs past the stack's corner: the first's rim stood 0.7 in it)
+      const PB = []; for (let s = 0; s <= SIM.PUMP.L; s += 0.5) PB.push(SIM.railPos(SIM.PUMP, s));
+      const envPU = (x, y) => { let m = Infinity; for (const b of PB) { const d2 = (b[0] - x) * (b[0] - x) + (b[1] - y) * (b[1] - y); if (d2 < R * R) m = Math.min(m, b[2] + R - Math.sqrt(R * R - d2)); } return m; };
+      const louvreClear = (x1, y) => { for (let dy = -3.65; dy <= 3.66; dy += 0.73) if (envPU(x1 + 1.4, y + dy) < 45.3 + 0.5 || envPU(x1, y + dy) < 48.6 + 0.5) return false; return true; };
+      for (let k = 0; k < 4; k++) { const ly = 396 + k * 9, xr = 40 + (88.6 - 40) * (1 - (ly - 406.3) / (482 - 406.3)); let x1 = Math.min(xr - 6, 80); while (x1 - 46 >= 10 && !louvreClear(x1, F4(ly))) x1 -= 0.5; if (x1 - 46 < 10) continue;
+        const L = x1 - 46, cx = (46 + x1) / 2, y = F4(ly);
+        const ol = cleanPoly(roundPoly([[cx - L / 2 - 1.4, y - 3.65], [cx + L / 2 + 1.4, y - 3.65], [cx + L / 2 + 1.4, y + 3.65], [cx - L / 2 - 1.4, y + 3.65]], 2.4, 5)), g = new GB();
+        sweepFaces(g, ol.concat([ol[0]]), () => pillProf(0.75, 43.8, 45.3), { closed: true, smooth: true }); lput(MT.steelLt, g.geo());
+        bake(MT.dark, new RoundedBoxGeometry(L + 2.2, 0.4, 6.8, 2, 0.18), cx, y, 44.2);
+        bake(MT.steelLt, new RoundedBoxGeometry(L - 0.4, 0.9, 6.2, 2, 0.42).rotateX(0.6), cx, y, 46.4); }
       castShadow((c) => { c.beginPath(); vst.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, 44, 0.5, null, F4(400));
       inv('guide', 56, F4(420), 'vent stack');
       // the plume: a few soft puffs of frost rising off its top, above the vent (glass-like, nothing a ball meets)
@@ -4356,7 +4447,7 @@ export function create(o) {
     // (the floor's section, for a q as fn gives it; floorMat null: sweepU leaves the floor to its caller, the girder's cut by its hole)
     const uFloor = (q) => { const out = []; for (let k = 0; k <= 10; k++) { const l = q.wIn - 2 * q.wIn * k / 10; out.push([l, q.zb + (q.dip || 0) * (l / q.wIn) * (l / q.wIn)]); } for (let k = 0; k <= 10; k++) out.push([-q.wIn + 2 * q.wIn * k / 10, q.zb - (q.thick || 2.5)]); return out; };
     const sweepU = (plan, fn, floorMat, wallMat) => {
-      if (floorMat) { const fl = new GB(); sweepFaces(fl, plan, (i) => uFloor(fn(i)), { smooth: true }); scene.add(new Mesh(fl.geo(), floorMat)); }
+      if (floorMat) { const fl = new GB(); sweepFaces(fl, plan, (i) => uFloor(fn(i)), { smooth: true, capStrip: true }); scene.add(new Mesh(fl.geo(), floorMat)); }
       for (const sd of [1, -1]) { const wg = new GB(); sweepFaces(wg, plan, (i) => { const q = fn(i, sd), a = q.a != null ? q.a : q.wIn - 0.5, b = q.wOut, rr = (b - a) / 2, c = (a + b) / 2, out = [[sd * a, q.zBase]];
           for (let k = 0; k <= 10; k++) { const t = Math.PI - k / 10 * Math.PI; out.push([sd * (c + Math.cos(t) * rr), q.zt + Math.sin(t) * rr]); }
           const bl = q.bLow != null ? Math.min(q.bLow, b) : b, step = bl < b - 0.05 && q.hSplit > q.zBase && q.hSplit < q.zt, h1 = step ? Math.min(q.zt, q.hSplit + Math.min(1.2, b - bl)) : (q.zBase + q.zt) / 2, h0 = step ? q.hSplit : h1;
@@ -4431,17 +4522,43 @@ export function create(o) {
       // (2026-12-04, soft corners: its walls rise out of the floor over the mouth's first 22, as the feed line's do, and its floor
       // meets the table and the deck flush at its two ends; each wall's end a rounded nose)
       const rise = (i) => 0.08 + 0.92 * ss(0, 22, all[i][3]), flush = (i) => ss(0, 6, all[i][3]) * ss(0, 6, PU.L - all[i][3]);
-      const qa = all.map((p, i) => { const z = p[2] - sg[i], zBase = z < 30 ? 0 : z - 8, zt = z + 0.5 + (R + 3.5) * rise(i), h = holdIn(p, Lr[i], wIn(i), wIn(i) + 7, zBase, zt);
-        return { wIn: wIn(i), zb: z + 0.5 * flush(i), zt, zBase, dip: 4 * ss(4, 18, p[3]), h }; });
+      // (2026-12-05: its floor's top under the ball as it rolls (rollEnv), 0.75 under it, the glow strip's 0.45 under it: sunk by
+      // the slope alone it stood 3.2 in the ball where the run steepens onto the deck, and the glow strip on it 0.9 in it everywhere)
+      const envP = rollEnv(PU);
+      const qa = all.map((p, i) => { const z = p[2] - sg[i], zBase = z < 30 ? 0 : z - 8, zt = z + 0.5 + (R + 3.5) * rise(i), h = holdIn(p, Lr[i], wIn(i), wIn(i) + 7, zBase, zt), dip = 4 * ss(4, 18, p[3]);
+        return { wIn: wIn(i), zb: Math.min(p[2] + 0.5 * flush(i), rollTop(envP, p, Lr[i], wIn(i), dip) - 0.75), zt, zBase, dip, h }; });
       smoothIn(qa.map((q) => q.h)); for (const q of qa) q.wIn = Math.min(q.wIn, q.h[1].bLow - 0.4, q.h[-1].bLow - 0.4);
       sweepU(plan, (i, sd) => { const q = qa[i]; if (!sd) return q; const h = q.h[sd]; return { ...q, a: h.a, wOut: h.b, bLow: h.bLow, hSplit: h.hs }; }, ICE, ICE);
       for (const i of [0, n - 1]) for (const sd of [1, -1]) { const q = qa[i], h = q.h[sd], r = (h.b - h.a) / 2, o = (h.a + h.b) / 2, x = all[i][0] + Lr[i][0] * sd * o, y = all[i][1] + Lr[i][1] * sd * o;
         lput(ICE, placed(new CylinderGeometry(r, r, Math.max(0.05, q.zt - q.zBase), 16), x, y, (q.zt + q.zBase) / 2)); lput(ICE, placed(new SphereGeometry(r, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), x, y, q.zt)); }
+      // THE ICE RUN's END (2026-12-05): its flap, on the fuel deck at the physics' gate (out only; until now the gates' loop drew it
+      // on the floor under the deck, 46 below where it is). The run comes down onto the deck at 57 degrees, its ball's middle on
+      // the gate's line as the ride ends, so the bar is high: at 94 (the deck + 48) it is 1.0 clear of the ball coming down, at 90
+      // it stood 1.0 in it. Two chrome posts out of the run's two end noses, acorn heads as the intake's posts have, a chrome bar,
+      // a frosted ice-blue flap with a chrome band at its foot, 8 over the deck; the ball pushes it open as it comes (push, in the
+      // gates' loop), as every flap's
+      { const G = SIM.GATES.find((q) => q.rail === PU.id);
+        if (G) { const hold = new Group(), swing = new Group(), mx = (G.a[0] + G.b[0]) / 2, my = (G.a[1] + G.b[1]) / 2, ang = Math.atan2(G.b[1] - G.a[1], G.b[0] - G.a[0]), len = Math.hypot(G.b[0] - G.a[0], G.b[1] - G.a[1]), H = DK + 48, drop = H - 1.2 - (DK + 8);
+          const FLAPM = std({ color: 0xBFE3F5, roughness: 0.3, metalness: 0.45 });
+          hold.add(swing); hold.position.set(WX(mx), H, WZ(my)); hold.rotation.y = -ang;
+          hold.add(new Mesh(new CylinderGeometry(1.35, 1.35, len - 2, 16).rotateZ(Math.PI / 2), M.chrome));
+          const fl = new Mesh(new RoundedBoxGeometry(len - 9, drop, 2.0, 3, 0.9), FLAPM); fl.position.y = -drop / 2 - 1.2; swing.add(fl);
+          const band = new Mesh(new RoundedBoxGeometry(len - 9, 2.6, 2.4, 3, 1.1), M.chrome); band.position.y = -drop + 0.2; swing.add(band);
+          scene.add(hold); gates.push({ swing, a: 0, v: 0, G, push: { hold, r0: 1.2, r1: drop + 1.2 + 0.2, half: 1.25, w: (len - 9) / 2, rail: PU.id } });
+          for (const p of [G.a, G.b]) { tube(M.chrome, [[p[0], p[1], DK], [p[0], p[1], H + 0.5]], 1.6, 16); acorn(p[0], p[1], H + 0.5, 2.6); inv('post', p[0], p[1], 'pump line end post'); }
+          deckSh.push([(c) => { c.lineWidth = 3; c.beginPath(); c.moveTo(G.a[0], G.a[1]); c.lineTo(G.b[0], G.b[1]); c.stroke(); }, 48, 0.35]);
+          for (const p of [G.a, G.b]) deckSh.push([(c) => { c.beginPath(); c.arc(p[0], p[1], 2.4, 0, Math.PI * 2); c.fill(); }, 30, 0.35]);
+          inv('moving', mx, my, 'pump line end flap'); TNKB.info.pumpFlap = { bar: H, foot: +(H - 1.2 - drop).toFixed(1), mid: [+mx.toFixed(1), +(my - y4).toFixed(1)] }; } }
       // its light: a glow strip along the run's floor
-      const gl = new GB(); sweepFaces(gl, plan, (i) => { const z = all[i][2] - sg[i]; return boxProf(qa[i].wIn * 0.55, z + 0.6, z + 0.9); }); scene.add(new Mesh(gl.geo(), new MeshBasicMaterial({ color: new Color('#5FD4FF'), transparent: true, opacity: 0.35, toneMapped: false })));
+      const gl = new GB(); sweepFaces(gl, plan, (i) => boxProf(qa[i].wIn * 0.55, qa[i].zb - 0.2, qa[i].zb + 0.3)); scene.add(new Mesh(gl.geo(), new MeshBasicMaterial({ color: new Color('#5FD4FF'), transparent: true, opacity: 0.35, toneMapped: false })));
       // icicles under the outer lip, where the run is up off the floor
       const icM = new MeshPhysicalMaterial({ color: 0xEAF8FF, emissive: new Color('#5FC4F0'), emissiveIntensity: 0.25, transparent: true, opacity: 0.85, roughness: 0.2, clearcoat: 1 });
+      // (2026-12-05: none where a ball on a ride passes under it: one turn of the run hung its icicles 4.8 into the ball on the
+      // turn below it. The ball's centre along every line through the room, against an icicle (1.6 round, from z - 8 down L))
+      const RB = []; for (const r of [PU, SIM.RAMP_T, SIM.SPILLW, SIM.FEED_DOWN]) for (let s = 0; s <= r.L; s += 1) { const q = SIM.railPos(r, s); if (q[1] > y4 - 60 && q[1] < y4 + 1000) RB.push([q[0], q[1], q[2] + R]); }
+      const underRide = (x, y, z0, z1) => RB.some((b) => (b[0] - x) ** 2 + (b[1] - y) ** 2 < (R + 2.2) ** 2 && b[2] > z0 - R - 0.6 && b[2] < z1 + R + 0.6);
       for (let i = 4; i < n; i += 4) { const p = all[i], z = p[2] - sg[i]; if (z < 26) continue; for (const sd of [1, -1]) { const L = 4 + 6 * fhHash(i, sd + 3), h = qa[i].h[sd], o = (h.a + h.bLow) / 2, x = p[0] + Lr[i][0] * sd * o, y = p[1] + Lr[i][1] * sd * o;
+        if (underRide(x, y, z - 8 - L, z - 8)) continue;
         if (reachAt(x, y, z - 8 - L, z - 8, 0, Lr[i][0] * sd, Lr[i][1] * sd) || reachAt(x, y, z - 8 - L, z - 8, 1, Lr[i][0] * sd, Lr[i][1] * sd) || reachAt(x, y, z - 8 - L, z - 8, 0, -Lr[i][0] * sd, -Lr[i][1] * sd) || reachAt(x, y, z - 8 - L, z - 8, 1, -Lr[i][0] * sd, -Lr[i][1] * sd)) continue;
         const m = new Mesh(merge([new CylinderGeometry(1.6, 0.6, L, 10, 1, true).translate(0, -L / 2, 0), new SphereGeometry(0.6, 10, 3, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).translate(0, -L, 0)]), icM); m.position.set(WX(x), z - 8, WZ(y)); scene.add(m); } }      // (2026-12-04: a blunt, rounded tip, not a needle; one mesh each, as before)
       // the cryo-pump's drum where it holds the ball: a frosted steel housing, an amber ring round its intake (22 across, inside
@@ -4449,15 +4566,33 @@ export function create(o) {
       { const i = all.findIndex((p) => p[3] >= HS), p = all[Math.max(0, i)], q = all[Math.min(n - 1, i + 2)], d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
         // (2026-12-04, soft corners: a shell 1.5 thick with its ends rounded over and a rolled bead round each rim, and the frost
         // band a ring with rounded edges: two open cylinders before, paper thin. Nothing of it farther out than the 21.8 it was)
-        lput(MT.steelLt, along(tubeLathe(19.9, 21.4, 30, 0.75, 64), p[0], p[1], p[2] + R, d[0], d[1], d[2]));
-        { const dl = Math.hypot(d[0], d[1], d[2]) || 1; for (const e of [-14.4, 14.4]) lput(MT.steelLt, along(new TorusGeometry(20.65, 1.15, 12, 64).rotateX(Math.PI / 2), p[0] + d[0] / dl * e, p[1] + d[1] / dl * e, p[2] + R + d[2] / dl * e, d[0], d[1], d[2])); }
-        lput(MT.frostPipe, along(tubeLathe(20.9, 21.8, 8, 0.45, 64), p[0], p[1], p[2] + R, d[0], d[1], d[2]));
-        TNKB.drumMat = LAMPM('#FFB347', 0.9); lput(TNKB.drumMat, along(new TorusGeometry(20.6, 1.6, 10, 40).rotateX(Math.PI / 2), p[0] - d[0] * 0.6, p[1] - d[1] * 0.6, p[2] + R - d[2] * 0.6, d[0], d[1], d[2]));
+        // (2026-12-05: the drum bends with the line. It was straight, on the line's direction where it holds the ball, and the
+        // line turns 30 degrees in its front half: a ball coming in stood 7 into its rim. Now its shell is swept round the ball's
+        // own path, 30 long, so the ball is on its axis all the way through; the same rims, frost band and amber ring, each square
+        // to the line where it stands)
+        const at = (s) => { const a = SIM.railPos(PU, s - 1), b = SIM.railPos(PU, s + 1), c = SIM.railPos(PU, s); return { c: [c[0], c[1], c[2] + R], d: [b[0] - a[0], b[1] - a[1], b[2] - a[2]] }; };
+        { const P3 = []; for (let s = HS - 15; s <= HS + 15 + 1e-6; s += 1) { const q = SIM.railPos(PU, s); P3.push([q[0], q[1], q[2] + R]); }
+          const W = P3.map((q) => new Vector3(WX(q[0]), q[2], WZ(q[1]))), F = frames(W), g = new GB(), seg = 64, ring = (i, r, sg) => { const { N, B } = F[i], o = [];
+            for (let k = 0; k <= seg; k++) { const an = k / seg * Math.PI * 2, c = Math.cos(an), sn = Math.sin(an), nx = N.x * c + B.x * sn, ny = N.y * c + B.y * sn, nz = N.z * c + B.z * sn; o.push(g.v(W[i].x + nx * r, W[i].y + ny * r, W[i].z + nz * r, nx * sg, ny * sg, nz * sg)); } return o; };
+          const RO = W.map((_, i) => ring(i, 21.4, 1)), RI = W.map((_, i) => ring(i, 19.9, -1));
+          for (let i = 1; i < W.length; i++) for (let k = 0; k < seg; k++) { g.quad(RO[i - 1][k], RO[i][k], RO[i][k + 1], RO[i - 1][k + 1]); g.quad(RI[i - 1][k + 1], RI[i][k + 1], RI[i][k], RI[i - 1][k]); }
+          for (const i of [0, W.length - 1]) { const T = F[i].T.clone().multiplyScalar(i ? 1 : -1), A = ring(i, 21.4, 1).map((id) => g.v(g.p[id * 3], g.p[id * 3 + 1], g.p[id * 3 + 2], T.x, T.y, T.z)), Bq = ring(i, 19.9, 1).map((id) => g.v(g.p[id * 3], g.p[id * 3 + 1], g.p[id * 3 + 2], T.x, T.y, T.z));
+            for (let k = 0; k < seg; k++) i ? g.quad(A[k], A[k + 1], Bq[k + 1], Bq[k]) : g.quad(A[k + 1], A[k], Bq[k], Bq[k + 1]); }
+          lput(MT.steelLt, g.geo()); }
+        for (const e of [-14.4, 14.4]) { const q = at(HS + e); lput(MT.steelLt, along(new TorusGeometry(20.65, 1.15, 12, 64).rotateX(Math.PI / 2), q.c[0], q.c[1], q.c[2], q.d[0], q.d[1], q.d[2])); }
+        { const q = at(HS); lput(MT.frostPipe, along(tubeLathe(20.9, 21.8, 8, 0.45, 64), q.c[0], q.c[1], q.c[2], q.d[0], q.d[1], q.d[2])); }
+        { const q = at(HS - 3.6); TNKB.drumMat = LAMPM('#FFB347', 0.9); lput(TNKB.drumMat, along(new TorusGeometry(20.6, 1.6, 10, 40).rotateX(Math.PI / 2), q.c[0], q.c[1], q.c[2], q.d[0], q.d[1], q.d[2])); }
         TNKB.drumGlow = new Mesh(flat(new PlaneGeometry(80, 80)), glowMat('#FFB347', 0)); TNKB.drumGlow.position.set(WX(FP.pumpMouth[0]), 1.2, WZ(F4(FP.pumpMouth[1]))); TNKB.drumGlow.renderOrder = 4; scene.add(TNKB.drumGlow);
         inv('moving', p[0], p[1], 'pump drum'); TNKB.info.drum = { at: [+p[0].toFixed(1), +(p[1] - y4).toFixed(1), +(p[2] + R).toFixed(1)], r: 21.8 }; }
       // frozen to the tank: ice struts from the tank's flank to the run
       const IC0 = P4([FP.island[0], FP.island[1]]);
-      for (let i = 10; i < n; i += 14) { const p = all[i], z = p[2] - sg[i]; if (z < 26) continue; const dx = p[0] - IC0[0], dy = p[1] - IC0[1], L2 = Math.hypot(dx, dy) || 1; tube(icM, [[IC0[0] + dx / L2 * FP.tankR, IC0[1] + dy / L2 * FP.tankR, z - 4], [p[0] - dx / L2 * (qa[i].wIn - 2), p[1] - dy / L2 * (qa[i].wIn - 2), z - 4]], 2.6, 8); }
+      // (2026-12-05: none across the ball's way: the run's lower turn passes between the tank and its upper turn, and a strut
+      // from the tank to the upper turn stood 4.8 into the ball rolling under it. A strut is left out if a ball on any line
+      // through the room comes within R of it)
+      const segD = (P, A, B) => { const dx = B[0] - A[0], dy = B[1] - A[1], dz = B[2] - A[2], l2 = dx * dx + dy * dy + dz * dz || 1e-9; let t = ((P[0] - A[0]) * dx + (P[1] - A[1]) * dy + (P[2] - A[2]) * dz) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t; return Math.hypot(P[0] - A[0] - dx * t, P[1] - A[1] - dy * t, P[2] - A[2] - dz * t); };
+      for (let i = 10; i < n; i += 14) { const p = all[i], z = p[2] - sg[i]; if (z < 26) continue; const dx = p[0] - IC0[0], dy = p[1] - IC0[1], L2 = Math.hypot(dx, dy) || 1;
+        const A = [IC0[0] + dx / L2 * FP.tankR, IC0[1] + dy / L2 * FP.tankR, z - 4], B = [p[0] - dx / L2 * (qa[i].wIn - 2), p[1] - dy / L2 * (qa[i].wIn - 2), z - 4];
+        if (RB.some((b) => segD(b, A, B) < R + 2.6 + 0.4)) continue; tube(icM, [A, B], 2.6, 8); }
       for (let i = 1; i < n; i++) { const a = all[i - 1], b = all[i]; shadowSeg.push([a[0], a[1], b[0], b[1], (a[2] + b[2]) / 2, 52, 0.16]); }
       TNKB.info.pump = { L: +PU.L.toFixed(1), hold: +HS.toFixed(1) };
       inv('guide', 90, F4(300), 'ice run'); inv('guide', 160, F4(210), 'ice run (over the tank)');
@@ -4561,12 +4696,16 @@ export function create(o) {
       const S = SIM.SPILLW, sp = rp(S, 2, 0, S.L), plan = sp.map((p) => [p[0], p[1]]), Ls = laterals(plan, false), W = 16;
       // (2026-12-04, soft corners: the floor plate's edges and the side plates' tops rounded over; the sides rise out of the floor
       // over their first 10, not cut off square; the yellow edges end round)
-      sweep(std({ color: 0x6F8496, roughness: 0.3, metalness: 0.85, side: DoubleSide }), plan, (i) => pillProf(W, sp[i][2] - 1.4, sp[i][2]), { smooth: true });
+      // (2026-12-05: the floor plate's top under the ball as it rolls (rollEnv), 0.45 under it: at the path's height it stood 1.9
+      // in the ball where the chute steepens)
+      const envS = rollEnv(S), spTop = sp.map((p, i) => Math.min(p[2], rollTop(envS, p, Ls[i], W, 0) - 0.45));
+      sweep(std({ color: 0x6F8496, roughness: 0.3, metalness: 0.85, side: DoubleSide }), plan, (i) => pillProf(W, spTop[i] - 1.4, spTop[i]), { smooth: true });
       // (its sides from 8 in: from the deck's edge itself, a ball on the deck at the edge's ends stood in their first lengths)
       const k8 = Math.max(0, sp.findIndex((p, i) => i > 0 && Math.hypot(p[0] - sp[0][0], p[1] - sp[0][1]) >= 8)), spS = sp.slice(k8), LsS = Ls.slice(k8);
       const sAcc = [0]; for (let i = 1; i < spS.length; i++) sAcc.push(sAcc[i - 1] + Math.hypot(spS[i][0] - spS[i - 1][0], spS[i][1] - spS[i - 1][1])); const hS = (i) => 1.6 + 7.4 * ss(0, 10, sAcc[i]);
       for (const sd of [1, -1]) { sweep(M.satin, spS.map((p, i) => [p[0] + LsS[i][0] * sd * (W - 0.8), p[1] + LsS[i][1] * sd * (W - 0.8)]), (i) => pillProf(0.8, spS[i][2] - 1.4, spS[i][2] + hS(i)), { smooth: true });
-        tube(MT.yellow, spS.map((p, i) => [p[0] + LsS[i][0] * sd * (W - 0.8), p[1] + LsS[i][1] * sd * (W - 0.8), p[2] + hS(i) + 0.4]), 1.3, 8); }
+        // (the yellow edge on the side's top, 0.2 out and 0.4 down from where it was: on the chute's bend it stood 0.3 in the ball)
+        tube(MT.yellow, spS.map((p, i) => [p[0] + LsS[i][0] * sd * (W - 0.6), p[1] + LsS[i][1] * sd * (W - 0.6), p[2] + hS(i)]), 1.3, 8); }
       word3('SPILL', 204, F4(226), DK, 6, -0.5);
       inv('guide', 240, F4(296), 'spillway chute');
     }
@@ -4594,7 +4733,10 @@ export function create(o) {
       // balls roll under it. 2026-12-04, "one gentle curve": it stepped up there by 11 in one sample; now it curves up into that
       // height over the 22 before. Its faces' widths are smoothed over about 60 along, 21 and 19 samples, its inner faces too)
       const HB = 2 * R + 0.4, uw = (i) => ss(RT.lowIn - 24, RT.lowIn - 2, all[i][3]);
-      const ga = all.map((p, i) => { const z = p[2], zb = z + 0.6, zBase = Math.max(0, z - 18, HB * uw(i)), zt = z + 3 + R * rise(i), h = holdIn(p, Lr[i], wIn(i), wIn(i) + 12, zBase, zt, true);
+      // (2026-12-05: its floor's top under the ball as it rolls (rollEnv), 0.45 under it, the glowing groove's 0.1 under it: it
+      // was the path's height + 0.6, in the ball by 1 on the climb and 8.9 where the line tips over the ring)
+      const envT = rollEnv(RT);
+      const ga = all.map((p, i) => { const z = p[2], zb = Math.min(z + 0.6, rollTop(envT, p, Lr[i], wIn(i), 0) - 0.45), zBase = Math.max(0, z - 18, HB * uw(i)), zt = z + 3 + R * rise(i), h = holdIn(p, Lr[i], wIn(i), wIn(i) + 12, zBase, zt, true);
         return { wIn: wIn(i), zb, zt, zBase, thick: Math.max(1, Math.min(18, zb - Math.max(zBase, 1.1))), h }; });
       smoothIn(ga.map((q) => q.h), 10, 9, ['a', 'bLow', 'b']); for (const q of ga) q.wIn = Math.min(q.wIn, q.h[1].bLow - 0.4, q.h[-1].bLow - 0.4);
       sweepU(plan, (i, sd) => { const q = ga[i]; if (!sd) return q; const h = q.h[sd]; return { ...q, a: h.a, wOut: h.b, bLow: h.bLow, hSplit: h.hs }; }, null, ORANGE);
@@ -4617,16 +4759,16 @@ export function create(o) {
         // (a piece's end sample is the cut point; the girder's own sample next to it is left out if it is nearer than a twentieth of a step)
         const i0 = HOLE.F.u < 0.05 ? HOLE.F.i - 1 : HOLE.F.i, i1 = HOLE.B.u > 0.95 ? HOLE.B.i + 1 : HOLE.B.i;
         for (const [P2, Q2] of [[all.slice(0, i0).concat([HOLE.F.p]), ga.slice(0, i0).concat([HOLE.qF])], [[HOLE.B.p].concat(all.slice(i1)), [HOLE.qB].concat(ga.slice(i1))]]) {
-          const pl2 = P2.map((p) => [p[0], p[1]]), fl = new GB(); sweepFaces(fl, pl2, (k) => uFloor(Q2[k]), { smooth: true }); addM(fl.geo(), CHAN);
-          const gg = new GB(); sweepFaces(gg, pl2, (k) => boxProf(1.1, P2[k][2] + 0.7, P2[k][2] + 0.95)); addM(gg.geo(), GROOVE); }
+          const pl2 = P2.map((p) => [p[0], p[1]]), fl = new GB(); sweepFaces(fl, pl2, (k) => uFloor(Q2[k]), { smooth: true, capStrip: true }); addM(fl.geo(), CHAN);
+          const gg = new GB(); sweepFaces(gg, pl2, (k) => boxProf(1.1, Q2[k].zb - 0.2, Q2[k].zb + 0.35)); addM(gg.geo(), GROOVE); }
         TNKB.hole = HOLE;
         TNKB.info.hole = { front: [+HOLE.F.p[0].toFixed(2), +(HOLE.F.p[1] - y4).toFixed(2), +HOLE.qF.zb.toFixed(2)], back: [+HOLE.B.p[0].toFixed(2), +(HOLE.B.p[1] - y4).toFixed(2), +HOLE.qB.zb.toFixed(2)], sFront: +HOLE.F.p[3].toFixed(1), sBack: +HOLE.B.p[3].toFixed(1), wallIn: +HOLE.aIn.toFixed(2) };
-      } else { const fl = new GB(); sweepFaces(fl, plan, (i) => uFloor(ga[i]), { smooth: true }); addM(fl.geo(), CHAN); }
+      } else { const fl = new GB(); sweepFaces(fl, plan, (i) => uFloor(ga[i]), { smooth: true, capStrip: true }); addM(fl.geo(), CHAN); }
       // (2026-12-04, soft corners: each wall's end at the mouth a rounded nose, not a flat cut)
       for (const sd of [1, -1]) { const q = ga[0], h = q.h[sd], r = (h.b - h.a) / 2, o = (h.a + h.b) / 2, x = all[0][0] + Lr[0][0] * sd * o, y = all[0][1] + Lr[0][1] * sd * o;
         lput(ORANGE, placed(new CylinderGeometry(r, r, Math.max(0.05, q.zt - q.zBase), 16), x, y, (q.zt + q.zBase) / 2)); lput(ORANGE, placed(new SphereGeometry(r, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), x, y, q.zt)); }
       // (its glowing groove: with the floor, above, in two pieces round the hole)
-      if (!HOLE) { const gg = new GB(); sweepFaces(gg, plan, (i) => boxProf(1.1, all[i][2] + 0.7, all[i][2] + 0.95)); addM(gg.geo(), std({ color: 0x3A1206, emissive: new Color('#FF7A3A'), emissiveIntensity: 1.2, roughness: 0.4 })); }
+      if (!HOLE) { const gg = new GB(); sweepFaces(gg, plan, (i) => boxProf(1.1, ga[i].zb - 0.2, ga[i].zb + 0.35)); addM(gg.geo(), std({ color: 0x3A1206, emissive: new Color('#FF7A3A'), emissiveIntensity: 1.2, roughness: 0.4 })); }
       // the mouth: a steel lip on the floor before it; the way up's arrows aim at it (TNKB.neckB)
       { const p0 = all[0], q0 = all[3], dl = Math.hypot(q0[0] - p0[0], q0[1] - p0[1]), d0 = [(q0[0] - p0[0]) / dl, (q0[1] - p0[1]) / dl], n0 = [-d0[1], d0[0]], w0 = wIn(0) + 6;
         const lip = [[p0[0] + n0[0] * (w0 + 2), p0[1] + n0[1] * (w0 + 2)], [p0[0] - n0[0] * (w0 + 2), p0[1] - n0[1] * (w0 + 2)], [p0[0] - n0[0] * (w0 - 4) - d0[0] * 9, p0[1] - n0[1] * (w0 - 4) - d0[1] * 9], [p0[0] + n0[0] * (w0 - 4) - d0[0] * 9, p0[1] + n0[1] * (w0 - 4) - d0[1] * 9]];
@@ -4762,12 +4904,16 @@ export function create(o) {
           g.strokeStyle = 'rgba(7,10,19,0.82)'; g.lineWidth = px * 1.45; g.lineCap = 'round'; g.beginPath(); g.arc(C0, C0, rr, mid - tot / 2 / rr, mid + tot / 2 / rr); g.stroke();
           g.fillStyle = '#FFF3DC'; g.textAlign = 'center'; g.textBaseline = 'middle'; let a = mid - tot / 2 / rr;
           for (let i = 0; i < ws.length; i++) { const da = ws[i] / rr, am = a + da / 2; g.save(); g.translate(C0 + rr * Math.cos(am), C0 + rr * Math.sin(am)); g.rotate(am + Math.PI / 2); g.fillText(chs[i], 0, 0); g.restore(); a += da; } };
-        arc('TO THE CAPSULE', -Math.PI / 2, 15.2 * u, 2.9 * u);
-        arc('TO THE DECK', Math.PI, 15.2 * u, 2.9 * u);
+        // (2026-12-05: each setting's words beside its tick, not on it: the vane lies over the setting it points at, and from the
+        // game's camera its arm hid a fifth of TO THE DECK, set for the deck, and would hide TO THE CAPSULE set for the capsule.
+        // Beside it, 45 degrees round from its tick (CAPSULE toward the room's right, DECK toward the floor), neither is under the
+        // vane either way; 1 farther out (16.2), clear of the vane's lamp, which hid the inside of CAPSULE's letters from close)
+        arc('TO THE CAPSULE', -Math.PI / 4, 16.2 * u, 2.9 * u);
+        arc('TO THE DECK', Math.PI * 3 / 4, 16.2 * u, 2.9 * u);
         g.fillStyle = '#FFB43C'; for (const a of [-Math.PI / 2, Math.PI]) { g.beginPath(); g.arc(C0 + 19.4 * u * Math.cos(a), C0 + 19.4 * u * Math.sin(a), 0.9 * u, 0, Math.PI * 2); g.fill(); }
         const t = ctex(c); t.anisotropy = maxAniso;
         const m = new Mesh(flat(new CircleGeometry(21, 64)), new MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false, color: new Color(0.92, 0.92, 0.92), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-        m.position.set(WX(hx), H1 + 1.16, WZ(hy)); m.renderOrder = 5; scene.add(m); TNKB.words.push(['TO THE CAPSULE', hx, 46 - 15.2, H1 + 1.16], ['TO THE DECK', hx - 15.2, 46, H1 + 1.16]); }
+        m.position.set(WX(hx), H1 + 1.16, WZ(hy)); m.renderOrder = 5; scene.add(m); TNKB.words.push(['TO THE CAPSULE', hx + 16.2 * Math.SQRT1_2, 46 - 16.2 * Math.SQRT1_2, H1 + 1.16], ['TO THE DECK', hx - 16.2 * Math.SQRT1_2, 46 + 16.2 * Math.SQRT1_2, H1 + 1.16]); }
       inv('guide', 530, F4(90), 'riser'); inv('moving', hx, hy, 'diverter');
 
       // THE HOLE UNDER THE GAUGE (its floor cut with the girder's, above). THE THROAT: dark walls from the floor's cut edges down into
@@ -5067,7 +5213,15 @@ export function create(o) {
       { const N = Math.round(2 * Math.PI * WCUT / 2), loop = Array.from({ length: N }, (_, i) => { const a = i / N * Math.PI * 2; return [WC[0] + Math.cos(a) * WCUT, WC[1] + Math.sin(a) * WCUT]; });
         const Lw = loop.map(([x, ly]) => [x, F4(ly)]);
         { const bg = new GB(); tube3(bg, Lw.concat([Lw[0]]).map((p) => [p[0], p[1], -1.4]), 2.3, 12); addM(bg.geo(), std({ color: 0xB9C6D2, metalness: 0.9, roughness: 0.25 })); }
-        { const O = Lw.filter((_, i) => i % 2 === 0), gt = new GB(); prism(gt, O, -2.6, 0.5, { bottom: true, sides: false });
+        // (2026-12-05: the glass open where the sinkhole's dish is, 27 round the hole: it ran on over the dish and the opening, and
+        // a ball going down the hole went through it, 10.5 deep. A strip of quads round the hole's middle, from the dish's rim
+        // (or the cut's, where the dish runs past it) out to the cut)
+        { const gt = new GB(), SK = [FP.sink[0], F4(FP.sink[1])], Cw = [WC[0], F4(WC[1])], K = 160, ox = SK[0] - Cw[0], oy = SK[1] - Cw[1], cc = ox * ox + oy * oy - WCUT * WCUT;
+          const rowT = [], rowB = [];
+          for (let k = 0; k <= K; k++) { const a = k / K * Math.PI * 2, ux = Math.cos(a), uy = Math.sin(a), b = ux * ox + uy * oy, tO = -b + Math.sqrt(b * b - cc), tI = Math.min(27, tO);
+            rowT.push([gt.v(WX(SK[0] + ux * tI), 0.5, WZ(SK[1] + uy * tI), 0, 1, 0), gt.v(WX(SK[0] + ux * tO), 0.5, WZ(SK[1] + uy * tO), 0, 1, 0)]);
+            rowB.push([gt.v(WX(SK[0] + ux * tI), -2.6, WZ(SK[1] + uy * tI), 0, -1, 0), gt.v(WX(SK[0] + ux * tO), -2.6, WZ(SK[1] + uy * tO), 0, -1, 0)]); }
+          for (let k = 0; k < K; k++) { gt.quad(rowT[k][0], rowT[k][1], rowT[k + 1][1], rowT[k + 1][0]); gt.quad(rowB[k][0], rowB[k][1], rowB[k + 1][1], rowB[k + 1][0]); }
           addM(gt.geo(), new MeshPhysicalMaterial({ color: 0xEAFBFF, transparent: true, opacity: 0.04, roughness: 0.03, clearcoat: 0.5, clearcoatRoughness: 0.02, envMapIntensity: 0.12, depthWrite: false }), 8); }
         TNKB.holes = (g2, k) => { g2.save(); g2.globalCompositeOperation = 'destination-out'; g2.fillStyle = '#000'; g2.beginPath(); loop.forEach(([x, ly], i) => (i ? g2.lineTo(x * k, ly * k) : g2.moveTo(x * k, ly * k))); g2.closePath(); g2.fill();
           for (const [x, ly, r] of [[FP.hatch[0], FP.hatch[1], 15.4], [FP.wayIn[0], FP.wayIn[1], 15.4]]) { g2.beginPath(); g2.arc(x * k, ly * k, r * k, 0, Math.PI * 2); g2.fill(); } g2.restore(); };
@@ -5078,7 +5232,9 @@ export function create(o) {
     // ======== the deck's plate: the painting's copper tank (its own grade), and the shadows of what stands on the deck ========
     TNKB.paintDeck = (base) => {
       const W = base.width, H = base.height, k = W / 600, c = cv(W, H), g = c.getContext('2d'); g.drawImage(base, 0, 0);
-      for (const [fn2, h, a] of deckSh) { g.save(); g.filter = 'blur(' + ((2 + h * 0.2) * k).toFixed(1) + 'px)'; g.setTransform(k, 0, 0, k, LX * h * k, (-y4 + LY * h) * k); g.fillStyle = g.strokeStyle = 'rgba(0,0,0,' + a + ')'; fn2(g); g.restore(); }
+      // (SHADOWS: only their contact, the shadow map casts the rest)
+      for (const [fn2, h0, a0] of deckSh) { const h = SHD.on ? Math.min(h0, 1.5) : h0, a = SHD.on ? Math.min(0.6, a0 * 0.95) : a0;
+        g.save(); g.filter = 'blur(' + ((SHD.on ? 2 : 2 + h * 0.2) * k).toFixed(1) + 'px)'; g.setTransform(k, 0, 0, k, LX * h * k, (-y4 + LY * h) * k); g.fillStyle = g.strokeStyle = 'rgba(0,0,0,' + a + ')'; fn2(g); g.restore(); }
       // a soft light band along its lip (the edge catching the light: value, not line)
       g.save(); g.setTransform(k, 0, 0, k, 0, -y4 * k); g.strokeStyle = 'rgba(255,220,180,0.10)'; g.lineWidth = 5; g.beginPath(); FACE.forEach(([x, y], i) => (i ? g.lineTo(x, y - 3) : g.moveTo(x, y - 3))); g.stroke(); g.restore();
       const t = ctex(c); t.anisotropy = maxAniso; const old = TNKB.deckMat.map; TNKB.deckMat.map = t; TNKB.deckMat.emissiveMap = t; TNKB.deckMat.needsUpdate = true; if (old) old.dispose();
@@ -6913,6 +7069,9 @@ export function create(o) {
   // ============================================================
   // MERGE the static parts: one draw call per material
   // ============================================================
+  if (SHD.on) { const z0 = WZ(SIM.ROOMS[4].y0) - 40, z1 = WZ(SIM.ROOMS[4].y0 + 1000) + 24;
+    for (const k in BIN) { const mine = [], rest = []; for (const g of BIN[k]) { if (!g.boundingBox) g.computeBoundingBox(); const zc = (g.boundingBox.min.z + g.boundingBox.max.z) / 2; (zc > z0 && zc < z1 ? mine : rest).push(g); }
+      if (mine.length && rest.length) { BIN[k] = rest; const m4 = new Mesh(merge(mine), M[k]); m4.userData.r4 = true; if (k === 'tube' || k === 'clearFloor' || k === 'clearWall') m4.renderOrder = 3; scene.add(m4); } } }
   for (const k in BIN) if (BIN[k].length) { const mesh = new Mesh(merge(BIN[k]), M[k]); if (k === 'tube' || k === 'clearFloor' || k === 'clearWall' || k === 'gymFloor' || k === 'gymWall' || k === 'hallFloor' || k === 'hallWall' || k === 'simFloor' || k === 'simWall') mesh.renderOrder = 3; scene.add(mesh); }
 
   // ============================================================
@@ -6927,6 +7086,12 @@ export function create(o) {
       g.fillStyle = g.strokeStyle = '#000000'; draw(g); g.restore();
     };
     const mine = shadowJobs.filter((s) => s.room === room);
+    // (SHADOWS, the fuel tanks: the shadow map casts them; painted, only the contact at each part's foot, tight and dark)
+    if (SHD.on && room === 4) {
+      for (const s of mine) job(s.fn, 1.5, Math.min(0.6, s.alpha * 0.95), 2.2);
+      for (const [x0, y0s, x1, y1, , w, a] of shadowSeg) if (SIM.roomOf((y0s + y1) / 2) === room) job((cc) => { cc.lineWidth = w; cc.lineCap = 'round'; cc.beginPath(); cc.moveTo(x0, y0s); cc.lineTo(x1, y1); cc.stroke(); }, 1.5, a * 0.6, 2.5);
+      return c;
+    }
     for (const s of mine) job(s.fn, 3, Math.min(0.5, s.alpha * 0.8), 3);
     for (const s of mine) job(s.fn, s.h, s.alpha * 0.75, s.blur);
     for (const [x0, y0s, x1, y1, h, w, a] of shadowSeg) if (SIM.roomOf((y0s + y1) / 2) === room) job((cc) => { cc.lineWidth = w; cc.lineCap = 'round'; cc.beginPath(); cc.moveTo(x0, y0s); cc.lineTo(x1, y1); cc.stroke(); }, h, a * 0.55, 3 + h * 0.18);
@@ -7253,7 +7418,7 @@ export function create(o) {
   // lands in the middle of the play rect, wherever that rect is in the frame.
   let LW = 760, LH = 600, rect = { x: 0, y: 0, w: 760, h: 600 }, view = { cy: 2500, span: 900, cx: 300 };
   const FOV = 30 * Math.PI / 180;
-  let prWant = 1, prDrop = 0, slow = 0;
+  let prWant = 1, prDrop = 0, slow = 0, reSize = false;
   function sizeBuffer() { renderer.setPixelRatio(Math.max(1, prWant - prDrop)); renderer.setSize(canvas.clientWidth || LW, canvas.clientHeight || LH, false); sizeFX(); }
   function layout(lw, lh, r, dpr) { LW = lw; LH = lh; rect = r; prWant = Math.min(DPR_CAP, dpr || window.devicePixelRatio || 1); sizeBuffer(); placeCamera(); }
   const proj = new Matrix4();
@@ -7324,11 +7489,97 @@ export function create(o) {
     if (g.jack && !EV.jack) fire([0]);
     Object.assign(EV, { neck: s.necks[0], neck1: s.necks[1], phase: w.phase, cans: s.cans, banks: g.bankDone.slice(), lanes: g.laneT, jack: g.jack, open: gOpen, hOpen, lOpen, canLit: SIM.canLit(w, 0), rOpen, ign, staged, necksR, laps: s.laps || 0 });
   }
+  // (2026-12-05) A BALL ROLLS OVER WHAT LIES LOW ON ITS FLOOR. The fuel tanks' floor and deck carry parts a ball rolls over:
+  // the feed line's steel lip, the floor plates, the deck lamps' chrome rings, the bead round the well, the well's glass, the
+  // inserts. The physics' ball is on the floor; drawn there, it stood up to 1.25 in them as it rolled over (the deck lamps'
+  // rings, 500 frames in six games). Drawn, it rolls over them as a ball does: its centre lifted so its underside clears every
+  // part within 2.2 of its floor (rideLift). A field of those parts' tops, built once from the drawn room itself (every solid
+  // triangle in that band: no glow, decal or moving part), a cell a unit, per floor (0 and the deck). It takes 0.1 s on a Mac
+  // (more on a phone): built when the page is next idle after loading, not the first time a ball arrives in the room, where it
+  // stalled that frame (if the ball gets there first, built then)
+  let RIDE4 = null;
+  if (TNKm && typeof window !== 'undefined') (window.requestIdleCallback || ((f) => setTimeout(f, 1500)))(() => { if (!RIDE4) RIDE4 = rideField4(); }, { timeout: 4000 });
+  function rideField4() {
+    const y4 = SIM.ROOMS[4].y0, X0 = 0, X1 = 600, Y0 = y4 - 40, Y1 = y4 + 1040, NX = X1 - X0, NY = Y1 - Y0, DKh = deckOf(4), BAND = 2.2;
+    const F = [new Uint8Array(NX * NY), new Uint8Array(NX * NY)], lv = [0, DKh];
+    const vis = (o) => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; };
+    scene.updateMatrixWorld(true);
+    const put1 = (f, x, y, h) => { const i = Math.floor(x - X0), j = Math.floor(y - Y0); if (i < 0 || j < 0 || i >= NX || j >= NY) return; const v = Math.min(255, Math.ceil((h - lv[f]) * 100)); const k = j * NX + i; if (v > F[f][k]) F[f][k] = v; };
+    scene.traverse((o) => { if (!o.isMesh || o === ball || !o.geometry || !o.geometry.attributes.position || !vis(o)) return; const m = Array.isArray(o.material) ? o.material[0] : o.material;
+      if (!m || m.blending === AdditiveBlending || (m.type === 'MeshBasicMaterial' && m.depthWrite === false) || m.type === 'ShaderMaterial') return;
+      const g = o.geometry, P = g.attributes.position, I = g.index, n = I ? I.count : P.count, inst = o.isInstancedMesh ? o.count : 1;
+      for (let q = 0; q < inst; q++) { let e = o.matrixWorld.elements; if (o.isInstancedMesh) { const im = new Matrix4(); o.getMatrixAt(q, im); im.premultiply(o.matrixWorld); e = im.elements; }
+        const W = (i) => { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); return [e[0] * x + e[4] * y + e[8] * z + e[12] + 300, e[2] * x + e[6] * y + e[10] * z + e[14] + 1500, e[1] * x + e[5] * y + e[9] * z + e[13]]; };
+        for (let t = 0; t + 2 < n; t += 3) { const A = W(I ? I.getX(t) : t), B = W(I ? I.getX(t + 1) : t + 1), C = W(I ? I.getX(t + 2) : t + 2);
+          if (Math.max(A[1], B[1], C[1]) < Y0 || Math.min(A[1], B[1], C[1]) > Y1) continue; const hi = Math.max(A[2], B[2], C[2]), lo = Math.min(A[2], B[2], C[2]);
+          for (let f = 0; f < 2; f++) { if (hi <= lv[f] + 0.03 || lo > lv[f] + BAND || hi > lv[f] + BAND + 0.5) continue;
+            // (its edges sampled every half unit, and its inside at every cell's middle: a part's height where it lies)
+            for (const [U, V] of [[A, B], [B, C], [C, A]]) { const L = Math.hypot(V[0] - U[0], V[1] - U[1]), K = Math.max(1, Math.ceil(L / 0.5)); for (let k = 0; k <= K; k++) { const u = k / K, h = U[2] + (V[2] - U[2]) * u; if (h > lv[f] + 0.03 && h <= lv[f] + BAND) put1(f, U[0] + (V[0] - U[0]) * u, U[1] + (V[1] - U[1]) * u, h); } }
+            const x0 = Math.floor(Math.min(A[0], B[0], C[0])), x1 = Math.ceil(Math.max(A[0], B[0], C[0])), y0 = Math.floor(Math.min(A[1], B[1], C[1])), y1 = Math.ceil(Math.max(A[1], B[1], C[1]));
+            const d = (B[1] - C[1]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[1] - C[1]); if (Math.abs(d) < 1e-9) continue;
+            for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const px = x + 0.5, py = y + 0.5, a = ((B[1] - C[1]) * (px - C[0]) + (C[0] - B[0]) * (py - C[1])) / d, b = ((C[1] - A[1]) * (px - C[0]) + (A[0] - C[0]) * (py - C[1])) / d, c = 1 - a - b;
+              if (a < -1e-6 || b < -1e-6 || c < -1e-6) continue; const h = a * A[2] + b * B[2] + c * C[2]; if (h > lv[f] + 0.03 && h <= lv[f] + BAND) put1(f, px, py, h); } } } } });
+    // (the lift: the most any cell within R asks, a cell's nearest point to the ball's centre)
+    const lift = (x, y, fl) => { const G = F[fl ? 1 : 0], ci = Math.floor(x - X0), cj = Math.floor(y - Y0); let best = 0;
+      for (let j = cj - 15; j <= cj + 15; j++) { if (j < 0 || j >= NY) continue; const dy = Math.max(0, Math.max(j - (y - Y0), (y - Y0) - (j + 1)));
+        for (let i = ci - 15; i <= ci + 15; i++) { if (i < 0 || i >= NX) continue; const v = G[j * NX + i]; if (!v) continue; const dx = Math.max(0, Math.max(i - (x - X0), (x - X0) - (i + 1))), d2 = dx * dx + dy * dy; if (d2 >= R * R) continue;
+          const need = v / 100 - (R - Math.sqrt(R * R - d2)); if (need > best) best = need; } } return best; };
+    return { lift, F, X0, Y0, NX, NY };
+  }
+  // SHADOWS (?shadows=1): once everything is built, the fuel tanks' meshes set to cast and take shadows and their metals given the
+  // chrome room (each metal a copy, its colour and light copied from the original every frame: SHD.pairs); the floor's and the
+  // deck's painting darkened in the shadows
+  function shadowSetup() {
+    SHD.done = true; const y4 = SIM.ROOMS[4].y0, z0 = WZ(y4) - 40, z1 = WZ(y4 + 1000) + 24, v = new Vector3(), sharp = new Map();
+    const sharpen = (m) => { if (!m || !m.isMeshStandardMaterial || m.metalness < 0.6) return m; if (sharp.has(m)) return sharp.get(m);
+      const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; c.envMap = SHD.env;
+      if (m.metalness >= 0.85 && m.roughness <= 0.22) { c.metalness = 1; c.roughness = Math.max(0.04, m.roughness * 0.5); c.envMapIntensity = 1.1; }
+      else c.envMapIntensity = Math.max(1, m.envMapIntensity == null ? 1 : m.envMapIntensity);
+      sharp.set(m, c); SHD.pairs.push([m, c]); return c; };
+    scene.updateMatrixWorld(true);
+    scene.traverse((o) => { if (!o.isMesh || o.isInstancedMesh || o === ball || o === ballBlob) return; const g = o.geometry; if (!g || !g.attributes || !g.attributes.position) return;
+      if (!g.boundingSphere) g.computeBoundingSphere(); v.copy(g.boundingSphere.center).applyMatrix4(o.matrixWorld);
+      if (!(o.userData.r4 || (v.z > z0 && v.z < z1 && g.boundingSphere.radius < 900))) return;
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      if (!ms.every((m) => m && (m.isMeshStandardMaterial || m.isMeshLambertMaterial))) return;
+      o.receiveShadow = !(QV('shnofloor', 0) && ms.includes(roomMats[4]));
+      if (!ms.includes(roomMats[4]) && ms.every((m) => (!m.transparent || m.opacity >= 0.8) && m.depthWrite !== false)) o.castShadow = true;
+      o.material = Array.isArray(o.material) ? o.material.map(sharpen) : sharpen(o.material); });
+    SHD.shadeEmissive(roomMats[4], SHEK); if (TNKB.deckMat) SHD.shadeEmissive(TNKB.deckMat, 0.5);
+    ball.castShadow = true;
+  }
+  function shadowView() {
+    if (!SHD.done) { shadowSetup(); SHD.key0 = key.intensity; }
+    const vr = SIM.roomOf(lookAt ? lookAt[4] : view.cy), in4 = vr === 4;
+    if (in4 !== SHD.inR4) {
+      SHD.inR4 = in4;
+      if (in4) {
+        const y4 = SIM.ROOMS[4].y0, T = new Vector3(0, 60, WZ(y4 + 500)), sc = key.shadow.camera, q = new Vector3();
+        key.target.position.copy(T); key.position.copy(T).addScaledVector(SHD.dir, 1600);
+        sc.position.copy(key.position); sc.lookAt(T); sc.updateMatrixWorld(true);
+        let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, zA = 1e9, zB = -1e9;
+        for (const X of [-312, 312]) for (const Y of [-4, 214]) for (const Z of [WZ(y4) - 40, WZ(y4 + 1000) + 24]) { q.set(X, Y, Z).applyMatrix4(sc.matrixWorldInverse); x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); zA = Math.min(zA, q.z); zB = Math.max(zB, q.z); }
+        sc.left = x0 - 4; sc.right = x1 + 4; sc.bottom = y0 - 4; sc.top = y1 + 4; sc.near = Math.max(1, -zB - 20); sc.far = -zA + 20; sc.updateProjectionMatrix();
+        if (SHD.ballChrome) M.ball.envMap = SHD.env;
+        // (the lower sun falls on the floor at a lower angle, and less of its glare off the floor's coat reaches the eye: its
+        // light raised by the angle's share and by 1.25, so that a lit floor is as bright as before (on screen, the points the
+        // geometry says are lit: 1.00 of before; the parts' lit faces 1.06; their shadowed ones 0.81, the floor's 0.49))
+        key.intensity = SHD.key0 * new Vector3(-LX, 1, -LY).normalize().y / SHD.dir.y * QV('shkey', 1.25);
+      } else { key.position.set(-LX * 1000, 1000, -LY * 1000); key.target.position.set(0, 0, 0); M.ball.envMap = ballEnv; key.intensity = SHD.key0; }
+      key.updateMatrixWorld(); key.target.updateMatrixWorld(); renderer.shadowMap.needsUpdate = true;
+    }
+    if (in4 && (SHD.n++ % SHD.every) === 0) renderer.shadowMap.needsUpdate = true;
+    for (const [a, b] of SHD.pairs) { b.color.copy(a.color); if (a.emissive) b.emissive.copy(a.emissive); b.emissiveIntensity = a.emissiveIntensity; b.opacity = a.opacity; b.visible = a.visible; if (b.map !== a.map) { b.map = a.map; b.needsUpdate = true; } }
+  }
   function render(w, v) {
     const c0 = performance.now();
+    // (2026-12-05: a lower picture quality, chosen on a slow machine at the end of the last frame, takes effect here, before this
+    // frame is drawn: resizing the canvas clears it, and done after a draw it left that frame blank)
+    if (reSize) { reSize = false; sizeBuffer(); }
     const rdt = st.tPrev ? clamp((c0 - st.tPrev) / 1000, 0, 0.1) : 0; clock += rdt;
     const t = w.t, g = w.g, dt = lastT < 0 ? 0 : clamp(t - lastT, 0, 0.1); lastT = t;
     if (v) setView(v);
+    if (SHD.on) shadowView();
     watch(w);
     // ---- flashers: a short bright burst, then a fade; each room's way up breathes while the ball is in that room ----
     for (let i = 0; i < FLASH.length; i++) {
@@ -7355,7 +7606,10 @@ export function create(o) {
       if (ENGm && w.room === 3 && w.rail < 0 && w.fl === 1) floorH = ENGB.deckH(w.x, w.y);
       let h = floorH + R;
       if (w.rail >= 0) h = (w.z || 0) + R;
-      else if (w.hold >= 0) h = floorH + R - (CAPm && (w.hold === SIM.CLIP || w.hold === SIM.VENT5) ? 0 : Math.min(1, w.holdT / 0.12) * 10);      // (the checklist's clip holds it on the deck; the vent's wire starts at the deck)
+      if (TNKm && w.rail >= 0 && w.rail === SIM.SPILLW.id && TNKB.deckClear) h = Math.max(h, TNKB.deckClear(w.x, w.y));      // (over the deck's edge: TNKB.deckClear)
+      else if (TNKm && w.room === 4 && w.rail < 0 && w.hold < 0) { if (!RIDE4) RIDE4 = rideField4(); h += RIDE4.lift(w.x, w.y, w.fl === 1); }      // (over what lies low on its floor: rideField4)
+      else if (TNKm && w.room === 4 && w.rail >= 0 && (w.z || 0) < 2.2) { if (!RIDE4) RIDE4 = rideField4(); h = Math.max(h, R + RIDE4.lift(w.x, w.y, false)); }      // (a ride's foot on the floor: the feed line's lip)
+      else if (w.rail < 0 && w.hold >= 0) h = floorH + R - (CAPm && (w.hold === SIM.CLIP || w.hold === SIM.VENT5) ? 0 : Math.min(1, w.holdT / 0.12) * 10);      // (the checklist's clip holds it on the deck; the vent's wire starts at the deck)
       // (the hall as a building: the centrifuge's cup rides high over the floor; the ball in it, and thrown from it)
       if (HPm && (w.phase === 'spin' || w.phase === 'thrown')) h = CFH.ball;
       // off the front of the gym's pier the physics drops it to the floor in a step: it is seen to fall (draw only)
@@ -7397,6 +7651,8 @@ export function create(o) {
       // wires it shows. Under the fuel tanks' ice the ice shows it, frosted (TNKB.frost, with the ice; the ice is only there).)
       if (TNKB.frost) { TNKB.frost.k.value = ball.visible && !under ? 1 : 0; TNKB.frost.ball.value.set([ball.position.x, ball.position.y, ball.position.z, R]); }
       ballBlob.material.opacity = clamp(0.8 - up * 0.006, 0.2, 0.8);
+      // (SHADOWS: the ball casts its own; its painted blob is only the contact under it, on its floor)
+      if (SHD.on && SHD.inR4) { if (up > 3) ballBlob.visible = false; else { ballBlob.position.set(WX(bx), blobH + 0.5, WZ(by)); ballBlob.scale.set(20, 1, 21); ballBlob.material.opacity = 0.75; } }
       // (and a ball whose middle is under the floor it would shade casts nothing on it: the line from the tank runs on under the
       // hall's floor to its hatch over the right inlane, and with the ghost gone its shadow alone went on across the floor)
       if (under || h < blobH) ballBlob.visible = false;
@@ -7753,7 +8009,7 @@ export function create(o) {
       const gap = c1 - st.tPrev; st.gaps.push(gap); if (st.gaps.length > 600) st.gaps.shift();
       if (gap > 19.5 && gap < 80) slow++; else if (gap < 17.5 && slow > 0) slow--;
       if (slow > 90 && FX.on && !FX.hold) { FX.on = false; slow = 0; }
-      else if (slow > 90 && prWant - prDrop > 1 && !FX.hold) { prDrop += 0.25; slow = 0; sizeBuffer(); }
+      else if (slow > 90 && prWant - prDrop > 1 && !FX.hold) { prDrop += 0.25; slow = 0; reSize = true; }
     }
     st.tPrev = c1;
   }
@@ -7877,7 +8133,7 @@ export function create(o) {
     // a section through the capsule along its axis (side +1 or -1 keeps that half; 0 whole again)
     podCut(side) { const C = HALLB.podCut; if (!C) return false; const n = C.Sd.clone().multiplyScalar(side || 1), pl = { normal: n, constant: -n.dot(C.A) };
       for (const m of C.mats) { m.clippingPlanes = side ? [pl] : null; m.clipShadows = false; m.needsUpdate = true; } return true; },
-    _scene: scene, _roomMats: roomMats, _lights: { key },
+    _scene: scene, _roomMats: roomMats, _lights: { key }, _camera: camera,
   };
   return { layout, render, project, stats, renderer, setView, FX, measure, get painted() { return painted.slice(); }, get view() { return Object.assign({}, view); } };
 }
