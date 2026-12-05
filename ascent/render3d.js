@@ -702,6 +702,7 @@ function beltTex() {
 // THE RENDERER
 // ============================================================
 export function create(o) {
+  const CREATE_T0 = performance.now(); let CREATE_MS = 0;      // (how long this build took: reported by measure.boot)
   const SIM = o.SIM, MODE = o.mode, REDUCED = !!o.reduced;
   const R = SIM.K.R;
   const canvas = o.canvas;
@@ -5204,9 +5205,12 @@ export function create(o) {
         const m = addM(new LatheGeometry(prof.reverse(), 120), LIPM); m.position.set(WX(WC[0]), 0, WZ(F4(WC[1])));
         const cp = []; for (let k = 0; k <= 40; k++) { const r = WR0 - (WR0 - WRE) * k / 40; cp.push(new Vector2(r, hAt(r))); }
         const cc = cv(512, 512), cg2 = cc.getContext('2d'); cg2.fillStyle = '#7FB8E0'; cg2.fillRect(0, 0, 512, 512);
-        { const img = cg2.getImageData(0, 0, 512, 512), dd = img.data; for (let j = 0; j < 512; j++) for (let i = 0; i < 512; i++) { const u = i / 512 * Math.PI * 2, v = j / 512 * Math.PI * 2;
-            let w = 0; for (const [a2, b2, c2, ph] of [[3, 1, 2, 0.3], [-2, 3, 1, 1.7], [1, -4, 3, 2.9], [4, 2, -2, 4.1]]) w += Math.sin(a2 * u + b2 * v + ph + c2 * Math.sin(b2 * u - a2 * v));
-            const c3 = Math.pow(Math.max(0, 1 - Math.abs(w) * 0.85), 6), o = (j * 512 + i) * 4; dd[o] = clamp(dd[o] * 0.8 + 100 * c3, 0, 255); dd[o + 1] = clamp(dd[o + 1] * 0.85 + 90 * c3, 0, 255); dd[o + 2] = clamp(dd[o + 2] * 0.9 + 70 * c3, 0, 255); } cg2.putImageData(img, 0, 0); }
+        // (2026-12-05, the phone's load: the waves' four terms from one flat table, not four arrays made for every pixel: the same
+        // sums in the same order, so the same bytes, in a third of the time; it was the costliest line of the whole build)
+        { const img = cg2.getImageData(0, 0, 512, 512), dd = img.data, WV = [3, 1, 2, 0.3, -2, 3, 1, 1.7, 1, -4, 3, 2.9, 4, 2, -2, 4.1];
+          for (let j = 0; j < 512; j++) { const v = j / 512 * Math.PI * 2; for (let i = 0; i < 512; i++) { const u = i / 512 * Math.PI * 2;
+            let w = 0; for (let q = 0; q < 16; q += 4) { const a2 = WV[q], b2 = WV[q + 1], c2 = WV[q + 2], ph = WV[q + 3]; w += Math.sin(a2 * u + b2 * v + ph + c2 * Math.sin(b2 * u - a2 * v)); }
+            const c3 = Math.pow(Math.max(0, 1 - Math.abs(w) * 0.85), 6), o = (j * 512 + i) * 4; dd[o] = clamp(dd[o] * 0.8 + 100 * c3, 0, 255); dd[o + 1] = clamp(dd[o + 1] * 0.85 + 90 * c3, 0, 255); dd[o + 2] = clamp(dd[o + 2] * 0.9 + 70 * c3, 0, 255); } } cg2.putImageData(img, 0, 0); }
         const ct = ctex(cc); ct.wrapS = ct.wrapT = RepeatWrapping; ct.repeat.set(5, 2);
         const CONE = deepen(new MeshPhysicalMaterial({ map: ct, emissiveMap: ct, emissive: 0xFFFFFF, emissiveIntensity: 0.24, color: 0xFFFFFF, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.2, side: DoubleSide }));
         const cm = addM(new LatheGeometry(cp, 120), CONE); cm.position.set(WX(WC[0]), 0, WZ(F4(WC[1])));
@@ -7780,7 +7784,8 @@ export function create(o) {
   // parts at a time, and the 3D is not drawn until the GPU has them: with KHR_parallel_shader_compile the page never waits on
   // one; without it, each is waited for in its own task, so the page still draws between. Until then the page shows its wash
   // (play.js waits on `ready`); after 25 s it draws anyway. ?boot=0: the old way, every shader built in the first frame.
-  const BOOT = { on: QV('boot', 1) !== 0, ready: false, started: false, t0: 0, units: null, cps: [], goes: 0, issueMs: 0, issueMax: 0, ext: false, waitMs: 0, linkN: 0, linkMs: 0, linkMax: 0, forced: false, readyAt: 0, firstDraw: 0 };
+  const BOOT = { on: QV('boot', 1) !== 0, ready: false, started: false, t0: 0, units: null, cps: [], goes: 0, issueMs: 0, issueMax: 0, ext: false, waitMs: 0, linkN: 0, linkMs: 0, linkMax: 0, forced: false, readyAt: 0, firstDraw: 0,
+    cpDone: false, tex: null, texSeen: null, texDone: false, texN: 0, texMs: 0, texMax: 0, texSlow: [], texAt: 0 };
   if (!BOOT.on) BOOT.ready = true;
   function bootIssue() {
     const t0 = performance.now(), rt = FX.on ? FX.rt : null;
@@ -7792,12 +7797,31 @@ export function create(o) {
     const dt = performance.now() - t0; BOOT.issueMs += dt; BOOT.issueMax = Math.max(BOOT.issueMax, dt);
     if (BOOT.units.length) { setTimeout(bootIssue, 0); return; }
     const tw = performance.now();
-    Promise.all(BOOT.cps).then(() => { BOOT.waitMs = performance.now() - tw; if (BOOT.ext) bootDone(); else bootLink(renderer.info.programs.slice()); }, () => bootDone());
+    Promise.all(BOOT.cps).then(() => { BOOT.waitMs = performance.now() - tw; if (BOOT.ext) bootCp(); else bootLink(renderer.info.programs.slice()); }, () => bootCp());
+    setTimeout(bootTex, 0);
   }
+  // THE PICTURES TOO (2026-12-05, the phone's report: with its shaders built, its first frame still took 2.8 s, and the
+  // pictures that frame sends the GPU are most of what it does that a Mac does in 55 ms). Every picture the parts wear is sent
+  // while the GPU builds the shaders, a few at a time (about 8 ms a go), so the first frame draws with them already there.
+  // A painting that arrives later is sent when it is next seen here; one still on its way is not waited for.
+  function bootTex() {
+    if (BOOT.ready) return;
+    const seen = BOOT.texSeen || (BOOT.texSeen = new Set());
+    if (!BOOT.tex || !BOOT.tex.length) { const list = BOOT.tex || (BOOT.tex = []);
+      scene.traverse((o) => { if (!o.material) return; for (const m of (Array.isArray(o.material) ? o.material : [o.material])) for (const k in m) { const t = m[k]; if (t && t.isTexture && !t.isRenderTargetTexture && t.version > 0 && !seen.has(t)) { seen.add(t); list.push(t); } } }); }
+    const t0 = performance.now();
+    while (BOOT.tex.length && performance.now() - t0 < 8) { const t = BOOT.tex.shift(), a = performance.now(); try { renderer.initTexture(t); } catch (_) {}
+      const d = performance.now() - a, im = t.image; BOOT.texN++; BOOT.texMs += d; BOOT.texMax = Math.max(BOOT.texMax, d);
+      if (d > 4) { BOOT.texSlow.push([Math.round(d), im ? (im.width || 0) + 'x' + (im.height || 0) : '?']); BOOT.texSlow.sort((p, q) => q[0] - p[0]); BOOT.texSlow.length = Math.min(BOOT.texSlow.length, 4); } }
+    if (BOOT.tex.length) { setTimeout(bootTex, 0); return; }
+    if (!BOOT.texDone) { BOOT.texDone = true; BOOT.texAt = performance.now() - BOOT.t0; }
+    if (BOOT.cpDone) bootDone(); else setTimeout(bootTex, 100);
+  }
+  function bootCp() { BOOT.cpDone = true; if (BOOT.texDone) bootDone(); }
   // (no parallel compile: isReady() says yes at once, so each program's link is waited for here, one per task)
   function bootLink(P) {
     if (BOOT.ready) return;
-    if (!P.length) { bootDone(); return; }
+    if (!P.length) { bootCp(); return; }
     const t0 = performance.now(), p = P.shift(); try { p.getUniforms(); } catch (_) {}
     const dt = performance.now() - t0; BOOT.linkN++; BOOT.linkMs += dt; BOOT.linkMax = Math.max(BOOT.linkMax, dt);
     setTimeout(() => bootLink(P), 0);
@@ -8397,13 +8421,15 @@ export function create(o) {
     shadows: (probe) => { if (probe != null) SHD.probe = probe; return SHD.on ? { on: true, lvl: SHD.lvl, dead: SHD.dead, every: SHD.every, map: SHD.ms.slice(), hw: SHD.hw, hh: SHD.hh, zr: SHD.zr, texel: [+(2 * SHD.hw / SHD.ms[0]).toFixed(3), +(2 * SHD.hh / SHD.ms[1]).toFixed(3)], radius: +key.shadow.radius.toFixed(2), bias: key.shadow.bias, fits: SHD.fits, moves: SHD.moves, setupMs: SHD.setupMs, key: +key.intensity.toFixed(3), coated: (SHD.coated || []).length, chromed: (SHD.chromed || []).length } : { on: false }; },
     shadowStep: () => (SHD.on ? shadowStep() : null),
     // every material a lit mesh wears, once: its colour, metal, roughness, map, clear coat, how many meshes, which rooms
-    boot: () => ({ on: BOOT.on, ready: BOOT.ready, ext: BOOT.ext, goes: BOOT.goes, issueMs: +BOOT.issueMs.toFixed(1), issueMax: +BOOT.issueMax.toFixed(1), waitMs: +BOOT.waitMs.toFixed(1), linkN: BOOT.linkN, linkMs: +BOOT.linkMs.toFixed(1), linkMax: +BOOT.linkMax.toFixed(1), readyAt: +BOOT.readyAt.toFixed(1), forced: BOOT.forced, firstDraw: BOOT.firstDraw, programs: renderer.info.programs.length }),
+    boot: () => ({ on: BOOT.on, ready: BOOT.ready, ext: BOOT.ext, goes: BOOT.goes, issueMs: +BOOT.issueMs.toFixed(1), issueMax: +BOOT.issueMax.toFixed(1), waitMs: +BOOT.waitMs.toFixed(1), linkN: BOOT.linkN, linkMs: +BOOT.linkMs.toFixed(1), linkMax: +BOOT.linkMax.toFixed(1), readyAt: +BOOT.readyAt.toFixed(1), forced: BOOT.forced, firstDraw: BOOT.firstDraw, programs: renderer.info.programs.length,
+      texN: BOOT.texN, texMs: +BOOT.texMs.toFixed(1), texMax: +BOOT.texMax.toFixed(1), texAt: +BOOT.texAt.toFixed(1), texSlow: BOOT.texSlow, createMs: +CREATE_MS.toFixed(1) }),
     warm: (on) => { if (on === false) WARM.on = false; return { on: WARM.on, done: WARM.done, rooms: WARM.n, left: WARM.left ? WARM.left.slice() : null, ms: +WARM.ms.toFixed(1), max: +(WARM.max || 0).toFixed(1), compile: +(WARM.cpMs || 0).toFixed(1), compileMax: +(WARM.cpMax || 0).toFixed(1), compileGoes: WARM.cpN || 0, compileWait: +(WARM.cpWait || 0).toFixed(1) }; },
     mats: () => { const by = new Map(); scene.traverse((o) => { if (!o.isMesh) return; for (const m of (Array.isArray(o.material) ? o.material : [o.material])) { if (!m || !m.isMeshStandardMaterial) continue; let e = by.get(m); if (!e) by.set(m, (e = { m, n: 0, inst: 0, cast: 0, z: [] }));
       e.n++; if (o.isInstancedMesh) e.inst++; if (o.castShadow) e.cast++; if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const v = o.geometry.boundingSphere.center.clone().applyMatrix4(o.matrixWorld); e.z.push(SIM.roomOf(v.z + 1500)); } });
       return [...by.values()].map(({ m, n, inst, cast, z }) => ({ col: '#' + m.color.getHexString(), type: m.type, metal: +m.metalness.toFixed(2), rough: +m.roughness.toFixed(2), map: !!m.map, em: +(m.emissiveIntensity || 0).toFixed(2), tr: m.transparent ? +m.opacity.toFixed(2) : 1, env: m.envMap === SHD.env ? 'cab' : m.envMap === ballEnv ? 'ball' : m.envMap ? 'own' : '-', coat: !!(m.userData.shCoat || m.clearcoat > 0), n, inst, cast, rooms: [...new Set(z)].sort().join('') })); },
     _scene: scene, _roomMats: roomMats, _lights: { key }, _camera: camera,
   };
+  CREATE_MS = performance.now() - CREATE_T0;
   return { layout, render, project, stats, renderer, setView, FX, measure, get painted() { return painted.slice(); }, get view() { return Object.assign({}, view); }, get ready() { return BOOT.ready; } };
 }
 
