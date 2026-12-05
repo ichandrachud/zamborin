@@ -721,6 +721,7 @@ const SIM = (function () {
   // (HOUSE). Measured: the narrowest gap a ball passes, the curve to the sling's corner, 39.5 -> 34.3 (the ball 30 and
   // the sling's rubber 2: 2.3 to spare); the outlane 48 -> 45 wide. The other rooms keep the thin guide for now.
   const HOUSE_ROOMS = [4];
+  const FUNNEL_SEG = [];      // (the funnels' walls, by their place in SEG: collide holds the ball out of them after the flippers)
   const HOUSE_POST = 85, HOUSE_TIP = [88, 770, 3];      // the post's outlane side; its round tip (centre, radius), under the star post
   const HOUSE = [];
   // the house's inlane side, left side, room-local: over the post's tip, then the owner's curve, a cubic leaving the tip
@@ -793,7 +794,7 @@ const SIM = (function () {
       SLINGS.push({ pts: sl, room: r, side, n: side === 0 ? [0.894, -0.447] : [-0.894, -0.447] });
       // under the flipper: a funnel to the centre drain
       const funnel = [S(190, 918), S(262, 990)];
-      wall(funnel, { kind: 'funnel' });
+      FUNNEL_SEG.push(SEG.length); wall(funnel, { kind: 'funnel' });
       if (house) HOUSE.push({ room: r, side, xw, out, guide, funnel });
     }
     // six units wider apart than climb's: the centre drain is a real threat (tuned with the bots)
@@ -2483,6 +2484,28 @@ const SIM = (function () {
         if (-vn > hit) { hit = -vn; hitK = 'flipper'; }
       }
       touched = true; w.onFlip = true;
+    }
+    // THE FUNNEL AFTER THE FLIPPER (2026-12-05). Under each flipper's tip its funnel is 23 from the tip's rubber, less than a
+    // ball: a ball between them as the flipper comes down was pushed out of the flipper (resolved after the walls) and into the
+    // funnel, up to 2.5 deep (5.7 in an earlier count), so the 3D drew it inside the flipper house's body. Where that happens
+    // the two are resolved again in turn, position only, until the funnel lets it be (at most 32 turns; the gap is narrow, so
+    // each turn moves it a little): the ball is squeezed along the gap and out of it, as a ball pinched by a closing flipper
+    // is. Measured over six games of the masher: into a funnel 18 steps, 2.53 deep -> 0; into a flipper the same as before (one
+    // place, 0.12). A ball the flipper does not touch is never moved here
+    if (w.onFlip && w.fl === 0) for (let it = 0; it < 32; it++) {
+      let moved = false;
+      for (const i of FUNNEL_SEG) {
+        let t = ((w.x - SAX[i]) * SDX[i] + (w.y - SAY[i]) * SDY[i]) / SL2[i]; t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const ex = w.x - (SAX[i] + t * SDX[i]), ey = w.y - (SAY[i] + t * SDY[i]), d2 = ex * ex + ey * ey;
+        if (d2 >= R * R) continue;
+        const d = Math.sqrt(d2) || 1e-6, nx = ex / d, ny = ey / d; w.x += nx * (R - d); w.y += ny * (R - d); moved = true;
+        const vn = w.vx * nx + w.vy * ny; if (vn < 0) { w.vx -= (1 + (-vn > K.REST ? K.E_WALL : 0)) * vn * nx; w.vy -= (1 + (-vn > K.REST ? K.E_WALL : 0)) * vn * ny; }
+      }
+      if (!moved || it === 31) break;
+      for (let i = 0; i < NF; i++) { const f = FL[i]; if (f.room !== w.room) continue;
+        const dxp = w.x - f.px, dyp = w.y - f.py, ca = Math.cos(w.fa[i]), sa = Math.sin(w.fa[i]); let t = (dxp * ca + dyp * sa) / f.len; t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const qx = f.px + ca * f.len * t, qy = f.py + sa * f.len * t, lim = R + f.r1 + (f.r2 - f.r1) * t, ex = w.x - qx, ey = w.y - qy, d2 = ex * ex + ey * ey;
+        if (d2 >= lim * lim) continue; const d = Math.sqrt(d2) || 1e-6; w.x += ex / d * (lim - d); w.y += ey / d * (lim - d); }
     }
     for (let i = 0; i < CIRC.length; i++) {
       const c = CIRC[i]; let kind = c[3];
