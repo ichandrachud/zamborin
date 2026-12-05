@@ -959,6 +959,13 @@
   let demoState = null;
 
   let cardMetrics = { gap: 0, fits: true };
+  /* On a phone the page is pinned under the game (2026-12-05, the owner), so the
+     written guide below opens from this card: 'Read the full guide', the first
+     row under the title so it is seen at once. shared/guide.js draws it and
+     opens it. Its row is 44 high at every scale, and it counts in the layout. */
+  let guideBox = null;
+  const guideLink = () => !!(window.ZAM_GUIDE && ZAM_GUIDE.wanted());
+  const guideRowH = () => (guideLink() ? ZAM_GUIDE.ROW + ZAM_GUIDE.GAP : 0);
 
   /* Three lengths of the same explanation, longest first.
 
@@ -1014,16 +1021,21 @@
     const lineH = Math.round(fs * 1.45);
     let demoH = Math.round(108 * k);
     const budget = availH - CARD_PAD * 2 - 18 - UI.CTA.h;
-    const head = 30 * k;
+    const head = 30 * k + guideRowH();
     for (const lines of COPY_SETS) {
       const h = head + demoH + 12 * k + lines.length * lineH + LADDER_H;
-      if (h <= budget) return { k, fs, lineH, demoH, lines, contentH: h };
+      if (h <= budget) return { k, fs, lineH, demoH, lines, ladder: true, contentH: h };
     }
     // Nothing fits even at the shortest copy: the picture gives way last.
     const lines = COPY_SETS[COPY_SETS.length - 1];
-    demoH = Math.max(40, budget - head - 12 * k - lines.length * lineH - LADDER_H);
-    return { k, fs, lineH, demoH, lines,
-             contentH: head + demoH + 12 * k + lines.length * lineH + LADDER_H };
+    const rest = budget - head - 12 * k - lines.length * lineH;
+    // With the guide link in the head, the ladder strip (a reference) pays for
+    // it before the picture gives up its size; without the link it goes only
+    // when keeping it would push the picture under its floor.
+    const ladder = !guideLink() && rest - LADDER_H >= 40;
+    demoH = Math.max(40, Math.min(demoH, rest - (ladder ? LADDER_H : 0)));
+    return { k, fs, lineH, demoH, lines, ladder,
+             contentH: head + demoH + 12 * k + lines.length * lineH + (ladder ? LADDER_H : 0) };
   }
 
   function drawIntro(now) {
@@ -1039,6 +1051,8 @@
     ctx.font = '800 ' + Math.round(22 * k) + 'px Inter, sans-serif';
     ctx.fillText('How to play', cx, y);
     y += 30 * k;
+    guideBox = null;
+    if (guideLink()) { guideBox = ZAM_GUIDE.drawLink(ctx, cx, y); y += ZAM_GUIDE.ROW + ZAM_GUIDE.GAP; }
 
     const demoTop = y;
     drawMergeToppleDemo(cx, y + demoH / 2, box.w * 0.62, demoH, now);
@@ -1051,9 +1065,11 @@
     ctx.fillStyle = TOK.dim;
     ctx.font = '500 ' + fs + 'px Inter, sans-serif';
     for (const ln of M.lines) { ctx.fillText(ln, cx, y); y += M.lineH; }
-    y += 6;
-    drawLadderStrip(cx, y + 8, box.w - 40);
-    y += LADDER_H;
+    if (M.ladder) {
+      y += 6;
+      drawLadderStrip(cx, y + 8, box.w - 40);
+      y += LADDER_H;
+    }
     const copyEnd = y;
 
     // The button keeps its size at every frame size. Only the type above
@@ -1061,12 +1077,22 @@
     const btnY = box.y + box.h - 24 - UI.CTA.h / 2;
     const gap = Math.round(btnY - UI.CTA.h / 2 - copyEnd);
     cardMetrics = { gap: gap, demoGap: demoGap,
-                    fits: copyEnd < btnY - UI.CTA.h / 2 && demoGap >= 0 };
+                    fits: copyEnd < btnY - UI.CTA.h / 2 && demoGap >= 0,
+                    // for ZAM_GUIDE.rulesFit: the type scale, what the card kept, and its box in the frame
+                    k: +k.toFixed(3), fs: fs, lines: M.lines.length, demoH: Math.round(demoH), ladder: M.ladder,
+                    link: !!guideBox, cardTop: Math.round(box.y), cardH: Math.round(box.h), frameH: LH,
+                    // the card does not scroll: its content runs from the top pad to the CTA's top
+                    scrollMax: 0, contentH: Math.round(copyEnd - (box.y + CARD_PAD * k)),
+                    viewportH: Math.round(btnY - UI.CTA.h / 2 - (box.y + CARD_PAD * k)),
+                    inFrame: box.y >= 0 && box.y + box.h <= LH && box.x >= 0 && box.x + box.w <= LW };
     L.buttons.length = 0;
     const b = UI.drawCTA(ctx, run.dropped > 0 ? 'RESUME' : 'START', cx, btnY, TOK.accent);
     b.id = 'cta';
     b.act = () => { if (run.dropped > 0 && !run.over) phase = 'playing'; else startRun(); };
     L.buttons.push(b);
+    // A tap on the link opens the guide and nothing else: it is a button here,
+    // so a press that slides off it does nothing, as with the CTA.
+    if (guideBox) L.buttons.push(Object.assign({}, guideBox, { id: 'guide', act: () => ZAM_GUIDE.open() }));
     ctx.textAlign = 'left';
   }
 
@@ -1236,4 +1262,13 @@
     get score() { return run.score; }, get best() { return best; },
     get biggest() { return run.biggest; }, get seed() { return run.seed; }
   };
+
+  // The rules card for tools/guide-lock.mjs: open it as the Rules pill does,
+  // and say whether it fits. Only the 'How to play' card counts: cardMetrics
+  // is shared with the game-over card, so outside that phase it is not a fit.
+  if (window.ZAM_GUIDE) {
+    ZAM_GUIDE.openRules = () => { phase = 'intro'; render(performance.now()); };
+    ZAM_GUIDE.rulesFit = () => Object.assign({}, cardMetrics,
+      { phase, fits: phase === 'intro' && !!cardMetrics.fits && !!cardMetrics.inFrame });
+  }
 })();

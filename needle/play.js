@@ -787,6 +787,7 @@
     snd.ready();                       // autoplay policy: first user gesture
     const [x, y] = canvasXY(e);
     for (const b of uiButtons) if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) { b.act(); return; }
+    if (phase === 'menu' && guideBox && ZAM_GUIDE.inBox(guideBox, x, y)) { guideDown = { id: e.pointerId, y }; return; }
     if (phase === 'menu') { phase = 'play'; return; }
     if (phase === 'snag') { phase = 'play'; return; }
     if (phase === 'won') { genLevel(level + 1); return; }
@@ -814,6 +815,14 @@
   window.addEventListener('pointerup', () => { if (drag) endDrag(); });
   window.addEventListener('blur', () => { if (drag) { drag = null; computeWeave(); } });
   canvas.addEventListener('pointercancel', () => { drag = null; computeWeave(); });
+  // The guide link: a tap (released on the link, within 8px of where it went down) opens the guide.
+  canvas.addEventListener('pointerup', (e) => {
+    const g = guideDown; guideDown = null;
+    if (!g || g.id !== e.pointerId || phase !== 'menu') return;
+    const [x, y] = canvasXY(e);
+    if (Math.abs(y - g.y) < 8 && ZAM_GUIDE.inBox(guideBox, x, y)) ZAM_GUIDE.open();
+  });
+  canvas.addEventListener('pointercancel', () => { guideDown = null; });
   window.addEventListener('keydown', (e) => {
     if (e.key === 'z' || e.key === 'Z') undo();
     if (e.key === 'r' || e.key === 'R') restart();
@@ -1255,6 +1264,13 @@
   }
 
   let snagFitState = null, menuFitState = null;   // last card fits, read by the debug handle
+  /* On a phone the page is pinned under the game (2026-12-05, the owner), so the
+     written guide below opens from the rules card: 'Read the full guide', first
+     under the subtitle so it is seen at once. shared/guide.js draws it and opens
+     it. A tap on it opens the guide and nothing else; a press that starts on it
+     is held until release, so the card does not close under the finger. */
+  let guideBox = null, guideDown = null;
+  const guideLink = () => !!(window.ZAM_GUIDE && ZAM_GUIDE.wanted());
   function snagOverlay() {
     ctx.fillStyle = 'rgba(9,15,26,0.92)'; ctx.fillRect(0, 0, LW, LH);
     const pw = Math.max(260, Math.min(LW - 44, 500));
@@ -1413,11 +1429,14 @@
       let h = 32 * ts + 50 * ts;
       ctx.font = '600 ' + (17 * ts).toFixed(2) + 'px Inter, sans-serif';
       h = wrapText(MENU_SUB, 0, h, pw - 70, 24 * ts, 'center', true) + 16 * ts;
+      if (guideLink()) h += ZAM_GUIDE.ROW + ZAM_GUIDE.GAP;
       ctx.font = '500 ' + (16 * ts).toFixed(2) + 'px Inter, sans-serif';
       for (const r of RULES) h = wrapText(r, 0, h, pw - 96, 22 * ts, 'left', true) + 12 * ts;
       return h + 22 * ts + UI.CTA.h + 34 * ts;
     };
-    const maxH = LH - 28;
+    /* With the guide link (52px that never shrink) the card takes the house margin, 10 a side
+       (DESIGN-SYSTEM 5.1), not 14: at 480x360 it ran 6px into PLAY at the 0.66 floor otherwise. */
+    const maxH = LH - (guideLink() ? 20 : 28);
     /* FLOOR 0.66, not 0.72. Four rules clear the button on every phone but the
        oldest small one turned sideways, where 0.72 left the last line grazing
        it by 4px. Two thirds of 16px is 10.6, which is small, but it only ever
@@ -1440,6 +1459,8 @@
     ctx.fillStyle = 'rgba(255,255,255,0.82)';
     ctx.font = '600 ' + (17 * ts).toFixed(2) + 'px Inter, sans-serif';
     y = wrapText(MENU_SUB, cx, y, pw - 70, 24 * ts); y += 16 * ts;
+    guideBox = null;
+    if (guideLink()) { guideBox = ZAM_GUIDE.drawLink(ctx, cx, y); y += ZAM_GUIDE.ROW + ZAM_GUIDE.GAP; }
     const rx = px + 30, dotR = 12 * ts;
     for (let i = 0; i < RULES.length; i++) {
       ctx.fillStyle = ACCENT; ctx.beginPath(); ctx.arc(rx + 11, y + dotR, dotR, 0, 7); ctx.fill();
@@ -1452,7 +1473,7 @@
       y = wrapText(RULES[i], rx + 34, y, pw - 96, 22 * ts, 'left') + 12 * ts;
     }
     const mBtnTop = py + ph - 34 * ts - UI.CTA.h;
-    menuFitState = { ts: +ts.toFixed(2), cardH: Math.round(ph), frameH: LH,
+    menuFitState = { ts: +ts.toFixed(2), cardH: Math.round(ph), frameH: LH, link: !!guideBox,
                      rules: RULES.length, contentBottom: Math.round(y),
                      buttonTop: Math.round(mBtnTop), clamped: want > maxH,
                      overlapPx: Math.max(0, Math.round(y - mBtnTop)),
@@ -1899,6 +1920,11 @@
                avgGridFill: +(fill / cnt * 100).toFixed(1) + '%' };
     },
   };
+  if (window.ZAM_GUIDE) {
+    ZAM_GUIDE.openRules = () => { phase = 'menu'; draw(performance.now()); };
+    // The card does not scroll (scrollMax 0): it shrinks its type to fit.
+    ZAM_GUIDE.rulesFit = () => Object.assign({ scrollMax: 0 }, window.__needle.menuFit());
+  }
 
   // ---------- boot ----------
   setCanvasVars(); resizeCanvas(); fitFullscreen(); resizeCanvas();

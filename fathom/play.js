@@ -587,6 +587,14 @@
   const hit = { pills: [], cta: null, reward: null, newOcean: null, rulesBody: null, pricesBody: null };
   let rulesDrag = null;
   let pricesDrag = null;
+  /* On a phone the page is pinned under the game (2026-12-05, the owner), so
+     the written guide below it opens from the rules card: 'Read the full
+     guide', the first row of the body so it is seen without scrolling.
+     shared/guide.js draws it and opens it. The body scrolls by dragging, so a
+     press on the link still starts the scroll; only a tap (released within 8
+     of where it went down, still on the link) opens the guide. */
+  let guideBox = null, guidePress = null;
+  const guideLink = () => !!(window.ZAM_GUIDE && ZAM_GUIDE.wanted());
   /* GameDistribution wants every ad behind a mouse or touch UP, and on a
      touch screen only the release counts as the player's gesture for a
      video. So there a card's buttons (RECOVER HAUL, DIVE AGAIN, both of
@@ -616,6 +624,7 @@
       if (hit.newOcean && inRect(p, hit.newOcean)) { newOceanTapped(); return; }
       if (card === 'rules' && hit.rulesBody && inRect(p, hit.rulesBody)) {
         rulesDrag = { y: p.y, s: rulesScroll };
+        if (guideBox && ZAM_GUIDE.inBox(guideBox, p.x, p.y)) guidePress = { id: e.pointerId, y: p.y };
       }
       if (card === 'prices' && hit.pricesBody && inRect(p, hit.pricesBody)) {
         pricesDrag = { y: p.y, s: pricesScroll };
@@ -655,6 +664,9 @@
   });
   function endPointer(e) {
     const p = ptXY(e);
+    const g = guidePress; guidePress = null;
+    if (g && g.id === e.pointerId && e.type === 'pointerup' && card === 'rules' &&
+        Math.abs(p.y - g.y) < 8 && ZAM_GUIDE.inBox(guideBox, p.x, p.y)) ZAM_GUIDE.open();
     rulesDrag = null;
     pricesDrag = null;
     if (armed && armed.pid === e.pointerId) {
@@ -2839,7 +2851,7 @@
      minimum it shrinks to fit rather than being clipped in half. The rules
      below it still scroll — that is the design, not a fault. */
   const DEMO_H = 100;
-  let rulesContentH = 0, lastDemoH = DEMO_H;
+  let rulesContentH = 0, lastDemoH = DEMO_H, lastLinkH = 0;
   function drawRulesCard(now) {
     const { pw, ph, px, py } = cardBox();
     ctx.fillStyle = SCRIM(0.88); ctx.fillRect(0, 0, LW, LH);
@@ -2878,10 +2890,17 @@
     /* The demo yields a line of copy before it takes the rest. A body that
        is nothing but demo reads as a card with no rules in it; one visible
        line of rule 1 is what says "there is more below". */
-    const demoH = Math.max(44, Math.min(DEMO_H, bodyH - 38));
+    /* The guide link comes first, so it is counted before the demo takes its
+       share. Where even the smallest demo leaves no line of rule 1 under the
+       link (a short landscape body), shrinking it buys nothing, so it keeps
+       the size it had without the link. */
+    const linkH = guideLink() ? ZAM_GUIDE.ROW + ZAM_GUIDE.GAP : 0;
+    lastLinkH = linkH;
+    const demoRoom = bodyH - 38 - linkH;
+    const demoH = Math.max(44, Math.min(DEMO_H, demoRoom >= 44 ? demoRoom : bodyH - 38));
     lastDemoH = demoH;
     ctx.font = '500 16px Inter, sans-serif';
-    let contentH = demoH + 16;
+    let contentH = linkH + demoH + 16;
     const rowsWrapped = rules.map(r => {
       const lines = wrapText(r, wrapW);
       contentH += lines.length * 22 + 13;
@@ -2892,6 +2911,8 @@
     const scrollMax = Math.max(0, contentH - bodyH);
     rulesScroll = Math.max(0, Math.min(scrollMax, rulesScroll));
     let ry = bodyY - rulesScroll + 2;
+    guideBox = null;
+    if (linkH) { guideBox = ZAM_GUIDE.drawLink(ctx, cx, ry, { top: bodyY, bottom: bodyY + bodyH }); ry += linkH; }
     // The demo rides at the top of the scroll region, as content.
     drawDemo(px + 24, ry, pw - 48, demoH, now / 1000);
     ry += demoH + 16;
@@ -3550,7 +3571,8 @@
       demoH: lastDemoH,
       demoWhole: lastDemoH <= bodyH,
       // Lines of rule 1 above the fold. Zero means the card looks empty of rules.
-      firstRuleLines: Math.floor(Math.max(0, bodyH - lastDemoH - 16) / 22),
+      firstRuleLines: Math.floor(Math.max(0, bodyH - lastLinkH - lastDemoH - 16) / 22),
+      guideRowH: lastLinkH,
       overlapPx: Math.max(0, HEAD_H + FOOT_H + 40 - ph),
     };
   }
@@ -3648,6 +3670,12 @@
         render(performance.now());
       },
     };
+  }
+
+  // For tools/guide-lock.mjs: open the rules card as the Rules button does, and measure it.
+  if (window.ZAM_GUIDE) {
+    ZAM_GUIDE.openRules = () => { pillAction('rules'); render(performance.now()); };
+    ZAM_GUIDE.rulesFit = rulesFit;
   }
 
   // ---------- BOOT ----------

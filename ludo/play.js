@@ -635,6 +635,11 @@
   const DIE_RECTS = [{ x: 0, y: 0, w: 0, h: 0 }];
   const MENU_BTNS = [{ x: 0, y: 0, w: 0, h: 0, n: 2 }, { x: 0, y: 0, w: 0, h: 0, n: 3 }, { x: 0, y: 0, w: 0, h: 0, n: 4 }];
   const SOUND_BTN = { x: 0, y: 0, w: 0, h: 0 };
+  /* On a phone the page is pinned under the game (2026-12-05, the owner), so the
+     written guide below opens from the menu, the one card Ludo has: 'Read the
+     full guide', the first row under its line of rules. shared/guide.js draws it. */
+  let guideBox = null, guideDown = false, menuFitState = null;
+  const guideLink = () => !!(window.ZAM_GUIDE && ZAM_GUIDE.wanted());
 
   function logical(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
@@ -658,6 +663,8 @@
     }
 
     if (scene === 'menu') {
+      // The guide link opens on release inside it (a tap), never on the press.
+      if (guideBox && ZAM_GUIDE.inBox(guideBox, lx, ly)) { guideDown = true; return; }
       for (const b of MENU_BTNS) {
         if (inRect(b, lx, ly)) {
           GD.show();                    // preroll: this is the Play button
@@ -691,6 +698,16 @@
       }
     }
   });
+
+  // A press that began on the guide link: released inside it, it opens the
+  // guide and nothing else; slid off it, nothing at all.
+  canvas.addEventListener('pointerup', (e) => {
+    if (!guideDown) return;
+    guideDown = false;
+    const { lx, ly } = logical(e.clientX, e.clientY);
+    if (scene === 'menu' && guideBox && ZAM_GUIDE.inBox(guideBox, lx, ly)) ZAM_GUIDE.open();
+  });
+  canvas.addEventListener('pointercancel', () => { guideDown = false; });
 
   function findTokenAt(lx, ly) {
     const r = tokenR() * 1.10;
@@ -1134,13 +1151,44 @@
     ctx.fillStyle = C.textDim;
     ctx.font = '500 16px Inter, sans-serif';
     ctx.fillText('You play Red. Choose how many players today.', cx, yTitle + 18);
+    const subW = ctx.measureText('You play Red. Choose how many players today.').width;
+
+    // The guide link, first under the line above. On a short frame it pushes
+    // the buttons down rather than sitting on them. Its row is 44 high ON
+    // SCREEN: the 760 square desktop board is shown smaller than that in a
+    // short window, so there the row is drawn larger by the same factor.
+    const rowTop = yTitle + 30;
+    const rect = canvas.getBoundingClientRect();
+    const ls = rect.height > 0 ? Math.max(1, H / rect.height) : 1;
+    guideBox = null;
+    if (guideLink()) {
+      ctx.save(); ctx.translate(cx, rowTop); ctx.scale(ls, ls);
+      // The faded board behind the menu is cleared under the link, to the
+      // menu's own ground: coral on the board's grey squares is 3.69:1, on
+      // the ground 5.88:1 (AA is 4.5).
+      ctx.font = '600 16px Inter, sans-serif';
+      const lw = ctx.measureText(ZAM_GUIDE.LABEL).width + 32;
+      ctx.fillStyle = C.bg; roundRect(-lw / 2, 0, lw, ZAM_GUIDE.ROW, ZAM_GUIDE.ROW / 2); ctx.fill();
+      const b = ZAM_GUIDE.drawLink(ctx, 0, 0);
+      ctx.restore();
+      if (b) guideBox = { x: cx + b.x * ls, y: rowTop + b.y * ls, w: b.w * ls, h: b.h * ls };
+    }
+    const textEnd = guideBox ? rowTop + ZAM_GUIDE.ROW * ls : yTitle + 26;
 
     // Three big square buttons in a row.
     const btnSize = Math.min(140, Math.min(W, H) * 0.20);
     const btnGap = 22;
     const totalW = btnSize * 3 + btnGap * 2;
     const startX = cx - totalW / 2;
-    const btnY = H * 0.46;
+    const btnY = guideBox ? Math.max(H * 0.46, textEnd + ZAM_GUIDE.GAP * ls) : H * 0.46;
+    // For ZAM_GUIDE.rulesFit: everything inside the frame, and the words above the buttons.
+    const titleTop = yTitle - 36;
+    menuFitState = { W, H, link: !!guideBox, titleTop: Math.round(titleTop), subW: Math.round(subW),
+                     textEnd: Math.round(textEnd), btnY: Math.round(btnY), btnBottom: Math.round(btnY + btnSize),
+                     labelsBottom: Math.round(btnY + btnSize + 28), rowW: Math.round(totalW),
+                     scrollMax: 0, contentH: Math.round(textEnd - titleTop), viewportH: Math.round(btnY - titleTop) };
+    menuFitState.fits = textEnd < btnY && titleTop >= 0 && subW <= W && totalW <= W &&
+                        btnY + btnSize + 28 <= H;
     const pulse = 0.85 + 0.15 * Math.sin(now / 380);
     for (let i = 0; i < 3; i++) {
       const n = 2 + i;
@@ -1235,4 +1283,17 @@
     start(n) { startGame(n || 4); return this.state; },
     refit() { applyCanvasDims(); return this.geom; },
   };
+
+  // The rules card for tools/guide-lock.mjs. Ludo has no Rules button; its card
+  // is the menu, reached as the game reaches it (scene 'menu'), drawn once here
+  // the way the loop draws it.
+  if (window.ZAM_GUIDE) {
+    ZAM_GUIDE.openRules = () => {
+      scene = 'menu';
+      ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
+      drawMenu(performance.now()); drawSoundButton();
+    };
+    ZAM_GUIDE.rulesFit = () => (scene === 'menu' && menuFitState
+      ? Object.assign({}, menuFitState) : { fits: false, scene });
+  }
 })();

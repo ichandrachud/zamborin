@@ -567,6 +567,12 @@
     }
   }
 
+  /* On a phone the page is pinned under the game (2026-12-05, the owner), so the
+     written guide below opens from the how-to-play card: 'Read the full guide',
+     the first row under the title. shared/guide.js draws it and opens it. */
+  let guideBox = null, guideDown = false, readyFit = null;
+  const guideLink = () => !!(window.ZAM_GUIDE && ZAM_GUIDE.wanted());
+
   function drawOverlay() {
     ctx.save();
     ctx.fillStyle = 'rgba(16, 18, 50, 0.82)';
@@ -581,6 +587,11 @@
       ctx.fillStyle = C.text;
       ctx.font = '800 44px Inter, sans-serif';
       ctx.fillText('ZOOD', midX, midY - 52);
+      // The guide link, first under the title; the lines and START move down
+      // to make room for its 44 high row and the gap under it.
+      const rowTop = midY - 24;
+      guideBox = guideLink() ? ZAM_GUIDE.drawLink(ctx, midX, rowTop) : null;
+      const shift = guideBox ? rowTop + ZAM_GUIDE.ROW + ZAM_GUIDE.GAP + 8 - midY : 0;
       ctx.fillStyle = C.textDim;
       ctx.font = '500 15px Inter, sans-serif';
       const lines = [
@@ -589,8 +600,16 @@
         'Match 3 or more of a kind to pop them.',
         'Any Zoods left dangling drop too. Clear the board!',
       ];
-      lines.forEach((l, i) => ctx.fillText(l, midX, midY + i * 24));
-      drawButton('START', midX, midY + lines.length * 24 + 30);
+      lines.forEach((l, i) => ctx.fillText(l, midX, midY + shift + i * 24));
+      const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
+      const btnY = midY + shift + lines.length * 24 + 30;
+      drawButton('START', midX, btnY);
+      // For ZAM_GUIDE.rulesFit: the words end above START, and all of it is in the frame.
+      const top = midY - 96 - 8, textEnd = midY + shift + (lines.length - 1) * 24 + 8;
+      readyFit = { W, H, link: !!guideBox, top: Math.round(top), textEnd: Math.round(textEnd),
+                   btnTop: Math.round(btnY - 26), btnBottom: Math.round(btnY + 26), widest: Math.round(widest),
+                   scrollMax: 0, contentH: Math.round(textEnd - top), viewportH: Math.round(btnY - 26 - top),
+                   fits: textEnd < btnY - 26 && top >= 0 && btnY + 26 <= H && widest <= W && 240 <= W };
     } else {
       const won = phase === 'won';
       ctx.fillStyle = won ? '#5DD39E' : C.accent;
@@ -672,9 +691,21 @@
     const { x, y } = getXY(e);
     setAim(x, y);
   });
+  // A press that began on the guide link: released inside it, it opens the
+  // guide and nothing else; slid off it, nothing at all (not the start of a round).
+  canvas.addEventListener('pointerdown', (e) => {
+    const { x, y } = getXY(e);
+    guideDown = phase === 'ready' && !!guideBox && ZAM_GUIDE.inBox(guideBox, x, y);
+  });
+  canvas.addEventListener('pointercancel', () => { guideDown = false; });
   canvas.addEventListener('pointerup', (e) => {
     sfx.ensureAudio();
     const { x, y } = getXY(e);
+    if (guideDown) {
+      guideDown = false;
+      if (phase === 'ready' && guideBox && ZAM_GUIDE.inBox(guideBox, x, y)) ZAM_GUIDE.open();
+      return;
+    }
     // Tested first, so tapping the speaker can never also loose a shot.
     if (x >= SOUND_BTN.x && x <= SOUND_BTN.x + SOUND_BTN.w &&
         y >= SOUND_BTN.y && y <= SOUND_BTN.y + SOUND_BTN.h) {
@@ -738,4 +769,13 @@
                  (W === window.innerWidth && H === window.innerHeight) };
     },
   };
+
+  // The rules card for tools/guide-lock.mjs. Zood has no Rules button; its card
+  // is the how-to-play screen (phase 'ready'), reached as a finished round
+  // reaches it. The loop draws every frame, so it shows on the next one.
+  if (window.ZAM_GUIDE) {
+    ZAM_GUIDE.openRules = () => { if (phase !== 'ready') { phase = 'ready'; initBoard(); } };
+    ZAM_GUIDE.rulesFit = () => (phase === 'ready' && readyFit
+      ? Object.assign({}, readyFit) : { fits: false, phase });
+  }
 })();

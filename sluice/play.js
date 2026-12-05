@@ -630,6 +630,7 @@
     snd.ready();                        // browsers only allow audio after a gesture
     const { x, y } = toLocal(e);
     for (const b of uiButtons) if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) { e.preventDefault(); b.act(); return; }
+    if (phase === 'menu' && guideBox && ZAM_GUIDE.inBox(guideBox, x, y)) { e.preventDefault(); guideDown = { id: e.pointerId, y }; return; }
     if (phase === 'menu') { phase = 'play'; render(performance.now()); return; }
     if (phase === 'won') { genLevel(level + 1); return; }
     // A hint is four slides that only mean anything as a set. Let the board be
@@ -692,6 +693,14 @@
   canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerup', (e) => endDrag(e, false));
   canvas.addEventListener('pointercancel', (e) => endDrag(e, true));
+  // The guide link: a tap (released on the link, within 8px of where it went down) opens the guide.
+  canvas.addEventListener('pointerup', (e) => {
+    const g = guideDown; guideDown = null;
+    if (!g || g.id !== e.pointerId || phase !== 'menu') return;
+    const { x, y } = toLocal(e);
+    if (Math.abs(y - g.y) < 8 && ZAM_GUIDE.inBox(guideBox, x, y)) ZAM_GUIDE.open();
+  });
+  canvas.addEventListener('pointercancel', () => { guideDown = null; });
   canvas.addEventListener('pointerleave', () => { if (!drag && hoverRow !== -1) { hoverRow = -1; render(performance.now()); } });
   window.addEventListener('keydown', (e) => {
     if (e.key === 'z' || e.key === 'Z') undo();
@@ -1043,6 +1052,13 @@
     if (line) { if (!measureOnly) ctx.fillText(line, x, y); y += lh; } return y;
   }
   let menuFitState = null;              // last card fit, read by the debug handle
+  /* On a phone the page is pinned under the game (2026-12-05, the owner), so the
+     written guide below opens from the card: 'Read the full guide', first under
+     the subtitle so it is seen at once. shared/guide.js draws it and opens it.
+     A tap on it opens the guide and nothing else; a press that starts on it is
+     held until release, so the card does not close under the finger. */
+  let guideBox = null, guideDown = null;
+  const guideLink = () => !!(window.ZAM_GUIDE && ZAM_GUIDE.wanted());
   function menuOverlay() {
     ctx.fillStyle = 'rgba(10,16,28,0.88)'; ctx.fillRect(0, 0, LW, LH);
     const pw = Math.min(LW - 56, 470);
@@ -1067,6 +1083,7 @@
       let h = 34 * ts + 54 * ts;
       ctx.font = '600 ' + (17 * ts).toFixed(2) + 'px Inter, sans-serif';
       h = wrapText(sub, 0, h, pw - 70, 24 * ts, 'center', true) + 18 * ts;
+      if (guideLink()) h += ZAM_GUIDE.ROW + ZAM_GUIDE.GAP;
       ctx.font = '500 ' + (15 * ts).toFixed(2) + 'px Inter, sans-serif';
       for (const r of rules) h = wrapText(r, 0, h, pw - 100, 21 * ts, 'left', true) + 13 * ts;
       return h + 14 * ts + 50 + 32 * ts;     // clearance, PLAY button, bottom pad
@@ -1085,6 +1102,8 @@
     ctx.fillStyle = 'rgba(255,255,255,0.82)';
     ctx.font = '600 ' + (17 * ts).toFixed(2) + 'px Inter, sans-serif';
     y = wrapText(sub, cx, y, pw - 70, 24 * ts); y += 18 * ts;
+    guideBox = null;
+    if (guideLink()) { guideBox = ZAM_GUIDE.drawLink(ctx, cx, y); y += ZAM_GUIDE.ROW + ZAM_GUIDE.GAP; }
     const rx = px + 32, dotR = 12 * ts;
     for (let i = 0; i < rules.length; i++) {
       ctx.fillStyle = '#3a9bde'; ctx.beginPath(); ctx.arc(rx + 11, y + dotR, dotR, 0, 7); ctx.fill();
@@ -1097,7 +1116,7 @@
       y = wrapText(rules[i], rx + 34, y, pw - 100, 21 * ts, 'left') + 13 * ts;
     }
     const btnTop = py + ph - 32 * ts - 50;
-    menuFitState = { ts: +ts.toFixed(2), cardH: Math.round(ph), frameH: LH,
+    menuFitState = { ts: +ts.toFixed(2), cardH: Math.round(ph), frameH: LH, link: !!guideBox,
                      contentBottom: Math.round(y), buttonTop: Math.round(btnTop),
                      cardOffScreenPx: Math.max(0, Math.round(py + ph - LH)),
                      overlapPx: Math.max(0, Math.round(y - btnTop)),
@@ -1139,6 +1158,11 @@
     score(cn) { return boardScore(cn || conn); },
     get buttons() { render(performance.now()); return uiButtons.map((b, i) => ({ i, x: b.x, y: b.y, w: b.w, h: b.h })); },
   };
+  if (window.ZAM_GUIDE) {
+    ZAM_GUIDE.openRules = () => { phase = 'menu'; render(performance.now()); };
+    // The card does not scroll (scrollMax 0): it shrinks its type to fit.
+    ZAM_GUIDE.rulesFit = () => Object.assign({ scrollMax: 0 }, window.__sluice.menuFit());
+  }
 
   // ---------- boot ----------
   setCanvasVars();

@@ -1188,8 +1188,18 @@
     if (i >= 0) cycleCell(i, performance.now());
   }
   canvas.addEventListener('pointerup', (e) => {
-    if (downId === null || e.pointerId !== downId) { downId = null; return; }
+    const d = menuDrag; menuDrag = null;
+    if (downId === null || e.pointerId !== downId) { downId = null; guidePress = null; return; }
     downId = null;
+    if (d && d.moved) { guidePress = null; return; }   // it scrolled the rules: nothing else
+    // A press that began on the guide link opens the guide if it is a tap, and
+    // does nothing else either way: it never starts the game.
+    if (guidePress) {
+      const g = guidePress; guidePress = null;
+      const [x, y] = canvasXY(e);
+      if (phase === 'menu' && Math.abs(y - g.y) < 8 && ZAM_GUIDE.inBox(guideBox, x, y)) ZAM_GUIDE.open();
+      return;
+    }
     onTap(e);
   });
   // A tap is a press AND a release, both on the board. Acting on the release
@@ -1199,10 +1209,25 @@
   canvas.addEventListener('pointerdown', (e) => {
     downId = e.pointerId;
     const [x, y] = canvasXY(e);
+    guidePress = (phase === 'menu' && guideBox && ZAM_GUIDE.inBox(guideBox, x, y)) ? { y } : null;
+    const B = menuBody;
+    menuDrag = (phase === 'menu' && B && B.scrollMax > 0 && x >= B.x && x <= B.x + B.w && y >= B.top && y <= B.bottom)
+      ? { id: e.pointerId, y, s: menuScroll, moved: false } : null;
     const i = cellAt(x, y);
     pressCell = (phase === 'play' && i >= 0 && tile[i] === T_EMPTY) ? i : -1;
   });
-  canvas.addEventListener('pointercancel', () => { pressCell = -1; downId = null; });
+  canvas.addEventListener('pointercancel', () => { pressCell = -1; downId = null; guidePress = null; menuDrag = null; });
+  // The rules card's body, when it scrolls (see menuOverlay): a finger drag, and the wheel.
+  canvas.addEventListener('pointermove', (e) => {
+    if (!menuDrag || e.pointerId !== menuDrag.id) return;
+    const y = canvasXY(e)[1];
+    if (Math.abs(y - menuDrag.y) >= 8) menuDrag.moved = true;
+    if (menuDrag.moved && menuBody) menuScroll = Math.max(0, Math.min(menuBody.scrollMax, menuDrag.s - (y - menuDrag.y)));
+  });
+  canvas.addEventListener('wheel', (e) => {
+    if (phase !== 'menu' || !menuBody || !(menuBody.scrollMax > 0)) return;
+    menuScroll = Math.max(0, Math.min(menuBody.scrollMax, menuScroll + e.deltaY * 0.6)); e.preventDefault();
+  }, { passive: false });
   canvas.addEventListener('pointerleave', () => { hoverCell = -1; pressCell = -1; });
   window.addEventListener('blur', () => { downId = null; pressCell = -1; });
   if (MODE === 'desktop') {
@@ -2022,7 +2047,7 @@
     x += wS + gap;
     uiButtons.push({ ...UI.drawPill(ctx, 'Undo', x + wU / 2, cy, { w: wU, dim: !history.length }), act: undo }); x += wU + gap;
     uiButtons.push({ ...UI.drawPill(ctx, 'Restart', x + wR / 2, cy, { w: wR }), act: restart }); x += wR + gap;
-    uiButtons.push({ ...UI.drawPill(ctx, 'Rules', x + wH / 2, cy, { w: wH }), act: () => { phase = 'menu'; } });
+    uiButtons.push({ ...UI.drawPill(ctx, 'Rules', x + wH / 2, cy, { w: wH }), act: () => { phase = 'menu'; menuScroll = 0; } });
   }
 
   // `measure` runs the identical wrap without drawing, so the rules card can be
@@ -2116,14 +2141,28 @@
       : { pw: Math.max(260, Math.min(LW - 44, 486)), subInset: 70, ruleInset: 96,
           rulePad: 30, padTop: 32, padBot: 34, maxH: LH - 28 };
   }
+  /* On a phone the page is pinned under the game (2026-12-05, the owner), so the
+     written guide below opens from this card: 'Read the full guide', first under
+     the subtitle so it is seen at once. shared/guide.js draws it and opens it.
+     Its row is a 44 high touch target, so it is never scaled with the type. */
+  let guideBox = null, guidePress = null;
+  /* With the link's row the card can still be too tall at the 0.72 floor on a
+     short phone held sideways (480x360: 21 over). There, and only there, the
+     link and the rules scroll inside the card (DESIGN-SYSTEM 5.3): a finger
+     drag or the wheel, clamped, a 20px fade at an edge with more beyond it.
+     menuBody is that band as last drawn. */
+  let menuScroll = 0, menuBody = null, menuDrag = null;
+  const guideLink = () => !!(window.ZAM_GUIDE && ZAM_GUIDE.wanted());
   function menuMetrics(ts, frame) {
     const G = menuGeom(!!frame);
     let mh = G.padTop * ts + 50 * ts;
     ctx.font = '600 ' + (17 * ts).toFixed(2) + 'px Inter, sans-serif';
     mh = wrapText(MENU_SUB, 0, mh, G.pw - G.subInset, 24 * ts, 'center', true) + 16 * ts;
+    const bodyStart = mh;
+    if (guideLink()) mh += ZAM_GUIDE.ROW + ZAM_GUIDE.GAP;
     ctx.font = '500 ' + (16 * ts).toFixed(2) + 'px Inter, sans-serif';
     for (const r of MENU_RULES) mh = wrapText(r, 0, mh, G.pw - G.ruleInset, 22 * ts, 'left', true) + 12 * ts;
-    return Object.assign({}, G, { ph: mh + 22 * ts + UI.CTA.h + G.padBot * ts, ts, frame: !!frame });
+    return Object.assign({}, G, { ph: mh + 22 * ts + UI.CTA.h + G.padBot * ts, ts, frame: !!frame, bodyStart, bodyH: mh - 12 * ts - bodyStart });
   }
   /* One search, run by BOTH the draw and rulesFit, so the two cannot drift.
      Card first: a frame that fits in a card keeps its card. */
@@ -2164,6 +2203,17 @@
     ctx.fillStyle = 'rgba(255,255,255,0.82)';
     ctx.font = '600 ' + (17 * ts).toFixed(2) + 'px Inter, sans-serif';
     y = wrapText(MENU_SUB, cx, y, pw - m.subInset, 24 * ts); y += 16 * ts;
+    // The body: from here to just above PLAY. Its content is the link and the
+    // rules; when that is taller than the band, it scrolls.
+    const ctaTop = py + ph - m.padBot * ts - UI.CTA.h;
+    const bodyTop = y, bodyBot = ctaTop - 10 * ts;
+    const contentH = m.bodyH;
+    const scrollMax = Math.max(0, Math.round(contentH - (bodyBot - bodyTop)));
+    menuScroll = scrollMax ? Math.max(0, Math.min(scrollMax, menuScroll)) : 0;
+    menuBody = { x: px, w: pw, top: bodyTop, bottom: bodyBot, viewportH: bodyBot - bodyTop, contentH, scrollMax };
+    if (scrollMax) { ctx.save(); ctx.beginPath(); ctx.rect(px, bodyTop, pw, bodyBot - bodyTop); ctx.clip(); y -= menuScroll; }
+    guideBox = null;
+    if (guideLink()) { guideBox = ZAM_GUIDE.drawLink(ctx, cx, y, scrollMax ? { top: bodyTop, bottom: bodyBot } : null); y += ZAM_GUIDE.ROW + ZAM_GUIDE.GAP; }
 
     const rules = MENU_RULES;
     const rx = px + m.rulePad, dotR = 12 * ts;
@@ -2176,6 +2226,18 @@
       ctx.fillStyle = 'rgba(255,255,255,0.90)';
       ctx.font = '500 ' + (16 * ts).toFixed(2) + 'px Inter, sans-serif';
       y = wrapText(rules[i], rx + 34, y, pw - m.ruleInset, 22 * ts, 'left') + 12 * ts;
+    }
+    if (scrollMax) {
+      ctx.restore();
+      // the fade is the ground the rules sit on: the card's fill, or the scrim in full frame
+      const ground = frame ? '9,15,26' : '22,35,58';
+      const fade = (edge, dir) => {
+        const g = ctx.createLinearGradient(0, edge, 0, edge + 20 * dir);
+        g.addColorStop(0, 'rgba(' + ground + ',1)'); g.addColorStop(1, 'rgba(' + ground + ',0)');
+        ctx.fillStyle = g; ctx.fillRect(px + 1, dir > 0 ? edge : edge - 20, pw - 2, 20);
+      };
+      if (menuScroll > 0.5) fade(bodyTop, 1);
+      if (menuScroll < scrollMax - 0.5) fade(bodyBot, -1);
     }
     const label = moves > 0 ? 'RESUME' : 'PLAY';
     uiButtons.push({ ...UI.drawCTA(ctx, label, cx, py + ph - m.padBot * ts - UI.CTA.h / 2, ACCENT), act: () => { phase = 'play'; T().gameStart(); } });
@@ -2403,11 +2465,20 @@
       const unscaled = menuMetrics(1, false).ph;
       const m = menuLayout();
       const ts = m.ts, maxH = m.maxH;
+      /* Past the floor the body scrolls (menuOverlay), so there the card fits
+         when it sits in the frame and its scrolling band is at least a 44 high
+         row; scrollMax is how far it scrolls. Same arithmetic as the draw. */
+      const ph = Math.min(maxH, m.ph), py = Math.round((LH - ph) / 2);
+      const bodyTop = py + m.bodyStart;
+      const bodyBot = py + ph - m.padBot * ts - UI.CTA.h - 10 * ts;
+      const viewportH = bodyBot - bodyTop, scrollMax = Math.max(0, Math.round(m.bodyH - viewportH));
       return { mode: MODE, LW, LH, scale: +ts.toFixed(2),
                bodyPx: +(16 * ts).toFixed(1),
                fullFrame: m.frame,
                unscaled: Math.round(unscaled), wanted: Math.round(m.ph), max: maxH,
-               overflowPx: Math.max(0, Math.round(m.ph - maxH)), fits: m.ph <= maxH };
+               overflowPx: Math.max(0, Math.round(m.ph - maxH)),
+               viewportH: Math.round(viewportH), contentH: Math.round(m.bodyH), scrollMax,
+               fits: m.ph <= maxH || (py >= 0 && py + ph <= LH && viewportH >= 44) };
     },
     // Print the intended answer beside every OTHER answer the board admits.
     // Counting second solutions says the construction argument is wrong;
@@ -2460,6 +2531,10 @@
     },
   };
   window.__prism = api;
+  if (window.ZAM_GUIDE) {
+    ZAM_GUIDE.openRules = () => { phase = 'menu'; menuScroll = 0; draw(performance.now()); };
+    ZAM_GUIDE.rulesFit = () => api.rulesFit();
+  }
 
   // ---------- boot ----------
   setCanvasVars(); resizeCanvas(); fitFullscreen(); resizeCanvas();

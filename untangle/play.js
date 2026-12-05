@@ -542,12 +542,16 @@
     e.preventDefault();
     ensureAudio();
     const { lx, ly } = logical(e.clientX, e.clientY);
+    guidePress = null;
 
     // The control row is live in every scene, so it is tested before anything
     // else. Its hit boxes are whatever drawControls() last drew.
     for (const b of uiButtons) {
       if (inRect(b, lx, ly)) { b.act(); return; }
     }
+
+    // The guide link opens on a TAP, so a press on it waits for its release.
+    if (awaitingStart && guideBox && ZAM_GUIDE.inBox(guideBox, lx, ly)) { guidePress = { id: e.pointerId, y: ly }; return; }
 
     if (awaitingStart) {
       if (inRect(START_BTN, lx, ly)) {
@@ -584,6 +588,12 @@
     if (dx * dx + dy * dy > 4 * 4) dragMovedFar = true;
   });
   canvas.addEventListener('pointerup', (e) => {
+    if (guidePress && e.pointerId === guidePress.id) {
+      const g = guidePress; guidePress = null;
+      const { lx, ly } = logical(e.clientX, e.clientY);
+      if (awaitingStart && Math.abs(ly - g.y) < 8 && ZAM_GUIDE.inBox(guideBox, lx, ly)) ZAM_GUIDE.open();
+      return;
+    }
     if (dragIdx === -1) return;
     e.preventDefault();
     if (dragMovedFar) {
@@ -603,7 +613,7 @@
     try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
   });
   canvas.addEventListener('pointercancel', () => {
-    dragIdx = -1; dragOrigin = null; dragMovedFar = false;
+    dragIdx = -1; dragOrigin = null; dragMovedFar = false; guidePress = null;
   });
 
   window.addEventListener('keydown', (e) => {
@@ -886,6 +896,14 @@
   const SHRINK_BEFORE_DROP = 0.85;   // below this, lose the eyebrow instead
   const SCALE_FLOOR        = 0.72;   // never smaller, whatever the frame
   function ctaLabel() { return runLevel > 1 ? 'CONTINUE' : 'START'; }
+  /* On a phone the page is pinned under the game (2026-12-05, the owner), so the
+     written guide below opens from this card: 'Read the full guide', first above
+     the rules so it is seen at once. shared/guide.js draws it and opens it. Its
+     row is a 44 high touch target, so it is never scaled with the type: the
+     stack above it moves up by half the row and the stack below moves down by
+     half, and the fit below solves for the scale with the row counted. */
+  let guideBox = null, guidePress = null;
+  const guideLink = () => !!(window.ZAM_GUIDE && ZAM_GUIDE.wanted());
   function instructionsLayout() {
     const midX    = W / 2;
     // The card owns the space ABOVE the control band, not the whole frame: the
@@ -895,6 +913,7 @@
     const btnW = UI.ctaWidth(ctx, ctaLabel());
     const btnH = UI.CTA.h;
     const titleSize0 = MODE === 'mobile' ? 32 : 36;
+    const half = guideLink() ? (ZAM_GUIDE.ROW + ZAM_GUIDE.GAP) / 2 : 0;
 
     // Natural extents at full size, as distances from the centre.
     const topWithEyebrow = 170 + ascentAbove(11, '700', 'HOW TO PLAY');
@@ -903,7 +922,7 @@
     // leaves the top on the frame edge, where floating point decides whether it
     // is on or off and a half-pixel of antialiasing is clipped either way.
     const PAD = 1;
-    const fitFor = (topNat) => Math.min(1, (midY - PAD) / topNat, (midY - btnH - PAD) / 78);
+    const fitFor = (topNat) => Math.min(1, (midY - PAD - half) / topNat, (midY - btnH - PAD - half) / 78);
 
     let showEyebrow = true;
     let s = fitFor(topWithEyebrow);
@@ -911,14 +930,16 @@
     s = Math.max(SCALE_FLOOR, Math.min(1, s));
 
     const lineH    = 26 * s;
-    const rulesTop = midY - 60 * s;
+    const rulesTop = midY + half - 60 * s;
     const resumeY  = rulesTop + RULES.length * lineH + 12 * s;
     return {
       midX, playBot, midY, lineH, rulesTop, resumeY,
       scale: s,
       showEyebrow,
-      eyebrowY: midY - 170 * s,
-      titleY:   midY - 130 * s,
+      eyebrowY: midY - half - 170 * s,
+      titleY:   midY - half - 130 * s,
+      // the guide link's row: where the first rule's line began, before the row
+      linkY:    half ? rulesTop - lineH / 2 - 2 * half : null,
       titleSize: Math.round(titleSize0 * s),
       ruleSize:  Math.round(16 * s),
       labelSize: Math.max(9, Math.round(11 * s)),
@@ -945,6 +966,8 @@
     ctx.font = '800 ' + L.titleSize + 'px Inter, sans-serif';
     ctx.fillStyle = C.text;
     ctx.fillText('Untangle', midX, L.titleY);
+
+    guideBox = L.linkY != null ? ZAM_GUIDE.drawLink(ctx, midX, L.linkY) : null;
 
     ctx.font = '500 ' + L.ruleSize + 'px Inter, sans-serif';
     ctx.fillStyle = C.textDim;
@@ -1225,6 +1248,12 @@
       return detectCrossings().crossings;
     },
   };
+  // Untangle has no Rules button: the instructions card is the card that does
+  // its job, shown at the start, so the harness shows it the way the start does.
+  if (window.ZAM_GUIDE) {
+    ZAM_GUIDE.openRules = () => { awaitingStart = true; };
+    ZAM_GUIDE.rulesFit = () => window.__untangle.rulesFit();
+  }
 
   // ---------- START ----------
   function bootToInstructions() {

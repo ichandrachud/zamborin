@@ -627,7 +627,7 @@
     }
     return 'outside';
   }
-  window.ZInput.onTap(canvas, ({ x, y, isDouble }) => {
+  window.ZInput.onTap(canvas, ({ x, y, isDouble, event }) => {
     ensureAudio();
 
     if (inRect(SOUND_BTN, x, y)) {
@@ -635,6 +635,7 @@
       if (sfx.isOn()) tone(660, 0.06, 0.04, 'sine');
       return;
     }
+    if (awaitingStart && guideBox && ZAM_GUIDE.inBox(guideBox, x, y)) { guideDown = { id: event.pointerId, y }; return; }
     if (awaitingStart) {
       if (inRect(START_BTN, x, y)) {
         awaitingStart = false;
@@ -654,6 +655,14 @@
       }
     }
   }, { doubleTapMs: 320, targetKey: tapTarget });
+  // The guide link: a tap (released on the link, within 8px of where it went down) opens the guide.
+  canvas.addEventListener('pointerup', (e) => {
+    const g = guideDown; guideDown = null;
+    if (!g || g.id !== e.pointerId || !awaitingStart) return;
+    const { x, y } = window.ZInput.getXY(canvas, e.clientX, e.clientY);
+    if (Math.abs(y - g.y) < 8 && ZAM_GUIDE.inBox(guideBox, x, y)) ZAM_GUIDE.open();
+  });
+  canvas.addEventListener('pointercancel', () => { guideDown = null; });
 
   // ---------- RENDERING ----------
   function roundRect(x, y, w, h, r) {
@@ -925,38 +934,78 @@
     else                   drawInstructionsDesktop();
   }
 
-  function drawInstructionsMobile() {
-    const midX = W / 2;
-    const playBot = BANNER_H > 0 ? BANNER_Y - 8 : H;
+  /* On a phone the page is pinned under the game (2026-12-05, the owner), so the
+     written guide below opens from this screen: 'Read the full guide', first
+     under the heading so it is seen at once. shared/guide.js draws it and opens
+     it. Its row is a 44 high touch target and never scales. A tap on it opens
+     the guide and nothing else; a press that starts on it is held until release. */
+  let guideBox = null, guideDown = null;
+  const guideLink = () => !!(window.ZAM_GUIDE && ZAM_GUIDE.wanted());
 
+  /* The phone layout, laid out once here so the draw and instrFit() read the
+     same numbers. The link's row pushed START off the bottom of a 568-tall
+     phone, and on a phone held sideways START was already off the bottom
+     before it (its bottom at 406 in a 360 frame). So the heading keeps its
+     place at 55% when everything under it fits, and otherwise rises to make
+     room, the picture taking whatever is left above it and left out when that
+     is too little to read. Only if the heading would then reach the sound
+     button does the type shrink, floor 0.72. START never scales. */
+  const HUD_BOTTOM = 27 + 16;           // the sound button's touch box (drawSoundButton)
+  function instrLayoutMobile() {
+    const playBot = BANNER_H > 0 ? BANNER_Y - 8 : H;
+    const link = guideLink() ? ZAM_GUIDE.ROW + ZAM_GUIDE.GAP : 0;
+    const btnW = 240, btnH = 56, n = RULES_LINES.length;
+    let ts = 1, headingY = 0;
+    for (;;) {
+      const below = 40 * ts + link + n * 22 * ts + 24 * ts + btnH;   // heading centre to START bottom
+      headingY = Math.min(Math.floor(playBot * 0.55), Math.floor(H - 8 - below));
+      if (headingY - 14 * ts >= HUD_BOTTOM + 4 || ts <= 0.72) break;
+      ts = Math.max(0.72, ts - 0.04);
+    }
+    const lineH = 22 * ts;
+    const linkTop = headingY + 40 * ts - lineH / 2;
+    const rulesTop = headingY + 40 * ts + link;
+    const btnY = rulesTop + n * lineH + 24 * ts;
+    let img = null;
     if (instrMobileReady) {
-      const imgMaxH = Math.floor(playBot * 0.40);
+      const imgMaxH = Math.min(Math.floor(playBot * 0.40), Math.floor(headingY - 14 * ts - 12 - 20));
       const imgMaxW = Math.floor(W * 0.86);
       const aspect = instrImgMobile.width / instrImgMobile.height;
       let drawH = imgMaxH;
       let drawW = drawH * aspect;
       if (drawW > imgMaxW) { drawW = imgMaxW; drawH = drawW / aspect; }
-      ctx.drawImage(instrImgMobile, midX - drawW / 2, 20, drawW, drawH);
+      if (drawH >= 48) img = { x: W / 2 - drawW / 2, y: 20, w: drawW, h: drawH };
     }
+    return { ts, link, playBot, headingY, lineH, linkTop, rulesTop, btnX: W / 2 - btnW / 2, btnY, btnW, btnH, img };
+  }
+
+  function drawInstructionsMobile() {
+    const midX = W / 2;
+    const L = instrLayoutMobile();
+
+    if (L.img) ctx.drawImage(instrImgMobile, L.img.x, L.img.y, L.img.w, L.img.h);
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const headingY = Math.floor(playBot * 0.55);
-    ctx.font = '800 28px Inter, sans-serif';
+    const headingY = L.headingY;
+    ctx.font = '800 ' + (28 * L.ts).toFixed(2) + 'px Inter, sans-serif';
     ctx.fillStyle = HOW_TO_PLAY_CYAN;
     ctx.fillText('HOW TO PLAY', midX, headingY);
 
-    ctx.font = '500 15px Inter, sans-serif';
+    guideBox = null;
+    if (L.link) guideBox = ZAM_GUIDE.drawLink(ctx, midX, L.linkTop);
+
+    ctx.font = '500 ' + (15 * L.ts).toFixed(2) + 'px Inter, sans-serif';
     ctx.fillStyle = C.text;
-    const lineH = 22;
-    const rulesTop = headingY + 40;
+    const lineH = L.lineH;
+    const rulesTop = L.rulesTop;
     for (let i = 0; i < RULES_LINES.length; i++) {
       ctx.fillText(RULES_LINES[i], midX, rulesTop + i * lineH);
     }
 
-    const btnW = 240, btnH = 56;
-    const btnY = rulesTop + RULES_LINES.length * lineH + 24;
-    const btnX = midX - btnW / 2;
+    const btnW = L.btnW, btnH = L.btnH;
+    const btnY = L.btnY;
+    const btnX = L.btnX;
     START_BTN.x = btnX; START_BTN.y = btnY; START_BTN.w = btnW; START_BTN.h = btnH;
     ctx.fillStyle = C.accent;
     roundRect(btnX, btnY, btnW, btnH, btnH / 2);
@@ -966,6 +1015,7 @@
     ctx.fillText('START', midX, btnY + btnH / 2 + 1);
   }
 
+  let instrDesk = null;                 // the desktop screen as last drawn, for instrFit()
   function drawInstructionsDesktop() {
     // Two columns: portrait illustration on the left, text + button on the right.
     // Canvas is 760×570 on desktop.
@@ -996,8 +1046,9 @@
     const headingToRulesGap = 36;
     const rulesToBtnGap = 28;
     const btnW = 240, btnH = 52;
+    const link = guideLink() ? ZAM_GUIDE.ROW + ZAM_GUIDE.GAP : 0;   // the guide link, first under the heading
 
-    const groupH = 36 /* heading */ + headingToRulesGap
+    const groupH = 36 /* heading */ + headingToRulesGap + link
                  + RULES_LINES.length * lineH + rulesToBtnGap + btnH;
     const groupTop = (H - groupH) / 2;
 
@@ -1006,15 +1057,20 @@
     const headingY = groupTop + 18;
     ctx.fillText('HOW TO PLAY', rightColMidX, headingY);
 
+    guideBox = null;
+    if (link) guideBox = ZAM_GUIDE.drawLink(ctx, rightColMidX, headingY + headingToRulesGap - lineH / 2);
+
     ctx.font = rulesFont;
     ctx.fillStyle = C.text;
-    const rulesTop = headingY + headingToRulesGap;
+    const rulesTop = headingY + headingToRulesGap + link;
     for (let i = 0; i < RULES_LINES.length; i++) {
       ctx.fillText(RULES_LINES[i], rightColMidX, rulesTop + i * lineH);
     }
 
     const btnY = rulesTop + RULES_LINES.length * lineH + rulesToBtnGap - 12;
     const btnX = rightColMidX - btnW / 2;
+    instrDesk = { groupTop, headingBottom: headingY + 16, link, linkTop: headingY + headingToRulesGap - lineH / 2,
+                  firstRuleTop: rulesTop - lineH / 2, rulesBottom: rulesTop + (RULES_LINES.length - 0.5) * lineH, btnY, btnH };
     START_BTN.x = btnX; START_BTN.y = btnY; START_BTN.w = btnW; START_BTN.h = btnH;
     ctx.fillStyle = C.accent;
     roundRect(btnX, btnY, btnW, btnH, btnH / 2);
@@ -1156,7 +1212,41 @@
         fits: top >= panelTop && bottom <= panelBot,
       };
     },
+    /* The HOW TO PLAY screen, the card that carries the guide link. It had no
+       detector. Everything must sit in the frame in order: heading under the
+       sound button, picture (if drawn) above the heading, the link row between
+       heading and first rule, the last rule above START, START on the canvas.
+       It does not scroll (scrollMax 0). */
+    instrFit() {
+      if (MODE !== 'mobile') {
+        const D = instrDesk;
+        if (!D) return { W, H, mode: MODE, drawn: false, scrollMax: 0, fits: false };
+        return { W, H, mode: MODE, link: !!D.link, groupTop: Math.round(D.groupTop),
+                 btnBottom: Math.round(D.btnY + D.btnH), scrollMax: 0,
+                 fits: D.groupTop >= 0 && D.rulesBottom <= D.btnY && D.btnY + D.btnH <= H &&
+                       (!D.link || (D.linkTop >= D.headingBottom && D.linkTop + ZAM_GUIDE.ROW <= D.firstRuleTop)) };
+      }
+      const L = instrLayoutMobile();
+      const headingTop = L.headingY - 14 * L.ts, headingBottom = L.headingY + 14 * L.ts;
+      const firstRuleTop = L.rulesTop - L.lineH / 2;
+      const rulesBottom = L.rulesTop + (RULES_LINES.length - 0.5) * L.lineH;
+      const linkOk = !L.link || (L.linkTop >= headingBottom && L.linkTop + ZAM_GUIDE.ROW <= firstRuleTop);
+      return {
+        W, H, mode: MODE, ts: Math.round(L.ts * 100) / 100, link: !!L.link,
+        image: L.img ? Math.round(L.img.h) : 0, imageBottom: L.img ? Math.round(L.img.y + L.img.h) : null,
+        headingTop: Math.round(headingTop), linkTop: L.link ? Math.round(L.linkTop) : null,
+        rulesBottom: Math.round(rulesBottom), btnTop: Math.round(L.btnY), btnBottom: Math.round(L.btnY + L.btnH),
+        aboveBannerReserve: L.btnY + L.btnH <= L.playBot, scrollMax: 0,
+        fits: headingTop >= HUD_BOTTOM && (!L.img || L.img.y + L.img.h <= headingTop) && linkOk &&
+              rulesBottom <= L.btnY && L.btnY >= 0 && L.btnY + L.btnH <= H,
+      };
+    },
   };
+  if (window.ZAM_GUIDE) {
+    // Tessera has no Rules button: HOW TO PLAY is its rules card, shown on arrival (bootToInstructions).
+    ZAM_GUIDE.openRules = () => { awaitingStart = true; };
+    ZAM_GUIDE.rulesFit = () => window.__tessera.instrFit();
+  }
 
   // ---------- LOOP ----------
   function loop(now) {

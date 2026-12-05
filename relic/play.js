@@ -786,6 +786,11 @@
 
     const items = [];
     if (kind === 'rules') {
+      /* On a phone the page is pinned under the game (2026-12-05, the owner),
+         so the written guide below opens from here: 'Read the full guide',
+         the first row of the body so it is seen without scrolling. It is a
+         44 high touch target and never shrinks. */
+      if (guideLink()) items.push({ t: 'link', h: ZAM_GUIDE.ROW + ZAM_GUIDE.GAP });
       // The demo. "The colours have to run through" is not guessable from a
       // still image, in the same way Stained's overlap goal was not.
       items.push({ t: 'demo', h: 110 });
@@ -809,6 +814,9 @@
         : 'The bands run straight through. Nothing is out of place.',
     };
   }
+
+  let guideBox = null;      // where the guide link is, in logical units, while the rules card is up
+  const guideLink = () => !!(window.ZAM_GUIDE && ZAM_GUIDE.wanted());
 
   function drawCard(kind, now) {
     const c = cardLayout(kind);
@@ -842,9 +850,11 @@
     ctx.beginPath(); ctx.rect(c.px, c.viewTop, c.pw, c.viewH); ctx.clip();
     let yy = c.viewTop - cardScroll;
     let n = 0;
+    guideBox = null;
     for (const it of c.items) {
       if (yy + it.h > c.viewTop - 60 && yy < c.viewTop + c.viewH + 60) {
-        if (it.t === 'demo') drawDemo(c.px + 34, yy, c.pw - 68, it.h - 14, now);
+        if (it.t === 'link') guideBox = ZAM_GUIDE.drawLink(ctx, c.px + c.pw / 2, yy, { top: c.viewTop, bottom: c.viewTop + c.viewH });
+        else if (it.t === 'demo') drawDemo(c.px + 34, yy, c.pw - 68, it.h - 14, now);
         else if (it.t === 'won') {
           ctx.textAlign = 'center';
           ctx.fillStyle = TOK.ink90;
@@ -1122,6 +1132,9 @@
     const d = down; down = null;
 
     if (d.card) {
+      /* A tap on 'Read the full guide' opens the guide and nothing else; a drag
+         that starts on it scrolls the card. A tap ends within 8 of where it began. */
+      if (card === 'rules' && Math.abs(y - d.y0) < 8 && inBox(guideBox, x, y)) { ZAM_GUIDE.open(); return; }
       const key = card === 'win' ? 'next' : 'close';
       if (Math.abs(y - d.y0) < 8 && inBox(L.hit[key], x, y)) {
         if (card === 'win') { card = null; loadLevel(levelNo + 1); layout(); }
@@ -1134,7 +1147,7 @@
       if (d.btn === 'mute') { if (sfx) { sfx.setOn(!sfx.isOn()); if (sfx.isOn()) sfx.play('click'); } }
       else if (d.btn === 'undo') undo();
       else if (d.btn === 'restart') restart();
-      else if (d.btn === 'rules') { card = 'rules'; cardScroll = 0; }
+      else if (d.btn === 'rules') showRules();
       return;
     }
     if (!d.piece) return;
@@ -1147,6 +1160,8 @@
     else if (d.lifted) { /* it goes back to the tray, which it already has */ }
     layoutTray();
   }
+  // The Rules pill.
+  function showRules() { card = 'rules'; cardScroll = 0; }
   canvas.addEventListener('pointerup', endPointer);
   canvas.addEventListener('pointercancel', () => { down = null; drag = null; hoverSlot = null; layoutTray(); });
   canvas.addEventListener('wheel', (e) => {
@@ -1190,6 +1205,7 @@
         cardH: c.ph, cardW: c.pw, frameH: LH, frameW: LW,
         headerH: c.HEADER, viewportH: c.viewH, footerH: c.FOOTER,
         contentH: c.contentH, scrollMax: c.scrollMax,
+        linkH: (c.items.find(it => it.t === 'link') || { h: 0 }).h,
         gapCopyToCta: Math.round(c.ctaCy - UI.CTA.h / 2 - (c.viewTop + c.viewH)),
         overlapPx: Math.max(0, Math.round((c.viewTop + c.viewH) - (c.ctaCy - UI.CTA.h / 2))),
         ctaBottomToCardBottom: Math.round(c.py + c.ph - ctaBottom),
@@ -1261,6 +1277,12 @@
       stats: level.stats,
     }),
   };
+
+  // For tools/guide-lock.mjs: open the rules card as the Rules pill does, and its fit.
+  if (window.ZAM_GUIDE) {
+    ZAM_GUIDE.openRules = () => { showRules(); render(performance.now()); };
+    ZAM_GUIDE.rulesFit = () => window.__relic.rulesFit('rules');
+  }
 
   // ---------- BOOT ----------
   try { levelNo = Math.max(1, parseInt(localStorage.getItem(STORE) || '1', 10) || 1); } catch (e) {}

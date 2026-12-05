@@ -696,7 +696,10 @@ function onDown(e) {
   e.preventDefault();
   SFX.ensureAudio(); VOICE.init();     // browsers only allow this on a gesture
   const p = pointer(e);
+  guidePress = null;
   if (S.phase === 'pick') {
+    // the guide link opens on a TAP, so a press on it waits for its release
+    if (S.guide && ZAM_GUIDE.inBox(S.guide, p.x, p.y)) { guidePress = { y: p.y }; return; }
     for (const c of S.cards) {
       if (p.x >= c.x && p.x <= c.x + c.w && p.y >= c.y && p.y <= c.y + c.h) {
         S.plane = c.f.key; SFX.play('pop'); TRACK().gameStart();
@@ -728,7 +731,16 @@ function onDown(e) {
 // mouse pair, and swallowing the rest here keeps a stray gesture from reaching
 // the page underneath.
 function onMove(e) { if (S.phase === 'setAng' || S.phase === 'setPull') e.preventDefault(); }
-function onUp(e)   { if (S.phase === 'setAng' || S.phase === 'setPull') e.preventDefault(); }
+function onUp(e)   {
+  if (guidePress) {
+    const g = guidePress; guidePress = null;
+    const r = canvas.getBoundingClientRect(), t = e.changedTouches ? e.changedTouches[0] : e;
+    const x = (t.clientX - r.left) * (W / (r.width || W)), y = (t.clientY - r.top) * (H / (r.height || H));
+    if (S.phase === 'pick' && Math.abs(y - g.y) < 8 && ZAM_GUIDE.inBox(S.guide, x, y)) ZAM_GUIDE.open();
+    return;
+  }
+  if (S.phase === 'setAng' || S.phase === 'setPull') e.preventDefault();
+}
 function resetToAim() {
   S.phase = 'aim'; S.flight = null;
   S.boostLeft = 1; S.boostAt = null; S.boostFlash = 0; S.spd = 0;
@@ -1292,9 +1304,17 @@ function hud() {
 // straight out of the model, not decoration: WEIGHT sets how fast it leaves the
 // arm from a given draw, LIFT its glide, DRAG what that glide costs, and
 // STRENGTH how far the catapult can be wound before the airframe suffers for it.
+/* On a phone the page is pinned under the game (2026-12-05, the owner), so the
+   written guide below opens from this screen, the game's start screen (it has no
+   rules card): 'Read the full guide', first under the subtitle so it is seen at
+   once, and the cards start a row lower. shared/guide.js draws it and opens it. */
+const guideLink = () => !!(window.ZAM_GUIDE && ZAM_GUIDE.wanted());
+const pickTop0 = () => (W >= 640 ? 92 : 104);        // where the cards start without the link
+let guidePress = null;
 function pickLayout() {
   const cols = W >= 640 ? 3 : 2, rows = Math.ceil(FLEET.length / cols);
-  const padX = W >= 640 ? 24 : 12, top = W >= 640 ? 92 : 104, gap = W >= 640 ? 16 : 10;
+  const padX = W >= 640 ? 24 : 12, gap = W >= 640 ? 16 : 10;
+  const top = pickTop0() + (guideLink() ? ZAM_GUIDE.ROW + ZAM_GUIDE.GAP : 0);
   const cw = (W - padX * 2 - gap * (cols - 1)) / cols;
   const ch = Math.min((H - top - 28 - gap * (rows - 1)) / rows, W >= 640 ? 236 : 210);
   return FLEET.map((f, i) => ({
@@ -1329,6 +1349,7 @@ function drawPick() {
     ? 'Every one of them will fly about as far. They do not fly the same way.'
     : 'All fly about as far — none the same way.';
   ctx.fillText(sub, W / 2, 68);
+  S.guide = guideLink() ? ZAM_GUIDE.drawLink(ctx, W / 2, pickTop0()) : null;
 
   S.cards = pickLayout();
   for (const c of S.cards) {
@@ -1386,6 +1407,36 @@ function drawPick() {
     ctx.fillStyle = 'rgba(255,255,255,0.52)';
     wrapText(c.f.blurb, c.x + 12, yy + 2, c.w - 24, 13);
   }
+}
+
+/* Does the pick screen fit? For the guide link's harness (tools/guide-lock.mjs).
+   The cards sit inside the frame and start below the link's row, and every
+   card's last line of blurb ends inside its card: that last part is what the
+   link's row costs, as it makes each card shorter. `covered` says the page's
+   turn-your-phone note is over the game at this size. */
+function pickFit() {
+  const cards = pickLayout(), last = cards[cards.length - 1];
+  ctx.save();
+  ctx.font = '500 11px Inter, system-ui, sans-serif';
+  let need = 0;
+  for (const c of cards) {
+    // as drawPick: art 0.34 of the card from 16 down, name row 20, bars 46, then
+    // the blurb's lines 13 apart from 2 lower, and 3 for the last line's descent
+    let n = 1, line = '';
+    for (const w of c.f.blurb.split(' ')) {
+      const t = line ? line + ' ' + w : w;
+      if (ctx.measureText(t).width > c.w - 24 && line) { n++; line = w; } else line = t;
+    }
+    need = Math.max(need, 16 + c.h * 0.34 + 20 + 46 + 2 + (n - 1) * 13 + 3);
+  }
+  ctx.restore();
+  const note = document.querySelector('.rotate-note');
+  const linkBottom = guideLink() ? pickTop0() + ZAM_GUIDE.ROW : null;
+  const gridTop = cards[0].y, gridBottom = last.y + last.h;
+  return { fits: gridTop >= 0 && gridBottom <= H && (linkBottom == null || linkBottom <= gridTop) && need <= cards[0].h,
+           W, H, linkBottom, gridTop: Math.round(gridTop), gridBottom: Math.round(gridBottom),
+           cardH: Math.round(cards[0].h), cardNeedH: Math.round(need), overflowPx: Math.max(0, Math.round(need - cards[0].h)),
+           covered: !!note && getComputedStyle(note).display !== 'none' };
 }
 
 function wrapText(text, x, y, maxW, lh) {
@@ -1595,6 +1646,12 @@ window.__tailwind = {
              clearance: S.minScreenY == null ? null : Math.round(S.minScreenY) };
   }
 };
+// Tailwind has no rules card: its start screen carries the guide link, opened
+// the way the Change button opens it.
+if (window.ZAM_GUIDE) {
+  ZAM_GUIDE.openRules = () => { S.phase = 'pick'; S.flight = null; VOICE.hush(); };
+  ZAM_GUIDE.rulesFit = pickFit;
+}
 
 requestAnimationFrame(frame);
 })();

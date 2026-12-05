@@ -1595,6 +1595,15 @@ function screenOf(v) {
    around you, how to play, and Resume, Restart, Levels and Sound. Three zones,
    as the rules modal: the header and the footer stay, the middle scrolls. */
 const MENU = { pad: 26, kick: 16, make: 26, head: 18, row: 34, bullet: 17, lineH: 26 };
+/* On a phone the page is pinned under the game (2026-12-05, the owner), so the
+   written guide below opens from this card: 'Read the full guide', first in the
+   body so it is seen without scrolling. shared/guide.js draws it and opens it.
+   Only a tap opens it: a drag that starts on it scrolls the body as before. */
+let guideBox = null, guidePress = null;
+const guideLink = () => !!(window.ZAM_GUIDE && ZAM_GUIDE.wanted());
+// The link is a 44 high touch target on the SCREEN. Under 450 tall this frame is drawn smaller than its units (a phone
+// on its side: 0.8 to 0.87), so the link alone is drawn back up by this much, to its house size.
+const guideK = () => Math.max(1, LW / (cssW || LW));
 function aroundYou() {
   if (REACTOR) {
     // the molecules floating round you, by formula, each with a ball of its first atom other than hydrogen
@@ -1626,8 +1635,9 @@ function menuLayout() {
   // header: the kicker, the target's picture, the Make line (centres)
   const head = { kick: 34, pic: 34 + 22 + 48, make: 34 + 22 + 96 + 20 };
   const headerH = head.make + 17 + 18;
-  // body: Around you, its rows, a rule, How to play, its three lines (centres)
-  const body = { around: 16 + 13 }; let y = body.around + 13 + 22;
+  // body: the guide link's row (its top), Around you, its rows, a rule, How to play, its three lines (centres)
+  const link = guideLink() ? (ZAM_GUIDE.ROW + ZAM_GUIDE.GAP) * guideK() : 0;
+  const body = { link: link ? 0 : null, around: link + 16 + 13 }; let y = body.around + 13 + 22;
   body.rows = rows.map(() => { const r = y; y += MENU.row; return r; });
   body.rule = y - MENU.row / 2 + 18;
   body.how = body.rule + 18 + 13;
@@ -1696,6 +1706,14 @@ function drawMenu() {
   ctx.beginPath(); ctx.rect(L.x, by, L.pw, L.viewH); ctx.clip();
   const sc = menu.scroll = Math.max(0, Math.min(L.scrollMax, menu.scroll || 0));
   const at = (dy) => by + dy - sc;
+  guideBox = null;
+  if (L.body.link != null) {
+    const k = guideK(), y0 = at(L.body.link);
+    ctx.save(); ctx.translate(cx, y0); ctx.scale(k, k);
+    const b = ZAM_GUIDE.drawLink(ctx, 0, 0, { top: (by - y0) / k, bottom: (by + L.viewH - y0) / k });
+    ctx.restore();
+    guideBox = b && { x: cx + b.x * k, y: y0 + b.y * k, w: b.w * k, h: b.h * k };
+  }
   ctx.textAlign = 'left';
   ctx.font = `700 ${MENU.head}px Inter, sans-serif`; ctx.fillStyle = TOK.text;
   ctx.fillText('Around you', lx, at(L.body.around));
@@ -2384,6 +2402,10 @@ hud.addEventListener('pointermove', (e) => {
   drag.x = p.x; drag.y = p.y;
 });
 function endPointer(e) {
+  if (guidePress && e.pointerId === guidePress.id) {
+    const g = guidePress, p = pt(e); guidePress = null;
+    if (e.type === 'pointerup' && menu && Math.abs(p.y - g.y) < 8 && ZAM_GUIDE.inBox(guideBox, p.x, p.y)) ZAM_GUIDE.open();
+  }
   if (menu && menu.drag) { menu.drag = null; return; }
   if (card && card.drag) { card.drag = null; return; }
   if (map && map.press) { mapUp(pt(e)); return; }
@@ -2424,6 +2446,7 @@ function menuDown(p, e) {
   if (inBox(p, hits.restart)) { SND.pick(); againFromCard(); return; }
   if (inBox(p, hits.levels)) { SND.pick(); openMap(); return; }
   if (inBox(p, hits.sound)) { SND.toggle(); return; }
+  guidePress = guideBox && ZAM_GUIDE.inBox(guideBox, p.x, p.y) ? { id: e.pointerId, y: p.y } : null;
   if (L && p.y > L.y + L.headerH && p.y < L.y + L.headerH + L.viewH && inBox(p, { x: L.x, y: L.y, w: L.pw, h: L.ph })) {
     menu.drag = { y0: p.y, s0: menu.scroll || 0 };
     try { hud.setPointerCapture(e.pointerId); } catch (_) {}
@@ -2514,6 +2537,13 @@ document.fonts && document.fonts.ready.then(() => {});
 requestAnimationFrame(frame);
 
 // ---------- HARNESS ----------
+// The guide link's harness (tools/guide-lock.mjs): the menu card is the one that carries How to play, opened as the
+// menu button opens it, and its own fit check (menuFit below), which counts the link's row in the body it scrolls.
+function menuFit() { if (!menu || !menu.box) return null; const L = menu.box; return { fits: L.headerH + L.viewH + L.footerH === L.ph && L.y >= 0 && L.y + L.ph <= LH, cardH: L.ph, frameH: LH, viewportH: L.viewH, contentH: L.bodyH, scrollMax: L.scrollMax }; }
+if (window.ZAM_GUIDE) {
+  ZAM_GUIDE.openRules = () => { if (!menu) menu = { scroll: 0 }; else menu.scroll = 0; look.drift = null; };
+  ZAM_GUIDE.rulesFit = menuFit;
+}
 if (HARNESS) {
   window.__litmus3d = {
     state: () => ({ LW, LH, MODE, level: levelNo, hint: hintId, held: [...held], glide: !!glide, result: st.result, made: st.made,
@@ -2526,7 +2556,7 @@ if (HARNESS) {
     map: (on) => { if (on) openMap(); else map = null; },
     quiet: () => { firstInput = true; },
     freeze: () => { for (const v of V.values()) { v.vel.set(0, 0, 0); v.w.set(0, 0, 0); } },
-    menuFit: () => { if (!menu || !menu.box) return null; const L = menu.box; return { fits: L.headerH + L.viewH + L.footerH === L.ph && L.y >= 0 && L.y + L.ph <= LH, cardH: L.ph, frameH: LH, viewportH: L.viewH, contentH: L.bodyH, scrollMax: L.scrollMax }; },
+    menuFit,
     // the won card for the current level, at a tab and a view; and what it measures
     learn: (tab = 0, electrons = false) => { card = { kind: 'win', showAt: 0, sounded: true, scroll: 0, tab, electrons }; },
     rcFit: () => {

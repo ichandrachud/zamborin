@@ -1998,8 +1998,14 @@
          a picture AND a sentence rather than on a picture alone; below 86 it
          is dropped rather than shrunk, because a demo too small to read is
          clutter sitting where a sentence should be. */
+      /* On a phone the page is pinned under the game (2026-12-05, the owner),
+         so the written guide below opens from here: 'Read the full guide',
+         the first row of the body so it is seen without scrolling. It is a
+         44 high touch target and never shrinks. The demo yields to it too. */
+      const link = guideLink() ? ZAM_GUIDE.ROW + ZAM_GUIDE.GAP : 0;
+      if (link) items.push({ t: 'link', h: link });
       const first = wrapText(RULES[0], pw - 100, 16).length * 22 + 13;
-      const room = viewH - first;
+      const room = viewH - link - first;
       if (room >= 86) items.push({ t: 'demo', h: Math.min(122, room) });
       for (const r of RULES) {
         const lines = wrapText(r, pw - 100, 16);
@@ -2019,6 +2025,9 @@
       subtitle: standfirst,
     };
   }
+
+  let guideBox = null;      // where the guide link is, in logical units, while the rules card is up
+  const guideLink = () => !!(window.ZAM_GUIDE && ZAM_GUIDE.wanted());
 
   function fadeEdge(c, top) {
     const y = top ? c.viewTop : c.viewTop + c.viewH - 20;
@@ -2056,9 +2065,11 @@
     ctx.beginPath(); ctx.rect(c.px, c.viewTop, c.pw, c.viewH); ctx.clip();
     let yy = c.viewTop - cardScroll;
     let n = 0;
+    guideBox = null;
     for (const it of c.items) {
       if (yy + it.h > c.viewTop - 80 && yy < c.viewTop + c.viewH + 80) {
-        if (it.t === 'demo') drawDemo(c.px + 34, yy, c.pw - 68, it.h - 12, now);
+        if (it.t === 'link') guideBox = ZAM_GUIDE.drawLink(ctx, c.px + c.pw / 2, yy, { top: c.viewTop, bottom: c.viewTop + c.viewH });
+        else if (it.t === 'demo') drawDemo(c.px + 34, yy, c.pw - 68, it.h - 12, now);
         else if (it.t === 'won') {
           const mid = c.px + c.pw / 2;
           ctx.textAlign = 'center';
@@ -2454,6 +2465,9 @@
     try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
 
     if (phase === 'rules' || phase === 'win') {
+      /* A tap on 'Read the full guide' opens the guide and nothing else; a drag
+         that starts on it scrolls the card. A tap ends within 8 of where it began. */
+      if (phase === 'rules' && guideBox && Math.abs(p.y - d.start.y) < 8 && inBox(p, guideBox)) { ZAM_GUIDE.open(); return; }
       if (inBox(p, L.hit.cta) && !d.moved) {
         if (phase === 'win') {
           const nx = nextLevelNumber();
@@ -2470,7 +2484,7 @@
       if (inBox(p, L.hit.undo)) { undo(); return; }
       if (inBox(p, L.hit.restart)) { restart(); return; }
       if (inBox(p, L.hit.hint)) { useHint(); return; }
-      if (inBox(p, L.hit.rules)) { phase = 'rules'; cardScroll = 0; demoT0 = 0; play('click'); draw(); return; }
+      if (inBox(p, L.hit.rules)) { showRules(); return; }
       if (inBox(p, L.hit.release)) { release(); return; }
     }
 
@@ -2486,6 +2500,9 @@
     if (!d.moved && d.cell >= 0 && !running()) tap(nearestRing(p, d.cell));
     draw();
   });
+
+  // The Rules pill.
+  function showRules() { phase = 'rules'; cardScroll = 0; demoT0 = 0; play('click'); draw(); }
 
   canvas.addEventListener('pointercancel', () => { down = null; stroke = null; draw(); });
   canvas.addEventListener('wheel', (e) => {
@@ -2716,15 +2733,18 @@
       const demo = c.items.find((i) => i.t === 'demo');
       const first = c.items.find((i) => i.t === 'rule');
       const firstH = first ? first.lines.length * 22 + 13 : 0;
+      // The guide link, first in the body on a phone, comes before the demo and rule 1.
+      const link = c.items.find((i) => i.t === 'link');
+      const linkH = link ? link.h : 0;
       return {
         kind: c.kind, LW, LH, mode: MODE,
         cardH: Math.round(c.ph), frameH: LH,
         headerH: c.HEADER, viewportH: Math.round(c.viewH), footerH: c.FOOTER,
         contentH: Math.round(c.contentH), scrollMax: Math.round(c.scrollMax),
         scrolls: c.scrollMax > 0,
-        demoH: demo ? demo.h : 0, firstRuleH: firstH,
-        firstRuleVisible: (demo ? demo.h : 0) + firstH <= c.viewH,
-        firstRulePossible: firstH <= c.viewH,
+        linkH, demoH: demo ? demo.h : 0, firstRuleH: firstH,
+        firstRuleVisible: linkH + (demo ? demo.h : 0) + firstH <= c.viewH,
+        firstRulePossible: linkH + firstH <= c.viewH,
         ctaTop: Math.round(c.ctaCy - UI.CTA.h / 2),
         bodyBottom: Math.round(c.viewTop + c.viewH),
         overlapPx: Math.round(Math.max(0, (c.viewTop + c.viewH) - (c.ctaCy - UI.CTA.h / 2))),
@@ -2908,6 +2928,11 @@
     get level() { return level; },
     get track() { return track; },
   };
+  // For tools/guide-lock.mjs: open the rules card as the Rules pill does, and its fit.
+  if (window.ZAM_GUIDE) {
+    ZAM_GUIDE.openRules = () => showRules();
+    ZAM_GUIDE.rulesFit = () => window.__junction.rulesFit('rules');
+  }
 
   // ---------- BOOT ----------
   // Every one of these re-fit hooks is part of the pattern, not belt and

@@ -608,6 +608,7 @@
     snd.ready();                      // browsers only allow audio after a gesture
     const { x, y } = toLogical(e);
     pendingBtn = hitBtn(x, y);
+    if (!pendingBtn && phase === 'menu' && guideBox && ZAM_GUIDE.inBox(guideBox, x, y)) { guideDown = { id: e.pointerId, y }; return; }
     if (pendingBtn || phase !== 'play') return;
     const dx = x - CX, dy = y - CY, k = ringAt(Math.hypot(dx, dy));
     if (k < 0) return;
@@ -670,6 +671,12 @@
     // every frame, and the won screen animates continuously, so by the time a
     // real click releases, the object captured on press no longer exists.
     if (pendingBtn) { const b = hitBtn(x, y); if (b && b.id === pendingBtn.id) b.act(); pendingBtn = null; return; }
+    // The guide link: a tap (released on the link, within 8px of where it went down) opens the guide.
+    if (guideDown) {
+      const g = guideDown; guideDown = null;
+      if (g.id === e.pointerId && phase === 'menu' && Math.abs(y - g.y) < 8 && ZAM_GUIDE.inBox(guideBox, x, y)) ZAM_GUIDE.open();
+      return;
+    }
     if (drag) { finishDrag(true); return; }
     if (phase === 'menu') { phase = 'play'; render(performance.now()); return; }
     // During the hold that shows off the finished mandala, a tap says "I have
@@ -683,7 +690,7 @@
   canvas.addEventListener('pointerdown', onDown);
   canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerup', onUp);
-  canvas.addEventListener('pointercancel', () => { finishDrag(false); pendingBtn = null; });
+  canvas.addEventListener('pointercancel', () => { finishDrag(false); pendingBtn = null; guideDown = null; });
   canvas.addEventListener('pointerleave', () => { if (hoverRing !== -1 && !drag) { hoverRing = -1; render(performance.now()); } });
   // NO wheel handler. Spinning rings on scroll meant that a desktop reader
   // moving down to the article — with the cursor over the board, which is most
@@ -1175,6 +1182,13 @@
   }
 
   const MENU_SUB = 'Spin the rings until light reaches every bulb.';
+  /* On a phone the page is pinned under the game (2026-12-05, the owner), so the
+     written guide below opens from the rules card: 'Read the full guide', first
+     under the subtitle so it is seen at once. shared/guide.js draws it and opens
+     it. A tap on it opens the guide and nothing else; a press that starts on it
+     is held until release, so the card does not close under the finger. */
+  let guideBox = null, guideDown = null, menuFitState = null;
+  const guideLink = () => !!(window.ZAM_GUIDE && ZAM_GUIDE.wanted());
   // The gearing rule only appears once a level actually has geared rings, so
   // the first few boards are not explaining a mechanic that is not there yet.
   function menuRules() {
@@ -1199,6 +1213,8 @@
     ctx.font = '600 ' + Math.round(17 * ms) + 'px Inter, sans-serif';
     if (draw) ctx.fillStyle = 'rgba(255,255,255,0.82)';
     y = wrapText(MENU_SUB, cx, y, pw - 64, 24 * ms, 'center', !draw) + 16 * ms;
+    if (draw) guideBox = null;
+    if (guideLink()) { if (draw) guideBox = ZAM_GUIDE.drawLink(ctx, cx, y); y += ZAM_GUIDE.ROW + ZAM_GUIDE.GAP; }
     const RULES = menuRules();
     for (let i = 0; i < RULES.length; i++) {
       if (draw) {
@@ -1227,6 +1243,13 @@
     ctx.fillStyle = '#3DDC84'; roundRect(bx, by, bw, bh, bh / 2); ctx.fill();
     ctx.fillStyle = '#0E1726'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, LW / 2, by + bh / 2 + 1);
     uiButtons.push({ x: bx, y: by, w: bw, h: bh, id: 'play', act: () => { phase = 'play'; T().gameStart(); render(performance.now()); } });
+    // What was drawn, for the fit detector: the last rule ends 18*ms above the button by construction,
+    // so what can fail is the card leaving the frame.
+    const contentBottom = by - 18 * ms;
+    menuFitState = { LW, LH, ms: +ms.toFixed(2), link: !!guideBox, scrollMax: 0, cardTop: Math.round(py), cardH: Math.round(ph),
+                     cardBottom: Math.round(py + ph), contentBottom: Math.round(contentBottom), buttonTop: Math.round(by),
+                     offFramePx: Math.max(0, Math.round(py + ph - LH), Math.round(-py)),
+                     fits: contentBottom <= by && py >= 0 && py + ph <= LH + 0.5 && px >= 0 && px + pw <= LW + 0.5 };
   }
 
   // ---------- debug ----------
@@ -1324,6 +1347,15 @@
     // actually reachable through legal moves.
     reachableStates() { return Math.pow(P, dofList().length); },
   };
+  if (window.ZAM_GUIDE) {
+    ZAM_GUIDE.openRules = () => { phase = 'menu'; render(performance.now()); };
+    // Draws the rules card and reports what was drawn (Orbit had no detector for it).
+    ZAM_GUIDE.rulesFit = () => {
+      const was = phase; phase = 'menu'; render(performance.now()); phase = was;
+      if (was !== 'menu') render(performance.now());
+      return menuFitState;
+    };
+  }
 
   // ---------- boot ----------
   score = loadScore();

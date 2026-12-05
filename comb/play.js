@@ -1886,8 +1886,14 @@
          clutter sitting where a sentence should be. So on the short landscape
          frames and on 360-wide-and-under phones — where rule 1 alone wraps to
          123 of the 168 body — the rules get the whole zone. */
+      /* On a phone the page is pinned under the game (2026-12-05, the owner),
+         so the written guide below opens from here: 'Read the full guide',
+         the first row of the body so it is seen without scrolling. It is a
+         44 high touch target and never shrinks. The art yields to it too. */
+      const link = guideLink() ? ZAM_GUIDE.ROW + ZAM_GUIDE.GAP : 0;
+      if (link) items.push({ t: 'link', h: link });
       const rule1 = wrapText(RULES[0], pw - 100, 16).length * 22 + 13;
-      const room = viewH - rule1;
+      const room = viewH - link - rule1;
       if (room >= 56) items.push({ t: 'art', h: Math.min(84, room) });
       for (const r of RULES) {
         const lines = wrapText(r, pw - 100, 16);
@@ -1913,6 +1919,9 @@
            : 'Every cell is covered. Nothing left over.'),
     };
   }
+
+  let guideBox = null;      // where the guide link is, in logical units, while the rules card is up
+  const guideLink = () => !!(window.ZAM_GUIDE && ZAM_GUIDE.wanted());
 
   function fadeEdge(c, top) {
     const y = top ? c.viewTop : c.viewTop + c.viewH - 20;
@@ -1951,9 +1960,11 @@
     ctx.beginPath(); ctx.rect(c.px, c.viewTop, c.pw, c.viewH); ctx.clip();
     let yy = c.viewTop - cardScroll;
     let n = 0;
+    guideBox = null;
     for (const it of c.items) {
       if (yy + it.h > c.viewTop - 60 && yy < c.viewTop + c.viewH + 60) {
-        if (it.t === 'art') drawCardArt(c.px + 34, yy, c.pw - 68, it.h - 12);
+        if (it.t === 'link') guideBox = ZAM_GUIDE.drawLink(ctx, c.px + c.pw / 2, yy, { top: c.viewTop, bottom: c.viewTop + c.viewH });
+        else if (it.t === 'art') drawCardArt(c.px + 34, yy, c.pw - 68, it.h - 12);
         else if (it.t === 'won') {
           const mid = c.px + c.pw / 2;
           ctx.textAlign = 'center';
@@ -2179,6 +2190,15 @@
   // transition into play however the player got there.
   function markStarted() { if (!started) { started = true; T().gameStart(); } }
 
+  // The Rules pill.
+  function showRules() {
+    // Opening the rules mid-level is a break, and their docs name entering a
+    // menu as one. Paired with the start when PLAY closes the card, so the
+    // two always balance.
+    if (phase === 'play' && portal) portal.gameplayStop();
+    rulesFrom = phase; phase = 'rules'; cardScroll = 0; draw();
+  }
+
   function openLevel(n, opts) {
     genLevel(n, opts);
     phase = 'play';
@@ -2230,12 +2250,7 @@
       if (sfx) { sfx.setOn(!sfx.isOn()); if (sfx.isOn()) play('click'); }
       draw(); return;
     }
-    if (inBox(p, L.hit.rules)) {
-      // Opening the rules mid-level is a break, and their docs name entering a
-      // menu as one. Paired with the start above so the two always balance.
-      if (phase === 'play' && portal) portal.gameplayStop();
-      rulesFrom = phase; phase = 'rules'; cardScroll = 0; draw(); return;
-    }
+    if (inBox(p, L.hit.rules)) { showRules(); return; }
 
     if (phase === 'map') {
       // A drag that scrolled the map is not a tap on whatever it ended over.
@@ -2295,7 +2310,7 @@
       return;
     }
     if (phase !== 'rules' && phase !== 'win') return;
-    if (inBox(p, L.cardBody)) cardTouch = { y: p.y, s: cardScroll };
+    if (inBox(p, L.cardBody)) cardTouch = { y: p.y, y0: p.y, s: cardScroll };
   });
   canvas.addEventListener('pointermove', (e) => {
     if (mapTouch && L.mapBody) {
@@ -2311,7 +2326,55 @@
     cardScroll = Math.max(0, Math.min(L.cardBody.max, cardTouch.s - (toLocal(e).y - cardTouch.y)));
     draw();
   });
-  canvas.addEventListener('pointerup', () => { cardTouch = null; mapTouch = null; });
+  canvas.addEventListener('pointerup', (e) => {
+    /* A tap on 'Read the full guide' opens the guide and nothing else; a drag
+       that starts on it scrolls the card. A tap ends within 8 of where it began. */
+    if (cardTouch && phase === 'rules' && guideBox) {
+      const p = toLocal(e);
+      if (Math.abs(p.y - cardTouch.y0) < 8 && inBox(p, guideBox)) ZAM_GUIDE.open();
+    }
+    cardTouch = null; mapTouch = null;
+  });
+
+  /* Does the rules card fit, and does anything draw through anything? The
+     number that matters is the gap between where the copy stops and where
+     the CTA starts. Tested at 480x360, the smallest frame /embed/ supports,
+     where the card is 340 tall and the body is 88, so it WILL scroll. */
+  function cardFit() {
+    const c = cardLayout(phase === 'win' ? 'win' : 'rules');
+    const sum = c.HEADER + c.viewH + c.FOOTER;
+    /* The card is allowed to scroll — that is the design — but the FIRST
+       rule reading complete on open is the thing the art height is derived
+       to guarantee, and nothing else here could see it. Without this the
+       art could drift back to a fixed number and the only symptom would be
+       a sentence cut mid-word, which no `fits` flag reports. */
+    const artItem = c.items.find(i => i.t === 'art');
+    const art = artItem ? artItem.h : 0;
+    const first = c.items.find(i => i.t === 'rule');
+    const firstH = first ? first.lines.length * 22 + 13 : 0;
+    // The guide link, first in the body on a phone, comes before the art and rule 1.
+    const linkItem = c.items.find(i => i.t === 'link');
+    const linkH = linkItem ? linkItem.h : 0;
+    return {
+      linkH, artH: art, firstRuleH: firstH,
+      // Two separate facts, not one verdict with an escape hatch in it. On a
+      // 320-tall landscape frame the body is 48 and the first rule is 101,
+      // so no art height can clear it; that is `firstRulePossible` false,
+      // and it must not be reported as the art having done its job.
+      firstRuleVisible: linkH + art + firstH <= c.viewH,
+      firstRulePossible: linkH + firstH <= c.viewH,
+      LW, LH, mode: MODE, kind: c.kind,
+      cardH: Math.round(c.ph), frameH: LH,
+      headerH: c.HEADER, viewportH: Math.round(c.viewH), footerH: c.FOOTER,
+      contentH: Math.round(c.contentH), scrollMax: Math.round(c.scrollMax),
+      scrolls: c.scrollMax > 0,
+      ctaTop: Math.round(c.ctaCy - UI.CTA.h / 2),
+      bodyBottom: Math.round(c.viewTop + c.viewH),
+      overlapPx: Math.round(Math.max(0, (c.viewTop + c.viewH) - (c.ctaCy - UI.CTA.h / 2))),
+      onCanvas: c.py >= 0 && c.py + c.ph <= LH,
+      fits: Math.abs(sum - c.ph) < 0.5 && c.py >= 0 && c.py + c.ph <= LH,
+    };
+  }
 
   // ---------- DEBUG ----------
   // Small on purpose. Every handle here is something a future session will
@@ -2336,42 +2399,7 @@
       }
       draw(); return this.state;
     },
-    /* Does the rules card fit, and does anything draw through anything? The
-       number that matters is the gap between where the copy stops and where
-       the CTA starts. Tested at 480x360, the smallest frame /embed/ supports,
-       where the card is 340 tall and the body is 88, so it WILL scroll. */
-    rulesFit() {
-      const c = cardLayout(phase === 'win' ? 'win' : 'rules');
-      const sum = c.HEADER + c.viewH + c.FOOTER;
-      /* The card is allowed to scroll — that is the design — but the FIRST
-         rule reading complete on open is the thing the art height is derived
-         to guarantee, and nothing else here could see it. Without this the
-         art could drift back to a fixed number and the only symptom would be
-         a sentence cut mid-word, which no `fits` flag reports. */
-      const artItem = c.items.find(i => i.t === 'art');
-      const art = artItem ? artItem.h : 0;
-      const first = c.items.find(i => i.t === 'rule');
-      const firstH = first ? first.lines.length * 22 + 13 : 0;
-      return {
-        artH: art, firstRuleH: firstH,
-        // Two separate facts, not one verdict with an escape hatch in it. On a
-        // 320-tall landscape frame the body is 48 and the first rule is 101,
-        // so no art height can clear it; that is `firstRulePossible` false,
-        // and it must not be reported as the art having done its job.
-        firstRuleVisible: art + firstH <= c.viewH,
-        firstRulePossible: firstH <= c.viewH,
-        LW, LH, mode: MODE, kind: c.kind,
-        cardH: Math.round(c.ph), frameH: LH,
-        headerH: c.HEADER, viewportH: Math.round(c.viewH), footerH: c.FOOTER,
-        contentH: Math.round(c.contentH), scrollMax: Math.round(c.scrollMax),
-        scrolls: c.scrollMax > 0,
-        ctaTop: Math.round(c.ctaCy - UI.CTA.h / 2),
-        bodyBottom: Math.round(c.viewTop + c.viewH),
-        overlapPx: Math.round(Math.max(0, (c.viewTop + c.viewH) - (c.ctaCy - UI.CTA.h / 2))),
-        onCanvas: c.py >= 0 && c.py + c.ph <= LH,
-        fits: Math.abs(sum - c.ph) < 0.5 && c.py >= 0 && c.py + c.ph <= LH,
-      };
-    },
+    rulesFit: cardFit,
     /* Where everything actually is, in logical canvas coordinates. This exists
        so a test can PRESS THE BUTTONS rather than call the functions behind
        them: every control in Crucible was dead through a full QC pass because
@@ -2713,6 +2741,11 @@
                       partedBy: 'the dark wall between cells and the seated shadow' } };
     },
   };
+  // For tools/guide-lock.mjs: open the rules card as the Rules pill does, and its fit.
+  if (window.ZAM_GUIDE) {
+    ZAM_GUIDE.openRules = () => { if (phase === 'rules') { cardScroll = 0; draw(); } else showRules(); };
+    ZAM_GUIDE.rulesFit = cardFit;
+  }
 
   // ---------- BOOT ----------
   // Every one of these re-fit hooks is part of the pattern, not belt and

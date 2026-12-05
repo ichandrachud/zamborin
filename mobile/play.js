@@ -603,6 +603,13 @@
                      '',
                      'The bigger a shape looks, the more it weighs.',
                      'That is the only rule.'];
+  /* On a phone the page is pinned under the game (2026-12-05, the owner), so the
+     written guide below opens from this card: 'Read the full guide', first under
+     the title so it is seen at once. shared/guide.js draws it and opens it. Its
+     row is a 44 high touch target, so it does not take the card's type scale.
+     A tap on it opens the guide and nothing else. */
+  let guideBox = null, guideDown = null;
+  const guideLink = () => !!(window.ZAM_GUIDE && ZAM_GUIDE.wanted());
   /* Sizing lifted out of the draw so menuFit() can ask exactly the same question
      without one. The first version hard-coded ch = 300 and put PLAY at
      y + ch - 4, which hung the button 21px off the card's own bottom edge: the
@@ -611,7 +618,8 @@
      construction. */
   function menuAt(ts) {
     const cw = Math.min(LW - 40, Math.round(420 * Math.max(ts, 0.86)));
-    const titleY = 34 * ts, copyTop = 68 * ts, lineH = 18 * ts;
+    const lineH = 18 * ts, linkTop = 68 * ts - lineH / 2;
+    const titleY = 34 * ts, copyTop = 68 * ts + (guideLink() ? ZAM_GUIDE.ROW + ZAM_GUIDE.GAP : 0);
     const copyH = MENU_LINES.length * lineH;
     const labelY = copyTop + copyH + 14 * ts;
     const rowY = labelY + 26 * ts;
@@ -622,7 +630,7 @@
     const ch = Math.round(ctaY + UI.CTA.h / 2 + 22 * ts);
     const cx = LW / 2, cy = LH / 2;
     const x = Math.round(cx - cw / 2), y = Math.round(cy - ch / 2);
-    return { ts, cw, ch, cx, cy, x, y, titleY, copyTop, lineH, labelY, rowY, sndY, ctaY };
+    return { ts, cw, ch, cx, cy, x, y, titleY, linkTop, copyTop, lineH, labelY, rowY, sndY, ctaY };
   }
   function menuLayout() {
     // Shrink the type until the card is inside the frame, floor 0.72, which is
@@ -648,6 +656,9 @@
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = '#231F20'; ctx.font = '800 ' + Math.round(22 * L.ts) + 'px Inter, sans-serif';
     ctx.fillText('Mobile', cx, y + L.titleY);
+    guideBox = null;
+    // A white card: the darker coral (accent-text on white is 2.80:1, accent 4.85:1).
+    if (guideLink()) guideBox = ZAM_GUIDE.drawLink(ctx, cx, y + L.linkTop, null, { light: true });
     ctx.font = '500 ' + Math.round(13 * L.ts) + 'px Inter, sans-serif'; ctx.fillStyle = 'rgba(35,31,32,0.70)';
     let ty = y + L.copyTop;
     for (const l of lines) { if (l) ctx.fillText(l, cx, ty); ty += L.lineH; }
@@ -789,6 +800,7 @@
   canvas.addEventListener('pointerdown', (e) => {
     snd.ready();
     const { x, y } = pick(e);
+    if (phase === 'menu' && guideBox && ZAM_GUIDE.inBox(guideBox, x, y)) { e.preventDefault(); guideDown = { id: e.pointerId, y }; return; }
     for (let i = uiButtons.length - 1; i >= 0; i--) {
       const b = uiButtons[i];
       if (!(x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)) continue;
@@ -825,6 +837,14 @@
   }
   canvas.addEventListener('pointerup', release);
   canvas.addEventListener('pointercancel', release);
+  // The guide link: a tap (released on the link, within 8px of where it went down) opens the guide.
+  canvas.addEventListener('pointerup', (e) => {
+    const g = guideDown; guideDown = null;
+    if (!g || g.id !== e.pointerId || phase !== 'menu') return;
+    const { x, y } = pick(e);
+    if (Math.abs(y - g.y) < 8 && ZAM_GUIDE.inBox(guideBox, x, y)) ZAM_GUIDE.open();
+  });
+  canvas.addEventListener('pointercancel', () => { guideDown = null; });
   window.addEventListener('keydown', (e) => {
     if (e.key === 'n') start(level + 1);
     if (e.key === 'r') start(level);
@@ -863,13 +883,17 @@
       const copyBottom = L.y + L.copyTop + MENU_LINES.length * L.lineH;
       const ctaTop = L.y + L.ctaY - UI.CTA.h / 2;
       const cardBottom = L.y + L.ch;
+      const link = guideLink();
       return { LW, LH, scale: Math.round(L.ts * 100) / 100, cardW: L.cw, cardH: L.ch,
-               cardTop: L.y, cardBottom,
+               cardTop: L.y, cardBottom, link,
+               linkTop: link ? Math.round(L.y + L.linkTop) : null,
+               linkBottom: link ? Math.round(L.y + L.linkTop + ZAM_GUIDE.ROW) : null,
                copyBottom: Math.round(copyBottom), ctaTop: Math.round(ctaTop),
                gapCopyToButton: Math.round(ctaTop - copyBottom),
                buttonInsideCard: ctaTop >= L.y && (L.y + L.ctaY + UI.CTA.h / 2) <= cardBottom + 0.5,
                cardOnCanvas: L.y >= 0 && cardBottom <= LH + 0.5 && L.x >= 0 && L.x + L.cw <= LW + 0.5,
-               fits: ctaTop > copyBottom && L.y >= 0 && cardBottom <= LH + 0.5 };
+               fits: ctaTop > copyBottom && L.y >= 0 && cardBottom <= LH + 0.5 &&
+                     (!link || L.linkTop + ZAM_GUIDE.ROW <= L.copyTop - L.lineH / 2) };
     },
     // the win flips inside the animation loop, which a hidden tab throttles to
     // nothing, so this is how the finished state gets looked at
@@ -877,6 +901,12 @@
     goto: (n) => start(n), levels: PACK.length,
     get buttons() { render(0); return uiButtons.map(b => ({ x: b.x, y: b.y, w: b.w, h: b.h, hook: b.hook, tray: b.tray })); },
   };
+
+  if (window.ZAM_GUIDE) {
+    ZAM_GUIDE.openRules = () => { phase = 'menu'; render(performance.now()); };
+    // The card does not scroll (scrollMax 0): it shrinks its type to fit.
+    ZAM_GUIDE.rulesFit = () => Object.assign({ scrollMax: 0 }, window.__mobile.menuFit());
+  }
 
   // ---------- boot ----------
   setCanvasVars(); resizeCanvas(); fitFullscreen(); resizeCanvas();

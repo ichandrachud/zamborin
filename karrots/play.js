@@ -739,9 +739,25 @@
   canvas.addEventListener('pointerup', (e) => {
     e.preventDefault(); dbg.ups++;
     if (drag && e.pointerId === drag.id) endDrag();
+    // On release only a tap counts, and only a tap on the guide link does anything: it opens the guide.
+    const d = rulesDrag; rulesDrag = null;
+    if (d && d.id === e.pointerId && rulesOpen) {
+      const p = toLogical(e);
+      if (d.link && Math.max(d.far, Math.abs(p.y - d.y)) < 8 && ZAM_GUIDE.inBox(guideBox, p.x, p.y)) ZAM_GUIDE.open();
+    }
   });
   canvas.addEventListener('pointercancel', (e) => {
     if (drag && e.pointerId === drag.id) drag = null;
+    rulesDrag = null;
+  });
+  // Dragging the rules body scrolls it, clamped to what there is to see.
+  canvas.addEventListener('pointermove', (e) => {
+    const d = rulesDrag;
+    if (!d || d.id !== e.pointerId || !rulesOpen) return;
+    const p = toLogical(e);
+    d.far = Math.max(d.far, Math.abs(p.y - d.y));
+    const max = rulesGeom ? Math.max(0, rulesGeom.contentH - rulesGeom.viewportH) : 0;
+    rulesScroll = Math.max(0, Math.min(max, d.s - (p.y - d.y)));
   });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -1788,6 +1804,14 @@
     ];
   };
   let rulesGeom = null;
+  /* On a phone the page is pinned under the game (2026-12-05, the owner), so
+     the written guide below it opens from this card: 'Read the full guide',
+     the first row of the body so it is seen without scrolling. shared/guide.js
+     draws it and opens it. rulesDrag is a press in the body (on the link or
+     not): it scrolls the body as it moves, and only a tap on the link (never
+     more than 8 from where it went down) opens the guide. */
+  let guideBox = null, rulesDrag = null;
+  const guideLink = () => !!(window.ZAM_GUIDE && ZAM_GUIDE.wanted());
   function rulesBox() {
     const pw = Math.min(LW - 56, 470), ph = Math.min(LH - 20, 420);
     const px = Math.round((LW - pw) / 2), py = Math.max(10, Math.round((LH - ph) / 2));
@@ -1811,6 +1835,11 @@
     ctx.save();
     ctx.beginPath(); ctx.rect(b.px, bodyY, b.pw, bodyH); ctx.clip();
     let y = bodyY - rulesScroll;
+    guideBox = null;
+    if (guideLink()) {
+      guideBox = ZAM_GUIDE.drawLink(ctx, b.px + b.pw / 2, y, { top: bodyY, bottom: bodyY + bodyH });
+      y += ZAM_GUIDE.ROW + ZAM_GUIDE.GAP;
+    }
     // 96, not 152. The body of the standard card is 168 tall, so a taller demo
     // pushed every numbered rule below the fold and the card opened showing a
     // picture and a button. At 96 the first rule is on screen and the fade
@@ -2015,6 +2044,15 @@
   function rulesPointerDown(p, e) {
     if (inBox(p, rulesCTA)) { rulesOpen = false; return; }
     const b = rulesBox();
+    /* A press in the body, the guide link included, only starts a drag that
+       scrolls it (DESIGN-SYSTEM 5.3: wheel, drag and touch). */
+    const bodyY = b.py + b.header;
+    if (p.x >= b.px && p.x <= b.px + b.pw && p.y >= bodyY && p.y <= bodyY + b.body) {
+      rulesDrag = { id: e.pointerId, y: p.y, s: rulesScroll, far: 0,
+                    link: !!guideBox && ZAM_GUIDE.inBox(guideBox, p.x, p.y) };
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+      return;
+    }
     if (p.x < b.px || p.x > b.px + b.pw || p.y < b.py || p.y > b.py + b.ph) { rulesOpen = false; return; }
     void e;
   }
@@ -2053,6 +2091,12 @@
                      get level() { return levelIndex; }, get pace() { return pace; }, get threat() { return threat; }, get flinch() { return flinch; },
                      get worldCard() { return worldCard; }, get levelsHit() { return levelsHit; }, restart: restart, dbg,
                      geo, load: loadLevel, M, commit };
+  /* For tools/guide-lock.mjs: open the rules card as the Rules button does. A
+     player's first press only clears the arrival card, so that goes first. */
+  if (window.ZAM_GUIDE) {
+    ZAM_GUIDE.openRules = () => { dismissWorldCard(); if (!rulesOpen) press('rules'); render(performance.now()); };
+    ZAM_GUIDE.rulesFit = () => Object.assign(window.rulesFit(), { guideRowH: guideLink() ? ZAM_GUIDE.ROW + ZAM_GUIDE.GAP : 0 });
+  }
 
   /* ---------- BOOT ---------- */
   function frame(now) {

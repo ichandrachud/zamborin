@@ -675,6 +675,16 @@
   canvas.addEventListener('pointerdown', function (ev) {
     snd.ready();                       // autoplay policy: first user gesture
     var pt = local(ev);
+    var B = menuBody;
+    if (phase === 'menu' && B && B.scrollMax > 0 &&
+        pt.x >= B.x && pt.x <= B.x + B.w && pt.y >= B.top && pt.y <= B.bottom) {
+      // a press in the scrolling body, the link included: a drag scrolls it, a tap on the link opens the guide
+      menuDrag = { id: ev.pointerId, y: pt.y, s: menuScroll, link: !!(guideBox && ZAM_GUIDE.inBox(guideBox, pt.x, pt.y)) };
+      canvas.setPointerCapture(ev.pointerId); ev.preventDefault(); return;
+    }
+    if (phase === 'menu' && guideBox && ZAM_GUIDE.inBox(guideBox, pt.x, pt.y)) {
+      guideDown = { id: ev.pointerId, y: pt.y }; ev.preventDefault(); return;
+    }
     for (var u = uiButtons.length - 1; u >= 0; u--) {
       var ub = uiButtons[u];
       if (pt.x >= ub.x && pt.x <= ub.x + ub.w && pt.y >= ub.y && pt.y <= ub.y + ub.h) {
@@ -762,6 +772,31 @@
   }
   canvas.addEventListener('pointerup', endDrag);
   canvas.addEventListener('pointercancel', endDrag);
+  // The guide link: a tap (released on the link, within 8px of where it went down) opens the guide.
+  canvas.addEventListener('pointerup', function (ev) {
+    var d = menuDrag; menuDrag = null;
+    var g = guideDown; guideDown = null;
+    var pt = local(ev);
+    if (d && d.id === ev.pointerId) {
+      if (phase === 'menu' && d.link && Math.abs(pt.y - d.y) < 8 && ZAM_GUIDE.inBox(guideBox, pt.x, pt.y)) ZAM_GUIDE.open();
+      return;
+    }
+    if (!g || g.id !== ev.pointerId || phase !== 'menu') return;
+    if (Math.abs(pt.y - g.y) < 8 && ZAM_GUIDE.inBox(guideBox, pt.x, pt.y)) ZAM_GUIDE.open();
+  });
+  canvas.addEventListener('pointercancel', function () { guideDown = null; menuDrag = null; });
+  // The rules card's body, when it scrolls: a finger drag, and the wheel.
+  canvas.addEventListener('pointermove', function (ev) {
+    if (!menuDrag || ev.pointerId !== menuDrag.id) return;
+    var pt = local(ev), max = menuBody ? menuBody.scrollMax : 0;
+    menuScroll = Math.max(0, Math.min(max, menuDrag.s - (pt.y - menuDrag.y)));
+    ev.preventDefault(); draw();
+  });
+  canvas.addEventListener('wheel', function (ev) {
+    if (phase !== 'menu' || !menuBody || !(menuBody.scrollMax > 0)) return;
+    menuScroll = Math.max(0, Math.min(menuBody.scrollMax, menuScroll + ev.deltaY));
+    ev.preventDefault(); draw();
+  }, { passive: false });
 
   // ---------- controls, drawn into the canvas ----------
   /* shared/ui.js, not HTML buttons: PILL for the control row and one CTA for
@@ -833,6 +868,20 @@
      that a card which outgrows the frame is not clipped, it is quietly drawn
      UNDER the button. Measure before adding a line here. */
   var MENU_SUB = 'Stack coloured glass so the light makes the right colours.';
+  /* On a phone the page is pinned under the game (2026-12-05, the owner), so the
+     written guide below opens from this card: 'Read the full guide', first under
+     the subtitle so it is seen at once. shared/guide.js draws it and opens it.
+     Its row is a 44 high touch target, so it takes neither the type scale nor
+     the demo scale. A tap on it opens the guide and nothing else; a press that
+     starts on it is held until release. */
+  var guideBox = null, guideDown = null;
+  function guideLink() { return !!(window.ZAM_GUIDE && ZAM_GUIDE.wanted()); }
+  /* With the link's row, a short phone held sideways (480x360) still had copy
+     under the switch at the 0.72 floor. There, and only there, the body (the
+     link, the demo and the rules) scrolls inside the card instead
+     (DESIGN-SYSTEM 5.3): drag or wheel, clamped, a 20px fade at an edge with
+     more beyond it. menuBody is the body band as last drawn. */
+  var menuScroll = 0, menuBody = null, menuDrag = null;
   var MENU_RULES = [
     'Drag glass onto the window. Tap a placed pane to turn it.',
     'Flick the switch to light the window and see what you have made.',
@@ -969,6 +1018,7 @@
     var h = 28 * ts + (MODE === 'mobile' ? 38 : 44) * ts;   // top pad + title
     ctx.font = '600 ' + (16 * ts).toFixed(2) + 'px Inter, sans-serif';
     h = wrapText(MENU_SUB, 0, h, pw - 70, 22 * ts, 'center', true) + 14 * ts;
+    if (guideLink()) h += ZAM_GUIDE.ROW + ZAM_GUIDE.GAP;
     h += demoH;
     ctx.font = '500 ' + (16 * ts).toFixed(2) + 'px Inter, sans-serif';
     for (var i = 0; i < MENU_RULES.length; i++) {
@@ -994,6 +1044,7 @@
     while (ds > 0 && m.ph > maxH) { ds = ds > 0.55 ? ds - 0.08 : 0; m = menuMetricsAt(1, ds); }
     var ts = 1;
     while (ts > 0.72 && m.ph > maxH) { ts = Math.max(0.72, ts - 0.04); m = menuMetricsAt(ts, ds); }
+    m.scrollMax = Math.max(0, m.ph - maxH);     // still too tall at the floor: the body scrolls by this much
     m.ph = Math.min(maxH, m.ph);
     MS = m.ts; DS = ds;
     m.ds = ds;
@@ -1031,6 +1082,20 @@
     ctx.fillStyle = 'rgba(255,255,255,0.82)';
     ctx.font = '600 ' + (16 * ts).toFixed(2) + 'px Inter, sans-serif';
     y = wrapText(MENU_SUB, cx, y, m.pw - 70, 22 * ts) + 14 * ts;
+    var bodyTop = y, bodyBot = py + m.ph - 30 * ts - UI.CTA.h - 12 * ts - UI.PILL.h - 18 * ts;
+    var scrolls = m.scrollMax > 0;
+    menuScroll = scrolls ? Math.max(0, Math.min(m.scrollMax, menuScroll)) : 0;
+    menuBody = { x: px, w: m.pw, top: bodyTop, bottom: bodyBot, scrollMax: m.scrollMax,
+                 viewportH: bodyBot - bodyTop, contentH: bodyBot - bodyTop + m.scrollMax };
+    if (scrolls) {
+      ctx.save(); ctx.beginPath(); ctx.rect(px, bodyTop, m.pw, bodyBot - bodyTop); ctx.clip();
+      y -= menuScroll;
+    }
+    guideBox = null;
+    if (guideLink()) {
+      guideBox = ZAM_GUIDE.drawLink(ctx, cx, y, scrolls ? { top: bodyTop, bottom: bodyBot } : null);
+      y += ZAM_GUIDE.ROW + ZAM_GUIDE.GAP;
+    }
 
     if (m.ds > 0) {
       var ms = demoClock !== null ? demoClock : ((now() - menuT0) % DEMO_MS);
@@ -1054,6 +1119,16 @@
        its own measurement is not clipped, it draws the last rules underneath
        the button, which looks like a layout choice rather than a bug. */
     menuContentBottom = y;
+    if (scrolls) {
+      ctx.restore();
+      var fade = function (edge, dir) {
+        var g = ctx.createLinearGradient(0, edge, 0, edge + 20 * dir);
+        g.addColorStop(0, 'rgba(22,35,58,1)'); g.addColorStop(1, 'rgba(22,35,58,0)');
+        ctx.fillStyle = g; ctx.fillRect(px + 1, dir > 0 ? edge : edge - 20, m.pw - 2, 20);
+      };
+      if (menuScroll > 0.5) fade(bodyTop, 1);
+      if (menuScroll < m.scrollMax - 0.5) fade(bodyBot, -1);
+    }
 
     /* The switch lives HERE, on the rules card, for the same reason Kaleido's
        does: it is the surface a player opens to find out how the game works,
@@ -1097,7 +1172,7 @@
   }
 
   function openMenu() {
-    phase = 'menu'; menuT0 = now();
+    phase = 'menu'; menuT0 = now(); menuScroll = 0;
     if (!menuAnim) {
       menuAnim = true;
       (function step() {
@@ -1259,16 +1334,39 @@
     menuFit: function () {
       var was = phase; phase = 'menu'; draw(); phase = was;
       var m = menuMetrics();
+      /* When the body scrolls (only at the floor, see menuBody), what must clear
+         the switch is the body's clip, and the copy as drawn must be exactly as
+         tall as the measure says, or the last rule cannot be scrolled to. */
+      var B = menuBody, sc = !!(B && B.scrollMax > 0);
+      var under = sc ? B.bottom > menuCtaTop : menuContentBottom > menuCtaTop;
+      var drawnH = B ? menuContentBottom + menuScroll - B.top : 0;
       return { cardH: m.ph, frameH: LH, clamped: m.ph >= LH - 24,
                contentBottom: Math.round(menuContentBottom),
                ctaTop: Math.round(menuCtaTop),
-               textUnderButton: menuContentBottom > menuCtaTop,
+               scrollMax: sc ? Math.round(B.scrollMax) : 0,
+               viewportH: B ? Math.round(B.viewportH) : null,
+               contentH: B ? Math.round(B.contentH) : null,
+               drawnContentH: Math.round(drawnH),
+               textUnderButton: under,
                // Q1. Every other fit detector on the site exposes `fits`, and this
                // one did not, so a fleet sweep asserting on it read `undefined` as
                // a failure and reported this card broken at all four sizes when it
                // was fine. The number that matters here is textUnderButton; `fits`
                // is its inverse, added so one assertion works across all ten.
-               fits: !(menuContentBottom > menuCtaTop) };
+               fits: sc ? !under && Math.abs(drawnH - B.contentH) <= 1 && B.viewportH >= 44
+                        : !under };
     }
   };
+  if (window.ZAM_GUIDE) {
+    ZAM_GUIDE.openRules = openMenu;
+    /* The card shrinks the demo, then the type, to fit; only past the 0.72
+       floor does its body scroll (scrollMax). ts and demo are the scales it
+       settled on. */
+    ZAM_GUIDE.rulesFit = function () {
+      var f = window.__stained.menuFit(), m = menuMetrics();
+      f.ts = Math.round(m.ts * 100) / 100; f.demo = Math.round(m.ds * 100) / 100;
+      f.link = guideLink();
+      return f;
+    };
+  }
 })();
