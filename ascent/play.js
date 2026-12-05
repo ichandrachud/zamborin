@@ -3425,6 +3425,7 @@ function furthestStage() { const r = ranksEarned(); let s = 0; while (s < SIM.ST
 const linkStage = () => (START_ROOM >= 3 ? 1 : START_ROOM >= 0 ? 0 : -1);
 let world = SIM.create({ seed: (Date.now() >>> 0), stage: linkStage() >= 0 ? linkStage() : furthestStage() });
 let card = null;             // 'rules' | 'over' | 'won' | 'map' | null: the first screen is the game
+let guideBox = null;      // the rules card's 'Read the full guide' link, where it is on screen (phone only)
 let rulesScroll = 0, firstLaunchDone = false, endShown = false, wonAt = -1, bestH = 0;
 // a new game, at a stage (by default the one this game was in: game over restarts the stage, never the climb)
 function restart(stage) {
@@ -3951,6 +3952,9 @@ function cardLayout(kind) {
   const px = (LW - pw) / 2, py = Math.max(10, (LH - ph) / 2);
   const HEAD = 154, FOOT = 98, bodyH = ph - HEAD - FOOT;
   let rows = [], contentH = 0;
+  // (2026-12-05, the owner: on a phone the page is pinned under the game; the written guide below it opens from here, first
+  // in the list, so it is seen without scrolling)
+  if (kind === 'rules' && MODE === 'mobile') { rows.push({ lines: ['Read the full guide'], y: contentH, link: true }); contentH += 44 + 8; }
   for (const r of cardText(kind).copy) { const lines = wrap(r, pw - 100, '500 16px Inter, sans-serif'); rows.push({ lines, y: contentH }); contentH += lines.length * 22 + 13; }
   contentH -= 13;
   return { pw, ph, px, py, HEAD, FOOT, bodyH, rows, contentH, scrollMax: Math.max(0, contentH - bodyH) };
@@ -3990,11 +3994,18 @@ function drawCard() {
   const by = L.py + L.HEAD;
   rulesScroll = Math.max(0, Math.min(L.scrollMax, rulesScroll));
   ctx.save(); ctx.beginPath(); ctx.rect(L.px, by, L.pw, L.bodyH); ctx.clip();
+  guideBox = null;
   L.rows.forEach((r, i) => {
     const y = by + r.y - rulesScroll;
+    if (r.link) {      // a link, not a rule: no number; 44 high to tap; underlined in the text accent
+      ctx.font = '600 16px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = C.accentText;
+      const cx = L.px + L.pw / 2, tw = ctx.measureText(r.lines[0]).width; ctx.fillText(r.lines[0], cx, y + 22); ctx.fillRect(cx - tw / 2, y + 32, tw, 1.5);
+      if (y + 44 > by && y < by + L.bodyH) guideBox = { x: cx - tw / 2 - 16, y: Math.max(by, y), w: tw + 32, h: Math.min(by + L.bodyH, y + 44) - Math.max(by, y) };
+      ctx.textAlign = 'left'; return;
+    }
     ctx.fillStyle = C.accentText; ctx.beginPath(); ctx.arc(L.px + 43, y + 11, 12, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = C.bgBot; ctx.font = '800 14px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(String(i + 1), L.px + 43, y + 12);
+    ctx.fillText(String(i + (L.rows[0].link ? 0 : 1)), L.px + 43, y + 12);
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = C.ink90; ctx.font = '500 16px Inter, sans-serif';
     r.lines.forEach((ln, k) => ctx.fillText(ln, L.px + 66, y + 11 + k * 22));
   });
@@ -4199,7 +4210,8 @@ canvas.addEventListener('pointermove', (e) => {
 });
 function pointerEnd(e) {
   const [x, y] = toLogical(e);
-  if (drag && e.pointerId === drag.id) drag = null;
+  if (drag && e.pointerId === drag.id) { const tap = e.type !== 'pointercancel' && Math.abs(y - drag.y) < 8; drag = null;
+    if (tap && card === 'rules' && inBox(guideBox, x, y)) root.dispatchEvent(new Event('ascent-guide')); }
   const D = drawer.drag;
   if (D && e.pointerId === D.id) {
     drawer.drag = null;
@@ -4518,7 +4530,7 @@ if (HARNESS) {
     noWords(on) { noWords = !!on; if (r3d) r3d.measure.noWords(on); },
     get intro() { return intro && Object.assign({}, intro); }, startIntro, skipIntro, firstPress, INTRO,
     get drawer() { return { u: drawer.u, to: drawer.to, dragging: !!drawer.drag, bottom: drawerBottom(), halted: halted() }; }, drawerTo,
-    set card(v) { card = v; rulesScroll = 0; } };
+    set card(v) { card = v; rulesScroll = 0; }, get guideBox() { return guideBox && Object.assign({}, guideBox); }, set rulesScroll(v) { rulesScroll = v; } };
 }
 
 // ---------- THE 3D WORLD: start it when its module has arrived ----------

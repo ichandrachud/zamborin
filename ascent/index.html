@@ -62,11 +62,15 @@
     .game-info a { color: #4DC3FF; }
     @media (max-width: 720px) { .game-info { padding: 8px 18px 40px; } .game-info h1 { font-size: 24px; } }
     /* Game pages pin the body so swipes do not drag the document under a
-       finger. A page WITH body copy has to opt back out below the breakpoint,
-       or the whole article is unreachable on a phone. */
+       finger. (2026-12-05, the owner: on a phone the page scrolled the game away, and select, copy and zoom answered a
+       finger on the game.) So the page stays pinned, and nothing in it selects, calls out or zooms; the guide below opens
+       from the rules card's 'Read the full guide' (guide-open unpins it), and 'Back to the game' pins it again. */
+    .guide-back { display: none; }
     @media (max-width: 1151px) {
-      body.game-content-page { position: static; overflow: visible; height: auto; width: auto; top: auto; left: auto; touch-action: auto; }
-      body.game-content-page .site-footer { display: flex; }
+      body.game-content-page:not(.guide-open) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+      body.game-content-page.guide-open { position: static; overflow: visible; height: auto; width: auto; top: auto; left: auto; touch-action: auto; }
+      body.game-content-page.guide-open .site-footer { display: flex; }
+      .guide-back { display: inline-flex; margin: 16px 0 4px; }
     }
     /* Ascent's fullscreen controls (2026-11-30, the owner): icons only, outside the frame, down the top-left corner as
        the X stands in the top-right. They take the X's own look; only its place is overridden. */
@@ -138,6 +142,7 @@
          policy alike. Write it in the calm voice, no em dashes. Look at
          bloom/ or kaleido/ for the shape and the length. -->
     <section class="game-info">
+      <a class="back-link guide-back" href="#">Back to the game</a>
       <h1>Ascent: test build</h1>
       <p>A test build, not a finished game. It is the first machine of an astronaut&#39;s climb, the training centre: three rooms of pinball stood upright, the gym, the tank and the simulator hall, one on top of the other. It is here to answer one question: is climbing a pinball machine fun?</p>
 
@@ -154,6 +159,7 @@
         <li><strong>The rocket:</strong> three drills in each of its three rooms open its gates. On the pad they light the engines and the rocket lifts off. After liftoff the ball is heavier while the first stage burns, it floats for three seconds at staging, and in the capsule it is lighter. In flight a ball past the flippers is lost, and the next one waits on that room&#39;s left flipper. Loop the capsule&#39;s orbit ramp round the window to reach orbit.</li>
       </ul>
       <p>Your score is the height you reached and your points.</p>
+      <a class="back-link guide-back" href="#">Back to the game</a>
     </section>
   </main>
 
@@ -179,7 +185,7 @@
   <script src="../shared/embed.js?v=1"></script>
   <script defer src="../shared/ads.js?v=2"></script>
   <script src="./sounds.js?v=8"></script>
-  <script src="./play.js?v=48"></script>
+  <script src="./play.js?v=49"></script>
   <!-- The world in 3D. Until it arrives play.js draws only the backdrop; a flat world only if this fails, WebGL is missing, or ?flat=1. -->
   <script type="module" src="./render3d.js?v=40"></script>
   <script>
@@ -191,6 +197,27 @@
         btn.setAttribute('aria-label', on ? 'Exit fullscreen' : 'Play fullscreen');
         setTimeout(() => window.dispatchEvent(new Event('resize')), 60);
       });
+    })();
+
+    // On a phone the page is pinned under the game (2026-12-05, the owner). iOS Safari pinches the page whatever the
+    // viewport tag says, so its gestures and two-finger moves are refused while pinned, and a long press calls nothing out.
+    // The rules card's 'Read the full guide' (play.js: 'ascent-guide') unpins the page and scrolls to the guide; 'Back to the
+    // game', or scrolling back up to the top, scrolls to the game and pins it again.
+    (() => {
+      const mq = matchMedia('(max-width: 1151px)'), B = document.body, info = document.querySelector('.game-info');
+      const pinned = () => mq.matches && !B.classList.contains('guide-open');
+      for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, (e) => { if (pinned()) e.preventDefault(); }, { passive: false });
+      document.addEventListener('touchmove', (e) => { if (pinned() && e.touches.length > 1) e.preventDefault(); }, { passive: false });
+      document.addEventListener('contextmenu', (e) => { if (pinned()) e.preventDefault(); });
+      let away = false;
+      const back = () => { B.classList.remove('guide-open'); away = false; window.scrollTo(0, 0); window.dispatchEvent(new Event('resize')); };
+      window.addEventListener('ascent-guide', () => {
+        if (!info) return;
+        B.classList.add('guide-open'); away = false;
+        requestAnimationFrame(() => info.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
+      });
+      document.querySelectorAll('.guide-back').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); back(); }));
+      window.addEventListener('scroll', () => { if (!B.classList.contains('guide-open')) return; if (window.scrollY > 80) away = true; else if (away && window.scrollY < 4) back(); }, { passive: true });
     })();
 
     // Splash: 2 s reveal, 0.6 s fade, remove from DOM at 2.7 s, then tell play.js.
