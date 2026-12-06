@@ -741,18 +741,70 @@ const SIM = (function () {
     // lane at `roll`. THE THRUSTERS: three pop bumpers in the top-right corner, [x, y, r].
     // (its end run into the first fin, 2026-12-06: at 206, 64 a ball came to rest on it and the fin's tip, 10 apart, 6 of 300
     // drops there, the bots 1-2 a set; meeting the fin, a ball on top rolls off one side or the other: 0)
-    top: { off: 44, bw: 7, end: [214, 58] },
+    top: { off: 44, bw: 7, end: [214, 58],
+      // (pass 5: the bolster in two: `low`, the orbit channel's inner wall from the stowage lane's guide up to the chute's
+      // low end (its left wall carries on from there), and `up`, the one channel's inner wall from the chute's right wall up
+      // to `end`)
+      low: [[100, 336], [100, 252]], up: [[136, 211], [139, 175], [145, 142], [156, 112], [175, 86], [197, 67], [214, 58]] },
     dock: { xs: [222, 260, 298, 336, 374], y0: 50, y1: 96, fin: 3.2, tip: 3.6, roll: 70 },
     thr: [[452, 98, 18], [500, 176, 18], [452, 158, 18]],
     // MODEL B (pass 3, 2026-12-06): THE DOCKING RAMP. Its mouth on the right flipper's line between the GO gate and the canister,
     // `half` between its noses' centres (round noses `nose`), its path up over the upper flipper's corner and the stowage lane's
     // guide, its end held high (`endHigh`) over the orbit's channel above the guide: the ball drops off its lip into the left
     // orbit going up, over the top to the D O C K lanes. [x, ly, z]; skirtW the half width its sides stand off the line.
-    dramp: { half: 40, nose: 5, skirtW: 22, pts: [[192, 648, 0], [177, 609.5, 14], [162, 570, 30], [148, 532, 40], [134, 494, 42], [118, 452, 42], [100, 412, 42], [86, 375, 42], [76, 345, 42], [70, 318, 42]] },
+    // (pass 5, 2026-12-06: ONE CHUTE. The owner: "This ramp / chute should all be a single thing instead of parts." The
+    // same mouth, then up the gap between the upper flipper and the GO lane, so it never crosses the flipper (the bat's whole
+    // swing and a ball on it stay in view), over the stowage lane's top and down onto the floor of the left orbit (`land`: no
+    // drop in mid-air). Its low end lies beside the orbit's channel, its left wall the channel's inner wall; a flap across its
+    // end lets the ball out and nothing in, sloped down toward the channel so a ball coming down the orbit rolls off it into
+    // the channel and on down to the upper flipper, as before. Above the fork the chute and the orbit are one channel over
+    // the top to the D O C K lanes (CP.top.up its inner wall). Its second point 176.75, 607.5: B's mouth, its line t0 and its
+    // noses, to 0.0005 (tools t0search.js))
+    // (pass 5, 2026-12-06: THE WINDOW AS A DIP. The owner: "a little below the plane of the room". The glass is gone; the
+    // window is a shallow open dish the ball rolls down into and back out of. Its depth, below the floor, from its lower rim
+    // (the flippers' side) up: s for every unit up-table, eased in over L0, so from that side it is a long gentle slope; from
+    // its upper rim down: sb a unit, eased in over U0, a steeper back wall; where they meet, the deeper of the two never
+    // taken (a soft minimum, power p). k: how much harder a slope pulls than the table's own tilt (the table's 6.6 degrees: a
+    // ball 27 mm round falls G 900 a second a second down it, as it does here; a slope of 1 pulls cot 6.6 = 8.64 times that).
+    // NEVER A REST: a ball rests where the dish's pull up-table equals the table's pull down, a slope rising toward the
+    // flippers of 1 / k = 0.116. Its lower side rises at no more than s = 0.06 (half that), so everywhere in it the ball is
+    // pulled toward the flippers at 0.48 G or more. Room 5's cabin floor only: no other room, no other floor, no rail.)
+    dip: { s: 0.06, L0: 50, sb: 0.35, U0: 20, p: 4, k: 8.64, cell: 2.5 },
+    dramp: { half: 40, nose: 5, skirtW: 22, land: true, pts: [[192, 648, 0], [176.75, 607.5, 14], [172, 575, 32], [190, 542, 40], [187, 500, 42], [172, 465, 42], [155, 433, 42], [145, 402, 42], [134, 370, 42], [127, 335, 42], [124, 300, 42], [124, 270, 40], [121.5, 257, 39], [114, 217, 0]] },
   };
   // (tools may try other top halves: ASCENT_CP, a JSON object of CP's keys to replace, read only under Node)
   if (typeof process !== 'undefined' && process.env && process.env.ASCENT_CP) Object.assign(CP, JSON.parse(process.env.ASCENT_CP));
   // the orbit's ride through the window, from CP.orbit (room-local x, y; z over the floor): ORB
+  // THE DIP (pass 5): the window's dish (CP.dip) as a depth below the floor, room-local; and where a ball's centre sits over it
+  // (the highest a ball R round can sit on the dish: over every floor point within R of its centre), on a grid `cell` apart,
+  // and that surface's slope. The physics pulls a free ball on the cabin floor down that slope (stepOnce); the drawing puts
+  // the ball at that depth.
+  const DIP = CP.dip ? (() => {
+    const D = CP.dip, Wc = CP.window, C = D.cell, R = K.R;
+    const depth = (x, ly) => { const dx = x - Wc[0]; if (dx <= -Wc[2] || dx >= Wc[2]) return 0; const q = Math.sqrt(Wc[2] * Wc[2] - dx * dx), L = Wc[1] + q - ly, U = ly - (Wc[1] - q);
+      if (L <= 0 || U <= 0) return 0;
+      const f = D.s * (L < D.L0 ? L * L / (2 * D.L0) : L - D.L0 / 2), b = D.sb * (U < D.U0 ? U * U / (2 * D.U0) : U - D.U0 / 2);
+      return Math.pow(Math.pow(f, -D.p) + Math.pow(b, -D.p), -1 / D.p); };
+    const x0 = Wc[0] - Wc[2] - R - C, y0 = Wc[1] - Wc[2] - R - C, n = Math.ceil((2 * (Wc[2] + R + C)) / C) + 1;
+    const F = new Float32Array(n * n), Z = new Float32Array(n * n);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) F[j * n + i] = depth(x0 + i * C, y0 + j * C);
+    const rr = Math.floor(R / C), DI = [], DJ = [], DH = [];
+    for (let dj = -rr; dj <= rr; dj++) for (let di = -rr; di <= rr; di++) { const d2 = (di * C) ** 2 + (dj * C) ** 2; if (d2 <= R * R) { DI.push(di); DJ.push(dj); DH.push(Math.sqrt(R * R - d2)); } }
+    const nd = DH.length, rim2 = (Wc[2] + R + C) ** 2;
+    for (let j = rr; j < n - rr; j++) for (let i = rr; i < n - rr; i++) {
+      const cx = x0 + i * C - Wc[0], cy = y0 + j * C - Wc[1]; if (cx * cx + cy * cy > rim2) continue;
+      let best = -1e9;
+      for (let q = 0; q < nd; q++) { const c = DH[q] - F[(j + DJ[q]) * n + i + DI[q]]; if (c > best) best = c; }
+      Z[j * n + i] = best < R ? R - best : 0;
+    }
+    // the ball's centre's depth at x, ly (bilinear), and its slope (central differences one cell across)
+    const ball = (x, ly) => { const fx = (x - x0) / C, fy = (ly - y0) / C; if (fx < 0 || fy < 0 || fx >= n - 1 || fy >= n - 1) return 0;
+      const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, k = j * n + i;
+      return (Z[k] * (1 - u) + Z[k + 1] * u) * (1 - v) + (Z[k + n] * (1 - u) + Z[k + n + 1] * u) * v; };
+    const inside = (x, ly) => { const dx = x - Wc[0], dy = ly - Wc[1]; return dx * dx + dy * dy < (Wc[2] + R) * (Wc[2] + R); };
+    const grad = (x, ly) => [(ball(x + C, ly) - ball(x - C, ly)) / (2 * C), (ball(x, ly + C) - ball(x, ly - C)) / (2 * C)];
+    return { depth, ball, grad, inside, k: D.k, x0, y0, n, C, Z, F };
+  })() : null;
   const ORB = (() => { const O = CP.orbit, Wc = CP.window, d = [Math.sin(O.a * Math.PI / 180), -Math.cos(O.a * Math.PI / 180)], M = O.mouth, D2R = Math.PI / 180;
     // the iris: where the lane, straight on from the mouth, is `iris` from the window's centre
     const ox = M[0] - Wc[0], oy = M[1] - Wc[1], b = ox * d[0] + oy * d[1], sI = -b - Math.sqrt(b * b - (ox * ox + oy * oy - O.iris * O.iris));
@@ -1513,7 +1565,7 @@ const SIM = (function () {
   TRACK.rk = -1;
   // MODEL B (pass 3): THE DOCKING RAMP (CP.dramp), floor 0 to floor 0, its end high: no drop at its end, the ball leaves its lip.
   // Its noses: round posts on the mouth's two gate points, so a ball off the middle meets a curve, not an edge
-  const DOCKR = CP.dramp ? (() => { const D = CP.dramp, r = rail({ name: 'dramp', mouth: D.half, skirtW: D.skirtW, fl0: 0, fl1: 0, endHigh: true, pts: D.pts.map(([x, ly, z]) => [x, RY(5, ly), z]) });
+  const DOCKR = CP.dramp ? (() => { const D = CP.dramp, r = rail({ name: 'dramp', mouth: D.half, skirtW: D.skirtW, fl0: 0, fl1: 0, endHigh: !D.land, pts: D.pts.map(([x, ly, z]) => [x, RY(5, ly), z]) });
     for (const g of r.gate) post(g[0], g[1], D.nose, false, 0); r.rk = -1;
     // (its mouth's flare: the outer faces, from each nose in to the sides' walls at skirtIn, an S; what a ball beside the mouth
     // meets is the moulding drawn there. outW(sv): the outer face's offset from the path)
@@ -1802,6 +1854,8 @@ const SIM = (function () {
     { const T = CP.top, PD = CP.pad.slice(0, 6), off = PD.map((p, i) => { const q = PD[Math.min(PD.length - 1, i + 1)], o = PD[Math.max(0, i - 1)], tx = q[0] - o[0], ty = q[1] - o[1], tl = Math.hypot(tx, ty) || 1; return [p[0] - ty / tl * T.off, p[1] + tx / tl * T.off]; });
       const B0 = T.y0 == null ? CP.lane.y0 : T.y0;      // (a tool may start it higher: T.y0, a mouth into the orbit from inside)
       CAP.bolster = roundPath((B0 >= CP.lane.y0 ? [[CP.lane.x, CP.lane.y0]] : []).concat(off.filter((p) => p[1] < B0 && p[0] > CP.lane.x - 6), [T.end]), 30, 10);
+      // (pass 5: in two, `low` and `up`, either side of the chute's low end)
+      if (T.low && T.up) { CAP.bolster = T.low; CAP.bolsterUp = roundPath(T.up, 30, 10); wall(PS(CAP.bolsterUp), { fl: 0, draw: false, kind: 'bolster', rad: T.bw }); }
       wall(PS(CAP.bolster), { fl: 0, draw: false, kind: 'bolster', rad: T.bw });
       const D = CP.dock; for (const x of D.xs) { wall(PS([[x, D.y0], [x, D.y1]]), { fl: 0, draw: false, kind: 'fin', rad: D.fin }); post(x, C5(D.y0), D.tip, false, 0); post(x, C5(D.y1), D.tip, false, 0); } }
   }
@@ -3251,6 +3305,9 @@ const SIM = (function () {
     w.onBelt = false; w.inVent = -1;
     const gk = zones(w, w.lastTouch);
     w.vy += K.G * gk * weight(w) * DT;
+    // (pass 5: in the capsule's window, on the cabin floor, the dish's slope pulls the ball down into it: k times the
+    // table's own pull for each unit of slope)
+    if (DIP && w.fl === 0) { const ly = w.y - ROOMS[5].y0; if (ly > 0 && ly < 1000 && DIP.inside(w.x, ly)) { const gd = DIP.grad(w.x, ly), ak = K.G * gk * weight(w) * DIP.k * DT; w.vx += ak * gd[0]; w.vy += ak * gd[1]; } }
     const a = 1 - K.AIR * DT; w.vx *= a; w.vy *= a;
     const sp = Math.hypot(w.vx, w.vy);
     if (sp > K.VMAX) { w.vx *= K.VMAX / sp; w.vy *= K.VMAX / sp; }
@@ -3434,7 +3491,7 @@ const SIM = (function () {
     EP, KIT, MULTS, LVL_PTS, SKILL_GAUGE, VALVES, PUMPS, UMB, THROTTLE, FREE_DROP, GAUGES, VENTS_E, RAMP_F, POSTS, pumpOn, ventLit, ventTurn,
     ENG, LOX_DOWN, RAMP_E2, CHUTE_E, STACK_HOLE, loxUp,
     FP, TNK, FEED_DOWN, PUMP, SPILLW, DRAINL, VALVE, BOLTS, VENT4, BOTTLES, FRAMES, boltLit, TGAUGES, LEAKS,
-    CP, CAP, LIFE, VENTR, CLIP, VENT5, STARS, FANS, RADIO, starLit, ORB, THRUSTERS, DOCKR, dockLit,
+    CP, CAP, LIFE, VENTR, CLIP, VENT5, STARS, FANS, RADIO, starLit, ORB, THRUSTERS, DOCKR, dockLit, DIP,
     _rules: { refill, hitBumper, hitDrop, hitStand, catchBall, graduate, footDrain, railEnd, enterRail, completeDrill, passLane, completeDrillT, ride, loseBall, newBall, completeDrillH,
       completeDrillR, staging, orbit, roomDrain, armKick, fuelRide, bankE, gaugeE, ventE, laneSetE, stepKit,
       boltHit, bottleHit, gaugeHitF, leakHit, laneSetF, feedRide, valveIn, stepKitF,

@@ -836,11 +836,51 @@ console.log('the capsule: the docking ramp (model B, pass 3)');
   if (r) { const w = capAt(r.X[0] - r.t0[0] * 30, r.Y[0] - y5 - r.t0[1] * 30, r.t0[0] * 900, r.t0[1] * 900); const pts = w.g.points;
     run(w, 4, (q) => { if (q.rail === r.id) rode = true; if (rode && !off && q.rail < 0) off = { x: q.x, ly: q.y - y5, vy: q.vy, z: q.z, fl: q.fl }; if (off && q.y - y5 < 125) top = true; return top; });
     rode = rode && w.stats.E.dramps === 1 && w.g.points - pts >= K.DRAMP_PTS; }
-  ok(r && rode && off && off.x < 100 && off.ly < 330 && off.vy < 0 && off.fl === 0 && top, 'the docking ramp: a ball up its mouth rides it, scores ' + K.DRAMP_PTS + ', drops off its lip into the left orbit going up' + (off ? ' (' + off.x.toFixed(0) + ', ' + off.ly.toFixed(0) + ')' : '') + ' and goes on over the top');
+  // (pass 5: the chute LANDS (CP.dramp.land): it leaves the ball on the floor at its end, in the left orbit's channel over the
+  // fork, going up, under its end flap; B's dropped it off a lip over the channel at x under 100)
+  const land = S.CP.dramp && S.CP.dramp.land, offOk = off && (land ? off.x < 140 && off.ly < 240 : off.x < 100 && off.ly < 330);
+  ok(r && rode && offOk && off.vy < 0 && off.fl === 0 && top, 'the docking ramp: a ball up its mouth rides it, scores ' + K.DRAMP_PTS + (land ? ', comes down onto the floor at its end in the left orbit going up' : ', drops off its lip into the left orbit going up') + (off ? ' (' + off.x.toFixed(0) + ', ' + off.ly.toFixed(0) + ')' : '') + ' and goes on over the top');
   const w = capAt(300, 860, 0, 0), was = K.DOCK_WIN, lit = [];
   w.g.kick = [1, 1]; lit.push(S.dockLit ? S.dockLit(w) : null); w.g.kick = [0, 1]; lit.push(S.dockLit ? S.dockLit(w) : null);
   K.DOCK_WIN = 'level'; w.g.C.thrLv = 0; lit.push(S.dockLit ? S.dockLit(w) : null); w.g.C.thrLv = 3; lit.push(S.dockLit ? S.dockLit(w) : null); K.DOCK_WIN = was;
   ok(lit.join() === 'false,true,true,false', 'the docking ramp is lit while a kickback is down (kick) and the thrusters are under 5x (level), not with both kickbacks armed (' + lit.join() + ')'); }
+
+console.log('the capsule: one chute and the window as a dip (model Z5, pass 5)');
+if (S.CP.dramp && S.CP.dramp.land) {
+  // the chute's end flap lets the ball out and keeps a ball coming DOWN the left orbit out: 60 balls dropped in the channel
+  // over the fork going down (any way down at up to 400) all go down the orbit's lane past the stowage guide's top (x under 100,
+  // ly over 340) without riding the chute
+  // (only where a ball can be: inside the padding (CAP.pad's line) and clear of every wall and post by a ball; a ball sent
+  // down may bounce back up and go over the top to the lanes, which is a clear way too)
+  const y5 = S.ROOMS[5].y0, r = S.DOCKR, pad = S.CAP.pad; let sd = 5, lane = 0, top = 0, rode = 0, n = 0; const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+  const padX = (ly) => { for (let i = 1; i < pad.length; i++) { const a = pad[i - 1], b = pad[i]; if ((a[1] - ly) * (b[1] - ly) <= 0 && a[1] !== b[1]) return a[0] + (b[0] - a[0]) * (ly - a[1]) / (b[1] - a[1]); } return 40; };
+  const dseg = (x, y, q) => { const dx = q[2] - q[0], dy = q[3] - q[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - q[0]) * dx + (y - q[1]) * dy) / L2)); return Math.hypot(x - q[0] - t * dx, y - q[1] - t * dy); };
+  const segs = S.SEG.filter((q) => (q[7] == null || q[7] <= 0) && Math.min(q[1], q[3]) < y5 + 400 && Math.max(q[1], q[3]) > y5 - 10), circs = S.CIRC.filter((c) => c[1] > y5 - 10 && c[1] < y5 + 400);
+  const okAt = (x, ly) => x > padX(ly) + K.R + 3 && segs.every((q) => dseg(x, y5 + ly, q) > K.R + (q[6] || 0) + 1) && circs.every((c) => Math.hypot(x - c[0], y5 + ly - c[1]) > K.R + c[2] + 1);
+  while (n < 60) { const x = 55 + rnd() * 40, ly = 90 + rnd() * 110, a = Math.PI * (0.15 + 0.7 * rnd()), v = rnd() * 400; if (!okAt(x, ly)) continue; n++;
+    const w = capAt(x, ly, Math.cos(a) * v, Math.sin(a) * v); let k = 0;
+    run(w, 5, (q) => { if (q.rail === r.id) { rode++; return true; } if (q.rail < 0 && q.y - y5 > 340 && q.x < 100) { k = 1; return true; } if (q.y - y5 < 50 && q.x > 214) { k = 2; return true; } return false; }); if (k === 1) lane++; if (k === 2) top++; }
+  ok(lane + top === n && rode === 0 && lane >= n * 0.6, 'a ball coming down the left orbit has a clear way: down its lane past the chute\'s end (' + lane + ') or back over the top (' + top + '), of ' + n + '; none rides the chute (' + rode + ')');
+}
+if (S.DIP) {
+  const y5 = S.ROOMS[5].y0, [cx, cy, cr] = S.CP.window;
+  // the dip is only the capsule's window: no pull outside its circle, none on another floor, none in another room
+  ok(!S.DIP.inside(cx + cr + K.R + 1, cy) && S.DIP.depth(cx, cy - cr - 1) === 0 && S.DIP.depth(cx, cy) > 5, 'the dip is in the capsule\'s window only: ' + S.DIP.depth(cx, cy).toFixed(1) + ' deep at its middle, 0 outside');
+  // it never traps: 200 balls dropped over all of it (half at rest, half slow), none rests in it and none stays 6 s
+  { let sd = 3, rests = 0, worst = 0, n = 0; const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+    const posts = S.CIRC.filter((c) => c[1] > y5 && c[1] < y5 + 1000 && Math.hypot(c[0] - cx, c[1] - y5 - cy) < cr + 20);
+    while (n < 200) { const a = rnd() * 6.2832, rr = Math.sqrt(rnd()) * cr, x = cx + Math.cos(a) * rr, ly = cy + Math.sin(a) * rr; if (posts.some((c) => Math.hypot(x - c[0], y5 + ly - c[1]) < K.R + c[2] + 1)) continue; n++;
+      const va = rnd() * 6.2832, v = n % 2 ? 0 : rnd() * 80, w = capAt(x, ly, Math.cos(va) * v, Math.sin(va) * v); let st = 0, stay = 0;
+      for (let i = 0; i < HZ * 8; i++) { S.stepOnce(w); if (w.phase !== 'play' || w.rail >= 0 || w.hold >= 0 || Math.hypot(w.x - cx, w.y - y5 - cy) >= cr) break; stay += 1 / HZ; st = Math.hypot(w.vx, w.vy) < 3 ? st + 1 / HZ : 0; if (st >= 1) { rests++; break; } }
+      worst = Math.max(worst, stay); }
+    ok(rests === 0 && worst < 6, 'the dip never traps a ball: 200 dropped over it, none rests, the longest stay ' + worst.toFixed(1) + ' s (under 6)'); }
+  // it is real: a ball rolled up into it from its lower rim (on x 340, between the star trackers) runs down into it, so it crosses
+  // the middle faster than the same ball on a flat floor (the dip's pull off: DIP.k 0); and climbing out up the steep far wall
+  // (from its deepest, ly 175, to near the upper rim, ly 125) it loses more speed than the flat floor's ball over that stretch
+  { const throwUp = () => { const w = capAt(340, cy + cr + 15, 0, -760); let vM = null, vD = null, vO = null; run(w, 3, (q) => { const l = q.y - y5, v = Math.hypot(q.vx, q.vy); if (vM == null && l <= cy) vM = v; if (vD == null && l <= 175) vD = v; if (vO == null && l <= 125) { vO = v; return true; } return q.vy > 0 || q.rail >= 0; }); return [vM || 0, vD || 0, vO || 0]; };
+    const kk = S.DIP.k, [dM, dD, dO] = throwUp(); S.DIP.k = 0; const [fM, fD, fO] = throwUp(); S.DIP.k = kk;
+    ok(dM > fM + 5 && dO > 0 && dD - dO > fD - fO + 5, 'the dip is real: rolled up into it at 760 the ball crosses its middle at ' + dM.toFixed(0) + ' (a flat floor ' + fM.toFixed(0) + '); climbing out of its far side it loses ' + (dD - dO).toFixed(0) + ' (flat ' + (fD - fO).toFixed(0) + ')'); }
+}
 
 console.log('height');
 { const w = at(300, 2500); S.stepOnce(w); ok(Math.abs(S.heightM(w.g.minY) - 5) < 0.01, 'a ball at y 2500 has climbed 5.0 m'); }

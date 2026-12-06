@@ -1791,7 +1791,10 @@ export function create(o) {
     // (2026-12-05: the spillway's gate is 32 long and the ball 30 across, between walls 1 round: the ball leaving it passes 16.0 from
     // each post's middle, so there the posts are 0.9 round (at 1.9 it stood 0.9 into both, every time it came down the spillway))
     const pr = G.rail != null && G.rail === SIM.SPILLW.id ? 0.9 : 1.9;
-    const dk = onDeckFlap(G), g = hinged(G.a[0], G.a[1], G.b[0], G.b[1], dk ? 33 : low ? 32 : 30, dk ? 27 : low ? 26 : 24, std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 }), hall ? HPm.deck : dk || 0, pr); g.G = G; gates.push(g); }
+    // (pass 5: the docking chute's flap where it lands, in the chute's own teal: the chute's end, not a part of its own)
+    const chuteEnd = SIM.DOCKR && G.rail === SIM.DOCKR.id && SIM.CP.dramp && SIM.CP.dramp.land;
+    // (and its bar 39 up, the flap 33 long: the ball comes down the chute's last slope under it, its top up to 36.2 there)
+    const dk = onDeckFlap(G), g = hinged(G.a[0], G.a[1], G.b[0], G.b[1], dk ? 33 : chuteEnd ? 39 : low ? 32 : 30, dk ? 27 : chuteEnd ? 33 : low ? 26 : 24, chuteEnd ? std({ color: 0x1F5A63, roughness: 0.4, metalness: 0.25 }) : std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 }), hall ? HPm.deck : dk || 0, pr); g.G = G; gates.push(g); }
   // across the neck's ramp, over the flap: the ball pushes it up the ramp (and back, if it rolls back)
   let neckGate = null;
   {
@@ -2567,10 +2570,13 @@ export function create(o) {
     // target (CP.starR, 15, struck from any side): the model's rings (19 and 15.5 round) stood 4 out from it, so they are
     // drawn 14.7 and 12.4 round here, the star 11 (the model's 13.5) inside them. A ball against the target never reaches them.
     if (CAPm && kind === 'star') {
-      const k = (SIM.STARS || []).indexOf(si), g = new Group(), HC = 22; g.position.set(WX(x), 0, WZ(y)); scene.add(g);
+      // (pass 5: it stands in the open dip, on its floor: all of it lowered by the dip's depth at its middle (SIM.DIP), its foot
+      // run down into the floor by the floor's fall across it, its light on the floor laid on the dip's floor)
+      const DPs = SIM.DIP, ly5 = y - SIM.ROOMS[5].y0, dz = DPs ? DPs.depth(x, ly5) : 0, fall = DPs ? Math.hypot(DPs.depth(x + 1, ly5) - DPs.depth(x - 1, ly5), DPs.depth(x, ly5 + 1) - DPs.depth(x, ly5 - 1)) / 2 * 9.4 + 0.3 : 0;
+      const k = (SIM.STARS || []).indexOf(si), g = new Group(), HC = 22; g.position.set(WX(x), -dz, WZ(y)); scene.add(g);
       const brass = std({ color: 0xD9A441, metalness: 0.9, roughness: 0.24 }), steel = std({ color: 0xC9D3DA, metalness: 1, roughness: 0.16 });
       // the foot on the glass, the column up to the gimbal
-      g.add(atPos(new Mesh(new CylinderGeometry(8.6, 9.4, 1.8, 32), steel), 0, 0.9, 0));
+      g.add(atPos(new Mesh(new CylinderGeometry(8.6, 9.4, 1.8 + fall, 32), steel), 0, 0.9 - fall / 2, 0));
       g.add(atPos(new Mesh(new CylinderGeometry(4.2, 6.2, 3.2, 24), std({ color: 0x0E2C31, metalness: 0.5, roughness: 0.4 })), 0, 3.4, 0));
       g.add(atPos(new Mesh(new CylinderGeometry(2.2, 2.9, 12, 16), steel), 0, 11, 0));
       // the gimbal: the brass ring tilted, the steel one crossing it, brass pivots where the brass ring is held
@@ -2579,9 +2585,12 @@ export function create(o) {
       for (const sd of [1, -1]) g.add(atPos(new Mesh(new SphereGeometry(1.8, 12, 8), brass), sd * 13.2 * Math.cos(0.35), HC, -sd * 13.2 * Math.sin(0.35)));
       // the star: faceted glass lit from inside (dimly while it is not the lit star, so all three read), its bubble
       const capMat = std({ color: 0x7A1A12, emissive: new Color('#FF6A4A'), emissiveIntensity: 0.3, roughness: 0.12, metalness: 0.1 });
-      const sg = new GB(); filletPrism(sg, starPoly(x, y, 11, 4.8), HC - 3.2, HC + 3.2, 1.7, { dome: 0.45 }); scene.add(new Mesh(sg.geo(), capMat));
+      const sg = new GB(); filletPrism(sg, starPoly(x, y, 11, 4.8), HC - 3.2, HC + 3.2, 1.7, { dome: 0.45 }); { const sm = new Mesh(sg.geo(), capMat); sm.position.y = -dz; scene.add(sm); }
       const shell = new Mesh(new SphereGeometry(8.6, 24, 16), new MeshPhysicalMaterial({ color: 0xFFE2D6, transparent: true, opacity: 0.16, roughness: 0.05, clearcoat: 1, depthWrite: false })); shell.position.y = HC; g.add(shell);
-      const glow = new Mesh(flat(new PlaneGeometry(96, 96)), glowMat('#FF6A4A', 0)); glow.position.set(WX(x), 0.9, WZ(y)); glow.renderOrder = 9; scene.add(glow);
+      let glow; if (DPs) { const gg = new GB(), N = 24, V = [], hs = 48; for (let j = 0; j <= N; j++) { const row = []; for (let i = 0; i <= N; i++) { const px = x - hs + 2 * hs * i / N, py = y - hs + 2 * hs * j / N; row.push(gg.v(WX(px), -DPs.depth(px, py - SIM.ROOMS[5].y0) + 0.9, WZ(py), 0, 1, 0, i / N, 1 - j / N)); } V.push(row); }
+        for (let j = 1; j <= N; j++) for (let i = 1; i <= N; i++) gg.quad(V[j - 1][i - 1], V[j - 1][i], V[j][i], V[j][i - 1]); glow = new Mesh(gg.geo(), glowMat('#FF6A4A', 0)); }
+      else { glow = new Mesh(flat(new PlaneGeometry(96, 96)), glowMat('#FF6A4A', 0)); glow.position.set(WX(x), 0.9, WZ(y)); }
+      glow.renderOrder = 9; scene.add(glow);
       castShadow((c) => { c.beginPath(); c.arc(x, y, 13, 0, Math.PI * 2); c.fill(); }, HC + 6, 0.35, null, y);
       inv('moving', x, y, 'star tracker');
       return { faceMat: capMat, base: 0.3, gain: 1.6, star: k, glow };
@@ -5642,8 +5651,10 @@ export function create(o) {
       const ec = cv(1024, 1024), eg = ec.getContext('2d'), et = ctex(ec); et.anisotropy = maxAniso;
       const im = ARTIMG('capsule.jpg'); whenLoaded(im, () => { const k2 = im.naturalWidth / 600, r2 = (WR - 6) * k2; eg.save(); eg.beginPath(); eg.arc(512, 512, 512, 0, 7); eg.clip(); eg.drawImage(im, WC[0] * k2 - r2, (WC[1] - y5) * k2 - r2, 2 * r2, 2 * r2, 0, 0, 1024, 1024);
         const vg = eg.createRadialGradient(512, 512, 300, 512, 512, 512); vg.addColorStop(0, 'rgba(0,10,20,0)'); vg.addColorStop(1, 'rgba(0,10,20,0.65)'); eg.fillStyle = vg; eg.fillRect(0, 0, 1024, 1024); eg.restore(); et.needsUpdate = true; });
-      const ef = new Mesh(flat(new CircleGeometry(WR - 4, 96)), std({ map: et, emissiveMap: et, emissive: 0xFFFFFF, emissiveIntensity: 0.55, roughness: 0.6 })); ef.position.set(WX(WC[0]), -WD + 0.3, WZ(WC[1])); scene.add(ef);
+      // (pass 5: the Earth is the dip's floor now, CAPB.dish; the well's floor under the gallery dark, no second Earth)
+      const ef = new Mesh(flat(new CircleGeometry(WR - 4, 96)), SIM.DIP ? std({ color: 0x0A1D24, roughness: 0.7 }) : std({ map: et, emissiveMap: et, emissive: 0xFFFFFF, emissiveIntensity: 0.55, roughness: 0.6 })); ef.position.set(WX(WC[0]), -WD + 0.3, WZ(WC[1])); scene.add(ef);
       { const lt = new Mesh(flat(new RingGeometry(WR - 14, WR + 2, 96)), glowMat('#7FE6FF', 0.18)); lt.position.set(WX(WC[0]), -WD + 6, WZ(WC[1])); lt.renderOrder = 3; scene.add(lt); }
+      if (!SIM.DIP) {
       // the glass, level with the floor (its top 0.45 over it, 2.8 thick), over the whole cut; a chrome bead flush round it
       for (const [h, ny] of [[0.45, 1], [-2.4, -1]]) { const gl = new Mesh(flat(new CircleGeometry(WCUT, 120)), MT.glass); if (ny < 0) gl.rotation.x = Math.PI; gl.position.set(WX(WC[0]), h, WZ(WC[1])); gl.renderOrder = 8; scene.add(gl); }
       { const N = 180, loop = []; for (let i = 0; i <= N; i++) { const a = i / N * Math.PI * 2; loop.push([WC[0] + Math.cos(a) * (WCUT + 0.6), WC[1] + Math.sin(a) * (WCUT + 0.6), -2]); } tube(MT.bezel, loop, 2.2, 10, false); }
@@ -5654,6 +5665,49 @@ export function create(o) {
       const rt = ctex(rc); rt.anisotropy = maxAniso;
       const ret = new Mesh(flat(new PlaneGeometry(2 * WR, 2 * WR)), new MeshBasicMaterial({ map: rt, transparent: true, depthWrite: false, toneMapped: false, color: new Color(0.7, 0.7, 0.7) })); ret.position.set(WX(WC[0]), 0.5, WZ(WC[1])); ret.renderOrder = 8; scene.add(ret);
       inv('hole', WC[0], WC[1], 'window well (under glass)');
+      } else {
+      // ======== (pass 5) THE WINDOW IS A DIP, OPEN: no glass over it. The owner: "a little below the plane of the room". Its
+      // floor is the physics' dish (SIM.DIP.depth, CP.dip: from the flippers' side a long gentle slope down, up-table a steeper
+      // wall, 12 deep at most), drawn as it is: the ball rolls on what shows. Its middle, out to DR0, is the painting's Earth (the
+      // window as it was painted, now the floor the ball plays on); round it out to the cut, the same dish in clear glass: THE
+      // GALLERY, the orbit's ride round its shelf in the well under it seen through it. The guidance reticle is painted on the
+      // dish, so its rings bend down into it; a soft shade under the upper rim, where the floor stands over the dip's steep
+      // wall; a light band where the floor meets it. ========
+      const DP = SIM.DIP, DR0 = 100, NA = 160, dAt = (x, y) => DP.depth(x, y - y5);
+      const nAt = (x, y) => { const e = 0.6, gx = (dAt(x + e, y) - dAt(x - e, y)) / (2 * e), gy = (dAt(x, y + e) - dAt(x, y - e)) / (2 * e), l = Math.hypot(gx, 1, gy); return [gx / l, 1 / l, gy / l]; };
+      // (a band of the dish from r0 to r1, lift over it; its uvs the window's square of half side uvR)
+      const dishBand = (r0, r1, lift, uvR, step) => { const g = new GB(), NR = Math.max(1, Math.ceil((r1 - r0) / (step || 2.5))), V = [];
+        for (let j = 0; j <= NR; j++) { const r = r0 + (r1 - r0) * j / NR, row = []; for (let i = 0; i <= NA; i++) { const a = i / NA * Math.PI * 2, x = WC[0] + Math.cos(a) * r, y = WC[1] + Math.sin(a) * r, q = nAt(x, y);
+          row.push(g.v(WX(x), -dAt(x, y) + lift, WZ(y), q[0], q[1], q[2], 0.5 + (x - WC[0]) / (2 * uvR), 0.5 - (y - WC[1]) / (2 * uvR))); } V.push(row); }
+        for (let j = 1; j <= NR; j++) for (let i = 1; i <= NA; i++) g.quad(V[j - 1][i - 1], V[j - 1][i], V[j][i], V[j][i - 1]);
+        return g.geo(); };
+      // (a patch of the dish round x, y, half side hs: for what lies on it, its uvs 0-1 over the patch)
+      CAPB.dishPatch = (x, y, hs, lift) => { const g = new GB(), N = 24, V = [];
+        for (let j = 0; j <= N; j++) { const row = []; for (let i = 0; i <= N; i++) { const px = x - hs + 2 * hs * i / N, py = y - hs + 2 * hs * j / N, q = nAt(px, py); row.push(g.v(WX(px), -dAt(px, py) + lift, WZ(py), q[0], q[1], q[2], i / N, 1 - j / N)); } V.push(row); }
+        for (let j = 1; j <= N; j++) for (let i = 1; i <= N; i++) g.quad(V[j - 1][i - 1], V[j - 1][i], V[j][i], V[j][i - 1]);
+        return g.geo(); };
+      // the Earth: the well's Earth canvas (et), its circle WR - 6 round
+      const earth = new Mesh(dishBand(0, DR0, 0, WR - 6, 2.5), std({ map: et, emissiveMap: et, emissive: 0xFFFFFF, emissiveIntensity: 0.42, roughness: 0.55 }));
+      scene.add(earth); CAPB.dish = [earth];
+      // the gallery: clear glass, the same dish, from the Earth's edge to the cut
+      const gal = new Mesh(dishBand(DR0, WCUT, 0, WR, 2.5), MT.glass); gal.renderOrder = 8; scene.add(gal); CAPB.dish.push(gal);
+      // the Earth's edge: a slim chrome ring lying on the dish where the glass begins
+      { const N = 200, loop = []; for (let i = 0; i <= N; i++) { const a = i / N * Math.PI * 2, x = WC[0] + Math.cos(a) * DR0, y = WC[1] + Math.sin(a) * DR0; loop.push([x, y, -dAt(x, y) + 0.2]); } tube(MT.bezel, loop, 0.9, 8, false); }
+      { const N = 180, loop = []; for (let i = 0; i <= N; i++) { const a = i / N * Math.PI * 2; loop.push([WC[0] + Math.cos(a) * (WCUT + 0.6), WC[1] + Math.sin(a) * (WCUT + 0.6), -2]); } tube(MT.bezel, loop, 2.2, 10, false); }
+      // the reticle, painted on the dish (its rings bend down into the dip with it); the shade under the upper rim and the light
+      // band at the floor's edge painted with it
+      const rc = cv(1024, 1024), rg = rc.getContext('2d'), RK = 512 / WCUT;
+      { const sh = rg.createRadialGradient(512, 512 + 40 * RK, 100 * RK, 512, 512, WCUT * RK); sh.addColorStop(0, 'rgba(0,8,14,0)'); sh.addColorStop(0.72, 'rgba(0,8,14,0)'); sh.addColorStop(1, 'rgba(0,8,14,0.55)');
+        rg.save(); rg.beginPath(); rg.rect(0, 0, 1024, 512); rg.clip(); rg.fillStyle = sh; rg.fillRect(0, 0, 1024, 1024); rg.restore(); }
+      rg.strokeStyle = 'rgba(120,230,255,0.5)'; rg.lineWidth = 6;
+      for (const r0 of [47, 94, 141]) { rg.beginPath(); rg.arc(512, 512, r0 * RK, 0, Math.PI * 2); rg.stroke(); }
+      rg.beginPath(); rg.moveTo(512 - 141 * RK, 512); rg.lineTo(512 + 141 * RK, 512); rg.moveTo(512, 512 - 141 * RK); rg.lineTo(512, 512 + 141 * RK); rg.stroke();
+      { const lb = rg.createRadialGradient(512, 512, (WR - 4) * RK, 512, 512, WCUT * RK); lb.addColorStop(0, 'rgba(160,235,255,0)'); lb.addColorStop(0.7, 'rgba(160,235,255,0.22)'); lb.addColorStop(1, 'rgba(160,235,255,0)'); rg.fillStyle = lb; rg.beginPath(); rg.arc(512, 512, WCUT * RK, 0, Math.PI * 2); rg.fill(); }
+      const rt = ctex(rc); rt.anisotropy = maxAniso;
+      const ret = new Mesh(dishBand(0, WCUT, 0.12, WCUT, 3), new MeshBasicMaterial({ map: rt, transparent: true, depthWrite: false, toneMapped: false, color: new Color(0.7, 0.7, 0.7), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); ret.renderOrder = 8; scene.add(ret);
+      CAPB.info.dip = { DR0, maxDepth: +Math.max(...Array.from(DP.F)).toFixed(2) };
+      inv('hole', WC[0], WC[1], 'window dip (open)');
+      }
     }
 
     // ======== THE UPPER FLIPPER's MOUNT (4) on the left wall: the physics' slope (CP.mount), a teal moulding; THE STOWAGE LANE (5):
@@ -5665,7 +5719,8 @@ export function create(o) {
       const L = CP.lane, a = F5(L.y0), b = F5(L.y1);
       fpr2(MT.tealDk, MT.tealLt, [[L.x - 3, a], [L.x + 3, a], [L.x + 3, b], [L.x - 3, b]], 0, 26, 1.8);
       tube(M.chrome, [[L.x, a + 5, 26.3], [L.x, b - 5, 26.3]], 1.2, 8);
-      for (const y of [a, b]) { const g = new GB(); prism(g, starPoly(L.x, y, 4.2, 2.8), 0, 32, { smooth: false }); lput(M.chrome, g.geo()); lput(M.rubberRed, placed(flat(new TorusGeometry(3.2, 2.2, 10, 24)), L.x, y, 12)); acorn(L.x, y, 32, 3.8); inv('post', L.x, y, 'stowage lane post'); }
+      // (pass 5: not its top post where the docking chute's web takes it in: the web's round end, the physics' bolster's, covers it)
+      for (const y of [a, b]) { if (y === a && SIM.CAP.bolsterUp && CP.dramp && CP.dramp.land) continue; const g = new GB(); prism(g, starPoly(L.x, y, 4.2, 2.8), 0, 32, { smooth: false }); lput(M.chrome, g.geo()); lput(M.rubberRed, placed(flat(new TorusGeometry(3.2, 2.2, 10, 24)), L.x, y, 12)); acorn(L.x, y, 32, 3.8); inv('post', L.x, y, 'stowage lane post'); }
       castShadow((c) => c.fillRect(L.x - 3, a, 6, b - a), 26, 0.45, null, F5(400));
       inv('guide', L.x, F5(394), 'stowage lane guide');
     }
@@ -5830,26 +5885,35 @@ export function create(o) {
       // (over 1.5, one station: eased over 6, a ball beside the ramp just past its walls' ends met the rising foot, 1.4 deep,
       // 307 frames in 12 masher games, tools bt-bots6; the ends of the physics' walls (their round caps, the across wall) keep
       // a ball's centre 12-17 back, so by 1.5 the underside is over any ball there)
-      const und = (i) => { const sv = S(i); return sv < r.lowIn ? -2 : -2 + (zf(i) - 4) * ss(r.lowIn, r.lowIn + 1.5, sv); };
+      // (pass 5: a chute that lands (CP.dramp.land) is walled into the floor on its low end too, from lowOut, where the physics
+      // walls it and closes it across, to its end)
+      const LO = D.land ? r.lowOut : r.L + 99;
+      const und = (i) => { const sv = S(i); return sv < r.lowIn || sv > LO ? -2 : -2 + (zf(i) - 4) * ss(r.lowIn, r.lowIn + 1.5, sv) * (1 - ss(LO - 1.5, LO, sv)); };
       const rim = (i) => zf(i) + BH;
       const arc = (cx, cy, rr, a0, a1, k) => Array.from({ length: k + 1 }, (_, j) => { const a = a0 + (a1 - a0) * j / k; return [cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]; });
       // the bed: from where it stands 0.35 over the floor (before that the ball rolls on the floor between the flare's walls)
       let iS0 = 0; while (iS0 < n - 1 && zf(iS0) < 0.35) iS0++;
-      sweep(SHELL, plan.slice(iS0), (j) => { const i = j + iS0, w = inW(S(i)) + 0.5, z = zf(i), b = Math.min(und(i), z - 3); return [[w, z], [-w, z], [-w, b], [w, b]]; }, { smooth: true });
+      // (and, landing, to where it is 0.35 over the floor again: past that the ball rolls on the floor between its walls)
+      let iS1 = n - 1; if (D.land) while (iS1 > iS0 && zf(iS1) < 0.35) iS1--;
+      sweep(SHELL, plan.slice(iS0, iS1 + 1), (j) => { const i = j + iS0, w = inW(S(i)) + 0.5, z = zf(i), b = Math.min(und(i), z - 3); return [[w, z], [-w, z], [-w, b], [w, b]]; }, { smooth: true });
       // the two walls, their outer foot rounded where it shows (the bridge); the bolsters' rolls on their tops, a chrome bead under
       for (const sd of [1, -1]) {
         // (the walls' tops 0.6 under the rolls' feet: where a roll's sides met the wall's faces in one plane they fought, in teeth)
         sweep(SHELL, plan, (i) => { const sv = S(i), wI = inW(sv), wO = outF(sv), b = und(i), t = rim(i) - 0.6, rb = Math.min(3, Math.max(0.01, (t - b) / 3));
           const out = [[sd * wI, b], [sd * wI, t], [sd * wO, t]]; for (const q of arc(wO - rb, b + rb, rb, 0, -Math.PI / 2, 4)) out.push([sd * q[0], q[1]]); return out; }, { smooth: true });
-        sweep(CREAM, plan, (i) => { const sv = S(i), c = (inW(sv) + outF(sv)) / 2, t = rim(i), out = [[sd * (c - RR), t - 0.6]];
+        // (pass 5: landing, the roll on the side the channel's wall does not carry on ends RR short of the chute's end, its round end
+        // there, so the ball ends at the chute's end line: a full ball AT the end stood 3.5 past it, 1.1 into a ball coming down the
+        // orbit past the chute's end (the physics' end post keeps it 17 off), tools bt-bots7)
+        const iR = (() => { let k = n - 1; if (D.land && SIM.CAP.bolsterUp && sd !== (Lr[n - 1][0] > 0 ? 1 : -1)) while (k > 0 && S(k) > r.L - RR) k--; return k; })();
+        sweep(CREAM, plan.slice(0, iR + 1), (i) => { const sv = S(i), c = (inW(sv) + outF(sv)) / 2, t = rim(i), out = [[sd * (c - RR), t - 0.6]];
           for (const q of arc(c, t, RR, Math.PI, 0, 10)) out.push([sd * q[0], q[1]]); out.push([sd * (c + RR), t - 0.6]); return out; }, { smooth: true });
         // brass buttons along the rolls' tops, as on the left orbit's bolster it runs into
         { const brass = std({ color: 0xB08A3A, metalness: 0.8, roughness: 0.3 }); for (let i = 8; i < n - 4; i += 9) { const c = sd * (inW(S(i)) + outF(S(i))) / 2; bake(brass, new SphereGeometry(1.4, 10, 6), plan[i][0] + Lr[i][0] * c, plan[i][1] + Lr[i][1] * c, rim(i) + RR - 0.2); } }
         // (the bead only along the bridge: on the walled stretch a ball on the floor meets the wall's face, and the bead would stand 1
         // proud of it)
-        tube(M.chrome, plan.map((p, i) => [p, i]).filter(([p, i]) => S(i) >= r.lowIn + 4).map(([p, i]) => { const o = sd * (outF(S(i)) + 0.3), t = rim(i) - 1.6; return [p[0] + Lr[i][0] * o, p[1] + Lr[i][1] * o, t]; }), 0.8, 8);
+        tube(M.chrome, plan.map((p, i) => [p, i]).filter(([p, i]) => S(i) >= r.lowIn + 4 && S(i) <= LO - 4).map(([p, i]) => { const o = sd * (outF(S(i)) + 0.3), t = rim(i) - 1.6; return [p[0] + Lr[i][0] * o, p[1] + Lr[i][1] * o, t]; }), 0.8, 8);
         // the bolster's round ends: at the nose it runs into the nose's cap; at the lip a cream ball closes it
-        { const i = n - 1, c = sd * (inW(S(i)) + outF(S(i))) / 2; bake(CREAM, new SphereGeometry(RR, 16, 10), plan[i][0] + Lr[i][0] * c, plan[i][1] + Lr[i][1] * c, rim(i)); }
+        { const i = iR, c = sd * (inW(S(i)) + outF(S(i))) / 2; bake(CREAM, new SphereGeometry(RR, 16, 10), plan[i][0] + Lr[i][0] * c, plan[i][1] + Lr[i][1] * c, rim(i)); }
         // the nose (the physics' post, CP.dramp.nose): a teal column, its cream cap the bolster's front end
         const g = r.gate[sd > 0 ? 0 : 1], NR = D.nose, top = rim(0);
         bake(SHELL, new CylinderGeometry(NR, NR, top + 2, 28), g[0], g[1], (top - 2) / 2);
@@ -5857,7 +5921,7 @@ export function create(o) {
         inv('post', g[0], g[1], 'docking ramp nose');
       }
       // the lip at its end: the bed's edge rolled down, under the ball's path where it leaves
-      { const i = n - 1, z = zf(i), w = inW(S(i)) + 0.5, t1 = r.t1, roll = new Mesh(new CylinderGeometry(2.5, 2.5, 2 * w, 20), SHELL);
+      if (!D.land) { const i = n - 1, z = zf(i), w = inW(S(i)) + 0.5, t1 = r.t1, roll = new Mesh(new CylinderGeometry(2.5, 2.5, 2 * w, 20), SHELL);
         roll.rotation.set(0, 0, Math.PI / 2); roll.rotation.y = Math.atan2(-t1[1], t1[0]) + Math.PI / 2; roll.position.set(WX(plan[i][0] + t1[0] * 0.5), z - 2.5, WZ(plan[i][1] + t1[1] * 0.5)); roll.updateMatrix();
         lput(SHELL, roll.geometry.clone().applyMatrix4(roll.matrix)); }
       // what holds it up: the stowage lane's lower post under it (a chrome collar from the post's acorn up into the underside), and
@@ -5865,11 +5929,50 @@ export function create(o) {
       { const L = CP.lane, px = L.x, py = F5(L.y1); let bi = 0, bd = 1e9; for (let i = 0; i < n; i++) { const d = Math.hypot(plan[i][0] - px, plan[i][1] - py); if (d < bd) { bd = d; bi = i; } }
         const lat = (px - plan[bi][0]) * Lr[bi][2] + (py - plan[bi][1]) * Lr[bi][3];
         if (Math.abs(lat) < outF(S(bi)) - 2) { const u = und(bi), h0 = 30; bake(M.chrome, new CylinderGeometry(3, 3.4, u - h0, 20), px, py, (u + h0) / 2); bake(M.chrome, new CylinderGeometry(5, 5, 1.4, 24), px, py, u - 0.7); CAPB.info.drampPost = { lat: +lat.toFixed(1), under: +u.toFixed(1) }; } }
-      { let ai = n - 1; for (let i = n - 1; i >= 0; i--) if (plan[i][1] - y5 >= 340) { ai = i; break; }
+      if (!D.land) { let ai = n - 1; for (let i = n - 1; i >= 0; i--) if (plan[i][1] - y5 >= 340) { ai = i; break; }
         const sd = Lr[ai][2] < 0 ? 1 : -1, o = sd * outF(S(ai)), q = [plan[ai][0] + Lr[ai][0] * o, plan[ai][1] + Lr[ai][1] * o], h = und(ai) + 3.2;
         tube(M.chrome, [[38, q[1], h], [q[0], q[1], h]], 1.8, 10); bake(SHELL, new RoundedBoxGeometry(3, 12, 16, 3, 1.2), 39.5, q[1], h); CAPB.info.drampArm = { y: +(q[1] - y5).toFixed(1), h: +h.toFixed(1) }; }
+      // (pass 5) A CHUTE THAT LANDS IS ONE PIECE WITH THE LEFT ORBIT. It stands on its own wall: the orbit channel's inner
+      // wall (SIM.CAP.bolster, CP.top.low, the physics' bolster, bw either side) is the chute's left side come down to the floor,
+      // a teal web under its outer edge from the stowage guide's top post (which it takes in: the physics' round end, bw, covers
+      // the post) up to where its walls come down; its face toward the orbit lane bw out to 15 up (where a ball meets it) and
+      // curved in from there to the chute's outer face. And past the landing its right wall runs on, the same moulding (teal,
+      // the cream roll on top, brass buttons), as the channel's other wall (SIM.CAP.bolsterUp, CP.top.up) round the top to the
+      // D O C K lanes: one wall from the right flipper to the lanes.
+      if (D.land && SIM.CAP.bolsterUp) {
+        const T = CP.top, bw = T.bw, near = (p) => { let bi = 0, bd = 1e9; for (let i = 0; i < n; i++) { const d = (plan[i][0] - p[0]) ** 2 + (plan[i][1] - p[1]) ** 2; if (d < bd) { bd = d; bi = i; } } return bi; };
+        const rs = (P, st) => { const out = [P[0]]; for (let k = 1; k < P.length; k++) { const a = P[k - 1], b = P[k], m = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / st)); for (let j = 1; j <= m; j++) out.push([a[0] + (b[0] - a[0]) * j / m, a[1] + (b[1] - a[1]) * j / m]); } return out; };
+        const web = rs(SIM.CAP.bolster.map(P5), 2), LW = laterals(web, false);
+        const webTop = web.map((p) => { const i = near(p), c = (plan[i][0] - p[0]) * LW[0][0] + (plan[i][1] - p[1]) * LW[0][1], o = outF(S(i)), u = und(i);
+          const edge = Math.max(-bw, Math.min(bw - 2, Math.abs(c) - o + 0.5));
+          // (its face toward the chute never inside the chute's channel: where the chute's walls come down to the floor, at its inner face)
+          return { i, sd: c >= 0 ? 1 : -1, edge, face: Math.max(edge + 1, Math.min(bw, Math.abs(c) - inW(S(i)) - 0.5)), top: u > 0 ? u + 1 : rim(i) - 2 }; });
+        // (in the chute's side's terms, u = sd x lateral: the chute at +u; its face toward the chute straight up at +bw; the lane's
+        // face at -bw to 15, then a rounded shoulder in and up to the chute's outer face, edge)
+        const flare = (q) => { const out = [[q.face, 0], [q.face, q.top], [q.edge, q.top]];
+          for (let k = 1; k <= 8; k++) { const a = k / 8 * Math.PI / 2; out.push([q.edge + (-bw - q.edge) * Math.sin(a), 15 + (q.top - 15) * Math.cos(a)]); }
+          out.push([-bw, 0]); return out.map(([u, z]) => [q.sd * u, z]); };
+        sweep(SHELL, web, (j) => flare(webTop[j]), { smooth: true });
+        // its round end at the stowage guide's top post (a lathe of the same face)
+        { const q = webTop[0], prof = [[0, 0], [bw, 0], [bw, 15]]; for (let k = 1; k <= 8; k++) { const a = k / 8 * Math.PI / 2; prof.push([bw - (bw - 3.5) * (1 - Math.cos(a)), 15 + (q.top - 15) * Math.sin(a)]); } prof.push([0, q.top]);
+          const g = new LatheGeometry(prof.map(([x, z]) => new Vector2(x, z)), 28); bake(SHELL, g, web[0][0], web[0][1], 0); }
+        CAPB.webPost = [CP.lane.x, F5(CP.lane.y0)];
+        castShadow((c) => { c.lineWidth = 2 * bw; c.lineCap = 'round'; c.beginPath(); web.forEach(([x, y], k) => (k ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); }, 15, 0.35, null, web[0][1]);
+        // the channel's other wall: from the chute's right wall's end (its roll's line) on round the top
+        const e = n - 1, sdR = Lr[e][0] > 0 ? 1 : -1, cR = sdR * (inW(S(e)) + outF(S(e))) / 2, W0 = [plan[e][0] + Lr[e][0] * cR, plan[e][1] + Lr[e][1] * cR];
+        const up = rs([W0].concat(SIM.CAP.bolsterUp.map(P5)), 2), LU = laterals(up, false), H = rim(e), L0 = Math.hypot(up[1][0] - up[0][0], up[1][1] - up[0][1]);
+        // (its body bw either side; from the chute's wall, 7 thick, it widens over its first 12 to the physics' 2 bw)
+        const w0 = (outF(S(e)) - inW(S(e))) / 2; let acc = 0; const half = up.map((p, k) => { if (k) acc += Math.hypot(p[0] - up[k - 1][0], p[1] - up[k - 1][1]); return w0 + (bw - w0) * ss(0, 12, acc); });
+        sweep(SHELL, up, (k) => { const hw = half[k], t = H - 0.6, rb = 2.5, out = [[hw, 0], [hw, t - rb]]; for (const q of arc(hw - rb, t - rb, rb, 0, Math.PI / 2, 4)) out.push(q); for (const q of arc(-hw + rb, t - rb, rb, Math.PI / 2, Math.PI, 4)) out.push(q); out.push([-hw, 0]); return out.reverse(); }, { smooth: true });
+        sweep(CREAM, up, () => { const out = [[RR, H - 0.6]]; for (const q of arc(0, H, RR, 0, Math.PI, 10)) out.push(q); out.push([-RR, H - 0.6]); return out.reverse(); }, { smooth: true });
+        { const brass = std({ color: 0xB08A3A, metalness: 0.8, roughness: 0.3 }); for (let k = 14; k < up.length - 2; k += 14) bake(brass, new SphereGeometry(1.4, 10, 6), up[k][0], up[k][1], H + RR - 0.2); }
+        { const q = up[up.length - 1]; bake(CREAM, new SphereGeometry(RR, 16, 10), q[0], q[1], H); bake(SHELL, new CylinderGeometry(bw, bw, H - 2.5, 24), q[0], q[1], (H - 2.5) / 2); bake(SHELL, new SphereGeometry(bw, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 2.5 / bw, 1), q[0], q[1], H - 2.5); }
+        castShadow((c) => { c.lineWidth = 2 * bw; c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath(); up.forEach(([x, y], k) => (k ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); }, H, 0.4, null, up[0][1]);
+        CAPB.info.landing = { web: [+web[0][1].toFixed(1), +web[web.length - 1][1].toFixed(1)], webTop: [+webTop[0].top.toFixed(1), +webTop[webTop.length - 1].top.toFixed(1)], upFrom: W0.map((v) => +v.toFixed(1)), H: +H.toFixed(1), joinGap: +L0.toFixed(1) };
+        inv('guide', 100, F5(300), 'docking chute web'); inv('guide', up[Math.floor(up.length / 2)][0], up[Math.floor(up.length / 2)][1], 'left orbit wall');
+      }
       // its shadow on the floor: the bridge (the walled stretch stands on the floor)
-      for (let i = 1; i < n; i++) if (S(i) > r.lowIn) shadowSeg.push([plan[i - 1][0], plan[i - 1][1], plan[i][0], plan[i][1], (zf(i - 1) + zf(i)) / 2 + 8, 2 * outF(S(i)), 0.2]);
+      for (let i = 1; i < n; i++) if (S(i) > r.lowIn && S(i - 1) < LO) shadowSeg.push([plan[i - 1][0], plan[i - 1][1], plan[i][0], plan[i][1], (zf(i - 1) + zf(i)) / 2 + 8, 2 * outF(S(i)), 0.2]);
       CAPB.info.dramp = { L: +r.L.toFixed(1), lowIn: +r.lowIn.toFixed(1), bedFrom: +S(iS0).toFixed(1), endZ: +zf(n - 1).toFixed(1) };
       inv('guide', plan[Math.floor(n / 2)][0], plan[Math.floor(n / 2)][1], 'docking ramp');
     }
@@ -6204,12 +6307,15 @@ export function create(o) {
       // a soft profile: hw either side of the line, from y0 up to y1, its top a half round (the model's softProf)
       const softProf = (hw, y0, y1) => { const rr = Math.min(hw, (y1 - y0) / 2), out = [[hw, y0]]; for (let k = 0; k <= 8; k++) { const a = k / 8 * Math.PI; out.push([Math.cos(a) * hw, y1 - rr + Math.sin(a) * rr]); } out.push([-hw, y0]); return out; };
       // THE LEFT ORBIT's bolster: padded cream, brass buttons along its top, its ends round
+      // (pass 5: split in two, CP.top.low / CP.top.up, it is drawn with the docking chute, as its web and its channel's wall)
+      if (!SIM.CAP.bolsterUp) {
       const T = CP.top, BL = SIM.CAP.bolster.map(P5), BH = 24;
       sweep(CREAM, BL, () => softProf(T.bw, 0, BH));
       const brass = std({ color: 0xB08A3A, metalness: 0.8, roughness: 0.3 });
       for (let i = 2; i < BL.length - 1; i += 3) bake(brass, new SphereGeometry(1.5, 10, 6), BL[i][0], BL[i][1], BH + 0.5);
       for (const q of [BL[0], BL[BL.length - 1]]) { bake(CREAM, new CylinderGeometry(T.bw, T.bw, BH - T.bw, 20), q[0], q[1], (BH - T.bw) / 2); bake(CREAM, new SphereGeometry(T.bw, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), q[0], q[1], BH - T.bw); }
       castShadow((c) => { c.lineWidth = T.bw * 2; c.lineCap = c.lineJoin = 'round'; c.beginPath(); BL.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); }, BH, 0.4, null, BL[0][1]);
+      }
       inv('guide', 90, F5(200), 'left orbit');
       // THE D O C K LANES: five soft teal fins, their domed chrome tips; a satin rollover in each lane; its letter below it
       const D = CP.dock, fin = rimShade(std({ color: 0x3C8790, roughness: 0.36, metalness: 0.3 }), 0.4), FH = 20;
@@ -6225,8 +6331,12 @@ export function create(o) {
           gr.addColorStop(0, lit ? '#FFE3A0' : '#4A3410'); gr.addColorStop(1, lit ? '#E08A10' : '#20160A'); g2.fillStyle = gr; g2.beginPath(); g2.arc(64, 64, 58, 0, 7); g2.fill();
           g2.fillStyle = lit ? '#2A1606' : '#B08A50'; g2.font = '900 74px AscentInter, Inter, sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText('DOCK'[k], 64, 68);
           return new MeshBasicMaterial({ map: ctex(c), toneMapped: false }); };
-        const on = disc(true), off = disc(false), m = new Mesh(flat(new CircleGeometry(9, 32)), off); m.position.set(WX(x), 0.5, WZ(LTy)); m.renderOrder = 4; scene.add(m);
-        const gl = new Mesh(flat(new PlaneGeometry(40, 40)), glowMat('#FFB347', 0)); gl.position.set(WX(x), 0.7, WZ(LTy)); gl.renderOrder = 5; gl.visible = false; scene.add(gl);
+        // (pass 5: the window a dip, the letters' lower edges lie over its upper rim: each disc, and its glow, follows the dip's
+        // floor there (a disc subdivided, every point lowered by the dip's depth under it), 0.5 over it as on the floor; flat, the
+        // disc stood 0.8 into a ball rolling in the dip under its edge, tools bt-bots7)
+        const onDip = (geo) => { if (!SIM.DIP) return geo; const P = geo.attributes.position, ly0 = D.y1 + 14; for (let k = 0; k < P.count; k++) P.setY(k, P.getY(k) - SIM.DIP.depth(x + P.getX(k), ly0 + P.getZ(k))); return geo; };
+        const on = disc(true), off = disc(false), m = new Mesh(onDip(flat(SIM.DIP ? new RingGeometry(0, 9, 32, 8) : new CircleGeometry(9, 32))), off); m.position.set(WX(x), 0.5, WZ(LTy)); m.renderOrder = 4; scene.add(m);
+        const gl = new Mesh(onDip(flat(SIM.DIP ? new PlaneGeometry(40, 40, 16, 16) : new PlaneGeometry(40, 40))), glowMat('#FFB347', 0)); gl.position.set(WX(x), 0.7, WZ(LTy)); gl.renderOrder = 5; gl.visible = false; scene.add(gl);
         return { m, on, off, gl, x, cur: -1 };
       });
       inv('guide', 298, F5(D.roll), 'dock lanes');
@@ -8364,6 +8474,12 @@ export function create(o) {
         ballFall.v += 1800 * dt; ballFall.h = Math.max(h, ballFall.h - ballFall.v * dt); h = ballFall.h;
       } else { ballFall.v = 0; ballFall.h = h; }
       ballFall.x = w.x; ballFall.y = w.y;
+      // (pass 5: a free ball over the window's open dip rolls in it: drawn at its depth there (SIM.DIP.ball: the highest a ball
+      // R round can sit on the dish, so its bottom is on the dish and never in it), its contact shadow on the dish under it.
+      // CAPB.noDip: the harness's null test, a ball drawn as if the floor were flat)
+      let dipF = 0, dipS = 0;
+      if (CAPm && SIM.DIP && !CAPB.noDip && w.room === 5 && w.rail < 0 && w.hold < 0 && w.fl === 0) { const ly = w.y - SIM.ROOMS[5].y0, DP = SIM.DIP; dipF = DP.depth(w.x, ly);
+        if (dipF > 0 || DP.ball(w.x, ly) > 0) { h -= DP.ball(w.x, ly); dipS = Math.hypot(DP.depth(w.x + 1, ly) - DP.depth(w.x - 1, ly), DP.depth(w.x, ly + 1) - DP.depth(w.x, ly - 1)) / 2; } }
       // (the fuel tanks, 2026-12-02: a ride under the floor, the drain line and the engines' line, is drawn with its height as the
       // ball's centre (TNKB.under), kept under the floor until the ball is in its hatch's well, where it rises; seen only through
       // the glass, never through the floor, and nothing of it is drawn over the floor: no shadow)
@@ -8410,6 +8526,7 @@ export function create(o) {
       ballBlob.material.opacity = clamp(0.8 - up * 0.006, 0.2, 0.8);
       // (SHADOWS: the ball casts its own; its painted blob is only the contact under it, on its floor)
       if (SHD.on && !SHD.dead) { if (up > 3) ballBlob.visible = false; else { ballBlob.position.set(WX(bx), blobH + 0.5, WZ(by)); ballBlob.scale.set(20, 1, 21); ballBlob.material.opacity = 0.75; } }
+      if (dipF > 0) ballBlob.position.y = -dipF + 0.5 + dipS * 10;      // (pass 5: on the dip's floor)
       // (and a ball whose middle is under the floor it would shade casts nothing on it: the line from the tank runs on under the
       // hall's floor to its hatch over the right inlane, and with the ghost gone its shadow alone went on across the floor)
       if (under || h < blobH) ballBlob.visible = false;
@@ -8836,6 +8953,9 @@ export function create(o) {
     capBallAt: (sv) => (CAPB.ballAt ? CAPB.ballAt(sv) : null), capInfo: () => JSON.parse(JSON.stringify(CAPB.info)),
     capState: () => (CAPB.irisIn ? { irisIn: CAPB.irisIn.cur, irisOut: CAPB.irisOut.cur, kick: CAPB.kick.cur } : null),
     capWon: (tt) => (CAPB.wonBall ? CAPB.wonBall(tt) : null),
+    // (harness, capsule pass 5: the scene's own objects, for the detectors that render masks (tools flipcover.mjs, dipdraw.mjs);
+    // nothing here changes the look)
+    three: () => ({ scene, camera, renderer, ball, ballBlob, flip: (i) => flippers[i].g, CAPB }),
     // (2026-12-02) which of a room's inserts and labels a part of the machine hides from the camera as it stands: rays from the
     // camera to points on each (its centre and round its edge), against every solid in the scene; the floor itself (a hit
     // under 0.6 high), see-through glass and glows do not count. Returns each hidden one with the share of its points hidden.
