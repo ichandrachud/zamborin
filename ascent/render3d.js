@@ -1797,7 +1797,7 @@ export function create(o) {
     // (and its bar 39 up, the flap 33 long: the ball comes down the chute's last slope under it, its top up to 36.2 there)
     // (pass 7, 2026-12-06: the chute now eases onto the floor before its end (SIM rail's run-out, CP.dramp.run), so the ball
     // rolls out on the floor under it: its bar 32 up and the flap 26 long, as the room's other low flaps; tools barclear7.js)
-    const dk = onDeckFlap(G), g = hinged(G.a[0], G.a[1], G.b[0], G.b[1], dk ? 33 : low || chuteEnd ? 32 : 30, dk ? 27 : low || chuteEnd ? 26 : 24, chuteEnd ? std({ color: 0x1F5A63, roughness: 0.4, metalness: 0.25 }) : std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 }), hall ? HPm.deck : dk || 0, pr); g.G = G; gates.push(g); }
+    const dk = onDeckFlap(G), g = hinged(G.a[0], G.a[1], G.b[0], G.b[1], dk ? 33 : low || chuteEnd ? 32 : 30, dk ? 27 : low || chuteEnd ? 26 : 24, chuteEnd ? std({ color: 0x1F5A63, roughness: 0.4, metalness: 0.25 }) : std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 }), hall ? HPm.deck : dk || 0, pr); g.G = G; if (chuteEnd) g.out = SIM.DOCKR; gates.push(g); }
   // across the neck's ramp, over the flap: the ball pushes it up the ramp (and back, if it rolls back)
   let neckGate = null;
   {
@@ -8660,7 +8660,15 @@ export function create(o) {
     for (const b of belts) b.tex.offset.x = (b.tex.offset.x - b.B.v * dt / 48) % 1;
     // ---- gates swing as the ball pushes through ----
     // (2026-12-05, every flap, a ball never passes through a solid part: each flap stands where it clears the drawn ball, flapClear)
-    for (const gt of gates) { const age = t - w.gateT[SIM.GATES.indexOf(gt.G)], a0 = REDUCED || age < 0 ? 0 : 1.15 * (age < 0.06 ? age / 0.06 : Math.exp(-(age - 0.06) / 0.22));
+    // (pass 7, 2026-12-06: the docking chute's end flap (gt.out, the ride it closes) swings when the ball goes out under it. The
+    // ride lets the ball go just past the gate's line, so the game's gate clock (w.gateT, set when a ball crosses a gate) never ran
+    // for it, and the flap only stood out of the drawn ball's way: a fast ball passes it between two frames, and on a phone it
+    // blinked up for one frame or not at all (tools flapangle7.mjs). Now the ball reaching it on the ride's last R + 2 (or let out
+    // there between two frames) is its push: every gate's swing, on the world's clock; still never into the ball (flapClear))
+    for (const gt of gates) { let age = t - w.gateT[SIM.GATES.indexOf(gt.G)];
+      if (gt.out) { const r = gt.out, s = w.rail === r.id ? w.rs_ : -1, near = s > r.L - R - 2 || (s < 0 && gt.s > r.L - 40);
+        if (near && !gt.near) gt.outT = t; gt.near = near; gt.s = s; if (gt.outT != null && t >= gt.outT && (age < 0 || t - gt.outT < age)) age = t - gt.outT; }
+      const a0 = REDUCED || age < 0 ? 0 : 1.15 * (age < 0.06 ? age / 0.06 : Math.exp(-(age - 0.06) / 0.22));
       gt.swing.rotation.x = -flapClear(gt, a0, false, dt); }
     // (the neck's flap swings both ways: up the ramp ahead of a ball going up, down it ahead of one rolling back; on the world's
     // clock, as the others, so it stands still while the game is paused)
