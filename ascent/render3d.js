@@ -6875,6 +6875,8 @@ export function create(o) {
     let frac = -1;
     if (M.run >= 0) { const m = SIM.MISSIONS[room][M.run], st = m.steps[M.step];
       if (m.clock) frac = 1 - (w.t - M.t0) / m.clock; else if (st.clock) frac = 1 - (w.t - M.stepT) / st.clock; }
+    // (2026-12-06: Life support's canister clock waits for the ball back at the flippers: all five breathe until it starts)
+    if (M.wait) { K.clk.forEach((o) => set(o, br)); return; }
     K.clk.forEach((o, j) => set(o, frac < 0 ? 0 : frac > j / 5 ? 0.9 : 0));
   }
   // THE TANK (2026-11-30, its missions): the way up is the right bubbles into the neck under the hatch; the start shot is the

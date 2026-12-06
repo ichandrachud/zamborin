@@ -21,6 +21,8 @@ if (BREAK) {
   K.HALL_DOOR = false; K.SIM_RUNS = 1e9; S.BUMPERS[8][3] = 0; S.STANDS[2][7] = 'mark';
   // the rocket: no gates, a flight that weighs the same all the way (no burn, no float, no lighter upper stage), drills
   // that need no hits, a capsule's drill no longer the capsule's, a game begun at the rocket starting in the gym
+  // (2026-12-06) Life support's canister clock no longer waits for the flippers
+  K.CAN_WAIT = 0;
   K.ROCKET_DOOR = false; K.G_BURN = 1; K.G_FLOAT = 1; K.G_UPPER = 1; K.R_HITS = 0; S.STANDS[S.STARS[0]][7] = 'gone';
   // the engines' rules kit: no ball save, pumps that never spin, no window for the second arm, a fuel line that never
   // counts, a ladder and a multiplier and levels that fall at once, no combo, no skill shot, vents never lit, the gauges
@@ -547,9 +549,20 @@ const capAt = (x, ly, vx, vy, fl) => { const w = rocketAt(5, x, ly, vx, vy); w.g
   ok(w.g.M[5].passed[0] >= 0 && w.g.E.multI === m0 + 1, 'Comms: the four radio switches pass it; the bank down raises the multiplier'); }
 { // Life support: the scrubbers five times, then the canister on a clock (too slow: back to the scrubbers)
   const w = capAt(300, 500); startMis(w, 5, 1); for (let k = 0; k < 4; k++) R.fanHit(w); const early = w.g.M[5].step; R.fanHit(w); const s1 = w.g.M[5].step;
-  const v = capAt(300, 500); startMis(v, 5, 1); for (let k = 0; k < 5; k++) R.fanHit(v); for (let i = 0; i < Math.round(HZ * (K.MIS_CLOCK + 0.2)); i++) { S.stepOnce(v); v.x = 300; v.y = S.ROOMS[5].y0 + 500; v.vx = v.vy = 0; }
+  const v = capAt(300, 500); startMis(v, 5, 1); for (let k = 0; k < 5; k++) R.fanHit(v); for (let i = 0; i < Math.round(HZ * ((K.CAN_WAIT || 0) + K.MIS_CLOCK + 0.2)); i++) { S.stepOnce(v); v.x = 300; v.y = S.ROOMS[5].y0 + 500; v.vx = v.vy = 0; }
   R.mis(w, 5, 'can');
   ok(early === 0 && s1 === 1 && w.g.M[5].passed[1] >= 0 && v.g.M[5].step === 0, 'Life support: five scrubber hits, then the canister within ' + K.MIS_CLOCK + ' s pass it; too slow goes back'); }
+{ // (2026-12-06) Life support's canister clock starts when the ball is back at the flippers, or after CAN_WAIT s at most: a ball
+  // held up by the scrubbers 4.9 s, then at the flippers 9.9 s, is still in time; 0.3 s more and it is back to the scrubbers. A
+  // ball that never comes down cannot stall it: CAN_WAIT and the clock later it is back too. The HUD says the clock waits.
+  const y0 = S.ROOMS[5].y0, hold = (q, s, ly) => { for (let i = 0; i < Math.round(HZ * s); i++) { S.stepOnce(q); q.x = 300; q.y = y0 + ly; q.vx = q.vy = 0; } };
+  const w = capAt(300, 500); startMis(w, 5, 1); for (let k = 0; k < 5; k++) R.fanHit(w);
+  const waiting = !!w.g.M[5].wait; hold(w, 4.9, 500); const still = !!w.g.M[5].wait && w.g.M[5].step === 1;
+  hold(w, 9.9, 860); const inTime = w.g.M[5].step === 1 && !w.g.M[5].wait; hold(w, 0.3, 860); const late = w.g.M[5].step === 0;
+  const v = capAt(300, 500); startMis(v, 5, 1); for (let k = 0; k < 5; k++) R.fanHit(v); hold(v, (K.CAN_WAIT || 0) + 0.1, 500); const capped = !v.g.M[5].wait; hold(v, K.MIS_CLOCK + 0.2, 500);
+  // (the other rooms' grade 2 clocks are not changed: the gym's reps still start at the plate)
+  const g = startMis(at(300, 2400), 0, 1); R.hitDrop(g, 0); const gymWait = !!g.g.M[0].wait;
+  ok(waiting && still && inTime && late && capped && v.g.M[5].step === 0 && !gymWait, 'Life support: the canister\'s ' + K.MIS_CLOCK + ' s clock starts when the ball is back at the flippers (or after ' + K.CAN_WAIT + ' s): 4.9 s up in the bay and 9.9 s at the flippers is in time, 0.3 s more is too slow; a ball that stays up starts it at ' + K.CAN_WAIT + ' s (' + [waiting, still, inTime, late, capped, v.g.M[5].step, gymWait].join(' ') + ')'); }
 { // the canister: a ball into its alcove is taken (lit or resting)
   const s0 = S.SAUCERS.find((q) => q.room === 5 && q.kind === 'can'), w = capAt(s0.x + 40, s0.y - S.ROOMS[5].y0, -500, -10); w.canT[s0.i] = w.t;
   run(w, 1, (q) => q.hold >= 0); ok(w.hold === s0.i, 'the canister takes a ball shot into its alcove, resting or lit'); }

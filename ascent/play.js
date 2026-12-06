@@ -200,6 +200,12 @@ const SIM = (function () {
     FEED_HOLD: 0.5,       // the capsule's hatch holds the ball this long, then passes it up into the basket
     MENU_HOLD: 2.6,       // the simulator holds the ball this long while its mission menu is open (SCOOP_HOLD otherwise)
     MIS_CLOCK: 10,        // grade 2: seconds for the second part, once the first is done (missed: back to the first)
+    // (2026-12-06, the owner: Life support's canister clock starts when the ball is back at the flippers, not at the fifth
+    // scrubber hit, while the ball is still up in the bay: 2 to 4.5 of its 10 s were gone before a flip was possible. Back at
+    // the flippers = the ball free on the floor and at most FLIP_ZONE above the flippers' pivots, which it crosses before it
+    // can touch a main flipper; the clock starts then, or after CAN_WAIT s whatever the ball does, so it cannot stall.)
+    CAN_WAIT: 5,          // Life support's canister clock waits at most this long for the ball to be back at the flippers
+    FLIP_ZONE: 820,       // room-local y: the flippers' zone starts here (80 above the main flippers' pivots at 900)
     EXAM_T: 45,           // grade 4: seconds for the whole exam (the hall's)
     EXAM_T_GYM: 60,       // the gym's exam, the Fitness test: a lap, a plate, a pennant and the climbing ramp
     EXAM_T_TANK: 80,      // the tank's: its parts are rides of their own now (the airlock's lift, the hoist, the right tube timed to a burst); the strong bot passed 3% of tries at 50, 2% at 65, 11% at 80 (the water tank's, at 50: 23%)
@@ -2007,13 +2013,13 @@ const SIM = (function () {
   // a radio switch, the lit guidance star, the life support ramp, then the orbit through the GO gate
   MISSIONS[5] = [
     { key: 'comms', name: 'Comms', grade: 1, steps: [{ part: 'radio', n: 4, say: 'The four radio switches' }] },
-    { key: 'life', name: 'Life support', grade: 2, steps: [{ part: 'fan', n: 5, say: 'The scrubbers five times' }, { part: 'can', clock: K.MIS_CLOCK, say: 'The oxygen canister' }] },
+    { key: 'life', name: 'Life support', grade: 2, steps: [{ part: 'fan', n: 5, say: 'The scrubbers five times' }, { part: 'can', clock: K.MIS_CLOCK, from: 'flippers', say: 'The oxygen canister' }] },
     { key: 'star', name: 'Star sight', grade: 3, steps: [{ part: 'star0', say: 'The left guidance star' }, { part: 'star1', say: 'The centre guidance star' }, { part: 'star2', say: 'The right guidance star' }] },
     { key: 'orbit', name: 'Orbit', grade: 4, clock: K.EXAM_T, steps: [{ part: 'radio', say: 'A radio switch: go for orbit' }, { part: 'starLit', say: 'The lit guidance star' }, { part: 'life', say: 'The life support ramp' }, { part: 'up', say: 'The orbit, through the GO gate' }] },
   ];
   const EXAM = 3;                                              // each room's exam: its fourth mission
   const RANKS = ['Candidate', 'Trainee', 'Specialist', 'Pilot', 'Commander'], RANK_PER = 10;
-  function newMis() { return { menu: false, sel: 0, run: -1, step: 0, cnt: 0, seen: [], t0: -1, stepT: -1, passed: [-1, -1, -1, -1], tries: [0, 0, 0, 0], red: 0, opened: false }; }
+  function newMis() { return { menu: false, sel: 0, run: -1, step: 0, cnt: 0, seen: [], t0: -1, stepT: -1, wait: false, passed: [-1, -1, -1, -1], tries: [0, 0, 0, 0], red: 0, opened: false }; }
   const misPassed = (M) => M.passed.filter((t) => t >= 0).length;
   const wayEarned = (M) => M.passed[EXAM] >= 0 || misPassed(M) >= 2;
   const misStep = (w, r) => { const M = w.g.M[r]; return M && M.run >= 0 ? MISSIONS[r][M.run].steps[M.step] : null; };
@@ -2051,7 +2057,7 @@ const SIM = (function () {
   // the start shot lets the ball go: the chosen mission starts
   function closeMenu(w, r) {
     const M = w.g.M[r]; if (!M.menu) return;
-    M.menu = false; M.run = M.sel; M.step = 0; M.cnt = 0; M.seen = []; M.t0 = M.stepT = w.t; M.tries[M.run]++; M.opened = false;
+    M.menu = false; M.run = M.sel; M.step = 0; M.cnt = 0; M.seen = []; M.t0 = M.stepT = w.t; M.wait = false; M.tries[M.run]++; M.opened = false;
     const m = MISSIONS[r][M.run];
     if (m.steps[0].part === 'screen') M.red = Math.floor(rng(w) * 4);
     note(w, m.name + ': ' + m.steps[0].say.toLowerCase(), 'big'); ev(w, 'misStart'); w.stats.misTries[r][M.run]++;
@@ -2088,21 +2094,27 @@ const SIM = (function () {
     else M.cnt += n || 1;
     const need = st.n || 1;
     if (M.cnt < need) { if (part !== 'spin') note(w, st.say + '  ' + M.cnt + ' of ' + need, 'score'); ev(w, 'misStep'); return; }
-    M.step++; M.cnt = 0; M.seen = []; M.stepT = w.t; ev(w, 'misStep');
+    M.step++; M.cnt = 0; M.seen = []; M.stepT = w.t; M.wait = false; ev(w, 'misStep');
     if (M.step >= m.steps.length) return passMis(w, r);
     const nx = m.steps[M.step];
     if (nx.part === 'screen') M.red = Math.floor(rng(w) * 4);
-    note(w, m.name + ': ' + nx.say.toLowerCase() + (nx.clock ? ', ' + nx.clock + ' s' : ''), 'score');
+    // (a step whose clock starts at the flippers: it waits, stepT the wait's start, until stepMis sees the ball there)
+    if (nx.from === 'flippers') M.wait = !atFlippers(w, r);
+    note(w, m.name + ': ' + nx.say.toLowerCase() + (nx.clock ? ', ' + nx.clock + ' s' + (M.wait ? ' from the flippers' : '') : ''), 'score');
     if (nx.part === 'up') { M.opened = true; openWay(w, r, true); }
   }
+  // the ball is back at the flippers (a clock that starts there): free on the floor of room r, in the flippers' zone
+  function atFlippers(w, r) { return w.phase === 'play' && w.room === r && w.rail < 0 && w.hold < 0 && w.fl === 0 && w.y - ROOMS[r].y0 >= K.FLIP_ZONE; }
   // every step of play: the clocks
   function stepMis(w) {
     for (const r of [0, 1, 2, 4, 5]) {
       const M = w.g.M[r]; if (M.run < 0) continue;
       const m = MISSIONS[r][M.run], st = m.steps[M.step];
       if (m.clock && w.t - M.t0 > m.clock) { failMis(w, r, 'out of time'); continue; }
+      // a clock that waits for the ball back at the flippers starts there, or after CAN_WAIT s at most
+      if (M.wait) { if (atFlippers(w, r) || w.t - M.stepT >= K.CAN_WAIT) { M.wait = false; M.stepT = w.t; ev(w, 'misClock'); } else continue; }
       if (st.clock && w.t - M.stepT > st.clock) {
-        M.step--; M.cnt = 0; M.seen = []; M.stepT = w.t;
+        M.step--; M.cnt = 0; M.seen = []; M.stepT = w.t; M.wait = false;
         note(w, 'Too slow. ' + m.steps[M.step].say, 'warn'); ev(w, 'misFail');
       }
     }
@@ -3777,7 +3789,8 @@ function storyForms(w) {
     if (st) {
       const m = SIM.MISSIONS[w.room][M.run], need = st.n || 1, part = m.name + ', part ' + (M.step + 1) + ' of ' + m.steps.length;
       const cnt = need > 1 ? M.cnt + ' of ' + need : '', left = m.clock ? m.clock - (w.t - M.t0) : st.clock ? st.clock - (w.t - M.stepT) : null;
-      const clk = left == null ? '' : Math.max(0, Math.ceil(left)) + ' s left';
+      // (a clock that waits for the ball back at the flippers says so until it starts)
+      const clk = M.wait ? st.clock + ' s from the flippers' : left == null ? '' : Math.max(0, Math.ceil(left)) + ' s left';
       const f = [[part, cnt, clk], [cnt || part, clk], [clk || cnt || part]].map((a) => a.filter(Boolean).join(', '));
       return { beat, forms: f };
     }
@@ -4064,7 +4077,7 @@ function rulesCopy() {
     'You have ' + K.BALLS + ' balls. Miss, and the ball can drop between the flippers into the room below. Past the gym\'s flippers, or when its oxygen runs out, the ball is lost: the next one starts at the plunger, and every drill and mission you have passed stays done. A mission still running ends with the ball. Lose them all and the game is over.',
     'The tank has two floors. The gantry across the top is reached three ways: the hoist on the left, the airlock at the foot of the glass tank in the middle (its bubbles carry the ball up through the water), and the glass tubes up the walls, while their bubbles rise. Off the gantry the ball drops down the dive hole into the tank, or down the ladder to the lifebuoys. Shoot the hoist, and while it climbs the flipper buttons choose a mission: Suit check, Airlock, Spacewalk repair, or Water rescue, the exam. Pass any two, or the exam on its own, to open the escape hatch at the top of the right tube.',
     'In the simulator hall a shutter closes the loading ramp to the centrifuge. Shoot the simulator: while it holds the ball, the flipper buttons choose a mission: Centrifuge, Docking, Power failure, or Re-entry, the exam. The loop on the left carries the ball over the top into the S I M lanes. Pass any two, or the exam, to open the shutter. Then send the ball up the ramp as the centrifuge\'s cup comes round.',
-    'A mission tells you its next shot as you go. Grade 1 is one part a number of times. Grade 2 is two parts, the second within ' + K.MIS_CLOCK + ' seconds of the first. Grade 3 is three or four parts in order. The exam is four parts in order against the clock (' + K.EXAM_T_GYM + ' seconds in the gym, ' + K.EXAM_T_TANK + ' in the tank, ' + K.EXAM_T + ' in the hall), and its last part is the way up. Every mission passed gives back oxygen; grade 2 raises the centre post, grade 3 gives an extra ball, and the grades add up to your rank.',
+    'A mission tells you its next shot as you go. Grade 1 is one part a number of times. Grade 2 is two parts, the second within ' + K.MIS_CLOCK + ' seconds of the first (in the capsule, of the ball\'s return to the flippers). Grade 3 is three or four parts in order. The exam is four parts in order against the clock (' + K.EXAM_T_GYM + ' seconds in the gym, ' + K.EXAM_T_TANK + ' in the tank, ' + K.EXAM_T + ' in the hall), and its last part is the way up. Every mission passed gives back oxygen; grade 2 raises the centre post, grade 3 gives an extra ball, and the grades add up to your rank.',
     'The centrifuge throws you into the rocket on its pad, the next machine, and your rank is yours to keep. Each of its three rooms has three drills and a gate. On the pad they light the engines: light the four gauges; hit one umbilical arm, then the other within ' + K.UMB_WIN + ' seconds; and hit a turbopump, then ride the fuel line while it spins, twice. Then the rocket lifts off.',
     'The engines have more to earn as you go. The I G N lanes raise the bumpers. Each ride up the fuel line climbs its ladder: a jackpot, the centre post, then an extra ball at the canister. The throttle raises your points, and a lit vent gives air. Each new ball starts with both kickbacks, the centre post and ' + K.BALL_SAVE + ' seconds of ball save; knock down a whole umbilical arm to get its kickback back.',
     'In the fuel tanks, shoot the pump: while it holds the ball, the flipper buttons choose a mission: Chill-down, Pressurise, Leak hunt, or Staging, the exam. The sinkhole in the glass over the well takes a soft shot; hit it hard and the ball flies over it. Each gauge bumper goes into the red after ' + K.GAUGE_N + ' hits. One of the three leak targets on the left wall is lit: that one is the leak, and it moves when you find it.',
