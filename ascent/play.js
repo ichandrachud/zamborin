@@ -760,6 +760,12 @@ const SIM = (function () {
     // the channel and on down to the upper flipper, as before. Above the fork the chute and the orbit are one channel over
     // the top to the D O C K lanes (CP.top.up its inner wall). Its second point 176.75, 607.5: B's mouth, its line t0 and its
     // noses, to 0.0005 (tools t0search.js))
+    // (pass 6, 2026-12-06: ONE SWEEP. The owner: "Build it with both fixes". Pass 5's path bent five ways round its points
+    // (its tightest bend 26 round); this one bends the fewest ways the room lets it: right, to clear the upper flipper; left,
+    // up the side beside the window; right, over the top onto the landing. Its tightest bend is 82 round and its curvature
+    // changes smoothly along it (tools chutepts6.py, curv6.py). The same mouth: its second point 188.49, 638.42 keeps B's
+    // line t0, the gate and the right flipper's 96 ms window to the chute (tools t0fine.js, windows.js). Its height by its
+    // length: up off the mouth, 42 over the stowage lane's top, down onto the landing)
     // (pass 5, 2026-12-06: THE WINDOW AS A DIP. The owner: "a little below the plane of the room". The glass is gone; the
     // window is a shallow open dish the ball rolls down into and back out of. Its depth, below the floor, from its lower rim
     // (the flippers' side) up: s for every unit up-table, eased in over L0, so from that side it is a long gentle slope; from
@@ -770,7 +776,7 @@ const SIM = (function () {
     // flippers of 1 / k = 0.116. Its lower side rises at no more than s = 0.06 (half that), so everywhere in it the ball is
     // pulled toward the flippers at 0.48 G or more. Room 5's cabin floor only: no other room, no other floor, no rail.)
     dip: { s: 0.06, L0: 50, sb: 0.35, U0: 20, p: 4, k: 8.64, cell: 2.5 },
-    dramp: { half: 40, nose: 5, skirtW: 22, land: true, pts: [[192, 648, 0], [176.75, 607.5, 14], [172, 575, 32], [190, 542, 40], [187, 500, 42], [172, 465, 42], [155, 433, 42], [145, 402, 42], [134, 370, 42], [127, 335, 42], [124, 300, 42], [124, 270, 40], [121.5, 257, 39], [114, 217, 0]] },
+    dramp: { half: 40, nose: 5, skirtW: 22, land: true, pts: [[192, 648, 0], [188.49, 638.42, 3.9], [179.27, 610.13, 13.0], [177.05, 580.28, 28.7], [178.23, 550.31, 37.1], [179.29, 520.33, 40.7], [179.11, 490.33, 42.0], [176.33, 460.48, 42.0], [170.33, 431.1, 42.0], [161.72, 402.37, 42.0], [151.85, 374.04, 42.0], [141.77, 345.78, 42.0], [133.14, 317.06, 42.0], [129.4, 299.46, 42.0], [123.86, 269.97, 40.0], [121.47, 257.2, 39.0], [113.92, 216.9, 0.0]] },
   };
   // (tools may try other top halves: ASCENT_CP, a JSON object of CP's keys to replace, read only under Node)
   if (typeof process !== 'undefined' && process.env && process.env.ASCENT_CP) Object.assign(CP, JSON.parse(process.env.ASCENT_CP));
