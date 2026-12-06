@@ -742,10 +742,31 @@ const SIM = (function () {
     // (its end run into the first fin, 2026-12-06: at 206, 64 a ball came to rest on it and the fin's tip, 10 apart, 6 of 300
     // drops there, the bots 1-2 a set; meeting the fin, a ball on top rolls off one side or the other: 0)
     top: { off: 44, bw: 7, end: [214, 58],
-      // (pass 5: the bolster in two: `low`, the orbit channel's inner wall from the stowage lane's guide up to the chute's
-      // low end (its left wall carries on from there), and `up`, the one channel's inner wall from the chute's right wall up
-      // to `end`)
-      low: [[100, 336], [100, 252]], up: [[136, 211], [139, 175], [145, 142], [156, 112], [175, 86], [197, 67], [214, 58]] },
+      // (pass 5, 2026-12-06: the bolster in two: `low`, the orbit channel's inner wall from the stowage lane's guide up to the
+      // chute's low end (its left wall carries on from there), and `up`, the one channel's inner wall from the chute's right
+      // wall up to `end`)
+      // (pass 6, 2026-12-06: `up` is the chute's own wall, `uw` 3.5 round, on its rolled edge's line, and its face on the room's
+      // side is where B's bolster's face was, to 0.6, from y 130 up (tools upwall6.py: B's line moved 3.5 toward the room, its
+      // corners 50 round; points every 2, `upDense`, so taken as they are). WHY: pass 5 had moved the top of this wall 8 to 17
+      // to the right at y 90 to 125. A shot off the right flipper up the left of the window comes off the first D O C K fin's
+      // tip and meets this wall: B's sent it straight back down the left side, to the upper flipper, the slings and the
+      // outlanes; pass 5's turned it down and right into the stars. Pass 5's chute on its own (its top wall as it was, 480
+      // aimer games) lost balls 9.5% slower than B (720 games) and drained down the outlanes 39% less; with B's top line put
+      // back (510 games) 3% and 21%; this build (720 games) 1% and 16%. The post at `end` (`bw` round) is B's bolster's end
+      // where it meets the first fin)
+      low: [[100, 336], [100, 252]], uw: 3.5, upDense: true,
+      up: [
+        [134.07, 213.13], [133.7, 211.16], [133.33, 209.2], [132.97, 207.23], [132.6, 205.27], [132.23, 203.3], [131.86, 201.34], [131.49, 199.37], [131.12, 197.4],
+        [130.76, 195.44], [130.39, 193.47], [130.02, 191.51], [129.65, 189.54], [129.28, 187.57], [128.91, 185.61], [128.55, 183.64], [128.18, 181.68], [127.81, 179.71],
+        [127.44, 177.75], [127.07, 175.78], [126.71, 173.81], [126.34, 171.85], [125.97, 169.88], [125.6, 167.92], [125.23, 165.95], [124.88, 163.98], [124.59, 162],
+        [124.39, 160.01], [124.26, 158.02], [124.21, 156.02], [124.25, 154.02], [124.36, 152.02], [124.55, 150.03], [124.83, 148.05], [125.18, 146.08], [125.61, 144.13],
+        [126.12, 142.19], [126.7, 140.28], [127.36, 138.39], [128.1, 136.54], [128.91, 134.71], [129.79, 132.91], [130.74, 131.15], [131.76, 129.44], [132.86, 127.76],
+        [134.01, 126.13], [135.22, 124.54], [136.44, 122.95], [137.66, 121.36], [138.88, 119.78], [140.1, 118.19], [141.31, 116.61], [142.53, 115.02], [143.75, 113.43],
+        [144.97, 111.85], [146.19, 110.26], [147.41, 108.67], [148.62, 107.09], [149.84, 105.5], [151.06, 103.92], [152.28, 102.33], [153.55, 100.79], [154.88, 99.29],
+        [156.27, 97.85], [157.71, 96.47], [159.21, 95.14], [160.76, 93.88], [162.36, 92.68], [164, 91.53], [165.65, 90.41], [167.31, 89.29], [168.96, 88.17],
+        [170.62, 87.05], [172.28, 85.92], [173.93, 84.8], [175.59, 83.68], [177.24, 82.56], [178.9, 81.44], [180.55, 80.31], [182.21, 79.19], [183.86, 78.07],
+        [185.52, 76.95], [187.18, 75.83], [188.83, 74.7], [190.49, 73.58], [192.14, 72.46], [193.8, 71.34], [195.45, 70.22], [197.11, 69.09], [198.79, 68],
+        [200.51, 66.99], [202.27, 66.05], [204.08, 65.19], [205.92, 64.41], [207.8, 63.71], [209.69, 63.08], [211.6, 62.46], [213.5, 61.84], [215.08, 61.33]] },
     dock: { xs: [222, 260, 298, 336, 374], y0: 50, y1: 96, fin: 3.2, tip: 3.6, roll: 70 },
     thr: [[452, 98, 18], [500, 176, 18], [452, 158, 18]],
     // MODEL B (pass 3, 2026-12-06): THE DOCKING RAMP. Its mouth on the right flipper's line between the GO gate and the canister,
@@ -1861,7 +1882,9 @@ const SIM = (function () {
       const B0 = T.y0 == null ? CP.lane.y0 : T.y0;      // (a tool may start it higher: T.y0, a mouth into the orbit from inside)
       CAP.bolster = roundPath((B0 >= CP.lane.y0 ? [[CP.lane.x, CP.lane.y0]] : []).concat(off.filter((p) => p[1] < B0 && p[0] > CP.lane.x - 6), [T.end]), 30, 10);
       // (pass 5: in two, `low` and `up`, either side of the chute's low end)
-      if (T.low && T.up) { CAP.bolster = T.low; CAP.bolsterUp = roundPath(T.up, 30, 10); wall(PS(CAP.bolsterUp), { fl: 0, draw: false, kind: 'bolster', rad: T.bw }); }
+      // (pass 6: `up` comes already rounded (upDense), its wall `uw` round (the chute's own wall's half), and B's
+      // bolster's end, a post `bw` round on `end`, where the channel's wall meets the lanes' first fin)
+      if (T.low && T.up) { CAP.bolster = T.low; CAP.bolsterUp = T.upDense ? T.up.map((p) => p.slice()) : roundPath(T.up, 30, 10); wall(PS(CAP.bolsterUp), { fl: 0, draw: false, kind: 'bolster', rad: T.uw || T.bw }); if (T.uw) post(T.end[0], C5(T.end[1]), T.bw, false, 0); }
       wall(PS(CAP.bolster), { fl: 0, draw: false, kind: 'bolster', rad: T.bw });
       const D = CP.dock; for (const x of D.xs) { wall(PS([[x, D.y0], [x, D.y1]]), { fl: 0, draw: false, kind: 'fin', rad: D.fin }); post(x, C5(D.y0), D.tip, false, 0); post(x, C5(D.y1), D.tip, false, 0); } }
   }

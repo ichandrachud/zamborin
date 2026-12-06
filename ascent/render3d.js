@@ -5960,14 +5960,16 @@ export function create(o) {
         castShadow((c) => { c.lineWidth = 2 * bw; c.lineCap = 'round'; c.beginPath(); web.forEach(([x, y], k) => (k ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); }, 15, 0.35, null, web[0][1]);
         // the channel's other wall: from the chute's right wall's end (its roll's line) on round the top
         const e = n - 1, sdR = Lr[e][0] > 0 ? 1 : -1, cR = sdR * (inW(S(e)) + outF(S(e))) / 2, W0 = [plan[e][0] + Lr[e][0] * cR, plan[e][1] + Lr[e][1] * cR];
-        const up = rs([W0].concat(SIM.CAP.bolsterUp.map(P5)), 2), LU = laterals(up, false), H = rim(e), L0 = Math.hypot(up[1][0] - up[0][0], up[1][1] - up[0][1]);
+        // (pass 6: CP.top.uw, the wall the chute's own thickness, on from the chute's right wall's roll line (its first
+        // point IS W0); its end B's bolster's end, a post bw round on CP.top.end)
+        const UPP = SIM.CAP.bolsterUp.map(P5), up = rs((Math.hypot(W0[0] - UPP[0][0], W0[1] - UPP[0][1]) < 0.5 ? [] : [W0]).concat(UPP), 2), LU = laterals(up, false), H = rim(e), L0 = Math.hypot(UPP[0][0] - W0[0], UPP[0][1] - W0[1]);
         // (its body bw either side; from the chute's wall, 7 thick, it widens over its first 12 to the physics' 2 bw)
-        const w0 = (outF(S(e)) - inW(S(e))) / 2; let acc = 0; const half = up.map((p, k) => { if (k) acc += Math.hypot(p[0] - up[k - 1][0], p[1] - up[k - 1][1]); return w0 + (bw - w0) * ss(0, 12, acc); });
+        const w0 = (outF(S(e)) - inW(S(e))) / 2; let acc = 0; const half = up.map((p, k) => { if (k) acc += Math.hypot(p[0] - up[k - 1][0], p[1] - up[k - 1][1]); return T.uw ? T.uw : w0 + (bw - w0) * ss(0, 12, acc); });
         sweep(SHELL, up, (k) => { const hw = half[k], t = H - 0.6, rb = 2.5, out = [[hw, 0], [hw, t - rb]]; for (const q of arc(hw - rb, t - rb, rb, 0, Math.PI / 2, 4)) out.push(q); for (const q of arc(-hw + rb, t - rb, rb, Math.PI / 2, Math.PI, 4)) out.push(q); out.push([-hw, 0]); return out.reverse(); }, { smooth: true });
         sweep(CREAM, up, () => { const out = [[RR, H - 0.6]]; for (const q of arc(0, H, RR, 0, Math.PI, 10)) out.push(q); out.push([-RR, H - 0.6]); return out.reverse(); }, { smooth: true });
         { const brass = std({ color: 0xB08A3A, metalness: 0.8, roughness: 0.3 }); for (let k = 14; k < up.length - 2; k += 14) bake(brass, new SphereGeometry(1.4, 10, 6), up[k][0], up[k][1], H + RR - 0.2); }
-        { const q = up[up.length - 1]; bake(CREAM, new SphereGeometry(RR, 16, 10), q[0], q[1], H); bake(SHELL, new CylinderGeometry(bw, bw, H - 2.5, 24), q[0], q[1], (H - 2.5) / 2); bake(SHELL, new SphereGeometry(bw, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 2.5 / bw, 1), q[0], q[1], H - 2.5); }
-        castShadow((c) => { c.lineWidth = 2 * bw; c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath(); up.forEach(([x, y], k) => (k ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); }, H, 0.4, null, up[0][1]);
+        { const q = T.uw ? P5(T.end) : up[up.length - 1]; bake(CREAM, new SphereGeometry(RR, 16, 10), q[0], q[1], H); bake(SHELL, new CylinderGeometry(bw, bw, H - 2.5, 24), q[0], q[1], (H - 2.5) / 2); bake(SHELL, new SphereGeometry(bw, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 2.5 / bw, 1), q[0], q[1], H - 2.5); }
+        castShadow((c) => { c.lineWidth = 2 * (T.uw || bw); c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath(); up.forEach(([x, y], k) => (k ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); }, H, 0.4, null, up[0][1]);
         CAPB.info.landing = { web: [+web[0][1].toFixed(1), +web[web.length - 1][1].toFixed(1)], webTop: [+webTop[0].top.toFixed(1), +webTop[webTop.length - 1].top.toFixed(1)], upFrom: W0.map((v) => +v.toFixed(1)), H: +H.toFixed(1), joinGap: +L0.toFixed(1) };
         inv('guide', 100, F5(300), 'docking chute web'); inv('guide', up[Math.floor(up.length / 2)][0], up[Math.floor(up.length / 2)][1], 'left orbit wall');
       }
