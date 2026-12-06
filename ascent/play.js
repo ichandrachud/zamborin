@@ -37,6 +37,7 @@ const SIM = (function () {
     E_WALL: 0.42, E_RUBBER: 0.62, E_FLIP: 0.22,
     REST: 50,             // below this closing speed a contact does not bounce
     WALLS_AGAIN: 8,       // (pass 7) the capsule: how many more times its walls are checked in a step once the ball touched one (collide)
+    WALLS_DEEP: 0.01,     // (pass 7) ... and only a ball left at least this far inside a wall is pushed out again (collide)
     ROLL: 0.35,           // rolling drag while touching something, per second
     PAD_ROLL: 2.8,        // (2026-12-05) the same, rolling along a padded face (the capsule's flipper house: HOUSE_PAD)
     AIR: 0.04,            // drag in the air, per second
@@ -2783,7 +2784,12 @@ const SIM = (function () {
     // a fast ball drawn 1.5 into it for a frame (6 frames in 8 aimer games, 5 in 8 masher; tools vtrace7.js). So in the
     // capsule, once the ball has touched a wall, the plain walls are checked again (K.WALLS_AGAIN times at most, until none holds it),
     // with the same push and bounce: the ball ends where it touches both. Robots, 8 + 8 games: 7 steps more than 1 inside
-    // a wall there (aimer 6, masher 1) -> 0 (tools ov7.js). Room 5 only: rooms 0-4 run step for step as before
+    // a wall there (aimer 6, masher 1) -> 0 (tools ov7.js). Only a ball left K.WALLS_DEEP or more inside a wall: a ball rolling
+    // along two walls (the flipper houses, the inlanes, the lanes) is left a millionth inside one in about a quarter of all
+    // steps, and pushing that out at once instead of next step changed the contact everywhere, not only at the V. In 20 robot
+    // games the overlaps were either under a millionth or over 0.05, nothing between (tools wahist7.js): now the second look
+    // acts about twice a game, at the V, at the left wall's corner (60,580) and now and then on the upper deck (540,300). Room 5
+    // only: rooms 0-4 run step for step as before
     if (w.room === 5 && touched) for (let it = 0; it < K.WALLS_AGAIN; it++) {
       stampN++; let moved = false;
       const hx0 = Math.max(0, Math.floor((w.x - R) / CELL)), hx1 = Math.min(GX - 1, Math.floor((w.x + R) / CELL));
@@ -2799,7 +2805,8 @@ const SIM = (function () {
           t = t < 0 ? 0 : t > 1 ? 1 : t;
           const ex = w.x - (SAX[i] + t * SDX[i]), ey = w.y - (SAY[i] + t * SDY[i]), lim = R + SRAD[i], d2 = ex * ex + ey * ey;
           if (d2 >= lim * lim) continue;
-          const d = Math.sqrt(d2) || 1e-6, nx = ex / d, ny = ey / d;
+          const d = Math.sqrt(d2) || 1e-6; if (lim - d < K.WALLS_DEEP) continue;
+          const nx = ex / d, ny = ey / d;
           w.x += nx * (lim - d); w.y += ny * (lim - d); moved = true;
           const vn = w.vx * nx + w.vy * ny;
           if (vn < 0) { const e = -vn > K.REST ? (SRAD[i] > 0 ? K.E_RUBBER : K.E_WALL) : 0; w.vx -= (1 + e) * vn * nx; w.vy -= (1 + e) * vn * ny; }

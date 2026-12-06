@@ -30,6 +30,8 @@ if (BREAK) {
   // (2026-12-06, capsule pass 7) the capsule's walls checked once a step, as everywhere else: a ball driven into the V at the
   // first D O C K fin is left inside the channel's wall
   K.WALLS_AGAIN = 0;
+  // ... and its second look at every touch, not only for a ball left inside a wall (pass 7's first version)
+  K.WALLS_DEEP = 0;
   // (2026-12-06, capsule pass 7) the docking chute's last drop straight down to its end again, as before its run-out
   if (S.DOCKR) { const r = S.DOCKR; for (let i = 0; i < r.n; i++) if (r.L - r.S[i] < 40) r.Z[i] = Math.max(r.Z[i], 38 * (r.L - r.S[i]) / 40); }
   K.ROCKET_DOOR = false; K.G_BURN = 1; K.G_FLOAT = 1; K.G_UPPER = 1; K.R_HITS = 0; S.STANDS[S.STARS[0]][7] = 'gone';
@@ -912,6 +914,23 @@ if (S.CP.top && S.CP.top.up && S.CP.dock) {
   ok(worst < 0.05, 'the V at the first D O C K fin: ' + n + ' balls driven up into it at 700 to 2500, the deepest any is left inside a wall or post ' + worst.toFixed(2) + ' (under 0.05)' + (at ? ' at speed ' + at[0] + ', ' + at[1] + ', ' + at[2] : ''));
 }
 
+// (pass 7) ... AND ONLY THERE: the capsule's second look at the walls leaves an ordinary contact alone. 40 balls rolled down its
+// inlanes into its flipper houses (a ball along two walls at once), 3 s each with the flippers down, with the second look and
+// without it: the same path to the last bit. Only a ball left 0.01 or more inside a wall is pushed out again; a ball a millionth
+// inside one is left for the next step, as everywhere else in the game (the first version pushed those too, in about a quarter
+// of all steps, and the room played differently)
+if (S.CP.dock && K.WALLS_DEEP != null) {
+  const keep = K.WALLS_AGAIN; let same = 0, n = 0, moved = 0;
+  for (let k = 0; k < 40; k++) {
+    const left = k % 2 === 0, x = (left ? 120 : 420) + (k % 10) * 6, ly = 760 + (k % 7) * 6, vx = left ? 60 : -60, vy = 40 + (k % 5) * 30;
+    const a = capAt(x, ly, vx, vy), b = capAt(x, ly, vx, vy); n++;
+    K.WALLS_AGAIN = 8; for (let i = 0; i < 1440; i++) S.stepOnce(a);
+    K.WALLS_AGAIN = 0; for (let i = 0; i < 1440; i++) S.stepOnce(b);
+    if (a.x === b.x && a.y === b.y && a.vx === b.vx && a.vy === b.vy) same++;
+    if (Math.hypot(a.x - x, a.y - S.ROOMS[5].y0 - ly) > 30) moved++; }
+  K.WALLS_AGAIN = keep;
+  ok(same === n && moved > n / 2, 'the capsule\'s second look at the walls leaves an ordinary contact alone: ' + same + ' of ' + n + ' balls rolled through its inlanes and flipper houses take the same path to the last bit with it and without it (' + moved + ' of them rolled on)');
+}
 
 // (pass 7) THE DOCKING CHUTE LANDS BEFORE ITS END FLAP: it eases down onto the floor short of its end, so the ball riding out of
 // it passes under the flap's bar on the floor, its top no higher than a ball rolling on the floor (30), under a bar 32 high as
