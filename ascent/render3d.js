@@ -898,7 +898,7 @@ export function create(o) {
   const glowMat = (hex, op) => new MeshBasicMaterial({ map: GLOW, color: new Color(hex), transparent: true, opacity: op == null ? 1 : op, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
   const flat = (geo) => geo.rotateX(-Math.PI / 2);
   const atPos = (m, x, y, z) => { m.position.set(x, y, z); return m; };
-  const BIN = { chrome: [], wire: [], rail: [], satin: [], gun: [], steel: [], cab: [], slab: [], slabTop: [], wallSide: [], rubber: [], rubberRed: [], dark: [], iron: [], tube: [], white: [], clearFloor: [], clearWall: [], clearEdge: [], gymFloor: [], gymWall: [], gymEdge: [], hallFloor: [], hallWall: [], hallEdge: [], gymCream: [], simFloor: [], simWall: [], navyDk: [], navyMd: [], navyLt: [] };
+  const BIN = { chrome: [], wire: [], rail: [], satin: [], gun: [], steel: [], cab: [], slab: [], slabTop: [], slabCap: [], slabTopCap: [], wallSide: [], rubber: [], rubberRed: [], dark: [], iron: [], tube: [], white: [], clearFloor: [], clearWall: [], clearEdge: [], gymFloor: [], gymWall: [], gymEdge: [], hallFloor: [], hallWall: [], hallEdge: [], gymCream: [], simFloor: [], simWall: [], navyDk: [], navyMd: [], navyLt: [] };
   const put = (mat, geo) => { BIN[mat].push(geo); return geo; };
   // (2026-11-30) a moulding's edges made of value: the surface darkens as it turns away from the eye, so a rubber ring
   // reads as a round band with dark edges (not a bright line round a plastic: an outline) and a domed top as domed
@@ -1091,7 +1091,7 @@ export function create(o) {
     if (!out.length) return null;
     return [Math.min(...out) - 34, Math.max(...out) + 34];
   };
-  function slab(yb, holes, x0, x1) {
+  function slab(yb, holes, x0, x1, tag) {
     const hs = holes.filter(Boolean).sort((a, b) => a[0] - b[0]), spans = []; let x = x0 == null ? 0 : x0;
     for (const [a, b] of hs) { if (a > x) spans.push([x, a]); x = Math.max(x, b); }
     if (x < (x1 == null ? 600 : x1)) spans.push([x, x1 == null ? 600 : x1]);
@@ -1107,7 +1107,7 @@ export function create(o) {
       if (a === 338) pl.splice(0, 1, [a, yb - 10], [a + 2, yb - 12]);
       prism(top, pl, 0, SLAB_H, { sideGB: side });
       if (soft) sweepFaces(side, [[a, yb], [b, yb]], () => { const o = [[-4, SLAB_H]]; for (let k = 1; k <= 8; k++) { const t = k / 8 * Math.PI / 2; o.push([-4 - 7 * Math.sin(t), SLAB_H - 7 + 7 * Math.cos(t)]); } o.push([-11, 0], [-4, 0]); return o; }, { smooth: true });
-      put('slabTop', top.geo()); put('slab', side.geo());
+      put('slabTop' + (tag || ''), top.geo()); put('slab' + (tag || ''), side.geo());
       const cg = new GB(); tube3(cg, [[a + 2, yb - 12, SLAB_H - 2], [b - 2, yb - 12, SLAB_H - 2]], 2.4, 8, { caps: true }); put('chrome', cg.geo());
       castShadow((c) => c.fillRect(a, yb - 12, b - a, 26), SLAB_H, 0.55, null, yb + 13);
       castShadow((c) => c.fillRect(a, yb - 12, b - a, 26), SLAB_H, 0.55, null, yb - 13);
@@ -1120,7 +1120,8 @@ export function create(o) {
   slab(-2, HPm ? [[262, 338]] : [[SIM.HATCH[0], SIM.HATCH[1]]]);
   // the rocket's: between its rooms, open at the drain and where a way up passes through; whole over the capsule
   for (let r = 4; r < SIM.ROOMS.length; r++) slab(SIM.ROOMS[r].y0 + 1000, [[262, 338], rampCross(SIM.ROOMS[r].y0 + 1000)]);
-  if (SIM.ROOMS.length > 3) slab(SIM.ROOMS[SIM.ROOMS.length - 1].y0, []);
+  // (2026-12-06: the capsule's ceiling in its own Earth blue, capsule copies of the slab's materials, made at the merge below)
+  if (SIM.ROOMS.length > 3) slab(SIM.ROOMS[SIM.ROOMS.length - 1].y0, [], null, null, 'Cap');
   // the chute through each floor: a dark throat between its walls
   for (const yb of [1000, 2000].concat(SIM.ROOMS.slice(4).map((Rm) => Rm.y0 + 1000), HPm && SIM.ROOMS.length > 3 ? [-2] : [])) { const m = new Mesh(flat(new PlaneGeometry(76, 30)), M.dark); m.position.set(WX(300), 0.3, WZ(yb)); scene.add(m); }
 
@@ -5497,16 +5498,18 @@ export function create(o) {
       return out; };
     // the ball's sag on a steep ride: drawn R over its path, a floor at the path stands R (1 / cos - 1) into it
     const sagOf = (A, i) => { const a = A[Math.max(0, i - 1)], b = A[Math.min(A.length - 1, i + 1)], dp = Math.hypot(b[0] - a[0], b[1] - a[1]), dz = Math.abs(b[2] - a[2]), L3 = Math.hypot(dp, dz) || 1; return Math.min(22, R * (L3 / Math.max(dp, 1e-3) - 1)); };
-    // ---- the plan's materials (capsulescene.js MAT): the painting's teal panels, cream quilting, red straps, the chrome bezel ----
-    const quiltC = (() => { const c = cv(256, 256), g = c.getContext('2d'); g.fillStyle = '#B9A988'; g.fillRect(0, 0, 256, 256);
+    // ---- the plan's materials (capsulescene.js MAT): the painting's teal panels, quilting, red straps, the chrome bezel ----
+    // (2026-12-06, the owner: "more bold colour, not so much beige and gray": the capsule's leather, the quilting, the padding's
+    // sides, the couch, the chute's rolls, is the astronaut's suit's orange, in place of cream; the quilt's buttons brass)
+    const quiltC = (() => { const c = cv(256, 256), g = c.getContext('2d'); g.fillStyle = '#7A3210'; g.fillRect(0, 0, 256, 256);
       for (let y = 0; y <= 256; y += 64) for (let x = (y / 64) % 2 ? 32 : 0; x <= 256 + 32; x += 64) {
-        const gr = g.createRadialGradient(x - 8, y - 10, 3, x, y, 40); gr.addColorStop(0, '#FFFAF0'); gr.addColorStop(0.6, '#E4D8BD'); gr.addColorStop(1, '#A8977A'); g.fillStyle = gr;
+        const gr = g.createRadialGradient(x - 8, y - 10, 3, x, y, 40); gr.addColorStop(0, '#FFC48A'); gr.addColorStop(0.6, '#E2701E'); gr.addColorStop(1, '#9C4012'); g.fillStyle = gr;
         g.beginPath(); g.moveTo(x, y - 34); g.quadraticCurveTo(x + 30, y - 30, x + 34, y); g.quadraticCurveTo(x + 30, y + 30, x, y + 34); g.quadraticCurveTo(x - 30, y + 30, x - 34, y); g.quadraticCurveTo(x - 30, y - 30, x, y - 34); g.fill();
-        const bt = g.createRadialGradient(x - 1, y - 35, 0.5, x, y - 34, 3.4); bt.addColorStop(0, '#CDBE9C'); bt.addColorStop(1, '#7F6F52'); g.fillStyle = bt; g.beginPath(); g.arc(x, y - 34, 3, 0, 7); g.fill(); }
+        const bt = g.createRadialGradient(x - 1, y - 35, 0.5, x, y - 34, 3.4); bt.addColorStop(0, '#F2CF73'); bt.addColorStop(1, '#8A6420'); g.fillStyle = bt; g.beginPath(); g.arc(x, y - 34, 3, 0, 7); g.fill(); }
       return c; })();
     const quiltT = ctex(quiltC); quiltT.wrapS = quiltT.wrapT = RepeatWrapping; quiltT.anisotropy = maxAniso;
     const MT = {
-      quilt: std({ map: quiltT, roughness: 0.75 }), cream: std({ color: 0xD8CCAE, roughness: 0.62 }), creamDk: std({ color: 0xA89A7C, roughness: 0.66 }),
+      quilt: std({ map: quiltT, roughness: 0.75 }), leather: std({ color: 0xB8501A, roughness: 0.62 }), creamDk: std({ color: 0xA89A7C, roughness: 0.66 }),
       teal: std({ color: 0x1F5A63, roughness: 0.42, metalness: 0.25 }), tealDk: std({ color: 0x123A41, roughness: 0.5, metalness: 0.2 }), tealLt: std({ color: 0x3C8790, roughness: 0.36, metalness: 0.3 }),
       strap: std({ color: 0xA3271F, roughness: 0.6 }), bezel: std({ color: 0xCFD6DA, roughness: 0.18, metalness: 0.95 }),
       yellow: std({ color: 0xE8B322, roughness: 0.38, metalness: 0.2 }), dark: std({ color: 0x05070A, roughness: 0.9 }), darkDS: std({ color: 0x0A0F14, roughness: 0.8, side: DoubleSide }),
@@ -5562,7 +5565,7 @@ export function create(o) {
     for (const sd of [0, 1]) {
       const S = (p) => [sd ? 600 - p[0] : p[0], F5(p[1])];
       const poly = [[32, -2], [224, -2]].concat(PADL.slice().reverse(), [[32, 320]]).map(S);
-      fpr2(MT.cream, MT.quilt, poly, 0, 54, 3.2, { uvBox: [0, y5, 116, 116], dome: 0.25 });
+      fpr2(MT.leather, MT.quilt, poly, 0, 54, 3.2, { uvBox: [0, y5, 116, 116], dome: 0.25 });
       castShadow((c) => { c.beginPath(); poly.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, 54, 0.55, null, F5(200));
       // the strap: over the top from its back to its face, and down the face; the buckle on top
       const i0 = PADL.findIndex((p) => p[1] < 100), p = PADL[i0], q = PADL[i0 + 1], tx = q[0] - p[0], ty = q[1] - p[1], tl = Math.hypot(tx, ty);
@@ -5773,7 +5776,8 @@ export function create(o) {
     // narrow at the hips by the mouth, high and wide at the shoulders by the bay), buttoned on top; a teal moulded shell round
     // them, standing on the floor from the mouth's two round noses (the physics' posts) to the bay's face; padded head cushions
     // on the bolsters' top ends; a red X harness over the seat to a chrome buckle 2R + 6 over it, the ball passing under ========
-    const CREAM = rimShade(new MeshPhysicalMaterial({ color: 0xE6D8B8, roughness: 0.72, sheen: 0.8, sheenRoughness: 0.45, sheenColor: new Color(0xFFF2D8) }), 0.45);
+    // the capsule's leather (2026-12-06: the suit's orange, was a cream 0xE6D8B8): the couch, the chute's rolled edges, the bolsters
+    const LEATHER = rimShade(new MeshPhysicalMaterial({ color: 0xD8641C, roughness: 0.72, sheen: 0.8, sheenRoughness: 0.45, sheenColor: new Color(0xFFB27A) }), 0.45);
     const crewCouch = (r, sFace) => {
       const pts = rp(r, 1.5, 0, r.L), n = pts.length, plan = pts.map((p) => [p[0], p[1]]), Lr = laterals(plan, false);
       // where the ball can be: its centre on the path (on the table before the mouth), up to latMax across it (LIFE.lat's widest),
@@ -5809,14 +5813,14 @@ export function create(o) {
       // the floor's painting, and the two showed through each other in black flecks)
       let iS0 = 0; while (iS0 < iSE && SEAT[iS0].some((q) => q[1] < 0.35)) iS0++;
       CAPB.info.seatFrom = +S(iS0).toFixed(1);
-      sweep(CREAM, plan.slice(iS0, iSE + 1), (j) => { const i = j + iS0, z = zf(i), w = wi(i), out = SEAT[i].slice();
+      sweep(LEATHER, plan.slice(iS0, iSE + 1), (j) => { const i = j + iS0, z = zf(i), w = wi(i), out = SEAT[i].slice();
         for (let k = 0; k <= 32; k++) out.push([-(w + 1) * (1 - 2 * k / 32), z - 14]); return out; }, { smooth: true, capStrip: true });      // (14 deep: its normals face away from its middle, and a dished top's edges must face up)
       // the bolsters: to 8 short of the bay's face, their ends rounded over (the last half-width of each shrinks to its middle)
       const iBE = iOf(sFace - 8), endK = (i) => { const rr = bw(i) / 2, e = S(i) - (S(iBE) - rr); return e > 0 ? rr * (1 - Math.sqrt(Math.max(0, 1 - (e / rr) * (e / rr)))) : 0; };
       const SHELL = rimShade(std({ color: 0x1F5A63, roughness: 0.4, metalness: 0.25 }), 0.45);
       for (const sd of [1, -1]) {
         const PB = plan.slice(0, iBE + 1);
-        sweep(CREAM, PB, (i) => { const z = zf(i), a = wi(i), b = a + bw(i), e = endK(i), c = (a + b) / 2, rr = Math.max(0.4, (b - a) / 2 - e), top = z + bh(i) - e, out = [[sd * (c - rr), z - 4]];
+        sweep(LEATHER, PB, (i) => { const z = zf(i), a = wi(i), b = a + bw(i), e = endK(i), c = (a + b) / 2, rr = Math.max(0.4, (b - a) / 2 - e), top = z + bh(i) - e, out = [[sd * (c - rr), z - 4]];
           for (let k = 0; k <= 10; k++) { const t = Math.PI - k / 10 * Math.PI; out.push([sd * (c + Math.cos(t) * rr), top + Math.sin(t) * rr]); } out.push([sd * (c + rr), z - 4]); return out; }, { smooth: true });
         // the shell: from under the floor up round the bolster's foot to a rolled lip; on to the bay's face (where this side's
         // middle crosses it), its lip let down into the deck there
@@ -5827,8 +5831,8 @@ export function create(o) {
         // the nose at the mouth (the physics' post, CP.life.nose): the bolster's round front end on the shell's
         const g = r.gate[sd > 0 ? 0 : 1], NR = CP.life.nose, nt = zf(0) + bh(0) + bw(0) / 2 - NR, base = zf(0) + 2.5;
         bake(SHELL, new CylinderGeometry(NR, NR, base + 1, 28), g[0], g[1], (base - 1) / 2);
-        bake(CREAM, new CylinderGeometry(NR, NR, nt - base, 28), g[0], g[1], (nt + base) / 2);
-        bake(CREAM, new SphereGeometry(NR, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2), g[0], g[1], nt);
+        bake(LEATHER, new CylinderGeometry(NR, NR, nt - base, 28), g[0], g[1], (nt + base) / 2);
+        bake(LEATHER, new SphereGeometry(NR, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2), g[0], g[1], nt);
         inv('post', g[0], g[1], 'crew couch nose');
       }
       // tufting: buttons along the bolsters' tops, and on the seat where the ball passes clear of them (near the bolsters from
@@ -5843,7 +5847,7 @@ export function create(o) {
       }
       // the head cushions: on the bolsters' top ends, the ball passing between them
       for (const sd of [1, -1]) { const i = iOf(S(iBE) - 14), c = wi(i) + bw(i) / 2, q = side(i, sd * c), t = [plan[i + 1][0] - plan[i - 1][0], plan[i + 1][1] - plan[i - 1][1]];
-        const hc = new Mesh(new RoundedBoxGeometry(22, 12, bw(i), 4, 4.5), CREAM); hc.position.set(WX(q[0]), zf(i) + bh(i) + bw(i) / 2 - 3 + 6, WZ(q[1])); hc.rotation.set(0, Math.atan2(-t[1], t[0]), 0); scene.add(hc); }
+        const hc = new Mesh(new RoundedBoxGeometry(22, 12, bw(i), 4, 4.5), LEATHER); hc.position.set(WX(q[0]), zf(i) + bh(i) + bw(i) / 2 - 3 + 6, WZ(q[1])); hc.rotation.set(0, Math.atan2(-t[1], t[0]), 0); scene.add(hc); }
       // the harness: two red straps from each bolster crossing over the seat to a round chrome buckle, 2R + 6 over the seat
       // (2R + 6 over the seat under it, and higher if it must be: a ball further up the slope stands higher, so the buckle and
       // every strap clear the top of every place of the ball by 1.5)
@@ -5905,7 +5909,7 @@ export function create(o) {
         // there, so the ball ends at the chute's end line: a full ball AT the end stood 3.5 past it, 1.1 into a ball coming down the
         // orbit past the chute's end (the physics' end post keeps it 17 off), tools bt-bots7)
         const iR = (() => { let k = n - 1; if (D.land && SIM.CAP.bolsterUp && sd !== (Lr[n - 1][0] > 0 ? 1 : -1)) while (k > 0 && S(k) > r.L - RR) k--; return k; })();
-        sweep(CREAM, plan.slice(0, iR + 1), (i) => { const sv = S(i), c = (inW(sv) + outF(sv)) / 2, t = rim(i), out = [[sd * (c - RR), t - 0.6]];
+        sweep(LEATHER, plan.slice(0, iR + 1), (i) => { const sv = S(i), c = (inW(sv) + outF(sv)) / 2, t = rim(i), out = [[sd * (c - RR), t - 0.6]];
           for (const q of arc(c, t, RR, Math.PI, 0, 10)) out.push([sd * q[0], q[1]]); out.push([sd * (c + RR), t - 0.6]); return out; }, { smooth: true });
         // brass buttons along the rolls' tops, as on the left orbit's bolster it runs into
         { const brass = std({ color: 0xB08A3A, metalness: 0.8, roughness: 0.3 }); for (let i = 8; i < n - 4; i += 9) { const c = sd * (inW(S(i)) + outF(S(i))) / 2; bake(brass, new SphereGeometry(1.4, 10, 6), plan[i][0] + Lr[i][0] * c, plan[i][1] + Lr[i][1] * c, rim(i) + RR - 0.2); } }
@@ -5913,11 +5917,11 @@ export function create(o) {
         // proud of it)
         tube(M.chrome, plan.map((p, i) => [p, i]).filter(([p, i]) => S(i) >= r.lowIn + 4 && S(i) <= LO - 4).map(([p, i]) => { const o = sd * (outF(S(i)) + 0.3), t = rim(i) - 1.6; return [p[0] + Lr[i][0] * o, p[1] + Lr[i][1] * o, t]; }), 0.8, 8);
         // the bolster's round ends: at the nose it runs into the nose's cap; at the lip a cream ball closes it
-        { const i = iR, c = sd * (inW(S(i)) + outF(S(i))) / 2; bake(CREAM, new SphereGeometry(RR, 16, 10), plan[i][0] + Lr[i][0] * c, plan[i][1] + Lr[i][1] * c, rim(i)); }
+        { const i = iR, c = sd * (inW(S(i)) + outF(S(i))) / 2; bake(LEATHER, new SphereGeometry(RR, 16, 10), plan[i][0] + Lr[i][0] * c, plan[i][1] + Lr[i][1] * c, rim(i)); }
         // the nose (the physics' post, CP.dramp.nose): a teal column, its cream cap the bolster's front end
         const g = r.gate[sd > 0 ? 0 : 1], NR = D.nose, top = rim(0);
         bake(SHELL, new CylinderGeometry(NR, NR, top + 2, 28), g[0], g[1], (top - 2) / 2);
-        bake(CREAM, new SphereGeometry(NR, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2), g[0], g[1], top);
+        bake(LEATHER, new SphereGeometry(NR, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2), g[0], g[1], top);
         inv('post', g[0], g[1], 'docking ramp nose');
       }
       // the lip at its end: the bed's edge rolled down, under the ball's path where it leaves
@@ -5966,9 +5970,9 @@ export function create(o) {
         // (its body bw either side; from the chute's wall, 7 thick, it widens over its first 12 to the physics' 2 bw)
         const w0 = (outF(S(e)) - inW(S(e))) / 2; let acc = 0; const half = up.map((p, k) => { if (k) acc += Math.hypot(p[0] - up[k - 1][0], p[1] - up[k - 1][1]); return T.uw ? T.uw : w0 + (bw - w0) * ss(0, 12, acc); });
         sweep(SHELL, up, (k) => { const hw = half[k], t = H - 0.6, rb = 2.5, out = [[hw, 0], [hw, t - rb]]; for (const q of arc(hw - rb, t - rb, rb, 0, Math.PI / 2, 4)) out.push(q); for (const q of arc(-hw + rb, t - rb, rb, Math.PI / 2, Math.PI, 4)) out.push(q); out.push([-hw, 0]); return out.reverse(); }, { smooth: true });
-        sweep(CREAM, up, () => { const out = [[RR, H - 0.6]]; for (const q of arc(0, H, RR, 0, Math.PI, 10)) out.push(q); out.push([-RR, H - 0.6]); return out.reverse(); }, { smooth: true });
+        sweep(LEATHER, up, () => { const out = [[RR, H - 0.6]]; for (const q of arc(0, H, RR, 0, Math.PI, 10)) out.push(q); out.push([-RR, H - 0.6]); return out.reverse(); }, { smooth: true });
         { const brass = std({ color: 0xB08A3A, metalness: 0.8, roughness: 0.3 }); for (let k = 14; k < up.length - 2; k += 14) bake(brass, new SphereGeometry(1.4, 10, 6), up[k][0], up[k][1], H + RR - 0.2); }
-        { const q = T.uw ? P5(T.end) : up[up.length - 1]; bake(CREAM, new SphereGeometry(RR, 16, 10), q[0], q[1], H); bake(SHELL, new CylinderGeometry(bw, bw, H - 2.5, 24), q[0], q[1], (H - 2.5) / 2); bake(SHELL, new SphereGeometry(bw, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 2.5 / bw, 1), q[0], q[1], H - 2.5); }
+        { const q = T.uw ? P5(T.end) : up[up.length - 1]; bake(LEATHER, new SphereGeometry(RR, 16, 10), q[0], q[1], H); bake(SHELL, new CylinderGeometry(bw, bw, H - 2.5, 24), q[0], q[1], (H - 2.5) / 2); bake(SHELL, new SphereGeometry(bw, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 2.5 / bw, 1), q[0], q[1], H - 2.5); }
         castShadow((c) => { c.lineWidth = 2 * (T.uw || bw); c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath(); up.forEach(([x, y], k) => (k ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); }, H, 0.4, null, up[0][1]);
         CAPB.info.landing = { web: [+web[0][1].toFixed(1), +web[web.length - 1][1].toFixed(1)], webTop: [+webTop[0].top.toFixed(1), +webTop[webTop.length - 1].top.toFixed(1)], upFrom: W0.map((v) => +v.toFixed(1)), H: +H.toFixed(1), joinGap: +L0.toFixed(1) };
         inv('guide', 100, F5(300), 'docking chute web'); inv('guide', up[Math.floor(up.length / 2)][0], up[Math.floor(up.length / 2)][1], 'left orbit wall');
@@ -6312,10 +6316,10 @@ export function create(o) {
       // (pass 5: split in two, CP.top.low / CP.top.up, it is drawn with the docking chute, as its web and its channel's wall)
       if (!SIM.CAP.bolsterUp) {
       const T = CP.top, BL = SIM.CAP.bolster.map(P5), BH = 24;
-      sweep(CREAM, BL, () => softProf(T.bw, 0, BH));
+      sweep(LEATHER, BL, () => softProf(T.bw, 0, BH));
       const brass = std({ color: 0xB08A3A, metalness: 0.8, roughness: 0.3 });
       for (let i = 2; i < BL.length - 1; i += 3) bake(brass, new SphereGeometry(1.5, 10, 6), BL[i][0], BL[i][1], BH + 0.5);
-      for (const q of [BL[0], BL[BL.length - 1]]) { bake(CREAM, new CylinderGeometry(T.bw, T.bw, BH - T.bw, 20), q[0], q[1], (BH - T.bw) / 2); bake(CREAM, new SphereGeometry(T.bw, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), q[0], q[1], BH - T.bw); }
+      for (const q of [BL[0], BL[BL.length - 1]]) { bake(LEATHER, new CylinderGeometry(T.bw, T.bw, BH - T.bw, 20), q[0], q[1], (BH - T.bw) / 2); bake(LEATHER, new SphereGeometry(T.bw, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), q[0], q[1], BH - T.bw); }
       castShadow((c) => { c.lineWidth = T.bw * 2; c.lineCap = c.lineJoin = 'round'; c.beginPath(); BL.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); }, BH, 0.4, null, BL[0][1]);
       }
       inv('guide', 90, F5(200), 'left orbit');
@@ -7709,6 +7713,8 @@ export function create(o) {
   // (SHADOWS: one draw call per material per ROOM, so that the shadow map draws only the rooms its camera sees, and so does the
   // game's camera: merged over the whole machine, every part of every room went through both every frame)
   const LATE = (k) => k === 'tube' || k === 'clearFloor' || k === 'clearWall' || k === 'gymFloor' || k === 'gymWall' || k === 'hallFloor' || k === 'hallWall' || k === 'simFloor' || k === 'simWall';
+  // the capsule's ceiling (2026-12-06, bold colour): the slab's painted steel in the painting's Earth blue, its top lighter
+  M.slabCap = std({ color: 0x1E3F75, roughness: 0.62, metalness: 0.3 }); M.slabTopCap = std({ color: 0x2F64B0, roughness: 0.5, metalness: 0.35 });
   if (SHD.on) for (const k in BIN) { const by = new Map(); for (const g of BIN[k]) { if (!g.boundingBox) g.computeBoundingBox(); const cy = (g.boundingBox.min.z + g.boundingBox.max.z) / 2 + 1500, r0 = SIM.roomOf(cy), r = r0 === 5 ? 5 + capBand(cy) / 10 : r0; if (!by.has(r)) by.set(r, []); by.get(r).push(g); }
     if (by.size > 1) { BIN[k] = []; for (const [r, list] of by) { const m = new Mesh(merge(list), M[k]); m.userData.room = Math.floor(r); if (LATE(k)) m.renderOrder = 3; scene.add(m); } } }
   for (const k in BIN) if (BIN[k].length) { const mesh = new Mesh(merge(BIN[k]), M[k]); if (LATE(k)) mesh.renderOrder = 3; scene.add(mesh); }
