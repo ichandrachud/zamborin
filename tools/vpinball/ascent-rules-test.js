@@ -27,6 +27,9 @@ if (BREAK) {
   K.DIVE_WAIT = 0;
   // (2026-12-06, capsule pass 6) the capsule's dip pulling eight times as hard: it must then trap a ball
   if (S.DIP) S.DIP.k *= 8;
+  // (2026-12-06, capsule pass 7) the capsule's walls checked once a step, as everywhere else: a ball driven into the V at the
+  // first D O C K fin is left inside the channel's wall
+  K.WALLS_AGAIN = 0;
   K.ROCKET_DOOR = false; K.G_BURN = 1; K.G_FLOAT = 1; K.G_UPPER = 1; K.R_HITS = 0; S.STANDS[S.STARS[0]][7] = 'gone';
   // the engines' rules kit: no ball save, pumps that never spin, no window for the second arm, a fuel line that never
   // counts, a ladder and a multiplier and levels that fall at once, no combo, no skill shot, vents never lit, the gauges
@@ -887,6 +890,26 @@ if (S.DIP) {
     const kk = S.DIP.k, [dM, dD, dO] = throwUp(); S.DIP.k = 0; const [fM, fD, fO] = throwUp(); S.DIP.k = kk;
     ok(dM > fM + 5 && dO > 0 && dD - dO > fD - fO + 5, 'the dip is real: rolled up into it at 760 the ball crosses its middle at ' + dM.toFixed(0) + ' (a flat floor ' + fM.toFixed(0) + '); climbing out of its far side (ly ' + lD + ' to ' + lO + ') it loses ' + (dD - dO).toFixed(0) + ' (flat ' + (fD - fO).toFixed(0) + ')'); }
 }
+
+
+// (pass 7) THE V AT THE FIRST D O C K FIN: the channel's inner wall (CP.top.up) meets the first fin in a V narrower than a ball.
+// A ball driven up into it, fast, is pushed out of both and left inside neither: 240 throws from below it at its apex, 700 to
+// 2500 a second, and after every step the deepest it lies inside any wall or post there is under 0.05 (before pass 7: 1.8)
+if (S.CP.top && S.CP.top.up && S.CP.dock) {
+  const y5 = S.ROOMS[5].y0, fx = S.CP.dock.xs[0], ax = fx - S.CP.dock.fin - K.R;
+  const segs = S.SEG.filter((s) => s[4] === 0 && !(s[7] >= 1) && Math.min(s[0], s[2]) < fx + 25 && Math.max(s[0], s[2]) > fx - 90 && Math.min(s[1], s[3]) < y5 + 140 && Math.max(s[1], s[3]) > y5 + 20);
+  const posts = S.CIRC.filter((c) => c[0] < fx + 25 && c[0] > fx - 90 && c[1] < y5 + 140 && c[1] > y5 + 20);
+  const inside = (w) => { let o = 0; for (const s of segs) { const dx = s[2] - s[0], dy = s[3] - s[1], l2 = dx * dx + dy * dy || 1e-9; let t = ((w.x - s[0]) * dx + (w.y - s[1]) * dy) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t;
+      o = Math.max(o, K.R + s[6] - Math.hypot(w.x - s[0] - t * dx, w.y - s[1] - t * dy)); }
+    for (const c of posts) o = Math.max(o, K.R + c[2] - Math.hypot(w.x - c[0], w.y - c[1])); return o; };
+  let worst = 0, at = null, n = 0;
+  for (const v of [700, 1300, 1900, 2500]) for (let k = 0; k < 60; k++) {
+    const sx = ax - 26 + (k % 10) * 2.8, sly = 104 + Math.floor(k / 10) * 3, tx = ax - 4 + (k % 4) * 2.2, tly = 78 + (k % 5) * 3, d = Math.hypot(tx - sx, tly - sly);
+    const w = capAt(sx, sly, v * (tx - sx) / d, v * (tly - sly) / d); n++;
+    for (let i = 0; i < 48; i++) { S.stepOnce(w); if (w.phase !== 'play' || w.room !== 5 || w.rail >= 0 || w.hold >= 0) break; const o = inside(w); if (o > worst) { worst = o; at = [v, +w.x.toFixed(1), +(w.y - y5).toFixed(1)]; } } }
+  ok(worst < 0.05, 'the V at the first D O C K fin: ' + n + ' balls driven up into it at 700 to 2500, the deepest any is left inside a wall or post ' + worst.toFixed(2) + ' (under 0.05)' + (at ? ' at speed ' + at[0] + ', ' + at[1] + ', ' + at[2] : ''));
+}
+
 
 console.log('height');
 { const w = at(300, 2500); S.stepOnce(w); ok(Math.abs(S.heightM(w.g.minY) - 5) < 0.01, 'a ball at y 2500 has climbed 5.0 m'); }
