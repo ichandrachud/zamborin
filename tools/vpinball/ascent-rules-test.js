@@ -30,6 +30,8 @@ if (BREAK) {
   // (2026-12-06, capsule pass 7) the capsule's walls checked once a step, as everywhere else: a ball driven into the V at the
   // first D O C K fin is left inside the channel's wall
   K.WALLS_AGAIN = 0;
+  // (2026-12-06, capsule pass 7) the docking chute's last drop straight down to its end again, as before its run-out
+  if (S.DOCKR) { const r = S.DOCKR; for (let i = 0; i < r.n; i++) if (r.L - r.S[i] < 40) r.Z[i] = Math.max(r.Z[i], 38 * (r.L - r.S[i]) / 40); }
   K.ROCKET_DOOR = false; K.G_BURN = 1; K.G_FLOAT = 1; K.G_UPPER = 1; K.R_HITS = 0; S.STANDS[S.STARS[0]][7] = 'gone';
   // the engines' rules kit: no ball save, pumps that never spin, no window for the second arm, a fuel line that never
   // counts, a ladder and a multiplier and levels that fall at once, no combo, no skill shot, vents never lit, the gauges
@@ -910,6 +912,15 @@ if (S.CP.top && S.CP.top.up && S.CP.dock) {
   ok(worst < 0.05, 'the V at the first D O C K fin: ' + n + ' balls driven up into it at 700 to 2500, the deepest any is left inside a wall or post ' + worst.toFixed(2) + ' (under 0.05)' + (at ? ' at speed ' + at[0] + ', ' + at[1] + ', ' + at[2] : ''));
 }
 
+
+// (pass 7) THE DOCKING CHUTE LANDS BEFORE ITS END FLAP: it eases down onto the floor short of its end, so the ball riding out of
+// it passes under the flap's bar on the floor, its top no higher than a ball rolling on the floor (30), under a bar 32 high as
+// the room's other low flaps (before pass 7 it was still coming down there: its top up to 36.1, the bar 39 high)
+if (S.DOCKR && S.CP.dramp && S.CP.dramp.land) {
+  const r = S.DOCKR, G = S.GATES.find((g) => g.rail === r.id), ex = (G.a[0] + G.b[0]) / 2, ey = (G.a[1] + G.b[1]) / 2; let top = 0;
+  for (let s = r.L - 80; s <= r.L + 1e-9; s += 0.05) { const p = S.railPos(r, s), d = (p[0] - ex) * G.n[0] + (p[1] - ey) * G.n[1]; if (Math.abs(d) < K.R) top = Math.max(top, p[2] + K.R + Math.sqrt(K.R * K.R - d * d)); }
+  ok(top <= 30.05 && r.Z[r.n - 1] === 0, 'the docking chute lands before its end flap: the ball\'s top under the flap\'s bar ' + top.toFixed(2) + ' (a ball on the floor: 30; the bar 32 high)');
+}
 
 console.log('height');
 { const w = at(300, 2500); S.stepOnce(w); ok(Math.abs(S.heightM(w.g.minY) - 5) < 0.01, 'a ball at y 2500 has climbed 5.0 m'); }

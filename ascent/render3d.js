@@ -1795,7 +1795,9 @@ export function create(o) {
     // (pass 5: the docking chute's flap where it lands, in the chute's own teal: the chute's end, not a part of its own)
     const chuteEnd = SIM.DOCKR && G.rail === SIM.DOCKR.id && SIM.CP.dramp && SIM.CP.dramp.land;
     // (and its bar 39 up, the flap 33 long: the ball comes down the chute's last slope under it, its top up to 36.2 there)
-    const dk = onDeckFlap(G), g = hinged(G.a[0], G.a[1], G.b[0], G.b[1], dk ? 33 : chuteEnd ? 39 : low ? 32 : 30, dk ? 27 : chuteEnd ? 33 : low ? 26 : 24, chuteEnd ? std({ color: 0x1F5A63, roughness: 0.4, metalness: 0.25 }) : std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 }), hall ? HPm.deck : dk || 0, pr); g.G = G; gates.push(g); }
+    // (pass 7, 2026-12-06: the chute now eases onto the floor before its end (SIM rail's run-out, CP.dramp.run), so the ball
+    // rolls out on the floor under it: its bar 32 up and the flap 26 long, as the room's other low flaps; tools barclear7.js)
+    const dk = onDeckFlap(G), g = hinged(G.a[0], G.a[1], G.b[0], G.b[1], dk ? 33 : low || chuteEnd ? 32 : 30, dk ? 27 : low || chuteEnd ? 26 : 24, chuteEnd ? std({ color: 0x1F5A63, roughness: 0.4, metalness: 0.25 }) : std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 }), hall ? HPm.deck : dk || 0, pr); g.G = G; gates.push(g); }
   // across the neck's ramp, over the flap: the ball pushes it up the ramp (and back, if it rolls back)
   let neckGate = null;
   {

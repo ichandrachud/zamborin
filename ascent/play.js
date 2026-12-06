@@ -804,7 +804,7 @@ const SIM = (function () {
     // dropped over it: none rests, the longest stays 4.3 s (tools diprest6.js, dipdrop.js); the only balance point left is the
     // exact top of a post, which every round post on a sloping table has)
     dip: { s: 0.075, L0: 5, sb: 2, U0: 10, p: 12, k: 8.64, cell: 2.5 },
-    dramp: { half: 40, nose: 5, skirtW: 22, land: true, pts: [[192, 648, 0], [188.49, 638.42, 3.9], [179.27, 610.13, 13.0], [177.05, 580.28, 28.7], [178.23, 550.31, 37.1], [179.29, 520.33, 40.7], [179.11, 490.33, 42.0], [176.33, 460.48, 42.0], [170.33, 431.1, 42.0], [161.72, 402.37, 42.0], [151.85, 374.04, 42.0], [141.77, 345.78, 42.0], [133.14, 317.06, 42.0], [129.4, 299.46, 42.0], [123.86, 269.97, 40.0], [121.47, 257.2, 39.0], [113.92, 216.9, 0.0]] },
+    dramp: { half: 40, nose: 5, skirtW: 22, land: true, run: 4, pts: [[192, 648, 0], [188.49, 638.42, 3.9], [179.27, 610.13, 13.0], [177.05, 580.28, 28.7], [178.23, 550.31, 37.1], [179.29, 520.33, 40.7], [179.11, 490.33, 42.0], [176.33, 460.48, 42.0], [170.33, 431.1, 42.0], [161.72, 402.37, 42.0], [151.85, 374.04, 42.0], [141.77, 345.78, 42.0], [133.14, 317.06, 42.0], [129.4, 299.46, 42.0], [123.86, 269.97, 40.0], [121.47, 257.2, 39.0], [113.92, 216.9, 0.0]] },
   };
   // (tools may try other top halves: ASCENT_CP, a JSON object of CP's keys to replace, read only under Node)
   if (typeof process !== 'undefined' && process.env && process.env.ASCENT_CP) Object.assign(CP, JSON.parse(process.env.ASCENT_CP));
@@ -1342,6 +1342,18 @@ const SIM = (function () {
         P3[i][2] = Math.max(P3[i][2] || 0, K.RAMP_CLEAR * Math.min(1, def.mouth ? sx[i] / K.RAMP_RISE : 1, def.endHigh ? 1 : (Lx - sx[i]) / K.RAMP_DROP));
       }
     }
+    // A RUN-OUT (pass 7, 2026-12-06, def.run: the capsule's docking chute, which lands on the floor). The chute's last drop came
+    // straight down to its end, so a ball leaving it was still coming down as it passed under its end flap: its top up to 36.1
+    // in the flap's bar's plane, and the bar had to stand 39 high, the room's other flaps 30 to 32. From where it last stands
+    // RAMP_CLEAR high (its walled low stretch begins there, lowOut, unchanged) it now eases down onto the floor by `run` from its
+    // end, meeting the floor flat, its slope at the top kept: the ball rolls out on the floor under a bar 32 high, as under the
+    // room's other low flaps. Its plan (x, y) is unchanged
+    if (solid && def.run != null) {
+      const sx = [0]; for (let i = 1; i < P3.length; i++) sx.push(sx[i - 1] + Math.hypot(P3[i][0] - P3[i - 1][0], P3[i][1] - P3[i - 1][1]));
+      const Lx = sx[sx.length - 1]; let iL = P3.length - 1; while (iL > 0 && !(P3[iL][2] >= K.RAMP_CLEAR)) iL--;
+      const D1 = Lx - sx[iL], z1 = P3[iL][2], s1 = (P3[iL - 1][2] - P3[iL + 1][2]) / (sx[iL + 1] - sx[iL - 1]), k = Math.max(0, Math.min(3, s1 * (D1 - def.run) / z1));
+      for (let i = iL + 1; i < P3.length; i++) { const u = Math.max(0, Math.min(1, (Lx - sx[i] - def.run) / (D1 - def.run))); P3[i][2] = z1 * ((3 - k) * u * u + (k - 2) * u * u * u); }
+    }
     const n = P3.length, X = new Float64Array(n), Y = new Float64Array(n), Z = new Float64Array(n), S = new Float64Array(n);
     for (let i = 0; i < n; i++) { X[i] = P3[i][0]; Y[i] = P3[i][1]; Z[i] = P3[i][2] || 0; if (i) S[i] = S[i - 1] + dist3(P3[i - 1], P3[i]); }
     const r = Object.assign({ id: RAILS.length, n, X, Y, Z, S, L: S[n - 1], pts: P3 }, def);
@@ -1599,7 +1611,7 @@ const SIM = (function () {
   TRACK.rk = -1;
   // MODEL B (pass 3): THE DOCKING RAMP (CP.dramp), floor 0 to floor 0, its end high: no drop at its end, the ball leaves its lip.
   // Its noses: round posts on the mouth's two gate points, so a ball off the middle meets a curve, not an edge
-  const DOCKR = CP.dramp ? (() => { const D = CP.dramp, r = rail({ name: 'dramp', mouth: D.half, skirtW: D.skirtW, fl0: 0, fl1: 0, endHigh: !D.land, pts: D.pts.map(([x, ly, z]) => [x, RY(5, ly), z]) });
+  const DOCKR = CP.dramp ? (() => { const D = CP.dramp, r = rail({ name: 'dramp', mouth: D.half, skirtW: D.skirtW, fl0: 0, fl1: 0, endHigh: !D.land, run: D.land ? D.run : null, pts: D.pts.map(([x, ly, z]) => [x, RY(5, ly), z]) });
     for (const g of r.gate) post(g[0], g[1], D.nose, false, 0); r.rk = -1;
     // (its mouth's flare: the outer faces, from each nose in to the sides' walls at skirtIn, an S; what a ball beside the mouth
     // meets is the moulding drawn there. outW(sv): the outer face's offset from the path)
