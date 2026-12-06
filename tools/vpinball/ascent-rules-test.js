@@ -193,7 +193,8 @@ const facing = (T, d, v) => at(T[0] + T[5] * d, T[1] + T[6] * d, -T[5] * v, -T[6
 { // every room's pop bumpers kick
   // (the gym's corner one, under the balcony's top beside the pier, is struck from below)
   // (the hall's beacons, on its gallery under the S I M lanes, are struck from the side)
-  let k = 0; S.BUMPERS.forEach(([x, y, r, rm], i) => { const below = i === 8 || i === 2, sd = rm === 2 && Math.hypot(x - r - 32 - 300, y - 352) < S.HP.faceR + 20 ? -1 : 1, w = rm === 2 ? at(x - sd * (r + 32), y, sd * 500, 0) : at(i === 2 ? x - 14 : x, below ? y + r + 55 : y - r - 40, 0, below ? -600 : 500); if (S.GANTRY.includes(i) || rm === 2 || S.BOTTLES.includes(i) || S.FANS.includes(i)) w.fl = 1; run(w, 0.3); if (w.bumpT[i] > 0) k++; }); ok(k === S.BUMPERS.length, 'all ' + S.BUMPERS.length + ' pop bumpers kick (' + k + ')'); }
+  // (the capsule's top thruster, 2026-12-06: 40 over it is inside the room's top wall, so it is hit from the side, as the hall's are)
+  let k = 0; S.BUMPERS.forEach(([x, y, r, rm], i) => { const below = i === 8 || i === 2, side = rm === 5 && S.THRUSTERS && i === S.THRUSTERS[0], sd = rm === 2 && Math.hypot(x - r - 32 - 300, y - 352) < S.HP.faceR + 20 ? -1 : 1, w = rm === 2 || side ? at(x - sd * (r + 32), y, sd * 500, 0) : at(i === 2 ? x - 14 : x, below ? y + r + 55 : y - r - 40, 0, below ? -600 : 500); if (S.GANTRY.includes(i) || rm === 2 || S.BOTTLES.includes(i) || S.FANS.includes(i)) w.fl = 1; run(w, 0.3); if (w.bumpT[i] > 0) k++; }); ok(k === S.BUMPERS.length, 'all ' + S.BUMPERS.length + ' pop bumpers kick (' + k + ')'); }
 { // the ways up end in one-way gates: the ball pushes out into the room above
   const w = atMouth(2600); run(w, 6, (q) => q.room === 1 && q.rail < 0); run(w, 0.3); ok(w.gateT.some((t) => t > 0), 'the gym\'s ramp pushes the ball out through its gate into the tank'); }
 { // a ball rolling down the wall onto an outlane's deflector rolls off its tip, never rests there (the gym's left one is the
@@ -782,7 +783,7 @@ console.log('solid ramps');
     for (let i = 0; i < r.n; i++) if (r.Z[i] < K.RAMP_CLEAR && r.S[i] > r.lowIn && r.S[i] < r.lowOut && r !== S.TUBE) { bad.push(r.name + '@' + r.S[i].toFixed(0)); break; } }
   // (the capsule's orbit since 2026-12-05 is a trough sunk in the floor and a ride under the window's glass, walled by curbs: no
   // longer a ramp over the table)
-  ok(bad.length === 0 && S.RAILS.filter((r) => r.solid).length === 10, 'every ramp (the loop the eighth, the gym\'s running track the ninth, the capsule\'s life support ramp the tenth; the hoist, its feed, the lines under the floors and the capsule\'s orbit are lifts) is ' + K.RAMP_CLEAR + ' over the table except at its walled ends' + (bad.length ? ' (low: ' + bad.join(', ') + ')' : '')); }
+  ok(bad.length === 0 && S.RAILS.filter((r) => r.solid).length === (S.DOCKR ? 11 : 10), 'every ramp (the loop the eighth, the gym\'s running track the ninth, the capsule\'s life support ramp the tenth, its docking ramp the eleventh (model B); the hoist, its feed, the lines under the floors and the capsule\'s orbit are lifts) is ' + K.RAMP_CLEAR + ' over the table except at its walled ends' + (bad.length ? ' (low: ' + bad.join(', ') + ')' : '')); }
 // a ball thrown at a ramp's low end, square to it, from each side that has room: it comes back, never through
 const sideOf = (r, sv) => { const p = S.railPos(r, sv), q = S.railPos(r, sv + 3), a = S.railPos(r, sv - 3), tx = q[0] - a[0], ty = q[1] - a[1], l = Math.hypot(tx, ty); return { p, nx: ty / l, ny: -tx / l }; };
 const clearAt = (x, y, rid) => S.SEG.every((g) => { if (g[5] === -2) return true; const dx = g[2] - g[0], dy = g[3] - g[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - g[0]) * dx + (y - g[1]) * dy) / l2)); return Math.hypot(x - g[0] - t * dx, y - g[1] - t * dy) > K.R + g[6] + 2; })
@@ -812,6 +813,21 @@ console.log('the capsule: the scrubbers\' corner (2026-12-06, pass 2)');
     const a = rnd() * Math.PI * 2, v = rnd() * 700, w = capAt(x, ly, Math.cos(a) * v, Math.sin(a) * v, 1); let st = 0;
     for (let i = 0; i < HZ * 8; i++) { S.stepOnce(w); if (w.phase !== 'play' || w.rail >= 0 || w.hold >= 0) break; const near = w.fl === 1 && Math.hypot(w.x - 520, w.y - y5 - 360) < 60; st = near ? st + 1 / HZ : 0; worst = Math.max(worst, st); } }
   ok(worst < 6, 'no ball circles in the scrubbers\' corner: the longest of 2000 drops ' + worst.toFixed(1) + ' s (under 6)'); }
+
+console.log('the capsule: the docking ramp (model B, pass 3)');
+// MODEL B (2026-12-06): a ball rolled into the docking ramp's mouth on its line rides it, scores, and drops off its lip into the
+// left orbit going up, over the top to the D O C K lanes; it is lit while a kickback is down ('kick'), the thrusters under 5x
+// ('level'), and never with both kickbacks armed
+{ const r = S.DOCKR, y5 = S.ROOMS[5].y0;
+  let rode = false, off = null, top = false;
+  if (r) { const w = capAt(r.X[0] - r.t0[0] * 30, r.Y[0] - y5 - r.t0[1] * 30, r.t0[0] * 900, r.t0[1] * 900); const pts = w.g.points;
+    run(w, 4, (q) => { if (q.rail === r.id) rode = true; if (rode && !off && q.rail < 0) off = { x: q.x, ly: q.y - y5, vy: q.vy, z: q.z, fl: q.fl }; if (off && q.y - y5 < 125) top = true; return top; });
+    rode = rode && w.stats.E.dramps === 1 && w.g.points - pts >= K.DRAMP_PTS; }
+  ok(r && rode && off && off.x < 100 && off.ly < 330 && off.vy < 0 && off.fl === 0 && top, 'the docking ramp: a ball up its mouth rides it, scores ' + K.DRAMP_PTS + ', drops off its lip into the left orbit going up' + (off ? ' (' + off.x.toFixed(0) + ', ' + off.ly.toFixed(0) + ')' : '') + ' and goes on over the top');
+  const w = capAt(300, 860, 0, 0), was = K.DOCK_WIN, lit = [];
+  w.g.kick = [1, 1]; lit.push(S.dockLit ? S.dockLit(w) : null); w.g.kick = [0, 1]; lit.push(S.dockLit ? S.dockLit(w) : null);
+  K.DOCK_WIN = 'level'; w.g.C.thrLv = 0; lit.push(S.dockLit ? S.dockLit(w) : null); w.g.C.thrLv = 3; lit.push(S.dockLit ? S.dockLit(w) : null); K.DOCK_WIN = was;
+  ok(lit.join() === 'false,true,true,false', 'the docking ramp is lit while a kickback is down (kick) and the thrusters are under 5x (level), not with both kickbacks armed (' + lit.join() + ')'); }
 
 console.log('height');
 { const w = at(300, 2500); S.stepOnce(w); ok(Math.abs(S.heightM(w.g.minY) - 5) < 0.01, 'a ball at y 2500 has climbed 5.0 m'); }

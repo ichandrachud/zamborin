@@ -358,6 +358,8 @@ function misOutcome(w0, side, flipAt) {
     if (SIM.VALVE != null && w.hold === SIM.VALVE) { r.add('valve'); break; }
     // (the capsule as a building, 2026-12-02: the life support ramp is the start shot; which guidance star, and the lit one)
     if (SIM.LIFE && w.rail === SIM.LIFE.id) { r.add('lifeRide'); break; }
+    // (MODEL B, pass 3: the docking ramp, off the right flipper up into the left orbit and over the top)
+    if (SIM.DOCKR && w.rail === SIM.DOCKR.id) { r.add('dockRide'); break; }
     if (SIM.STARS) SIM.STARS.forEach((id, k) => { if (w.standT[id] === w.t) { r.add('star' + k); if (k === SIM.starLit(w)) r.add('starLit'); } });
     // (the fuel tanks, option B, 2026-12-04: which gauge bumper, which leak target)
     if (SIM.TGAUGES) SIM.TGAUGES.forEach((b, k) => { if (w.bumpT[b] === w.t) r.add('gauge' + k); });
@@ -440,9 +442,13 @@ function misValue(room, w, r) {
     else if (st.part === 'screen') v = r.has('screens') ? 0.5 : ride || sim ? 0.4 : 0;
     else if (st.part === 'flag') v = r.has('flags') ? 1 : 0;      // (it read 'flags', the bank's name, and no step has that part: Power failure's flag was never aimed at)
   }
+  // (MODEL B, pass 3: the docking ramp, worth DOCK_V while it is lit: what the D O C K lanes give is worth having, a kickback down
+  // ('kick') or the thrusters under 5x ('level'). Unlit it is worth nothing to the aimer, as any shot whose reward is not on)
+  if (room === 5 && r.has('dockRide') && SIM.dockLit && (DOCK_ALWAYS ? w.phase === 'play' : SIM.dockLit(w))) v = Math.max(v, DOCK_V);
   if (r.has('fall')) v -= 0.25;
   return v;
 }
+const DOCK_V = +(process.env.ASCENT_DOCKV || 0.5), DOCK_ALWAYS = !!process.env.ASCENT_DOCKALWAYS;      // (tools: what the hold would be were the ramp always worth taking)
 const SIMmisStep = (w, room) => SIM.misStep(w, room);
 function misPick(dm, side, w) {
   const rows = dm[side], val = rows.map((q) => misValue(w.room, w, q.r));
