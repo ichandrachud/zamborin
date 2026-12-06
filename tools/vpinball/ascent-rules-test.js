@@ -23,6 +23,8 @@ if (BREAK) {
   // that need no hits, a capsule's drill no longer the capsule's, a game begun at the rocket starting in the gym
   // (2026-12-06) Life support's canister clock no longer waits for the flippers
   K.CAN_WAIT = 0;
+  // (2026-12-06, pass 4) the tank's Airlock: the dive hole's clock no longer waits for the flippers
+  K.DIVE_WAIT = 0;
   K.ROCKET_DOOR = false; K.G_BURN = 1; K.G_FLOAT = 1; K.G_UPPER = 1; K.R_HITS = 0; S.STANDS[S.STARS[0]][7] = 'gone';
   // the engines' rules kit: no ball save, pumps that never spin, no window for the second arm, a fuel line that never
   // counts, a ladder and a multiplier and levels that fall at once, no combo, no skill shot, vents never lit, the gauges
@@ -317,9 +319,20 @@ const seen = (w, sec, f) => { const evs = []; run(w, sec, (q) => { evs.push(...q
   ok(w.drops[7] === 0 && w2.drops[7] === 1, 'the tool bank is on the gantry: a ball up there knocks a tool down, one on the playfield below never touches it'); }
 { // Airlock: the second part on a clock; missed, back to the first
   const w = startMis(tankAt(300, 400), 1, 1); R.mis(w, 1, 'airlock'); const s1 = w.g.M[1].step;
-  for (let i = 0; i < HZ * (K.MIS_CLOCK + 0.1); i++) { S.stepOnce(w); w.x = 300; w.y = 1400; w.vx = w.vy = 0; } const back = w.g.M[1].step;
+  for (let i = 0; i < HZ * ((K.DIVE_WAIT || 0) + K.MIS_CLOCK + 0.1); i++) { S.stepOnce(w); w.x = 300; w.y = 1400; w.vx = w.vy = 0; } const back = w.g.M[1].step;
   R.mis(w, 1, 'airlock'); R.mis(w, 1, 'dive');
   ok(s1 === 1 && back === 0 && w.g.M[1].passed[1] >= 0 && w.g.post, 'Airlock: the airlock, then the dive hole within ' + K.MIS_CLOCK + ' s passes it (the centre post comes up); too slow, it is back to the airlock'); }
+{ // (2026-12-06, pass 4) the tank's Airlock: the dive hole's clock starts when the ball is back at the flippers, or after DIVE_WAIT s
+  // at most. After the airlock the ball rides up onto the gantry, where the dive hole is and no flipper is: held up there 8.9 s,
+  // then at the flippers 9.9 s, it is still in time; 0.3 s more and it is back to the airlock. A dive while the clock waits still
+  // passes it. A ball that never comes down cannot stall it: DIVE_WAIT and the clock later it is back too. The HUD says it waits.
+  const y0 = S.ROOMS[1].y0, hold = (q, s, x, ly, fl) => { for (let i = 0; i < Math.round(HZ * s); i++) { S.stepOnce(q); q.x = x; q.y = y0 + ly; q.vx = q.vy = 0; q.fl = fl; } };
+  const w = startMis(tankAt(300, 400), 1, 1); R.mis(w, 1, 'airlock');
+  const waiting = !!w.g.M[1].wait && w.notes.some((n) => /dive hole, 10 s from the flippers/.test(n.text)); hold(w, 8.9, 120, 140, 1); const still = !!w.g.M[1].wait && w.g.M[1].step === 1;
+  hold(w, 9.9, 300, 860, 0); const inTime = w.g.M[1].step === 1 && !w.g.M[1].wait; hold(w, 0.3, 300, 860, 0); const late = w.g.M[1].step === 0;
+  const d = startMis(tankAt(300, 400), 1, 1); R.mis(d, 1, 'airlock'); hold(d, 8.9, 120, 140, 1); R.mis(d, 1, 'dive'); const dived = d.g.M[1].passed[1] >= 0;
+  const v = startMis(tankAt(300, 400), 1, 1); R.mis(v, 1, 'airlock'); hold(v, (K.DIVE_WAIT || 0) + 0.1, 120, 140, 1); const capped = !v.g.M[1].wait; hold(v, K.MIS_CLOCK + 0.2, 120, 140, 1);
+  ok(waiting && still && inTime && late && dived && capped && v.g.M[1].step === 0, 'Airlock: the dive hole\'s ' + K.MIS_CLOCK + ' s clock starts when the ball is back at the flippers (or after ' + K.DIVE_WAIT + ' s): 8.9 s up on the gantry and 9.9 s at the flippers is in time, 0.3 s more is too slow; a dive while it waits passes it; a ball that stays up starts it at ' + K.DIVE_WAIT + ' s (' + [waiting, still, inTime, late, dived, capped, v.g.M[1].step].join(' ') + ')'); }
 { // the dive hole, a ball rolling over it on the gantry, is its second part
   const w = startMis(deckAt(196, 160, 40, 0), 1, 1); R.mis(w, 1, 'airlock'); run(w, 2, (q) => q.rail === S.DIVE.id);
   ok(w.g.M[1].passed[1] >= 0, 'a ball rolling into the dive hole is the Airlock\'s second part'); }

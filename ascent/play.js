@@ -213,6 +213,12 @@ const SIM = (function () {
     // the flippers = the ball free on the floor and at most FLIP_ZONE above the flippers' pivots, which it crosses before it
     // can touch a main flipper; the clock starts then, or after CAN_WAIT s whatever the ball does, so it cannot stall.)
     CAN_WAIT: 5,          // Life support's canister clock waits at most this long for the ball to be back at the flippers
+    // (2026-12-06, pass 4: the tank's Airlock the same way. Its dive hole is on the gantry, and the tank has no flipper up there:
+    // after the airlock the ball is held 0.5 s, rides the bubbles 2.6 s up onto the gantry, and is back at the main flippers,
+    // where the player can first act on it, about 9 s after the airlock. On the old clock that left one gantry visit, the
+    // first, and no time for a second. The dive hole's 10 s now start back at the flippers; a dive made while the clock waits
+    // still counts. A clock that waits names where it starts (a step's `from`, a test in FROM) and the K name of its cap.)
+    DIVE_WAIT: 20,        // the tank's Airlock: the dive hole's clock waits at most this long for the ball to be back at the flippers
     FLIP_ZONE: 820,       // room-local y: the flippers' zone starts here (80 above the main flippers' pivots at 900)
     EXAM_T: 45,           // grade 4: seconds for the whole exam (the hall's)
     EXAM_T_GYM: 60,       // the gym's exam, the Fitness test: a lap, a plate, a pennant and the climbing ramp
@@ -2060,7 +2066,7 @@ const SIM = (function () {
       { key: 'suit', name: 'Suit check', grade: 1, steps: [{ part: 'hoist', n: 3, say: 'Ride the hoist' }] },
       // (2026-12-01: up through the water and back down into it. It was the A I R lanes then the airlock: on the gantry the
       // lanes are lit by falls from the hall, a visit from below passed one in 1.2, and the strong bot passed it 0 times in 28)
-      { key: 'airlock', name: 'Airlock', grade: 2, steps: [{ part: 'airlock', say: 'The airlock' }, { part: 'dive', clock: K.MIS_CLOCK, say: 'The dive hole' }] },
+      { key: 'airlock', name: 'Airlock', grade: 2, steps: [{ part: 'airlock', say: 'The airlock' }, { part: 'dive', clock: K.MIS_CLOCK, from: 'flippers', wait: 'DIVE_WAIT', say: 'The dive hole' }] },
       { key: 'repair', name: 'Spacewalk repair', grade: 3, steps: [{ part: 'gantry', n: 5, say: 'The bumpers: undo the bolts' }, { part: 'tool', say: 'Knock a tool off the bank' }, { part: 'booth', say: 'The control booth: report it' }] },
       { key: 'rescue', name: 'Water rescue', grade: 4, clock: K.EXAM_T_TANK, steps: [{ part: 'airlock', say: 'The airlock: flood it' }, { part: 'buoys', n: 3, distinct: true, say: 'All three lifebuoys' }, { part: 'hoist', say: 'The hoist: lift them out' }, { part: 'up', say: 'Up the right tube' }] },
     ],
@@ -2086,7 +2092,7 @@ const SIM = (function () {
   // a radio switch, the lit guidance star, the life support ramp, then the orbit through the GO gate
   MISSIONS[5] = [
     { key: 'comms', name: 'Comms', grade: 1, steps: [{ part: 'radio', n: 4, say: 'The four radio switches' }] },
-    { key: 'life', name: 'Life support', grade: 2, steps: [{ part: 'fan', n: 5, say: 'The scrubbers five times' }, { part: 'can', clock: K.MIS_CLOCK, from: 'flippers', say: 'The oxygen canister' }] },
+    { key: 'life', name: 'Life support', grade: 2, steps: [{ part: 'fan', n: 5, say: 'The scrubbers five times' }, { part: 'can', clock: K.MIS_CLOCK, from: 'flippers', wait: 'CAN_WAIT', say: 'The oxygen canister' }] },
     { key: 'star', name: 'Star sight', grade: 3, steps: [{ part: 'star0', say: 'The left guidance star' }, { part: 'star1', say: 'The centre guidance star' }, { part: 'star2', say: 'The right guidance star' }] },
     { key: 'orbit', name: 'Orbit', grade: 4, clock: K.EXAM_T, steps: [{ part: 'radio', say: 'A radio switch: go for orbit' }, { part: 'starLit', say: 'The lit guidance star' }, { part: 'life', say: 'The life support ramp' }, { part: 'up', say: 'The orbit, through the GO gate' }] },
   ];
@@ -2171,21 +2177,25 @@ const SIM = (function () {
     if (M.step >= m.steps.length) return passMis(w, r);
     const nx = m.steps[M.step];
     if (nx.part === 'screen') M.red = Math.floor(rng(w) * 4);
-    // (a step whose clock starts at the flippers: it waits, stepT the wait's start, until stepMis sees the ball there)
-    if (nx.from === 'flippers') M.wait = !atFlippers(w, r);
+    // (a step whose clock starts where the player can next act on the ball (its `from`): it waits, stepT the wait's start,
+    // until stepMis sees the ball there)
+    if (nx.from) M.wait = !FROM[nx.from](w, r);
     note(w, m.name + ': ' + nx.say.toLowerCase() + (nx.clock ? ', ' + nx.clock + ' s' + (M.wait ? ' from the flippers' : '') : ''), 'score');
     if (nx.part === 'up') { M.opened = true; openWay(w, r, true); }
   }
   // the ball is back at the flippers (a clock that starts there): free on the floor of room r, in the flippers' zone
   function atFlippers(w, r) { return w.phase === 'play' && w.room === r && w.rail < 0 && w.hold < 0 && w.fl === 0 && w.y - ROOMS[r].y0 >= K.FLIP_ZONE; }
+  // where a waiting clock starts (a step's `from`): every room's main flippers pivot at the same height, so one zone serves all
+  const FROM = { flippers: atFlippers };
   // every step of play: the clocks
   function stepMis(w) {
     for (const r of [0, 1, 2, 4, 5]) {
       const M = w.g.M[r]; if (M.run < 0) continue;
       const m = MISSIONS[r][M.run], st = m.steps[M.step];
       if (m.clock && w.t - M.t0 > m.clock) { failMis(w, r, 'out of time'); continue; }
-      // a clock that waits for the ball back at the flippers starts there, or after CAN_WAIT s at most
-      if (M.wait) { if (atFlippers(w, r) || w.t - M.stepT >= K.CAN_WAIT) { M.wait = false; M.stepT = w.t; ev(w, 'misClock'); } else continue; }
+      // a clock that waits for the ball (back at the flippers) starts there, or after its cap (the K named by the step's
+      // `wait`) at most, so it cannot stall
+      if (M.wait) { if (FROM[st.from](w, r) || w.t - M.stepT >= K[st.wait || 'CAN_WAIT']) { M.wait = false; M.stepT = w.t; ev(w, 'misClock'); } else continue; }
       if (st.clock && w.t - M.stepT > st.clock) {
         M.step--; M.cnt = 0; M.seen = []; M.stepT = w.t; M.wait = false;
         note(w, 'Too slow. ' + m.steps[M.step].say, 'warn'); ev(w, 'misFail');
@@ -4169,7 +4179,7 @@ function rulesCopy() {
     'You have ' + K.BALLS + ' balls. Miss, and the ball can drop between the flippers into the room below. Past the gym\'s flippers, or when its oxygen runs out, the ball is lost: the next one starts at the plunger, and every drill and mission you have passed stays done. A mission still running ends with the ball. Lose them all and the game is over.',
     'The tank has two floors. The gantry across the top is reached three ways: the hoist on the left, the airlock at the foot of the glass tank in the middle (its bubbles carry the ball up through the water), and the glass tubes up the walls, while their bubbles rise. Off the gantry the ball drops down the dive hole into the tank, or down the ladder to the lifebuoys. Shoot the hoist, and while it climbs the flipper buttons choose a mission: Suit check, Airlock, Spacewalk repair, or Water rescue, the exam. Pass any two, or the exam on its own, to open the escape hatch at the top of the right tube.',
     'In the simulator hall a shutter closes the loading ramp to the centrifuge. Shoot the simulator: while it holds the ball, the flipper buttons choose a mission: Centrifuge, Docking, Power failure, or Re-entry, the exam. The loop on the left carries the ball over the top into the S I M lanes. Pass any two, or the exam, to open the shutter. Then send the ball up the ramp as the centrifuge\'s cup comes round.',
-    'A mission tells you its next shot as you go. Grade 1 is one part a number of times. Grade 2 is two parts, the second within ' + K.MIS_CLOCK + ' seconds of the first (in the capsule, of the ball\'s return to the flippers). Grade 3 is three or four parts in order. The exam is four parts in order against the clock (' + K.EXAM_T_GYM + ' seconds in the gym, ' + K.EXAM_T_TANK + ' in the tank, ' + K.EXAM_T + ' in the hall), and its last part is the way up. Every mission passed gives back oxygen; grade 2 raises the centre post, grade 3 gives an extra ball, and the grades add up to your rank.',
+    'A mission tells you its next shot as you go. Grade 1 is one part a number of times. Grade 2 is two parts, the second within ' + K.MIS_CLOCK + ' seconds of the first (in the tank and the capsule, of the ball\'s return to the flippers). Grade 3 is three or four parts in order. The exam is four parts in order against the clock (' + K.EXAM_T_GYM + ' seconds in the gym, ' + K.EXAM_T_TANK + ' in the tank, ' + K.EXAM_T + ' in the hall), and its last part is the way up. Every mission passed gives back oxygen; grade 2 raises the centre post, grade 3 gives an extra ball, and the grades add up to your rank.',
     'The centrifuge throws you into the rocket on its pad, the next machine, and your rank is yours to keep. Each of its three rooms has three drills and a gate. On the pad they light the engines: light the four gauges; hit one umbilical arm, then the other within ' + K.UMB_WIN + ' seconds; and hit a turbopump, then ride the fuel line while it spins, twice. Then the rocket lifts off.',
     'The engines have more to earn as you go. The I G N lanes raise the bumpers. Each ride up the fuel line climbs its ladder: a jackpot, the centre post, then an extra ball at the canister. The throttle raises your points, and a lit vent gives air. Each new ball starts with both kickbacks, the centre post and ' + K.BALL_SAVE + ' seconds of ball save; knock down a whole umbilical arm to get its kickback back.',
     'In the fuel tanks, shoot the pump: while it holds the ball, the flipper buttons choose a mission: Chill-down, Pressurise, Leak hunt, or Staging, the exam. The sinkhole in the glass over the well takes a soft shot; hit it hard and the ball flies over it. Each gauge bumper goes into the red after ' + K.GAUGE_N + ' hits. One of the three leak targets on the left wall is lit: that one is the leak, and it moves when you find it.',
