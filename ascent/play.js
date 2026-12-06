@@ -794,9 +794,15 @@ const SIM = (function () {
     // taken (a soft minimum, power p). k: how much harder a slope pulls than the table's own tilt (the table's 6.6 degrees: a
     // ball 27 mm round falls G 900 a second a second down it, as it does here; a slope of 1 pulls cot 6.6 = 8.64 times that).
     // NEVER A REST: a ball rests where the dish's pull up-table equals the table's pull down, a slope rising toward the
-    // flippers of 1 / k = 0.116. Its lower side rises at no more than s = 0.06 (half that), so everywhere in it the ball is
-    // pulled toward the flippers at 0.48 G or more. Room 5's cabin floor only: no other room, no other floor, no rail.)
-    dip: { s: 0.06, L0: 50, sb: 0.35, U0: 20, p: 4, k: 8.64, cell: 2.5 },
+    // flippers of 1 / k = 0.116. Its lower side rises at no more than s, so everywhere in it the ball is pulled toward the
+    // flippers at 1 - k s of G or more. Room 5's cabin floor only: no other room, no other floor, no rail.)
+    // (pass 6, 2026-12-06: DEEPER. The owner: "make the dip deeper". 20.8 deep at its deepest (pass 5: 12.1), near its upper
+    // rim: its lower side rises at s 0.075, eased in over only 5, so the pull toward the flippers is 0.35 G or more; its back
+    // wall at sb 2 a unit, eased over 10, the two met sharply (p 12). No deeper: at s 0.078 the dish's sideways pull holds a
+    // ball on the top of the middle star (300, 236), which stands on its middle line, for seconds; at 0.08 for 6.9 s. 400 balls
+    // dropped over it: none rests, the longest stays 4.3 s (tools diprest6.js, dipdrop.js); the only balance point left is the
+    // exact top of a post, which every round post on a sloping table has)
+    dip: { s: 0.075, L0: 5, sb: 2, U0: 10, p: 12, k: 8.64, cell: 2.5 },
     dramp: { half: 40, nose: 5, skirtW: 22, land: true, pts: [[192, 648, 0], [188.49, 638.42, 3.9], [179.27, 610.13, 13.0], [177.05, 580.28, 28.7], [178.23, 550.31, 37.1], [179.29, 520.33, 40.7], [179.11, 490.33, 42.0], [176.33, 460.48, 42.0], [170.33, 431.1, 42.0], [161.72, 402.37, 42.0], [151.85, 374.04, 42.0], [141.77, 345.78, 42.0], [133.14, 317.06, 42.0], [129.4, 299.46, 42.0], [123.86, 269.97, 40.0], [121.47, 257.2, 39.0], [113.92, 216.9, 0.0]] },
   };
   // (tools may try other top halves: ASCENT_CP, a JSON object of CP's keys to replace, read only under Node)

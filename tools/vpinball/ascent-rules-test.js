@@ -25,6 +25,8 @@ if (BREAK) {
   K.CAN_WAIT = 0;
   // (2026-12-06, pass 4) the tank's Airlock: the dive hole's clock no longer waits for the flippers
   K.DIVE_WAIT = 0;
+  // (2026-12-06, capsule pass 6) the capsule's dip pulling eight times as hard: it must then trap a ball
+  if (S.DIP) S.DIP.k *= 8;
   K.ROCKET_DOOR = false; K.G_BURN = 1; K.G_FLOAT = 1; K.G_UPPER = 1; K.R_HITS = 0; S.STANDS[S.STARS[0]][7] = 'gone';
   // the engines' rules kit: no ball save, pumps that never spin, no window for the second arm, a fuel line that never
   // counts, a ladder and a multiplier and levels that fall at once, no combo, no skill shot, vents never lit, the gauges
@@ -845,7 +847,7 @@ console.log('the capsule: the docking ramp (model B, pass 3)');
   K.DOCK_WIN = 'level'; w.g.C.thrLv = 0; lit.push(S.dockLit ? S.dockLit(w) : null); w.g.C.thrLv = 3; lit.push(S.dockLit ? S.dockLit(w) : null); K.DOCK_WIN = was;
   ok(lit.join() === 'false,true,true,false', 'the docking ramp is lit while a kickback is down (kick) and the thrusters are under 5x (level), not with both kickbacks armed (' + lit.join() + ')'); }
 
-console.log('the capsule: one chute and the window as a dip (model Z5, pass 5)');
+console.log('the capsule: one chute and the window as a dip (pass 5, deeper in pass 6)');
 if (S.CP.dramp && S.CP.dramp.land) {
   // the chute's end flap lets the ball out and keeps a ball coming DOWN the left orbit out: 60 balls dropped in the channel
   // over the fork going down (any way down at up to 400) all go down the orbit's lane past the stowage guide's top (x under 100,
@@ -864,22 +866,26 @@ if (S.CP.dramp && S.CP.dramp.land) {
 }
 if (S.DIP) {
   const y5 = S.ROOMS[5].y0, [cx, cy, cr] = S.CP.window;
-  // the dip is only the capsule's window: no pull outside its circle, none on another floor, none in another room
-  ok(!S.DIP.inside(cx + cr + K.R + 1, cy) && S.DIP.depth(cx, cy - cr - 1) === 0 && S.DIP.depth(cx, cy) > 5, 'the dip is in the capsule\'s window only: ' + S.DIP.depth(cx, cy).toFixed(1) + ' deep at its middle, 0 outside');
-  // it never traps: 200 balls dropped over all of it (half at rest, half slow), none rests in it and none stays 6 s
+  // the dip is only the capsule's window: no pull outside its circle, none on another floor, none in another room; and (pass 6,
+  // the owner: "make the dip deeper") its floor is 20 deep or more at its deepest, near its upper rim
+  const deepest = Math.max(...Array.from(S.DIP.F));
+  ok(!S.DIP.inside(cx + cr + K.R + 1, cy) && S.DIP.depth(cx, cy - cr - 1) === 0 && S.DIP.depth(cx, cy) > 5 && deepest >= 20, 'the dip is in the capsule\'s window only: ' + S.DIP.depth(cx, cy).toFixed(1) + ' deep at its middle, ' + deepest.toFixed(1) + ' at its deepest (20 or more), 0 outside');
+  // it never traps: 400 balls dropped over all of it (half at rest, half slow), none rests in it and none stays 6 s
   { let sd = 3, rests = 0, worst = 0, n = 0; const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
     const posts = S.CIRC.filter((c) => c[1] > y5 && c[1] < y5 + 1000 && Math.hypot(c[0] - cx, c[1] - y5 - cy) < cr + 20);
-    while (n < 200) { const a = rnd() * 6.2832, rr = Math.sqrt(rnd()) * cr, x = cx + Math.cos(a) * rr, ly = cy + Math.sin(a) * rr; if (posts.some((c) => Math.hypot(x - c[0], y5 + ly - c[1]) < K.R + c[2] + 1)) continue; n++;
+    while (n < 400) { const a = rnd() * 6.2832, rr = Math.sqrt(rnd()) * cr, x = cx + Math.cos(a) * rr, ly = cy + Math.sin(a) * rr; if (posts.some((c) => Math.hypot(x - c[0], y5 + ly - c[1]) < K.R + c[2] + 1)) continue; n++;
       const va = rnd() * 6.2832, v = n % 2 ? 0 : rnd() * 80, w = capAt(x, ly, Math.cos(va) * v, Math.sin(va) * v); let st = 0, stay = 0;
       for (let i = 0; i < HZ * 8; i++) { S.stepOnce(w); if (w.phase !== 'play' || w.rail >= 0 || w.hold >= 0 || Math.hypot(w.x - cx, w.y - y5 - cy) >= cr) break; stay += 1 / HZ; st = Math.hypot(w.vx, w.vy) < 3 ? st + 1 / HZ : 0; if (st >= 1) { rests++; break; } }
       worst = Math.max(worst, stay); }
-    ok(rests === 0 && worst < 6, 'the dip never traps a ball: 200 dropped over it, none rests, the longest stay ' + worst.toFixed(1) + ' s (under 6)'); }
+    ok(rests === 0 && worst < 6, 'the dip never traps a ball: 400 dropped over it, none rests, the longest stay ' + worst.toFixed(1) + ' s (under 6)'); }
   // it is real: a ball rolled up into it from its lower rim (on x 340, between the star trackers) runs down into it, so it crosses
   // the middle faster than the same ball on a flat floor (the dip's pull off: DIP.k 0); and climbing out up the steep far wall
-  // (from its deepest, ly 175, to near the upper rim, ly 125) it loses more speed than the flat floor's ball over that stretch
-  { const throwUp = () => { const w = capAt(340, cy + cr + 15, 0, -760); let vM = null, vD = null, vO = null; run(w, 3, (q) => { const l = q.y - y5, v = Math.hypot(q.vx, q.vy); if (vM == null && l <= cy) vM = v; if (vD == null && l <= 175) vD = v; if (vO == null && l <= 125) { vO = v; return true; } return q.vy > 0 || q.rail >= 0; }); return [vM || 0, vD || 0, vO || 0]; };
+  // (from its deepest on that line to near the upper rim, where the ball is 1 deep: pass 6's wall, ly 142 to 124) it loses more
+  // speed than the flat floor's ball over that stretch
+  let lD = cy, lO = cy; for (let l = cy; l > cy - cr; l--) { if (S.DIP.ball(340, l) > S.DIP.ball(340, lD)) lD = l; if (S.DIP.ball(340, l) >= 1) lO = l; }
+  { const throwUp = () => { const w = capAt(340, cy + cr + 15, 0, -760); let vM = null, vD = null, vO = null; run(w, 3, (q) => { const l = q.y - y5, v = Math.hypot(q.vx, q.vy); if (vM == null && l <= cy) vM = v; if (vD == null && l <= lD) vD = v; if (vO == null && l <= lO) { vO = v; return true; } return q.vy > 0 || q.rail >= 0; }); return [vM || 0, vD || 0, vO || 0]; };
     const kk = S.DIP.k, [dM, dD, dO] = throwUp(); S.DIP.k = 0; const [fM, fD, fO] = throwUp(); S.DIP.k = kk;
-    ok(dM > fM + 5 && dO > 0 && dD - dO > fD - fO + 5, 'the dip is real: rolled up into it at 760 the ball crosses its middle at ' + dM.toFixed(0) + ' (a flat floor ' + fM.toFixed(0) + '); climbing out of its far side it loses ' + (dD - dO).toFixed(0) + ' (flat ' + (fD - fO).toFixed(0) + ')'); }
+    ok(dM > fM + 5 && dO > 0 && dD - dO > fD - fO + 5, 'the dip is real: rolled up into it at 760 the ball crosses its middle at ' + dM.toFixed(0) + ' (a flat floor ' + fM.toFixed(0) + '); climbing out of its far side (ly ' + lD + ' to ' + lO + ') it loses ' + (dD - dO).toFixed(0) + ' (flat ' + (fD - fO).toFixed(0) + ')'); }
 }
 
 console.log('height');
