@@ -3975,6 +3975,10 @@ function drawMenu(w) {
 }
 let menuUsed = null;
 function drawAwards(w) {
+  // (2026-12-07, the owner: "the game does not load on 'Press any key to start' only the graphic on the side loads": since
+  // load item 4 the page is alive while the table is built, and it asked for a press the table could not answer yet. Until the
+  // table is up it says so; see loading3D)
+  if (loading3D() && !card) { drawNote({ text: 'Loading\u2026', kind: 'big' }); return; }
   if (intro && intro.wait && !card) { drawNote({ text: MODE === 'mobile' ? 'Tap to start' : 'Press any key to start', kind: 'big' }); return; }
   if (drawMenu(w)) return;
   const nt = w.notes[w.notes.length - 1];
@@ -4562,6 +4566,9 @@ window.addEventListener('keydown', (e) => {
   // the press that skips the look-up does only that while a ball waits on its flipper (it would let the ball go)
   if (skipIntro() && world.phase === 'held' && !card) { e.preventDefault(); return; }
   if (card && (e.code === 'Space' || e.code === 'Enter' || (card === 'map' && e.code === 'Escape'))) { e.preventDefault(); if (!e.repeat) closeCard(); return; }
+  // (while the table loads, the flippers and the plunger wait for it: a ball launched on a table not yet drawn; a press still
+  // wakes the sound)
+  if (loading3D() && (LEFT_KEYS.has(e.code) || RIGHT_KEYS.has(e.code) || PLUNGE_KEYS.has(e.code))) { e.preventDefault(); if (sfx) sfx.ensureAudio(); return; }
   if (LEFT_KEYS.has(e.code)) { e.preventDefault(); if (!e.repeat) { keyL = true; applyKeys(e); } }
   else if (RIGHT_KEYS.has(e.code)) { e.preventDefault(); if (!e.repeat) { keyR = true; applyKeys(e); } }
   else if (PLUNGE_KEYS.has(e.code)) { e.preventDefault(); if (!e.repeat) { keyP = true; applyKeys(e); } }
@@ -4612,6 +4619,7 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   for (const p of pills) if (inBox(p, x, y)) { pillDown = p.id; return; }
+  if (loading3D()) return;      // (the table not up yet: the buttons work, the machine waits; see loading3D)
   if (skipped && world.phase === 'held') return;
   try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
   const onPlungerBtn = plungerBtn && Math.hypot(x - plungerBtn.cx, y - plungerBtn.cy) < 30;
@@ -4728,7 +4736,7 @@ function startIntro() {
 function skipIntro() { if (intro && !intro.wait && intro.skipAt < 0) { intro.skipAt = intro.t; intro.skipFrom = cam.cy; if (snd) snd.theme(false); return true; } return false; }
 // the first press: true if it was spent starting the waiting look-up
 function firstPress() {
-  if (pressedOnce) return false;
+  if (pressedOnce || loading3D()) return false;      // (not spent while the table loads: the look-up would run behind the cover)
   pressedOnce = true;
   if (!intro || !intro.wait) return false;
   intro.wait = false; intro.t = 0;
@@ -4973,6 +4981,10 @@ function coverAlpha() {
 // textures)
 let toldReady = false;
 function gameReady() { if (toldReady) return; toldReady = true; root.dispatchEvent(new CustomEvent('ascent-load', { detail: { stage: 'drawn', frac: 1 } })); root.dispatchEvent(new Event('game-ready')); }
+// (2026-12-07) The 3D table is still coming: built (r3d not yet there) or built and covered while its shaders and pictures
+// get ready (cover3D not yet shown). Not on the flat table (?flat=1, no WebGL, or the 3D given up). The start prompt and the
+// machine's controls wait for it (drawCard, the key and touch handlers, firstPress)
+function loading3D() { return !!(await3D && (!r3d || (cover3D && cover3D.shown < 0))); }
 const no3D = () => { if (!r3d && await3D) { await3D = false; gameReady(); render(); } };
 setTimeout(no3D, 30000);
 root.addEventListener('error', (e) => { const el = e && e.target; if (el && el.tagName === 'SCRIPT' && /render3d\.js|three-r\d+/.test(el.src || '')) no3D(); }, true);
