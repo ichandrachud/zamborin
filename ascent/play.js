@@ -175,6 +175,11 @@ const SIM = (function () {
     // three, the second within 20 s: the strong bot never cleared both banks in a game, even with no time limit at all,
     // since a bank standing flat on a wall is three separate hard shots. Clearing a whole bank is now its side's kickback.)
     UMB_WIN: 12,
+    // (engines-1 model, 2026-12-07: THE ENGINES' MISSIONS, chosen at the vent stack, in place of the three drills; the exam's clock)
+    // (UMB_MIS: Umbilicals' second arm. At UMB_WIN's 12 s the aimer passed 31% of tries, below Fuel (grade 3, 45%) and the
+    // Countdown: in 33 of 45 lost tries it had hit the first arm and run out of time for the other. 20 s: 47%; 30 s: 57%, between
+    // Pressure check (67%) and Fuel, where grade 2 belongs. engines-1 robots, 60 games each)
+    ENG_MIS: true, EXAM_T_ENG: 60, UMB_MIS: 30,
     LADDER_T: 60,         // the fuel line's ladder loses a rung this long after the last ride
     COMBO_T: 6,           // a ride this soon after the last one ends is a combo: its award doubled
     MULT_T: 30,           // the throttle's multiplier steps back one this long after the last clear
@@ -905,7 +910,7 @@ const SIM = (function () {
   // body's faces, 0.5 in front of them, so a ball never sinks into it: render3d builds the body from these very walls
   // (HOUSE). Measured: the narrowest gap a ball passes, the curve to the sling's corner, 39.5 -> 34.3 (the ball 30 and
   // the sling's rubber 2: 2.3 to spare); the outlane 48 -> 45 wide. The other rooms keep the thin guide for now.
-  const HOUSE_ROOMS = [4, 5];
+  const HOUSE_ROOMS = [3, 4, 5];      // (engines-1 model, 2026-12-07: the engines get the house too)
   // THE PADDED INLANE (2026-12-05, the capsule): in the fuel tanks the owner's smooth curve keeps a falling ball's speed, so a
   // flipper held up to catch an inlane ball almost never does (3 of 150; the old sharp corner threw the speed away and 96
   // were caught). The capsule's house has the curve too, and its inlane face is padded, as the couch is: a ball rolling along
@@ -2027,8 +2032,8 @@ const SIM = (function () {
                loads: 0, loadFails: 0, scoops: 0, ballTime: 0, pockets: [], railNudges: 0, maxRoom: 0, graduated: false, gradT: -1, end: '',
                gateT: -1, doorHits: 0, drillT: [-1, -1, -1], hatchT: -1, hatchHits: 0, drillTT: [-1, -1, -1], rides: [0, 0],
                ballsLost: 0, lostAir: 0, extraBalls: 0, gateHT: -1, drillHT: [-1, -1, -1],
-               misTries: { 0: [0, 0, 0, 0], 1: [0, 0, 0, 0], 2: [0, 0, 0, 0], 4: [0, 0, 0, 0], 5: [0, 0, 0, 0] }, misPass: { 0: [-1, -1, -1, -1], 1: [-1, -1, -1, -1], 2: [-1, -1, -1, -1], 4: [-1, -1, -1, -1], 5: [-1, -1, -1, -1] }, loops: 0, loopFails: 0, hoists: 0,
-               misFail: { 0: [[], [], [], []], 1: [[], [], [], []], 2: [[], [], [], []], 4: [[], [], [], []], 5: [[], [], [], []] }, laps: 0, trackFails: 0, vaults: 0, pumps: 0, valves: 0, feeds: 0, spills: 0, lifes: 0, vents5: 0, orbitRides: 0,
+               misTries: { 0: [0, 0, 0, 0], 1: [0, 0, 0, 0], 2: [0, 0, 0, 0], 3: [0, 0, 0, 0], 4: [0, 0, 0, 0], 5: [0, 0, 0, 0] }, misPass: { 0: [-1, -1, -1, -1], 1: [-1, -1, -1, -1], 2: [-1, -1, -1, -1], 3: [-1, -1, -1, -1], 4: [-1, -1, -1, -1], 5: [-1, -1, -1, -1] }, loops: 0, loopFails: 0, hoists: 0,
+               misFail: { 0: [[], [], [], []], 1: [[], [], [], []], 2: [[], [], [], []], 3: [[], [], [], []], 4: [[], [], [], []], 5: [[], [], [], []] }, laps: 0, trackFails: 0, vaults: 0, pumps: 0, valves: 0, feeds: 0, spills: 0, lifes: 0, vents5: 0, orbitRides: 0,
                // the rocket
                roomDrains: 0, drainsR: [0, 0, 0], rocketHits: 0, necksR: [0, 0], liftT: -1, stageT: -1, orbitT: -1, orbited: false, rocketT0: -1,
                drillRT: [[-1, -1, -1], [-1, -1, -1], [-1, -1, -1]],
@@ -2054,7 +2059,7 @@ const SIM = (function () {
       simRuns: 0, screens: [0, 0, 0, 0], beacons: [0, 0, 0], gateHAt: -1, gateHNoted: false,
       // THE MISSIONS (the tank and the hall): each room's menu, the mission running and its step, those passed; the S I M
       // lanes; the rank the passed missions' grades add up to
-      M: { 0: newMis(), 1: newMis(), 2: newMis(), 4: newMis(), 5: newMis() }, lanesH: [0, 0, 0], rankPts: 0,
+      M: { 0: newMis(), 1: newMis(), 2: newMis(), 3: newMis(), 4: newMis(), 5: newMis() }, lanesH: [0, 0, 0], rankPts: 0,
       balls: K.BALLS,             // balls left, the one in play included
       stage: 0,                   // the machine the game is in: 0 the training centre, 1 the rocket
       extra: false,               // the tank's extra ball has been collected
@@ -2205,6 +2210,23 @@ const SIM = (function () {
     { key: 'star', name: 'Star sight', grade: 3, steps: [{ part: 'star0', say: 'The left guidance star' }, { part: 'star1', say: 'The centre guidance star' }, { part: 'star2', say: 'The right guidance star' }] },
     { key: 'orbit', name: 'Orbit', grade: 4, clock: K.EXAM_T, steps: [{ part: 'radio', say: 'A radio switch: go for orbit' }, { part: 'starLit', say: 'The lit guidance star' }, { part: 'life', say: 'The life support ramp' }, { part: 'up', say: 'The orbit, through the GO gate' }] },
   ];
+  // THE ENGINES' (engines-1 model, 2026-12-07; the engines-building README's first proposal, the drills made graded missions),
+  // chosen at the right vent stack, whose hole holds the ball while the menu is open and then lifts it onto the fuel line's
+  // landing. Pressure check, the four gauges (the old AMBER drill); Umbilicals, an arm and then the other inside UMB_MIS (BLUE);
+  // Fuel the engines, a turbopump, the fuel line while it spins, then the throttle (RED, and on to the throttle); Countdown, the
+  // exam: both umbilical arms, the vent stack, then the LOX line up through the hatch (ignition and liftoff as its last step opens).
+  // (Graded by the engines-1 robots, the aimer choosing each every time, 60 games: Pressure check 67% of tries, Umbilicals 57%,
+  // Fuel 45%; the Countdown as first drawn, a gauge, an arm, the stack, the LOX line in 60 s, passed 47% and was a shortcut (the
+  // aimer lifted off in 95% of games, median 41 s); at 45 s, 35% and still 91.5%; a gauge and both arms in 60 s, 12%, too hard.
+  // As here, both arms, the stack and the LOX line in 60 s: 24% of tries, the aimer lifting off in 80% of games, median 53 s,
+  // as often as choosing Umbilicals (80%) or Fuel (78.5%) first, but sooner: the quick road for the player who can make it)
+  if (K.ENG_MIS) MISSIONS[3] = [
+    { key: 'pressure', name: 'Pressure check', grade: 1, steps: [{ part: 'gauge', n: 4, distinct: true, say: 'All four pressure gauges' }] },
+    { key: 'umbilicals', name: 'Umbilicals', grade: 2, steps: [{ part: 'armA', say: 'An umbilical arm' }, { part: 'armB', clock: K.UMB_MIS, say: 'Now the other arm' }] },
+    { key: 'fuel', name: 'Fuel the engines', grade: 3, steps: [{ part: 'pump', say: 'Spin a turbopump' }, { part: 'fuel', say: 'The fuel line while it spins' }, { part: 'thr', say: 'The throttle' }] },
+    { key: 'countdown', name: 'Countdown', grade: 4, clock: K.EXAM_T_ENG, steps: [{ part: 'armA', say: 'Release an umbilical arm' }, { part: 'armB', say: 'Now the other arm' }, { part: 'stack', say: 'The vent stack' }, { part: 'up', say: 'The LOX line: liftoff' }] },
+  ];
+  const MIS_ROOMS = K.ENG_MIS ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 4, 5];      // (the rooms with missions)
   const EXAM = 3;                                              // each room's exam: its fourth mission
   const RANKS = ['Candidate', 'Trainee', 'Specialist', 'Pilot', 'Commander'], RANK_PER = 10;
   function newMis() { return { menu: false, sel: 0, run: -1, step: 0, cnt: 0, seen: [], t0: -1, stepT: -1, wait: false, passed: [-1, -1, -1, -1], tries: [0, 0, 0, 0], red: 0, opened: false }; }
@@ -2217,6 +2239,7 @@ const SIM = (function () {
     if (r === 0 && g.gateAt < 0) g.gateAt = at;
     if (r === 1 && g.hatchAt < 0) g.hatchAt = at;
     if (r === 2 && g.gateHAt < 0) g.gateHAt = at;
+    if (r === 3 && g.gateRAt[0] < 0) { g.igniteAt = now ? w.t : w.t + K.DRILL_TRAVEL; g.liftAt = g.igniteAt + K.IGNITE_T; g.gateRAt[0] = g.liftAt; }      // (the engines': ignition, then liftoff)
     if (r === 4 && g.gateRAt[1] < 0) g.gateRAt[1] = at;      // (the fuel tanks': the separation armed)
     if (r === 5 && g.gateRAt[2] < 0) g.gateRAt[2] = at;      // (the capsule's: the GO gate drops)
   }
@@ -2226,6 +2249,7 @@ const SIM = (function () {
     if (r === 0) { g.gateAt = -1; g.gateNoted = false; }
     if (r === 1) { g.hatchAt = -1; g.hatchNoted = false; }
     if (r === 2) { g.gateHAt = -1; g.gateHNoted = false; }
+    if (r === 3) { g.igniteAt = g.liftAt = g.gateRAt[0] = -1; g.igniteNoted = g.liftNoted = false; g.gateRNoted[0] = false; }
     if (r === 4) { g.gateRAt[1] = -1; g.gateRNoted[1] = false; }
     if (r === 5) { g.gateRAt[2] = -1; g.gateRNoted[2] = false; }
   }
@@ -2298,7 +2322,7 @@ const SIM = (function () {
   const FROM = { flippers: atFlippers };
   // every step of play: the clocks
   function stepMis(w) {
-    for (const r of [0, 1, 2, 4, 5]) {
+    for (const r of MIS_ROOMS) {
       const M = w.g.M[r]; if (M.run < 0) continue;
       const m = MISSIONS[r][M.run], st = m.steps[M.step];
       if (m.clock && w.t - M.t0 > m.clock) { failMis(w, r, 'out of time'); continue; }
@@ -2330,7 +2354,7 @@ const SIM = (function () {
   function hitBumperE(w, i) {
     const g = w.g, E = g.E; score(w, LVL_PTS[E.lvl]);
     const p = PUMPS.indexOf(i);
-    if (p >= 0) { if (!pumpOn(w)) ev(w, 'pump'); E.pumpUntil[p] = w.t + K.PUMP_SPIN; shot(w, 'pump'); }
+    if (p >= 0) { if (!pumpOn(w)) ev(w, 'pump'); E.pumpUntil[p] = w.t + K.PUMP_SPIN; shot(w, 'pump'); mis(w, 3, 'pump'); }
     else shot(w, 'valve');
   }
   // the I G N lanes: all three lit raise every bumper a level (four levels; one lost LVL_T after the last set)
@@ -2343,7 +2367,10 @@ const SIM = (function () {
   // BLUE, the umbilicals: a hit on one arm, then on the other within UMB_WIN (a cross-table combo, the two flippers'
   // shots). E.umbSide: the arm hit first (-1 none), E.umbT: when.
   function umbHitE(w, s) {
-    const g = w.g, E = g.E; if (g.drillR[0][1] >= 0) return;
+    const g = w.g, E = g.E;
+    // (engines-1 model: Umbilicals' two parts, and the exam's arm: the first arm hit, then the other)
+    if (K.ENG_MIS) { const st = misStep(w, 3), M = g.M[3]; if (st && st.part === 'armA') { M.armSide = s; mis(w, 3, 'armA'); } else if (st && st.part === 'armB' && s !== M.armSide) mis(w, 3, 'armB'); return; }
+    if (g.drillR[0][1] >= 0) return;
     if (E.umbSide === 1 - s && w.t - E.umbT <= K.UMB_WIN) { E.umbSide = -1; completeDrillR(w, 0, 1); return; }
     E.umbSide = s; E.umbT = w.t; note(w, 'The ' + SIDE[s] + ' arm: now the ' + SIDE[1 - s] + ' one, within ' + K.UMB_WIN + ' s', 'score');
   }
@@ -2365,6 +2392,7 @@ const SIM = (function () {
       E.skillUntil = -1; score(w, 25000); w.stats.E.skill++; note(w, 'Skill shot  25,000', 'big'); ev(w, 'extra');
       if (!armKick(w, 0)) armKick(w, 1);
     }
+    if (K.ENG_MIS) { mis(w, 3, 'gauge', 1, k); return; }      // (engines-1 model: the missions, not the drills)
     if (g.drillR[0][2] < 0 && !E.gauges[k]) { E.gauges[k] = 1; if (E.gauges.every(Boolean)) completeDrillR(w, 0, 2); }
   }
   // a vent, while lit: air, and the canister relit if it rests
@@ -2383,7 +2411,8 @@ const SIM = (function () {
   // A ride within COMBO_T of the last one's end is a combo: its award doubled.
   function fuelRide(w) {
     const g = w.g, E = g.E, S = w.stats.E; S.fuelRides++; shot(w, 'fuel'); ev(w, 'neck');
-    if (E.fuelPumped) { S.pumped++; if (g.drillR[0][0] < 0) { E.fuelRuns++; if (E.fuelRuns >= K.FUEL_RUNS) completeDrillR(w, 0, 0); else note(w, 'Fuel line, pumped: ' + E.fuelRuns + ' of ' + K.FUEL_RUNS, 'score'); } }
+    if (E.fuelPumped && K.ENG_MIS) { S.pumped++; mis(w, 3, 'fuel'); }      // (engines-1 model)
+    else if (E.fuelPumped) { S.pumped++; if (g.drillR[0][0] < 0) { E.fuelRuns++; if (E.fuelRuns >= K.FUEL_RUNS) completeDrillR(w, 0, 0); else note(w, 'Fuel line, pumped: ' + E.fuelRuns + ' of ' + K.FUEL_RUNS, 'score'); } }
     const combo = w.t - E.rideEndT <= K.COMBO_T, k = combo ? 2 : 1;
     if (combo) S.combos++;
     E.rung = Math.min(5, E.rung + 1); E.rungT = w.t; S.rungMax = Math.max(S.rungMax, E.rung);
@@ -2575,6 +2604,7 @@ const SIM = (function () {
     if (B.key === 'flags') mis(w, 2, 'flag');           // (and one of the hall's flags, Power failure's: a whole bank took too long)
     if (B.key === 'weights') mis(w, 0, 'plate'); else if (B.key === 'pennants') mis(w, 0, 'pennant');      // (the gym's)
     if (B.room === 3 && B.side != null) umbHitE(w, B.side);
+    if (B.key === 'throttle') mis(w, 3, 'thr');      // (engines-1 model: one throttle target down, Fuel the engines' last part)
     if (B.key === 'frames') mis(w, 4, 'frame');      // (the fuel tanks' ring frames: one down is Leak hunt's first part)
     if (B.key === 'radio') mis(w, 5, 'radio');       // (the capsule's radio switches: Comms, and the exam's first part)
     if (B.ids.every((k) => !w.drops[k])) {
@@ -3058,7 +3088,7 @@ const SIM = (function () {
       note(w, k === 0 ? 'Up into the fuel tanks' : 'Up into the capsule', 'big'); ev(w, 'neck'); shot(w, 'neck');
       if (k === 1) mis(w, 4, 'up');
       // (the engines' since 2026-12-02: in through the dome's hatch, and on inside the tank to where the fuel tanks let it in)
-      if (r === RAMP_E) { enterRail(w, RAMP_E2, Math.max(300, sp)); return; }
+      if (r === RAMP_E) { mis(w, 3, 'up'); enterRail(w, RAMP_E2, Math.max(300, sp)); return; }
       // (the capsule's since 2026-12-02: up out of the staging hatch in the middle of the cabin, toward the window)
       if (r === RAMP_T) { release(w, r.X[r.n - 1], r.Y[r.n - 1], (rng(w) - 0.5) * 80, -K.HATCH_V * jit(w, 0.12), 0); return; }
       const v = Math.max(160, Math.min(360, sp)) * jit(w, 0.1);
@@ -3286,7 +3316,9 @@ const SIM = (function () {
       if (s.kind === 'valve') { w.hold = s.i; w.holdT = 0; w.x = s.x; w.y = s.y; w.vx = w.vy = 0; valveIn(w); return true; }
       // THE ENGINES' VENT STACK (2026-12-02): the hole at its foot; lit, the vent gives air as it always did; its kicker then
       // lifts the ball up onto the skirt (stepHold)
-      if (s.kind === 'stack') { w.hold = s.i; w.holdT = 0; w.x = s.x; w.y = s.y; w.vx = w.vy = 0; ev(w, 'hole'); score(w, 2500); shot(w, 'stack'); ventE(w, 1); return true; }
+      if (s.kind === 'stack') { w.hold = s.i; w.holdT = 0; w.x = s.x; w.y = s.y; w.vx = w.vy = 0; ev(w, 'hole'); score(w, 2500); shot(w, 'stack'); ventE(w, 1);
+        if (K.ENG_MIS) { mis(w, 3, 'stack'); if (w.g.igniteAt < 0) openMenu(w, 3); }      // (engines-1 model: the missions' start shot)
+        return true; }
       // the gym's canister, resting: it takes the ball all the same when it is Circuit's part (it gives no air then)
       if (s.kind === 'can' && s.room === 0 && !canLit(w, s.i)) { const st = misStep(w, 0); if (st && st.part === 'can') { w.hold = s.i; w.holdT = 0; w.x = s.x; w.y = s.y; w.vx = w.vy = 0; ev(w, 'hole'); score(w, 1000); shot(w, 'can'); mis(w, 0, 'can'); return true; } }
       if (s.kind === 'airlock') {
@@ -3467,14 +3499,14 @@ const SIM = (function () {
   function stepHold(w) {
     w.holdT += DT;
     const s = SAUCERS[w.hold];
-    const hold = s.kind === 'can' ? K.CAN_HOLD : s.kind === 'airlock' ? K.FEED_HOLD : s.kind === 'stack' ? K.STACK_HOLD : s.kind === 'valve' || s.kind === 'vent5' ? K.VALVE_HOLD : w.g.M[s.room].menu ? K.MENU_HOLD : K.SCOOP_HOLD;
+    const hold = s.kind === 'can' ? K.CAN_HOLD : s.kind === 'airlock' ? K.FEED_HOLD : s.kind === 'stack' ? (w.g.M[3] && w.g.M[3].menu ? K.MENU_HOLD : K.STACK_HOLD) : s.kind === 'valve' || s.kind === 'vent5' ? K.VALVE_HOLD : w.g.M[s.room].menu ? K.MENU_HOLD : K.SCOOP_HOLD;
     if (w.holdT >= hold) {
       if (s.kind === 'valve') { w.hold = -1; enterRail(w, DRAINL, K.PIPE_V); ev(w, 'holeOut'); return; }
       // the capsule's vent: onto its wire; the checklist: the mission chosen, it lets the ball up into the scrubbers
       if (s.kind === 'vent5') { w.hold = -1; enterRail(w, VENTR, 90); ev(w, 'holeOut'); return; }
       if (s.kind === 'clip') { closeMenu(w, 5); w.hold = -1; release(w, s.x, s.y - 4, s.kick[0] * jit(w, 0.4), s.kick[1] * jit(w, 0.15), 1); ev(w, 'holeOut'); w.relS = s.i; w.relST = w.t; return; }
       // the engines' vent stack: its kicker lifts the ball inside the stack onto the fuel line's last stretch, onto the skirt
-      if (s.kind === 'stack') { w.hold = -1; enterRail(w, RAMP_F, K.STACK_V); w.rs_ = RAMP_F.stackS; w.stackJoin = true; ev(w, 'holeOut'); return; }
+      if (s.kind === 'stack') { closeMenu(w, 3); w.hold = -1; enterRail(w, RAMP_F, K.STACK_V); w.rs_ = RAMP_F.stackS; w.stackJoin = true; ev(w, 'holeOut'); return; }
       // the engines' canister: down its chute under the floor to the left inlane
       if (s.chute) { w.hold = -1; enterRail(w, CHUTE_E, K.PIPE_V); ev(w, 'holeOut'); w.relS = s.i; w.relST = w.t; return; }
       // the airlock floods: the bubbles carry the ball up through the glass tank onto the gantry
@@ -3501,7 +3533,7 @@ const SIM = (function () {
   function loseBall(w, why) {
     const g = w.g;
     w.rail = -1; w.hold = -1; w.simHold = -1; w.vx = 0; w.vy = 0; g.balls = Math.max(0, g.balls - 1);
-    for (const r of [0, 1, 2, 4, 5]) { failMis(w, r, 'lost with the ball'); g.M[r].menu = false; }
+    for (const r of MIS_ROOMS) { failMis(w, r, 'lost with the ball'); g.M[r].menu = false; }
     w.stats.ballsLost++; if (why === 'oxygen') w.stats.lostAir++;
     ev(w, 'drain');
     if (g.balls === 0) { w.phase = 'over'; w.stats.end = why; note(w, why === 'oxygen' ? 'Out of oxygen' : 'Last ball lost', 'warn'); ev(w, 'over'); return; }
@@ -3538,6 +3570,9 @@ const SIM = (function () {
     // the rocket
     // (2026-12-02, the owner: "Ready the engines" said nothing of what to do. While a drill is left the line is the next one's
     // task, in the order its shots are lit on the table: the gauges, the arms, the fuel line)
+    // (engines-1 model: the engines' missions, as the fuel tanks')
+    if (w.room === 3 && K.ENG_MIS) { const M3 = w.g.M[3]; if (M3.menu) return 'Choose: ' + MISSIONS[3][M3.sel].name; if (M3.run >= 0) return MISSIONS[3][M3.run].steps[M3.step].say;
+      if (w.g.igniteAt < 0) return 'Shoot the vent stack'; return w.t < w.g.liftAt ? 'Ignition' : 'Up to the fuel tanks'; }
     if (w.room === 3) { if (w.g.igniteAt < 0) return engTask(w).beat; return w.t < w.g.liftAt ? 'Ignition' : 'Up to the fuel tanks'; }
     // (the fuel tanks' missions since 2026-12-02: the menu, the step running, else the start shot or the way up)
     if (w.room === 4) { const M4 = w.g.M[4]; if (M4.menu) return 'Choose: ' + MISSIONS[4][M4.sel].name; if (M4.run >= 0) return MISSIONS[4][M4.run].steps[M4.step].say;
@@ -4039,8 +4074,8 @@ function storyForms(w) {
   }
   // the training rooms: the menu's buttons; the mission running, its part, its count and its clock; else the missions
   // passed toward the way up (two, or the exam)
-  if ((w.room <= 2 || w.room >= 4) && w.phase !== 'won' && w.phase !== 'held') {
-    const M = w.g.M[w.room], st = SIM.misStep(w, w.room), open = w.room === 0 ? SIM.gateOpen(w) : w.room === 1 ? SIM.hatchOpen(w) : w.room === 4 ? SIM.rocketOpen(w, 1) : w.room === 5 ? SIM.rocketOpen(w, 2) : SIM.hallOpen(w);
+  if ((w.room <= 2 || w.room >= 4 || (w.room === 3 && K.ENG_MIS)) && w.phase !== 'won' && w.phase !== 'held') {
+    const M = w.g.M[w.room], st = SIM.misStep(w, w.room), open = w.room === 0 ? SIM.gateOpen(w) : w.room === 1 ? SIM.hatchOpen(w) : w.room === 3 ? SIM.rocketOpen(w, 0) : w.room === 4 ? SIM.rocketOpen(w, 1) : w.room === 5 ? SIM.rocketOpen(w, 2) : SIM.hallOpen(w);
     if (M.menu) return { beat, forms: MODE === 'mobile' ? ['Tap left or right to choose', 'Tap to choose'] : ['Z and / choose', 'Z or /'] };
     if (st) {
       const m = SIM.MISSIONS[w.room][M.run], need = st.n || 1, part = m.name + ', part ' + (M.step + 1) + ' of ' + m.steps.length;
@@ -4054,7 +4089,7 @@ function storyForms(w) {
   }
   // the rocket: a ball held on its flipper says how to start it; a room with its gate shut counts its drills
   if (w.phase === 'held') return { beat, forms: MODE === 'mobile' ? ['Tap a side to flip', 'Tap to flip'] : ['Z or / flips', 'Z or /'] };
-  const counting = w.room === 3 && w.phase !== 'won' && w.g.igniteAt < 0;      // (the fuel tanks' and the capsule's are missions now)
+  const counting = w.room === 3 && !K.ENG_MIS && w.phase !== 'won' && w.g.igniteAt < 0;      // (the fuel tanks' and the capsule's are missions now)
   // (the engines: the next task's progress, SIM.engTask; the other rocket rooms count their drills)
   if (counting && w.room === 3) { const T = SIM.engTask(w); return { beat, forms: T.forms.map((f) => f.charAt(0).toUpperCase() + f.slice(1)) }; }
   if (counting) { const n = SIM.drillsDoneR(w.g, w.room - 3); return { beat, forms: ['Drills done: ' + n + ' of 3', n + ' of 3 drills', n + ' of 3'] }; }
@@ -4333,8 +4368,10 @@ function rulesCopy() {
     'You have ' + K.BALLS + ' balls. Miss, and the ball can drop between the flippers into the room below. Past the gym\'s flippers, or when its oxygen runs out, the ball is lost: the next one starts at the plunger, and every drill and mission you have passed stays done. A mission still running ends with the ball. Lose them all and the game is over.',
     'The tank has two floors. The gantry across the top is reached three ways: the hoist on the left, the airlock at the foot of the glass tank in the middle (its bubbles carry the ball up through the water), and the glass tubes up the walls, while their bubbles rise. Off the gantry the ball drops down the dive hole into the tank, or down the ladder to the lifebuoys. Shoot the hoist, and while it climbs the flipper buttons choose a mission: Suit check, Airlock, Spacewalk repair, or Water rescue, the exam. Pass any two, or the exam on its own, to open the escape hatch at the top of the right tube.',
     'In the simulator hall a shutter closes the loading ramp to the centrifuge. Shoot the simulator: while it holds the ball, the flipper buttons choose a mission: Centrifuge, Docking, Power failure, or Re-entry, the exam. The loop on the left carries the ball over the top into the S I M lanes. Pass any two, or the exam, to open the shutter. Then send the ball up the ramp as the centrifuge\'s cup comes round.',
-    'A mission tells you its next shot as you go. Grade 1 is one part a number of times. Grade 2 is two parts, the second within ' + K.MIS_CLOCK + ' seconds of the first (in the tank and the capsule, of the ball\'s return to the flippers). Grade 3 is three or four parts in order. The exam is four parts in order against the clock (' + K.EXAM_T_GYM + ' seconds in the gym, ' + K.EXAM_T_TANK + ' in the tank, ' + K.EXAM_T + ' in the hall), and its last part is the way up. Every mission passed gives back oxygen; grade 2 raises the centre post, grade 3 gives an extra ball, and the grades add up to your rank.',
-    'The centrifuge throws you into the rocket on its pad, the next machine, and your rank is yours to keep. Each of its three rooms has three drills and a gate. On the pad they light the engines: light the four gauges; hit one umbilical arm, then the other within ' + K.UMB_WIN + ' seconds; and hit a turbopump, then ride the fuel line while it spins, twice. Then the rocket lifts off.',
+    'A mission tells you its next shot as you go. Grade 1 is one part a number of times. Grade 2 is two parts, the second within ' + K.MIS_CLOCK + ' seconds of the first (in the tank and the capsule, of the ball\'s return to the flippers' + (K.ENG_MIS ? '; on the pad, the two umbilical arms within ' + K.UMB_MIS : '') + '). Grade 3 is three or four parts in order. The exam is four parts in order against the clock (' + K.EXAM_T_GYM + ' seconds in the gym, ' + K.EXAM_T_TANK + ' in the tank, ' + K.EXAM_T + ' in the hall' + (K.ENG_MIS ? ', ' + K.EXAM_T_ENG + ' on the pad' : '') + '), and its last part is the way up. Every mission passed gives back oxygen; grade 2 raises the centre post, grade 3 gives an extra ball, and the grades add up to your rank.',
+    K.ENG_MIS      // (engines-1 model: the pad's missions)
+      ? 'The centrifuge throws you into the rocket on its pad, the next machine, and your rank is yours to keep. On the pad, shoot the right vent stack: while it holds the ball, the flipper buttons choose a mission: Pressure check, Umbilicals, Fuel the engines, or the Countdown, the exam. Pass any two, or the Countdown on its own, and the LOX line lifts the rocket off.'
+      : 'The centrifuge throws you into the rocket on its pad, the next machine, and your rank is yours to keep. Each of its three rooms has three drills and a gate. On the pad they light the engines: light the four gauges; hit one umbilical arm, then the other within ' + K.UMB_WIN + ' seconds; and hit a turbopump, then ride the fuel line while it spins, twice. Then the rocket lifts off.',
     'The engines have more to earn as you go. The I G N lanes raise the bumpers. Each ride up the fuel line climbs its ladder: a jackpot, the centre post, then an extra ball at the canister. The throttle raises your points, and a lit vent gives air. Each new ball starts with both kickbacks, the centre post and ' + K.BALL_SAVE + ' seconds of ball save; knock down a whole umbilical arm to get its kickback back.',
     'In the fuel tanks, shoot the pump: while it holds the ball, the flipper buttons choose a mission: Chill-down, Pressurise, Leak hunt, or Staging, the exam. The sinkhole in the glass over the well takes a soft shot; hit it hard and the ball flies over it. Each gauge bumper goes into the red after ' + K.GAUGE_N + ' hits. One of the three leak targets on the left wall is lit: that one is the leak, and it moves when you find it.',
     'In flight the ball is heavier while the first stage burns. Going up into the capsule is staging: the ball floats for three seconds, and after that it is lighter. Loop the capsule\'s orbit ramp round the window to reach orbit.',

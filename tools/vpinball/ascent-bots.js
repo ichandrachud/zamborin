@@ -579,7 +579,7 @@ function printEngMap(dm, label) {
 const ARM_T = 90;
 function engGoal(w, pol) {
   const g = w.g, E = g.E;
-  if (!SIM.rocketOpen(w, 0)) return 'drills';
+  if (!SIM.rocketOpen(w, 0)) return K.ENG_MIS ? 'mis' : 'drills';      // (engines-1 model: the engines' missions)
   if (pol !== 'arm' || w.t - g.liftAt > ARM_T) return 'up';
   const need = !g.kick[0] || !g.kick[1] || E.extraLit || (!E.extraGot && E.rung < 4) || (!g.post && E.rung < 3);
   return need ? 'arm' : 'up';
@@ -597,6 +597,18 @@ function engValue(w, rs, rp, goal) {
         if (r.umb[s] && up) v += urgent ? (s === 1 - E.umbSide ? 1 : 0) : 0.4; }
     }
     if (D[0] < 0) v += pumping ? (r.fuel ? 0.5 : 0) : (r.pumps[0] || r.pumps[1] ? 0.2 : 0);
+  } else if (goal === 'mis') {
+    // (engines-1 model: the running mission's part, else its start shot, the vent stack)
+    const M = g.M[3], st = SIM.misStep(w, 3), standing = (s) => SIM.BANKS[4 + s].ids.filter((k) => w.drops[k]).length;
+    if (!st) v += r.vents[1] ? 1 : 0;
+    else if (st.part === 'gauge') { for (let k = 0; k < 4; k++) if (r.gauges[k] && !(st.distinct && M.seen.includes(k))) v += st.distinct ? 0.3 : 1; }
+    else if (st.part === 'armA') { for (const s of [0, 1]) if (r.umb[s] && standing(s)) v += 0.6; }
+    else if (st.part === 'armB') { const s = 1 - M.armSide; if (r.umb[s] && standing(s)) v += 1; }
+    else if (st.part === 'pump') v += r.pumps[0] || r.pumps[1] ? 0.6 : 0;
+    else if (st.part === 'fuel') v += pumping ? (r.fuel ? 1 : 0) : (r.pumps[0] || r.pumps[1] ? 0.3 : 0);
+    else if (st.part === 'thr') v += r.thr ? 0.8 : 0;
+    else if (st.part === 'stack') v += r.vents[1] ? 1 : 0;
+    else if (st.part === 'up') v += r.neck ? 1 : 0;
   } else if (goal === 'arm') {
     if (E.extraLit && r.can) v += 1;
     for (const s of [0, 1]) if (!g.kick[s]) { const up = SIM.BANKS[4 + s].ids.filter((k) => w.drops[k]).length; v += Math.min(r.umb[s], up) / 3 * 0.4; }
@@ -604,11 +616,11 @@ function engValue(w, rs, rp, goal) {
   } else if (r.neck) v += 1;
   if (r.foot || (r.out && !(g.kick[0] && g.kick[1]))) v -= 0.5;
   // the shut gate throws the ball straight back down the middle: a quarter of the engines' drains came off it
-  if (goal === 'drills' && r.door) v -= 0.15;
+  if ((goal === 'drills' || goal === 'mis') && r.door) v -= 0.15;
   return v;
 }
 function engPick(aim, side, w, goal) {
-  const rs = (goal === 'drills' ? aim.eng.shut : aim.eng.open)[side], rp = (goal === 'drills' ? aim.eng.pumped : aim.eng.openP)[side];
+  const shut = goal === 'drills' || goal === 'mis', rs = (shut ? aim.eng.shut : aim.eng.open)[side], rp = (shut ? aim.eng.pumped : aim.eng.openP)[side];
   const val = rs.map((r, i) => engValue(w, r, rp[i], goal));
   let best = null;
   for (let i = 0; i < rs.length; i++) {
@@ -840,7 +852,7 @@ function play(policy, seed, maxT, aim, opts) {
     let keys = [false, false];
     // a mission menu open (the hoist or the simulator has the ball): tap toward the mission the policy wants
     // (and the fuel tanks' pump and the capsule's checklist, 2026-12-05: until then the bot took whatever the menu showed there)
-    const Mn = (w.room <= 2 || w.room >= 4) && w.g.M[w.room];
+    const Mn = (w.room <= 2 || w.room >= 4 || K.ENG_MIS) && w.g.M[w.room];
     if (w.phase === 'play' && Mn && Mn.menu && policy === 'aimer') {
       const want = misChoice(w, w.room, o.mis == null ? 'order' : o.mis);
       const tap = Mn.sel !== want && !w.keyR && !w.keyL;
@@ -915,7 +927,7 @@ function summarise(label, res) {
     E: Object.fromEntries(Object.keys(res[0].E || {}).map((k) => [k, +mean((g) => g.E[k]).toFixed(2)])),
     // THE MISSIONS: per room, per mission, passed / tried (a try is a start; one pass a game at most), and the share of
     // the games that reached the room in which it was passed
-    missions: Object.fromEntries([0, 1, 2, 4, 5].map((r) => [{ 0: 'gym', 1: 'tank', 2: 'hall', 4: 'tanks', 5: 'capsule' }[r], [0, 1, 2, 3].map((k) => {
+    missions: Object.fromEntries((K.ENG_MIS ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 4, 5]).map((r) => [{ 0: 'gym', 1: 'tank', 2: 'hall', 3: 'pad', 4: 'tanks', 5: 'capsule' }[r], [0, 1, 2, 3].map((k) => {
       const tr = res.reduce((a, g) => a + (g.misTries ? g.misTries[r][k] : 0), 0), ps = res.filter((g) => g.misPass && g.misPass[r][k] >= 0).length, reached = Math.max(1, res.filter((g) => g.maxRoom >= r).length);
       const fl = [0, 1, 2, 3].map((st) => res.reduce((a, g) => a + ((g.misFail && g.misFail[r][k][st]) || 0), 0));
       return SIM.MISSIONS[r][k].key + ' ' + ps + '/' + tr + ' (' + (tr ? Math.round(100 * ps / tr) : 0) + '% of tries, ' + Math.round(100 * ps / reached) + '% of games; failed at steps ' + fl.join('/') + ')'; })])),
