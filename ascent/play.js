@@ -1473,8 +1473,13 @@ const SIM = (function () {
   // before the mouth looks, so a ball crossing the line near the mouth's end could meet a wall's end in the very step it crossed,
   // be turned back, and not ride: 23 of the 26 flips the port's LOX line took and this one did not (loxdiv.js). preGate: the
   // mouth judges the step by where the ball was BEFORE that step's collisions, as it did when the ramp had no flare)
+  // (2026-12-08, engines' second pass: the walls open to 24 from the path, not to the mouth's full 30. Opened to 30 their
+  // outsides stood on floor the model left open beside its square start, and a ball going up just right of the mouth hit the
+  // end of the right-hand wall: 517 touches in 15 of the aimer's games, its lift-off 45% against the model's 58% (flaretouch.js);
+  // at 24, 56.7%. Of 1,002 cradle flips the mouth takes 203 (the model's took 204: 201 of those and 2 it did not), and the floor
+  // (render3d) stops at the walls)
   { const r = RAMP_E, sst = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-    r.flareS = K.R + 2; r.flareW = (sv) => r.skirtW + (r.mouth - r.skirtW) * (1 - sst(r.flareS, r.skirtIn, sv));
+    r.flareTo = 24; r.flareS = K.R + 2; r.flareW = (sv) => r.skirtW + (r.flareTo - r.skirtW) * (1 - sst(r.flareS, r.skirtIn, sv));
     // (a point off the path at s, as railSide's but between its samples)
     r.sideAt = (sv, off) => { const p = railPos(r, sv), a = railPos(r, Math.max(0, sv - 1)), b = railPos(r, Math.min(r.L, sv + 1)), tx = b[0] - a[0], ty = b[1] - a[1], l = Math.hypot(tx, ty) || 1; return [p[0] + (ty / l) * off, p[1] - (tx / l) * off]; };
     const [g0, g1] = r.gate, gx = g1[0] - g0[0], gy = g1[1] - g0[1], gl = Math.hypot(gx, gy), cr = (p) => ((p[0] - g0[0]) * gy - (p[1] - g0[1]) * gx) / gl;

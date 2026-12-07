@@ -4260,26 +4260,29 @@ function* createGen(o, CS) {
       const WIw = pts.map((p) => CHN.WI + (op.fw ? op.fw(p[3]) : 0)), WOw = WIw.map((v) => v + CHN.WO - CHN.WI);
       const WIf = pts.map((p) => CHN.WI + (op.ff ? op.ff(p[3]) : op.fw ? op.fw(p[3]) : 0)), WOf = WIf.map((v) => v + CHN.WO - CHN.WI);
       const hasWall = pts.map((p) => op.wallFrom == null || p[3] >= op.wallFrom - 1e-6);
+      // (2026-12-08, op.dipIn: the floor's dish (its edges CHN.dip over its middle) grows from flat at the mouth to full at dipIn:
+      // at the mouth its edges stood 3.1 over the table, into a ball still on the table about to cross the mouth near its end)
+      const DP = pts.map((p) => (op.dipIn ? CHN.dip * ((t) => t * t * (3 - 2 * t))(clamp(p[3] / op.dipIn, 0, 1)) : CHN.dip));
       // (op.lip: a floor that rises out of the table is never under it: a lip 0.1 over it at the mouth, its slab thinner there)
-      const Q = pts.map((p, i) => { const zc = p[2] + R; let zb = Math.min(zc - R - 0.5, rollTop(env, p, Lr[i], CHN.WI, CHN.dip) - 0.5), zbot = zb - CHN.TH;
+      const Q = pts.map((p, i) => { const zc = p[2] + R; let zb = Math.min(zc - R - 0.5, rollTop(env, p, Lr[i], CHN.WI, DP[i]) - 0.5), zbot = zb - CHN.TH;
         if (op.lip) { zb = Math.max(zb, 0.12); zbot = Math.max(zbot, 0.02); } return { zc, zb, zt: zc + CHN.TOP, zbot }; });
       // (each sample clear of every ball riding another ride: its rims, its walls' feet, its floor's underside and its floor's
       // top (at the fork the down branch's ball leaves through the line's floor: the floor is open where it passes))
       const good = []; for (let i0 = 0; i0 < n; i0 += 48) { for (let i = i0; i < Math.min(n, i0 + 48); i++) good.push(((q, i) => { const sv = pts[i][3], lst = avoidOf(r, sv);
         const wo = WOw[i], wi = WIw[i], fo = WOf[i], fi = WIf[i];
         for (const [l, z] of [[wo, q.zt], [-wo, q.zt], [fo, q.zbot], [-fo, q.zbot], [0, q.zbot], [wi, q.zt], [-wi, q.zt], [wo, (q.zt + q.zbot) / 2], [-wo, (q.zt + q.zbot) / 2],
-          [0, q.zb + 0.2], [fi * 0.6, q.zb + CHN.dip * 0.36], [-fi * 0.6, q.zb + CHN.dip * 0.36], [fi, q.zb + CHN.dip], [-fi, q.zb + CHN.dip]]) {
+          [0, q.zb + 0.2], [fi * 0.6, q.zb + DP[i] * 0.36], [-fi * 0.6, q.zb + DP[i] * 0.36], [fi, q.zb + DP[i]], [-fi, q.zb + DP[i]]]) {
           const v = new Vector3(WX(pts[i][0] + Lr[i][0] * l), z, WZ(pts[i][1] + Lr[i][1] * l)); if (!clearOf(v, lst, 0.6)) return false; } return true; })(Q[i], i)); yield yv; }
       // (its section as three closed pieces, each shaded on its own (sweepFaces turns a face's normal away from its piece's
       // middle, which a U's middle, over its floor, would get wrong): the floor's slab, dished, the full width; each wall on it,
       // its top a half round; the slab's foot rolled)
-      const slab = (i) => { const q = Q[i], o = [], top = q.zb + CHN.dip, WI = WIf[i], WO = WOf[i];
-        for (let k = 0; k <= 12; k++) { const l = -WI + 2 * WI * k / 12; o.push([l, q.zb + CHN.dip * (l / WI) * (l / WI)]); }
+      const slab = (i) => { const q = Q[i], o = [], top = q.zb + DP[i], WI = WIf[i], WO = WOf[i];
+        for (let k = 0; k <= 12; k++) { const l = -WI + 2 * WI * k / 12; o.push([l, q.zb + DP[i] * (l / WI) * (l / WI)]); }
         o.push([WO, top]);
         for (let k = 0; k <= 4; k++) { const t2 = k / 4 * Math.PI / 2; o.push([WO - rb + Math.cos(t2) * rb, q.zbot + rb - Math.sin(t2) * rb]); }
         for (let k = 0; k <= 4; k++) { const t2 = Math.PI / 2 + k / 4 * Math.PI / 2; o.push([-WO + rb + Math.cos(t2) * rb, q.zbot + rb - Math.sin(t2) * rb]); }
         o.push([-WO, top]); return o; };
-      const wallFoot = (i) => (op.wallDown != null && pts[i][3] < op.wallDown ? 0.2 : Q[i].zb + CHN.dip - 0.02);
+      const wallFoot = (i) => (op.wallDown != null && pts[i][3] < op.wallDown ? 0.2 : Q[i].zb + DP[i] - 0.02);
       const wall = (i, sd) => { const q = Q[i], WI = WIw[i], WO = WOw[i], f = wallFoot(i), o = [[sd * WI, f], [sd * WI, q.zt - rr]];
         for (let k = 1; k < 8; k++) { const t2 = Math.PI - k / 8 * Math.PI; o.push([sd * ((WI + WO) / 2 + Math.cos(t2) * rr), q.zt - rr + Math.sin(t2) * rr]); }
         o.push([sd * WO, q.zt - rr], [sd * WO, f]); return o; };
@@ -4295,7 +4298,7 @@ function* createGen(o, CS) {
         // (the outer faces: the truss or the flutes, 0.06 proud of the body's face, from its foot's roll to its rim's)
         if (jx.length > 1) for (const sd of [1, -1]) sweep(M2.face, wpl, (k) => { const q = Q[jx[k]], l = sd * (WOw[jx[k]] + 0.06); return [[l, Math.max(q.zbot + rb, wallFoot(jx[k]) + rb)], [l, q.zt - rr]]; }, { openProfile: true, noCaps: true, uLen: wlen / M2.per });
         // (the lit strip along its floor, 5 wide, 0.12 over it)
-        sweep(M2.glow, pl, (k) => { const q = Q[ix[k]], z = q.zb + 0.12; return [[2.5, z + CHN.dip * 0.022], [-2.5, z + CHN.dip * 0.022]]; }, { openProfile: true, noCaps: true });
+        sweep(M2.glow, pl, (k) => { const q = Q[ix[k]], z = q.zb + 0.12; return [[2.5, z + DP[ix[k]] * 0.022], [-2.5, z + DP[ix[k]] * 0.022]]; }, { openProfile: true, noCaps: true });
         yield yv;
         // (each end: the walls' noses, a post round the rim's half round; the floor's end rolled under)
         if (jx.length > 1) for (const e of [jx[0], jx[jx.length - 1]]) { const q = Q[e], f = Math.min(q.zbot, wallFoot(e));
@@ -4331,8 +4334,11 @@ function* createGen(o, CS) {
     // (engines-1 model: the channels, not the wireforms: engChan above)
     // (engines build: from the mouth, its floor rising out of the table; its walls from the flare (SIM RAMP_E.flareS), out to the
     // mouth's width and in to the channel's along the physics' flare, on the table to where the ramp's own sides begin)
-    const RFL = RE.flareW ? { lip: true, fine: RE.skirtIn + 6, wallFrom: RE.flareS, wallDown: RE.skirtIn + 0.5, fw: (sv) => RE.flareW(sv) - RE.skirtW,
-      ff: (sv) => (sv < RE.flareS ? (RE.mouth - RE.skirtW) * ((t) => t * t * (3 - 2 * t))(clamp(sv / RE.flareS, 0, 1)) : RE.flareW(sv) - RE.skirtW) } : null;
+    // (2026-12-08: the floor opens only as wide as the walls stand where they begin (RE.flareW(RE.flareS)), never past them: with
+    // the walls opened to 24 and the floor still to the mouth's 30, its lip stood 6 beyond them, on table the physics leaves
+    // open, up to 4.4 into the ball, in 11.5% of the frames round the mouth)
+    const RFL = RE.flareW ? { lip: true, dipIn: 15, fine: RE.skirtIn + 6, wallFrom: RE.flareS, wallDown: RE.skirtIn + 0.5, fw: (sv) => RE.flareW(sv) - RE.skirtW,
+      ff: (sv) => (sv < RE.flareS ? (RE.flareW(RE.flareS) - RE.skirtW) * ((t) => t * t * (3 - 2 * t))(clamp(sv / RE.flareS, 0, 1)) : RE.flareW(sv) - RE.skirtW) } : null;
     const WE = yield* engChan(RE, RFL ? 0 : Math.max(0, (RE.skirtIn || 30) - 6), RE.L - 3, 'lox', 0.373, RFL), WD = yield* engChan(RD, 2.5, RD.L, 'lox', 0.376);      // (the down branch's channel from 2.5 past the fork: its floor's rolled end stood 0.6 into a ball still on the line, 3 short of the fork; on its first 2.5 the ball is in the line's own trough)
     yield 0.378;
     ENGB.info.plates = { lox: yield* plates(RE, ENG.loxIn, ENG.upClear, null, 0.378), down: yield* plates(RD, 0, RD.L, null, 0.379) };
