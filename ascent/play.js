@@ -4957,18 +4957,36 @@ function coverAlpha() {
   if (!cover3D) return 0;
   const now = performance.now();
   // (2026-12-05: and not before its shaders are built: render3d draws nothing until then, see its BOOT)
-  if (cover3D.shown < 0) { if (r3d.ready !== false && (r3d.painted[world.room] || now - cover3D.t0 > 4000)) cover3D.shown = now; else return 1; }
+  if (cover3D.shown < 0) { if (r3d.ready !== false && (r3d.painted[world.room] || now - cover3D.t0 > 4000)) { cover3D.shown = now; gameReady(); } else return 1; }
   const u = REDUCED_MOTION ? 1 : (now - cover3D.shown) / 300;
   if (u >= 1) { cover3D = null; return 0; }
   return 1 - u * u * (3 - 2 * u);
 }
-const no3D = () => { if (!r3d && await3D) { await3D = false; render(); } };
+// (2026-12-07) the page is told when the table is up (the cover starts to fade), or when the flat table stands in for it: window
+// events 'ascent-load' { stage: 'drawn' } and 'game-ready' (Marble's name), once. render3d tells the stages before (build, shaders,
+// textures)
+let toldReady = false;
+function gameReady() { if (toldReady) return; toldReady = true; root.dispatchEvent(new CustomEvent('ascent-load', { detail: { stage: 'drawn', frac: 1 } })); root.dispatchEvent(new Event('game-ready')); }
+const no3D = () => { if (!r3d && await3D) { await3D = false; gameReady(); render(); } };
 setTimeout(no3D, 30000);
 root.addEventListener('error', (e) => { const el = e && e.target; if (el && el.tagName === 'SCRIPT' && /render3d\.js|three-r\d+/.test(el.src || '')) no3D(); }, true);
+// (2026-12-07, load item 4: the 3D is built a slice at a time, createAsync, the page drawing its cover and taking touches between
+// the slices. r3d stays null until the whole table is built, so nothing here ever sees half of it. ?slice=0: built in one go, as
+// before; a render3d without createAsync too)
+let building3D = false;
 function start3D() {
-  if (FLAT || r3d || !glCanvas || !root.AscentR3D) return;
-  try { r3d = root.AscentR3D.create({ canvas: glCanvas, SIM, mode: MODE, stage: world.g.stage, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches }); }
-  catch (e) { r3d = null; await3D = false; glCanvas.style.display = 'none'; return; }
+  if (FLAT || r3d || building3D || !glCanvas || !root.AscentR3D) return;
+  const o = { canvas: glCanvas, SIM, mode: MODE, stage: world.g.stage, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches };
+  const fail = () => { building3D = false; r3d = null; await3D = false; glCanvas.style.display = 'none'; gameReady(); };
+  if (root.AscentR3D.createAsync && !/[?&]slice=0(&|$)/.test(location.search)) {
+    // (its canvas's size, measured hidden, so render3d can size it before the build: see its o.size)
+    glCanvas.style.visibility = 'hidden'; glCanvas.style.display = 'block'; o.size = [glCanvas.clientWidth, glCanvas.clientHeight, DPR]; glCanvas.style.display = ''; glCanvas.style.visibility = '';
+    building3D = true; root.AscentR3D.createAsync(o).then((r) => { building3D = false; shown3D(r); }, fail); return; }
+  let r; try { r = root.AscentR3D.create(o); } catch (e) { fail(); return; }
+  shown3D(r);
+}
+function shown3D(r) {
+  r3d = r;
   cover3D = { t0: performance.now(), shown: -1 };
   glCanvas.style.display = 'block';
   glCanvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); drop3D(); });
@@ -4976,7 +4994,7 @@ function start3D() {
 }
 function drop3D(err) {
   if (err && root.console) console.warn('ascent: 3D world off,', err && err.message);
-  r3d = null; await3D = false; cover3D = null; if (glCanvas) glCanvas.style.display = 'none';
+  r3d = null; await3D = false; cover3D = null; if (glCanvas) glCanvas.style.display = 'none'; gameReady();
   layout();
 }
 root.addEventListener('ascent-r3d', start3D);
