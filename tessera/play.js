@@ -8,6 +8,14 @@
 (() => {
   'use strict';
 
+  // NEVER DRAWN (2026-12-07). No ad network can fill a band painted on a
+  // canvas, and Google asks for 150px between an ad and the game, so a band
+  // inside the frame could never hold a real ad. Until then it followed
+  // `body.ads-on`, which ads.js sets the moment a unit is configured: a phone
+  // player would have seen an empty "AD" box under the board. The band stays
+  // reserved, so the layout is exactly what it has always been.
+  const CANVAS_AD = false;
+
   // ---------- MODE DETECTION ----------
   // Mobile is anything with a coarse pointer (touchscreen) or a narrow viewport.
   // Locked at page load — we don't hot-swap layouts on resize.
@@ -880,13 +888,13 @@
 
   // Banner-ad placeholder, mobile-only. Dashed rectangle with "AD · 320 × 50",
   // matching the desktop ad-slot style so wiring a real ad network later is a
-  // visual no-op. Disabled on desktop (BANNER_H === 0), and drawn only when the
-  // site's `body.ads-on` switch is set. Without that second guard a phone
+  // visual no-op. Disabled on desktop (BANNER_H === 0), and never drawn while
+  // CANVAS_AD (top of file) is false; it once followed `body.ads-on`. Before any guard a phone
   // player saw an empty "AD" box under the board, while every HTML ad slot on
   // the same page stayed hidden. The band stays reserved either way.
   function drawBannerAd() {
     if (BANNER_H === 0) return;
-    if (!document.body.classList.contains('ads-on')) return;
+    if (!CANVAS_AD) return;
     ctx.fillStyle = C.panel;
     roundRect(BANNER_X, BANNER_Y, BANNER_W, BANNER_H, 8);
     ctx.fill();

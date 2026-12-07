@@ -12,6 +12,14 @@
 (() => {
   'use strict';
 
+  // NEVER DRAWN (2026-12-07). No ad network can fill a band painted on a
+  // canvas, and Google asks for 150px between an ad and the game, so a band
+  // inside the frame could never hold a real ad. Until then it followed
+  // `body.ads-on`, which ads.js sets the moment a unit is configured: a phone
+  // player would have seen an empty "AD" box under the board. The band stays
+  // reserved, so the layout is exactly what it has always been.
+  const CANVAS_AD = false;
+
   // ---------- MODE DETECTION ----------
   const MODE = (matchMedia('(pointer: coarse)').matches || window.innerWidth < 768)
     ? 'mobile' : 'desktop';
@@ -714,8 +722,7 @@
        in its PLAY position against a card that is not on screen, which reports
        failures that cannot happen. Found doing exactly that on 2026-08-22. */
     if (forMenu || awaitingStart) {
-      const adsOn = document.body.classList.contains('ads-on');
-      const bot = (BANNER_H > 0 && adsOn) ? BANNER_Y - 8 : H - 8;
+      const bot = (BANNER_H > 0 && CANVAS_AD) ? BANNER_Y - 8 : H - 8;
       return Math.round(bot - UI.PILL.h / 2);
     }
     return Math.round(PLAY_Y + PLAY_H + 8 + UI.PILL.h / 2);
@@ -840,10 +847,11 @@
   // and which nothing currently sets; this canvas box was the one place that
   // ignored it, so a phone player saw an empty "AD" rectangle under the board.
   // The band stays reserved either way, so turning ads on is still a visual
-  // no-op rather than a re-layout.
+  // no-op rather than a re-layout. It now waits on CANVAS_AD (top of file),
+  // which is false: `ads-on` is set by ads.js the moment a unit is configured.
   function drawBannerAd() {
     if (BANNER_H === 0) return;
-    if (!document.body.classList.contains('ads-on')) return;
+    if (!CANVAS_AD) return;
     ctx.fillStyle = C.panel;
     roundRect(BANNER_X, BANNER_Y, BANNER_W, BANNER_H, 8);
     ctx.fill();

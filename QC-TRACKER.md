@@ -1863,6 +1863,41 @@ sets. Measured on all four plus orbit as a control, at 1280x900 and 390x844:
 **All 15 games now carry 4 slots.** When the units exist, the swap is one shape repeated
 60 times rather than 48.
 
+### A4. Every ad stands 150px clear of the game — 2026-12-07, branch `ads-ready`
+
+**Google asks for at least 150px between a content ad and a game**, or no ad on the
+page, because a pointer that leaves the canvas mid-move lands on whatever is beside
+it, and accidental clicks are the commonest reason an AdSense account is suspended.
+Measured on the old build with ads switched on: **all four slots sat 20px from the
+frame**, on every game, at every desktop width.
+
+- **Above the game: no ad.** 150px of air there would push the 600-tall frame under
+  the fold of a 900-tall laptop. The markup stays; it is hidden by `chrome.css` and
+  never filled.
+- **Beside: the two rectangles, 150px right of the frame**, from 1260 wide (the
+  1210 of content plus page padding plus a scrollbar). Narrower, no sidebar.
+- **Below: the leaderboard, 150px under the play row.**
+- **A phone layout carries no slot at any width**, an iPad on its side included.
+- **`ads.js` had an ordering bug**: it pushed every unit while the slots were all
+  still `display:none` and set `ads-on` afterwards. If `adsbygoogle.js` (async) has
+  already loaded when the deferred `ads.js` runs, AdSense sizes each unit at zero
+  width and requests nothing. Reasoned, not observed: ads have never been on. It
+  sets `ads-on` first now, and a slot the layout does not show is hidden for good
+  instead of filled.
+- **Tessera and Untangle drew an empty "AD · 320 × 50" box inside the canvas** on a
+  phone the moment `ads-on` was set. No network can fill a canvas band, so it is
+  never drawn (`CANVAS_AD = false`); the band stays reserved, the layout unchanged.
+
+**`tools/ad-clearance.mjs` measures it**: every game, eleven sizes from 1024 to 1920
+plus two touch sizes, ads switched on through `ads.js` itself with stand-in ids.
+Passes on the branch; **fails on the old build** (20px everywhere, and the canvas
+box on both games), which is the null test. `--scrollbar 17` repeats it with a
+Windows-style scrollbar.
+
+Found in passing, **not ads and not fixed**: with a classic scrollbar, Fold's page
+at 1024 wide scrolls 17px sideways (its full-bleed game is `100vw`). Same on the
+live build.
+
 ### What is already correct
 
 - **`ads.txt` is right**: `google.com, pub-9207689324865969, DIRECT, f08c47fec0942fa0`,

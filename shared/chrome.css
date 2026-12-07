@@ -110,6 +110,40 @@ a.brand:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 4
 body.ads-on .ad-slot { display: grid; }
 body.ads-on .sidebar { display: flex; }
 
+/* AN AD STANDS 150px CLEAR OF THE GAME (2026-12-07). Google asks for at least
+   150px between a content ad and a game, or no ad on the page, because a
+   player's pointer leaves the canvas mid-move and lands on whatever is beside
+   it, and accidental clicks are the commonest reason an AdSense account is
+   suspended. The slots used to sit 20px from the frame on three sides.
+   - ABOVE: no ad. 150px of air over the game would push a 600-tall frame under
+     the fold of a 900-tall laptop, and the first screen is the game
+     (DESIGN-SYSTEM 10.1). The markup stays; ads.js never fills a slot it cannot
+     see, so this one never asks for an ad.
+   - BESIDE: the medium rectangles, 150px right of the frame. That is
+     760 + 150 + 300 = 1210 of content, a 1242 page with its padding, and a
+     1260 window with a scrollbar's room. Narrower than that the sidebar stays
+     off rather than squash the game.
+   - BELOW: the leaderboard, 150px under the play row (the page's 20px gap plus
+     130).
+   - A phone or tablet layout (mode-mobile) carries no slot beside the game at
+     any width: an iPad held sideways is 1366 wide with a full-window canvas.
+   Measured, not assumed: tools/ad-clearance.js reports the gap from every
+   visible slot to the frame, swept 1152 to 1920. */
+body.game-content-page .ad-leaderboard:not(.play-row ~ .ad-leaderboard) { display: none; }
+body.ads-on.game-content-page .play-row ~ .ad-leaderboard { margin-top: 130px; }
+@media (max-width: 1259px) {
+  body.ads-on.game-content-page .sidebar { display: none; }
+}
+@media (min-width: 1260px) {
+  body.ads-on.game-content-page .page { max-width: 1242px; }
+  body.ads-on.game-content-page .play-row { gap: 150px; }
+}
+body.mode-mobile.game-content-page .ad-slot,
+body.mode-mobile.game-content-page .sidebar { display: none; }
+/* ads.js sets `hidden` on a slot it did not fill, and on a sidebar left with
+   none. Author display rules out-rank the browser's own [hidden], so say it. */
+.ad-slot[hidden], .sidebar[hidden] { display: none !important; }
+
 /* ---------- PLAY ROW + GAME CARD ---------- */
 .play-row {
   display: flex;

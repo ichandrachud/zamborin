@@ -83,16 +83,30 @@
   }
   if (!any) return;
 
+  // BEFORE mounting, not after (2026-12-07). Every slot is display:none until
+  // this class is on. AdSense sizes a unit when it processes the push, and
+  // adsbygoogle.js (async) may already have loaded by the time this deferred
+  // script runs: with the class added last, it would size each unit inside a
+  // hidden box at zero width ("availableWidth=0") and ask for nothing. Reasoned
+  // from how AdSense sizes units; ads have never been on to see it. Still only
+  // once a unit is configured, so the reserve is never shown holding nothing.
+  document.body.classList.add('ads-on');
+
+  // A slot the layout does not show is never filled: the one above the game
+  // (chrome.css keeps every ad 150px clear of it), the sidebar in a window too
+  // narrow for it, and every slot on a phone. It is hidden for good instead, so
+  // widening the window later cannot uncover an empty "AD" placeholder.
+  var sidebars = document.querySelectorAll('.sidebar');
   for (var j = 0; j < boxes.length; j++) {
     var box = boxes[j];
     var id = provider.unitFor(cfg, sizeOf(box));
-    if (!id) continue;
     // The dashed placeholder label is replaced, not hidden, so a live unit can
     // never sit behind the words "AD · 728 × 90".
     box.innerHTML = '';
+    if (!id || box.offsetWidth === 0) { box.hidden = true; continue; }
     provider.mount(box, cfg, id);
   }
-
-  // Only once real units exist, so the reserve is never shown holding nothing.
-  document.body.classList.add('ads-on');
+  for (var k = 0; k < sidebars.length; k++) {
+    if (!sidebars[k].querySelector('.ad-slot:not([hidden])')) sidebars[k].hidden = true;
+  }
 })();
