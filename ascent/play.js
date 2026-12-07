@@ -46,6 +46,11 @@ const SIM = (function () {
     WALLS_DEEP: 0.01,     // (pass 7) ... and only a ball left at least this far inside a wall is pushed out again (collide)
     ROLL: 0.35,           // rolling drag while touching something, per second
     PAD_ROLL: 2.8,        // (2026-12-05) the same, rolling along a padded face (the capsule's flipper house: HOUSE_PAD)
+    // (gym-1 model, 2026-12-07: the gym's padded inlane drags harder. The ball comes down the gym's inlanes much faster than
+    // the capsule's (balls let go at y 650 at 300-600: at PAD_ROLL a held flipper caught 0 and 53 of 150, at 573 and 436; the
+    // old sharp corner 150 and 87, at about 205); at 8, 140 and 132, at 143 and 118, and a slow ball still rolls off the mat
+    // onto the flipper (150 of 150, at 52). 6 caught 102 and 120; 15 and up the ball crawls (28) and 25 holds it on the mat.)
+    PAD_GYM: 8,
     AIR: 0.04,            // drag in the air, per second
     VMAX: 3000,
     SWING: 54 * Math.PI / 180,
@@ -556,6 +561,23 @@ const SIM = (function () {
     // after the loop: up over the climbing frame, out through the ceiling, up the tank's left edge to where the old
     // corkscrew let the ball out (the tank is as it was)
     climbOut: [[220, 236, 120], [213, 205, 122], [202, 172, 124], [188, 138, 126], [170, 104, 128], [150, 72, 130], [128, 42, 132], [104, 16, 134], [86, -10, 134], [78, -50, 130], [76, -120, 120], [80, -190, 100], [96, -240, 76], [118, -262, 62], [124, -276, 30]],
+    // (gym-1 model, 2026-12-07) THE WAY UP past the plastic bridge, without the wire (the owner, 12-03: "I am tired of seeing
+    // tubes everywhere"). way 'beam': THE BALANCE BEAM, a raised wooden beam with a groove along its top, from the bridge's end
+    // in one curve up over the vaulting box's back onto THE CLIMBING FRAME's deck (frameDeck high: the gym's top floor). Its crest
+    // is on the deck's front edge at y 193, under the old loop's top (190), and the beam is shorter than the loop's climb to its
+    // top, so every ball that went over the loop goes over the beam (the plastic bridge, the shot, is untouched). From the crest
+    // THE ROPE CLIMB carries it (K.CLIMB_LIFT): a knotted rope in a groove along the deck's front to a pulley at the left wall,
+    // then up the wall in a timber trough and out through the ceiling into the tank, ending where the wire ended. The rope takes
+    // the ball AT the crest, so there is no low point to sit in (the loop's low point once held balls for 9 s). way 'loop': the
+    // wire loop, as before; way 'ring' (version A3): the loop's own path, drawn as a giant gymnastic ring, then the rope.
+    way: 'beam',      // (MODEL ONLY: ?gymway=ring|loop in the page, GYMWAY in node, shows the other versions)
+    // (heights: the deck's top stands at 80, under the rope's trough; the vault's top at 46; a rail's z enters its physics only
+    // through its length, dist3)
+    beam: [[217.8, 238, 68], [205.6, 217, 74], [187, 201.4, 80], [164.2, 193.1, 84]],
+    rope: [[140, 191.2, 84], [112, 190, 84], [86, 188.5, 84], [68, 183, 86], [58, 168, 92], [55, 132, 102], [55, 84, 112], [56, 38, 122], [60, 6, 130], [70, -22, 134], [78, -50, 130], [76, -120, 120], [80, -190, 100], [96, -240, 76], [118, -262, 62], [124, -276, 30]],
+    // (A3, the ring: from the loop's end the rope climbs back onto the deck's front and on as above)
+    ringRope: [[212, 230, 120], [196, 206, 108], [176, 194, 96], [150, 191.5, 88]],
+    frameDeck: 80,
     // the weight bay's hood: from the balcony's lower edge down to where it always ended, just over the rack (ended higher, at
     // 546, it left a gap over the top plate where a ball rested against the wall: 3 in 40 games)
     hood: [[560, 505], [530, 574]],
@@ -919,14 +941,19 @@ const SIM = (function () {
   // body's faces, 0.5 in front of them, so a ball never sinks into it: render3d builds the body from these very walls
   // (HOUSE). Measured: the narrowest gap a ball passes, the curve to the sling's corner, 39.5 -> 34.3 (the ball 30 and
   // the sling's rubber 2: 2.3 to spare); the outlane 48 -> 45 wide. The other rooms keep the thin guide for now.
-  const HOUSE_ROOMS = [4, 5];
+  const HOUSE_ROOMS = [0, 4, 5];      // (gym-1 model, 2026-12-07: the gym gets the house too)
   // THE PADDED INLANE (2026-12-05, the capsule): in the fuel tanks the owner's smooth curve keeps a falling ball's speed, so a
   // flipper held up to catch an inlane ball almost never does (3 of 150; the old sharp corner threw the speed away and 96
   // were caught). The capsule's house has the curve too, and its inlane face is padded, as the couch is: a ball rolling along
   // it drags at PAD_ROLL, not ROLL, so it comes off the curve slower (median 193 at the flipper, 338 bare, 186 with the old
   // corner) and a held flipper catches it: 102 of 150 (99 with the old corner, 8 bare). The curve's shape is untouched; a
   // flipper at rest still reaches all it did (135 of 150, the other 15 dropped into the outlane, as before).
-  const HOUSE_PAD = [5], PAD = -7;      // (PAD: the id a padded face's walls carry)
+  // (gym-1 model, 2026-12-07: the gym's house padded too, and its pad drags harder (K.PAD_GYM). Bare, the house's curve sends
+  // the ball to a held flipper at 435: of 150 let go gently down each inlane it catches 4 and 13 (today's sharp corner 116 and
+  // 112). Padded as the capsule is, 149 and 146 of those gentle balls, but a ball at the game's own speed (let go at y 650 at
+  // 300-600) 0 and 53 (today 150 and 87), and the robots lost balls 3.6 times as fast. At PAD_GYM 140 and 132. tools
+  // inlane-gym.js in the gym-1 model.)
+  const HOUSE_PAD = [0, 5], PAD = -7;      // (PAD: the id a padded face's walls carry)
   const FUNNEL_SEG = [];      // (the funnels' walls, by their place in SEG: collide holds the ball out of them after the flippers)
   const HOUSE_POST = 85, HOUSE_TIP = [88, 770, 3];      // the post's outlane side; its round tip (centre, radius), under the star post
   const HOUSE = [];
@@ -1453,9 +1480,14 @@ const SIM = (function () {
   // corkscrew that stood outside the room brought in where the player sees it; then up and out into the tank, ending where
   // the corkscrew let the ball out)
   const G0 = (pts) => pts.map(([x, ly, z]) => [x, ROOMS[0].y0 + ly, z]);
+  { const q = typeof location !== 'undefined' && location.search ? new URLSearchParams(location.search).get('gymway') : typeof process !== 'undefined' && process.env ? process.env.GYMWAY : null; if (q) GP.way = q; }
   const LOOPG = []; for (let a = 15; a <= 360; a += 15) { const r = a * Math.PI / 180; LOOPG.push([GP.loop.cx + GP.loop.r * Math.cos(r), GP.loop.cy - GP.loop.r * Math.sin(r), GP.climb[GP.climb.length - 1][2] + GP.loop.rise * a / 360]); }
-  const RAMP_G = rail({ name: 'rampG', mouth: K.RAMP_MOUTH, side: 36, skirtW: 34, pts: G0(GP.climb.concat(LOOPG, GP.climbOut)) });
-  RAMP_G.loopS = [0, 0]; { const e = GP.climb[GP.climb.length - 1]; let i = 0; while (i < RAMP_G.n - 1 && Math.hypot(RAMP_G.X[i] - e[0], RAMP_G.Y[i] - ROOMS[0].y0 - e[1]) > 2) i++; RAMP_G.loopS[0] = RAMP_G.S[i]; RAMP_G.loopS[1] = RAMP_G.S[i] + 2 * Math.PI * GP.loop.r; }
+  // (gym-1 model: the way past the bridge, GP.way; loopS[0] where the bridge ends (its rolling loss stops), loopS[1] where the
+  // lift takes over: the loop's end, or the beam's crest)
+  const WAYG = GP.way === 'beam' ? GP.beam.concat(GP.rope) : GP.way === 'ring' ? LOOPG.concat(GP.ringRope, GP.rope.slice(1)) : LOOPG.concat(GP.climbOut);
+  const RAMP_G = rail({ name: 'rampG', mouth: K.RAMP_MOUTH, side: 36, skirtW: 34, pts: G0(GP.climb.concat(WAYG)) });
+  RAMP_G.loopS = [0, 0]; { const e = GP.climb[GP.climb.length - 1]; let i = 0; while (i < RAMP_G.n - 1 && Math.hypot(RAMP_G.X[i] - e[0], RAMP_G.Y[i] - ROOMS[0].y0 - e[1]) > 2) i++; RAMP_G.loopS[0] = RAMP_G.S[i]; RAMP_G.loopS[1] = RAMP_G.S[i] + 2 * Math.PI * GP.loop.r;
+    if (GP.way === 'beam') { const c = GP.beam[GP.beam.length - 1]; let j = i; while (j < RAMP_G.n - 1 && Math.hypot(RAMP_G.X[j] - c[0], RAMP_G.Y[j] - ROOMS[0].y0 - c[1]) > 2) j++; RAMP_G.loopS[1] = RAMP_G.S[j]; } }
   // THE RUNNING TRACK (the gym's start shot): off the left flipper up onto the balcony, to the stopwatch on the pier
   const TRACK = rail({ name: 'track', mouth: GP.trackMouth, side: 30, skirtW: 30, fl0: 0, fl1: 1, pts: G0(GP.track) });
   // where the plunger's tube hands the ball over: the track's point nearest the tube's end
@@ -2933,7 +2965,7 @@ const SIM = (function () {
       }
       touched = true;
     }
-    if (touched) { const k = 1 - (padded ? K.PAD_ROLL : K.ROLL) * DT; w.vx *= k; w.vy *= k; }
+    if (touched) { const k = 1 - (padded ? (w.room === 0 ? K.PAD_GYM : K.PAD_ROLL) : K.ROLL) * DT; w.vx *= k; w.vy *= k; }
     if (hit > 260) { ev(w, 'hit'); if (hit > (w.hitV || 0)) { w.hitV = hit; w.hitK = hitK; } }   // for the sound: the page reads and clears them
     return touched;
   }
