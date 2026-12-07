@@ -924,7 +924,7 @@ function* createGen(o, CS) {
   const glowMat = (hex, op) => new MeshBasicMaterial({ map: GLOW, color: new Color(hex), transparent: true, opacity: op == null ? 1 : op, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
   const flat = (geo) => geo.rotateX(-Math.PI / 2);
   const atPos = (m, x, y, z) => { m.position.set(x, y, z); return m; };
-  const BIN = { engNavy: [], engCopper: [], engRed: [], chrome: [], wire: [], rail: [], satin: [], gun: [], steel: [], cab: [], slab: [], slabTop: [], slabCap: [], slabTopCap: [], wallSide: [], rubber: [], rubberRed: [], dark: [], iron: [], tube: [], white: [], clearFloor: [], clearWall: [], clearEdge: [], gymFloor: [], gymWall: [], gymEdge: [], hallFloor: [], hallWall: [], hallEdge: [], gymCream: [], simFloor: [], simWall: [], navyDk: [], navyMd: [], navyLt: [] };
+  const BIN = { engNavy: [], engCopper: [], engRed: [], chrome: [], wire: [], rail: [], satin: [], gun: [], steel: [], cab: [], slab: [], slabTop: [], slabCap: [], slabTopCap: [], slabEng: [], slabTopEng: [], wallSide: [], rubber: [], rubberRed: [], dark: [], iron: [], tube: [], white: [], clearFloor: [], clearWall: [], clearEdge: [], gymFloor: [], gymWall: [], gymEdge: [], hallFloor: [], hallWall: [], hallEdge: [], gymCream: [], simFloor: [], simWall: [], navyDk: [], navyMd: [], navyLt: [] };
   const put = (mat, geo) => { BIN[mat].push(geo); return geo; };
   // (2026-11-30) a moulding's edges made of value: the surface darkens as it turns away from the eye, so a rubber ring
   // reads as a round band with dark edges (not a bright line round a plastic: an outline) and a domed top as domed
@@ -1122,13 +1122,25 @@ function* createGen(o, CS) {
     if (!out.length) return null;
     return [Math.min(...out) - 34, Math.max(...out) + 34];
   };
+  // (engines build, 2026-12-07, the owner's choice 2: the engines' side of each of their two slabs in navy, as the capsule did its
+  // ceiling; the room on the slab's other side keeps its own. A slab is split where its two rooms meet (yr, the room line
+  // nearest it: the hall's roof stands at -2, the rooms meet at 0); each half takes its own room's)
+  const SLAB_SIDE = (yy) => (SIM.ROOMS.length > 3 && SIM.roomOf(yy) === 3 ? 'Eng' : '');
+  // (a GB's triangles shared out between two, by a test on each one's middle (world z))
+  const splitGB = (g, test) => { const A = new GB(), B = new GB();
+    for (let k = 0; k < g.i.length; k += 3) { const id = [g.i[k], g.i[k + 1], g.i[k + 2]], cz = (g.p[id[0] * 3 + 2] + g.p[id[1] * 3 + 2] + g.p[id[2] * 3 + 2]) / 3, d = test(cz) ? A : B;
+      const nv = id.map((q) => d.v(g.p[q * 3], g.p[q * 3 + 1], g.p[q * 3 + 2], g.n[q * 3], g.n[q * 3 + 1], g.n[q * 3 + 2], g.uv[q * 2], g.uv[q * 2 + 1])); d.i.push(nv[0], nv[1], nv[2]); }
+    return [A, B]; };
   function slab(yb, holes, x0, x1, tag) {
     const hs = holes.filter(Boolean).sort((a, b) => a[0] - b[0]), spans = []; let x = x0 == null ? 0 : x0;
     for (const [a, b] of hs) { if (a > x) spans.push([x, a]); x = Math.max(x, b); }
     if (x < (x1 == null ? 600 : x1)) spans.push([x, x1 == null ? 600 : x1]);
     // (2026-12-04: under a soft room, its face on that room's side 3 further back (behind the ring's, in the fuel tanks) and its
     // top edge there rolled over at 7: it stood 2.6 proud of the ring, a sharp ledge a ball on the deck sank 1.7 into)
-    const soft = SOFTY(yb + 1);
+    // (engines build: the room on the near side asked past the room line: at yb + 1 the hall's roof (yb -2) asked the engines,
+    // and when the engines went soft the hall's roof edge rolled over with them)
+    const yr = Math.round(yb / 1000) * 1000, soft = SOFTY(yr + 1);
+    const tagF = tag || SLAB_SIDE(yr - 1), tagN = tag || SLAB_SIDE(yr + 1);
     for (const [a, b] of spans) {
       const top = new GB(), side = new GB();
       // (2026-12-05: its corners at the drain's mouth cut 2 by 2 along the funnels' lines: square, each stood 1.4 past its funnel's
@@ -1136,9 +1148,20 @@ function* createGen(o, CS) {
       const yf = yb + (soft ? 4 : 14), pl = [[a, yb - 12], [b, yb - 12], [b, yf], [a, yf]];
       if (b === 262) pl.splice(1, 1, [b - 2, yb - 12], [b, yb - 10]);
       if (a === 338) pl.splice(0, 1, [a, yb - 10], [a + 2, yb - 12]);
-      prism(top, pl, 0, SLAB_H, { sideGB: side });
-      if (soft) sweepFaces(side, [[a, yb], [b, yb]], () => { const o = [[-4, SLAB_H]]; for (let k = 1; k <= 8; k++) { const t = k / 8 * Math.PI / 2; o.push([-4 - 7 * Math.sin(t), SLAB_H - 7 + 7 * Math.cos(t)]); } o.push([-11, 0], [-4, 0]); return o; }, { smooth: true });
-      put('slabTop' + (tag || ''), top.geo()); put('slab' + (tag || ''), side.geo());
+      const roll = (g) => { if (soft) sweepFaces(g, [[a, yb], [b, yb]], () => { const o = [[-4, SLAB_H]]; for (let k = 1; k <= 8; k++) { const t = k / 8 * Math.PI / 2; o.push([-4 - 7 * Math.sin(t), SLAB_H - 7 + 7 * Math.cos(t)]); } o.push([-11, 0], [-4, 0]); return o; }, { smooth: true }); };
+      if (tagF === tagN) {
+        prism(top, pl, 0, SLAB_H, { sideGB: side }); roll(side);
+        put('slabTop' + tagF, top.geo()); put('slab' + tagF, side.geo());
+      } else {
+        // (two halves split at yr: each its own top; the outline's sides, a corner added at yr on each end, shared out by the
+        // half they stand on; the rolled edge is the near half's)
+        const k1 = pl.findIndex((p) => p[0] === b && p[1] === yf), plF = pl.slice(0, k1).concat([[b, yr], [a, yr]]), plN = [[a, yr], [b, yr], [b, yf], [a, yf]];
+        const tF = new GB(), tN = new GB(), sAll = new GB();
+        prism(tF, plF, 0, SLAB_H, { sides: false }); prism(tN, plN, 0, SLAB_H, { sides: false });
+        prism(sAll, pl.slice(0, k1).concat([[b, yr]], pl.slice(k1), [[a, yr]]), 0, SLAB_H, { top: false, sideGB: sAll });
+        const [sF, sN] = splitGB(sAll, (cz) => cz < WZ(yr)); roll(sN);
+        put('slabTop' + tagF, tF.geo()); put('slab' + tagF, sF.geo()); put('slabTop' + tagN, tN.geo()); put('slab' + tagN, sN.geo());
+      }
       const cg = new GB(); tube3(cg, [[a + 2, yb - 12, SLAB_H - 2], [b - 2, yb - 12, SLAB_H - 2]], 2.4, 8, { caps: true }); put('chrome', cg.geo());
       castShadow((c) => c.fillRect(a, yb - 12, b - a, 26), SLAB_H, 0.55, null, yb + 13);
       castShadow((c) => c.fillRect(a, yb - 12, b - a, 26), SLAB_H, 0.55, null, yb - 13);
@@ -4473,10 +4496,11 @@ function* createGen(o, CS) {
     { let d = want - ENGB.swCur; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; ENGB.swCur = REDUCED ? want : ENGB.swCur + clamp(d, -rdt * 8, rdt * 8); ENGB.swArm.rotation.y = ENGB.swCur; }
     ENGB.swLamp.emissive.set(up ? '#46D7FF' : '#FFB43C'); ENGB.swLamp.color.set(up ? '#0F3A48' : '#3A2A10'); ENGB.swHalo.material.color.set(up ? '#46D7FF' : '#FFB43C');
     // (engines-1 model: the channels' strips: the fuel line's lit while a pump spins (a ride then is a pumped one), the LOX
-    // line's while the way up is open)
-    if (ENGB.chanGlow && E) { const K2 = ENGB.chanK || (ENGB.chanK = { lox: 0, fuel: 0 });
-      K2.fuel = step(K2.fuel, SIM.pumpOn(w) ? 0.7 + 0.3 * br : 0, 0.1, 0.3); ENGB.chanGlow.fuel.emissiveIntensity = 0.05 + 1.35 * K2.fuel;
-      K2.lox = step(K2.lox, up ? 0.7 + 0.3 * br : 0, 0.1, 0.3); ENGB.chanGlow.lox.emissiveIntensity = 0.05 + 1.3 * K2.lox; }
+    // line's while the way up is open) (engines build, the owner's choice 4: the rule is the physics' SIM.stripLit, which the
+    // rules test checks; at rest each strip is its coloured glass, emissive 0.05)
+    if (ENGB.chanGlow && E) { const K2 = ENGB.chanK || (ENGB.chanK = { lox: 0, fuel: 0 }), SL = SIM.stripLit ? SIM.stripLit(w) : { lox: up, fuel: SIM.pumpOn(w) };
+      K2.fuel = step(K2.fuel, SL.fuel ? 0.7 + 0.3 * br : 0, 0.1, 0.3); ENGB.chanGlow.fuel.emissiveIntensity = 0.05 + 1.35 * K2.fuel;
+      K2.lox = step(K2.lox, SL.lox ? 0.7 + 0.3 * br : 0, 0.1, 0.3); ENGB.chanGlow.lox.emissiveIntensity = 0.05 + 1.3 * K2.lox; }
     // the stacks' lamps: lit while their vent is lit (the right one: the hole's turn)
     ENGB.stackLamps.forEach((L, k) => { const on = E && SIM.ventLit(w, k) && w.phase !== 'won'; L.cur = step(L.cur, on ? 0.55 + 0.45 * br : 0, 0.1, 0.25); L.lm.emissiveIntensity = 0.06 + 1.4 * L.cur; L.halo.material.opacity = 0.2 * L.cur; });
     // the arch: lit inside while the stack holds the ball; its door's lamp as the kicker puts it out (one fade a ride)
@@ -7979,6 +8003,8 @@ function* createGen(o, CS) {
   const LATE = (k) => k === 'tube' || k === 'clearFloor' || k === 'clearWall' || k === 'gymFloor' || k === 'gymWall' || k === 'hallFloor' || k === 'hallWall' || k === 'simFloor' || k === 'simWall';
   // the capsule's ceiling (2026-12-06, bold colour): the slab's painted steel in the painting's Earth blue, its top lighter
   M.slabCap = std({ color: 0x1E3F75, roughness: 0.62, metalness: 0.3 }); M.slabTopCap = std({ color: 0x2F64B0, roughness: 0.5, metalness: 0.35 });
+  // (engines build, the owner's choice 2: the engines' side of their two slabs in navy (the engines-1 model's varslab colours))
+  M.slabEng = std({ color: 0x1F3352, roughness: 0.62, metalness: 0.3 }); M.slabTopEng = std({ color: 0x2A4A78, roughness: 0.5, metalness: 0.35 });
   if (SHD.on) for (const k in BIN) { const by = new Map(); for (const g of BIN[k]) { if (!g.boundingBox) g.computeBoundingBox(); const cy = (g.boundingBox.min.z + g.boundingBox.max.z) / 2 + 1500, r0 = SIM.roomOf(cy), r = r0 === 5 ? 5 + capBand(cy) / 10 : r0; if (!by.has(r)) by.set(r, []); by.get(r).push(g); }
     if (by.size > 1) { BIN[k] = []; for (const [r, list] of by) { const m = new Mesh(merge(list), M[k]); m.userData.room = Math.floor(r); if (LATE(k)) m.renderOrder = 3; scene.add(m); } } }
   for (const k in BIN) if (BIN[k].length) { const mesh = new Mesh(merge(BIN[k]), M[k]); if (LATE(k)) mesh.renderOrder = 3; scene.add(mesh); }

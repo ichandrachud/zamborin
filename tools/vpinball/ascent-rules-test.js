@@ -45,6 +45,10 @@ if (BREAK) {
   { const c0 = S.create; S.create = (o) => c0(Object.assign({}, o, { stage: 0 })); }
   // (2026-12-07) the slings' kick 420 (a slow ball's run of hits settles inside the 1 g loop band) and wild (+-150%: some kicks
   // push the ball back into the face)
+  // (engines build, 2026-12-07) the pad's missions: Pressure check counting a gauge twice, Umbilicals' second arm with no clock,
+  // Fuel the engines counting the fuel line first, the Countdown with no clock, the way up after one mission (choice 3)
+  if (K.ENG_MIS) { S.MISSIONS[3][0].steps[0].distinct = false; S.MISSIONS[3][1].steps[1].clock = 1e9; S.MISSIONS[3][2].steps[0].part = 'fuel'; S.MISSIONS[3][3].clock = 1e9; }
+  K.EXAM_T_ENG = 1e9; K.MIS_WAY = 1;
   K.SLING_ADD = 420; K.SLING_SPREAD = 1.5; K.O2_DRAIN = 0; K.O2_CAN = 0; K.CAN_DARK = 0; K.WATER_G = 1; K.VENT_V = 0; K.BELT_V = 0; K.CF_WIN = 0; K.NEAR_IN = 2000; K.NEAR_OUT = 2100; S.BELTS[0].v = 0;
 }
 let fails = 0, checks = 0;
@@ -509,11 +513,18 @@ const rocketAt = (room, x, ly, vx, vy) => { const w = S.create({ seed: 4, stage:
   w.x = w.px = w.ax = x; w.y = w.py = w.ay = y; w.vx = vx || 0; w.vy = vy || 0; w.room = room; return w; };
 { const w = S.create({ seed: 4, stage: 1 });
   ok(w.g.stage === 1 && w.phase === 'held' && w.room === 3 && w.g.balls === K.BALLS && Math.abs(S.heightM(w.g.minY) - 30) < 0.01, 'a game begun at the rocket: its ball waits on the pad\'s left flipper, ' + w.g.balls + ' balls, 30 m climbed');
-  const o = w.g.o2; S.steps(w, HZ * 5); ok(w.phase === 'held' && w.g.o2 === o && Math.abs(w.y - (S.ROOMS[3].y0 + 864.9)) < 0.5, 'held, nothing moves and its tank stays full');
-  S.setKeys(w, true, false); S.steps(w, HZ); ok(w.phase === 'play' && w.g.inPlay && Math.abs(w.y - (S.ROOMS[3].y0 + 864.9)) < 3, 'the first flip starts it: the left one keeps it cradled'); }
-{ const w = rocketAt(3, 300, 500); w.g.drillR[0] = [-1, -1, -1]; w.g.igniteAt = w.g.liftAt = w.g.gateRAt[0] = -1; w.g.igniteNoted = w.g.liftNoted = false;
-  [0, 1, 2].forEach((d) => R.completeDrillR(w, 0, d));
-  ok(S.drillsDoneR(w.g, 0) === 3 && !S.rocketOpen(w, 0) && S.weight(w) === 1, 'the third pad drill done: still shut, still 1 g');
+  // (engines build, 2026-12-07: 866.3, the cradle in the pad's flipper house (engines-1); 864.9 before it)
+  const o = w.g.o2; S.steps(w, HZ * 5); ok(w.phase === 'held' && w.g.o2 === o && Math.abs(w.y - (S.ROOMS[3].y0 + 866.3)) < 0.5, 'held, nothing moves and its tank stays full');
+  S.setKeys(w, true, false); S.steps(w, HZ); ok(w.phase === 'play' && w.g.inPlay && Math.abs(w.y - (S.ROOMS[3].y0 + 866.3)) < 3, 'the first flip starts it: the left one keeps it cradled'); }
+// (engines build, 2026-12-07: the pad's way up is its missions' (choice 3): two passed, or the Countdown alone; one is not enough)
+const startMis3 = (w, k, parts) => { startMis(w, 3, k); for (const [f, a] of parts) R[f](w, ...a); return w; };
+const UMBS = () => [['hitDrop', [S.BANKS.find((b) => b.key === 'umbL').ids[0]]], ['hitDrop', [S.BANKS.find((b) => b.key === 'umbR').ids[0]]]];
+const GAUS = () => S.STANDS.map((t, i) => (t[7] === 'gauge' ? i : -1)).filter((i) => i >= 0).map((id) => ['hitStand', [id]]);
+{ const w = rocketAt(3, 300, 500); w.g.igniteAt = w.g.liftAt = w.g.gateRAt[0] = -1; w.g.igniteNoted = w.g.liftNoted = false;
+  startMis3(w, 0, GAUS()); const one = w.g.M[3].passed[0] >= 0 && w.g.igniteAt < 0;
+  hold(w, K.DRILL_TRAVEL + K.IGNITE_T + 0.1); const still = !S.rocketOpen(w, 0) && w.g.igniteAt < 0;
+  startMis3(w, 1, UMBS());
+  ok(one && still && S.misPassed(w.g.M[3]) === 2 && !S.rocketOpen(w, 0) && S.weight(w) === 1, 'one pad mission passed leaves the way up shut; the second passed: still shut, still 1 g');
   hold(w, K.DRILL_TRAVEL + 0.05); ok(w.notes.some((n) => n.text === 'Ignition') && !S.rocketOpen(w, 0) && S.beatText(w) === 'Ignition', 'ignition ' + K.DRILL_TRAVEL + ' s later (its light arrived), the gate still shut');
   hold(w, K.IGNITE_T); ok(S.rocketOpen(w, 0) && w.notes.some((n) => n.text === 'Liftoff') && S.beatText(w) === 'Up to the fuel tanks', 'liftoff ' + K.IGNITE_T + ' s after ignition: the gate open');
   hold(w, K.LIFT_RAMP + 0.05); ok(Math.abs(S.weight(w) - 1.3) < 1e-6 && K.G_BURN === 1.3, 'in flight the ball weighs ' + S.weight(w).toFixed(2) + ' g while the first stage burns'); }
@@ -672,34 +683,49 @@ const E3 = (ly) => S.ROOMS[3].y0 + ly;
 const engines = (x, ly, vx, vy) => { const w = rocketAt(3, x, ly, vx, vy); w.g.drillR[0] = [-1, -1, -1]; w.g.igniteAt = w.g.liftAt = w.g.gateRAt[0] = -1; w.g.igniteNoted = w.g.liftNoted = false; w.g.saveUntil = -1; return w; };
 const GAU = S.STANDS.map((t, i) => (t[7] === 'gauge' ? i : -1)).filter((i) => i >= 0), VEN = S.STANDS.map((t, i) => (t[7] === 'vent' ? i : -1)).filter((i) => i >= 0);
 const BK = (key) => S.BANKS.find((b) => b.key === key);
-// AMBER, the pressure check
-{ const w = engines(300, 500); GAU.slice(0, 3).forEach((id) => R.hitStand(w, id)); const three = w.g.drillR[0][2] < 0; R.hitStand(w, GAU[3]);
-  ok(three && w.g.drillR[0][2] >= 0, 'AMBER: the four gauges lit is the pressure check (three is not)'); }
-{ const G2 = S.STANDS[GAU[2]], w = engines(G2[0], G2[1] - S.ROOMS[3].y0 + 60, 0, -700); run(w, 0.3, (q) => q.g.E.gauges[2]); ok(w.g.E.gauges[2] === 1, 'a ball shot up into a gauge lights it'); }
+// (engines build, 2026-12-07: the pad's missions (engines-1), chosen at the vent stack, in place of the three drills AMBER, BLUE, RED)
+// Pressure check, the four gauges
+{ const w = startMis(engines(300, 500), 3, 0); GAU.slice(0, 3).forEach((id) => R.hitStand(w, id)); R.hitStand(w, GAU[0]); const three = w.g.M[3].passed[0] < 0 && w.g.M[3].cnt === 3; R.hitStand(w, GAU[3]);
+  ok(three && w.g.M[3].passed[0] >= 0, 'Pressure check: the four gauges, each a different one, pass it (three, and one of them again, do not)'); }
+{ const G2 = S.STANDS[GAU[2]], w = startMis(engines(G2[0], G2[1] - S.ROOMS[3].y0 + 60, 0, -700), 3, 0); run(w, 0.3, (q) => q.g.M[3].cnt > 0);
+  ok(w.g.M[3].cnt === 1 && w.g.M[3].seen.join() === '2', 'a ball shot up into a gauge counts it for Pressure check (1 of 4)'); }
 { // (2026-12-02) a gauge is a solid drum: a ball rolling past it within the drum's reach strikes it; none passes under its dial
   let through = 0, struck = 0;
   for (const off of [-24, -12, 12, 24]) { const G2 = S.STANDS[GAU[3]], w = engines(G2[0] + off, G2[1] - S.ROOMS[3].y0 + 70, 0, -650); let minD = 1e9;
     for (let i = 0; i < HZ * 0.4; i++) { S.stepOnce(w); minD = Math.min(minD, Math.hypot(w.x - G2[0], w.y - G2[1])); }
     if (minD < S.EP.gaugeR + K.R - 1) through++; else struck++; }
   ok(through === 0 && struck === 4, 'a gauge is solid: balls sent past it 12 and 24 either side of its middle all meet its drum (' + struck + ' of 4)'); }
-// BLUE, the umbilicals: a target on one arm, then one on the other within the window
-{ const w = engines(300, 500); R.hitDrop(w, BK('umbL').ids[0]); const one = w.g.drillR[0][1] < 0; w.t += K.UMB_WIN - 1; R.hitDrop(w, BK('umbR').ids[2]);
-  ok(one && w.g.drillR[0][1] >= 0, 'BLUE: a hit on one umbilical arm, then on the other within ' + K.UMB_WIN + ' s'); }
-{ const w = engines(300, 500); R.hitDrop(w, BK('umbL').ids[0]); w.t += K.UMB_WIN + 1; R.hitDrop(w, BK('umbR').ids[0]); const late = w.g.drillR[0][1] < 0;
-  w.t += 2; R.hitDrop(w, BK('umbL').ids[1]);
-  ok(late && w.g.drillR[0][1] >= 0, 'too late is no drill, and the late arm starts the window again (the first arm, hit again inside it, completes it)'); }
-{ const w = engines(300, 500); R.hitDrop(w, BK('umbL').ids[0]); w.t += 1; R.hitDrop(w, BK('umbL').ids[1]); ok(w.g.drillR[0][1] < 0, 'two hits on the same arm are not the drill'); }
-{ const w = engines(300, 500); w.g.drillR[0][1] = 0; BK('umbR').ids.forEach((id) => R.hitDrop(w, id)); ok(w.g.kick[1] === 1 && w.g.kick[0] === 0, 'a whole arm\'s bank cleared arms that side\'s kickback'); }
-// RED, fuel the engines: a pump, then the fuel line while it spins (it carries the ball only then), twice
+// Umbilicals: a target on one arm, then one on the other within UMB_MIS (the clock runs on the game's own steps)
+{ const w = startMis(engines(300, 500), 3, 1); R.hitDrop(w, BK('umbL').ids[0]); const one = w.g.M[3].step === 1 && w.g.M[3].passed[1] < 0; hold(w, K.UMB_MIS - 1); R.hitDrop(w, BK('umbR').ids[2]);
+  ok(one && w.g.M[3].passed[1] >= 0, 'Umbilicals: a hit on one umbilical arm, then on the other within ' + K.UMB_MIS + ' s'); }
+{ const w = startMis(engines(300, 500), 3, 1); R.hitDrop(w, BK('umbL').ids[0]); hold(w, K.UMB_MIS + 0.5); const back = w.g.M[3].run === 1 && w.g.M[3].step === 0;
+  R.hitDrop(w, BK('umbR').ids[0]); const again = w.g.M[3].step === 1; R.hitDrop(w, BK('umbL').ids[1]);
+  ok(back && again && w.g.M[3].passed[1] >= 0, 'too slow for the other arm: Umbilicals steps back to its first arm (still running); the late arm is then a first arm, and the other passes it'); }
+{ const w = startMis(engines(300, 500), 3, 1); R.hitDrop(w, BK('umbL').ids[0]); w.t += 1; R.hitDrop(w, BK('umbL').ids[1]); ok(w.g.M[3].step === 1 && w.g.M[3].passed[1] < 0, 'two hits on the same arm are not Umbilicals'); }
+{ const w = engines(300, 500); BK('umbR').ids.forEach((id) => R.hitDrop(w, id)); ok(w.g.kick[1] === 1 && w.g.kick[0] === 0, 'a whole arm\'s bank cleared arms that side\'s kickback'); }
+// Fuel the engines: a pump, then the fuel line while it spins (it carries the ball only then), then the throttle
 { const w = engines(300, 500); R.hitBumper(w, S.PUMPS[0]); const on = S.pumpOn(w); w.t += K.PUMP_SPIN + 0.01; ok(on && !S.pumpOn(w), 'a turbopump hit spins it for ' + K.PUMP_SPIN + ' s'); }
 { const r = S.RAMP_F, put = () => engines(r.X[0] - r.t0[0] * 40, r.Y[0] - S.ROOMS[3].y0 - r.t0[1] * 40, r.t0[0] * 600, r.t0[1] * 600);
   const a = put(); run(a, 6, (q) => q.stats.E.fuelRides || q.stats.E.fuelFails);
   ok(a.stats.E.fuelFails === 1 && a.stats.E.fuelRides === 0, 'a soft shot up the fuel line with no pump spinning rolls back out');
   const b = put(); b.g.E.pumpUntil[1] = b.t + K.PUMP_SPIN; run(b, 6, (q) => q.stats.E.fuelRides || q.stats.E.fuelFails);
-  ok(b.stats.E.fuelRides === 1 && b.g.E.fuelRuns === 1, 'the same shot with a turbopump spinning: the line carries it up, a pumped ride (1 of ' + K.FUEL_RUNS + ')');
+  ok(b.stats.E.fuelRides === 1 && b.stats.E.pumped === 1, 'the same shot with a turbopump spinning: the line carries it up, a pumped ride');
   run(b, 3, (q) => q.fl === 0 && q.rail < 0); ok(b.fl === 0 && b.g.E.lanes.some(Boolean), 'and it lets the ball onto the skirt, which rolls it down through an I G N lane (lit: ' + b.g.E.lanes.join('') + ')'); }
-{ const w = engines(300, 500); w.g.E.fuelPumped = true; R.fuelRide(w); const one = w.g.drillR[0][0] < 0; w.t += 10; R.fuelRide(w); ok(one && w.g.drillR[0][0] >= 0, 'RED: two pumped rides fuel the engines'); }
-{ const w = engines(300, 500); w.g.E.fuelPumped = false; R.fuelRide(w); w.t += 10; R.fuelRide(w); ok(w.g.drillR[0][0] < 0, 'rides with no pump spinning do not count for it'); }
+{ const w = startMis(engines(300, 500), 3, 2); w.g.E.fuelPumped = true; R.fuelRide(w); const early = w.g.M[3].step; R.hitBumper(w, S.PUMPS[0]); const s1 = w.g.M[3].step;
+  w.g.E.fuelPumped = true; R.fuelRide(w); const s2 = w.g.M[3].step; R.hitDrop(w, BK('throttle').ids[0]);
+  ok(early === 0 && s1 === 1 && s2 === 2 && w.g.M[3].passed[2] >= 0, 'Fuel the engines: a turbopump, the fuel line while it spins, then the throttle, in that order (the fuel line first counts nothing)'); }
+{ const w = startMis(engines(300, 500), 3, 2); R.hitBumper(w, S.PUMPS[0]); w.g.E.fuelPumped = false; R.fuelRide(w); ok(w.g.M[3].step === 1, 'a ride with no pump spinning does not count for Fuel the engines'); }
+// the Countdown, the exam: both arms, the vent stack, then the LOX line, against its clock; at the stack the way up opens (choice 3: the
+// Countdown alone opens it); lost on its last step, it shuts again
+{ const w = startMis3(engines(300, 500), 3, UMBS()); const st = w.g.M[3].step; R.mis(w, 3, 'stack'); const opened = w.g.igniteAt === w.t && w.g.M[3].step === 3; R.mis(w, 3, 'up');
+  ok(st === 2 && opened && w.g.M[3].passed[3] >= 0 && S.misPassed(w.g.M[3]) === 1 && w.g.gateRAt[0] >= 0, 'the Countdown on its own: both arms, the vent stack (the way up opens: ignition now, liftoff ' + K.IGNITE_T + ' s on), the LOX line passes it'); }
+{ const w = startMis3(engines(300, 500), 3, UMBS()); R.mis(w, 3, 'stack'); const opened = w.g.gateRAt[0] >= 0, clk = S.MISSIONS[3][3].clock; hold(w, Math.min(clk, 120) + 0.5);      // (capped: --break takes the clock away)
+  ok(opened && w.g.M[3].run < 0 && w.g.M[3].passed[3] < 0 && w.g.igniteAt < 0 && w.g.gateRAt[0] < 0, 'the Countdown out of time (' + clk + ' s) on its last part: failed, and the way up it opened shuts again'); }
+// the rides' lens strips (choice 4): lit only when they matter
+{ const w = engines(300, 500), a = S.stripLit(w); R.hitBumper(w, S.PUMPS[0]); const b = S.stripLit(w); w.t += K.PUMP_SPIN + 0.01; const c = S.stripLit(w);
+  R.openWay(w, 3, true); const d = S.stripLit(w); w.t = w.g.gateRAt[0] + 0.01; const e = S.stripLit(w); w.t = w.g.gateRAt[0] + K.FORK_T + 0.01; const f = S.stripLit(w);
+  ok(!a.lox && !a.fuel && b.fuel && !b.lox && !c.fuel && !d.lox && !e.lox && f.lox && !f.fuel,
+    'the rides\' lens strips: dark at rest; the fuel line\'s lit while a turbopump spins (' + K.PUMP_SPIN + ' s); the LOX line\'s once it is the way up (the fork turned, ' + K.FORK_T + ' s after liftoff)'); }
 // the fuel line's ladder, the combo
 { const w = engines(300, 500); const seen = []; for (let i = 0; i < 5; i++) { R.fuelRide(w); seen.push([w.g.E.rung, w.stats.E.jackpots, w.g.post, w.g.E.extraLit]); w.t += 10; }
   ok(seen[1][1] === 1 && seen[2][2] && seen[3][3] && seen[4][0] === 0 && w.stats.E.rungMax === 5, 'the fuel line\'s ladder: points, the jackpot, the centre post, the extra ball lit, the full payout, and it empties'); }
@@ -748,13 +774,14 @@ const BK = (key) => S.BANKS.find((b) => b.key === key);
 { const s = S.SAUCERS.find((q) => q.room === 3 && q.kind === 'can'); const w = engines(s.x, s.y - S.ROOMS[3].y0 + 30, 0, -500); w.g.E.extraLit = true; w.canT[s.i] = w.t; const b = w.g.balls;
   run(w, 0.5, (q) => q.hold >= 0); ok(w.hold === s.i && w.g.balls === b + 1 && !w.g.E.extraLit && w.g.E.extraGot, 'the extra ball lit: the canister takes the ball even while it rests, a ball more (once a game)'); }
 
-{ // the story line says the next task in words, in the order the table lights its shots: the gauges, the arms, the fuel line
-  const w = engines(300, 500), seen = [];
-  seen.push(S.beatText(w)); w.g.E.gauges = [1, 1, 0, 0]; seen.push(S.engTask(w).forms[1]); w.g.drillR[0][2] = 0; seen.push(S.beatText(w));
-  w.g.E.umbSide = 0; w.g.E.umbT = w.t; seen.push(S.beatText(w)); w.g.drillR[0][1] = 0; seen.push(S.beatText(w));
-  w.g.E.pumpUntil[1] = w.t + 3; seen.push(S.beatText(w));
-  ok(seen.join(' / ') === 'Light the four gauges / 2 of 4 lit / Hit an umbilical arm / Now the right arm / Hit a turbine / Shoot the fuel line now',
-    'the engines\' story line is the next task: ' + seen.join(' / ')); }
+{ // the story line says the next shot in words: the vent stack (the missions' start shot), the menu, the mission's part as it goes;
+  // then, two passed, ignition and the way up
+  const w = engines(300, 500), seen = [], say = () => seen.push(S.beatText(w));
+  say(); R.openMenu(w, 3); say(); R.moveMenu(w, 3, 1); say(); R.closeMenu(w, 3); say(); R.hitDrop(w, BK('umbL').ids[0]); say(); R.hitDrop(w, BK('umbR').ids[0]); say();
+  startMis(w, 3, 2); say(); R.hitBumper(w, S.PUMPS[0]); say(); w.g.E.fuelPumped = true; R.fuelRide(w); say(); R.hitDrop(w, BK('throttle').ids[0]); say();
+  hold(w, K.DRILL_TRAVEL + 0.05); say(); hold(w, K.IGNITE_T); say();
+  ok(seen.join(' / ') === 'Shoot the vent stack / Choose: Pressure check / Choose: Umbilicals / An umbilical arm / Now the other arm / Shoot the vent stack / Spin a turbopump / The fuel line while it spins / The throttle / Ignition / Ignition / Up to the fuel tanks',
+    'the pad\'s story line is the next shot: ' + seen.join(' / ')); }
 console.log('the engines: a building of two floors (2026-12-02)');
 { // the skirt's only way down is the lanes: balls dropped all over it (seeded), every one leaves through a lane's gap, soon
   const P = S.ENG.deckPoly, inP = (x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
@@ -777,9 +804,10 @@ console.log('the engines: a building of two floors (2026-12-02)');
   ok(up === 0, 'a ball on the floor driven up at the lanes meets the skirt\'s face (0 of 3 went up a lane)'); }
 { // the vent stack: the hole at its foot takes a ball on the left flipper's line, lit gives air, and the kicker lifts it onto the skirt
   const H = S.SAUCERS[S.STACK_HOLE], w = engines(H.x - 0.339 * 90, H.y - S.ROOMS[3].y0 + 0.941 * 90, 0.339 * 700, -0.941 * 700); w.t = w.at = 1000 * K.VENT_PER + K.VENT_PER / 2 + 1; w.g.o2 = 50;
-  run(w, 0.4, (q) => q.hold >= 0); const held = w.hold === S.STACK_HOLE, air = w.g.o2 >= 50 + K.VENT_O2 - 1;
+  let menu = false; run(w, 0.4, (q) => q.hold >= 0); const held = w.hold === S.STACK_HOLE, air = w.g.o2 >= 50 + K.VENT_O2 - 1; menu = w.g.M[3].menu;
   run(w, 3, (q) => q.rail < 0 && q.hold < 0 && q.fl === 1); const f = w.stats.E.fuelRides;
-  ok(held && air && w.fl === 1 && f === 0 && w.rail < 0, 'the vent stack: its hole takes the ball (lit: +' + K.VENT_O2 + ' s air), its kicker puts it on the fuel line\'s last stretch and onto the skirt (no fuel line ride)'); }
+  ok(held && air && w.fl === 1 && f === 0 && w.rail < 0, 'the vent stack: its hole takes the ball (lit: +' + K.VENT_O2 + ' s air), its kicker puts it on the fuel line\'s last stretch and onto the skirt (no fuel line ride)');
+  ok(!K.ENG_MIS || (menu && w.g.M[3].run === 0), 'and while it holds the ball the missions\' menu is open; the kicker lets it go and the mission chosen starts (Pressure check running)'); }
 { // the oxygen locker: the canister holds the ball, then its chute brings it up at the top of the left inlane, to the left flipper
   const s = S.SAUCERS.find((q) => q.room === 3 && q.kind === 'can'), w = engines(s.x + 30, s.y - S.ROOMS[3].y0 + 20, -500, -300); w.canT[s.i] = -999;
   run(w, 0.5, (q) => q.hold >= 0); const held = w.hold === s.i;

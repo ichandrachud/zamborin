@@ -180,6 +180,9 @@ const SIM = (function () {
     // Countdown: in 33 of 45 lost tries it had hit the first arm and run out of time for the other. 20 s: 47%; 30 s: 57%, between
     // Pressure check (67%) and Fuel, where grade 2 belongs. engines-1 robots, 60 games each)
     ENG_MIS: true, EXAM_T_ENG: 60, UMB_MIS: 30,
+    // (engines build, 2026-12-07, the owner's choice 3: a room's way up opens after MIS_WAY missions passed, or its exam alone: two,
+    // in every room (the pad as the tanks and the capsule; with one, the aimer lifted off the pad in 95% of games))
+    MIS_WAY: 2,
     LADDER_T: 60,         // the fuel line's ladder loses a rung this long after the last ride
     COMBO_T: 6,           // a ride this soon after the last one ends is a combo: its award doubled
     MULT_T: 30,           // the throttle's multiplier steps back one this long after the last clear
@@ -2231,7 +2234,7 @@ const SIM = (function () {
   const RANKS = ['Candidate', 'Trainee', 'Specialist', 'Pilot', 'Commander'], RANK_PER = 10;
   function newMis() { return { menu: false, sel: 0, run: -1, step: 0, cnt: 0, seen: [], t0: -1, stepT: -1, wait: false, passed: [-1, -1, -1, -1], tries: [0, 0, 0, 0], red: 0, opened: false }; }
   const misPassed = (M) => M.passed.filter((t) => t >= 0).length;
-  const wayEarned = (M) => M.passed[EXAM] >= 0 || misPassed(M) >= 2;
+  const wayEarned = (M) => M.passed[EXAM] >= 0 || misPassed(M) >= K.MIS_WAY;
   const misStep = (w, r) => { const M = w.g.M[r]; return M && M.run >= 0 ? MISSIONS[r][M.run].steps[M.step] : null; };
   // the room's way up opens: the tank's hatch, the hall's gate (at once for the exam's last step, which IS the way up)
   function openWay(w, r, now) {
@@ -2339,6 +2342,9 @@ const SIM = (function () {
   // ---------- THE RULES KIT (R3: the engines first; every room gets it on its own parts later) ----------
   const KIT = [false, false, false, true, true, true];      // the rooms the kit is built into so far (the fuel tanks and the capsule, 2026-12-02)
   const pumpOn = (w) => w.t < w.g.E.pumpUntil[0] || w.t < w.g.E.pumpUntil[1];
+  // (engines build, the owner's choice 4: the rides' lens strips lit only when they matter: the LOX line's once it is the way up
+  // (its fork turned up into the hatch), the fuel line's while a pump spins (a ride then is a pumped one). Else coloured glass)
+  const stripLit = (w) => ({ lox: loxUp(w), fuel: pumpOn(w) });
   // a vent is lit VENT_LIT s in every VENT_PER, the two half a turn apart; hit, it is dark until its next turn
   const ventTurn = (w, k) => Math.floor((w.t - k * K.VENT_PER / 2) / K.VENT_PER);
   const ventLit = (w, k) => (w.t - k * K.VENT_PER / 2 - ventTurn(w, k) * K.VENT_PER) < K.VENT_LIT && w.g.E.ventUsed[k] !== ventTurn(w, k);
@@ -3616,7 +3622,7 @@ const SIM = (function () {
     DRILLS_H, GATE_H, BEACONS, hallOpen, drillsDoneH,
     ROCKET_TOP, ROCKET_DRAIN, RAMP_E, RAMP_T, RAMP_O, RAMPS_R, GATES_R, RCHECKS, R_DRILLS, rocketOpen, drillsDoneR, weight, nextStage, holdBall, heldAt, skipTo,
     HALL, SIMR, GP, GYM, TRACK, WATCH, VAULT_ID, BAYF, TP, HP, HOIST, FEED, AIRLIFT, DIVE, PIPES, TUBES, TANK, LOOP, GANTRY, MISSIONS, EXAM, RANKS, RANK_PER, misPassed, wayEarned, misStep,
-    EP, KIT, MULTS, LVL_PTS, SKILL_GAUGE, VALVES, PUMPS, UMB, THROTTLE, FREE_DROP, GAUGES, VENTS_E, RAMP_F, POSTS, pumpOn, ventLit, ventTurn,
+    EP, KIT, MULTS, LVL_PTS, SKILL_GAUGE, VALVES, PUMPS, UMB, THROTTLE, FREE_DROP, GAUGES, VENTS_E, RAMP_F, POSTS, pumpOn, stripLit, ventLit, ventTurn,
     ENG, LOX_DOWN, RAMP_E2, CHUTE_E, STACK_HOLE, loxUp,
     FP, TNK, FEED_DOWN, PUMP, SPILLW, DRAINL, VALVE, BOLTS, VENT4, BOTTLES, FRAMES, boltLit, TGAUGES, LEAKS,
     CP, CAP, LIFE, VENTR, CLIP, VENT5, STARS, FANS, RADIO, starLit, ORB, THRUSTERS, DOCKR, dockLit, DIP,
@@ -4085,7 +4091,7 @@ function storyForms(w) {
       const f = [[part, cnt, clk], [cnt || part, clk], [clk || cnt || part]].map((a) => a.filter(Boolean).join(', '));
       return { beat, forms: f };
     }
-    if (!open) { const n = SIM.misPassed(M); return { beat, forms: ['Missions passed: ' + n + ' of 2', n + ' of 2 missions', n + ' of 2'] }; }
+    if (!open) { const n = SIM.misPassed(M), of = K.MIS_WAY; return { beat, forms: ['Missions passed: ' + n + ' of ' + of, n + ' of ' + of + ' missions', n + ' of ' + of] }; }
   }
   // the rocket: a ball held on its flipper says how to start it; a room with its gate shut counts its drills
   if (w.phase === 'held') return { beat, forms: MODE === 'mobile' ? ['Tap a side to flip', 'Tap to flip'] : ['Z or / flips', 'Z or /'] };
