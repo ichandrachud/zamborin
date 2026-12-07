@@ -1141,7 +1141,13 @@ export function create(o) {
   }
 
   // ---------- slingshots: a plastic triangle in a white rubber band, chrome posts at its corners ----------
-  const slingFaces = [];
+  // THE KICKER'S SNAP (2026-12-07): each room's two bands are that room's own mesh, not merged with the other rubber, so that
+  // when a sling fires its band's face can bow out toward the ball and back (SNAP, posed each frame in draw): the most, SNAP_A,
+  // at the face's middle (sin along it, nothing at its posts), out in SNAP_OUT seconds and back in SNAP_BACK (70 ms in all).
+  // Out no faster than the slowest kick leaves: SIM.K.SLING_ADD on top of the rubber's bounce is at least 0.92 x 330 +
+  // 0.62 x 70 (SLING_MIN) = 347 a second along the normal; the band's fastest, at the start, is SNAP_A x pi / 2 / SNAP_OUT
+  // = 314, so it never catches the ball (measured: tools of the sling pass, bandthru).
+  const slingFaces = [], SNAP = [], SNAPG = {}, SNAP_A = QV('snapa', 5), SNAP_OUT = 0.025, SNAP_BACK = 0.045;
   for (const S of SIM.SLINGS) {
     const tri = S.pts;
     if ((SIM.HOUSE_ROOMS || []).includes(S.room)) slingFaces.push(null);      // (its body and its plastic are the flipper house's: THE FLIPPER HOUSE)
@@ -1152,13 +1158,21 @@ export function create(o) {
       const tm = new Mesh(top.geo(), M.slingTop.clone()); scene.add(tm); slingFaces.push(tm);
     }
     // (in a soft room, 2026-12-04: the rubber's middle 0.9 inside the physics' line, not 3.4 outside it, so a ball against the sling
-    // meets the rubber's surface (it sank 4.18 into it); its posts 2.0, not 2.6 (a ball at a corner sank 0.6 into them))
-    const sft = SOFTY(tri[0][1]), band = grow(resampleClosed(tri, 5), sft ? -0.9 : 3.4);
-    const bg = new GB(); tube3(bg, band.concat([band[0]]).map((p) => [p[0], p[1], 12]), 3.1, sft ? 14 : 10); put('rubber', bg.geo());
+    // meets the rubber's surface (it sank 4.18 into it); its posts 2.0, not 2.6 (a ball at a corner sank 0.6 into them).
+    // 2026-12-07: the rubber 0.9 inside in every room, for the snap: a band that bows toward the ball must not start inside it)
+    const sft = SOFTY(tri[0][1]), rs = resampleClosed(tri, 5), band = grow(rs, -0.9), seg = sft ? 14 : 10;
+    const bg = SNAPG[S.room] || (SNAPG[S.room] = new GB()), v0 = bg.p.length / 3; tube3(bg, band.concat([band[0]]).map((p) => [p[0], p[1], 12]), 3.1, seg);
+    // (each ring's share of the bow: sin(pi s) along the face, s from its top post to its bottom one; 0 off the face)
+    { const [fa, , fc] = tri, fx = fc[0] - fa[0], fy = fc[1] - fa[1], fl = Math.hypot(fx, fy);
+      const wt = rs.concat([rs[0]]).map((p) => { const s = ((p[0] - fa[0]) * fx + (p[1] - fa[1]) * fy) / (fl * fl), off = Math.abs((p[0] - fa[0]) * fy - (p[1] - fa[1]) * fx) / fl; return off < 0.01 && s > 0 && s < 1 ? Math.sin(Math.PI * s) : 0; });
+      SNAP.push({ room: S.room, v0, ring: seg + 1, wt, dx: S.n[0], dz: S.n[1], last: 0 }); }
     for (const p of tri) { put('chrome', placed(new CylinderGeometry(sft ? 2.0 : 2.6, sft ? 2.0 : 2.6, 30, sft ? 20 : 12), p[0], p[1], 15)); acorn(p[0], p[1], 30, 3.6); inv('post', p[0], p[1], 'sling post'); }
     castShadow((c) => { c.beginPath(); tri.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); c.lineWidth = 7; c.stroke(); }, 26, 0.5, null, tri[0][1]);
     inv('moving', (tri[0][0] + tri[2][0]) / 2, (tri[0][1] + tri[2][1]) / 2, 'slingshot');
   }
+  for (const r in SNAPG) { const geo = SNAPG[r].geo(), rest = geo.attributes.position.array.slice(); geo.computeBoundingSphere(); geo.boundingSphere.radius += SNAP_A + 2;
+    const m = new Mesh(geo, M.rubber); m.userData.room = +r; m.userData.snap = true; scene.add(m); for (const Q of SNAP) if (Q.room === +r) { Q.pos = geo.attributes.position; Q.rest = rest; } }
+  const snapAt = (a) => (a < 0 || a >= SNAP_OUT + SNAP_BACK ? 0 : a < SNAP_OUT ? SNAP_A * Math.sin(Math.PI / 2 * a / SNAP_OUT) : SNAP_A * 0.5 * (1 + Math.cos(Math.PI * (a - SNAP_OUT) / SNAP_BACK)));
   // ---------- the outlanes' deflectors: rubber bands round a little triangle on the wall, posts at the corners ----------
   for (const D of SIM.DEFLECT) {
     const tri = D.pts;
@@ -8654,6 +8668,10 @@ export function create(o) {
     }
     // ---- slingshots: the face flashes when it fires, and the plastic over it ----
     for (let i = 0; i < SIM.SLINGS.length; i++) { const a = t - w.slingT[i], k = REDUCED ? 0 : (a >= 0 && a < 0.35 ? Math.sin(Math.PI * a / 0.35) : 0); if (slingFaces[i]) slingFaces[i].material.emissiveIntensity = k * 0.45; if (i < 2 && plasticMats[i]) plasticMats[i].emissiveIntensity = 0.42 + k * 0.6; }
+    // (the kicker's snap: the band's face bows out and back, THE KICKER'S SNAP; only the rings on the face move)
+    for (let i = 0; i < SNAP.length; i++) { const Q = SNAP[i], d = REDUCED ? 0 : snapAt(t - w.slingT[i]); if (d === Q.last) continue; Q.last = d;
+      const P = Q.pos.array, Rr = Q.rest; for (let r = 0; r < Q.wt.length; r++) { if (!Q.wt[r]) continue; const k = Q.wt[r] * d; for (let v = Q.v0 + r * Q.ring, e = v + Q.ring; v < e; v++) { P[v * 3] = Rr[v * 3] + Q.dx * k; P[v * 3 + 2] = Rr[v * 3 + 2] + Q.dz * k; } }
+      Q.pos.needsUpdate = true; }
     // ---- the rocket's centre posts rise when earned (0.15 s) and sink once they have saved a ball ----
     for (const Pt of posts) { const want = g.post && w.room === Pt.p.room ? 1 : 0; Pt.u = REDUCED ? want : Pt.u < want ? Math.min(want, Pt.u + rdt / 0.15) : Math.max(want, Pt.u - rdt / 0.15); Pt.body.position.y = -26 * (1 - Pt.u); Pt.body.visible = Pt.u > 0.01; }
     // ---- the treadmill runs ----
