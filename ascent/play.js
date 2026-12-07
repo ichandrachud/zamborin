@@ -1458,6 +1458,16 @@ const SIM = (function () {
   // the ball DOWN onto the skirt (LOX_DOWN). Through the hatch the ball rides on inside the tank (RAMP_E2, the old line's
   // last stretch in the fuel tanks, where that room lets it in).
   const RAMP_E = rail({ name: 'rampE', mouth: EP.wayMouth, lift: K.R_LIFT, fl0: 0, fl1: 0, pts: EP.lox.concat(EP.loxUp.slice(1)).map(([x, ly, z]) => [x, RY(3, ly), z]) });
+  // (engines build, 2026-12-07, THE LOX LINE's MOUTH FLARES, the owner's "mouths flare": the ramp's walls (the skirt's, from
+  // skirtIn) run back toward the mouth and out to its full width, an S, from flareS on, where their rounded ends stand clear of
+  // every ball crossing the mouth (a ball's radius and the wall's from the mouth's line): the mouth takes what it took. The
+  // channel's walls are drawn on them. Before, the channel began square 6 short of the skirt's walls, with nothing there in
+  // the physics: a ball crossing the mouth's end sideways stood 6.2 into it (engines-1, the masher))
+  { const r = RAMP_E, sst = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    r.flareS = K.R + 2; r.flareW = (sv) => r.skirtW + (r.mouth - r.skirtW) * (1 - sst(r.flareS, r.skirtIn, sv));
+    // (a point off the path at s, as railSide's but between its samples: the flare is 13 long)
+    r.sideAt = (sv, off) => { const p = railPos(r, sv), a = railPos(r, Math.max(0, sv - 1)), b = railPos(r, Math.min(r.L, sv + 1)), tx = b[0] - a[0], ty = b[1] - a[1], l = Math.hypot(tx, ty) || 1; return [p[0] + (ty / l) * off, p[1] - (tx / l) * off]; };
+    for (const sd of [1, -1]) { const C = []; for (let sv = r.flareS; sv <= r.skirtIn + 1e-6; sv += 1) C.push(r.sideAt(sv, sd * r.flareW(sv))); wall(C, { fl: 0, draw: false, rad: 2, id: SKIRT }); } }
   RAMP_E.forkS = (() => { const f = EP.lox[EP.lox.length - 1]; let b = 0, bd = 1e9; for (let i = 0; i < RAMP_E.n; i++) { const d = Math.hypot(RAMP_E.X[i] - f[0], RAMP_E.Y[i] - RY(3, f[1])); if (d < bd) { bd = d; b = i; } } return RAMP_E.S[b]; })();
   const LOX_DOWN = rail({ name: 'loxDown', lift: K.R_LIFT, noSkirt: true, fl0: 1, fl1: 1, pts: EP.loxDown.map(([x, ly, z]) => [x, RY(3, ly), z]) });
   // (2026-12-02, the fuel tanks as a building: from the tank's inside on under the fuel tanks' floor, up through a hatch at the
