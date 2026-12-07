@@ -47,15 +47,21 @@ const SIM = (function () {
     W_UP_WET: 16,         // a flipper under water swings this fast at most
     NEAR_IN: 430, NEAR_OUT: 480,      // a flipper is live near the ball, and only in the ball's room
     BUMP_KICK: 640, SLING_MIN: 70,
-    // A slingshot's kick. At 540 a ball kicked off one sling's face crossed to the other's face at the same height,
-    // square to it, and was kicked straight back: a loop that held for up to 30 s with nothing a flipper could do
-    // (4-7% of all bot play time, in runs of ten hits or more). Kicked softer, each crossing lands lower on the far
-    // face and the ball drops to the flippers. The sweep in tools/vpinball/ascent-rules-test.js (a ball off every
-    // face, 240 ways) finds the loops: in the dry rooms from 480 up (480: six hits, 500: 28), so 450 (one hit at most);
-    // under water the ball weighs half as much and loops from 440 to 520, so the pool's slings kick 400, damped the
-    // way the water slows its flippers.
-    SLING_KICK: 450,
-    SLING_KICK_WET: 400,
+    // A slingshot's kick (2026-12-07). The kicker's arm ADDS SLING_ADD to the ball's speed along the face's normal, on
+    // top of what the rubber gives back (E_RUBBER), each kick +-SLING_SPREAD. Before, the kick only raised a slow ball to
+    // 450: a ball that came in at 800 left at 496, the rubber's bounce alone, slower than it came. Now a ball thrown square
+    // at a face leaves at 0.62 x its speed + 330: 100 -> 392, 300 -> 516, 800 -> 826, 1000 -> 950, 1300 -> 1136.
+    // Why 330. A ball kicked square off one face lands square on the other at the same height when u^2 = g D / 0.8 (D, the
+    // gap between the faces, 202-290): u 369-442 in the capsule (0.6 g), 477-571 at 1 g, 543-651 at 1.3 g. A kick held in
+    // that band throws the ball back and forth with nothing a flipper can do (the old 540 did, for up to 30 s, in runs of
+    // ten hits or more; the old 450 sat in the capsule's band and looped there, nine hits). An added kick settles a run of
+    // sling hits at SLING_ADD / (1 - 0.62) along the normal, so it must be over ~270 (at 200 the gym looped, 59 hits). Over
+    // ~340 the throw reaches the far face high enough that the posts above the slings (the gym's at (387,669), the
+    // capsule's at (229,633)) knock it back down onto them: the sweep in tools/vpinball/ascent-rules-test.js, made 900
+    // starts a room, finds a ball needing more than three hits in no starts in rooms 0-4 at 330 (worst 2), 2 at 350, 26 at
+    // 380. The slings are never under water (the pool's water is inside its glass tank), so there is no wet kick.
+    SLING_ADD: 330,
+    SLING_SPREAD: 0.08,
     RAIL_FRIC: 110,
     PLUNGE_V: 1900, PULL_T: 1.2,
     STUCK_T: 4, STUCK_D: 3,
@@ -2767,9 +2773,9 @@ const SIM = (function () {
           if (steel && -vn > 150 && w.t - w.doorT > 0.3) { w.doorT = w.t; if (w.room >= 3) { w.stats.rocketHits++; ev(w, 'door'); shot(w, 'rocketHit'); } else if (w.room === 1) { w.stats.hatchHits++; ev(w, 'door'); shot(w, 'hatchHit'); } else if (w.room === 2) { w.stats.hallHits = (w.stats.hallHits || 0) + 1; ev(w, 'door'); shot(w, 'hallHit'); } else { w.stats.doorHits++; ev(w, 'door'); shot(w, 'gateHit'); } }
           if (kind === SLING && -vn > K.SLING_MIN && t > 0.12 && t < 0.88) {
             // only the face fires, as on a real machine: a ball on a corner post just bounces
-            const S = SLINGS[SID[i]], fnx = S.n[0], fny = S.n[1];
-            const out = w.vx * fnx + w.vy * fny, sk = (w.wet ? K.SLING_KICK_WET : K.SLING_KICK) * jit(w, 0.08);
-            if (out < sk) { w.vx += (sk - out) * fnx; w.vy += (sk - out) * fny; }
+            // the kicker's arm adds its push along the face's normal to whatever the rubber gave back (K.SLING_ADD)
+            const n = SLINGS[SID[i]].n, kk = K.SLING_ADD * jit(w, K.SLING_SPREAD);
+            w.vx += kk * n[0]; w.vy += kk * n[1];
             w.slingT[SID[i]] = w.t; score(w, 10); ev(w, 'sling');
           } else if (kind === STAND && -vn > 90 && w.t - w.standT[SID[i]] > 0.25) { const T = STANDS[SID[i]]; if (nx * T[5] + ny * T[6] > 0.2 || (T[5] === 0 && T[6] === 0)) hitStand(w, SID[i]); }
           else if (kind === DROP && -vn > 60) { const T = DROPS[SID[i]]; if (nx * T[5] + ny * T[6] > 0.2) hitDrop(w, SID[i]); }

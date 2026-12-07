@@ -43,7 +43,9 @@ if (BREAK) {
   K.BALL_SAVE = 0; K.PUMP_SPIN = 0; K.UMB_WIN = -1; K.FUEL_RUNS = 1e9; K.LADDER_T = -1; K.MULT_T = -1; K.LVL_T = -1; K.COMBO_T = -1; K.SKILL_T = 0;
   K.VENT_LIT = 0; K.VENT_O2 = 0; S.GAUGES.pop(); S.KIT[3] = false; S.POSTS.forEach((p) => { p.x = -999; }); S.CIRC.filter((c) => c[3] === 2).forEach((c) => { c[0] = -999; }); S.LANES[2].x[1] = -999;
   { const c0 = S.create; S.create = (o) => c0(Object.assign({}, o, { stage: 0 })); }
-  K.SLING_KICK = 540; K.SLING_KICK_WET = 480; K.O2_DRAIN = 0; K.O2_CAN = 0; K.CAN_DARK = 0; K.WATER_G = 1; K.VENT_V = 0; K.BELT_V = 0; K.CF_WIN = 0; K.NEAR_IN = 2000; K.NEAR_OUT = 2100; S.BELTS[0].v = 0;
+  // (2026-12-07) the slings' kick 420 (a slow ball's run of hits settles inside the 1 g loop band) and wild (+-150%: some kicks
+  // push the ball back into the face)
+  K.SLING_ADD = 420; K.SLING_SPREAD = 1.5; K.O2_DRAIN = 0; K.O2_CAN = 0; K.CAN_DARK = 0; K.WATER_G = 1; K.VENT_V = 0; K.BELT_V = 0; K.CF_WIN = 0; K.NEAR_IN = 2000; K.NEAR_OUT = 2100; S.BELTS[0].v = 0;
 }
 let fails = 0, checks = 0;
 const ok = (c, m) => { checks++; if (!c) { fails++; console.log('  FAIL', m); } else console.log('  ok  ', m); };
@@ -95,24 +97,69 @@ console.log('flippers');
 { const w = at(300, 2060); S.steps(w, 3); ok(!w.fn[2] && !w.fn[3], 'the pool\'s flippers, 160 above through the floor, stay dead while the ball is in the gym'); }
 
 console.log('slingshots');
-{ // a ball kicked off every sling face, 240 ways a room (eight heights on the face, three kick strengths, five slides
-  // along it), nobody flipping: it must reach a flipper within three sling hits. At the old kick (540) the gym and the
-  // hall threw a ball back and forth for 30 s (57 hits); the pool's water made its own loop at 440-520.
-  for (let room = 0; room < 3; room++) {
-    let worst = 0, starts = 0;
+// every room's lower table as the ball finds it: the rocket's weight 1 g on the pad before liftoff, 1.3 g after it and in
+// the fuel tanks, 0.6 g in the capsule
+const SL_ROOMS = [[0, 'the gym'], [1, 'the pool'], [2, 'the hall'], [3, 'the pad before liftoff'],
+  [3, 'the pad after liftoff', (w) => { w.t = 60; w.at = 60; w.g.igniteAt = 1; w.g.liftAt = 2; w.g.igniteNoted = w.g.liftNoted = true; w.g.gateRNoted[0] = true; }],
+  [4, 'the fuel tanks'], [5, 'the capsule']];
+// a ball thrown square at the middle of a sling's face at vin, from 1 away (so it meets the face at vin): its speed off the
+// face, along the face's normal
+const kickOut = (Sl, vin, seed) => {
+  const a = Sl.pts[0], c = Sl.pts[2], x = (a[0] + c[0]) / 2 + Sl.n[0] * (K.R + 1), y = (a[1] + c[1]) / 2 + Sl.n[1] * (K.R + 1);
+  const w = at(x, y, -Sl.n[0] * vin, -Sl.n[1] * vin, seed); let out = null;
+  try { run(w, 0.5, (q) => { const hit = q.events.includes('sling'); q.events.length = 0; q.notes.length = 0; if (hit) out = q.vx * Sl.n[0] + q.vy * Sl.n[1]; return hit; }); } catch (e) { return null; }
+  return out;
+};
+{ // (2026-12-07) THE KICK ADDS TO THE RUBBER'S BOUNCE. The old kick only raised a slow ball to 450, so a ball that came in
+  // at 800 left at 496 (the rubber's 0.62 alone), slower than it came. Thrown square at the middle of every face, four
+  // times each, a ball at 800, 1000 and 1300 must leave at least 200 faster than the rubber alone would send it, every time
+  for (const vin of [800, 1000, 1300]) {
+    let least = 1e9, n = 0;
+    S.SLINGS.forEach((Sl, si) => { for (let s = 1; s <= 4; s++) { const o = kickOut(Sl, vin, 50 + si * 10 + s); if (o == null) { least = -1e9; continue; } n++; least = Math.min(least, o - K.E_RUBBER * vin); } });
+    ok(n === S.SLINGS.length * 4 && least >= 200, 'a ball thrown at a sling at ' + vin + ' leaves at least ' + Math.round(least) + ' faster than the rubber alone sends it (' + Math.round(K.E_RUBBER * vin) + '), ' + n + ' throws');
+  }
+}
+{ // a ball kicked off every sling face, 240 ways a room (eight heights on the face, three kick strengths, five slides along
+  // it), nobody flipping: it must reach a flipper within three sling hits. The kick strength is the slings' own for a slow
+  // ball (one thrown square at a face at 100: 0.62 x 100 + 330 now; 450 before) x 0.92, 1, 1.08. At the old kick (540) the
+  // gym and the hall threw a ball back and forth for 30 s (57 hits). THE CAPSULE: at 0.6 g every ball comes back down, and
+  // the post above its right sling (229,633) knocks some straight back onto it: no kick tried (300-420, the old one too)
+  // gets every start there to a flipper within three hits. What the capsule must not do is PING-PONG (the old kick, 450,
+  // sat in its loop band, 369-442: nine hits in a row): there no ball may be kicked more than three times in a row with
+  // nothing else touched between, and its total is reported
+  let base = 0, nb = 0; S.SLINGS.forEach((Sl, si) => { for (let s = 1; s <= 2; s++) { const o = kickOut(Sl, 100, 7 + si * 10 + s); if (o != null) { base += o; nb++; } } }); base /= nb || 1;
+  for (const [room, name, prep] of SL_ROOMS) {
+    let worst = 0, chain = 0, starts = 0, bad = 0;
     S.SLINGS.forEach((Sl, si) => {
       if (Sl.room !== room) return;
       const a = Sl.pts[0], c = Sl.pts[2], tx = c[0] - a[0], ty = c[1] - a[1], L = Math.hypot(tx, ty);
       for (let f = 0.15; f <= 0.851; f += 0.1) for (const ks of [0.92, 1, 1.08]) for (const vt of [-150, -75, 0, 75, 150]) {
         const x = a[0] + tx * f + Sl.n[0] * (K.R + 3), y = a[1] + ty * f + Sl.n[1] * (K.R + 3), wet = y > S.WATER.y0 && y < S.WATER.y1;
-        const kk = (wet ? K.SLING_KICK_WET : K.SLING_KICK) * ks, w = at(x, y, Sl.n[0] * kk + tx / L * vt, Sl.n[1] * kk + ty / L * vt, 1 + si * 1000 + starts);
-        w.wet = wet; starts++;
-        let n = 0; run(w, 30, (q) => { if (q.events.includes('sling')) n++; q.events.length = 0; q.notes.length = 0; return q.onFlip || q.room !== room; });
+        const kk = base * ks, w = at(x, y, Sl.n[0] * kk + tx / L * vt, Sl.n[1] * kk + ty / L * vt, 1 + si * 1000 + starts);
+        w.wet = wet; if (prep) prep(w); starts++;
+        let n = 0, ch = 0;
+        try { run(w, 30, (q) => { if (q.events.includes('sling')) { n++; ch++; chain = Math.max(chain, ch); } else if (q.lastTouch) ch = 0; q.events.length = 0; q.notes.length = 0; return q.onFlip || q.room !== room; }); } catch (e) { bad++; }
         worst = Math.max(worst, n);
       }
     });
-    ok(starts === 240 && worst <= 3, ['the gym', 'the pool', 'the hall'][room] + ': a ball between the slings reaches a flipper within ' + worst + ' sling hits (' + starts + ' starts)');
+    if (room < 5) ok(starts === 240 && !bad && worst <= 3, name + ': a ball between the slings reaches a flipper within ' + worst + ' sling hits (' + starts + ' starts, kicked at ' + Math.round(base) + (bad ? '; ' + bad + ' stopped the SIM' : '') + ')');
+    else ok(starts === 240 && !bad && chain <= 3, name + ': no ball kicked off its slings is kicked more than ' + chain + ' times in a row (' + starts + ' starts, kicked at ' + Math.round(base) + '; reaching a flipper took up to ' + worst + ' sling hits' + (bad ? '; ' + bad + ' stopped the SIM' : '') + ')');
   }
+}
+{ // NO PING-PONG at any speed: a ball thrown off every face at 250 to 1000 (seven speeds, eight heights, five slides, both
+  // faces: 560 a room, every room), nobody flipping, is never kicked more than three times in a row with nothing else
+  // touched between (the old kick in the capsule: seven)
+  let chain = 0, where = '', starts = 0, bad = 0;
+  for (const [room, name, prep] of SL_ROOMS) S.SLINGS.forEach((Sl, si) => {
+    if (Sl.room !== room) return;
+    const a = Sl.pts[0], c = Sl.pts[2], tx = c[0] - a[0], ty = c[1] - a[1], L = Math.hypot(tx, ty);
+    for (let v = 250; v <= 1000; v += 125) for (let f = 0.15; f <= 0.851; f += 0.1) for (const vt of [-150, -75, 0, 75, 150]) {
+      const w = at(a[0] + tx * f + Sl.n[0] * (K.R + 3), a[1] + ty * f + Sl.n[1] * (K.R + 3), Sl.n[0] * v + tx / L * vt, Sl.n[1] * v + ty / L * vt, 7 + si * 1000 + starts);
+      if (prep) prep(w); starts++;
+      let ch = 0; try { run(w, 30, (q) => { if (q.events.includes('sling')) { if (++ch > chain) { chain = ch; where = name + ' at ' + v; } } else if (q.lastTouch) ch = 0; q.events.length = 0; q.notes.length = 0; return q.onFlip || q.room !== room; }); } catch (e) { bad++; }
+    }
+  });
+  ok(starts === 560 * 7 && !bad && chain <= 3, 'no ball thrown off a sling at 250-1000 is kicked more than ' + chain + ' times in a row by the slings (' + starts + ' starts, every room; the longest: ' + where + (bad ? '; ' + bad + ' stopped the SIM' : '') + ')');
 }
 
 console.log('the climb');
