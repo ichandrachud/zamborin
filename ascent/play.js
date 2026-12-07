@@ -35,6 +35,12 @@ const SIM = (function () {
     G: 900,               // the training centre's gravity: climb's full G, straight down the screen
     R: 15,                // ball radius
     E_WALL: 0.42, E_RUBBER: 0.62, E_FLIP: 0.22,
+    // (2026-12-07, the vault fix's follow-up: the vault's pad gives back what the nose under it gives back, not a standup's
+    // 0.3: the right flipper's dumbbell shot is the vault's own shot, and at 0.3 the pad turned it off dumbbell 0 into
+    // dumbbell 1. The robot's runs at the five reps in 10 s: 19% made in the old game, 11% at 0.3; 0.38 18%, 0.42 17%, 0.46 13%.
+    // Weights a try, 480 games: old 43.0%, at 0.3 33.3%, at 0.42 40.9% (noise copy 42.7%). Moving the pad up the nose also
+    // worked, but it hides more of the pad behind the climbing ramp's tower; this moves nothing.)
+    E_VAULT: 0.42,
     REST: 50,             // below this closing speed a contact does not bounce
     WALLS_AGAIN: 8,       // (pass 7) the capsule: how many more times its walls are checked in a step once the ball touched one (collide)
     WALLS_DEEP: 0.01,     // (pass 7) ... and only a ball left at least this far inside a wall is pushed out again (collide)
@@ -227,6 +233,12 @@ const SIM = (function () {
     // first, and no time for a second. The dive hole's 10 s now start back at the flippers; a dive made while the clock waits
     // still counts. A clock that waits names where it starts (a step's `from`, a test in FROM) and the K name of its cap.)
     DIVE_WAIT: 20,        // the tank's Airlock: the dive hole's clock waits at most this long for the ball to be back at the flippers
+    // (2026-12-07, the vault fix's follow-up: on the nose's lower right the vault is struck by the right flipper's shot off the
+    // pennants, and Circuit is a pennant then the vault, so one flip did both 51% of the time (2% before the move): the vault
+    // step came free. It now counts only once the ball has been back at the flippers after the pennant (a step's `aimed`):
+    // a vault in the pennant's own flight scores, but is not the step. The wait has a cap as the clocks' waits do, so it
+    // cannot stall.)
+    VAULT_WAIT: 20,       // Circuit's vault: it counts once the ball is back at the flippers, or this long after the pennant
     FLIP_ZONE: 820,       // room-local y: the flippers' zone starts here (80 above the main flippers' pivots at 900)
     EXAM_T: 45,           // grade 4: seconds for the whole exam (the hall's)
     EXAM_T_GYM: 60,       // the gym's exam, the Fitness test: a lap, a plate, a pennant and the climbing ramp
@@ -1232,7 +1244,10 @@ const SIM = (function () {
   // one flip); with nothing touched first it needs pennant 4 down, where the ball banks: 19 ms, as before. The left
   // flipper's shots go up the right of the room: 3 ms, as before. Chosen among about 90 places and lengths by those windows
   // and by what it takes from the other shots off the bank: pennant 3 (widest 12 -> 8 ms), the F I T lanes (4 -> 2); the
-  // pennants' 62, the dumbbells' 36, the weights', the gate's and the ramp's are unchanged.)
+  // pennants' 62, the dumbbells' 36, the weights', the gate's and the ramp's are unchanged.
+  // The follow-up, same day: that pennant-and-vault flip made Circuit's vault step come free, so the step now counts only
+  // from the flippers (Circuit's `aimed`, K.VAULT_WAIT). And the shot that strikes the face is Weights' rep shot too: a
+  // standup's 0.3 turned it off dumbbell 0 into dumbbell 1, so the face gives back the nose's own 0.42 (K.E_VAULT).)
   const VAULT_ID = STANDS.length;
   { const V = GP.vault, P = V.pad, r = P.a * Math.PI / 180, sx = V.cx + V.ax * Math.cos(r), sy = V.cy + V.by * Math.sin(r);
     let nx = V.by * Math.cos(r), ny = V.ax * Math.sin(r); const L = Math.hypot(nx, ny); nx /= L; ny /= L;
@@ -2179,12 +2194,14 @@ const SIM = (function () {
   // Each room's four, in grade order. A step is a part of the room's hardware and how many of it (n; distinct: n
   // different ones of a set, by index); clock: seconds for this step once the last is done (missed, it is the last step
   // again). A mission's clock (the exam's): seconds for the whole of it. say: the step, in the words the display shows.
+  // from: where a step's wait ends (the ball back at the flippers), wait: the K name of its cap; aimed: the part counts only
+  // once that wait is over (a clock's wait alone still lets it count).
   const MISSIONS = {
     // THE GYM's (2026-12-01, the gym as a building; the brief's Update 53): chosen at the stopwatch, the running track's end
     0: [
       { key: 'warmup', name: 'Warm-up', grade: 1, steps: [{ part: 'lap', n: 2, say: 'Two laps of the track' }] },
       { key: 'weights', name: 'Weights', grade: 2, steps: [{ part: 'plate', say: 'A plate off the rack' }, { part: 'rep', n: 5, clock: K.MIS_CLOCK, say: 'Five dumbbell reps' }] },
-      { key: 'circuit', name: 'Circuit', grade: 3, steps: [{ part: 'pennant', say: 'Knock down a pennant' }, { part: 'vault', say: 'The vault' }, { part: 'can', say: 'The oxygen canister' }, { part: 'lap', say: 'A lap of the track' }] },
+      { key: 'circuit', name: 'Circuit', grade: 3, steps: [{ part: 'pennant', say: 'Knock down a pennant' }, { part: 'vault', from: 'flippers', wait: 'VAULT_WAIT', aimed: true, say: 'The vault' }, { part: 'can', say: 'The oxygen canister' }, { part: 'lap', say: 'A lap of the track' }] },
       { key: 'test', name: 'Fitness test', grade: 4, clock: K.EXAM_T_GYM, steps: [{ part: 'lap', say: 'A lap of the track' }, { part: 'plate', say: 'A plate off the rack' }, { part: 'pennant', say: 'Knock down a pennant' }, { part: 'up', say: 'The climbing ramp' }] },
     ],
     1: [
@@ -2296,6 +2313,8 @@ const SIM = (function () {
     const M = w.g.M[r]; if (!M || M.run < 0) return;
     const m = MISSIONS[r][M.run], st = m.steps[M.step];
     if (st.part !== part || (part === 'screen' && k !== M.red)) return;
+    // (an `aimed` step counts only once its wait is over, the ball back at its `from`: Circuit's vault, K.VAULT_WAIT)
+    if (st.aimed && M.wait) return;
     if (st.distinct) { if (M.seen.includes(k)) return; M.seen.push(k); M.cnt = M.seen.length; }
     else M.cnt += n || 1;
     const need = st.n || 1;
@@ -2307,7 +2326,7 @@ const SIM = (function () {
     // (a step whose clock starts where the player can next act on the ball (its `from`): it waits, stepT the wait's start,
     // until stepMis sees the ball there)
     if (nx.from) M.wait = !FROM[nx.from](w, r);
-    note(w, m.name + ': ' + nx.say.toLowerCase() + (nx.clock ? ', ' + nx.clock + ' s' + (M.wait ? ' from the flippers' : '') : ''), 'score');
+    note(w, m.name + ': ' + nx.say.toLowerCase() + (nx.clock ? ', ' + nx.clock + ' s' + (M.wait ? ' from the flippers' : '') : nx.aimed && M.wait ? ', from the flippers' : ''), 'score');
     if (nx.part === 'up') { M.opened = true; openWay(w, r, true); }
   }
   // the ball is back at the flippers (a clock that starts there): free on the floor of room r, in the flippers' zone
@@ -2784,7 +2803,7 @@ const SIM = (function () {
         if (SID[i] === PAD) padded = true;
         const vn = w.vx * nx + w.vy * ny;
         if (vn < 0) {
-          const el = steel ? K.E_WALL : kind === W_ ? (SRAD[i] > 0 ? K.E_RUBBER : K.E_WALL) : kind === STAND ? 0.3 : kind === DROP ? 0.25 : K.E_RUBBER;
+          const el = steel ? K.E_WALL : kind === W_ ? (SRAD[i] > 0 ? K.E_RUBBER : K.E_WALL) : kind === STAND ? (SID[i] === VAULT_ID ? K.E_VAULT : 0.3) : kind === DROP ? 0.25 : K.E_RUBBER;
           const e = -vn > K.REST ? el : 0;
           w.vx -= (1 + e) * vn * nx; w.vy -= (1 + e) * vn * ny;
           if (-vn > hit) { hit = -vn; hitK = steel ? 'steel' : kind === SLING ? 'sling' : kind === STAND || kind === DROP ? 'target' : SRAD[i] > 0 ? 'rubber' : 'wall'; }
@@ -4064,7 +4083,7 @@ function storyForms(w) {
       const m = SIM.MISSIONS[w.room][M.run], need = st.n || 1, part = m.name + ', part ' + (M.step + 1) + ' of ' + m.steps.length;
       const cnt = need > 1 ? M.cnt + ' of ' + need : '', left = m.clock ? m.clock - (w.t - M.t0) : st.clock ? st.clock - (w.t - M.stepT) : null;
       // (a clock that waits for the ball back at the flippers says so until it starts)
-      const clk = M.wait ? st.clock + ' s from the flippers' : left == null ? '' : Math.max(0, Math.ceil(left)) + ' s left';
+      const clk = M.wait ? (st.clock ? st.clock + ' s ' : '') + 'from the flippers' : left == null ? '' : Math.max(0, Math.ceil(left)) + ' s left';
       const f = [[part, cnt, clk], [cnt || part, clk], [clk || cnt || part]].map((a) => a.filter(Boolean).join(', '));
       return { beat, forms: f };
     }

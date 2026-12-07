@@ -6526,8 +6526,10 @@ function* createGen(o, CS) {
   // ============================================================
   const GYMB = { lamps: [], o2: [], face: null, faceGlow: null }, C_GREEN = '#57D38C', C_RED = '#E0574A';
   // the gym's next shot, the owner's rule (one shot lit at every beat): the menu open, nothing on the floor; a mission
-  // running, its step's part; the gate earned, the climbing ramp; else the start shot, the running track
-  const gymPart = (w) => { const M = w.g.M && w.g.M[0]; if (!M || w.phase === 'won' || M.menu) return ''; const st = SIM.misStep ? SIM.misStep(w, 0) : null; return st ? st.part : SIM.gateOpen(w) || w.g.gateAt >= 0 ? 'up' : 'start'; };
+  // running, its step's part; the gate earned, the climbing ramp; else the start shot, the running track. (2026-12-07: a
+  // step that counts only from the flippers, Circuit's vault, lights when it can count, the ball back at the flippers;
+  // while the ball comes back from the pennant nothing is lit, as with the menu open)
+  const gymPart = (w) => { const M = w.g.M && w.g.M[0]; if (!M || w.phase === 'won' || M.menu) return ''; const st = SIM.misStep ? SIM.misStep(w, 0) : null; return st ? (st.aimed && M.wait ? '' : st.part) : SIM.gateOpen(w) || w.g.gateAt >= 0 ? 'up' : 'start'; };
   if (GS) {
     const LB = new Map(), lput = (mat, geo) => { if (!LB.has(mat)) LB.set(mat, []); LB.get(mat).push(geo); return geo; };
     const DK = GPm.deck, TR = SIM.TRACK, V = GPm.vault;
@@ -7232,7 +7234,8 @@ function* createGen(o, CS) {
     if (M.run >= 0) { const m = SIM.MISSIONS[room][M.run], st = m.steps[M.step];
       if (m.clock) frac = 1 - (w.t - M.t0) / m.clock; else if (st.clock) frac = 1 - (w.t - M.stepT) / st.clock; }
     // (2026-12-06: Life support's canister clock waits for the ball back at the flippers: all five breathe until it starts)
-    if (M.wait) { K.clk.forEach((o) => set(o, br)); return; }
+    // (2026-12-07: a step with no clock that waits, Circuit's vault, leaves the clock dark)
+    if (M.wait && M.run >= 0 && SIM.MISSIONS[room][M.run].steps[M.step].clock) { K.clk.forEach((o) => set(o, br)); return; }
     K.clk.forEach((o, j) => set(o, frac < 0 ? 0 : frac > j / 5 ? 0.9 : 0));
   }
   // THE TANK (2026-11-30, its missions): the way up is the right bubbles into the neck under the hatch; the start shot is the
