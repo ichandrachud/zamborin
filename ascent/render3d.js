@@ -233,7 +233,10 @@ function bluntSpikes(P, maxDeg, cut, span) {
 // Grid points just outside the outline are moved onto it, so the top meets the side exactly; a skirt hides where the grid
 // meets the outline. o.relief(x, y, d) adds height inside, o.uvBox maps the top's art, o.step the grid, o.hole(x, y) an opening
 // in the top. Returns { top, side }.
-function softBody(P, H, bev, o) {
+// (2026-12-07, load item 4) softBody runs softBodyGen to its end in one go; the flipper house's base yields with it (the build's
+// longest single steps were its four: 31-47 ms on a Mac)
+function softBody(P, H, bev, o) { const g = softBodyGen(P, H, bev, o); let r; do r = g.next(); while (!r.done); return r.value; }
+function* softBodyGen(P, H, bev, o) {
   o = o || {}; const step = o.step || 1, n = P.length;
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of P) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   x0 = Math.floor(x0) - step; y0 = Math.floor(y0) - step; x1 = Math.ceil(x1) + step; y1 = Math.ceil(y1) + step;
@@ -244,7 +247,8 @@ function softBody(P, H, bev, o) {
     let N0 = SN[bi]; if (bt < 0.02 || bt > 0.98) { const N1 = SN[bt < 0.5 ? (bi + n - 1) % n : (bi + 1) % n], mx = N0[0] + N1[0], my = N0[1] + N1[1], ml = Math.hypot(mx, my) || 1; N0 = [mx / ml, my / ml]; }
     return [Math.sqrt(best), bx, by, N0]; };
   const inside = new Uint8Array(nx * ny), X = new Float32Array(nx * ny), Y = new Float32Array(nx * ny), D = new Float32Array(nx * ny);
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i, x = x0 + i * step, y = y0 + j * step; X[k] = x; Y[k] = y; if (inPoly(P, x, y)) { inside[k] = 1; D[k] = near(x, y)[0]; } }
+  for (let j = 0; j < ny; j++) { for (let i = 0; i < nx; i++) { const k = j * nx + i, x = x0 + i * step, y = y0 + j * step; X[k] = x; Y[k] = y; if (inPoly(P, x, y)) { inside[k] = 1; D[k] = near(x, y)[0]; } } if (j === ny >> 1) yield; }
+  yield;
   const used = new Uint8Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; if (!inside[k]) continue; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const q = (j + dj) * nx + i + di; if (j + dj < 0 || j + dj >= ny || i + di < 0 || i + di >= nx || inside[q] || used[q]) continue; const [, bx, by] = near(X[q], Y[q]); X[q] = bx; Y[q] = by; D[q] = 0; used[q] = 2; } used[k] = 1; }
   // (o.hAt(x, y): a top that is not level, its height at each point; H is then its highest)
@@ -272,6 +276,7 @@ function softBody(P, H, bev, o) {
     if (a >= 0 && b >= 0 && c >= 0 && d >= 0) g.quad(a, b, c, d);
     else { if (a >= 0 && b >= 0 && c >= 0) g.tri(a, b, c); else if (a >= 0 && c >= 0 && d >= 0) g.tri(a, c, d); else if (a >= 0 && b >= 0 && d >= 0) g.tri(a, b, d); else if (b >= 0 && c >= 0 && d >= 0) g.tri(b, c, d); }
   }
+  yield;
   // a skirt down every open edge of the height field, so no gap where the grid meets the outline shows
   { const I = g.i, use = new Map(), key = (a, b) => a < b ? a * 1e7 + b : b * 1e7 + a;
     for (let t = 0; t < I.length; t += 3) for (const [a, b] of [[I[t], I[t + 1]], [I[t + 1], I[t + 2]], [I[t + 2], I[t]]]) { const k2 = key(a, b); use.set(k2, (use.get(k2) || 0) + 1); }
@@ -701,8 +706,15 @@ function beltTex() {
 // ============================================================
 // THE RENDERER
 // ============================================================
-export function create(o) {
-  const CREATE_T0 = performance.now(); let CREATE_MS = 0;      // (how long this build took: reported by measure.boot)
+// (2026-12-07, load item 4) THE BUILD IN SLICES. Built in one go, this froze the owner's iPhone 5.9-6.7 s while the game opened:
+// no animation, no touch. It is a generator now: it yields between its sections and inside the longest of them, each yield the
+// share of the build done by then (of its time, measured on a Mac at 6x CPU), so a loading bar fed by it moves about evenly.
+// create(o) runs it to the end in one go, as it always ran (every tool and harness calls it); the page builds with createAsync(o),
+// a slice at a time (both after this function). CS: the slices, for measure.boot(). What it reads from outside cannot change
+// while it waits between slices: no clock, no window size, no game state; the address's query; Math.random only for the bubbles'
+// places (their state in JS, not the scene). The pictures and the font that arrive meanwhile each repaint only their own canvas,
+// whole, as they did after the build. So the scene built in slices is the one built in one go (scene dumps: 0 differences).
+function* createGen(o, CS) {
   const SIM = o.SIM, MODE = o.mode, REDUCED = !!o.reduced;
   const R = SIM.K.R;
   const canvas = o.canvas;
@@ -717,6 +729,11 @@ export function create(o) {
   const scene = new Scene();
   const camera = new PerspectiveCamera(30, 1, 60, 12000);
   const DPR_CAP = 2;
+  // (2026-12-07, load item 4) The canvas sized now, while the GPU has nothing to do, when the page says what its size will be (o.size:
+  // CSS width, height, the device's pixel ratio; createAsync's caller). Sizing it once the table is built (layout) then changes
+  // nothing. A change of size waits for the GPU to finish all it has queued, and at the end of a build in slices that was the 2D
+  // canvases the build had painted: a freeze of 0.2-0.9 s on a Mac (0.07-0.15 s built in one go)
+  if (o.size && o.size[0] > 0 && o.size[1] > 0) { renderer.setPixelRatio(Math.max(1, Math.min(DPR_CAP, o.size[2] || 1))); renderer.setSize(o.size[0], o.size[1], false); }
   const INV = [];               // harness: every part, by kind, where it stands (the density detector reads it)
   const inv = (cat, x, y, what) => INV.push({ cat, x, y, what });
   // THE HALL as a building (2026-12-01): its control gallery's deck, its simulator ramp and capsule (play.js HP, HALL, SIMR)
@@ -753,10 +770,13 @@ export function create(o) {
     pm.dispose();
     return tex;
   }
+  yield 0.007;
   scene.environment = makeEnv(new Color('#2C2826'), new Color('#45423F'), new Color('#6A707C'));
+  yield 0.022;
   const ballEnv = makeEnv(new Color('#5E5650'), new Color('#8C8780'), new Color('#C9CED8'));
   const key = new DirectionalLight(0xFFF1E0, 1.25); key.position.set(-LX * 1000, 1000, -LY * 1000); scene.add(key, key.target);
   scene.add(new HemisphereLight(0xE8EEFF, 0x1A2236, 0.55));
+  yield 0.029;
   // ---------- SHADOWS AND CHROME (2026-12-05, the owner: "Objects are not casting shadows on the floor or other objects as they
   // should and it is making everything look like it is floating and look very plasticky and fake. I am also missing the chrome
   // feel of real pinball machines"). The plan's steps 1-4 (sketches/2026-12-04-shadows-chrome/PLAN.md), modelled in the fuel tanks
@@ -851,6 +871,7 @@ export function create(o) {
       mat.customProgramCacheKey = () => (pk ? pk.call(mat) : '') + '|shC' + c + ',' + cr; mat.needsUpdate = true; };
   }
 
+  yield 0.035;
   // ---------- materials ----------
   const std = (p) => new MeshStandardMaterial(p);
   const M = {
@@ -918,6 +939,7 @@ export function create(o) {
   const whenLoaded = (im, fn) => { if (im.complete && im.naturalWidth) fn(); else im.addEventListener('load', fn, { once: true }); };
   const ARTIMG = (name) => { const im = new Image(); try { im.fetchPriority = 'low'; } catch (_) {} im.decoding = 'async'; im.src = new URL('./art/' + name, import.meta.url).href; return im; };
 
+  yield 0.036;
   // ============================================================
   // THE BACK WALLS: each room's painting, lit
   // ============================================================
@@ -953,6 +975,7 @@ export function create(o) {
     return mat;
   });
 
+  yield 0.037;
   // ============================================================
   // THE CABINET: one tall machine. Powder-coated sides with chrome rails the
   // full height, the gym's apron and lockdown bar at its foot, and a top over
@@ -1006,6 +1029,7 @@ export function create(o) {
     if (HPm) { shaft.scale.set(80 / (SIM.HATCH[1] - SIM.HATCH[0] + 40), 1, 46 / 120); shaft.position.set(WX(206), HPm.deck + 0.8, WZ(36)); }
   }
 
+  yield 0.038;
   // ============================================================
   // THE APRON at the machine's foot: a navy gunmetal lip from the gym's floor
   // to the lockdown bar, its drain cut between the flippers
@@ -1040,6 +1064,7 @@ export function create(o) {
     put('chrome', placed(new BoxGeometry(6, 1.5, APRON_Y1 - APRON_Y0 - 12), 580, (APRON_Y0 + APRON_Y1) / 2, 20.6));
   }
 
+  yield 0.04;
   // ============================================================
   // WALLS, INNER GUIDES (metal bands on posts), SLABS
   // ============================================================
@@ -1125,6 +1150,7 @@ export function create(o) {
   // the chute through each floor: a dark throat between its walls
   for (const yb of [1000, 2000].concat(SIM.ROOMS.slice(4).map((Rm) => Rm.y0 + 1000), HPm && SIM.ROOMS.length > 3 ? [-2] : [])) { const m = new Mesh(flat(new PlaneGeometry(76, 30)), M.dark); m.position.set(WX(300), 0.3, WZ(yb)); scene.add(m); }
 
+  yield 0.053;
   // ---------- star posts: a fluted chrome post, a red rubber ring, a nut and a dome on top (climb's) ----------
   const starPoly = (x, y, ro, ri) => Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? ri : ro; return [x + Math.cos(a) * rr, y + Math.sin(a) * rr]; });
   // a post's top (2026-11-30): a hex nut and a domed acorn over it, chrome. Seen from the player's end a flat nut read as
@@ -1140,6 +1166,7 @@ export function create(o) {
     inv('post', x, y, 'star post');
   }
 
+  yield 0.067;
   // ---------- slingshots: a plastic triangle in a white rubber band, chrome posts at its corners ----------
   // THE KICKER'S SNAP (2026-12-07): each room's two bands are that room's own mesh, not merged with the other rubber, so that
   // when a sling fires its band's face can bow out toward the ball and back (SNAP, posed each frame in draw): the most, SNAP_A,
@@ -1173,6 +1200,7 @@ export function create(o) {
   for (const r in SNAPG) { const geo = SNAPG[r].geo(), rest = geo.attributes.position.array.slice(); geo.computeBoundingSphere(); geo.boundingSphere.radius += SNAP_A + 2;
     const m = new Mesh(geo, M.rubber); m.userData.room = +r; m.userData.snap = true; scene.add(m); for (const Q of SNAP) if (Q.room === +r) { Q.pos = geo.attributes.position; Q.rest = rest; } }
   const snapAt = (a) => (a < 0 || a >= SNAP_OUT + SNAP_BACK ? 0 : a < SNAP_OUT ? SNAP_A * Math.sin(Math.PI / 2 * a / SNAP_OUT) : SNAP_A * 0.5 * (1 + Math.cos(Math.PI * (a - SNAP_OUT) / SNAP_BACK)));
+  yield 0.076;
   // ---------- the outlanes' deflectors: rubber bands round a little triangle on the wall, posts at the corners ----------
   for (const D of SIM.DEFLECT) {
     const tri = D.pts;
@@ -1186,6 +1214,7 @@ export function create(o) {
     for (const p of tri) { put('chrome', placed(new CylinderGeometry(sft ? 2.0 : 2.4, sft ? 2.0 : 2.4, 26, sft ? 20 : 12), p[0], p[1], 13)); acorn(p[0], p[1], 26, 3.3); inv('post', p[0], p[1], 'deflector post'); }
     castShadow((c) => { c.beginPath(); tri.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, 22, 0.45, null, tri[0][1]);
   }
+  yield 0.081;
   // ============================================================
   // THE FLIPPER HOUSE (2026-12-04; the owner's approved model, house B "layered", the design pass of 2026-12-03, round 2)
   // ============================================================
@@ -1276,9 +1305,9 @@ export function create(o) {
     const printMat = (tex) => new MeshPhysicalMaterial({ map: tex, emissiveMap: tex, emissive: 0xFFFFFF, emissiveIntensity: 0.45, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.7 });
     const plateEdge = std({ color: 0x1B2540, roughness: 0.2, transparent: true, opacity: 0.85 });
     // a moulded base (soft body) in the room's colour, its top's canvas its own; returns its mesh pair
-    const base = (r, P, H, bev, W, tag) => {
+    const base = function* (r, P, H, bev, W, tag) {
       const T = canvasFor(P, W), tex = ctex(T.c); tex.anisotropy = maxAniso; paintBase(T, HOUSE_LOOK[r].col, tex);
-      const body = softBody(P, H, bev, { uvBox: T.box, step: HS.step });
+      const body = yield* softBodyGen(P, H, bev, { uvBox: T.box, step: HS.step });
       const top = new Mesh(body.top, new MeshPhysicalMaterial({ map: tex, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08, metalness: 0.2 }));
       const side = new Mesh(body.side, rimShade(std({ color: HOUSE_LOOK[r].col, roughness: 0.32, metalness: 0.25 }), 0.5));
       top.userData.part = side.userData.part = tag; scene.add(top, side); return { top, side };
@@ -1296,8 +1325,9 @@ export function create(o) {
     };
     for (const H of HOUSE) {
       const r = H.room, y0 = SIM.ROOMS[r].y0, P = houseWorld(H, 0), Q = houseWorld(H, 7);
-      base(r, P, HS.H, HS.bev, 512, 'flipper house');
+      yield* base(r, P, HS.H, HS.bev, 512, 'flipper house');
       castShadow((cg) => { cg.beginPath(); P.forEach((p, i) => (i ? cg.lineTo(p[0], p[1]) : cg.moveTo(p[0], p[1]))); cg.closePath(); cg.fill(); }, HS.H, 0.5, null, y0 + 900);
+      yield 0.118 + 0.039 * HOUSE.indexOf(H);
       plastic(r, Q, HS.H + HS.lift, H.side, y0, 1536, false, boxOf(houseWorld(H, 7, true)));
       // the plastic's chrome stand-offs (domed nuts on its top), where they fall on it
       for (const [lx, ly] of [[64, 966], [112, 874], [168, 960], [232, 982]]) {
@@ -1309,12 +1339,13 @@ export function create(o) {
       const bx = boxOf(P); inv('guide', bx[0] + bx[2] / 2, bx[1] + bx[3] / 2, 'flipper house'); inv('plastic', bx[0] + bx[2] / 2, bx[1] + bx[3] / 2, 'flipper house art');
       const pad = (SIM.HOUSE_PAD || []).includes(r) ? padInlane(H, P) : null;
       HOUSEB.info.houses.push({ room: r, side: H.side, P, Q, pad });
+      yield 0.123 + 0.038 * HOUSE.indexOf(H);
     }
     // THE SLINGS in the house's design (the owner, 2026-12-03: "make sure 1 and 2 are related in design"): a kick lights the plastic
     for (let si = 0; si < SIM.SLINGS.length; si++) {
       const S = SIM.SLINGS[si]; if (!HOUSE_ROOMS.has(S.room)) continue;
       const y0 = SIM.ROOMS[S.room].y0, P = cleanPoly(roundPoly(grow(S.pts, -4), 6, 8)), Q = cleanPoly(roundPoly(grow(S.pts, -2.5), 6, 8));
-      base(S.room, P, HS.slH, HS.slBev, 256, 'house sling');
+      yield* base(S.room, P, HS.slH, HS.slBev, 256, 'house sling');
       const pm = plastic(S.room, Q, 30, S.side, y0, 512, true), base0 = pm.emissiveIntensity;
       slingFaces[si] = { material: { set emissiveIntensity(v) { pm.emissiveIntensity = base0 + v * 2.0; }, get emissiveIntensity() { return pm.emissiveIntensity; } } };
       HOUSEB.info.slings.push({ room: S.room, side: S.side, P, Q });
@@ -1340,6 +1371,7 @@ export function create(o) {
     return { p, body, u: 0 };
   });
 
+  yield 0.247;
   // ============================================================
   // PLASTICS: printed on die-cut clear plastic, on chrome stand-offs (climb's).
   // The art is one 2 x 2 sheet (ascent/art/plastics.jpg): the cadet lifting
@@ -1386,6 +1418,7 @@ export function create(o) {
     // climbing frame fills that corner)
   }
 
+  yield 0.253;
   // ============================================================
   // RAILS: the plunger's clear tube, the gym's plastic ramp and corkscrew, the
   // pool's bubble line, the hall's loading ramp
@@ -1552,6 +1585,7 @@ export function create(o) {
     const band = new Mesh(new BoxGeometry(2 * R + 6.2, 5, 1.6), std({ color: 0xC8301E, roughness: 0.3 })); band.position.y = -R * 0.55; piv.add(band);
     hoist.spin = { piv, flagMat, ang: 0, t0: -9, n: 0 };
   }
+  yield 0.256;
   // ============================================================
   // THE GYM AS A BUILDING (2026-12-01; play.js GP and GYM, the brief's Updates 53-55): its solids' outlines, read from
   // the physics, so whatever stands on one (a ramp's post, a wire's support) stands where the physics has a wall and a
@@ -1770,6 +1804,7 @@ export function create(o) {
     wallH: HPm ? (sv, h) => clamp(CUP_BOT - 4.5 - h, 0, 24) : null, hangers: HPm ? [SIM.LOAD.L * 0.6] : null, hangRoom: 2 });
   solidRamp(SIM.LOAD, { plastic: 'both', endWall: !HPm, mat: 'hallWall' });
 
+  yield 0.266;
   // ============================================================
   // GATES: hinged flaps on a wire between two posts
   // ============================================================
@@ -1852,6 +1887,7 @@ export function create(o) {
     gt.cur = nx; return nx;
   }
 
+  yield 0.27;
   // ============================================================
   // (2026-12-01: the gym's gate is its MISSIONS' now, as the tank's hatch and the hall's shutter are: its three lamps are
   // the first mission passed, the second, and the Fitness test (two medals and a star), each sent its light from its lamp on
@@ -1962,6 +1998,7 @@ export function create(o) {
   // where each drill's light sets out from: its own lamps in the room
   const DRILL_SRC = [[518, 2632], [104, 2479], [437, 2563]];
 
+  yield 0.272;
   // ============================================================
   // THE HALL'S SHUTTER (2026-11-28): the gym's gate, for the hall. A steel shutter over the loading ramp's foot, from
   // its mouth (SIM.GATE_H, the edge the ball strikes) 176 up the ramp to a roller housing, closes the way to the
@@ -2066,6 +2103,7 @@ export function create(o) {
   // where each hall drill's light sets out from: the simulator's scoop, the middle of the console's screens, the beacons
   // (the hall as a building, 2026-12-01: the simulator's from its capsule, the beacons' from the gallery)
   const DRILL_SRC_H = HPm ? [[SIM.SIMR.X[0], SIM.SIMR.Y[0] - 40], [300, 700], [500, 150]] : [[468, 606], [300, 700], [368, 615]];
+  yield 0.273;
   // ============================================================
   // THE ROCKET'S GATES (the grey box, 2026-11-29): a steel block across each way up's mouth, its three drill lamps on its
   // top (red, blue, amber, left to right), each lit as its drill is done; the third sinks it into the floor (GATE_DROP;
@@ -2113,6 +2151,7 @@ export function create(o) {
   });
   const BLUE_C = new Color(DRILL.blue), AMBER_C = new Color(DRILL.amber), RED_SCREEN = new Color(DRILL.red), SCR_GREEN = new Color('#5FE39A');
 
+  yield 0.273;
   // ============================================================
   // THE GYM'S GI BULBS, seen: warm bulbs along its walls and under its top slab. Ambient light, no rule.
   // ============================================================
@@ -2171,6 +2210,7 @@ export function create(o) {
     for (const [x, y, h] of P) put('satin', placed(new CylinderGeometry(3.6, 3.6, 4, 12), x, y, (h || 0) + 2));
   }
 
+  yield 0.276;
   // ============================================================
   // THE GYM: the treadmill, the dumbbells, the weight rack, the pennants, the standups
   // ============================================================
@@ -2451,6 +2491,7 @@ export function create(o) {
     return { g, bodyMat, capMat, skirtMat, glow, room, B, beacon: room === 2 ? (SIM.BEACONS || []).indexOf(i) : -1, cur: 0, gantry };
   });
 
+  yield 0.288;
   // ============================================================
   // TARGETS: the weights and the pennants (drop banks), and the standups
   // ============================================================
@@ -2558,6 +2599,7 @@ export function create(o) {
     g.shadowColor = '#7FE6FF'; g.shadowBlur = 14; g.strokeStyle = '#BFF4FF'; g.lineWidth = 8; g.beginPath(); g.arc(64, 72, 34, 0, 7); g.stroke();
     for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; g.beginPath(); g.moveTo(64, 72); g.lineTo(64 + Math.cos(a) * 34, 72 + Math.sin(a) * 34); g.stroke(); }
     g.beginPath(); g.arc(64, 72, 8, 0, 7); g.fillStyle = '#BFF4FF'; g.fill(); g.shadowBlur = 0; g.fillStyle = '#9FDFF2'; g.font = 'bold 22px Helvetica, Arial'; g.textAlign = 'center'; g.fillText('LEAK', 64, 142); const t = ctex(c); t.anisotropy = maxAniso; return t; })() : null;
+  yield 0.315;
   const stands = SIM.STANDS.map((T, si) => {
     const [x, y, , , half, , , kind, rad] = T;
     // (off the table: the fuel tanks' grey-box drill standups since 2026-12-02, their places kept)
@@ -2795,6 +2837,7 @@ export function create(o) {
     return { faceMat, base: 0.15, gain: 0.6 };
   });
 
+  yield 0.323;
   // ============================================================
   // SAUCERS: the oxygen canisters (a tank over a cup), the simulator capsule's hatch
   // ============================================================
@@ -2910,6 +2953,7 @@ export function create(o) {
     return out;
   });
 
+  yield 0.325;
   // ============================================================
   // THE TANK'S HATCH: the gym's shutter, for the tank. A steel plate over the top of the right bubble column: its lip is
   // the hatch the ball bangs (SIM.HATCH_SEG, sloping down to the right wall), and it covers the neck's channel above
@@ -3012,6 +3056,7 @@ export function create(o) {
     return { body, lamps, lipMat, shadow, sx, comets, slide: bw + 10, TOP, mid: [(X0 + X1) / 2, (hatchLineY(X0) + hatchLineY(X1)) / 2] };
   })();
 
+  yield 0.326;
   // ============================================================
   // THE POOL: water, bubbles
   // ============================================================
@@ -3058,6 +3103,7 @@ export function create(o) {
   const HAZ_RING = (() => { const n = 512, c = cv(n, n), g = c.getContext('2d'); g.fillStyle = '#E8B322'; g.fillRect(0, 0, n, n); g.fillStyle = '#1D1D1F';
     const K = 36; for (let q = 0; q < K; q += 2) { g.beginPath(); g.moveTo(n / 2, n / 2); g.arc(n / 2, n / 2, n, q / K * Math.PI * 2, (q + 1) / K * Math.PI * 2); g.closePath(); g.fill(); }
     const t = ctex(c); t.anisotropy = maxAniso; return t; })();
+  yield 0.326;
   // ============================================================
   // THE SIMULATOR HALL: the centrifuge, its lamps, the g gauge
   // (2026-12-01, the hall as a building, the plan's machine: a pedestal on the hub (the physics' post), a tall column, the
@@ -3141,6 +3187,7 @@ export function create(o) {
   else { gauge.position.set(WX(HALL_DIAL[0]), HPm.deck + 1.6, WZ(SIM.ROOMS[2].y0 + HALL_DIAL[1]));
     const nd = new Mesh(new RoundedBoxGeometry(17, 1.6, 3, 1, 0.6), std({ color: 0xE0574A, roughness: 0.3, emissive: 0x6A1008 })); nd.position.x = 7; gauge.add(nd);
     gauge.add(new Mesh(new CylinderGeometry(3.4, 3.4, 2.6, 16), M.chrome)); }
+  yield 0.328;
   // ============================================================
   // THE TANK AS A BUILDING (2026-12-01; play.js TP, the brief's Updates 50-51). Two floors: the pool deck (the playfield)
   // and THE GANTRY, a steel deck on legs across the top, DECK out from the wall; the GLASS TANK of water in the middle, its
@@ -3393,6 +3440,7 @@ export function create(o) {
     TANKB.bub.instanceMatrix.needsUpdate = true;
   };
 
+  yield 0.342;
   // ============================================================
   // THE HALL AS A BUILDING (2026-12-01; play.js HP, HALL, SIMR, the brief's Update 58: the owner's "Yes, build it" on the
   // 3D plan, iCloud source-assets/vpinball/sketches/2026-12-01-hall-building/hallscene.js). Two floors: the hall floor
@@ -3809,6 +3857,7 @@ export function create(o) {
       CFB.shadow.position.set(WX(cp[0] + LX * up), base + 0.55, WZ(cp[1] + LY * up)); const sz = 1 + up * 0.004; CFB.shadow.scale.set(sz, 1, sz * 1.08); }
     if (CFB.pedMat) CFB.pedMat.emissiveIntensity = 0.5 + 1.2 * beat;
   };
+  yield 0.363;
   // ============================================================
   // THE ENGINES AS A BUILDING (2026-12-02; play.js EP and ENG, the owner on the 3D plan: "The engines looks really, really
   // good", iCloud source-assets/vpinball/sketches/2026-12-02-engines-building/padscene.js). Two floors: the engine bay (the
@@ -4150,6 +4199,7 @@ export function create(o) {
     // dome into the hatch (its last 3 short of the collar's mouth, where the door closes over it). Its walls on the deck, from
     // where it reaches the deck to where its up branch clears a ball on the deck. Hangers from the left wall's top where it
     // runs near it. THE DOWN BRANCH: walled all along onto the deck, its flap at the end (the gates')
+    yield 0.373;
     const WE = engWire(RE, Math.max(0, (RE.skirtIn || 30) - 6), RE.L - 3), WD = engWire(RD, 0, RD.L);
     wireClamps(WE, 150, 40);
     ENGB.info.plates = { lox: plates(RE, ENG.loxIn, ENG.upClear), down: plates(RD, 0, RD.L) };
@@ -4192,6 +4242,7 @@ export function create(o) {
       tube(M.chrome, [[p[0] + lx * W, p[1] + ly * W, top - 1], [ex, ey, hF - 0.4]], 1.6, 8);
       ENGB.flash = [ex, ey, hF];
     }
+    yield 0.383;
     // THE FUEL LINE: off its solid ramp up the right hose's S and over onto the skirt's right end; walled down to the deck from
     // where it reaches the deck to its end (the vent stack's door opens onto it: its wall in front of the door is left out, a
     // slot no ball can reach), its flap at the end (the gates'); brackets to the right wall where it runs near it
@@ -4298,6 +4349,7 @@ export function create(o) {
       const halo = new InstancedMesh(flat(new PlaneGeometry(5, 5)), new MeshBasicMaterial({ map: GLOW, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false }), N);
       ENGB.lamps.forEach((o, k) => { lens.setMatrixAt(k, new Matrix4().compose(new Vector3(WX(o.x), o.h + 0.45, WZ(o.y)), Q, new Vector3(o.r, 1, o.r))); halo.setMatrixAt(k, new Matrix4().compose(new Vector3(WX(o.x), o.h + 0.9, WZ(o.y)), Q, new Vector3(o.r, 1, o.r))); lens.setColorAt(k, k0); halo.setColorAt(k, k0); });
       lens.frustumCulled = halo.frustumCulled = false; halo.renderOrder = 6; scene.add(lens, halo); ENGB.lens = lens; ENGB.halo = halo; }
+    yield 0.392;
     // ======== merge ========
     for (const [mat, list] of LB) { const m = new Mesh(merge(list), mat); if (mat.transparent) m.renderOrder = 7; scene.add(m); }
     ENGB.info.clamps = clamps.length;
@@ -4341,6 +4393,7 @@ export function create(o) {
     const inChute = SIM.CHUTE_E && w.rail === SIM.CHUTE_E.id;
     ENGB.chuteK = step(ENGB.chuteK || 0, inChute ? 1 : w.hold === ENGB.locker.i ? 0.5 : 0, 0.15, 0.5); ENGB.chuteGlow.material.opacity = 0.1 + 0.45 * ENGB.chuteK;
   };
+  yield 0.397;
   // ============================================================
   // THE FUEL TANKS AS A BUILDING (2026-12-02; play.js FP and TNK, the owner's 3D plan, revision 2: iCloud source-assets/
   // vpinball/sketches/2026-12-02-fuel-tanks-building/tankscene.js, its layout built literally). Three levels. THE FUEL DECK
@@ -4513,6 +4566,7 @@ export function create(o) {
       }
       inv('guide', 330, F4(214), 'deck railing'); inv('guide', 120, F4(214), 'deck railing');
     }
+    yield 0.404;
     // ======== THE SADDLE under the deck's left slope (the LOX tank rests against it), frosted on top, steel straps; THE VENT
     // STACK between the plinth and the left wall, louvred on top, its frost plume over it (the boil-off vent's target was on its
     // face until 2026-12-04; it is on the spillway chute's outer side now, built with the standups) ========
@@ -4532,7 +4586,9 @@ export function create(o) {
         const b = at(t); tube(MT.steelDk, [[a[0], a[1], DK + 6.6], [b[0], b[1], DK + 6.6]], 1.6, 6); }
       castShadow((c) => { c.beginPath(); sad.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, DK + 6, 0.5, null, F4(260));
       inv('guide', 80, F4(270), 'saddle');
+      yield 0.412;
       { const B = softBody(vst, 44, 3.5, { step: 2 }); lput(MT.steelLt, B.top); lput(MT.wall, B.side); }
+      yield 0.416;
       // (2026-12-05: its louvres moulded, not four dark bars laid on its top: each a slot, a dark well with a rolled steel rim
       // round it, and over it a blade of light steel tilted 34 degrees toward the floor, so its top face takes the light and the
       // slot shows dark under its edge: value, not line)
@@ -4600,7 +4656,8 @@ export function create(o) {
     // floor (FREE4, a 1-unit grid per floor); and how far out a part's face can stand from its path (p, its lateral L, side
     // sd: from a to b) over heights z0 to z1 with no such ball reaching it (capOut; a ball is a sphere R over its floor). The
     // ice run's walls, its drum and the girder's are held to it: drawn as the model drew them, flared, they stood where balls roll
-    const FREE4 = (() => { const W4 = 600, H4 = 1000, N4 = W4 * H4, out = [];
+    yield 0.425;
+    const FREE4 = yield* (function* () { const W4 = 600, H4 = 1000, N4 = W4 * H4, out = [];      // (load item 4: a generator, yielding after each level's flood)
       for (let fl = 0; fl < 2; fl++) { const G = new Uint8Array(N4);
         if (fl === 0) G.fill(1); else { let x0 = 1e9, x1 = -1e9, ya = 1e9, yb = -1e9; for (const [x, y] of DECKP) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); ya = Math.min(ya, y - y4); yb = Math.max(yb, y - y4); }
           for (let ly = Math.max(0, Math.floor(ya)); ly <= Math.min(H4 - 1, Math.ceil(yb)); ly++) for (let x = Math.max(0, Math.floor(x0)); x <= Math.min(W4 - 1, Math.ceil(x1)); x++) G[ly * W4 + x] = inPoly(DECKP, x, y4 + ly) ? 1 : 0; }
@@ -4615,7 +4672,7 @@ export function create(o) {
         const Rch = new Uint8Array(N4), st = new Int32Array(N4), DK8 = [-1, 1, -W4, W4, -W4 - 1, -W4 + 1, W4 - 1, W4 + 1]; let sp = 0;
         for (const [x, ly] of fl ? [[300, 100], [420, 110], [200, 60]] : [[300, 820], [150, 620], [460, 640], [300, 470]]) { const k = ly * W4 + x; if (G[k] && !Rch[k]) { Rch[k] = 1; st[sp++] = k; } }
         while (sp) { const k = st[--sp], x = k % W4; if (x === 0 || x === W4 - 1) continue; for (let j = 0; j < 8; j++) { const k2 = k + DK8[j]; if (k2 < 0 || k2 >= N4 || !G[k2] || Rch[k2]) continue; Rch[k2] = 1; st[sp++] = k2; } }
-        out.push(Rch); }
+        out.push(Rch); yield; }
       return (x, y, fl) => { const xi = Math.round(x), li = Math.round(y - y4); return xi >= 0 && xi < W4 && li >= 0 && li < H4 && out[fl][li * W4 + xi] === 1; }; })();
     const reachAt = (x, y, z0, z1, fl, ox, oy) => { const Hc = (fl ? DK : 0) + R, dh = Math.min(z1, Math.max(z0, Hc)) - Hc; if (Math.abs(dh) >= R) return false;
       const rb = Math.sqrt(R * R - dh * dh); for (let t = 0; t <= rb; t += 1) for (let u = -rb; u <= rb; u += 1) if (t * t + u * u <= rb * rb && FREE4(x + ox * t - oy * u, y + oy * t + ox * u, fl)) return true; return false; };
@@ -4667,9 +4724,11 @@ export function create(o) {
       // (2026-12-05: its floor's top under the ball as it rolls (rollEnv), 0.75 under it, the glow strip's 0.45 under it: sunk by
       // the slope alone it stood 3.2 in the ball where the run steepens onto the deck, and the glow strip on it 0.9 in it everywhere)
       const envP = rollEnv(PU);
+      yield 0.451;
       const qa = all.map((p, i) => { const z = p[2] - sg[i], zBase = z < 30 ? 0 : z - 8, zt = z + 0.5 + (R + 3.5) * rise(i), h = holdIn(p, Lr[i], wIn(i), wIn(i) + 7, zBase, zt), dip = 4 * ss(4, 18, p[3]);
         return { wIn: wIn(i), zb: Math.min(p[2] + 0.5 * flush(i), rollTop(envP, p, Lr[i], wIn(i), dip) - 0.75), zt, zBase, dip, h }; });
       smoothIn(qa.map((q) => q.h)); for (const q of qa) q.wIn = Math.min(q.wIn, q.h[1].bLow - 0.4, q.h[-1].bLow - 0.4);
+      yield 0.466;
       sweepU(plan, (i, sd) => { const q = qa[i]; if (!sd) return q; const h = q.h[sd]; return { ...q, a: h.a, wOut: h.b, bLow: h.bLow, hSplit: h.hs }; }, ICE, ICE);
       for (const i of [0, n - 1]) for (const sd of [1, -1]) { const q = qa[i], h = q.h[sd], r = (h.b - h.a) / 2, o = (h.a + h.b) / 2, x = all[i][0] + Lr[i][0] * sd * o, y = all[i][1] + Lr[i][1] * sd * o;
         lput(ICE, placed(new CylinderGeometry(r, r, Math.max(0.05, q.zt - q.zBase), 16), x, y, (q.zt + q.zBase) / 2)); lput(ICE, placed(new SphereGeometry(r, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), x, y, q.zt)); }
@@ -4699,6 +4758,7 @@ export function create(o) {
       // turn below it. The ball's centre along every line through the room, against an icicle (1.6 round, from z - 8 down L))
       const RB = []; for (const r of [PU, SIM.RAMP_T, SIM.SPILLW, SIM.FEED_DOWN]) for (let s = 0; s <= r.L; s += 1) { const q = SIM.railPos(r, s); if (q[1] > y4 - 60 && q[1] < y4 + 1000) RB.push([q[0], q[1], q[2] + R]); }
       const underRide = (x, y, z0, z1) => RB.some((b) => (b[0] - x) ** 2 + (b[1] - y) ** 2 < (R + 2.2) ** 2 && b[2] > z0 - R - 0.6 && b[2] < z1 + R + 0.6);
+      yield 0.488;
       for (let i = 4; i < n; i += 4) { const p = all[i], z = p[2] - sg[i]; if (z < 26) continue; for (const sd of [1, -1]) { const L = 4 + 6 * fhHash(i, sd + 3), h = qa[i].h[sd], o = (h.a + h.bLow) / 2, x = p[0] + Lr[i][0] * sd * o, y = p[1] + Lr[i][1] * sd * o;
         if (underRide(x, y, z - 8 - L, z - 8)) continue;
         if (reachAt(x, y, z - 8 - L, z - 8, 0, Lr[i][0] * sd, Lr[i][1] * sd) || reachAt(x, y, z - 8 - L, z - 8, 1, Lr[i][0] * sd, Lr[i][1] * sd) || reachAt(x, y, z - 8 - L, z - 8, 0, -Lr[i][0] * sd, -Lr[i][1] * sd) || reachAt(x, y, z - 8 - L, z - 8, 1, -Lr[i][0] * sd, -Lr[i][1] * sd)) continue;
@@ -4878,6 +4938,7 @@ export function create(o) {
       // (2026-12-05: its floor's top under the ball as it rolls (rollEnv), 0.45 under it, the glowing groove's 0.1 under it: it
       // was the path's height + 0.6, in the ball by 1 on the climb and 8.9 where the line tips over the ring)
       const envT = rollEnv(RT);
+      yield 0.507;
       const ga = all.map((p, i) => { const z = p[2], zb = Math.min(z + 0.6, rollTop(envT, p, Lr[i], wIn(i), 0) - 0.45), zBase = Math.max(0, z - 18, HB * uw(i)), zt = z + 3 + R * rise(i), h = holdIn(p, Lr[i], wIn(i), wIn(i) + 12, zBase, zt, true);
         return { wIn: wIn(i), zb, zt, zBase, thick: Math.max(1, Math.min(18, zb - Math.max(zBase, 1.1))), h }; });
       smoothIn(ga.map((q) => q.h), 10, 9, ['a', 'bLow', 'b']); for (const q of ga) q.wIn = Math.min(q.wIn, q.h[1].bLow - 0.4, q.h[-1].bLow - 0.4);
@@ -4916,6 +4977,7 @@ export function create(o) {
         const lip = [[p0[0] + n0[0] * (w0 + 2), p0[1] + n0[1] * (w0 + 2)], [p0[0] - n0[0] * (w0 + 2), p0[1] - n0[1] * (w0 + 2)], [p0[0] - n0[0] * (w0 - 4) - d0[0] * 9, p0[1] - n0[1] * (w0 - 4) - d0[1] * 9], [p0[0] + n0[0] * (w0 - 4) - d0[0] * 9, p0[1] + n0[1] * (w0 - 4) - d0[1] * 9]];
         { const g = new GB(); filletPrism(g, cleanPoly(roundPoly(lip, 4, 6)), 0, 0.8, 0.6, { dome: 0.3 }); addM(g.geo(), std({ color: 0x59636E, metalness: 0.85, roughness: 0.32 })); }
         TNKB.neckB = { tip: [p0[0] - d0[0] * 24, p0[1] - d0[1] * 24], d: d0 }; }
+      yield 0.53;
       for (let i = 1; i < n; i += 2) { const p = all[i], z = p[2]; for (const sd of [1, -1]) { const h = ga[i].h[sd], o = (h.a + h.b) / 2; bake(rv0, new SphereGeometry(1.25, 8, 5), p[0] + Lr[i][0] * sd * o, p[1] + Lr[i][1] * sd * o, ga[i].zt + (h.b - h.a) / 2 - 0.4); } }
       // its web: a darker band down each side (under the flange, where the wall is held in, the whole of the web from its foot to
       // the flange: an I-girder's read), and rivets in rows along the flanges (none on a held-in web: they would stand out of it)
@@ -4923,6 +4985,7 @@ export function create(o) {
         sweepFaces(wg, plan.map((p, i) => { const h = ga[i].h[sd], o = (st(i) ? h.bLow : h.b) + 0.1; return [p[0] + Lr[i][0] * sd * o, p[1] + Lr[i][1] * sd * o]; }), (i) => { const z = all[i][2], q = ga[i], h = q.h[sd];
           return st(i) ? boxProf(0.3, q.zBase + 0.3, h.hs - 0.2) : boxProf(0.3, Math.max(q.zBase + 0.3, z - 13), Math.max(q.zBase + 0.8, z - 3)); }); scene.add(new Mesh(wg.geo(), WEB)); }
       const rv = std({ color: 0xE08A50, roughness: 0.35, metalness: 0.6 });
+      yield 0.54;
       for (let i = 2; i < n; i += 3) { const p = all[i], z = p[2]; if (z < 6) continue; for (const sd of [1, -1]) for (const hh of [z - 1.5, z - 12]) { const q = ga[i], h = q.h[sd]; if (hh < q.zBase + 1 || hh > q.zt) continue; const held = h.bLow < h.b - 0.05 && hh < h.hs + 1.5; if (held) continue; const o = h.b + 0.6, rx = p[0] + Lr[i][0] * sd * o, ry = p[1] + Lr[i][1] * sd * o; if (touches(rx, ry, 1.2, hh - 1.2, hh + 1.2)) continue;
         bake(rv, new SphereGeometry(1.2, 8, 5), p[0] + Lr[i][0] * sd * o, p[1] + Lr[i][1] * sd * o, hh); } }
       // its three staging lamps, set into the girder's outer flange where it leaves the floor (lit as the separation arms)
@@ -4967,6 +5030,7 @@ export function create(o) {
       // (the face's outline sampled every 0.5 across the doorway, so the arch is the side's own foot, round)
       const RSr = []; for (let i = 0; i < RSr0.length; i++) { const a = RSr0[i], b = RSr0[(i + 1) % RSr0.length]; RSr.push(a);
         if (Math.abs(a[0] - xF) < 0.01 && Math.abs(b[0] - xF) < 0.01 && Math.max(a[1], b[1]) > yc - DWd - 1 && Math.min(a[1], b[1]) < yc + DWd + 1) { const k = Math.ceil(Math.abs(b[1] - a[1]) / 0.5); for (let j = 1; j < k; j++) RSr.push([xF, a[1] + (b[1] - a[1]) * j / k]); } }
+      yield 0.552;
       { const B = softBody(RSr, RH, 4, { hAt: under, hole: inShaft, step: 2, uvBox: [500, F4(12), 60, 60], y0At: (p) => (Math.abs(p[0] - xF) < 0.01 ? archFoot(p[1]) : 0) }); lput(MT.frostDS, B.side); lput(MT.steelLt, B.top); }
       // (the painting's red bands, round it: 0.3 proud of the physics' outline at most; both under the girder's foot)
       for (const h of [12, 32]) { const g2 = new GB(); prism(g2, RSr0.map(([x, y]) => [530 + (x - 530) * 1.004, F4(94) + (y - F4(94)) * 1.003]), h, h + 7, { top: false, smooth: true }); lput(MT.red, g2.geo()); }
@@ -5072,6 +5136,7 @@ export function create(o) {
       const FAC = 20, archH = (d) => { const a = Math.acos(clamp(d / DWd, -1, 1)) / Math.PI * FAC, k = Math.min(FAC - 1, Math.floor(a)), f = a - k, th = (j) => Math.PI * j / FAC;
         return hS - DK - 1.2 + DWd * (Math.sin(th(k)) + (Math.sin(th(k + 1)) - Math.sin(th(k))) * f); };   // (the tunnel's own arch, below: its facets' height at d across)
       let sW = 0, xW = 0;
+      yield 0.571;
       if (HO) { const aT = HO.aIn - 0.4, hBot = DK, yF = HO.yF - 0.15, yB = HO.yB + 0.15, ys = []; for (let y = yB; y < yF - 0.5; y += 2) ys.push(y); ys.push(yF);
         // (where the ride passes under the left wall: the wall's foot there is the arch's top, sampled at every facet's corner)
         xW = HO.at(hy).x - aT; for (const p of rp(r, 0.25, 0, r.L)) if (p[0] >= xW + 0.6) sW = p[3];
@@ -5205,6 +5270,7 @@ export function create(o) {
       // (harness: does a free ball reach any of these parts: each part's points against the room's flood map, FREE4. FREE4 floods
       // through the gates, so it counts the ride's own corridor as reachable: a centre within 19 of the ride where it is walled, and
       // on its side of the flap, is the ride's ball, not a free one)
+      yield 0.58;
       { const RPc = rp(r, 1.0, 0, r.L).filter((p) => p[2] < DK + 40), gs = (x, y) => (G ? (G.b[0] - G.a[0]) * (y - G.a[1]) - (G.b[1] - G.a[1]) * (x - G.a[0]) : 1), inSide = Math.sign(gs(RPc[0] ? RPc[0][0] : xF, RPc[0] ? RPc[0][1] : yc));
         // (the corridor as a mask over its box, 1 to the unit: read per cell of every point's disc)
         let bx0 = 1e9, bx1 = -1e9, by0 = 1e9, by1 = -1e9; for (const p of RPc) { bx0 = Math.min(bx0, p[0]); bx1 = Math.max(bx1, p[0]); by0 = Math.min(by0, p[1]); by1 = Math.max(by1, p[1]); }
@@ -5277,6 +5343,7 @@ export function create(o) {
         for (let k = 6; k < P.length - 4; k += every) { const off = (fhHash(k, 2) - 0.5) * spread, d = [P[k + 1][0] - P[k - 1][0], P[k + 1][1] - P[k - 1][1]], dl = Math.hypot(d[0], d[1]) || 1, x = P[k][0] + Lq[k][0] * off, y = P[k][1] + Lq[k][1] * off;
           for (let m = 0; m < 4; m++) bubble(x - d[0] / dl * m * 3.3, y - d[1] / dl * m * 3.3, hOf(k) - m * 0.4, 1.45 - m * 0.27); } };
       // the well: a rolled rim at the floor, its wall down to the cone, the cone frosted and lit, the water's surface over it
+      yield 0.589;
       { const prof = [new Vector2(WR0 + 7, -6)]; for (let k = 0; k <= 8; k++) { const a = k / 8 * Math.PI; prof.push(new Vector2(WR0 + 3.5 + Math.cos(a) * 3.5, -7 + Math.sin(a) * 3.5)); } prof.push(new Vector2(WR0, hAt(WR0)));
         const m = addM(new LatheGeometry(prof.reverse(), 120), LIPM); m.position.set(WX(WC[0]), 0, WZ(F4(WC[1])));
         const cp = []; for (let k = 0; k <= 40; k++) { const r = WR0 - (WR0 - WRE) * k / 40; cp.push(new Vector2(r, hAt(r))); }
@@ -5286,12 +5353,14 @@ export function create(o) {
         { const img = cg2.getImageData(0, 0, 512, 512), dd = img.data, WV = [3, 1, 2, 0.3, -2, 3, 1, 1.7, 1, -4, 3, 2.9, 4, 2, -2, 4.1];
           for (let j = 0; j < 512; j++) { const v = j / 512 * Math.PI * 2; for (let i = 0; i < 512; i++) { const u = i / 512 * Math.PI * 2;
             let w = 0; for (let q = 0; q < 16; q += 4) { const a2 = WV[q], b2 = WV[q + 1], c2 = WV[q + 2], ph = WV[q + 3]; w += Math.sin(a2 * u + b2 * v + ph + c2 * Math.sin(b2 * u - a2 * v)); }
-            const c3 = Math.pow(Math.max(0, 1 - Math.abs(w) * 0.85), 6), o = (j * 512 + i) * 4; dd[o] = clamp(dd[o] * 0.8 + 100 * c3, 0, 255); dd[o + 1] = clamp(dd[o + 1] * 0.85 + 90 * c3, 0, 255); dd[o + 2] = clamp(dd[o + 2] * 0.9 + 70 * c3, 0, 255); } } cg2.putImageData(img, 0, 0); }
+            const c3 = Math.pow(Math.max(0, 1 - Math.abs(w) * 0.85), 6), o = (j * 512 + i) * 4; dd[o] = clamp(dd[o] * 0.8 + 100 * c3, 0, 255); dd[o + 1] = clamp(dd[o + 1] * 0.85 + 90 * c3, 0, 255); dd[o + 2] = clamp(dd[o + 2] * 0.9 + 70 * c3, 0, 255); } if (j % 64 === 63) yield 0.606 + 0.0157 * (j >> 6); } cg2.putImageData(img, 0, 0); }
+        yield 0.716;
         const ct = ctex(cc); ct.wrapS = ct.wrapT = RepeatWrapping; ct.repeat.set(5, 2);
         const CONE = deepen(new MeshPhysicalMaterial({ map: ct, emissiveMap: ct, emissive: 0xFFFFFF, emissiveIntensity: 0.24, color: 0xFFFFFF, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.2, side: DoubleSide }));
         const cm = addM(new LatheGeometry(cp, 120), CONE); cm.position.set(WX(WC[0]), 0, WZ(F4(WC[1])));
         const wp = []; for (let k = 0; k <= 40; k++) { const r = WR0 - (WR0 - WRE - 8) * k / 40; wp.push(new Vector2(r, hAt(r) + 12)); }
         const nc = cv(256, 256), ng = nc.getContext('2d'), nid = ng.createImageData(256, 256), nd = nid.data;
+        yield 0.716;
         for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) { const u = i / 256 * Math.PI * 2, v = j / 256 * Math.PI * 2, hx = 0.5 * Math.cos(2 * u + Math.sin(v)) + 0.3 * Math.cos(5 * u - 3 * v), hy = 0.5 * Math.cos(3 * v + Math.sin(2 * u)) + 0.3 * Math.cos(4 * v + 2 * u), o = (j * 256 + i) * 4; nd[o] = 128 + 55 * hx; nd[o + 1] = 128 + 55 * hy; nd[o + 2] = 255; nd[o + 3] = 255; }
         ng.putImageData(nid, 0, 0); const nt = ctex(nc, false); nt.wrapS = nt.wrapT = RepeatWrapping; nt.repeat.set(6, 3);
         const WSURF = new MeshPhysicalMaterial({ color: 0x1E78C8, transparent: true, opacity: 0.4, roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.03, normalMap: nt, normalScale: new Vector2(0.3, 0.3), envMapIntensity: 0.55, depthWrite: false, side: DoubleSide });
@@ -5299,6 +5368,7 @@ export function create(o) {
       // the spiral lip, from FP.well as the ball's path is (FP.drain), a pitch outside it: from the wall at the path's start
       // (0.15 radians before it), radially in one pitch, then winding in to the heart; its top 19 over the channel's floor, a
       // rolled half round
+      yield 0.729;
       { const thL = WL.a0 * D2R - 0.15, lipP = [];
         for (let k = 0; k < 12; k++) { const r = WR0 - WL.pitch * k / 11; lipP.push([WC[0] + Math.cos(thL) * r, WC[1] + Math.sin(thL) * r]); }
         for (let phi = 0; ; phi += 0.02) { const r = WR0 - WL.pitch - WL.pitch * phi / (2 * Math.PI); if (r < WRE + 4) break; lipP.push([WC[0] + Math.cos(thL + phi) * r, WC[1] + Math.sin(thL + phi) * r]); }
@@ -5436,6 +5506,7 @@ export function create(o) {
       }
     };
     TNKB.mt = MT;      // (the capsule's feed line wears the same frosted pipe: CAPB)
+    yield 0.739;
     TNKB.finish();
   }
   function ConeGeometryLite(r, h) { const g = new CylinderGeometry(0, r, h, 16); g.rotateZ(-Math.PI / 2); return g; }
@@ -5481,6 +5552,7 @@ export function create(o) {
     TNKB.hatches.forEach((H, k) => { const r = k ? SIM.DRAINL : SIM.RAMP_E2, up = w.rail === r.id && r.L - w.rs_ < 90; H.cur = step(H.cur, up ? 1 : 0, 0.08, 0.5); H.glow.material.opacity = 0.1 + 0.5 * H.cur; });
     for (const Gc of TNKB.glass) { const v = Math.max(Gc.o.cur, 0); Gc.m.material.color.copy(Gc.o.c).multiplyScalar(0.34 + 0.9 * v); Gc.h.material.opacity = 0.5 * v; }
   };
+  yield 0.749;
   // ============================================================
   // THE CAPSULE AS A BUILDING (2026-12-02; play.js CP and CAP, the owner's 3D plan: iCloud source-assets/vpinball/sketches/
   // 2026-12-02-capsule-building/capsulescene.js, its layout built literally). The cockpit, the rocket's last room. THE CABIN
@@ -5673,6 +5745,7 @@ export function create(o) {
       // (pass 5: the Earth is the dip's floor now, CAPB.dish; the well's floor under the gallery dark, no second Earth)
       const ef = new Mesh(flat(new CircleGeometry(WR - 4, 96)), SIM.DIP ? std({ color: 0x0A1D24, roughness: 0.7 }) : std({ map: et, emissiveMap: et, emissive: 0xFFFFFF, emissiveIntensity: 0.55, roughness: 0.6 })); ef.position.set(WX(WC[0]), -WD + 0.3, WZ(WC[1])); scene.add(ef);
       { const lt = new Mesh(flat(new RingGeometry(WR - 14, WR + 2, 96)), glowMat('#7FE6FF', 0.18)); lt.position.set(WX(WC[0]), -WD + 6, WZ(WC[1])); lt.renderOrder = 3; scene.add(lt); }
+      yield 0.755;
       if (!SIM.DIP) {
       // the glass, level with the floor (its top 0.45 over it, 2.8 thick), over the whole cut; a chrome bead flush round it
       for (const [h, ny] of [[0.45, 1], [-2.4, -1]]) { const gl = new Mesh(flat(new CircleGeometry(WCUT, 120)), MT.glass); if (ny < 0) gl.rotation.x = Math.PI; gl.position.set(WX(WC[0]), h, WZ(WC[1])); gl.renderOrder = 8; scene.add(gl); }
@@ -5882,6 +5955,7 @@ export function create(o) {
     };
     const LIFE = SIM.LIFE;
     let sFace = LIFE.L; for (let sv = 0; sv <= LIFE.L; sv += 0.5) { const p = SIM.railPos(LIFE, sv); if (onDeck(p[0], p[1])) { sFace = sv; break; } }
+    yield 0.765;
     crewCouch(LIFE, sFace);
     CAPB.info.life = { sFace: +sFace.toFixed(1), L: +LIFE.L.toFixed(1) };
     inv('guide', 440, F5(560), 'life support ramp');
@@ -5917,6 +5991,7 @@ export function create(o) {
       let iS1 = n - 1; if (D.land) while (iS1 > iS0 && zf(iS1) < 0.35) iS1--;
       sweep(SHELL, plan.slice(iS0, iS1 + 1), (j) => { const i = j + iS0, w = inW(S(i)) + 0.5, z = zf(i), b = Math.min(und(i), z - 3); return [[w, z], [-w, z], [-w, b], [w, b]]; }, { smooth: true });
       // the two walls, their outer foot rounded where it shows (the bridge); the bolsters' rolls on their tops, a chrome bead under
+      yield 0.788;
       for (const sd of [1, -1]) {
         // (the walls' tops 0.6 under the rolls' feet: where a roll's sides met the wall's faces in one plane they fought, in teeth)
         sweep(SHELL, plan, (i) => { const sv = S(i), wI = inW(sv), wO = outF(sv), b = und(i), t = rim(i) - 0.6, rb = Math.min(3, Math.max(0.01, (t - b) / 3));
@@ -5939,6 +6014,7 @@ export function create(o) {
         bake(SHELL, new CylinderGeometry(NR, NR, top + 2, 28), g[0], g[1], (top - 2) / 2);
         bake(LEATHER, new SphereGeometry(NR, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2), g[0], g[1], top);
         inv('post', g[0], g[1], 'docking ramp nose');
+        yield sd > 0 ? 0.804 : 0.819;
       }
       // the lip at its end: the bed's edge rolled down, under the ball's path where it leaves
       if (!D.land) { const i = n - 1, z = zf(i), w = inW(S(i)) + 0.5, t1 = r.t1, roll = new Mesh(new CylinderGeometry(2.5, 2.5, 2 * w, 20), SHELL);
@@ -5959,6 +6035,7 @@ export function create(o) {
       // curved in from there to the chute's outer face. And past the landing its right wall runs on, the same moulding (teal,
       // the cream roll on top, brass buttons), as the channel's other wall (SIM.CAP.bolsterUp, CP.top.up) round the top to the
       // D O C K lanes: one wall from the right flipper to the lanes.
+      yield 0.819;
       if (D.land && SIM.CAP.bolsterUp) {
         const T = CP.top, bw = T.bw, near = (p) => { let bi = 0, bd = 1e9; for (let i = 0; i < n; i++) { const d = (plan[i][0] - p[0]) ** 2 + (plan[i][1] - p[1]) ** 2; if (d < bd) { bd = d; bi = i; } } return bi; };
         const rs = (P, st) => { const out = [P[0]]; for (let k = 1; k < P.length; k++) { const a = P[k - 1], b = P[k], m = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / st)); for (let j = 1; j <= m; j++) out.push([a[0] + (b[0] - a[0]) * j / m, a[1] + (b[1] - a[1]) * j / m]); } return out; };
@@ -6086,6 +6163,7 @@ export function create(o) {
       // its walls: soft-topped, rising from the deck's edge over their first 8 (a fin, no cut end)
       const topOf = (q) => DK + 1.2 + (q.hc + 3.5 - DK - 1.2) * ss(sWall, sWall + 8, q.s);
       const GTEAL = rimShade(std({ color: 0x1F5A63, roughness: 0.4, metalness: 0.25 }), 0.45);
+      yield 0.835;
       for (const sd of [1, -1]) sweep(GTEAL, plW, (i) => { const q = STW[i], zt = topOf(q), r = GT / 2, out = [[sd * GW, q.base], [sd * GW, zt]];
         for (let k = 1; k < 8; k++) { const a = k / 8 * Math.PI; out.push([sd * (GM - Math.cos(a) * r), zt + Math.sin(a) * r]); }
         out.push([sd * (GW + GT), zt], [sd * (GW + GT), q.base]); return out; }, { smooth: true });
@@ -6206,6 +6284,7 @@ export function create(o) {
       { const qh = SIM.railPos(RO, RO.holdS), qp = SP[SP.length - 1], tl = Math.hypot(qh[0] - qp[0], qh[1] - qp[1]); for (const e of [0, 4, 8]) SP.push([qh[0] + (qh[0] - qp[0]) / tl * e, qh[1] + (qh[1] - qp[1]) / tl * e, qh[2]]); }
       // (its end at the kicker ROUND (2026-12-06, pass 2: it was cut flat across): the strip stops 15 short of its end and a
       // half turn of its own section, turned round its last point, closes it)
+      yield 0.845;
       { let cut = SP.length - 1; for (let i = SP.length - 1, L = 0; i > 0; i--) { L += Math.hypot(SP[i][0] - SP[i - 1][0], SP[i][1] - SP[i - 1][1]); if (L >= 15) { cut = i; break; } }
         const ST = SP.slice(0, cut), g = new GB(); sweepFaces(g, ST.map((q) => [q[0], q[1]]), (i) => pillProf(15, ST[i][2] - 3, ST[i][2] - 0.1), { smooth: true }); lput(MT.teal, g.geo());
         const e = ST[ST.length - 1], e0 = ST[ST.length - 2], fd = Math.atan2(e[0] - e0[0], e[1] - e0[1]);
@@ -6378,6 +6457,7 @@ export function create(o) {
     // the way up's flasher, on the GO gate's left post (cool white, as every room's way up)
     CAPB.flash = [RO.gate[0][0], RO.gate[0][1], 35];
     CAPB.canI = SIM.SAUCERS.findIndex((q) => q.room === 5 && q.kind === 'can');
+    yield 0.862;
     CAPB.finish();
   }
   // each frame: the checklist's ladder and its clip, the radio switches' lamps, the staging hatch as the ball comes up it
@@ -6420,6 +6500,7 @@ export function create(o) {
     // the staging hatch: lit as the ball comes up it
     { const r = SIM.RAMP_T, up = w.rail === r.id && w.room === 5 && r.L - w.rs_ < 120, fl = g.stageAt != null && w.t - g.stageAt < SIM.K.FLOAT_T && w.room === 5; CAPB.hatchK = step(CAPB.hatchK || 0, up || fl ? 1 : 0, 0.08, 0.5); CAPB.hatchGlow.material.opacity = 0.1 + 0.5 * CAPB.hatchK; }
   };
+  yield 0.871;
   // ============================================================
   // THE GYM AS A BUILDING (2026-12-01; play.js GP and GYM, the brief's Updates 53-55: the owner's 3D plan with his curves
   // and his loop, iCloud source-assets/vpinball/sketches/2026-12-01-gym-building/gymscene2.js). Two floors: the gym floor
@@ -6663,6 +6744,7 @@ export function create(o) {
   };
 
 
+  yield 0.882;
   // ============================================================
   // MOVING PARTS: flippers, the plunger, the ball
   // ============================================================
@@ -6713,6 +6795,7 @@ export function create(o) {
   const ballBlob = new Mesh(flat(new PlaneGeometry(1, 1)), M.blob.clone()); scene.add(ballBlob);
   const ballFall = { h: null, v: 0, x: 0, y: 0 };
 
+  yield 0.886;
   // ============================================================
   // THE HEIGHT LADDER: a lamp a metre up the cabinet's left side, the whole
   // machine, lit to the best height reached; the top is a gold lamp at the
@@ -6739,6 +6822,7 @@ export function create(o) {
     const t = new GB(); prism(t, [[LADDER_X - 16, TOPY - 18], [LADDER_X + 16, TOPY - 18], [LADDER_X + 16, TOPY + 14], [LADDER_X - 16, TOPY + 14]], CAB_H, CAB_H + 0.25); scene.add(new Mesh(t.geo(), std({ color: 0xB08A3A, metalness: 0.85, roughness: 0.3 }))); }
   const ladC = new Color();
 
+  yield 0.886;
   // ============================================================
   // INSERTS: the gym's rules, printed into its playfield under the clear coat
   // ============================================================
@@ -6753,7 +6837,7 @@ export function create(o) {
   const C = { amber: '#E8B22E', red: '#E0574A', green: '#57D38C', blue: '#5AA2EE', orange: '#F0904A', paper: '#F1ECE1' };
   const GY0 = SIM.ROOMS[0].y0;
   let clock = 0;          // real seconds: lights keep moving while the world waits behind a card
-  function makeINS(room, build) {
+  function* makeINS(room, build) {
     const PF = PFS[room], GY0 = SIM.ROOMS[room].y0;
     const W = 1117, H = 1862, k = W / 600, kI = k / 2, FONT = 'AscentInter';
     const CRM = '#FFF4E2', INK = '#FFF3DC', BAND = 'rgba(7,10,19,0.82)';
@@ -6762,7 +6846,7 @@ export function create(o) {
     const label = (text, x, y, cap, align, o2) => labels.push(Object.assign({ text, x, y, cap, align: align || 'center' }, o2 || {}));
     const G = {};
     const STRIPS = [], ARCS = [];
-    const upd = build({ add, label, G, STRIPS, CRM, ARCS });
+    const b0 = build({ add, label, G, STRIPS, CRM, ARCS }), upd = b0 && typeof b0.next === 'function' ? yield* b0 : b0;      // (the fuel tanks' yields: load item 4)
     // ---- painting the layers ----
     const cU = cv(W, H), cL = cv(W, H), cI = cv(W >> 1, H >> 1);
     const tU = ctex(cU), tL = ctex(cL, false), tI = ctex(cI, false);
@@ -7517,7 +7601,7 @@ export function create(o) {
   // new spot, the same method (the vent's now the left flipper's shot, up past the sinkhole's right; bolt 3's the left flipper's
   // too, as bolts 1 and 2). The others stand as they were measured before the inlane fix: measured again now, none moves more than 4.1)
   const TANK_ROUTES = {"pump":[[220,478],[230,508],[240,538],[250,569],[260,599],[270,629]],"valve":[[281,575],[272,606],[264,637],[257,668],[250,699],[243,731]],"vent":[[310,453],[304,484],[298,516],[291,547],[285,579],[278,610]],"gauge0":[[444,553],[429,581],[413,609],[398,638],[383,666],[368,695]],"gauge1":[[466,530],[447,553],[432,581],[416,609],[401,637],[386,665]],"gauge2":[[443,646],[425,672],[407,699],[389,726],[372,752],[354,778]],"leak0":[[110,538],[127,565],[143,592],[160,619],[177,647],[194,675]],"leak1":[[123,602],[141,626],[159,653],[179,679],[196,706],[214,733]],"leak2":[[137,684],[157,708],[177,733],[196,757],[217,782],[237,807]],"bolt0":[[322,276],[337,304],[352,332],[367,360],[368,390],[360,421]],"bolt1":[[393,246],[384,277],[374,308],[365,340],[356,371],[345,402]],"bolt2":[[406,228],[396,258],[387,289],[378,320],[369,351],[361,381]],"feed":[[401,398],[390,427],[379,457],[369,487],[359,518],[349,548]]};
-  function buildTanks({ add: add0, label: label0, G, CRM }) {
+  function* buildTanks({ add: add0, label: label0, G, CRM }) {
     const room = 4, y0 = SIM.ROOMS[room].y0, TR4 = TANK_ROUTES, Y = (ly) => y0 + ly, FP = SIM.FP, r0 = SIM.RAMP_T;
     // (every insert and label's footprint, room-local, for the routes fitted last: no indicator over another)
     const occ = [], add = (o) => { const r = add0(o); occ.push(fpOf(Object.assign({}, o, { y: o.y - y0 }))); return r; };
@@ -7585,8 +7669,11 @@ export function create(o) {
     const offP = (P, e) => { const L2 = laterals(P, false); return P.map((p, i) => [p[0] + L2[i][0] * e, p[1] + L2[i][1] * e]); };
     const fitBand = (P, ds, col, slide) => { for (let n = ds.length; n >= 1; n--) for (const e of [0, 4, -4, 8, -8, 12, -12]) { const cs = fitRoute(add0, e ? offP(P, e) : P, y0, ds.slice(0, n), col, 'drill shot', true, occ, slide, true); if (cs) return cs; }
       return fitRoute(add0, P, y0, ds, col, 'drill shot', true, occ, slide); };
+    yield 0.896;
     G.gaugeR = [0, 1, 2].map((k) => fitBand(TR4['gauge' + k], [30, 62, 94], DRILL.blue, [-24, 96]));
+    yield 0.906;
     G.leakR = [0, 1, 2].map((k) => fitBand(TR4['leak' + k], [30, 62, 94], DRILL.amber, [-24, 96]));
+    yield 0.928;
     G.boltR = [0, 1, 2].map((k) => fitRoute(add0, TR4['bolt' + k], y0, [30, 62, 94], DRILL.red, 'drill shot', true, occ));
     for (const R of [G.valveR, G.pumpR, G.ventR, ...G.gaugeR, ...G.leakR, ...G.boltR]) for (const o of R) if (inGlass(o.x, o.y - y0, -(o.sz || 8))) o.glass = true;
     return (w, set, t, g) => {
@@ -7712,17 +7799,22 @@ export function create(o) {
         G.lane.forEach((o, i) => set(o, a < 0.9 ? Math.max(0, 1 - Math.abs(a * 4 - i) * 0.8) : 0)); }
     };
   }
-  const INSS = [makeINS(0, buildGym), makeINS(1, buildPool), makeINS(2, buildHall)].concat(SIM.ROOMS.slice(3).map((Rm, k) => makeINS(3 + k, k === 0 ? buildEngines : k === 1 && TNKm ? buildTanks : k === 2 && CAPm ? buildCapsule : buildRocket(k)))), INS = INSS[0];
+  // (2026-12-07, load item 4: room by room, the build yielding after each: the same calls in the same order)
+  const INSS = []; for (let i = 0, k = -3; i < SIM.ROOMS.length; i++, k++) { INSS.push(yield* makeINS(i, i === 0 ? buildGym : i === 1 ? buildPool : i === 2 ? buildHall : k === 0 ? buildEngines : k === 1 && TNKm ? buildTanks : k === 2 && CAPm ? buildCapsule : buildRocket(k))); yield [0.887, 0.887, 0.888, 0.894, 0.933, 0.945][i]; }
+  const INS = INSS[0];
   TNKB.glassIns(INSS[4]);
   // the labels are set in the site's own Inter (shared/fonts), and painted again once it has arrived
+  yield 0.945;
   if (typeof FontFace !== 'undefined' && document.fonts) {
     try {
       const ff = new FontFace('AscentInter', 'url(' + new URL('../shared/fonts/InterVariable.woff2', import.meta.url).href + ')', { weight: '100 900' });
       document.fonts.add(ff); ff.load().then(() => { INSS.forEach((q) => q.paint()); paintApron(); paintSign(); }).catch(() => {});
     } catch (_) { /* the labels fall back to the page's Inter */ }
   }
+  yield 0.961;
   INSS.forEach((q) => q.paint());
 
+  yield 0.974;
   // ============================================================
   // MERGE the static parts: one draw call per material
   // ============================================================
@@ -7735,6 +7827,7 @@ export function create(o) {
     if (by.size > 1) { BIN[k] = []; for (const [r, list] of by) { const m = new Mesh(merge(list), M[k]); m.userData.room = Math.floor(r); if (LATE(k)) m.renderOrder = 3; scene.add(m); } } }
   for (const k in BIN) if (BIN[k].length) { const mesh = new Mesh(merge(BIN[k]), M[k]); if (LATE(k)) mesh.renderOrder = 3; scene.add(mesh); }
 
+  yield 0.986;
   // ============================================================
   // THE PAINTED WALLS: placeholder, then the painting, toned; shadows baked in
   // ============================================================
@@ -7898,6 +7991,7 @@ export function create(o) {
     const t = ctex(c); t.anisotropy = maxAniso;
     const mat = roomMats[room], old = mat.map; mat.map = t; mat.emissiveMap = t; mat.needsUpdate = true; if (old) old.dispose();
   }
+  yield 0.986;
   SIM.ROOMS.forEach((Rm, i) => applyBase(i, null));
   const artImg = SIM.ROOMS.map(() => null);
   // the machine the game starts in first (its first room at high priority), the other once those have arrived: a player
@@ -8196,19 +8290,21 @@ export function create(o) {
   // callback: it landed 1.5 s after loading). Now: each part is taken as it stands when the build starts (so the slices that follow
   // see the room as it was then), a part whose box lies wholly outside the room is passed over (none of its triangles would count),
   // and the rest is built ~6 ms at a time. If the ball gets to the room first, what is left is built then, in one go.
+  // (2026-12-07) The slices start as soon as the 3D is built (create()'s end), not at an idle moment. A game that starts in this
+  // room (only the test link ?start=tanks does) waits for the field before its first frame (BOOT.ride), so that frame never
+  // builds it in one go (it did: 1.1-1.2 s of the phone's 1.7-1.8 s first frame, round 3).
   let RIDE4 = null; const RIDE = { gen: null, ms: 0, max: 0, n: 0, sync: 0, at: 0, parts: 0, skipped: 0 };
   function rideSlice() {
     if (RIDE4) return; const t0 = performance.now(); if (!RIDE.gen) RIDE.gen = rideGen();
     let r; do r = RIDE.gen.next(); while (!r.done && performance.now() - t0 < 6);
     const dt = performance.now() - t0; RIDE.ms += dt; RIDE.max = Math.max(RIDE.max, dt); RIDE.n++;
-    if (r.done) { RIDE4 = r.value; RIDE.at = performance.now(); } else setTimeout(rideSlice, 0);
+    if (r.done) { RIDE4 = r.value; RIDE.at = performance.now(); if (BOOT.ride && BOOT.cpDone && BOOT.texDone) bootDone(); } else setTimeout(rideSlice, 0);
   }
   function rideField4() {
     const t0 = performance.now(); if (!RIDE.gen) RIDE.gen = rideGen();
     let r; do r = RIDE.gen.next(); while (!r.done);
     RIDE.sync = +(performance.now() - t0).toFixed(1); RIDE.at = performance.now(); return r.value;
   }
-  if (TNKm && typeof window !== 'undefined') (window.requestIdleCallback || ((f) => setTimeout(f, 1500)))(rideSlice, { timeout: 4000 });
   function* rideGen() {
     const y4 = SIM.ROOMS[4].y0, X0 = 0, X1 = 600, Y0 = y4 - 40, Y1 = y4 + 1040, NX = X1 - X0, NY = Y1 - Y0, DKh = deckOf(4), BAND = 2.2;
     const F = [new Uint8Array(NX * NY), new Uint8Array(NX * NY)], lv = [0, DKh];
@@ -8399,7 +8495,7 @@ export function create(o) {
   // one; without it, each is waited for in its own task, so the page still draws between. Until then the page shows its wash
   // (play.js waits on `ready`); after 25 s it draws anyway. ?boot=0: the old way, every shader built in the first frame.
   const BOOT = { on: QV('boot', 1) !== 0, ready: false, started: false, t0: 0, units: null, cps: [], goes: 0, issueMs: 0, issueMax: 0, ext: false, waitMs: 0, linkN: 0, linkMs: 0, linkMax: 0, forced: false, readyAt: 0, firstDraw: 0,
-    cpDone: false, tex: null, texSeen: null, texDone: false, texN: 0, texMs: 0, texMax: 0, texSlow: [], texAt: 0 };
+    cpDone: false, tex: null, texSeen: null, texDone: false, texN: 0, texMs: 0, texMax: 0, texSlow: [], texAt: 0, ride: false };
   if (!BOOT.on) BOOT.ready = true;
   function bootIssue() {
     const t0 = performance.now(), rt = FX.on ? FX.rt : null;
@@ -8428,10 +8524,10 @@ export function create(o) {
       const d = performance.now() - a, im = t.image; BOOT.texN++; BOOT.texMs += d; BOOT.texMax = Math.max(BOOT.texMax, d);
       if (d > 4) { BOOT.texSlow.push([Math.round(d), im ? (im.width || 0) + 'x' + (im.height || 0) : '?']); BOOT.texSlow.sort((p, q) => q[0] - p[0]); BOOT.texSlow.length = Math.min(BOOT.texSlow.length, 4); } }
     if (BOOT.tex.length) { setTimeout(bootTex, 0); return; }
-    if (!BOOT.texDone) { BOOT.texDone = true; BOOT.texAt = performance.now() - BOOT.t0; }
+    if (!BOOT.texDone) { BOOT.texDone = true; BOOT.texAt = performance.now() - BOOT.t0; loadEvent('textures', 1); }
     if (BOOT.cpDone) bootDone(); else setTimeout(bootTex, 100);
   }
-  function bootCp() { BOOT.cpDone = true; if (BOOT.texDone) bootDone(); }
+  function bootCp() { BOOT.cpDone = true; loadEvent('shaders', 1); if (BOOT.texDone) bootDone(); }
   // (no parallel compile: isReady() says yes at once, so each program's link is waited for here, one per task)
   function bootLink(P) {
     if (BOOT.ready) return;
@@ -8440,7 +8536,8 @@ export function create(o) {
     const dt = performance.now() - t0; BOOT.linkN++; BOOT.linkMs += dt; BOOT.linkMax = Math.max(BOOT.linkMax, dt);
     setTimeout(() => bootLink(P), 0);
   }
-  function bootDone() { if (BOOT.ready) return; BOOT.ready = true; BOOT.readyAt = performance.now() - BOOT.t0; }
+  // (2026-12-07: a game started in the fuel tanks waits for the ride field too, unless the 25 s are up)
+  function bootDone() { if (BOOT.ready || (BOOT.ride && !RIDE4 && !BOOT.forced)) return; BOOT.ready = true; BOOT.readyAt = performance.now() - BOOT.t0; }
   function bootStart() {
     BOOT.started = true; BOOT.t0 = performance.now(); BOOT.ext = !!renderer.extensions.get('KHR_parallel_shader_compile');
     const units = [], cnt = (o) => { let n = 0; o.traverse((q) => { if (q.material) n++; }); return n; };
@@ -8452,7 +8549,7 @@ export function create(o) {
   function render(w, v) {
     // (the shaders first: nothing is drawn until they are built; see BOOT)
     // (the shadows set up first: they change the parts' materials, and the shaders built must be the ones drawn)
-    if (!BOOT.ready) { if (!BOOT.started) { if (v) setView(v); if (SHD.on && !SHD.done) shadowSetup(); bootStart(); } return; }
+    if (!BOOT.ready) { if (!BOOT.started) { if (v) setView(v); if (SHD.on && !SHD.done) shadowSetup(); BOOT.ride = !!(TNKm && w.room === 4); bootStart(); } return; }
     const c0 = performance.now();
     // (2026-12-05: a lower picture quality, chosen on a slow machine at the end of the last frame, takes effect here, before this
     // frame is drawn: resizing the canvas clears it, and done after a draw it left that frame blank)
@@ -9081,19 +9178,52 @@ export function create(o) {
     shadowStep: () => (SHD.on ? shadowStep() : null),
     // every material a lit mesh wears, once: its colour, metal, roughness, map, clear coat, how many meshes, which rooms
     boot: () => ({ on: BOOT.on, ready: BOOT.ready, ext: BOOT.ext, goes: BOOT.goes, issueMs: +BOOT.issueMs.toFixed(1), issueMax: +BOOT.issueMax.toFixed(1), waitMs: +BOOT.waitMs.toFixed(1), linkN: BOOT.linkN, linkMs: +BOOT.linkMs.toFixed(1), linkMax: +BOOT.linkMax.toFixed(1), readyAt: +BOOT.readyAt.toFixed(1), forced: BOOT.forced, firstDraw: BOOT.firstDraw, programs: renderer.info.programs.length,
-      texN: BOOT.texN, texMs: +BOOT.texMs.toFixed(1), texMax: +BOOT.texMax.toFixed(1), texAt: +BOOT.texAt.toFixed(1), texSlow: BOOT.texSlow, createMs: +CREATE_MS.toFixed(1), ride4: RIDE4 ? 1 : 0, ride4Ms: +RIDE.ms.toFixed(1), ride4Max: +RIDE.max.toFixed(1), ride4N: RIDE.n, ride4Sync: RIDE.sync, ride4At: +RIDE.at.toFixed(1) }),
+      texN: BOOT.texN, texMs: +BOOT.texMs.toFixed(1), texMax: +BOOT.texMax.toFixed(1), texAt: +BOOT.texAt.toFixed(1), texSlow: BOOT.texSlow, createMs: +CS.ms.toFixed(1), createWall: +CS.wall.toFixed(1), createN: CS.n, createVia: CS.via || 'sync', createMax: +CS.max.toFixed(1), createMaxAt: CS.maxAt, createSlice: CS.slice, ride4: RIDE4 ? 1 : 0, ride4Ms: +RIDE.ms.toFixed(1), ride4Max: +RIDE.max.toFixed(1), ride4N: RIDE.n, ride4Sync: RIDE.sync, ride4At: +RIDE.at.toFixed(1) }),
     warm: (on) => { if (on === false) WARM.on = false; return { on: WARM.on, done: WARM.done, rooms: WARM.n, left: WARM.left ? WARM.left.slice() : null, ms: +WARM.ms.toFixed(1), max: +(WARM.max || 0).toFixed(1), compile: +(WARM.cpMs || 0).toFixed(1), compileMax: +(WARM.cpMax || 0).toFixed(1), compileGoes: WARM.cpN || 0, compileWait: +(WARM.cpWait || 0).toFixed(1) }; },
     mats: () => { const by = new Map(); scene.traverse((o) => { if (!o.isMesh) return; for (const m of (Array.isArray(o.material) ? o.material : [o.material])) { if (!m || !m.isMeshStandardMaterial) continue; let e = by.get(m); if (!e) by.set(m, (e = { m, n: 0, inst: 0, cast: 0, z: [] }));
       e.n++; if (o.isInstancedMesh) e.inst++; if (o.castShadow) e.cast++; if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const v = o.geometry.boundingSphere.center.clone().applyMatrix4(o.matrixWorld); e.z.push(SIM.roomOf(v.z + 1500)); } });
       return [...by.values()].map(({ m, n, inst, cast, z }) => ({ col: '#' + m.color.getHexString(), type: m.type, metal: +m.metalness.toFixed(2), rough: +m.roughness.toFixed(2), map: !!m.map, em: +(m.emissiveIntensity || 0).toFixed(2), tr: m.transparent ? +m.opacity.toFixed(2) : 1, env: m.envMap === SHD.env ? 'cab' : m.envMap === ballEnv ? 'ball' : m.envMap ? 'own' : '-', coat: !!(m.userData.shCoat || m.clearcoat > 0), n, inst, cast, rooms: [...new Set(z)].sort().join('') })); },
     _scene: scene, _roomMats: roomMats, _lights: { key }, _camera: camera,
   };
-  CREATE_MS = performance.now() - CREATE_T0;
+  // (2026-12-07) the ride field's slices start as the build ends (they waited for an idle moment: on an iPhone, 1.5 s later)
+  if (TNKm && typeof window !== 'undefined') setTimeout(rideSlice, 0);
   return { layout, render, project, stats, renderer, setView, FX, measure, get painted() { return painted.slice(); }, get view() { return Object.assign({}, view); }, get ready() { return BOOT.ready; } };
 }
 
+// create(o): the whole build in one go, as it always was (the tools and the harnesses call it)
+export function create(o) {
+  const CS = { n: 1, ms: 0, max: 0, maxAt: 1, wall: 0, slice: 0 }, t0 = performance.now(), g = createGen(o, CS);
+  let r; do r = g.next(); while (!r.done);
+  CS.ms = CS.max = CS.wall = performance.now() - t0; return r.value;
+}
+// createAsync(o, { sliceMs }): the same build a slice at a time, the page alive between (2026-12-07, load item 4). A slice runs the
+// build's steps until sliceMs has passed (a step is never cut, so a slice is at most sliceMs and one step); the next is a message
+// posted to itself (MessageChannel): the browser draws the page and takes its touches in between, as it does for any task. A
+// setTimeout(0) waits 4 ms at least once timers nest (?slicevia=timer: that way, for the measures): measured, the build then stood
+// idle a fifth of the time on a Mac. After each slice the page is told how far the build has got: window event 'ascent-load',
+// detail { stage: 'build', frac } (0..1). Resolves with what create() returns; rejects if the build throws.
+export function createAsync(o, opt) {
+  const sliceMs = (opt && opt.sliceMs) || 8, CS = { n: 0, ms: 0, max: 0, maxAt: 0, wall: 0, slice: sliceMs }, T0 = performance.now(), g = createGen(o, CS);
+  const ch = typeof MessageChannel === 'function' && !(typeof location !== 'undefined' && /[?&]slicevia=timer(&|$)/.test(location.search)) ? new MessageChannel() : null;
+  let frac = 0;
+  return new Promise((res, rej) => {
+    const end = () => { if (ch) { ch.port1.onmessage = null; ch.port1.close(); } };
+    const slice = () => {
+      const t0 = performance.now(); let r;
+      try { do { r = g.next(); if (!r.done && typeof r.value === 'number') frac = r.value; } while (!r.done && performance.now() - t0 < sliceMs); } catch (e) { end(); rej(e); return; }
+      const dt = performance.now() - t0; CS.n++; CS.ms += dt; if (dt > CS.max) { CS.max = dt; CS.maxAt = r.done ? 1 : frac; }
+      if (r.done) { end(); CS.wall = performance.now() - T0; CS.via = ch ? 'message' : 'timer'; loadEvent('build', 1); res(r.value); }
+      else { loadEvent('build', frac); if (ch) ch.port2.postMessage(0); else setTimeout(slice, 0); }
+    };
+    if (ch) ch.port1.onmessage = slice;
+    slice();
+  });
+}
+// (the page told how far the load has got: 'build' as the 3D is built, then 'shaders' and 'textures' as BOOT finishes each)
+function loadEvent(stage, frac) { if (typeof window !== 'undefined' && typeof CustomEvent === 'function') window.dispatchEvent(new CustomEvent('ascent-load', { detail: { stage, frac } })); }
+
 if (typeof window !== 'undefined') {
-  window.AscentR3D = { create };
+  window.AscentR3D = { create, createAsync };
   // (2026-12-05, the phone's load: the 3D is built a frame later, so the page has painted its wash and its words first: built
   // as this module ran, the iPhone showed a blank page until the build was done)
   let told = false; const tell = () => { if (told) return; told = true; window.dispatchEvent(new Event('ascent-r3d')); };
