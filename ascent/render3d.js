@@ -273,7 +273,10 @@ function* softBodyGen(P, H, bev, o) {
     const nIn = (inside[j * nx + i] + inside[j * nx + i + 1] + inside[(j + 1) * nx + i + 1] + inside[(j + 1) * nx + i]);
     if (nIn === 0) continue;
     if (o.hole && o.hole(x0 + (i + 0.5) * step, y0 + (j + 0.5) * step)) continue;     // (o.hole(x, y): an opening in the top; its edges get the skirt)
-    if (a >= 0 && b >= 0 && c >= 0 && d >= 0) g.quad(a, b, c, d);
+    // (2026-12-07, the flipper house's 12 sharp corners: a cell with three of its points moved onto the outline was split
+    // across them, a flat sliver at the round-over's foot, square to the skirt and the slope; split it through its inside point)
+    const ka = j * nx + i, kc = (j + 1) * nx + i + 1;
+    if (a >= 0 && b >= 0 && c >= 0 && d >= 0) { if (used[ka] === 2 && used[kc] === 2 && (used[ka + 1] === 2 || used[kc - 1] === 2)) { g.tri(a, b, d); g.tri(b, c, d); } else g.quad(a, b, c, d); }
     else { if (a >= 0 && b >= 0 && c >= 0) g.tri(a, b, c); else if (a >= 0 && c >= 0 && d >= 0) g.tri(a, c, d); else if (a >= 0 && b >= 0 && d >= 0) g.tri(a, b, d); else if (b >= 0 && c >= 0 && d >= 0) g.tri(b, c, d); }
   }
   yield;
