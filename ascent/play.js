@@ -533,7 +533,9 @@ const SIM = (function () {
     // 1 over 8 s, 3 hits a drop off the stopwatch (the pairs further right were cleaner still, but the lanes missed them))
     bumpers: [[320, 290, 27], [360, 380, 27], [424, 128, 27]],
     frame: [[40, 12], [240, 12], [240, 192], [40, 192]],
-    vault: { cx: 158, cy: 300, ax: 82, by: 112, x0: 76, x1: 240, back: 190 },
+    // (pad: the padded nose's target, 2026-12-07: its middle on the nose at `a` degrees round from the right (90 the bottom),
+    // `off` out along the nose's normal there, `half` either side along its tangent: VAULT_ID below says why there)
+    vault: { cx: 158, cy: 300, ax: 82, by: 112, x0: 76, x1: 240, back: 190, pad: { a: 65, off: 5, half: 32 } },
     // the wall bars' face, from the climbing frame round under the vault's nose and down one S to the outlane's deflector
     bay: [[78, 190], [78, 300], [82, 340], [92, 368], [106, 388], [124, 402], [140, 411], [144, 432], [143, 462], [139, 494], [133, 522], [125, 550], [116, 576], [106, 602], [99, 628], [96, 652], [90, 676], [80, 698], [70, 718]],
     pennants: [500, 526, 552], marks: [586, 612],
@@ -1217,8 +1219,24 @@ const SIM = (function () {
     if (k === 1) { stand(-400, ROOMS[3].y0 + ly, 1, 0, 14, 0, 1, 'gone'); return id; }
     const S0 = EP.stacks[0], nx = x - S0[0], ny = ly - S0[1], L = Math.hypot(nx, ny);
     stand(x, ROOMS[3].y0 + ly, ny / L, -nx / L, 14, nx / L, ny / L, 'vent'); return id; });
-  // 21: the vaulting box's padded nose (the gym, 2026-12-01): struck from below
-  const VAULT_ID = STANDS.length; stand(GP.vault.cx, ROOMS[0].y0 + GP.vault.cy + GP.vault.by + 5, 1, 0, 24, 0, 1, 'vault', 5);
+  // 21: the vaulting box's padded nose (the gym, 2026-12-01): a face along the nose's lower right, square to the nose there
+  // (2026-12-07, the owner: "does getting the ball here seem a little hard?" It stood under the nose's lowest point facing
+  // straight down, and from the right flipper its widest window was 6 ms, every other gym shot's 34-100. Measured: NO flip from
+  // either cradle reaches the nose before something else. Off the right flipper the shots sweep from the climbing ramp's right
+  // jamb across its mouth (the shut gate, 348-447 ms) to its left jamb, then the wall bars: pennants 3-5 and the two standups
+  // (459-558). Everything that could meet the nose straight is behind the ramp's mouth. What does reach it is the bank off the
+  // wall bars: a ball struck at the pennants comes off them up and to the right, past the nose's lower right (40-70 degrees
+  // round). So the face is there now, the nose's own normal its face's, 74 long with its rounded ends: from the right cradle,
+  // pennants all standing, flips 465-493 strike it first of the standups (29 ms; 6 before), and with one pennant down 23-29.
+  // With the pennants standing that shot knocks one down on its way in (so in Circuit a pennant and the vault often come in
+  // one flip); with nothing touched first it needs pennant 4 down, where the ball banks: 19 ms, as before. The left
+  // flipper's shots go up the right of the room: 3 ms, as before. Chosen among about 90 places and lengths by those windows
+  // and by what it takes from the other shots off the bank: pennant 3 (widest 12 -> 8 ms), the F I T lanes (4 -> 2); the
+  // pennants' 62, the dumbbells' 36, the weights', the gate's and the ramp's are unchanged.)
+  const VAULT_ID = STANDS.length;
+  { const V = GP.vault, P = V.pad, r = P.a * Math.PI / 180, sx = V.cx + V.ax * Math.cos(r), sy = V.cy + V.by * Math.sin(r);
+    let nx = V.by * Math.cos(r), ny = V.ax * Math.sin(r); const L = Math.hypot(nx, ny); nx /= L; ny /= L;
+    stand(sx + nx * P.off, ROOMS[0].y0 + sy + ny * P.off, -ny, nx, P.half, nx, ny, 'vault', 5); }
   // 22-24: THE FUEL TANKS' separation bolts (2026-12-02), set into the deck's face, each square to it and facing the floor,
   // 3 proud of it; 25: the boil-off vent, standing free on the floor beside the spillway chute's end, its face down and to the
   // right, toward the flippers (FP.vent; on the vent stack until 2026-12-04, then on the chute's outer side until the re-aim)

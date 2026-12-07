@@ -2659,16 +2659,29 @@ function* createGen(o, CS) {
     if (kind === 'suitBody' || kind === 'gone' || kind === 'suit') return { faceMat: { emissiveIntensity: 0, color: new Color() }, base: 0, gain: 0 };      // (the suit: built with the tank, below)
     // THE VAULTING BOX's PADDED NOSE (the gym, 2026-12-01): a curved leather pad on the box's nose, out to the physics'
     // target (a bar `half` either side of its centre, `rad` thick), its lamp a strip along the pad's crown. (The box: below.)
+    // (2026-12-07: the target turned onto the nose's lower right, where the right flipper's banks strike it, so the pad is
+    // built in the target's own frame: v out along its face (fx, fy), u along its bar, turned the way the old one ran (so the
+    // outline winds as it did). Its back follows the box's nose 3 inside it; its front and its round ends are the physics' bar
+    // exactly, so a ball meets leather where it bounces.
+    // Seen from the game's camera the climbing ramp stands in front of the pad's upper half: its lamp runs 0.9 of the bar
+    // either side (0.7 until then), out to where the pad shows, so more of it is seen lit when the vault is the next shot.)
     if (kind === 'vault' && GPm) {
-      const V = GPm.vault, xa = x - half - rad, xb = x + half + rad, poly = [];
-      for (let k = 0; k <= 12; k++) { const xx = xb - (xb - xa) * k / 12, a = Math.acos(clamp((xx - V.cx) / (V.ax - 3), -1, 1)); poly.push([xx, G1(V.cy + (V.by - 3) * Math.sin(a))]); }
-      for (let k = 0; k <= 6; k++) { const a = Math.PI + k * Math.PI / 12; poly.push([x - half + Math.cos(a) * rad, y - Math.sin(a) * rad]); }
-      for (let k = 0; k <= 6; k++) { const a = Math.PI / 2 - k * Math.PI / 12; poly.push([x + half + Math.cos(a) * rad, y + Math.sin(a) * rad]); }
+      const V = GPm.vault, nx = T[5], ny = T[6], tx = ny, ty = -nx, ax = V.ax - 3, by = V.by - 3, cx = V.cx, cy = G1(V.cy), poly = [];
+      const P = (u, v) => [x + tx * u + nx * v, y + ty * u + ny * v];
+      // where the line at u, out along the face, crosses the nose 3 inside it (the outer crossing)
+      const back = (u) => { const px = (x + tx * u - cx) / ax, py = (y + ty * u - cy) / by, qx = nx / ax, qy = ny / by;
+        const A = qx * qx + qy * qy, B = 2 * (px * qx + py * qy), C = px * px + py * py - 1, D = Math.max(0, B * B - 4 * A * C); return (-B + Math.sqrt(D)) / (2 * A); };
+      // (its ends: the bar's round end, and from it a straight run tangent to it back into the nose, so nothing of the pad stands
+      // outside the bar where a ball can reach: the old square back corner stood up to 1.5 out of it there, and balls touched it)
+      const vb = [half, -half].map((u) => Math.min(-rad - 0.5, back(u))), al = vb.map((v) => Math.acos(rad / -v));
+      for (let k = 0; k <= 12; k++) { const u = half - 2 * half * k / 12; poly.push(P(u, Math.min(0, back(u)))); }
+      for (let k = 0; k <= 8; k++) { const a = Math.PI / 2 + al[1] + (Math.PI - al[1]) * k / 8; poly.push(P(-half + Math.cos(a) * rad, -Math.sin(a) * rad)); }
+      for (let k = 0; k <= 8; k++) { const a = Math.PI / 2 - (Math.PI - al[0]) * k / 8; poly.push(P(half + Math.cos(a) * rad, Math.sin(a) * rad)); }
       const lea = std({ color: 0x7E4A2C, roughness: 0.62 }), pg = new GB(); filletPrism(pg, poly, 3, 30, 4, { dome: 0.4 }); scene.add(new Mesh(pg.geo(), lea));
       // its seams: a darker band round its foot (value, not a line)
       { const sg = new GB(); prism(sg, grow(poly, 0.6), 0, 4, {}); scene.add(new Mesh(sg.geo(), std({ color: 0x4A2A18, roughness: 0.7 }))); }
       const faceMat = std({ color: 0x6A3A14, emissive: new Color('#FF9A3C'), emissiveIntensity: 0.15, roughness: 0.3 });
-      { const lg = new GB(), L2 = []; for (let k = 0; k <= 10; k++) { const xx = x - half * 0.7 + half * 1.4 * k / 10; L2.push([xx, y + 0.5]); } filletPrism(lg, grow(L2.concat(L2.slice().reverse().map(([a, b]) => [a, b - 4])), 0), 29.4, 31, 0.8); scene.add(new Mesh(lg.geo(), faceMat)); }
+      { const lg = new GB(), L2 = []; for (let k = 0; k <= 10; k++) L2.push(P(-half * 0.9 + half * 1.8 * k / 10, 0.5)); filletPrism(lg, grow(L2.concat(L2.slice().reverse().map(([a, b]) => [a - nx * 4, b - ny * 4])), 0), 29.4, 31, 0.8); scene.add(new Mesh(lg.geo(), faceMat)); }
       castShadow((c) => { c.beginPath(); poly.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, 30, 0.5, null, y);
       inv('moving', x, y, 'vault pad');
       return { faceMat, base: 0.15, gain: 1.1, vault: true };
@@ -7062,8 +7075,12 @@ function* createGen(o, CS) {
   // report): the running track off the left flipper, the pennants and the vault off the right. The dumbbells have no clean
   // shot (every path to them is a rebound): theirs is the left flipper's line up the gap right of the treadmill, the way
   // the ball reaches the platform in the paths that make a rep.
+  // (2026-12-07, the vault's target turned onto its nose's lower right: its route traced again, the same way, from the run of
+  // right flips that is the vault's shot now (456-502 ms: the ball off the wall bars and up into the nose, 40 ms of flips,
+  // the paths within 2 of their median). Every flip that strikes it (84 ms) mixes that with a second family that comes in
+  // from below, and their median (spread 21-25) is neither. The old route was [[184, 465], [191, 494], [196, 524], [200, 554]].)
   const GYM_ROUTES = { track: [[397, 713], [380, 740], [362, 767], [345, 794], [328, 821]], pennant: [[166, 567], [181, 596], [194, 624], [208, 652], [223, 681]],
-    vault: [[184, 465], [191, 494], [196, 524], [200, 554]], rep: [[421, 494], [412, 524], [403, 554], [394, 584], [385, 614]] };
+    vault: [[209, 438], [194, 466], [179, 494], [164, 522]], rep: [[421, 494], [412, 524], [403, 554], [394, 584], [385, 614]] };
   function buildGym({ add, label, G, CRM }) {
     const y0 = SIM.ROOMS[0].y0, Y = (ly) => y0 + ly, GR = GYM_ROUTES;
     // ---- the way up: three cool white arrows on the right flipper's shot line into the climbing ramp's mouth, UP in the
