@@ -1078,8 +1078,12 @@ function* createGen(o, CS) {
   // ============================================================
   function guide(pts, w, h, mat, base) {
     const hw = Math.max(1.6, w / 2), b = base || 0, top = b + (h || GUIDE_H);
-    const sg = new GB(); sweepFaces(sg, pts, () => boxProf(hw, b + 2, top)); put(mat || 'satin', sg.geo());
-    let acc = 0, last = -1e9; const stud = (x, y) => { put('satin', placed(new CylinderGeometry(hw + 1.2, hw + 1.2, top - b + 1, 10), x, y, b + (top - b + 1) / 2)); };
+    // (2026-12-08, the pad's second pass: in the pad a guide's section is a pill, its top and foot rounded over, and each post a
+    // round one with a domed top: the hoods' and the I G N lane blades' square ends were 20 of the pad's 58 sharp corners)
+    const soft = SIM.roomOf(pts[0][1]) === 3 && SOFTR(3), sr = hw + 1.2;
+    const sg = new GB(); sweepFaces(sg, pts, () => (soft ? pillProf(hw, b + 2, top) : boxProf(hw, b + 2, top)), soft ? { smooth: true } : undefined); put(mat || 'satin', sg.geo());
+    let acc = 0, last = -1e9; const stud = (x, y) => { if (!soft) { put('satin', placed(new CylinderGeometry(sr, sr, top - b + 1, 10), x, y, b + (top - b + 1) / 2)); return; }
+      put('satin', placed(new CylinderGeometry(sr, sr, top - b + 1 - sr, 12, 1, true), x, y, b + (top - b + 1 - sr) / 2)); put('satin', placed(new SphereGeometry(sr, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), x, y, top + 1 - sr)); };
     for (let i = 0; i < pts.length; i++) {
       if (i) acc += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
       if (i === 0 || i === pts.length - 1 || acc - last > 150) { stud(pts[i][0], pts[i][1]); last = acc; }
@@ -4038,7 +4042,8 @@ function* createGen(o, CS) {
       const doorMat = std({ color: 0x8A8270, roughness: 0.45, metalness: 0.25 });
       piv.add(atPos(new Mesh(new CylinderGeometry(hr + 2, hr + 2, 4, 40), doorMat), -(hr + 2), 0, 0));
       piv.add(atPos(new Mesh(flat(new TorusGeometry(14, 2.2, 8, 32)), MT.steelDk), -(hr + 2), 3, 0));
-      for (let k = 0; k < 3; k++) { const sp = new Mesh(new BoxGeometry(28, 1.8, 2.2), MT.steelDk); sp.position.set(-(hr + 2), 3, 0); sp.rotation.y = k * Math.PI / 3; piv.add(sp); }
+      // (2026-12-08: round spokes; as boxes their ends were 12 of the pad's sharp corners)
+      for (let k = 0; k < 3; k++) { const sp = new Mesh(new CylinderGeometry(1.1, 1.1, 28, 10).rotateZ(Math.PI / 2), MT.steelDk); sp.position.set(-(hr + 2), 3, 0); sp.rotation.y = k * Math.PI / 3; piv.add(sp); }
       for (const z of [-14, 14]) g.add(atPos(new Mesh(new CylinderGeometry(3, 3, 10, 12).rotateX(Math.PI / 2), M.chrome), hr + 2, 13, z));
       const glow = new Mesh(flat(new PlaneGeometry(90, 90)), glowMat('#FFD9A0', 0.08)); glow.position.set(0, 16, 0); glow.renderOrder = 6; g.add(glow);
       Object.assign(ENGB, { hatchPiv: piv, hatchLamp: lampMat, hatchGlow: glow, hatchOpen: 0 });
@@ -4071,10 +4076,10 @@ function* createGen(o, CS) {
       }
       lput(std({ map: ft, roughness: 0.44, metalness: 0.4 }), fg.geo());
       // a kick plate along its foot (low: a ball against the face clears it), the yellow lip along its top edge (the plan's)
-      sweep(MT.steelDk, rimOut.map((p, i) => [p[0] - Lf[i][2] * 0.7, p[1] - Lf[i][3] * 0.7]), () => boxProf(0.8, 0, 3.2));
+      sweep(MT.steelDk, rimOut.map((p, i) => [p[0] - Lf[i][2] * 0.7, p[1] - Lf[i][3] * 0.7]), () => pillProf(0.8, 0, 3.2), { smooth: true });      // (2026-12-08: rounded over, not square: its two ends were 4 sharp corners)
       tube(MT.yellow, rimOut.map((p, i) => [p[0] - Lf[i][2] * 0.4, p[1] - Lf[i][3] * 0.4, DK - 2.2]), 2.2, 10);
       // the drop between the lanes' corners: its face's top band hazard striped
-      { const a = rimOut[4], b = rimOut[5], nx = -Lf[4][2], ny = -Lf[4][3]; sweep(MT.haz, [[a[0] + nx * 0.4, a[1] + ny * 0.4], [b[0] + nx * 0.4, b[1] + ny * 0.4]], () => boxProf(0.45, DK - 10, DK - 4.4), { uLen: Math.hypot(b[0] - a[0], b[1] - a[1]) / 40 }); }
+      { const a = rimOut[4], b = rimOut[5], nx = -Lf[4][2], ny = -Lf[4][3]; sweep(MT.haz, [[a[0] + nx * 0.4, a[1] + ny * 0.4], [b[0] + nx * 0.4, b[1] + ny * 0.4]], () => pillProf(0.45, DK - 10, DK - 4.4), { smooth: true, uLen: Math.hypot(b[0] - a[0], b[1] - a[1]) / 40 }); }
       // the row of amber lamps along it, a socket each
       const LP = []; { let s2 = 0; const segs = []; for (let i = 1; i < rimOut.length; i++) { const L2 = Math.hypot(rimOut[i][0] - rimOut[i - 1][0], rimOut[i][1] - rimOut[i - 1][1]); segs.push([i, s2, L2]); s2 += L2; }
         for (let sv = 16; sv < s2 - 14; sv += 24) { const sg = segs.find(([, s0, L2]) => sv >= s0 && sv <= s0 + L2), i = sg[0], u = (sv - sg[1]) / sg[2], x = rimOut[i - 1][0] + (rimOut[i][0] - rimOut[i - 1][0]) * u, y = rimOut[i - 1][1] + (rimOut[i][1] - rimOut[i - 1][1]) * u, nx = -(Lf[i - 1][2] + Lf[i][2]) / 2, ny = -(Lf[i - 1][3] + Lf[i][3]) / 2; LP.push([x + nx * 1.1, y + ny * 1.1, nx, ny]); } }
@@ -4190,6 +4195,9 @@ function* createGen(o, CS) {
           const deck = onDeck(x, y), b = deck ? DK : 0;
           let good = (deck || floorSafe(x, y, R + 1.6)) && (!keep || keep(sd, x, y));
           if (good) for (let hh = b + 2; hh <= top && good; hh += 3) good = clearOf(new Vector3(WX(x), hh, WZ(y)), avoidOf(r, pts[i][3]), 1.3);
+          // (2026-12-08: a run keeps one foot: where the plate went from the floor to the deck in one step, its face stood square
+          // across, 2 sharp corners; now two runs, each ending in its rounded section)
+          if (good && run.length && run[run.length - 1].b !== b) flush();
           if (good) run.push({ c: [x, y], b, t: top }); else flush();
           if (i % 40 === 39) yield yv;
         }
