@@ -4084,6 +4084,7 @@ function* createGen(o, CS) {
       }
       inv('guide', 150, E3(165), 'skirt railing'); inv('guide', 400, E3(170), 'skirt railing');
     }
+    yield 0.366;
     // ======== THE I G N LANES on the deck: posts at the rim's corners (the outer lanes' walls) and on the inner guides' ends
     // (the guides are the walls'), a lamp in each lane, its letter ========
     {
@@ -4145,59 +4146,13 @@ function* createGen(o, CS) {
       return { lm, halo, cur: 0 };
     });
 
-    // ======== THE LOX LINE and THE FUEL LINE: the plan's wireforms, two rails under the ball and two at its sides, banked into
-    // the turns, on the ball's own centre line, a hoop under it every 30 (an arc round the ball, clear of it); red clamps ========
-    const clamps = [];
-    // (2026-12-02, the owner: "The metal bridges look a little crooked. Can you make them nicer and chrome?" The rails were
-    // banked by the path's turn over 9 units, up to 20 degrees, so every small kink in the path twisted them; and they took the
-    // room's dull reflection. Now the centre line is smoothed over about 30 (a fraction of a unit off the ride's own: the
-    // ball still sits in it), the bank is at most 8 degrees, eased over 60, and the wire is chrome in the ball's reflection)
-    function engWire(r, s0, s1) {
-      const raw = rp(r, 3, s0, s1), n = raw.length;
-      const pts = raw.map((p, i) => { const h = Math.min(5, i, n - 1 - i); if (h < 1) return p; let sx = 0, sy = 0, sz = 0, sw = 0;
-        for (let k = -h; k <= h; k++) { const q = raw[i + k], wt = Math.exp(-(k * k) / (2 * 2.6 * 2.6)); sx += q[0] * wt; sy += q[1] * wt; sz += q[2] * wt; sw += wt; }
-        return [sx / sw, sy / sw, sz / sw, p[3]]; });
-      const P = pts.map((p) => new Vector3(WX(p[0]), p[2] + R, WZ(p[1])));
-      const Tn = P.map((p, i) => P[Math.min(n - 1, i + 2)].clone().sub(P[Math.max(0, i - 2)]).normalize());
-      const sideH = (t) => new Vector3(t.z, 0, -t.x).normalize();
-      let bank = P.map((p, i) => clamp(Tn[Math.min(n - 1, i + 10)].clone().sub(Tn[Math.max(0, i - 10)]).dot(sideH(Tn[i])) * 0.5, -0.14, 0.14));
-      for (let k = 0; k < 12; k++) bank = bank.map((b, i) => (bank[Math.max(0, i - 2)] + bank[Math.max(0, i - 1)] + b + bank[Math.min(n - 1, i + 1)] + bank[Math.min(n - 1, i + 2)]) / 5);
-      const F = P.map((p, i) => { const t = Tn[i], s = sideH(t), nn = t.clone().cross(s).normalize(); if (nn.y < 0) nn.negate(); const b = bank[i];
-        return { s: s.clone().multiplyScalar(Math.cos(b)).addScaledVector(nn, -Math.sin(b)), n: nn.clone().multiplyScalar(Math.cos(b)).addScaledVector(s, Math.sin(b)) }; });
-      const at = (i, a, c) => P[i].clone().addScaledVector(F[i].s, a).addScaledVector(F[i].n, c);
-      const toG = (v) => [v.x + 300, v.z + 1500, v.y];
-      const ok = (i, v, rad) => clearOf(v, avoidOf(r, pts[i][3]), rad);
-      for (const [a, c] of [[7, -15], [-7, -15], [17, 3], [-17, 3]]) {
-        let run = []; const flush = () => { if (run.length > 1) tube(M.wireChrome, run, 1.8); run = []; };
-        for (let i = 0; i < n; i++) { const v = at(i, a, c); if (ok(i, v, 1.8)) run.push(toG(v)); else flush(); }
-        flush();
-      }
-      // its hoops: an arc under the ball from one side rail to the other, 17.6 out (the bottom rails are 16.6)
-      let acc = 1e9;
-      for (let i = 1; i < n - 1; i++) { acc += P[i].distanceTo(P[i - 1]); if (acc < 30) continue;
-        const q = []; for (let k = 0; k <= 10; k++) { const ph = (10 - 200 * k / 10) * D2R; q.push(P[i].clone().addScaledVector(F[i].s, Math.cos(ph) * 17.6).addScaledVector(F[i].n, Math.sin(ph) * 17.6)); }
-        if (!q.every((v) => ok(i, v, 1.2))) continue; acc = 0; tube(M.wireChrome, q.map(toG), 1.2, 8); }
-      // its shadow: on the floor, or on the deck where it runs over it
-      for (let i = 1; i < n; i++) { const a = pts[i - 1], b = pts[i]; if (onDeck(b[0], b[1])) deckSh.push([(c) => { c.lineWidth = 30; c.lineCap = 'round'; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); }, Math.max(1, (a[2] + b[2]) / 2 + R - DK), 0.16]);
-        else shadowSeg.push([a[0], a[1], b[0], b[1], (a[2] + b[2]) / 2 + R, 26, 0.22]); }
-      inv('guide', pts[n >> 1][0], pts[n >> 1][1], r.name + ' wireform');
-      return { r, pts, P, F, at, toG, Tn, ok };
-    }
-    // a red clamp round the wire every `every` along it, where its ring clears every ball (on the floor or the deck under it,
-    // and riding the other branch); not within `endGap` of either end
-    function wireClamps(Wf, every, endGap) {
-      const { r, pts, P, Tn, ok } = Wf; let acc = every * 0.5;
-      for (let i = 1; i < P.length - 1; i++) { acc += P[i].distanceTo(P[i - 1]); if (acc < every || pts[i][3] < endGap || pts[i][3] > r.L - endGap) continue;
-        const surf = onDeck(pts[i][0], pts[i][1]) ? DK : 0; if (P[i].y - 21.7 < surf + 2 * R + 0.5) continue;
-        const ring = []; for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; ring.push(P[i].clone().addScaledVector(Wf.F[i].s, Math.cos(a) * 19.5).addScaledVector(Wf.F[i].n, Math.sin(a) * 19.5)); }
-        if (!ring.every((v) => ok(i, v, 2.2))) continue; acc = 0;
-        const m = new TorusGeometry(19.5, 2.2, 10, 28).applyMatrix4(new Matrix4().compose(P[i], new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), Tn[i]), new Vector3(1, 1, 1)));
-        lput(MT.truss, m); clamps.push([pts[i][0], pts[i][1]]); }
-    }
+    yield 0.369;
     // a ride's walls on the deck: plates from what is under them (the deck, or the floor where no ball on the floor can reach)
     // to the ball's centre, K.R + 4 either side of its path (the physics'), a chrome edge along their tops; never where a ball
     // riding the other branch passes through. keep(sd, x, y): a column the caller leaves out (a door behind it)
-    function plates(r, s0, s1, keep) {
+    // (engines build, 2026-12-07: a generator, yielding yv every 40 samples of its clearance test: the LOX line's took 40-100 ms in
+    // one step)
+    function* plates(r, s0, s1, keep, yv) {
       const W = KK.R + 4, pts = rp(r, 2, s0, s1), plan = pts.map((p) => [p[0], p[1]]), Lp = laterals(plan, false), out = [];
       for (const sd of [1, -1]) {
         // (engines-1: in the channel's colour, its top rolled over (it had a chrome rod along it))
@@ -4209,6 +4164,7 @@ function* createGen(o, CS) {
           let good = (deck || floorSafe(x, y, R + 1.6)) && (!keep || keep(sd, x, y));
           if (good) for (let hh = b + 2; hh <= top && good; hh += 3) good = clearOf(new Vector3(WX(x), hh, WZ(y)), avoidOf(r, pts[i][3]), 1.3);
           if (good) run.push({ c: [x, y], b, t: top }); else flush();
+          if (i % 40 === 39) yield yv;
         }
         flush();
       }
@@ -4258,8 +4214,11 @@ function* createGen(o, CS) {
         glow: std({ color: 0xE88A2E, emissive: 0xFFA43C, emissiveIntensity: 0.05, roughness: 0.55, side: DoubleSide }), rest: 0.05, per: 24 },
     };
     ENGB.chanGlow = { lox: CHM.lox.glow, fuel: CHM.fuel.glow };
+    yield 0.371;
     const chanInfo = [];
-    function engChan(r, s0, s1, kind) {
+    // (engines build, 2026-12-07: a generator, yielding yv as it goes (its clearance test every 48 samples, each run's sweeps), so a
+    // channel is several slices of the build and not one: built whole, the LOX line and its branch were one step of 143 ms)
+    function* engChan(r, s0, s1, kind, yv) {
       const M2 = CHM[kind], raw = rp(r, 3, s0, s1), n = raw.length;
       const pts = raw.map((p, i) => { const h = Math.min(5, i, n - 1 - i); if (h < 1) return p; let sx = 0, sy = 0, sz = 0, sw = 0;
         for (let k = -h; k <= h; k++) { const q = raw[i + k], wt = Math.exp(-(k * k) / (2 * 2.6 * 2.6)); sx += q[0] * wt; sy += q[1] * wt; sz += q[2] * wt; sw += wt; }
@@ -4269,10 +4228,10 @@ function* createGen(o, CS) {
       const Q = pts.map((p, i) => { const zc = p[2] + R, zb = Math.min(zc - R - 0.5, rollTop(env, p, Lr[i], CHN.WI, CHN.dip) - 0.5); return { zc, zb, zt: zc + CHN.TOP, zbot: zb - CHN.TH }; });
       // (each sample clear of every ball riding another ride: its rims, its walls' feet, its floor's underside and its floor's
       // top (at the fork the down branch's ball leaves through the line's floor: the floor is open where it passes))
-      const good = Q.map((q, i) => { const sv = pts[i][3], lst = avoidOf(r, sv);
+      const good = []; for (let i0 = 0; i0 < n; i0 += 48) { for (let i = i0; i < Math.min(n, i0 + 48); i++) good.push(((q, i) => { const sv = pts[i][3], lst = avoidOf(r, sv);
         for (const [l, z] of [[CHN.WO, q.zt], [-CHN.WO, q.zt], [CHN.WO, q.zbot], [-CHN.WO, q.zbot], [0, q.zbot], [CHN.WI, q.zt], [-CHN.WI, q.zt], [CHN.WO, (q.zt + q.zbot) / 2], [-CHN.WO, (q.zt + q.zbot) / 2],
           [0, q.zb + 0.2], [CHN.WI * 0.6, q.zb + CHN.dip * 0.36], [-CHN.WI * 0.6, q.zb + CHN.dip * 0.36], [CHN.WI, q.zb + CHN.dip], [-CHN.WI, q.zb + CHN.dip]]) {
-          const v = new Vector3(WX(pts[i][0] + Lr[i][0] * l), z, WZ(pts[i][1] + Lr[i][1] * l)); if (!clearOf(v, lst, 0.6)) return false; } return true; });
+          const v = new Vector3(WX(pts[i][0] + Lr[i][0] * l), z, WZ(pts[i][1] + Lr[i][1] * l)); if (!clearOf(v, lst, 0.6)) return false; } return true; })(Q[i], i)); yield yv; }
       // (its section as three closed pieces, each shaded on its own (sweepFaces turns a face's normal away from its piece's
       // middle, which a U's middle, over its floor, would get wrong): the floor's slab, dished, the full width; each wall on it,
       // its top a half round; the slab's foot rolled)
@@ -4289,11 +4248,14 @@ function* createGen(o, CS) {
       for (const ix of runs) {
         const pl = ix.map((i) => plan[i]), len = ix.reduce((a, i, k) => a + (k ? Math.hypot(plan[i][0] - plan[ix[k - 1]][0], plan[i][1] - plan[ix[k - 1]][1]) : 0), 0);
         sweep(M2.body, pl, (k) => slab(ix[k]), { smooth: true, noCaps: true, wind: -1 });
+        yield yv;
         for (const sd of [1, -1]) sweep(M2.body, pl, (k) => wall(ix[k], sd), { smooth: true, noCaps: true });
+        yield yv;
         // (the outer faces: the truss or the flutes, 0.06 proud of the body's face, from its foot's roll to its rim's)
         for (const sd of [1, -1]) sweep(M2.face, pl, (k) => { const q = Q[ix[k]], l = sd * (CHN.WO + 0.06); return [[l, q.zbot + rb], [l, q.zt - rr]]; }, { openProfile: true, noCaps: true, uLen: len / M2.per });
         // (the lit strip along its floor, 5 wide, 0.12 over it)
         sweep(M2.glow, pl, (k) => { const q = Q[ix[k]], z = q.zb + 0.12; return [[2.5, z + CHN.dip * 0.022], [-2.5, z + CHN.dip * 0.022]]; }, { openProfile: true, noCaps: true });
+        yield yv;
         // (each end: the walls' noses, a post round the rim's half round; the floor's end rolled under)
         for (const e of [ix[0], ix[ix.length - 1]]) { const q = Q[e];
           for (const sd of [1, -1]) { const l = sd * (CHN.WI + CHN.WO) / 2, x = pts[e][0] + Lr[e][0] * l, y = pts[e][1] + Lr[e][1] * l;
@@ -4325,12 +4287,15 @@ function* createGen(o, CS) {
     // runs near it. THE DOWN BRANCH: walled all along onto the deck, its flap at the end (the gates')
     yield 0.373;
     // (engines-1 model: the channels, not the wireforms: engChan above)
-    const WE = engChan(RE, Math.max(0, (RE.skirtIn || 30) - 6), RE.L - 3, 'lox'), WD = engChan(RD, 2.5, RD.L, 'lox');      // (the down branch's channel from 2.5 past the fork: its floor's rolled end stood 0.6 into a ball still on the line, 3 short of the fork; on its first 2.5 the ball is in the line's own trough)
-    ENGB.info.plates = { lox: plates(RE, ENG.loxIn, ENG.upClear), down: plates(RD, 0, RD.L) };
+    const WE = yield* engChan(RE, Math.max(0, (RE.skirtIn || 30) - 6), RE.L - 3, 'lox', 0.373), WD = yield* engChan(RD, 2.5, RD.L, 'lox', 0.376);      // (the down branch's channel from 2.5 past the fork: its floor's rolled end stood 0.6 into a ball still on the line, 3 short of the fork; on its first 2.5 the ball is in the line's own trough)
+    yield 0.378;
+    ENGB.info.plates = { lox: yield* plates(RE, ENG.loxIn, ENG.upClear, null, 0.378), down: yield* plates(RD, 0, RD.L, null, 0.379) };
+    yield 0.379;
     for (const ly of [200, 260]) { const r = RE; let bi = -1, bd = 1e9; for (let i = 0; i < r.n; i++) { const d = Math.abs(r.Y[i] - E3(ly)); if (d < bd && r.S[i] < FORK) { bd = d; bi = i; } }
       if (bi < 0 || r.X[bi] - 44 > 95) continue; const x = r.X[bi], y = r.Y[bi], z = r.Z[bi] + R;
       // (engines-1: a red gusset off the wall's top to the channel's flank, where the chrome rod hung it)
       gusset(CHM.lox.body, 44, y, WALL_H + 2, x - CHN.WO + 0.5, y, z - 2, CHM.lox.face); inv('guide', 44, y, 'LOX line gusset'); }
+    yield 0.38;
     // the fork's switch: a navy housing on the line's left wall (between it and the stack, where no ball goes), a chrome
     // blade on top that points the way the fork is set (along the down branch before liftoff, up the line after), a lamp
     {
@@ -4372,13 +4337,15 @@ function* createGen(o, CS) {
     // THE FUEL LINE: off its solid ramp up the right hose's S and over onto the skirt's right end; walled down to the deck from
     // where it reaches the deck to its end (the vent stack's door opens onto it: its wall in front of the door is left out, a
     // slot no ball can reach), its flap at the end (the gates'); brackets to the right wall where it runs near it
-    const WF = engChan(RF, Math.max(0, (RF.skirtIn || 30) - 6), RF.L, 'fuel');
+    const WF = yield* engChan(RF, Math.max(0, (RF.skirtIn || 30) - 6), RF.L, 'fuel', 0.383);
+    yield 0.386;
     { const S = EP.stacks[1], ad = th(S, 466, 108), dx = S[0] + Math.sin(ad) * SR, dy = E3(S[1]) + Math.cos(ad) * SR;
-      ENGB.info.plates.fuel = plates(RF, ENG.fuelIn, RF.L, (sd, x, y) => !(sd < 0 && Math.hypot(x - dx, y - dy) < 21)); }
+      ENGB.info.plates.fuel = yield* plates(RF, ENG.fuelIn, RF.L, (sd, x, y) => !(sd < 0 && Math.hypot(x - dx, y - dy) < 21), 0.386); }
     // (engines-1: copper gussets to the right wall, where wallBrackets set chrome posts and rods)
     { let last = -1e9; for (let sv = (RF.lowIn || 0) + 30; sv < (RF.lowOut == null ? RF.L : RF.lowOut) - 30; sv += 8) {
         if (sv - last < 150) continue; const [x, y, z] = SIM.railPos(RF, sv), w = nearSide(x, y); if (!w || w.d > 64 || w.d < 18.5) continue; last = sv;
         const ux = (w.x - x) / w.d, uy = (w.y - y) / w.d; gusset(CHM.fuel.body, w.x, w.y, WALL_H + 2, x + ux * (CHN.WO - 0.5), y + uy * (CHN.WO - 0.5), z + R - 2); inv('guide', w.x, w.y, 'fuel line gusset'); } }
+    yield 0.388;
 
     // ======== THE UMBILICAL ARMS (BLUE): red trusses from the launch tower outside the walls, reaching in over the wall to a
     // junction box over each bank of plugs (the drop targets), a hose down into it. When BLUE is done they swing away about
@@ -4482,7 +4449,6 @@ function* createGen(o, CS) {
     yield 0.392;
     // ======== merge ========
     for (const [mat, list] of LB) { const m = new Mesh(merge(list), mat); if (mat.transparent) m.renderOrder = 7; scene.add(m); }
-    ENGB.info.clamps = clamps.length;
   }
   // each frame: the lanes' lamps, the hatch (its door swings open from liftoff over half a second; its ring lights, the way
   // up), the fork's switch (it turns with the physics' switch, half a second after liftoff), the stacks' lamps (lit while
