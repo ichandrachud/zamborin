@@ -1469,6 +1469,10 @@ const SIM = (function () {
   // flare and 142 with it (tools: loxentry.js), and the robots' Umbilicals fell from 59% to 40%. Now flareS is the first
   // whole length where every point of both walls stands R + 3 in plan past the mouth's line: no ball can touch them before
   // it rides)
+  // (23:15, the same day: not so for a FAST ball at the mouth's edge. A step moves it up to VMAX / HZ (6.25) and the walls collide
+  // before the mouth looks, so a ball crossing the line near the mouth's end could meet a wall's end in the very step it crossed,
+  // be turned back, and not ride: 23 of the 26 flips the port's LOX line took and this one did not (loxdiv.js). preGate: the
+  // mouth judges the step by where the ball was BEFORE that step's collisions, as it did when the ramp had no flare)
   { const r = RAMP_E, sst = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
     r.flareS = K.R + 2; r.flareW = (sv) => r.skirtW + (r.mouth - r.skirtW) * (1 - sst(r.flareS, r.skirtIn, sv));
     // (a point off the path at s, as railSide's but between its samples)
@@ -1476,7 +1480,8 @@ const SIM = (function () {
     const [g0, g1] = r.gate, gx = g1[0] - g0[0], gy = g1[1] - g0[1], gl = Math.hypot(gx, gy), cr = (p) => ((p[0] - g0[0]) * gy - (p[1] - g0[1]) * gx) / gl;
     const sg = Math.sign(cr(r.sideAt(r.skirtIn, 0))), clear = () => [1, -1].every((sd) => { for (let sv = r.flareS; sv <= r.skirtIn + 1e-6; sv += 0.5) if (sg * cr(r.sideAt(sv, sd * r.flareW(sv))) < K.R + 3) return false; return true; });
     while (r.flareS < r.skirtIn - 4 && !clear()) r.flareS += 1;
-    for (const sd of [1, -1]) { const C = []; for (let sv = r.flareS; sv <= r.skirtIn + 1e-6; sv += 1) C.push(r.sideAt(sv, sd * r.flareW(sv))); wall(C, { fl: 0, draw: false, rad: 2, id: SKIRT }); } }
+    for (const sd of [1, -1]) { const C = []; for (let sv = r.flareS; sv <= r.skirtIn + 1e-6; sv += 1) C.push(r.sideAt(sv, sd * r.flareW(sv))); wall(C, { fl: 0, draw: false, rad: 2, id: SKIRT }); }
+    r.preGate = true; }
   RAMP_E.forkS = (() => { const f = EP.lox[EP.lox.length - 1]; let b = 0, bd = 1e9; for (let i = 0; i < RAMP_E.n; i++) { const d = Math.hypot(RAMP_E.X[i] - f[0], RAMP_E.Y[i] - RY(3, f[1])); if (d < bd) { bd = d; b = i; } } return RAMP_E.S[b]; })();
   const LOX_DOWN = rail({ name: 'loxDown', lift: K.R_LIFT, noSkirt: true, fl0: 1, fl1: 1, pts: EP.loxDown.map(([x, ly, z]) => [x, RY(3, ly), z]) });
   // (2026-12-02, the fuel tanks as a building: from the tank's inside on under the fuel tanks' floor, up through a hatch at the
@@ -3296,9 +3301,12 @@ const SIM = (function () {
       if (r === RAMP_P && !hatchOpen(w)) continue;         // and the tank's hatch under this one
       if (r === LOAD && !hallOpen(w)) continue;            // and the hall's gate across the loading ramp
       if (r.rk >= 0 && !rocketOpen(w, r.rk)) continue;      // and the rocket's across theirs
-      const c = crossed(gt[0][0], gt[0][1], gt[1][0], gt[1][1], w.px, w.py, w.x, w.y);
+      // (a preGate mouth, the LOX line's: the ball as it was before this step's collisions, so a wall's end just past the line
+      // can not turn back a ball that crossed it)
+      const pre = r.preGate && w.qx != null, x1 = pre ? w.qx : w.x, y1 = pre ? w.qy : w.y;
+      const c = crossed(gt[0][0], gt[0][1], gt[1][0], gt[1][1], w.px, w.py, x1, y1);
       if (!c) continue;
-      const vin = w.vx * r.t0[0] + w.vy * r.t0[1];
+      const vin = (pre ? w.qvx : w.vx) * r.t0[0] + (pre ? w.qvy : w.vy) * r.t0[1];
       // (a ball that just rolled back out does not ride again at once; but a solid ramp's mouth is its only way in, so
       // there it rides: on the table it would be inside the ramp)
       if (vin > 0 && (w.gateCool !== r.id || (r.solid && K.SOLID_RAMPS))) {
@@ -3462,6 +3470,7 @@ const SIM = (function () {
     const sp = Math.hypot(w.vx, w.vy);
     if (sp > K.VMAX) { w.vx *= K.VMAX / sp; w.vy *= K.VMAX / sp; }
     w.x += w.vx * DT; w.y += w.vy * DT;
+    w.qx = w.x; w.qy = w.y; w.qvx = w.vx; w.qvy = w.vy;     // (the ball before this step's collisions: a preGate mouth's view)
     w.lastTouch = collide(w);
     trackRoom(w);
     // the gantry's ladder: a ball through its gap drops to the playfield below (the rescue station)

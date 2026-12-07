@@ -532,15 +532,24 @@ const GAUS = () => S.STANDS.map((t, i) => (t[7] === 'gauge' ? i : -1)).filter((i
   run(w, 4, (q) => q.rail < 0 && q.fl === 1); ok(w.rail < 0 && w.fl === 1 && w.room === 3 && w.stats.rocketHits === 0 && w.stats.necksR[0] === 0, 'before liftoff the LOX line takes the ball all the same (no gate): its fork turns it down onto the skirt'); }
 { // (engines build, 2026-12-07: the LOX line's mouth takes every ball that crosses its line, at any angle: the flare's walls stand
   // clear of it. Its first flare began 17 along the climbing path, 14.1 in plan past the line, and turned away balls at the
-  // mouth's edges coming in at an angle: of 1,002 flips from the cradles 142 rode, against 204 with no flare)
+  // mouth's edges coming in at an angle: of 1,002 flips from the cradles 142 rode, against 204 with no flare. 23:15: and at speed,
+  // a ball crossing at the mouth's end could meet a wall's end in the very step it crossed (VMAX / HZ is 6.25): so three speeds,
+  // the fastest near VMAX; the mouth judges the step by the ball before its collisions, preGate. A ball counts when it crosses
+  // the mouth by the game's own rule, crossed(): the step that crosses the line ENDS within the mouth's span. Two of the 225 cross
+  // the line inside the span and end the step 0.3 past its end, heading out at 40 degrees: the mouth without a flare passes them
+  // by too (the port, 174aad4: 223 of 225, the same two))
   const r = S.RAMP_E, y0 = S.ROOMS[3].y0, [g0, g1] = r.gate, gl = Math.hypot(g1[0] - g0[0], g1[1] - g0[1]), nx = (g1[0] - g0[0]) / gl, ny = (g1[1] - g0[1]) / gl;
-  let n = 0, rode = 0; const missed = [];
-  for (let u = -(r.mouth - 2); u <= r.mouth - 2 + 1e-6; u += 4) for (const deg of [-40, -20, 0, 20, 40]) {
+  let n = 0, rode = 0, all = 0; const missed = [];
+  const side = (x, y) => (g1[0] - g0[0]) * (y - g0[1]) - (g1[1] - g0[1]) * (x - g0[0]), span = (x, y) => ((x - g0[0]) * (g1[0] - g0[0]) + (y - g0[1]) * (g1[1] - g0[1])) / (gl * gl);
+  for (const sp of [700, 1800, 2900]) for (let u = -(r.mouth - 2); u <= r.mouth - 2 + 1e-6; u += 4) for (const deg of [-40, -20, 0, 20, 40]) {
     const a = deg * Math.PI / 180, dx = r.t0[0] * Math.cos(a) - r.t0[1] * Math.sin(a), dy = r.t0[0] * Math.sin(a) + r.t0[1] * Math.cos(a);
-    const px = r.X[0] + nx * u, py = r.Y[0] + ny * u, w = rocketAt(3, px - dx * 30, py - y0 - dy * 30, dx * 700, dy * 700); let got = false; n++;
-    run(w, 0.4, (q) => { if (q.rail === r.id) got = true; return got || q.phase !== 'play'; });
-    if (got) rode++; else missed.push(u.toFixed(0) + ' at ' + deg); }
-  ok(rode === n, 'the LOX line\'s mouth takes every ball crossing its line, across its width at up to 40 degrees off straight: ' + rode + ' of ' + n + ' ride' + (missed.length ? ' (turned away: ' + missed.join(', ') + ')' : '') + '; its flare\'s walls begin ' + r.flareS + ' up the path'); }
+    const px = r.X[0] + nx * u, py = r.Y[0] + ny * u, w = rocketAt(3, px - dx * 30, py - y0 - dy * 30, dx * sp, dy * sp); let got = false, inSpan = null; all++;
+    run(w, 0.4, (q) => { if (q.rail === r.id) got = true;
+      else if (inSpan == null && q.qx != null && (side(q.px, q.py) > 0) !== (side(q.qx, q.qy) > 0)) { const t = span(q.qx, q.qy); inSpan = t >= 0 && t <= 1; }
+      return got || q.phase !== 'play'; });
+    if (got || inSpan) n++;
+    if (got) rode++; else if (inSpan) missed.push(u.toFixed(0) + ' at ' + deg + ' deg, ' + sp); }
+  ok(rode === n && n >= all - 2, 'the LOX line\'s mouth takes every ball that crosses it, across its width, at up to 40 degrees off straight and at 700, 1,800 and 2,900 a second: ' + rode + ' of ' + n + ' ride (of ' + all + ' rolled, ' + (all - n) + ' end their crossing step past the mouth\'s end)' + (missed.length ? ' (turned away: ' + missed.slice(0, 12).join('; ') + (missed.length > 12 ? '...' : '') + ')' : '') + '; its flare\'s walls begin ' + r.flareS + ' up the path'); }
 { // the fork turns up only FORK_T after liftoff (the hatch is opening till then): the same shot reaches the fork about 1 s in
   const r = S.RAMP_E, shotAt = (lift) => { const w = rocketAt(3, r.X[0] - r.t0[0] * 50, r.Y[0] - S.ROOMS[3].y0 - r.t0[1] * 50, r.t0[0] * 900, r.t0[1] * 900);
     w.g.drillR[0] = [0, 0, 0]; w.g.igniteAt = 0; w.g.gateRAt[0] = w.g.liftAt = w.t + lift; let forkT = -1;
