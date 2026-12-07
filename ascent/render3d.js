@@ -8276,12 +8276,15 @@ function* createGen(o, CS) {
   // callback: it landed 1.5 s after loading). Now: each part is taken as it stands when the build starts (so the slices that follow
   // see the room as it was then), a part whose box lies wholly outside the room is passed over (none of its triangles would count),
   // and the rest is built ~6 ms at a time. If the ball gets to the room first, what is left is built then, in one go.
+  // (2026-12-07) The slices start as soon as the 3D is built (create()'s end), not at an idle moment. A game that starts in this
+  // room (only the test link ?start=tanks does) waits for the field before its first frame (BOOT.ride), so that frame never
+  // builds it in one go (it did: 1.1-1.2 s of the phone's 1.7-1.8 s first frame, round 3).
   let RIDE4 = null; const RIDE = { gen: null, ms: 0, max: 0, n: 0, sync: 0, at: 0, parts: 0, skipped: 0 };
   function rideSlice() {
     if (RIDE4) return; const t0 = performance.now(); if (!RIDE.gen) RIDE.gen = rideGen();
     let r; do r = RIDE.gen.next(); while (!r.done && performance.now() - t0 < 6);
     const dt = performance.now() - t0; RIDE.ms += dt; RIDE.max = Math.max(RIDE.max, dt); RIDE.n++;
-    if (r.done) { RIDE4 = r.value; RIDE.at = performance.now(); } else setTimeout(rideSlice, 0);
+    if (r.done) { RIDE4 = r.value; RIDE.at = performance.now(); if (BOOT.ride && BOOT.cpDone && BOOT.texDone) bootDone(); } else setTimeout(rideSlice, 0);
   }
   function rideField4() {
     const t0 = performance.now(); if (!RIDE.gen) RIDE.gen = rideGen();
@@ -8478,7 +8481,7 @@ function* createGen(o, CS) {
   // one; without it, each is waited for in its own task, so the page still draws between. Until then the page shows its wash
   // (play.js waits on `ready`); after 25 s it draws anyway. ?boot=0: the old way, every shader built in the first frame.
   const BOOT = { on: QV('boot', 1) !== 0, ready: false, started: false, t0: 0, units: null, cps: [], goes: 0, issueMs: 0, issueMax: 0, ext: false, waitMs: 0, linkN: 0, linkMs: 0, linkMax: 0, forced: false, readyAt: 0, firstDraw: 0,
-    cpDone: false, tex: null, texSeen: null, texDone: false, texN: 0, texMs: 0, texMax: 0, texSlow: [], texAt: 0 };
+    cpDone: false, tex: null, texSeen: null, texDone: false, texN: 0, texMs: 0, texMax: 0, texSlow: [], texAt: 0, ride: false };
   if (!BOOT.on) BOOT.ready = true;
   function bootIssue() {
     const t0 = performance.now(), rt = FX.on ? FX.rt : null;
@@ -8519,7 +8522,8 @@ function* createGen(o, CS) {
     const dt = performance.now() - t0; BOOT.linkN++; BOOT.linkMs += dt; BOOT.linkMax = Math.max(BOOT.linkMax, dt);
     setTimeout(() => bootLink(P), 0);
   }
-  function bootDone() { if (BOOT.ready) return; BOOT.ready = true; BOOT.readyAt = performance.now() - BOOT.t0; }
+  // (2026-12-07: a game started in the fuel tanks waits for the ride field too, unless the 25 s are up)
+  function bootDone() { if (BOOT.ready || (BOOT.ride && !RIDE4 && !BOOT.forced)) return; BOOT.ready = true; BOOT.readyAt = performance.now() - BOOT.t0; }
   function bootStart() {
     BOOT.started = true; BOOT.t0 = performance.now(); BOOT.ext = !!renderer.extensions.get('KHR_parallel_shader_compile');
     const units = [], cnt = (o) => { let n = 0; o.traverse((q) => { if (q.material) n++; }); return n; };
@@ -8531,7 +8535,7 @@ function* createGen(o, CS) {
   function render(w, v) {
     // (the shaders first: nothing is drawn until they are built; see BOOT)
     // (the shadows set up first: they change the parts' materials, and the shaders built must be the ones drawn)
-    if (!BOOT.ready) { if (!BOOT.started) { if (v) setView(v); if (SHD.on && !SHD.done) shadowSetup(); bootStart(); } return; }
+    if (!BOOT.ready) { if (!BOOT.started) { if (v) setView(v); if (SHD.on && !SHD.done) shadowSetup(); BOOT.ride = !!(TNKm && w.room === 4); bootStart(); } return; }
     const c0 = performance.now();
     // (2026-12-05: a lower picture quality, chosen on a slow machine at the end of the last frame, takes effect here, before this
     // frame is drawn: resizing the canvas clears it, and done after a draw it left that frame blank)
@@ -9163,9 +9167,8 @@ function* createGen(o, CS) {
       return [...by.values()].map(({ m, n, inst, cast, z }) => ({ col: '#' + m.color.getHexString(), type: m.type, metal: +m.metalness.toFixed(2), rough: +m.roughness.toFixed(2), map: !!m.map, em: +(m.emissiveIntensity || 0).toFixed(2), tr: m.transparent ? +m.opacity.toFixed(2) : 1, env: m.envMap === SHD.env ? 'cab' : m.envMap === ballEnv ? 'ball' : m.envMap ? 'own' : '-', coat: !!(m.userData.shCoat || m.clearcoat > 0), n, inst, cast, rooms: [...new Set(z)].sort().join('') })); },
     _scene: scene, _roomMats: roomMats, _lights: { key }, _camera: camera,
   };
-  // (load item 4) The wait for an idle moment starts once the build is over: built in slices, the build has idle moments of its own,
-  // and the field must not be taken from a room half built
-  if (TNKm && typeof window !== 'undefined') (window.requestIdleCallback || ((f) => setTimeout(f, 1500)))(rideSlice, { timeout: 4000 });
+  // (2026-12-07) the ride field's slices start as the build ends (they waited for an idle moment: on an iPhone, 1.5 s later)
+  if (TNKm && typeof window !== 'undefined') setTimeout(rideSlice, 0);
   return { layout, render, project, stats, renderer, setView, FX, measure, get painted() { return painted.slice(); }, get view() { return Object.assign({}, view); }, get ready() { return BOOT.ready; } };
 }
 
