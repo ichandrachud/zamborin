@@ -572,6 +572,9 @@ const rocketAt = (room, x, ly, vx, vy) => { const w = S.create({ seed: 4, stage:
   R.enterRail(w, S.RAMP_T, 700); run(w, 8, (q) => q.room === 5 && q.rail < 0);
   ok(open && w.room === 5 && w.g.M[4].passed[3] >= 0, 'Staging, the exam: the lit bolt, the pump, the vent open the way at once; up the feed line through the ring passes it'); }
 { const r = S.RAMP_T, w = rocketAt(4, 300, 500); w.g.drillR[1] = [0, 0, 0]; w.g.gateRAt[1] = 0; R.enterRail(w, r, 600);
+  // (trio-div, 2026-12-08: the feed line's foot is a floor chute now, ridden on the ball's own speed; this check is about
+  // staging, so the ride starts out of the riser kicker, past the chute)
+  if (r.kickS != null) { w.rs_ = r.kickS + 1; w.feedDone = true; }
   let wAt = -1; run(w, 8, (q) => { if (q.room === 5 && wAt < 0) wAt = q.t; return q.rail < 0; });
   ok(w.g.staged && w.room === 5 && Math.abs(w.g.stageAt - wAt) < 0.01 && w.notes.some((n) => n.text === 'Staging'), 'riding up into the capsule is staging (the first stage falls away)');
   const f0 = S.weight(w); hold(w, K.FLOAT_T - (w.t - w.g.stageAt) - 0.1); const f1 = S.weight(w); hold(w, 0.2 + K.UPPER_RAMP);
@@ -857,8 +860,37 @@ const tanks = (x, ly, vx, vy, fl) => { const w = rocketAt(4, x, ly, vx, vy); w.g
     const w = tanks(x, ly, (rnd() - 0.5) * 400, (rnd() - 0.5) * 300, 1); run(w, 40, (q) => q.rail === S.SPILLW.id || q.fl === 0); nud += w.stats.nudges; if (w.rail === S.SPILLW.id) out++; }
   ok(n === 60 && out === n && nud === 0, 'the fuel deck: ' + n + ' balls dropped all over it all leave by the spillway, into the valve (' + out + '), none stuck'); }
 { // the feed line, before the separation is armed: out of the riser's side onto the deck (a ride: its ladder's first rung)
-  const r = S.RAMP_T, w = tanks(r.X[0] - r.t0[0] * 40, r.Y[0] - S.ROOMS[4].y0 - r.t0[1] * 40, r.t0[0] * 700, r.t0[1] * 700);
+  // (trio-div, 2026-12-08: up the floor chute on its own speed, so a shot of 1,000, a flipper's (700 was the pumped line's))
+  const r = S.RAMP_T, v = r.chute ? 1000 : 700, w = tanks(r.X[0] - r.t0[0] * 40, r.Y[0] - S.ROOMS[4].y0 - r.t0[1] * 40, r.t0[0] * v, r.t0[1] * v);
   run(w, 6, (q) => q.rail < 0 && q.fl === 1); ok(w.fl === 1 && w.room === 4 && w.g.F.rung === 1 && w.stats.feeds === 1, 'the feed line before the separation is armed: up the right side and out of the riser onto the deck (a ladder rung)'); }
+// THE FEED CHUTE and THE RISER KICKER (trio-div, 2026-12-08, Space Cadet's division): the way up's foot is a floor chute up the
+// right wall, ridden on the ball's own speed, to a kicker at the riser's foot that holds the ball and fires it up the riser.
+// (Each nulled in trio-div's tools/chute-null.js: the hold taken away, the pumped line put back, the walls taken away)
+if (S.RAMP_T.chute) {
+  const r = S.RAMP_T, y4 = S.ROOMS[4].y0, shoot = (v) => tanks(r.X[0] - r.t0[0] * 40, r.Y[0] - y4 - r.t0[1] * 40, r.t0[0] * v, r.t0[1] * v);
+  { const w = shoot(1000); let inCup = 0, z = 0, cup = false; run(w, 6, (q) => { if (q.rail === r.id && q.feedHold >= 0) { cup = true; inCup += 1 / HZ; z = Math.max(z, Math.abs(q.z)); } return q.rail === r.id && q.rs_ > r.kickS + 60; });
+    ok(cup && inCup >= 0.3 && Math.abs(inCup - K.KICK_HOLD) < 2.5 / HZ && z < 0.5 && w.rail === r.id && w.rv >= K.R_LIFT - 1, 'the feed chute: a flipper\'s shot (1,000) rolls up it on the floor into the kicker\'s cup, is held there ' + inCup.toFixed(3) + ' s (K.KICK_HOLD ' + K.KICK_HOLD + '; a visible pause, 0.3 s or more), then fired up the riser at ' + w.rv.toFixed(0)); }
+  { const w = shoot(450); let cup = false, rode = false; run(w, 4, (q) => { if (q.rail === r.id) rode = true; if (q.rail === r.id && q.feedHold >= 0) cup = true; return rode && q.rail < 0 && q.vy > 0; });
+    ok(rode && !cup && w.rail < 0 && w.fl === 0 && w.g.F.rung === 0 && (w.stats.chuteFails || 0) === 1 && w.y > r.Y[0], 'the feed chute: a weak shot (450) rolls up part of the way and back out of its mouth onto the floor (no rung, no kick)'); }
+  { // nothing gets into the chute but through its mouth: balls dropped on the floor beside it, both sides (seeded), none is ever
+    // inside its walls while free (its centre within 14 of the line, from where the side rails end to the cup)
+    let seed = 7, n = 0, inside = 0; const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
+    const near = (x, y) => { let b = 1e9; for (let i = 0; i < r.n; i++) { if (r.S[i] < 30 || r.S[i] > r.kickS) continue; b = Math.min(b, Math.hypot(r.X[i] - x, r.Y[i] - y)); } return b; };
+    for (let k = 0; k < 400 && n < 80; k++) { const sv = 30 + rnd() * (r.kickS - 30), p = S.railPos(r, sv), q = S.railPos(r, sv + 1), dx = q[0] - p[0], dy = q[1] - p[1], dl = Math.hypot(dx, dy) || 1, side = rnd() < 0.5 ? 1 : -1, off = 44 + rnd() * 40;
+      const x = p[0] + dy / dl * off * side, y = p[1] - dx / dl * off * side; if (x < 60 || x > 545 || !S.SEG.every((g) => { if (g[7] === 1) return true; const ex = g[2] - g[0], ey = g[3] - g[1], l2 = ex * ex + ey * ey || 1, t = Math.max(0, Math.min(1, ((x - g[0]) * ex + (y - g[1]) * ey) / l2)); return Math.hypot(x - g[0] - t * ex, y - g[1] - t * ey) > K.R + g[6] + 1; })) continue;
+      n++; const w = tanks(x, y - y4, (rnd() - 0.5) * 1200, (rnd() - 0.5) * 1200); run(w, 3, (q) => { if (q.rail < 0 && q.hold < 0 && q.fl === 0 && near(q.x, q.y) < 14) { inside++; return true; } return false; }); }
+    ok(n === 80 && inside === 0, 'the feed chute: ' + n + ' balls thrown about on the floor beside it, none ever inside its walls but by its mouth (' + inside + ')'); }
+}
+// KICKBACKS BEHIND GATES (trio-div, 2026-12-08): a flap across each outlane (play.js kbGates). From each side: a ball falling
+// into the outlane passes it (from 25 over it; the deflector is over that); a ball coming back up the outlane without a kick is stopped by it; the ball its armed kickback
+// throws back up goes out through it into the room. mk(x, ly, vx, vy) makes a world in the room with the ball there
+const kbChecks = (room, ids, mk, name) => { const y0 = S.ROOMS[room].y0;
+  for (const gi of ids) { const G = S.GATES[gi], gy = G.a[1] - y0, cx = (G.a[0] + G.b[0]) / 2, sd = S.KICKS[G.kick].side;
+    let low = 0; { const w = mk(cx, gy - 25, 0, 300); w.g.kick = [0, 0]; run(w, 1.5, (q) => { low = Math.max(low, q.y - y0); return q.y - y0 > gy + 30; }); }
+    let high = 1e9; { const w = mk(cx, gy + 45, 0, -900); w.g.kick = [0, 0]; run(w, 0.6, (q) => { high = Math.min(high, q.y - y0); return false; }); }
+    let out = 1e9, kicked = false; { const w = mk(cx, gy + 60, 0, 250); w.g.kick = [1, 1]; run(w, 1.5, (q) => { if (q.kickT[G.kick] >= 0) kicked = true; if (kicked) out = Math.min(out, q.y - y0); return kicked && q.y - y0 < gy - 30; }); }
+    ok(low > gy + 30 && high >= gy && kicked && out < gy - 30, name + ': the ' + ['left', 'right'][sd] + ' kickback behind its gate (' + gy + ' down): a ball falling in passes it (to ' + low.toFixed(0) + '), one coming back up unkicked stops under it (' + high.toFixed(0) + '), the kicked ball goes out through it (to ' + out.toFixed(0) + ')'); } };
+if (S.TNK.kbGates) kbChecks(4, S.TNK.kbGates, (x, ly, vx, vy) => tanks(x, ly, vx, vy), 'the fuel tanks');
 { // the way in from the engines: up through the hatch at the top of the left inlane
   const w = tanks(300, 500); R.enterRail(w, S.RAMP_E2, 400); run(w, 4, (q) => q.rail < 0 && q.y - S.ROOMS[4].y0 > 820);
   ok(w.rail < 0 && w.room === 4 && w.x > 88 && w.x < 200, 'the way in from the engines: up through the hatch at the top of the left inlane, to the left flipper (' + w.x.toFixed(0) + ')'); }
@@ -881,7 +913,8 @@ console.log('solid ramps');
     for (let i = 0; i < r.n; i++) if (r.Z[i] < K.RAMP_CLEAR && r.S[i] > r.lowIn && r.S[i] < r.lowOut && r !== S.TUBE) { bad.push(r.name + '@' + r.S[i].toFixed(0)); break; } }
   // (the capsule's orbit since 2026-12-05 is a trough sunk in the floor and a ride under the window's glass, walled by curbs: no
   // longer a ramp over the table)
-  ok(bad.length === 0 && S.RAILS.filter((r) => r.solid).length === (S.DOCKR ? 11 : 10), 'every ramp (the loop the eighth, the gym\'s running track the ninth, the capsule\'s life support ramp the tenth, its docking ramp the eleventh (model B); the hoist, its feed, the lines under the floors and the capsule\'s orbit are lifts) is ' + K.RAMP_CLEAR + ' over the table except at its walled ends' + (bad.length ? ' (low: ' + bad.join(', ') + ')' : '')); }
+  // (trio-div, 2026-12-08: the fuel tanks' feed line is a floor chute to a kicker now (its own checks), not a ramp)
+  ok(bad.length === 0 && S.RAILS.filter((r) => r.solid).length === (S.DOCKR ? 11 : 10) - (S.RAMP_T.chute ? 1 : 0), 'every ramp (the loop the eighth, the gym\'s running track the ninth, the capsule\'s life support ramp the tenth, its docking ramp the eleventh (model B); the hoist, its feed, the lines under the floors and the capsule\'s orbit are lifts) is ' + K.RAMP_CLEAR + ' over the table except at its walled ends' + (bad.length ? ' (low: ' + bad.join(', ') + ')' : '')); }
 // a ball thrown at a ramp's low end, square to it, from each side that has room: it comes back, never through
 const sideOf = (r, sv) => { const p = S.railPos(r, sv), q = S.railPos(r, sv + 3), a = S.railPos(r, sv - 3), tx = q[0] - a[0], ty = q[1] - a[1], l = Math.hypot(tx, ty); return { p, nx: ty / l, ny: -tx / l }; };
 const clearAt = (x, y, rid) => S.SEG.every((g) => { if (g[5] === -2) return true; const dx = g[2] - g[0], dy = g[3] - g[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - g[0]) * dx + (y - g[1]) * dy) / l2)); return Math.hypot(x - g[0] - t * dx, y - g[1] - t * dy) > K.R + g[6] + 2; })

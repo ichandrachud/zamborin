@@ -4934,8 +4934,12 @@ function* createGen(o, CS) {
     const RT = SIM.RAMP_T, FORK = RT.forkS;
     let sRing = RT.L; for (let i = 0; i < RT.n; i++) if (RT.Y[i] < F4(-26)) { sRing = RT.S[i]; break; }
     TNKB.feedRing = sRing;
+    // (trio-div, 2026-12-08: the girder from the mouth to the riser goes. The floor chute and its kicker are below (THE FEED
+    // CHUTE); the girder is only the riser's channel now, from where the kicker's throw comes over into it (sG) to the ring)
+    const sG = RT.kickS != null ? (() => { for (let i = 0; i < RT.n; i++) if (RT.S[i] > RT.kickS && RT.Y[i] <= F4(181)) return RT.S[i]; return 0; })() : 0;
+    TNKB.girderS = sG;
     {
-      const all = rp(RT, 3, 0, sRing), plan = all.map((p) => [p[0], p[1]]), n = all.length, Lr = laterals(plan, false);
+      const all = rp(RT, 3, sG, sRing), plan = all.map((p) => [p[0], p[1]]), n = all.length, Lr = laterals(plan, false);
       const ORANGE = rimShade(std({ color: 0xC8501E, roughness: 0.42, metalness: 0.35 }), 0.45), WEB = std({ color: 0x8A3412, roughness: 0.5, metalness: 0.3 });
       // (its clear half width the physics' skirt's, a little wider between the gate's posts. Its walls held in to the physics
       // (holdIn): under a ball's height their outer face no farther out than the skirt's and the side rails' walls, the girder's
@@ -4985,8 +4989,8 @@ function* createGen(o, CS) {
         lput(ORANGE, placed(new CylinderGeometry(r, r, Math.max(0.05, q.zt - q.zBase), 16), x, y, (q.zt + q.zBase) / 2)); lput(ORANGE, placed(new SphereGeometry(r, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), x, y, q.zt)); }
       // (its glowing groove: with the floor, above, in two pieces round the hole)
       if (!HOLE) { const gg = new GB(); sweepFaces(gg, plan, (i) => boxProf(1.1, ga[i].zb - 0.2, ga[i].zb + 0.35)); addM(gg.geo(), std({ color: 0x3A1206, emissive: new Color('#FF7A3A'), emissiveIntensity: 1.2, roughness: 0.4 })); }
-      // the mouth: a steel lip on the floor before it; the way up's arrows aim at it (TNKB.neckB)
-      { const p0 = all[0], q0 = all[3], dl = Math.hypot(q0[0] - p0[0], q0[1] - p0[1]), d0 = [(q0[0] - p0[0]) / dl, (q0[1] - p0[1]) / dl], n0 = [-d0[1], d0[0]], w0 = wIn(0) + 6;
+      // the mouth: a steel lip on the floor before it; the way up's arrows aim at it (TNKB.neckB) (trio-div: the chute's, below)
+      if (!sG) { const p0 = all[0], q0 = all[3], dl = Math.hypot(q0[0] - p0[0], q0[1] - p0[1]), d0 = [(q0[0] - p0[0]) / dl, (q0[1] - p0[1]) / dl], n0 = [-d0[1], d0[0]], w0 = wIn(0) + 6;
         const lip = [[p0[0] + n0[0] * (w0 + 2), p0[1] + n0[1] * (w0 + 2)], [p0[0] - n0[0] * (w0 + 2), p0[1] - n0[1] * (w0 + 2)], [p0[0] - n0[0] * (w0 - 4) - d0[0] * 9, p0[1] - n0[1] * (w0 - 4) - d0[1] * 9], [p0[0] + n0[0] * (w0 - 4) - d0[0] * 9, p0[1] + n0[1] * (w0 - 4) - d0[1] * 9]];
         { const g = new GB(); filletPrism(g, cleanPoly(roundPoly(lip, 4, 6)), 0, 0.8, 0.6, { dome: 0.3 }); addM(g.geo(), std({ color: 0x59636E, metalness: 0.85, roughness: 0.32 })); }
         TNKB.neckB = { tip: [p0[0] - d0[0] * 24, p0[1] - d0[1] * 24], d: d0 }; }
@@ -5002,19 +5006,63 @@ function* createGen(o, CS) {
       for (let i = 2; i < n; i += 3) { const p = all[i], z = p[2]; if (z < 6) continue; for (const sd of [1, -1]) for (const hh of [z - 1.5, z - 12]) { const q = ga[i], h = q.h[sd]; if (hh < q.zBase + 1 || hh > q.zt) continue; const held = h.bLow < h.b - 0.05 && hh < h.hs + 1.5; if (held) continue; const o = h.b + 0.6, rx = p[0] + Lr[i][0] * sd * o, ry = p[1] + Lr[i][1] * sd * o; if (touches(rx, ry, 1.2, hh - 1.2, hh + 1.2)) continue;
         bake(rv, new SphereGeometry(1.2, 8, 5), p[0] + Lr[i][0] * sd * o, p[1] + Lr[i][1] * sd * o, hh); } }
       // its three staging lamps, set into the girder's outer flange where it leaves the floor (lit as the separation arms)
-      { const i = Math.max(0, all.findIndex((p) => p[3] >= RT.lowIn + 20)), p = all[i]; TNKB.stage = [-11, 0, 11].map((o) => { const t2 = all[Math.min(n - 1, i + 1)], dx = t2[0] - p[0], dy = t2[1] - p[1], dl = Math.hypot(dx, dy) || 1, m = LAMPM('#FF6B5C', 0.05), sp = new Mesh(new SphereGeometry(3.2, 14, 10), m);
+      if (!sG) { const i = Math.max(0, all.findIndex((p) => p[3] >= RT.lowIn + 20)), p = all[i]; TNKB.stage = [-11, 0, 11].map((o) => { const t2 = all[Math.min(n - 1, i + 1)], dx = t2[0] - p[0], dy = t2[1] - p[1], dl = Math.hypot(dx, dy) || 1, m = LAMPM('#FF6B5C', 0.05), sp = new Mesh(new SphereGeometry(3.2, 14, 10), m);
         const hc = ga[i].h[1], oc = (hc.a + hc.b) / 2; sp.position.set(WX(p[0] + dx / dl * o + Lr[i][0] * oc), ga[i].zt + (hc.b - hc.a) / 2 - 0.6, WZ(p[1] + dy / dl * o + Lr[i][1] * oc)); scene.add(sp); return m; }); }
       // its columns: steel, an I in section, a base plate flush on the floor (under 1: a ball rolls over it), where it stands up off the floor
       // (none where a ball reaches it: the first inside the walled stretch, its web clear of the wall across it at lowIn. None
       // inside the riser, which holds the girder up there: since 2026-12-05 the shaft under the hole is open, and one stood in it)
-      for (let s0 = 64; s0 < sRing - 20; s0 += 85) { const i = all.findIndex((p) => p[3] >= s0); if (i < 0) continue; const p = all[i], z = p[2]; if (z < 34 || inPoly(TK.riser, p[0], p[1]) || touches(p[0], p[1], 8, 0, z - 16)) continue;
+      // (trio-div: the girder stands on the riser from end to end now, so it has no columns: one stood at its far end, past the
+      // riser's top, where the line dips under the capsule's floor, and the ball went through it)
+      for (let s0 = 64; s0 < sRing - 20; s0 += 85) { if (sG) break; const i = all.findIndex((p) => p[3] >= s0); if (i < 0) continue; const p = all[i], z = p[2]; if (z < 34 || inPoly(TK.riser, p[0], p[1]) || touches(p[0], p[1], 8, 0, z - 16)) continue;
         const th = Math.atan2(-(all[Math.min(n - 1, i + 1)][1] - p[1]), all[Math.min(n - 1, i + 1)][0] - p[0]);
         for (const [w, d] of [[14, 2.2], [2.4, 10]]) { const m = new Mesh(new RoundedBoxGeometry(w, z - 16, d, 2, 0.8), std({ color: 0x4A535C, metalness: 0.7, roughness: 0.38 }));      // (its edges rounded, 2026-12-04)
         m.position.set(WX(p[0]), (z - 16) / 2, WZ(p[1])); m.rotation.y = th + Math.PI / 2; scene.add(m); }
         bake(std({ color: 0x3A424A, metalness: 0.7, roughness: 0.4 }), new RoundedBoxGeometry(22, 0.9, 22, 2, 0.4), p[0], p[1], 0.45); }
       for (let i = 1; i < n; i++) { const a = all[i - 1], b = all[i]; if (b[2] > 8) shadowSeg.push([a[0], a[1], b[0], b[1], (a[2] + b[2]) / 2, 2 * W + 18, 0.2]); }
-      inv('guide', 430, F4(360), 'feed line (girder bridge)');
+      inv('guide', 530, F4(150), sG ? 'feed line (the riser\'s girder)' : 'feed line (girder bridge)');
       TNKB.info.feed = { lowIn: +RT.lowIn.toFixed(1), ring: +sRing.toFixed(1), fork: +FORK.toFixed(1) };
+    }
+    // ======== THE FEED CHUTE and THE RISER KICKER (trio-div, 2026-12-08, Space Cadet's division: the way up is a floor chute
+    // up the right wall ending in a kicker). The chute's two walls on the floor, orange as the feed line was, on the physics'
+    // own lines (SIM.TNK.chute, R + 4 out, radius 2: their faces at 17 and 21 off the ball's path), from the mouth's gate posts
+    // along its side rails, up the chute and round the cup's far side as ONE wall; rounded tops, a stadium in section. Its
+    // ladder's lamps are the floor's inserts between them (buildTanks). THE CUP at the chute's end: a dark well in a chrome
+    // ring, an amber ring lit while it holds the ball, the kicker's chrome plunger in it, rising as it fires the ball straight
+    // up into the girder's channel. The three STAGING lamps stand on the chute's outer wall before the cup ========
+    if (sG && SIM.TNK.chute) {
+      const CH = SIM.TNK.chute, g0 = RT.gate, t0 = RT.t0, SR = 24;
+      const ORG = rimShade(std({ color: 0xC8501E, roughness: 0.42, metalness: 0.35 }), 0.45), HW = 5, ZT = 24;
+      const dens = (U) => { const o = []; for (let i = 0; i < U.length; i++) { const a = U[i]; o.push(a); if (i < U.length - 1) { const b = U[i + 1], d = Math.hypot(b[0] - a[0], b[1] - a[1]), k = Math.ceil(d / 3); for (let j = 1; j < k; j++) o.push([a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k]); } } return o; };
+      const nose = (e, hw) => { lput(ORG, placed(new CylinderGeometry(hw, hw, ZT - hw, 16), e[0], e[1], (ZT - hw) / 2)); lput(ORG, placed(new SphereGeometry(hw, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), e[0], e[1], ZT - hw)); };
+      // the chute's wall: ONE wall up one side, round the cup and down the other, on the physics' line (22 out, 10 thick)
+      const Ur = dens(CH.L.concat(CH.cap.slice(1, -1)).concat(CH.R.slice().reverse()));
+      { const g = new GB(); sweepFaces(g, Ur, () => pillProf(HW, -HW, ZT), { smooth: true }); lput(ORG, g.geo()); }
+      nose(Ur[0], HW); nose(Ur[Ur.length - 1], HW);
+      // the mouth's side rails, thin as the physics' (radius 2): from each gate post along the line's first heading, SR long,
+      // into the wall's end
+      for (const [g, e] of [[g0[0], CH.L[0]], [g0[1], CH.R[0]]]) { const P = dens([g, [g[0] + t0[0] * SR, g[1] + t0[1] * SR], e]), gb = new GB(); sweepFaces(gb, P, () => pillProf(2, -2, ZT - 3), { smooth: true }); lput(ORG, gb.geo()); }
+      for (let i = 1; i < Ur.length; i++) { const a = Ur[i - 1], b = Ur[i]; shadowSeg.push([a[0], a[1], b[0], b[1], ZT / 2, 2 * HW + 4, 0.25]); }
+      // the mouth: a steel lip on the floor before it; the way up's arrows aim at it (TNKB.neckB)
+      { const p0 = [RT.X[0], RT.Y[0]], d0 = t0, n0 = [-d0[1], d0[0]], w0 = RT.mouth + 4;
+        const lip = [[p0[0] + n0[0] * (w0 + 2), p0[1] + n0[1] * (w0 + 2)], [p0[0] - n0[0] * (w0 + 2), p0[1] - n0[1] * (w0 + 2)], [p0[0] - n0[0] * (w0 - 4) - d0[0] * 9, p0[1] - n0[1] * (w0 - 4) - d0[1] * 9], [p0[0] + n0[0] * (w0 - 4) - d0[0] * 9, p0[1] + n0[1] * (w0 - 4) - d0[1] * 9]];
+        // (sunk flush: the chute runs on the floor here, so the ball rolls over the lip's whole width, not lifted off it)
+        { const g = new GB(); filletPrism(g, cleanPoly(roundPoly(lip, 4, 6)), -0.75, 0.05, 0.6, { dome: 0.3 }); lput(std({ color: 0x59636E, metalness: 0.85, roughness: 0.32 }), g.geo()); }
+        TNKB.neckB = { tip: [p0[0] - d0[0] * 24, p0[1] - d0[1] * 24], d: d0 }; }
+      // THE CUP and THE KICKER
+      { const cp = SIM.railPos(RT, RT.kickS), cx = cp[0], cy = cp[1];
+        // all three lie flush with the floor (the ball rolls over them into the cup; a raised chrome rim put it through 1.7 px
+        // of steel), drawn over it by polygon offset
+        const PO = (m) => { m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; return m; };
+        bake(PO(std({ color: 0x0C0F12, roughness: 0.9, metalness: 0.1 })), flat(new CircleGeometry(16.6, 40)), cx, cy, 0.02);
+        bake(PO(M.chrome.clone()), flat(new RingGeometry(15.6, 18.4, 48)), cx, cy, 0.04);
+        const ringM = PO(LAMPM('#FFB43C', 0.15)); bake(ringM, flat(new RingGeometry(11.5, 14.5, 36)), cx, cy, 0.03);
+        const pl = new Mesh(new CylinderGeometry(6, 6, 10, 20), M.chrome); pl.position.set(WX(cx), -5.2, WZ(cy)); scene.add(pl);
+        TNKB.cup = { ringM, pl, cur: 0, fireT: -9 }; inv('moving', cx, cy, 'riser kicker'); }
+      // the staging lamps, on the chute's outer wall's top before the cup (lit as the separation arms)
+      TNKB.stage = [44, 30, 16].map((back) => { const sv = RT.kickS - back, p = SIM.railPos(RT, sv), q = SIM.railPos(RT, sv + 1), dx = q[0] - p[0], dy = q[1] - p[1], dl = Math.hypot(dx, dy) || 1, o = -(R + 7);
+        const m = LAMPM('#FF6B5C', 0.05), sp = new Mesh(new SphereGeometry(3.2, 14, 10), m); sp.position.set(WX(p[0] + dy / dl * o), ZT - 0.6, WZ(p[1] - dx / dl * o)); scene.add(sp); return m; });
+      inv('guide', 470, F4(300), 'feed chute');
+      TNKB.info.chute = { kickS: +RT.kickS.toFixed(1), girderS: +sG.toFixed(1), wallPts: Ur.length };
     }
     // the riser: a frosted tower on the physics' outline, its top rolled over, red bands round it. The line comes out of its top
     // into THE DIVERTER, and THE TOWER DOOR is in its foot (2026-12-04, the owner's pick for mark A: idea C, the tower door, with
@@ -5559,6 +5607,11 @@ function* createGen(o, CS) {
     if (TNKB.towerUpd) TNKB.towerUpd(open, rdt);
     // the staging lamps: the separation's two missions (or the exam) lighting them; all three steady once armed
     { const P = M4m ? M4m.passed : [-1, -1, -1, -1], n = open ? 3 : Math.min(2, P.slice(0, 3).filter((v) => v >= 0).length); TNKB.stage.forEach((m, i) => { m.emissiveIntensity = i < n ? 1.3 : 0.06; }); }
+    // the riser kicker's cup (trio-div, 2026-12-08): its amber ring breathing while the way up is the next shot, lit while it
+    // holds the ball; the plunger rises with the ball as it fires and sinks back
+    if (TNKB.cup) { const C = TNKB.cup, RT = SIM.RAMP_T, onT = w.rail === RT.id, inCup = onT && w.feedHold >= 0, up = onT && w.feedDone ? w.rs_ - RT.kickS : -1;
+      C.cur = step(C.cur, inCup ? 1 : part === 'up' ? 0.3 + 0.45 * br : 0.06, 0.06, 0.3); C.ringM.emissiveIntensity = 0.15 + 1.7 * C.cur;
+      C.pl.position.y = up >= 0 && up < 60 ? -5.2 + Math.min(20, up * 0.6) : -5.2; }
     // the separation ring's lamps: a slow breath once it is armed (the way up), dim before
     TNKB.ringLampMat.emissiveIntensity = open ? 0.5 + 0.8 * br : 0.35;
     // the hatches: lit as the ball comes up them
@@ -7637,6 +7690,8 @@ function* createGen(o, CS) {
     // the floor the raised parts hide from the camera (each moved up the table by its height): the feed line's girder, the ice run
     // round the tank, the spillway's chute, the drum, the gauge bumpers, the leak bank and its targets: no chevron there
     for (let sv = SIM.RAMP_T.lowIn; sv < SIM.RAMP_T.forkS; sv += 8) { const [x, yy, z] = SIM.railPos(SIM.RAMP_T, sv); if (yy - y0 < 120) continue; occ.push({ c: [x, yy - y0 - 0.45 * (z + 15), 22] }); }
+    // (trio-div: the feed chute's walls and the floor between them, the mouth to the cup)
+    if (r0.chute) for (let sv = 0; sv <= r0.kickS; sv += 6) { const [x, yy] = SIM.railPos(r0, sv); occ.push({ c: [x, yy - y0 - 5, 25] }); }
     occ.push({ c: [FP.island[0], FP.island[1] - 20, FP.island[2] + 8] });
     // (and the spillway's chute, down the plinth's flank onto the floor: the vent's route runs up beside it)
     for (let sv = 0; sv <= SIM.SPILLW.L; sv += 6) { const [x, yy, z] = SIM.railPos(SIM.SPILLW, sv); occ.push({ c: [x, yy - y0 - 0.45 * (z + 10), 19] }); }
@@ -7663,8 +7718,16 @@ function* createGen(o, CS) {
     // gauge bumpers stand where they were, right of the well) ----
     G.mult = ['2X', '3X', '5X'].map((nm, i) => { const x = 162 + i * 22, y = Y(714); label(nm, x, y + 15, 5.2, 'center'); return add({ shape: 'dot', x, y, r: 5.5, col: CRM, light: 22, key: 'multiplier' }); });
     const LAD = ['10K', 'JACKPOT', 'POST', 'EXTRA BALL', '250K'];
+    // (trio-div, 2026-12-08: the ladder is IN the feed chute now, Space Cadet's hyperspace chute's: a lamp per rung on the
+    // chute's floor, the ball rolling up over them to the kicker, each named on the floor beside the chute's inner side)
+    if (r0.chute) {
+      const at = (sv, off) => { const p = SIM.railPos(r0, sv), q = SIM.railPos(r0, sv + 1), dx = q[0] - p[0], dy = q[1] - p[1], dl = Math.hypot(dx, dy) || 1; return [p[0] + dy / dl * off, p[1] - dx / dl * off]; };
+      { const m = at(4, 54); label('FEED CHUTE', m[0], m[1], 5.2, 'center'); }
+      G.ladder = LAD.map((nm, i) => { const sv = 40 + i * 34, c = at(sv, 0), l = at(sv, 36); label(nm, l[0], l[1] + 2, 5.2, 'right'); return add({ shape: 'dot', x: c[0], y: c[1], r: 5.5, col: CRM, light: 22, key: 'ladder' }); });
+    } else {
     label('FEED LINE', 166, Y(580), 5.2, 'center');
     G.ladder = LAD.map((nm, i) => { const x = 146, y = Y(688 - i * 22); label(nm, x + 11, y, 5.2, 'left'); return add({ shape: 'dot', x, y, r: 5.5, col: CRM, light: 22, key: 'ladder' }); });
+    }
     // ---- the extra ball (the oxygen tap gives it), OXYGEN, the tap's name ----
     G.extra = add({ shape: 'star', x: 306, y: Y(318), r: 8, col: DRILL.white, light: 40, key: 'extra ball' });
     label('EXTRA BALL', 306, Y(335), 5.6, 'center');
