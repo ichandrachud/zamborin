@@ -44,6 +44,7 @@ const SIM = (function () {
     REST: 50,             // below this closing speed a contact does not bounce
     WALLS_AGAIN: 8,       // (pass 7) the capsule: how many more times its walls are checked in a step once the ball touched one (collide)
     WALLS_DEEP: 0.01,     // (pass 7) ... and only a ball left at least this far inside a wall is pushed out again (collide)
+    FEED_CURVE: true,     // (2026-12-08) a flipper house's feed is met as the one curve it is: at its nearest wall (collide)
     ROLL: 0.35,           // rolling drag while touching something, per second
     PAD_ROLL: 2.8,        // (2026-12-05) the same, rolling along a padded face (the capsule's flipper house: HOUSE_PAD)
     AIR: 0.04,            // drag in the air, per second
@@ -936,6 +937,20 @@ const SIM = (function () {
   // flipper at rest still reaches all it did (135 of 150, the other 15 dropped into the outlane, as before).
   const HOUSE_PAD = [5], PAD = -7;      // (PAD: the id a padded face's walls carry)
   const FUNNEL_SEG = [];      // (the funnels' walls, by their place in SEG: collide holds the ball out of them after the flippers)
+  // THE FEED IS ONE CURVE (2026-12-08, house-drain). The house's feed (the guide's last stretch, bent down onto the resting
+  // flipper) is drawn as one smooth curve but built of 24 short walls (2.3 long), and a fast ball sinks up to a unit or so into
+  // a wall in one step, so it overlaps three or four of them at once. collide met them in their order, and the first it met
+  // was most often one it touched only at its far END: a corner that is not on the curve, whose push points 10-15 degrees (up
+  // to 70) off the curve's own face. A ball coming down fast into the cradle's corner of a raised, held flipper was thrown back
+  // along it and over its tip (one at 650 from the upper right: off at (255, -108), not (134, -225) off the face). The finer
+  // the feed is cut, the worse (a grid of such balls onto a held flipper: 44% lost at 24 walls, 49% at 96): the mark of an
+  // artefact. Now each feed is met once a step, at its wall nearest the ball: 24% at any cut (thin guides 28%), both flippers
+  // alike (they were 44 and 35, by the walls' order). Robots, balls lost from above a room minute: gym-1's gym 0.76 -> 0.33
+  // (thin guides 0.25); rooms 4 and 5 0.16 -> 0.13 and 0.06 -> 0.08, both inside their noise copies' spread.
+  // The walls, the look and the inlanes' rolls are untouched; K.FEED_CURVE false is the old contact to the bit. The owner's
+  // curve above the feed keeps its own false corners (they slow a ball rolling down the inlane: the capsule's pad was tuned
+  // with them in). tools: house-drain/ (feednormal.js, tipthrow.js, replay2.js, drain-why-r.js)
+  const FEEDS = [];           // (each house's feed: its first wall's place in SEG, and how many)
   const HOUSE_POST = 85, HOUSE_TIP = [88, 770, 3];      // the post's outlane side; its round tip (centre, radius), under the star post
   const HOUSE = [];
   // the house's inlane side, left side, room-local: over the post's tip, then the owner's curve, a cubic leaving the tip
@@ -1001,6 +1016,7 @@ const SIM = (function () {
       }
       const guide = house ? houseGuideL().map(([x, ly]) => S(x, ly)) : [S(88, 766), S(88, 826), S(193, 873)];
       wall(guide, { kind: 'guide', id: house && HOUSE_PAD.includes(r) ? PAD : -1 }); GUIDES.push(guide);
+      if (house) FEEDS.push([SEG.length - 24, 24]);      // (the guide ends in the feed's 24 walls: houseFeedL)
       const sl = [S(140, 738), S(140, 806), S(184, 826)];
       const [a, b, c] = sl;
       SEG.push([a[0], a[1], c[0], c[1], SLING, SLINGS.length, 2]);
@@ -2051,6 +2067,7 @@ const SIM = (function () {
     for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) GRID[gy * GX + gx].push(i);
   });
   const STAMP = new Int32Array(NS); let stampN = 0;
+  const FEEDG = new Int8Array(NS).fill(-1); FEEDS.forEach(([a, n], g) => FEEDG.fill(g, a, a + n));      // (a wall's feed, or -1)
 
   // ---------- flippers ----------
   const FL = FLIPPERS.map(([px, py, tx, ty, r1, r2, side, room]) => {
@@ -2822,7 +2839,7 @@ const SIM = (function () {
   }
 
   function collide(w) {
-    let touched = false, padded = false, hit = 0, hitK = '';
+    let touched = false, padded = false, hit = 0, hitK = '', feed = -1;
     const R = K.R;
     w.onFlip = false;
     stampN++;
@@ -2831,9 +2848,11 @@ const SIM = (function () {
     for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
       const cell = GRID[gy * GX + gx];
       for (let k = 0; k < cell.length; k++) {
-        const i = cell[k];
+        let i = cell[k];
         if (STAMP[i] === stampN) continue;
         STAMP[i] = stampN;
+        // (a house's feed: once a step, at its wall nearest the ball: THE FEED IS ONE CURVE)
+        if (FEEDG[i] >= 0 && K.FEED_CURVE) { if (FEEDG[i] === feed) continue; feed = FEEDG[i]; const [a, n] = FEEDS[feed]; let best = Infinity; for (let j = a; j < a + n; j++) { let u = ((w.x - SAX[j]) * SDX[j] + (w.y - SAY[j]) * SDY[j]) / SL2[j]; u = u < 0 ? 0 : u > 1 ? 1 : u; const ex = w.x - (SAX[j] + u * SDX[j]), ey = w.y - (SAY[j] + u * SDY[j]), e2 = ex * ex + ey * ey; if (e2 < best) { best = e2; i = j; } } }
         if (SFL[i] >= 0 && SFL[i] !== w.fl) continue;         // (a wall on the other floor)
         let kind = SKIND[i];
         let t = ((w.x - SAX[i]) * SDX[i] + (w.y - SAY[i]) * SDY[i]) / SL2[i];
