@@ -5109,4 +5109,8 @@ setTimeout(onResize, 300);
 begin();
 start3D();
 requestAnimationFrame(frame);
+// (2026-12-08) The flat table from the start (?flat=1, or no 3D canvas): nothing is coming, so the page is told the game is ready
+// at its first frame, after the table is drawn. Before, await3D was false from the start, so neither fail() nor no3D() ran and
+// 'game-ready' never came
+if (!await3D) requestAnimationFrame(gameReady);
 })(typeof self !== 'undefined' ? self : this);
