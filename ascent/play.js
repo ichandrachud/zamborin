@@ -2788,7 +2788,8 @@ const SIM = (function () {
     // along two walls (the flipper houses, the inlanes, the lanes) is left a millionth inside one in about a quarter of all
     // steps, and pushing that out at once instead of next step changed the contact everywhere, not only at the V. In 20 robot
     // games the overlaps were either under a millionth or over 0.05, nothing between (tools wahist7.js): now the second look
-    // acts about twice a game, at the V, at the left wall's corner (60,580) and now and then on the upper deck (540,300). Room 5
+    // pushes 3-5 times a game (robots: aimer 3.5, masher 4.7), 84-90% of them at the V, the rest at the left
+    // wall's corner (60,580) and now and then on the upper deck (540,300). Room 5
     // only: rooms 0-4 run step for step as before
     if (w.room === 5 && touched) for (let it = 0; it < K.WALLS_AGAIN; it++) {
       stampN++; let moved = false;
