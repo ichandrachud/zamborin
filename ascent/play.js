@@ -3627,7 +3627,7 @@ const ctx = canvas.getContext('2d');
 const gameWrap = canvas.parentElement;
 canvas.style.touchAction = 'none';
 function setCanvasVars() {
-  if (MODE === 'mobile') { LW = window.innerWidth; LH = window.innerHeight; }
+  if (MODE === 'mobile') { LW = window.innerWidth; LH = window.innerHeight; safeBottom = readSafeBottom(); }
   else { LW = 760; LH = 600; }
   document.body.style.setProperty('--canvas-w', LW + 'px');
   document.body.style.setProperty('--canvas-h', LH + 'px');
@@ -3778,10 +3778,14 @@ const botPad = () => (MODE === 'mobile' ? 0 : 8);
 // while the ball is in play there). The camera eases between the two.
 // Phone: the width decides the scale. PHONE_FIT world units fill the whole
 // screen across, edge to edge: the cabinet's height ladder at the left, the
-// plunger lane at the right, its outer rails cropped. The room's floor sits
-// at the foot of the screen (PHONE_FOOT under the room's top: in the gym, the
-// top of the apron), and a short phone still shows a whole room
-// (PHONE_SPAN_MIN), narrower.
+// plunger lane at the right, its outer rails cropped. The room's top edge sits
+// just under the score bar, and its floor (PHONE_FOOT under its top: the drain's
+// flap) at least PHONE_FOOT_GAP above the part of the screen the player can
+// see (phoneFoot: clear of the home bar and of a toolbar laid over the page).
+// A phone too short to hold the room that way shows the whole room narrower;
+// a tall one has spare height under the flippers, the room's apron.
+// (2026-12-07, the owner, on a phone: "The bottom of the screen is missing and the top part doesn't need to show". The
+// floor sat exactly on the screen's foot, under the home bar, and a band of the room above showed under the score bar.)
 // (Desktop, 2026-11-29: the camera came in with the wider column, 1240 to 900 and the gym's 1070 to 860, so the table fills
 // it; the room's floor stays at the view's foot and the camera rises with the ball, as before.)
 // THE CAMERA'S TILT (2026-11-29, the owner: the pieces "look like a flat 2d game rather than something 3 dimensional"):
@@ -3798,11 +3802,52 @@ const SPAN_DESKTOP = 1088, SPAN_GYM = 1040, GYM_FOOT = 3025, CAM_TILT = 24;
 // (harness only: ?camfov= and ?camk= try another lens and another span on the desktop frame)
 const CAM_Q = HARNESS ? new URLSearchParams(location.search) : null;
 const CAM_FOV = (CAM_Q && +CAM_Q.get('camfov')) || (MODE === 'mobile' ? 36 : 26), CAM_K = (CAM_Q && +CAM_Q.get('camk')) || 1;
-const PHONE_FIT = 620, PHONE_SPAN_MIN = 1080, PHONE_FOOT = 1012;
+const PHONE_FIT = 620, PHONE_FOOT = 1012, PHONE_FOOT_GAP = 8;
 let view = { x: 0, y: 0, w: 0, h: 0 }, pills = [], plungerBtn = null, panel = null, panelUsed = null;
 let cam = { cy: 2560, span: SPAN_DESKTOP, cx: 300, tilt: CAM_TILT, fov: CAM_FOV }, camReady = false;
+// WHAT A PHONE REALLY SHOWS (2026-12-07). The page is innerWidth x innerHeight, but its foot can be covered: the home bar
+// (env(safe-area-inset-bottom), read through a probe element, since the page asks for viewport-fit=cover), or a toolbar
+// laid over the page (the visual viewport ending above the layout viewport). In iOS 27.2's Safari (the simulator, an
+// iPhone 17e) neither happens: innerHeight stops at the toolbar's top and the inset is 0. A web app on the home screen,
+// or a browser in another app, has the home bar over the page's foot. (Not while pinch-zoomed: the visual viewport is
+// then a window on the page, not what covers it.)
+let safeBottom = 0, safeProbe = null;
+function readSafeBottom() {
+  if (MODE !== 'mobile' || !root.document || !document.body) return 0;
+  if (!safeProbe) {
+    safeProbe = document.createElement('div'); safeProbe.setAttribute('aria-hidden', 'true');
+    safeProbe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-bottom:env(safe-area-inset-bottom)';
+    document.body.appendChild(safeProbe);
+  }
+  return parseFloat(getComputedStyle(safeProbe).paddingBottom) || 0;
+}
+// the foot of what the player can see, in frame units (the frame's own foot on desktop)
+function phoneFoot() {
+  if (MODE !== 'mobile') return LH;
+  let cover = safeBottom;
+  const vv = root.visualViewport;
+  if (vv && vv.height > 0 && Math.abs((vv.scale || 1) - 1) < 0.01) cover = Math.max(cover, LH - (vv.offsetTop + vv.height));
+  return Math.round(LH - Math.max(0, Math.min(LH * 0.3, cover)));
+}
+// Where a point of the wall lands in the view rect (0 its top, 1 its foot), for a point u spans below the view's centre
+// (u -1/2 at the rect's top, 1/2 at its foot), and back: render3d's tilted camera (placeCamera fits the wall from cy - span/2
+// to cy + span/2 into the rect, and a point between lands by the tangent of its angle from the lens). The flat table is
+// straight: u + 1/2.
+function camTan(u, tilt, fov) { const A = 0.5 / Math.tan(fov * Math.PI / 360), t = tilt * Math.PI / 180; return -u * Math.cos(t) / (A - u * Math.sin(t)); }
+function camFracInv(g, tilt, fov) {
+  const t = tilt * Math.PI / 180, A = 0.5 / Math.tan(fov * Math.PI / 360), tT = camTan(-0.5, tilt, fov), tB = camTan(0.5, tilt, fov);
+  const T = tT - g * (tT - tB);
+  return T * A / (T * Math.sin(t) - Math.cos(t));
+}
+// the phone's span: the width's (PHONE_FIT across), or more when the screen cannot hold the room from its top (at the
+// view's top) to its floor (PHONE_FOOT_GAP over phoneFoot)
+function phoneSpan() {
+  const spanW = PHONE_FIT * view.h / LW, g = (phoneFoot() - PHONE_FOOT_GAP - view.y) / view.h;
+  const uF = g >= 1 ? 0.5 : camFracInv(Math.max(0.05, g), r3d ? CAM_TILT : 0, CAM_FOV);
+  return Math.max(spanW, PHONE_FOOT / Math.max(0.05, uF + 0.5));
+}
 function spanFor(room) {
-  if (MODE === 'mobile') return Math.max(PHONE_SPAN_MIN, PHONE_FIT * view.h / LW);
+  if (MODE === 'mobile') return phoneSpan();
   return (room === 0 ? SPAN_GYM : SPAN_DESKTOP) * CAM_K;
 }
 function layout() {
@@ -3816,9 +3861,10 @@ function layout() {
   panel = MODE === 'mobile' ? null : { x: vx + vw, y: 0, w: LW - vx - vw, h: LH, top: topBand() };
   // the phone's plunger button stands on the machine now, at the foot of the right outlane (x 478 on the wall): right
   // of the right flipper, left of the plunger lane where the ball waits, both empty while it waits. Placed by the
-  // phone's scale, so a short phone (a smaller table) keeps it off the flipper too.
+  // phone's scale, so a short phone (a smaller table) keeps it off the flipper too. (2026-12-07: its foot 12 over what the
+  // player can see, clear of the home bar; on a tall phone that is the apron under the flippers)
   const kPh = vh / spanFor(0);
-  plungerBtn = MODE === 'mobile' ? { cx: LW / 2 + (478 - 300) * kPh, cy: LH - 12 - UI.PILL.iconW / 2, r: UI.PILL.iconW / 2 } : null;
+  plungerBtn = MODE === 'mobile' ? { cx: LW / 2 + (478 - 300) * kPh, cy: phoneFoot() - 12 - UI.PILL.iconW / 2, r: UI.PILL.iconW / 2 } : null;
   cam.span = spanFor(world ? world.room : 0);
   if (r3d) {
     backdropOf = ''; stepBackdrop();
@@ -3950,8 +3996,10 @@ function drawMenu(w) {
   const parts = wrap(m.steps.map((q, i) => (i ? q.say.charAt(0).toLowerCase() + q.say.slice(1) : q.say)).join(', then ') + (m.clock ? ', all in ' + m.clock + ' s' : '') + '.', cw - pad * 2, '400 16px Inter, sans-serif');
   // on the half of the table the ball is not in (the hoist carries it up the screen while the menu is open)
   const ch = pad + 22 + 8 + list.length * rowH + 8 + parts.length * 22 + 10 + 22 + pad;
+  // (a phone's foot is what the player can see, over the home bar: phoneFoot)
+  const foot = MODE === 'mobile' ? phoneFoot() : view.y + view.h;
   let by = view.y + view.h; try { by = W2S(w.x, w.y, w.z || 0)[1]; } catch (_) { /* no camera yet */ }
-  const y0 = by < view.y + view.h / 2 ? view.y + view.h - ch - 12 : view.y + 12;
+  const y0 = by < view.y + view.h / 2 ? foot - ch - 12 : view.y + 12;
   ctx.fillStyle = 'rgba(19,31,54,0.94)'; UI.roundRectPath(ctx, x0, y0, cw, ch, 14); ctx.fill();
   ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
   ctx.font = '600 16px Inter, sans-serif'; ctx.fillStyle = C.ink72; ctx.fillText('Choose a mission', x0 + pad, y0 + pad + 11);
@@ -3970,7 +4018,7 @@ function drawMenu(w) {
   y += 10; ctx.font = '600 16px Inter, sans-serif'; ctx.fillStyle = C.ink72;
   ctx.fillText(MODE === 'mobile' ? 'Tap left or right to choose' : 'Z and / choose', x0 + pad, y + 11);
   ctx.textBaseline = 'top';
-  menuUsed = { x: x0, y: y0, w: cw, h: ch, bottom: y0 + ch, viewBottom: view.y + view.h };
+  menuUsed = { x: x0, y: y0, w: cw, h: ch, bottom: y0 + ch, viewBottom: foot };
   return true;
 }
 let menuUsed = null;
@@ -4459,7 +4507,8 @@ const MAP_NAMES = [['The training centre', 'Training centre', 'Training'], ['The
 let mapCells = [], mapUsed = null;
 function mapLayout() {
   const n = SIM.STAGES.length, gap = MODE === 'mobile' ? 16 : 20;
-  const top = MODE === 'mobile' ? 16 : topBand() + 14, bottom = LH - (MODE === 'mobile' ? 16 : 20), left = SIDE_PAD(), right = LW - SIDE_PAD();
+  // (a phone's map stops 16 over the visible foot, phoneFoot(): its last card's PLAY line had sat under the home bar, 2026-12-07)
+  const top = MODE === 'mobile' ? 16 : topBand() + 14, bottom = MODE === 'mobile' ? phoneFoot() - 16 : LH - 20, left = SIDE_PAD(), right = LW - SIDE_PAD();
   const cells = [];
   for (let i = 0; i < n; i++) {
     if (MODE === 'mobile') { const h = (bottom - top - gap * (n - 1)) / n; cells.push({ x: left, y: top + i * (h + gap), w: right - left, h }); }
@@ -4523,13 +4572,48 @@ function pickStage(i) {
 
 let strobe = 0;          // harness only: a deliberate full-frame strobe, to prove the flash check can fail
 let noWords = false;     // harness only: the no-words test draws the machine and nothing over it
+// THE PHONE'S APRON (2026-12-07). A phone taller than its room (the room's top under the score bar, its floor over the
+// visible foot) has spare height under the flippers. It is the room's own apron, painted as the gym's is (render3d's navy
+// gunmetal lip: its colours, its faint lines, the light on its lip), never the top of the room below nor the backdrop under
+// the machine's foot. It is the ball's room's, while the camera rests on that room: it fades as the camera leaves the rest
+// (a ride between rooms, a fall to the room below, the look-up), so it never stands over the ball. Each room's flipper house
+// is to fill this space later.
+// Where it starts, under each room's top, and how far out from the wall: the front edge of the slab the room stands on
+// (render3d's slab(): its face at the room below's top + 14, + 4 over a soft room, SLAB_H 58 out), so it carries the slab's
+// face on down and nothing of the room below shows over it; in the gym, the floor's own end (3000), and down the plunger
+// lane, from under the plunger's housing on the 3D apron (3062), so the spring, the housing and a pulled ball still show.
+const APRON_AT = [[1000, 0], [1014, 58], [1014, 58], [1012, 58], [1014, 58], [1004, 58]], APRON_LANE = [560, 3062];
+function drawApron(flat) {
+  if (MODE !== 'mobile' || !world) return;
+  const room = world.room, R0 = SIM.ROOMS[room], rest = camClamp(restCy(room, cam.span), cam.span);
+  const a = Math.max(0, Math.min(1, 1 - (Math.abs(cam.cy - rest) - 8) / 80));
+  const [at, h] = APRON_AT[room], yW = R0.y0 + at, top = W2S(300, yW, h)[1];
+  if (a <= 0 || !(top < LH - 0.5)) return;
+  // a line down the wall at x from (yA, h) on, carried to the frame's foot: [x at yA, x at the foot]
+  const side = (x, yA) => { const p = W2S(x, yA, h), q = W2S(x, yA + 100, h), u = (LH - p[1]) / Math.max(1e-6, q[1] - p[1]); return [p[0], p[0] + (q[0] - p[0]) * u]; };
+  // (the flat table, the fallback when the 3D cannot run, draws the gym's mats wall to wall, 0 to 600, with no lane housing)
+  const xl = room === 0 ? (flat ? 0 : 36) : R0.xl - 4, xr = room === 0 ? (flat ? 600 : 606) : R0.xr + 4, [l0, l1] = side(xl, yW), [r0, r1] = side(xr, yW);
+  ctx.save(); ctx.globalAlpha = a;
+  ctx.beginPath(); ctx.moveTo(l0, top);
+  if (room === 0 && !flat) { const n = side(APRON_LANE[0], yW), ly = W2S(APRON_LANE[0], APRON_LANE[1], 0)[1], m = side(xr, APRON_LANE[1]); ctx.lineTo(n[0], top); ctx.lineTo(n[0] + (n[1] - n[0]) * (ly - top) / (LH - top), ly); ctx.lineTo(m[0], ly); }
+  else ctx.lineTo(r0, top);
+  ctx.lineTo(r1, LH); ctx.lineTo(l1, LH); ctx.closePath(); ctx.clip();
+  const x0 = Math.min(l0, l1), wd = Math.max(r0, r1) - x0, H = LH - top;
+  const bg = ctx.createLinearGradient(0, top, 0, LH); bg.addColorStop(0, '#222B3D'); bg.addColorStop(Math.min(1, 14 / H), '#182032'); bg.addColorStop(1, '#0D121C');
+  ctx.fillStyle = bg; ctx.fillRect(x0, top, wd, H);
+  for (let y = top; y < LH; y += 3) { ctx.fillStyle = 'rgba(255,255,255,' + (0.012 + 0.012 * Math.sin((y - top) * 1.7)) + ')'; ctx.fillRect(x0, y, wd, 1); }
+  const lip = ctx.createLinearGradient(0, top, 0, top + 7); lip.addColorStop(0, 'rgba(150,170,205,0.45)'); lip.addColorStop(1, 'rgba(150,170,205,0)');
+  ctx.fillStyle = lip; ctx.fillRect(x0, top, wd, 7);
+  ctx.restore();
+}
 function render() {
   stepBackdrop();
   if (r3d) {
     try { r3d.render(world, cam); } catch (e) { drop3D(e); return render(); }
     ctx.clearRect(0, 0, LW, LH);
+    drawApron();
     const k = coverAlpha(); if (k > 0) { ctx.save(); ctx.globalAlpha = k; drawWash(); ctx.restore(); }
-  } else { drawWash(); if (!await3D) drawFlat(); }
+  } else { drawWash(); if (!await3D) { drawFlat(); drawApron(true); } }
   if (!noWords) { if (card === 'map' && MODE === 'mobile') { pills = []; drawCard(); } else { drawAwards(world); drawHud(); drawCard(); } }
   if (strobe) { const on = Math.floor(simClockVirtual * strobe * 2) % 2 === 0; ctx.fillStyle = on ? '#FFFFFF' : '#000000'; ctx.fillRect(0, 0, LW, LH); }
 }
@@ -4711,11 +4795,18 @@ function closeCard() {
 // roof, its top the cabinet's top end over the capsule.
 const LIMITS = [{ top: -90, intro: -170, bot: 3074 }, { top: -3090, intro: -3170, bot: 30 }];
 const lim = () => LIMITS[world ? world.g.stage : 0];
-function camClamp(cy, span, top) { return Math.max((top == null ? lim().top : top) + span / 2, Math.min(lim().bot - span / 2, cy)); }
+// (a phone's view may reach below the machine's foot: its lowest room's rest, the apron under that room's flippers)
+function camClamp(cy, span, top) {
+  let bot = lim().bot;
+  if (MODE === 'mobile' && world) bot = Math.max(bot, SIM.ROOMS[SIM.STAGES[world.g.stage].rooms[0]].y0 + span);
+  return Math.max((top == null ? lim().top : top) + span / 2, Math.min(bot - span / 2, cy));
+}
 // Where the camera rests for a ball in a room: the room's floor (in the gym,
 // the apron) at the foot of the view, a strip of the room above at its top.
+// A phone's rests with the room's top edge at the view's top (just under the score bar), its floor over the screen's
+// visible foot, and any spare under the floor.
 function restCy(room, span) {
-  if (MODE === 'mobile') return SIM.ROOMS[room].y0 + PHONE_FOOT - span / 2;
+  if (MODE === 'mobile') return SIM.ROOMS[room].y0 + span / 2;
   return (room === 0 ? GYM_FOOT : SIM.ROOMS[room].y0 + 1030) - span / 2;
 }
 // The look-up at the start of a run: the camera rises from the gym to the
@@ -4794,8 +4885,21 @@ function stepCamera(dt) {
     if (w.phase === 'play' && w.y < cam.cy - m) cam.cy = w.y + m; else if (w.phase === 'play' && w.y > cam.cy + m) cam.cy = w.y - m;
     cam.cy = camClamp(cam.cy, cam.span);
   }
-  cam.cx = cx;
+  // the ball waiting in the gym's plunger lane, on a phone: the view leans right just enough to show it (leanCx, read
+  // off the camera as it now stands)
+  if (MODE === 'mobile' && w.phase === 'ready' && w.room === 0 && r3d) { r3d.setView(cam); cx = leanCx(w); }
+  cam.cx = cut ? cx : cam.cx + (cx - cam.cx) * (1 - Math.exp(-dt * 4));
   if (r3d) r3d.setView(cam);
+}
+// THE WAITING BALL (2026-12-07). The tilted table is widest at its foot, and on a phone the plunger lane's foot, where a new
+// ball waits, stood off the screen's right edge at every phone size (measured: at least half the ball off, its centre up to
+// 25 px past the edge). While the ball waits there the view leans right, no further than it takes to show the ball whole
+// 8 in from the edge, and eases back to the middle once it is launched. (A projection moves straight across with the camera, so the lean is read off the
+// current camera: px per world unit at the ball's depth.)
+function leanCx(w) {
+  const x = w.x + 15, s0 = W2S(cam.cx, w.y, 15)[0], s1 = W2S(x, w.y, 15)[0], k = (s1 - s0) / (x - cam.cx);
+  if (!(k > 0)) return 300;
+  return Math.max(300, Math.min(360, x - (LW - 8 - s0) / k));
 }
 
 // ---------- LOOP ----------
@@ -4933,7 +5037,7 @@ function scene(name, opt) {
 if (HARNESS) {
   root.__ascent = { SIM, get world() { return world; }, rulesFit, cardFit, panelFit, mapFit, pickStage, furthestStage, get card() { return card; }, closeCard, pressPill, restart, scene,
     ranks: { get: ranksEarned, set(a) { try { localStorage.setItem(RANKS_KEY, JSON.stringify(a || [])); } catch (_) {} } },
-    view: () => Object.assign({}, view, { cam: Object.assign({}, cam), LW, LH, MODE, renderer: r3d ? '3d' : 'flat' }), get r3d() { return r3d; },
+    view: () => Object.assign({}, view, { cam: Object.assign({}, cam), LW, LH, MODE, renderer: r3d ? '3d' : 'flat', foot: phoneFoot(), safeBottom }), get r3d() { return r3d; },
     project: (x, y, h) => W2S(x, y, h), render: () => render(), lumaGrid,
     hits: () => ({ pills: pills.map((p) => Object.assign({}, p)), cta: ctaBox && Object.assign({}, ctaBox), plunger: plungerBtn && Object.assign({}, plungerBtn), card: cardBox && Object.assign({}, cardBox) }),
     // a fixed clock for the flash check and the stills: the page stops its own loop, the harness steps it
