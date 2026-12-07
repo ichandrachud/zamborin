@@ -7615,7 +7615,12 @@ function* createGen(o, CS) {
     "umb0":[[84,473],[102,503],[115,532],[131,559],[147,587],[163,614]],"umb1":[[510,233],[497,260],[483,289],[469,318],[455,347],[441,375]],"pump0":[[154,657],[165,685],[178,712],[190,738],[208,766],[227,794]],"pump1":[[401,633],[386,662],[372,690],[357,719],[342,747],[328,776]],"fuel":[[453,671],[434,699],[416,725],[396,750],[377,776],[358,802]],"can":[[78,416],[96,441],[111,469],[126,498],[141,526],[156,554]],
     // (engines-1 model: the vent stack, the missions' start shot, the left flipper's shot from the cradle into its hole, traced on
     // the model's physics (engines-1 stackpath.js, the flip at 435 ms), listed from the hole back toward the flipper)
-    "stack":[[490,150],[479,183],[469,210],[460,238],[451,266],[441,294],[432,323],[424,346],[418,365],[411,385],[405,404],[399,423],[393,442],[386,462],[380,481],[374,501],[367,520],[361,540],[355,560],[348,580],[342,600],[336,619],[329,639],[323,660],[317,680],[311,700],[304,720],[298,741],[292,761],[285,782],[279,802],[273,823],[266,843],[263,854]]};
+    "stack":[[490,150],[479,183],[469,210],[460,238],[451,266],[441,294],[432,323],[424,346],[418,365],[411,385],[405,404],[399,423],[393,442],[386,462],[380,481],[374,501],[367,520],[361,540],[355,560],[348,580],[342,600],[336,619],[329,639],[323,660],[317,680],[311,700],[304,720],[298,741],[292,761],[285,782],[279,802],[273,823],[266,843],[263,854]],
+    // (engines build, 2026-12-07: the throttle, Fuel the engines' last part: the shots that come into its bank on a straight line,
+    // the right flipper's from its cradle at 340 and 484 ms (4 of the 18 flips from that cradle that knock a target down; none of
+    // the left's 32 comes in straight: they rattle round the pump and the gauge first). The median back from the bank, every 31: engines-build
+    // thrpath.js, STRAIGHT=8. The fuel line overhead and the multiplier's lamps take its first 90, so its chevrons sit behind)
+    "thr":[[534,491],[504,500],[475,509],[445,519],[416,529],[387,539],[358,550],[329,561]]};
   function buildEngines({ add: add0, label: label0, G, CRM }) {
     const room = 3, r0 = SIM.RAMPS_R[0], y0 = SIM.ROOMS[room].y0, ER = ENGINE_ROUTES, Y = (ly) => y0 + ly, K = SIM.K, EP = SIM.EP;
     // (every insert and label's footprint, room-local, for the routes fitted last: no indicator over another, 2026-12-02)
@@ -7705,8 +7710,13 @@ function* createGen(o, CS) {
       for (let n = 3; n >= 2 && !G.sRoute; n--) for (const e of [0, 4, -4, 8, -8, 12, -12]) { G.sRoute = fitRoute(add0, e ? offP(ER.stack, e) : ER.stack, y0, [60, 94, 128].slice(0, n), DRILL.white, 'drill shot', true, occ, [-24, 640], true); if (G.sRoute) break; }
       if (!G.sRoute) G.sRoute = fitRoute(add0, ER.stack, y0, [60, 94, 128], DRILL.white, 'drill shot', true, occ); }
     G.canChev = G.gRoutes[0];
+    // (engines build: Fuel the engines' last part, the throttle, had its lamps breathing and no lit shot (the beat check read it
+    // dark, the model and the build alike): RED chevrons on the throttle's shot, as Fuel's other parts have, fitted after every
+    // other route so none of them moves; slid back up to 110 (not 60), past the fuel line overhead and the multiplier's lamps)
+    if (K.ENG_MIS) G.tRoute = fitRoute(add0, ER.thr, y0, [58, 92, 126], DRILL.red, 'drill shot', true, occ, [-24, 110]);
     // (engines-1 model: with the missions, the next shot is the running mission's part: AMBER the gauges, BLUE the arms (the
-    // other one's on a clock), RED a pump and then the fuel line while it spins, the throttle's lamps for the throttle; with
+    // other one's on a clock), RED a pump and then the fuel line while it spins, the throttle's lamps (and, engines build, its
+    // chevrons) for the throttle; with
     // none running, the vent stack's ring, the start shot; the board between the flippers)
     if (K.ENG_MIS) return (w, set, t, g) => {
       const E = g.E, M = g.M[3], open = SIM.rocketOpen(w, 0), live = w.room === room && (w.phase === 'play' || w.phase === 'held' || w.phase === 'drain'), st = SIM.misStep(w, 3), part = st ? st.part : null;
@@ -7727,6 +7737,7 @@ function* createGen(o, CS) {
       G.fuelRuns.forEach((o, i) => set(o, part === 'fuel' && pumping && i === 0 ? want : M.passed[2] >= 0 ? 0.5 : 0));
       G.pRoutes.forEach((R) => routeSet(set, R, needPump));
       routeSet(set, G.fRoute, part === 'fuel' && pumping);
+      routeSet(set, G.tRoute, part === 'thr');
       // what can be done, each at its own shot (the throttle's lamps breathe for Fuel the engines' last part)
       G.ladder.forEach((o, i) => set(o, i < E.rung ? 1 : 0));
       G.mult.forEach((o, i) => set(o, i < E.multI ? 1 : part === 'thr' ? want : 0));
