@@ -34,6 +34,8 @@ if (BREAK) {
   K.WALLS_AGAIN = 0;
   // ... and its second look at every touch, not only for a ball left inside a wall (pass 7's first version)
   K.WALLS_DEEP = 0;
+  // (2026-12-08, house-drain) a flipper house's feed met wall by wall again, in their order: its false corners come back
+  K.FEED_CURVE = false;
   // (2026-12-06, capsule pass 7) the docking chute's last drop straight down to its end again, as before its run-out
   if (S.DOCKR) { const r = S.DOCKR; for (let i = 0; i < r.n; i++) if (r.L - r.S[i] < 40) r.Z[i] = Math.max(r.Z[i], 38 * (r.L - r.S[i]) / 40); }
   K.ROCKET_DOOR = false; K.G_BURN = 1; K.G_FLOAT = 1; K.G_UPPER = 1; K.R_HITS = 0; S.STANDS[S.STARS[0]][7] = 'gone';
@@ -1039,6 +1041,35 @@ if (S.CP.dock && K.WALLS_DEEP != null) {
     if (Math.hypot(a.x - x, a.y - S.ROOMS[5].y0 - ly) > 30) moved++; }
   K.WALLS_AGAIN = keep;
   ok(same === n && moved > n / 2, 'the capsule\'s second look at the walls leaves an ordinary contact alone: ' + same + ' of ' + n + ' balls rolled through its inlanes and flipper houses take the same path to the last bit with it and without it (' + moved + ' of them rolled on)');
+}
+
+// (2026-12-08, house-drain) A FLIPPER HOUSE'S FEED IS ONE CURVE. The feed (the guide's last stretch, down onto the resting
+// flipper) is built of 24 walls 2.3 long, and a fast ball sinks a unit or so into them in a step, so it overlaps three or four
+// at once. Met one by one in their order, the first was often one it touched only at its far end: a corner that is not on the
+// curve, whose push points 10-15 degrees (up to 70) off the curve's own face, and a ball coming down into the cradle's corner
+// was thrown along the raised flipper and over its tip. Met at its nearest wall only, the ball comes off the curve's face.
+// Every house room, both sides: a ball driven at 600 straight into the feed at 4 places on each of its upper 18 walls, 0.4 /
+// 0.8 / 1.2 deep after the step's move, wherever it touches the feed alone (more than a ball's radius below the feed's top,
+// where the owner's curve's own walls begin); the angle between its way out and the curve's normal where it touches.
+// (1234ab2, before the rule: 504 of 528 over 2 degrees, the worst 65.9)
+{
+  const near = (P, x, y) => { let best = Infinity, n = null; for (let j = 0; j + 1 < P.length; j++) { const [ax, ay] = P[j], [bx, by] = P[j + 1], dx = bx - ax, dy = by - ay; let u = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy); u = Math.max(0, Math.min(1, u)); const qx = ax + u * dx, qy = ay + u * dy, e = Math.hypot(x - qx, y - qy); if (e < best) { best = e; n = [(x - qx) / e, (y - qy) / e]; } } return n; };
+  let worst = 0, over = 0, n = 0; const rooms = new Set();
+  for (const G of S.GUIDES) {
+    if (G.length < 30) continue;      // (thin guides: 3 points)
+    const room = S.roomOf(G[0][1]), F = G.slice(G.length - 25); rooms.add(room);
+    for (let j = 0; j < 18; j++) for (const u of [0.2, 0.4, 0.6, 0.8]) for (const D of [0.4, 0.8, 1.2]) {
+      const [ax, ay] = F[j], [bx, by] = F[j + 1], L = Math.hypot(bx - ax, by - ay), qx = ax + u * (bx - ax), qy = ay + u * (by - ay);
+      if (Math.hypot(qx - F[0][0], qy - F[0][1]) < K.R + 1) continue;      // (near the feed's top the ball touches the curve's walls too)
+      let nx = -(by - ay) / L, ny = (bx - ax) / L; if (ny > 0) { nx = -nx; ny = -ny; }      // (the face's normal, up off the feed)
+      const go = 600 / HZ, m = near(F, qx + nx * (K.R - D), qy + ny * (K.R - D));
+      const w = rocketAt(room, qx + nx * (K.R - D + go), 0, -600 * nx, -600 * ny); w.y = w.py = w.ay = qy + ny * (K.R - D + go); w.g.saveUntil = -1; w.fl = 0;
+      S.setKeys(w, false, false); S.stepOnce(w);
+      const a = Math.abs(Math.atan2(w.vx * m[1] - w.vy * m[0], w.vx * m[0] + w.vy * m[1])) * 180 / Math.PI;
+      n++; if (a > 2) over++; worst = Math.max(worst, a);
+    }
+  }
+  ok(n > 0 && over === 0, 'a flipper house\'s feed is one curve: ' + n + ' balls driven into it in rooms ' + [...rooms].join(', ') + ' come off its face, ' + over + ' turned more than 2 degrees (the worst ' + worst.toFixed(2) + ')');
 }
 
 // (pass 7) THE DOCKING CHUTE LANDS BEFORE ITS END FLAP: it eases down onto the floor short of its end, so the ball riding out of
