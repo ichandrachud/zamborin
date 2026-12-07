@@ -4774,6 +4774,9 @@ function* createGen(o, CS) {
       yield 0.488;
       for (let i = 4; i < n; i += 4) { const p = all[i], z = p[2] - sg[i]; if (z < 26) continue; for (const sd of [1, -1]) { const L = 4 + 6 * fhHash(i, sd + 3), h = qa[i].h[sd], o = (h.a + h.bLow) / 2, x = p[0] + Lr[i][0] * sd * o, y = p[1] + Lr[i][1] * sd * o;
         if (underRide(x, y, z - 8 - L, z - 8)) continue;
+        // (trio-div, 2026-12-08: none low over the fuel deck, wherever on it: the half-turn pump comes down over the deck, and the
+        // free-floor map left the corner by its end out, so icicles there hung 15 into a ball on the deck; the bots found it)
+        if (z - 8 - L < DK + 2 * R + 1 && inPoly(DECKP, x, y)) continue;
         if (reachAt(x, y, z - 8 - L, z - 8, 0, Lr[i][0] * sd, Lr[i][1] * sd) || reachAt(x, y, z - 8 - L, z - 8, 1, Lr[i][0] * sd, Lr[i][1] * sd) || reachAt(x, y, z - 8 - L, z - 8, 0, -Lr[i][0] * sd, -Lr[i][1] * sd) || reachAt(x, y, z - 8 - L, z - 8, 1, -Lr[i][0] * sd, -Lr[i][1] * sd)) continue;
         const m = new Mesh(merge([new CylinderGeometry(1.6, 0.6, L, 10, 1, true).translate(0, -L / 2, 0), new SphereGeometry(0.6, 10, 3, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).translate(0, -L, 0)]), icM); m.position.set(WX(x), z - 8, WZ(y)); scene.add(m); } }      // (2026-12-04: a blunt, rounded tip, not a needle; one mesh each, as before)
       // the cryo-pump's drum where it holds the ball: a frosted steel housing, an amber ring round its intake (22 across, inside
@@ -4807,7 +4810,11 @@ function* createGen(o, CS) {
       const segD = (P, A, B) => { const dx = B[0] - A[0], dy = B[1] - A[1], dz = B[2] - A[2], l2 = dx * dx + dy * dy + dz * dz || 1e-9; let t = ((P[0] - A[0]) * dx + (P[1] - A[1]) * dy + (P[2] - A[2]) * dz) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t; return Math.hypot(P[0] - A[0] - dx * t, P[1] - A[1] - dy * t, P[2] - A[2] - dz * t); };
       for (let i = 10; i < n; i += 14) { const p = all[i], z = p[2] - sg[i]; if (z < 26) continue; const dx = p[0] - IC0[0], dy = p[1] - IC0[1], L2 = Math.hypot(dx, dy) || 1;
         const A = [IC0[0] + dx / L2 * FP.tankR, IC0[1] + dy / L2 * FP.tankR, z - 4], B = [p[0] - dx / L2 * (qa[i].wIn - 2), p[1] - dy / L2 * (qa[i].wIn - 2), z - 4];
-        if (RB.some((b) => segD(b, A, B) < R + 2.6 + 0.4)) continue; tube(icM, [A, B], 2.6, 8); }
+        if (RB.some((b) => segD(b, A, B) < R + 2.6 + 0.4)) continue;
+        // (trio-div, 2026-12-08: none low over the fuel deck either: the half-turn pump comes down to the deck by the tank, and a
+        // strut there stood 15 into a free ball on the deck; the bots found it)
+        if (z - 4 - 2.6 < DK + 2 * R + 0.4 && [0.1, 0.3, 0.5, 0.7, 0.9].some((t) => inPoly(DECKP, A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t))) continue;
+        tube(icM, [A, B], 2.6, 8); }
       for (let i = 1; i < n; i++) { const a = all[i - 1], b = all[i]; shadowSeg.push([a[0], a[1], b[0], b[1], (a[2] + b[2]) / 2, 52, 0.16]); }
       TNKB.info.pump = { L: +PU.L.toFixed(1), hold: +HS.toFixed(1) };
       inv('guide', 90, F4(300), 'ice run'); inv('guide', 160, F4(210), 'ice run (over the tank)');
