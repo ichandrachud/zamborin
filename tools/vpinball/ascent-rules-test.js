@@ -25,6 +25,8 @@ if (BREAK) {
   K.CAN_WAIT = 0;
   // (2026-12-06, pass 4) the tank's Airlock: the dive hole's clock no longer waits for the flippers
   K.DIVE_WAIT = 0;
+  // (2026-12-07, the vault fix's follow-up) Circuit's vault counts in the pennant's own flight again
+  S.MISSIONS[0][2].steps[1].aimed = false;
   // (2026-12-06, capsule pass 6) the capsule's dip pulling eight times as hard: it must then trap a ball
   if (S.DIP) S.DIP.k *= 8;
   // (2026-12-06, capsule pass 7) the capsule's walls checked once a step, as everywhere else: a ball driven into the V at the
@@ -243,8 +245,14 @@ const facing = (T, d, v) => at(T[0] + T[5] * d, T[1] + T[6] * d, -T[5] * v, -T[6
   const w = m(T0); run(w, 0.3); const w2 = m(T1); w2.g.marks = w.g.marks.slice(); run(w2, 0.3);
   ok(w.g.marks[0] === 1 && w2.g.jack, 'both standups light the jackpot');
   const w3 = atMouth(2600); w3.g.jack = true; const p = w3.g.points; run(w3, 5, (q) => q.room === 1 && q.rail < 0); ok(w3.g.points - p >= 10000 && !w3.g.jack, 'the next ride up the climbing ramp scores 10,000 and spends it'); }
-{ // the vaulting box's padded nose is a target, struck from below
-  const T = S.STANDS[S.VAULT_ID], w = at(T[0], T[1] + 60, 0, -800); run(w, 0.3); ok(w.stats.vaults === 1 && w.vy > 0, 'the vault\'s nose, struck from below: a vault, and the ball comes back'); }
+{ // the vaulting box's padded nose is a target, its face along the nose's lower right (2026-12-07; it faced straight down from
+  // under the nose's lowest point until then): struck square on, a vault and the ball comes back; the face is the nose's own
+  // normal there, its middle just off the nose
+  // (the ball's way back read 20 ms after the hit: at 0.3 s it has met the treadmill's end)
+  const T = S.STANDS[S.VAULT_ID], w = facing(T, 60, 800); run(w, 0.3, (q) => q.stats.vaults > 0); run(w, 0.02);
+  const V = S.GP.vault, a = V.pad.a * Math.PI / 180, nx = V.by * Math.cos(a), ny = V.ax * Math.sin(a), L = Math.hypot(nx, ny);
+  const onNose = Math.abs(T[5] - nx / L) < 1e-9 && Math.abs(T[6] - ny / L) < 1e-9 && Math.abs(Math.hypot(T[0] - V.cx - V.ax * Math.cos(a), T[1] - S.ROOMS[0].y0 - V.cy - V.by * Math.sin(a)) - V.pad.off) < 1e-6;
+  ok(w.stats.vaults === 1 && w.vx * T[5] + w.vy * T[6] > 0 && onNose, 'the vault\'s nose, struck square on its face (the nose\'s normal at ' + V.pad.a + ' degrees): a vault, and the ball comes back'); }
 { // the dumbbells count reps: twenty hits make a set
   const w = at(300, 2400); const p = w.g.points, n = K.REPS_SET; for (let i = 0; i < n; i++) R.hitBumper(w, i % 3); ok(n === 20 && w.g.repSets === 1 && w.g.reps === 0 && w.g.points - p === n * 100 + 10000, 'twenty dumbbell hits: 10,000 and the reps start again'); }
 { // the tank's backstroke flags and the hall's flags relight their own room's canister
@@ -280,7 +288,8 @@ const facing = (T, d, v) => at(T[0] + T[5] * d, T[1] + T[6] * d, -T[5] * v, -T[6
     let still = 0; for (let i = 0; i < HZ * 6; i++) { S.stepOnce(w); if (w.rail >= 0 || w.hold >= 0 || w.room !== 4 || w.phase !== 'play') break; still = Math.hypot(w.vx, w.vy) < 4 ? still + 1 : 0; if (still > HZ * 1.5) { if (w.y - y0 < 840) rest++; break; } } }
   ok(n > 60 && rest === 0, 'a ball dropped anywhere clear over the leak bank rolls off (' + n + ' drops, ' + rest + ' came to rest)'); }
 { // nothing perches on the wall bars' face: a ball dropped down it, high and low, rolls off
-  let n = 0; for (const [x, y] of [[160, 2430], [150, 2490], [125, 2600]]) { const w = at(x, y, 0, 0); run(w, 5); n += w.stats.nudges; }
+  // (the high one from 2445 since 2026-12-07: at 2430 the ball started overlapping the vault's target, the old one and the new)
+  let n = 0; for (const [x, y] of [[160, 2445], [150, 2490], [125, 2600]]) { const w = at(x, y, 0, 0); run(w, 5); n += w.stats.nudges; }
   ok(n === 0, 'a ball dropped down the wall bars\' face rolls off (nudges ' + n + ')'); }
 
 console.log('the gym\'s gate, and its missions');
@@ -302,10 +311,30 @@ const startMis = (w, r, k) => { w.g.M[r].menu = true; w.g.M[r].sel = k; R.closeM
   const w2 = startMis(at(300, 2400), 0, 1); R.hitDrop(w2, 0); w2.t += K.MIS_CLOCK + 1; R._x = 0; S.stepOnce(w2); for (let i = 0; i < 5; i++) R.hitBumper(w2, i % 3);
   ok(w.g.M[0].passed[1] >= 0 && w2.g.M[0].passed[1] < 0 && w2.g.M[0].step === 0, 'Weights: a plate then five reps within ' + K.MIS_CLOCK + ' s; too slow, it is the plate again'); }
 { // Circuit: a pennant, the vault, the canister (it takes the ball resting, for this), a lap, in that order; an extra ball
+  // (since 2026-12-07 the vault counts from the flippers: the ball is put back there after the pennant)
   const w = startMis(at(300, 2400), 0, 2); const b = w.g.balls; R.hitStand(w, S.VAULT_ID); const early = w.g.M[0].step;
-  R.hitDrop(w, 3); R.hitStand(w, S.VAULT_ID); const s = S.CANS[0]; w.canT[s.i] = w.t; w.x = s.x; w.y = s.y + 40; w.vx = 0; w.vy = -600; w.px = w.x; w.py = w.y; run(w, 0.3, (q) => q.hold >= 0);
+  R.hitDrop(w, 3); w.x = w.px = 300; w.y = w.py = S.ROOMS[0].y0 + 860; w.vx = w.vy = 0; S.stepOnce(w); R.hitStand(w, S.VAULT_ID); const s = S.CANS[0]; w.canT[s.i] = w.t; w.x = s.x; w.y = s.y + 40; w.vx = 0; w.vy = -600; w.px = w.x; w.py = w.y; run(w, 0.3, (q) => q.hold >= 0);
   const can = w.g.M[0].step === 3; R.toWatch(w, true);
   ok(early === 0 && can && w.g.M[0].passed[2] >= 0 && w.g.balls === b + 1, 'Circuit: in order only (the vault first does nothing), the resting canister takes the ball for it, and passing it gives a ball'); }
+{ // Circuit's vault counts only from the flippers (2026-12-07, the vault fix's follow-up): the right flipper's shot that knocks
+  // a pennant down and goes on into the vault in the same flight passes the pennant step only (the vault scores, but is not
+  // the step); the ball back at the flippers, the vault counts. The flip times searched are the vault's window off the
+  // pennants (465-493): a flight that does both must be found, or this fails.
+  const y0 = S.ROOMS[0].y0, home = (q) => q.phase === 'play' && q.room === 0 && q.rail < 0 && q.hold < 0 && q.fl === 0 && q.y - y0 >= K.FLIP_ZONE;
+  let found = -1, after = -1, counted = false, v0 = 0;
+  // (a throw counts as a failure: --break takes pennant 5 out of its bank, and a real flight that knocks it down stops there)
+  try { for (let tf = 460; tf <= 500 && found < 0; tf += 2) {
+    const w = startMis(at(368, y0 + 820), 0, 2); S.setKeys(w, false, true); S.steps(w, HZ * 2.5); v0 = w.stats.vaults;
+    let pen = -1, left = false;
+    for (let i = 0; i < HZ * 3; i++) {
+      const ms = i * 1000 / HZ; S.setKeys(w, false, ms >= tf && ms < tf + 250); S.stepOnce(w);
+      if (!home(w)) left = true; else if (left) break;      // (the flight: from the flip until the ball is next back at the flippers)
+      if (pen < 0 && [3, 4, 5].some((k) => !w.drops[k])) pen = i;
+      if (pen >= 0 && w.stats.vaults > v0) { found = tf; after = w.g.M[0].step; break; }
+    }
+    if (found >= 0) { S.setKeys(w, false, false); run(w, 8, (q) => !q.g.M[0].wait); const there = home(w); R.hitStand(w, S.VAULT_ID); counted = there && w.g.M[0].step === 2; }
+  } } catch (e) { found = -2; }
+  ok(found >= 0 && after === 1 && counted, 'Circuit: a pennant and the vault in one flight (right flipper, flip at ' + found + ' ms) pass the pennant only; back at the flippers, the vault counts (step after the flight ' + after + ')'); }
 { // two missions passed drop the gate; then the ramp shot climbs into the tank
   const w = at(300, 2400); startMis(w, 0, 0); R.toWatch(w, true); R.toWatch(w, true); w.hold = -1; startMis(w, 0, 1); R.hitDrop(w, 0); for (let i = 0; i < 5; i++) R.hitBumper(w, i % 3);
   const hold = (sec) => { for (let i = 0; i < Math.round(K.HZ * sec); i++) { S.stepOnce(w); w.x = 300; w.y = 2400; w.vx = w.vy = 0; w.hold = -1; w.rail = -1; } };
