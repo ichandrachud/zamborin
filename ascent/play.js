@@ -4617,10 +4617,17 @@ const C = {
 const SIDE_PAD = () => (MODE === 'mobile' ? 16 : 30);
 const BAND = () => (MODE === 'mobile' ? 64 : 56);
 // Phone: a drawer from the top (owner, 2026-11-28: "can this top section become a drawer"). At rest it is a strip of
-// two rows over a grabber: the story line with the height, then the oxygen with the points. Pulled down further it
-// shows the controls row above them, and the game holds still while it is open. The bottom of the screen is the
-// machine's: no band under it, and the apron and lockdown bar under the flippers are cropped off.
-const STRIP_H = 62, DRAWER_ROW = 64;
+// one row over a grabber and the oxygen's gauge: the story line, then the points, the oxygen's seconds, the balls and the
+// height. Pulled down further it shows the controls row above it, and the game holds still while it is open. The bottom
+// of the screen is the machine's: no band under it, and the apron and lockdown bar under the flippers are cropped off.
+// STRIP_H IS 44, BELOW THE DESIGN SYSTEM'S 64 PX PHONE BAND, ON PURPOSE. That is the owner's own decision, 2026-12-08:
+// shown the two fixes for what the bar hid (fix 1, each room framed a gap below the bar; fix 2, a slimmer one-row bar),
+// the owner chose "Fix 1 and fix 2". It was two rows, 62 tall, until then. Do not "fix" it back to 64: the gap under
+// it (PHONE_GAP) is what shows the ways in and out of each room, and every px the bar takes back is taken from the table
+// on a short phone. 44 is ZAM_UI's touch target, the strip's own: any press on it goes to the drawer.
+const STRIP_H = 44, DRAWER_ROW = 64;
+// (The desktop's band stays 56, the design system's: it is a row of ZAM_UI's 44 round buttons with 6 over and under, and
+// a button is never scaled per game. In fullscreen it has no band at all. Fix 1, the gap, applies there: DESK_GAP.)
 const topBand = () => (MODE === 'mobile' ? STRIP_H : BAND());
 // the backbox, beside the machine. 340 across until 2026-11-29, when the owner found it as big as the game: "the game
 // should have more real estate than the scoring side". At 248 the table's column is 438 across (it was 346).
@@ -4645,6 +4652,18 @@ const botPad = () => (MODE === 'mobile' ? 0 : 8);
 // a tall one has spare height under the flippers, the room's apron.
 // (2026-12-07, the owner, on a phone: "The bottom of the screen is missing and the top part doesn't need to show". The
 // floor sat exactly on the screen's foot, under the home bar, and a band of the room above showed under the score bar.)
+// THE GAP UNDER THE BAR (2026-12-08, the owner chose it: "Fix 1 and fix 2"). With the room's top edge on the bar's foot,
+// the bar hid the top of every room, and the top of a room is where its ways in and out are: the drain and flippers of
+// the room above that a lost ball falls from, the plunger's arch, the ramp and rope tops, the hatches (the tilted table
+// leans what stands near the top up into the bar). Measured, three quarters of what the ways draw was out of sight. Now
+// the room's top edge sits PHONE_GAP of wall under the bar (DESK_GAP under the desktop's band), and the foot of the room
+// above shows in that gap. This brings back a strip of the room above, which the 12-07 note took away; the owner chose it
+// knowing that, to see where the ball comes from. A tall phone pays nothing (the table slides into the spare height
+// under the flippers); a short one draws the table smaller to fit. The gap is chosen so about a tenth or less of the
+// ways is out of sight at 390 x 844, 360 x 780, 430 x 932 and 390 x 664 (Safari's bars showing), with the least shrink.
+// The gap is measured on the wall, in world units, not in px: what leans up into the bar is the room above's foot, and
+// a wider phone draws it bigger (the same 56 px hid 15% at 430 wide and 7% on the short 390), so a gap of wall shows the
+// same strip of the room above at every size, and a short phone's smaller table pays for fewer px of it.
 // (Desktop, 2026-11-29: the camera came in with the wider column, 1240 to 900 and the gym's 1070 to 860, so the table fills
 // it; the room's floor stays at the view's foot and the camera rises with the ball, as before.)
 // THE CAMERA'S TILT (2026-11-29, the owner: the pieces "look like a flat 2d game rather than something 3 dimensional"):
@@ -4662,6 +4681,8 @@ const SPAN_DESKTOP = 1088, SPAN_GYM = 1040, GYM_FOOT = 3025, CAM_TILT = 24;
 const CAM_Q = HARNESS ? new URLSearchParams(location.search) : null;
 const CAM_FOV = (CAM_Q && +CAM_Q.get('camfov')) || (MODE === 'mobile' ? 36 : 26), CAM_K = (CAM_Q && +CAM_Q.get('camk')) || 1;
 const PHONE_FIT = 620, PHONE_FOOT = 1012, PHONE_FOOT_GAP = 8;
+// (harness only: ?gapp= and ?gapd= try other gaps)
+const PHONE_GAP = (CAM_Q && CAM_Q.get('gapp') != null && +CAM_Q.get('gapp')) || 120, DESK_GAP = (CAM_Q && CAM_Q.get('gapd') != null && +CAM_Q.get('gapd')) || 130;
 let view = { x: 0, y: 0, w: 0, h: 0 }, pills = [], plungerBtn = null, panel = null, panelUsed = null;
 let cam = { cy: 2560, span: SPAN_DESKTOP, cx: 300, tilt: CAM_TILT, fov: CAM_FOV }, camReady = false;
 // WHAT A PHONE REALLY SHOWS (2026-12-07). The page is innerWidth x innerHeight, but its foot can be covered: the home bar
@@ -4698,16 +4719,19 @@ function camFracInv(g, tilt, fov) {
   const T = tT - g * (tT - tB);
   return T * A / (T * Math.sin(t) - Math.cos(t));
 }
-// the phone's span: the width's (PHONE_FIT across), or more when the screen cannot hold the room from its top (at the
-// view's top) to its floor (PHONE_FOOT_GAP over phoneFoot)
+// the phone's span: the width's (PHONE_FIT across), or more when the screen cannot hold the room and the gap over it
+// (PHONE_GAP of wall over its top edge, at the view's top) down to its floor (PHONE_FOOT_GAP over phoneFoot)
 function phoneSpan() {
   const spanW = PHONE_FIT * view.h / LW, g = (phoneFoot() - PHONE_FOOT_GAP - view.y) / view.h;
   const uF = g >= 1 ? 0.5 : camFracInv(Math.max(0.05, g), r3d ? CAM_TILT : 0, CAM_FOV);
-  return Math.max(spanW, PHONE_FOOT / Math.max(0.05, uF + 0.5));
+  return Math.max(spanW, (PHONE_FOOT + PHONE_GAP) / Math.max(0.05, uF + 0.5));
 }
+// the desktop's: its own span (SPAN_GYM, SPAN_DESKTOP), or more when the room and DESK_GAP of wall over it would not fit
+// between the band and the view's foot, where its floor (in the gym, the apron) stands
+const floorOff = (room) => (room === 0 ? GYM_FOOT - SIM.ROOMS[0].y0 : 1030);
 function spanFor(room) {
   if (MODE === 'mobile') return phoneSpan();
-  return (room === 0 ? SPAN_GYM : SPAN_DESKTOP) * CAM_K;
+  return Math.max(room === 0 ? SPAN_GYM : SPAN_DESKTOP, floorOff(room) + DESK_GAP) * CAM_K;
 }
 function layout() {
   const vx = SIDE_PAD() + (MODE === 'mobile' ? 0 : TABLE_INSET), vy = topBand();
@@ -5145,10 +5169,10 @@ function drawPanel(w) {
     msg: { top: my, h: mh, inner, widest: Math.round(widest), blockH, beatSize: bs, over: Math.max(0, blockH + 28 - mh), beat, detail }, art: PANEL_ART[panelPic.room], artReady: imgReady(cur) };
 }
 
-// PHONE: the drawer. Its content, top to bottom: the controls row (DRAWER_ROW tall), the story line with the height,
-// the oxygen with the points, and a grabber. At rest it is drawn DRAWER_ROW higher than that, so only the strip under
-// the controls shows; pulled, it comes down by up to the controls' height. drawer.u is how far, 0 to 1; the game
-// holds while it is more than 0 (halted()).
+// PHONE: the drawer. Its content, top to bottom: the controls row (DRAWER_ROW tall), the read-out's one row (the story
+// line, the points, the oxygen's seconds, the balls, the height), a grabber, and the oxygen's gauge along its foot. At
+// rest it is drawn DRAWER_ROW higher than that, so only the strip under the controls shows; pulled, it comes down by up
+// to the controls' height. drawer.u is how far, 0 to 1; the game holds while it is more than 0 (halted()).
 const drawer = { u: 0, to: 0, drag: null };
 const drawerBottom = () => STRIP_H + DRAWER_ROW * drawer.u;
 function drawerTo(to) { drawer.to = to; if (REDUCED_MOTION) drawer.u = to; if (to > 0) releaseAll(); }
@@ -5178,54 +5202,62 @@ function drawDrawer(w) {
     ctx.fillText('PAUSED', right, cy + 1);
     if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   }
-  const top = off + DRAWER_ROW, r1 = top + 17, r2 = top + 41;
-  // row 1: the height at the right, and the story line, longest form that fits (DESIGN-SYSTEM 10.3)
-  ctx.textAlign = 'right'; ctx.font = '800 20px Inter, sans-serif'; ctx.fillStyle = C.white;
-  const hs = fmtH(hM(w)), hw = ctx.measureText(hs).width;
-  ctx.fillText(hs, right, r1 + 1);
-  // the balls left, the one in play included: small steel balls left of the height (past four, one ball and a count)
-  const nb = Math.max(0, w.g.balls), PR = 4.5, PG = 4, pipsR = right - hw - 12;
-  let pipsL = pipsR;
-  if (nb > 4) { ctx.font = '700 16px Inter, sans-serif'; ctx.textAlign = 'right'; ctx.fillStyle = C.ink92; const t = '\u00d7' + nb; ctx.fillText(t, pipsR, r1 + 1); pipsL = pipsR - ctx.measureText(t).width - 3 - PR * 2; steelBall(pipsL + PR, r1, PR); }
-  else for (let i = 0; i < nb; i++) { const cx = pipsR - PR - i * (PR * 2 + PG); steelBall(cx, r1, PR); pipsL = cx - PR; }
-  ctx.textAlign = 'left'; ctx.font = '600 16px Inter, sans-serif'; ctx.fillStyle = C.ink92;
-  const sf = storyForms(w), room1 = pipsL - 16 - left;
-  // (the beat alone before its detail alone, 2026-12-02: the beat is what to do; on a phone the engines' strip showed only
-  // '0 of 4 lit, drill 1 of 3' and lost 'Light the four gauges')
-  const cand = sf.forms.map((f) => sf.beat + '   ·   ' + f).concat([sf.beat], sf.forms);
-  const line = cand.find((f) => ctx.measureText(f).width <= room1) || fitText(cand[cand.length - 1], room1);
-  ctx.fillText(line, left, r1 + 1);
-  const storyEnd = left + ctx.measureText(line).width;
-  // row 2: the points at the right, and the oxygen across the rest: its name, its gauge, its seconds
-  const O = o2Read(w);
-  ctx.font = '700 16px Inter, sans-serif'; const sw = ctx.measureText(O.txt).width;
+  // THE ONE ROW (2026-12-08, the owner's "fix 2"; it was two rows, 62 tall). Every figure keeps its size: the story line
+  // and the points 600 16px, the seconds 700 16px, the height 800 20px, the balls steel balls of radius 4.5. The oxygen
+  // has no name any more: its gauge is the thin bar along the strip's foot, and its seconds are in the gauge's colour.
+  // A strip of the screen's width cannot hold the longest next shots and all four figures (the longest, "The suit
+  // bank: helmet, gloves, boots", is 277 px; the figures 230), and the next shot is how the player knows what to do, so
+  // it is never cut while it can be whole: the figures make room for it, the points first, then the seconds (the gauge
+  // still shows the oxygen; while it is low the height goes instead), then the height, then the balls. The story line's
+  // detail (the mission's part, count and clock) shows only when all four figures and the next shot leave room for it.
+  // (The beat before its detail, as since 2026-12-02: the detail alone, '0 of 4 lit', never stands in for it.) Pulled
+  // down (the game paused), the row is the score: all four figures always, the story line in what is left (none, on a
+  // phone too narrow to leave it a word); so a figure the row gave up is one pull away, never gone.
+  const top = off + DRAWER_ROW, r1 = top + 17, GAP = 10, LEAD = 16;
+  const O = o2Read(w), nb = Math.max(0, w.g.balls), PR = 4.5, PG = 4;
+  const hs = fmtH(hM(w)), ps = SIM.fmt(w.g.points), xs = nb > 4 ? '\u00d7' + nb : '';
+  ctx.font = '800 20px Inter, sans-serif'; const hw = ctx.measureText(hs).width;
+  ctx.font = '700 16px Inter, sans-serif'; const sw = ctx.measureText(O.txt).width, xw = xs ? ctx.measureText(xs).width : 0;
+  ctx.font = '600 16px Inter, sans-serif'; const pw = ctx.measureText(ps).width;
+  const F = {
+    height: { w: hw, draw: (xr) => { ctx.textAlign = 'right'; ctx.font = '800 20px Inter, sans-serif'; ctx.fillStyle = C.white; ctx.fillText(hs, xr, r1 + 1); } },
+    // the balls left, the one in play included: small steel balls (past four, one ball and a count)
+    balls: { w: xs ? PR * 2 + 3 + xw : nb > 0 ? nb * PR * 2 + (nb - 1) * PG : 0, draw: (xr) => {
+      if (xs) { ctx.textAlign = 'right'; ctx.font = '700 16px Inter, sans-serif'; ctx.fillStyle = C.ink92; ctx.fillText(xs, xr, r1 + 1); steelBall(xr - xw - 3 - PR, r1, PR); }
+      else for (let i = 0; i < nb; i++) steelBall(xr - PR - i * (PR * 2 + PG), r1, PR);
+    } },
+    secs: { w: sw, draw: (xr) => { ctx.textAlign = 'right'; ctx.font = '700 16px Inter, sans-serif'; ctx.fillStyle = O.col; ctx.fillText(O.txt, xr, r1 + 1); } },
+    points: { w: pw, draw: (xr) => { ctx.textAlign = 'right'; ctx.font = '600 16px Inter, sans-serif'; ctx.fillStyle = C.ink72; ctx.fillText(ps, xr, r1 + 1); } },
+  };
+  // the figures, right to left, and what each arrangement leaves the story line
+  const SETS = [['height', 'balls', 'secs', 'points'], ['height', 'balls', 'secs'], O.low ? ['balls', 'secs'] : ['height', 'balls'], ['balls'], []]
+    .map((ids) => ids.filter((id) => F[id].w > 0));
+  const setW = (ids) => ids.reduce((a, id) => a + F[id].w, 0) + GAP * Math.max(0, ids.length - 1) + (ids.length ? LEAD : 0);
   ctx.font = '600 16px Inter, sans-serif';
-  const labelW = (t) => { ctx.font = '700 13px Inter, sans-serif'; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.2px'; const v = ctx.measureText(t).width; if ('letterSpacing' in ctx) ctx.letterSpacing = '0px'; return v; };
-  const MIN_BAR = 96;
-  // the longest arrangement that leaves the gauge MIN_BAR across: the points in words, then as a figure, then none;
-  // the gauge named OXYGEN, then O2
+  const sf = storyForms(w), avail = right - left, fitsIn = (t, room) => ctx.measureText(t).width <= room;
   let pick = null;
-  for (const pf of [SIM.fmt(w.g.points) + ' points', SIM.fmt(w.g.points), '']) {
-    ctx.font = '600 16px Inter, sans-serif'; const pw = pf ? ctx.measureText(pf).width : 0;
-    for (const nm of ['OXYGEN', 'O2']) {
-      const nw = labelW(nm), bx = left + nw + 10, sx = right - (pf ? pw + 18 : 0) - sw, bw = sx - 10 - bx;
-      if (bw >= MIN_BAR) { pick = { pf, pw, nm, bx, bw, sx }; break; }
-    }
-    if (pick) break;
+  if (drawer.u > 0 || drawer.drag) { const ids = SETS[0], room = avail - setW(ids), cand = sf.forms.map((f) => sf.beat + '   \u00b7   ' + f).concat([sf.beat]), line = cand.find((t) => fitsIn(t, room)); pick = { ids, line: line || (room >= 64 ? fitText(sf.beat, room) : ''), whole: !!line }; }
+  for (let k = 0; k < SETS.length && !pick; k++) {
+    const room = avail - setW(SETS[k]);
+    const cand = (k === 0 ? sf.forms.map((f) => sf.beat + '   \u00b7   ' + f) : []).concat([sf.beat]);
+    const line = cand.find((t) => fitsIn(t, room));
+    if (line) pick = { ids: SETS[k], line, whole: true };
   }
-  if (!pick) { const bx = left + labelW('O2') + 10, sx = right - sw; pick = { pf: '', pw: 0, nm: 'O2', bx, bw: Math.max(20, sx - 10 - bx), sx }; }
-  ctx.font = '700 13px Inter, sans-serif'; ctx.fillStyle = O.low ? C.accentText : C.ink72;
-  if ('letterSpacing' in ctx) ctx.letterSpacing = '1.2px';
-  ctx.fillText(pick.nm, left, r2 + 1);
-  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-  bar(pick.bx, r2 - 5, pick.bw, 10, O.frac, O.col);
-  ctx.font = '700 16px Inter, sans-serif'; ctx.fillStyle = O.low ? C.accentText : C.ink92; ctx.fillText(O.txt, pick.sx, r2 + 1);
-  if (pick.pf) { ctx.font = '600 16px Inter, sans-serif'; ctx.fillStyle = C.ink72; ctx.textAlign = 'right'; ctx.fillText(pick.pf, right, r2 + 1); ctx.textAlign = 'left'; }
+  if (!pick) { const ids = SETS[3]; pick = { ids, line: fitText(sf.beat, avail - setW(ids)), whole: false }; }
+  let x = right; const boxes = [];
+  for (const id of pick.ids) { F[id].draw(x); boxes.push({ id, x0: x - F[id].w, x1: x }); x -= F[id].w + GAP; }
+  const figL = pick.ids.length ? x + GAP : right;
+  ctx.textAlign = 'left'; ctx.font = '600 16px Inter, sans-serif'; ctx.fillStyle = C.ink92;
+  ctx.fillText(pick.line, left, r1 + 1);
+  const storyEnd = left + ctx.measureText(pick.line).width;
   // the grabber: the drawer's handle, in the read-out's ink (the controls' edge ink, Tint 40, measured 3.09:1 here at
-  // 320 wide, too near the 3:1 floor over bright art)
-  ctx.fillStyle = C.ink72; UI.roundRectPath(ctx, LW / 2 - 18, top + STRIP_H - 10, 36, 4, 2); ctx.fill();
+  // 320 wide, too near the 3:1 floor over bright art), and under it the oxygen's gauge, the row's width, on the strip's
+  // own ground (not on the table's art), so the gauge is always read against the strip
+  ctx.fillStyle = C.ink72; UI.roundRectPath(ctx, LW / 2 - 18, top + 30, 36, 4, 2); ctx.fill();
+  bar(left, top + 37, avail, 4, O.frac, O.col);
   ctx.textBaseline = 'top';
-  phoneUsed = { storyEnd, heightLeft: pipsL, balls: nb, line, barW: pick.bw, secsRight: pick.sx + sw, pointsLeft: pick.pf ? right - pick.pw : null, points: pick.pf, name: pick.nm, bottom };
+  boxes.push({ id: 'story', x0: left, x1: storyEnd }, { id: 'grabber', x0: LW / 2 - 18, x1: LW / 2 + 18, y0: top + 30, y1: top + 34 }, { id: 'gauge', x0: left, x1: left + Math.max(4, avail * Math.min(1, O.frac)), y0: top + 37, y1: top + 41 });
+  phoneUsed = { storyEnd, figL, figs: pick.ids.slice(), whole: pick.whole, pulled: drawer.u > 0 || !!drawer.drag, line: pick.line, beat: sf.beat, gaugeW: avail, bottom, row: r1, boxes, low: O.low };
 }
 
 // ---------- CARDS (DESIGN-SYSTEM 5) ----------
@@ -5660,18 +5692,23 @@ function closeCard() {
 // roof, its top the cabinet's top end over the capsule.
 const LIMITS = [{ top: -90, intro: -170, bot: 3074 }, { top: -3090, intro: -3170, bot: 30 }];
 const lim = () => LIMITS[world ? world.g.stage : 0];
-// (a phone's view may reach below the machine's foot: its lowest room's rest, the apron under that room's flippers)
+// (a phone's view may reach below the machine's foot: its lowest room's rest, the apron under that room's flippers; and
+// either view above the machine's top as far as its top room's rest, the gap under the bar: 2026-12-08)
 function camClamp(cy, span, top) {
-  let bot = lim().bot;
-  if (MODE === 'mobile' && world) bot = Math.max(bot, SIM.ROOMS[SIM.STAGES[world.g.stage].rooms[0]].y0 + span);
-  return Math.max((top == null ? lim().top : top) + span / 2, Math.min(bot - span / 2, cy));
+  let bot = lim().bot, tp = top == null ? lim().top : top;
+  if (world) {
+    const rs = SIM.STAGES[world.g.stage].rooms;
+    if (MODE === 'mobile') bot = Math.max(bot, restCy(rs[0], span) + span / 2);
+    if (top == null) tp = Math.min(tp, restCy(rs[rs.length - 1], span) - span / 2);
+  }
+  return Math.max(tp + span / 2, Math.min(bot - span / 2, cy));
 }
 // Where the camera rests for a ball in a room: the room's floor (in the gym,
 // the apron) at the foot of the view, a strip of the room above at its top.
-// A phone's rests with the room's top edge at the view's top (just under the score bar), its floor over the screen's
+// A phone's rests with PHONE_GAP of wall between the score bar and the room's top edge, its floor over the screen's
 // visible foot, and any spare under the floor.
 function restCy(room, span) {
-  if (MODE === 'mobile') return SIM.ROOMS[room].y0 + span / 2;
+  if (MODE === 'mobile') return SIM.ROOMS[room].y0 - PHONE_GAP + span / 2;
   return (room === 0 ? GYM_FOOT : SIM.ROOMS[room].y0 + 1030) - span / 2;
 }
 // The look-up at the start of a run: the camera rises from the gym to the
@@ -5797,11 +5834,12 @@ function frame(now) {
 // The side panel's own detector (DESIGN-SYSTEM 10.3): its content must end above the keys at its foot.
 function panelFit() {
   if (!panel) {
-    // the drawer's strip: the story line stops 12 short of the height, the oxygen's seconds 12 short of the points,
-    // the gauge keeps 96 across, and the strip ends above the play rect's top
+    // the drawer's one row: the story line stops 12 short of the figures, the next shot is on it whole (at rest; pulled,
+    // the row is the score and the four figures come first), the strip is ZAM_UI's touch target (44) and ends above the
+    // play rect's top, and the oxygen's gauge runs the row's width
     const u = phoneUsed || {};
-    const overlap = Math.max(0, u.storyEnd + 12 - u.heightLeft) + (u.pointsLeft != null ? Math.max(0, u.secsRight + 12 - u.pointsLeft) : 0);
-    return { fits: overlap === 0 && u.barW >= 96 && STRIP_H <= view.y, mode: MODE, overlapPx: Math.round(overlap), storyEnd: Math.round(u.storyEnd), heightLeft: Math.round(u.heightLeft), barW: Math.round(u.barW), secsRight: Math.round(u.secsRight), pointsLeft: u.pointsLeft == null ? null : Math.round(u.pointsLeft), points: u.points, name: u.name, line: u.line, drawerBottom: u.bottom };
+    const overlap = Math.max(0, u.storyEnd + ((u.figs || []).length ? 12 : 0) - u.figL);
+    return { fits: overlap === 0 && (!!u.whole || (!!u.pulled && (u.figs || []).length === 4)) && STRIP_H >= 44 && STRIP_H <= view.y && u.gaugeW >= 96, mode: MODE, overlapPx: Math.round(overlap), storyEnd: Math.round(u.storyEnd), figL: Math.round(u.figL), figs: u.figs, whole: u.whole, pulled: u.pulled, line: u.line, beat: u.beat, gaugeW: Math.round(u.gaugeW), stripH: STRIP_H, drawerBottom: u.bottom, row: u.row, boxes: u.boxes, low: u.low };
   }
   // the backbox: the title at 24 or more, every figure at its design size, the message display at least 120 tall with
   // its lines inside it and inside its width, the panel the whole column right of the play rect, and the band clear of it
