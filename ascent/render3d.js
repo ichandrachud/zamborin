@@ -1846,7 +1846,11 @@ function* createGen(o, CS) {
     // (and its bar 39 up, the flap 33 long: the ball comes down the chute's last slope under it, its top up to 36.2 there)
     // (pass 7, 2026-12-06: the chute now eases onto the floor before its end (SIM rail's run-out, CP.dramp.run), so the ball
     // rolls out on the floor under it: its bar 32 up and the flap 26 long, as the room's other low flaps; tools barclear7.js)
-    const dk = onDeckFlap(G), g = hinged(G.a[0], G.a[1], G.b[0], G.b[1], dk ? 33 : low || chuteEnd ? 32 : 30, dk ? 27 : low || chuteEnd ? 26 : 24, chuteEnd ? std({ color: 0x1F5A63, roughness: 0.4, metalness: 0.25 }) : std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 }), hall ? HPm.deck : dk || 0, pr); g.G = G; if (chuteEnd) g.out = SIM.DOCKR; gates.push(g); }
+    // (trio-div, 2026-12-08: a kickback's gate runs wall to wall across its outlane, the physics' ends 1 off each wall; its posts
+    // go 2.9 further out, into the walls, so a ball rolling down against a wall does not pass through one: at the physics' ends
+    // they stood 2.8 into it (bt-bots, the fuel tanks); the wire and the flap reach the walls with them)
+    const ex = G.kick != null ? 2.9 : 0, eL = Math.hypot(G.b[0] - G.a[0], G.b[1] - G.a[1]), eu = [(G.b[0] - G.a[0]) / eL, (G.b[1] - G.a[1]) / eL];
+    const dk = onDeckFlap(G), g = hinged(G.a[0] - eu[0] * ex, G.a[1] - eu[1] * ex, G.b[0] + eu[0] * ex, G.b[1] + eu[1] * ex, dk ? 33 : low || chuteEnd ? 32 : 30, dk ? 27 : low || chuteEnd ? 26 : 24, chuteEnd ? std({ color: 0x1F5A63, roughness: 0.4, metalness: 0.25 }) : std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 }), hall ? HPm.deck : dk || 0, pr); g.G = G; if (chuteEnd) g.out = SIM.DOCKR; gates.push(g); }
   // across the neck's ramp, over the flap: the ball pushes it up the ramp (and back, if it rolls back)
   let neckGate = null;
   {
