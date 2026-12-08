@@ -959,7 +959,8 @@ if (S.CP.trio) {
         if (onDeck(x, ly) && fans.every((f) => Math.hypot(x - f[0], y5 + ly - f[1]) > f[2] + K.R + 1)) { st = [x, ly, -Math.cos(a) * 200, -Math.sin(a) * 200]; break; } }
       const b = capAt(st[0], st[1], st[2], st[3], 1); b.g = w.g; const a0 = b.g.o2;
       run(b, 0.5, (q) => (q.g.C.co2 || [])[i] === 1 || q.g.C.co2T != null); if ((b.g.C.co2 || [])[i] === 1 || b.g.C.co2T != null) lit++; air = b.g.o2 - a0; }
-    ok(lit === CL.x.length && Math.abs(air - K.CO2_AIR) < 1 && (w.g.C.co2 || []).every((v) => !v), 'the capsule bay\'s C O 2 lanes: a ball rolled up each lights it (' + lit + ' of ' + CL.x.length + '), the three give ' + K.CO2_AIR + ' s of air (' + air.toFixed(1) + ') and reset'); }
+    // (5 s or more, as well as K.CO2_AIR: a check against the constant alone passed with the constant at 0, the null co2air)
+    ok(lit === CL.x.length && air >= 5 && Math.abs(air - K.CO2_AIR) < 1 && (w.g.C.co2 || []).every((v) => !v), 'the capsule bay\'s C O 2 lanes: a ball rolled up each lights it (' + lit + ' of ' + CL.x.length + '), the three give ' + K.CO2_AIR + ' s of air (' + air.toFixed(1) + ', 5 or more) and reset'); }
 }
 { // the way in from the engines: up through the hatch at the top of the left inlane
   const w = tanks(300, 500); R.enterRail(w, S.RAMP_E2, 400); run(w, 4, (q) => q.rail < 0 && q.y - S.ROOMS[4].y0 > 820);
