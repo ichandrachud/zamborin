@@ -1540,7 +1540,9 @@ function* createGen(o, CS) {
     const across = (sv) => {
       const p = SIM.railPos(r, sv), q = SIM.railPos(r, Math.min(r.L, sv + 3)), a = SIM.railPos(r, Math.max(0, sv - 3));
       const tx = q[0] - a[0], ty = q[1] - a[1], tl = Math.hypot(tx, ty) || 1, nx = ty / tl, ny = -tx / tl;
-      plate([[p[0] + nx * W, p[1] + ny * W], [p[0] - nx * W, p[1] - ny * W]], () => PROF(1.3, 0, p[2] - (op.noFlap ? 3.5 : 0)));      // (under the track's bed, not through it)
+      // (pad-div, 04:50: and under the LOX line's channel floor (op.bedless): at the bed's height its rolled top stood 1.7 up through
+      // the channel's floor, a red bar across it under every ball riding up (tools/e2/bt-rides-e.js: s 63.5))
+      plate([[p[0] + nx * W, p[1] + ny * W], [p[0] - nx * W, p[1] - ny * W]], () => PROF(1.3, 0, p[2] - (op.noFlap || op.bedless ? 3.5 : 0)));      // (under the track's bed, not through it)
     };
     // (op.plastic: 'in' where a plastic ramp's walls already reach the floor at its mouth end, 'both' at both ends)
     if (!op.plastic && r.lowIn > r.skirtIn) sides(r.skirtIn, r.lowIn);
@@ -4195,14 +4197,29 @@ function* createGen(o, CS) {
         bake(MT.steelDk, new CylinderGeometry(49.4, 49.6, 3, 64, 1, false, a1, Math.PI * 2 - (a1 - a0)), sx, sy, 1.5);
         for (const b of [a0, a1, am]) lput(MT.haz, placed(new RoundedBoxGeometry(4, AHT, 4, 2, 1.2), sx + Math.sin(b) * (SR - 1.9), sy + Math.cos(b) * (SR - 1.9), AHT / 2, b));
         bake(MT.hazDS, new CylinderGeometry(SR + 1.4, SR + 1.4, 5, 24, 1, true, a0 - 0.05, a1 - a0 + 0.1), sx, sy, AHT + 2.5);
-        bake(MT.stackBlue, new CylinderGeometry(SR, SR, SH - AHT, 64), sx, sy, AHT + (SH - AHT) / 2);
-        // its door at the deck's height, toward the fuel line's landing (its kicker puts the ball out there)
-        const ad = th(S, 466, 108);
-        bake(MT.darkDS, new CylinderGeometry(SR + 0.35, SR + 0.35, 34, 16, 1, true, ad - 15 * D2R, 30 * D2R), sx, sy, DK + 18);
-        bake(MT.yellow, new CylinderGeometry(SR + 0.9, SR + 0.9, 3.4, 16, 1, true, ad - 17 * D2R, 34 * D2R), sx, sy, DK + 36.6);
-        for (const sd of [-1, 1]) { const b = ad + sd * 16 * D2R; bake(M.chrome, new RoundedBoxGeometry(1.8, 35, 1.8, 2, 0.8), sx + Math.sin(b) * (SR + 0.6), sy + Math.cos(b) * (SR + 0.6), DK + 18, b); }
+        // its door at the deck's height, where its kicker's lift (STACK_UP) comes out onto the skirt
+        // (pad-div, 04:20: AN OPENING, not a dark patch painted on the tower: the lift's ball came out through the solid tower,
+        // and the door, 30 degrees wide (24.7 across), was narrower than the ball: its sides went 10 into the jambs and the
+        // tower (tools/e2/bt-bots-pad.js, bt-rides-e.js). Now 52 degrees (41.9 across: the ball comes to it a little round from its middle), centred where the lift crosses the
+        // tower's face, 38 high over the deck, a dark well inside, its floor at the deck's height; the louvres stop at its
+        // jambs. The ball is drawn in the lift from where it rises to the well's floor (the ball, below))
+        const SUp = SIM.STACK_UP, cross = (() => { for (let i = 1; i < SUp.n; i++) { const r0 = Math.hypot(SUp.X[i - 1] - sx, SUp.Y[i - 1] - sy), r1 = Math.hypot(SUp.X[i] - sx, SUp.Y[i] - sy);
+          if (r0 < SR && r1 >= SR) { const t = (SR - r0) / (r1 - r0); return [SUp.X[i - 1] + (SUp.X[i] - SUp.X[i - 1]) * t, SUp.Y[i - 1] + (SUp.Y[i] - SUp.Y[i - 1]) * t]; } } return [466, sy + 12]; })();
+        const ad = Math.atan2(cross[0] - sx, cross[1] - sy), DW = 26 * D2R, DT = 38, DI = SR - 1.6;
+        ENGB.stackDoor = { a: ad, w: DW, h: DT, x: sx + Math.sin(ad) * SR, y: sy + Math.cos(ad) * SR };
+        const gapCyl = (mat, r, h, z) => bake(mat, new CylinderGeometry(r, r, h, 64, 1, true, ad + DW, Math.PI * 2 - 2 * DW), sx, sy, z);
+        bake(MT.stackBlue, new CylinderGeometry(SR, SR, DK - AHT, 64, 1, true), sx, sy, AHT + (DK - AHT) / 2);
+        gapCyl(MT.stackBlue, SR, DT, DK + DT / 2);
+        bake(MT.stackBlue, new CylinderGeometry(SR, SR, SH - DK - DT, 64), sx, sy, DK + DT + (SH - DK - DT) / 2);
+        // (the well: the tower's inside, its floor and its roof, and the tower wall's thickness at each jamb)
+        gapCyl(MT.darkIn, DI, DT, DK + DT / 2);
+        bake(MT.dark, flat(new CircleGeometry(DI, 48)), sx, sy, DK + 0.2);
+        bake(MT.dark, flat(new CircleGeometry(DI, 48)).rotateX(Math.PI), sx, sy, DK + DT - 0.2);
+        for (const sd of [-1, 1]) { const b = ad + sd * DW; bake(MT.darkDS, new PlaneGeometry(SR - DI + 0.6, DT), sx + Math.sin(b) * (SR + DI) / 2, sy + Math.cos(b) * (SR + DI) / 2, DK + DT / 2, b - Math.PI / 2); }
+        bake(MT.yellow, new CylinderGeometry(SR + 0.9, SR + 0.9, 3.4, 24, 1, true, ad - DW - 2 * D2R, 2 * DW + 4 * D2R), sx, sy, DK + DT + 1.7);
+        for (const sd of [-1, 1]) { const b = ad + sd * (DW + 1.3 * D2R); bake(M.chrome, new RoundedBoxGeometry(1.8, DT, 1.8, 2, 0.8), sx + Math.sin(b) * (SR + 0.6), sy + Math.cos(b) * (SR + 0.6), DK + DT / 2, b); }
         ENGB.doorLamp = std({ color: 0x1E5A3C, emissive: 0x5FE39A, emissiveIntensity: 0, roughness: 0.3, side: DoubleSide });
-        bake(ENGB.doorLamp, new CylinderGeometry(SR + 0.5, SR + 0.5, 2, 16, 1, true, ad - 14 * D2R, 28 * D2R), sx, sy, DK + 33.4);
+        bake(ENGB.doorLamp, new CylinderGeometry(SR + 0.5, SR + 0.5, 2, 24, 1, true, ad - DW, 2 * DW), sx, sy, DK + DT + 5);
         ENGB.archMat = std({ color: 0x07090C, emissive: 0x5FE39A, emissiveIntensity: 0, roughness: 0.9, side: BackSide });
         bake(ENGB.archMat, new CylinderGeometry(41.6, 41.6, 12, 40, 1, true), sx, sy, 6.5);
         ENGB.info.arch = { at: +(ah / D2R).toFixed(1), half: 24, h: AHT, door: +(ad / D2R).toFixed(1), chuteDoor: +(ac / D2R).toFixed(1), from: +(a0 / D2R).toFixed(1), to: +(a1 / D2R).toFixed(1) };
@@ -4213,7 +4230,10 @@ function* createGen(o, CS) {
       // the red band at the deck's height (a ball on the deck against the stack clears it), the louvred bands above a ball on
       // the deck (from 82: one against the stack reaches 76 there)
       bake(MT.truss, new CylinderGeometry(SR + 1.4, SR + 1.4, 8, 64, 1, true), sx, sy, DK - 4);
-      for (let hh = 82; hh <= 112; hh += 6) bake(MT.stackDk, flat(new TorusGeometry(SR + 0.6, 1.2, 8, 64)), sx, sy, hh);      // (engines-1: louvres in a deeper blue)
+      for (let hh = 82; hh <= 112; hh += 6) {      // (engines-1: louvres in a deeper blue; pad-div: stopped at the stack's door's jambs)
+        const D = k === 1 && ENGB.stackDoor && hh < DK + ENGB.stackDoor.h + 3 ? ENGB.stackDoor : null, gw = D ? D.w + 2.6 * D2R : 0;
+        bake(MT.stackDk, flat(new TorusGeometry(SR + 0.6, 1.2, 8, 64, Math.PI * 2 - 2 * gw)), sx, sy, hh, D ? D.a + gw - Math.PI / 2 : 0);
+      }
       // the steam head: a chrome lip, a dark mouth with grille bars across it, the lamp ring
       bake(M.chrome, flat(new TorusGeometry(SR - 2, 3, 10, 48)), sx, sy, SH + 1);
       bake(MT.dark, flat(new CircleGeometry(SR - 4, 48)), sx, sy, SH + 0.5);
@@ -4431,8 +4451,8 @@ function* createGen(o, CS) {
       ENGB.info.chute = { walls: [ENG.chuteIn.length, ENG.chuteOut.length], lamps: ENGB.fuelLamps.length, ends: ends.map((e) => [+e[0].toFixed(1), +(e[1] - y3).toFixed(1)]) };
     }
     yield 0.386;
-    { const S = EP.stacks[1], ad = th(S, 466, 108), dx = S[0] + Math.sin(ad) * SR, dy = E3(S[1]) + Math.cos(ad) * SR;
-      ENGB.info.plates.stack = yield* plates(SU, ENG.stackIn, SU.L, (sd, x, y) => !(sd < 0 && Math.hypot(x - dx, y - dy) < 21), 0.386); }
+    { const dx = ENGB.stackDoor.x, dy = ENGB.stackDoor.y, dr = SR * Math.sin(ENGB.stackDoor.w) + 4;      // (pad-div 04:20: the door as built, 41.9 across)
+      ENGB.info.plates.stack = yield* plates(SU, ENG.stackIn, SU.L, (sd, x, y) => !(sd < 0 && Math.hypot(x - dx, y - dy) < dr), 0.386); }
     yield 0.388;
 
     // ======== THE UMBILICAL ARMS (BLUE): red trusses from the launch tower outside the walls, reaching in over the wall to a
@@ -8883,8 +8903,12 @@ function* createGen(o, CS) {
       // (the hall as a building: the centrifuge's cup rides high over the floor; the ball in it, and thrown from it)
       if (HPm && (w.phase === 'spin' || w.phase === 'thrown')) h = CFH.ball;
       // off the front of the gym's pier the physics drops it to the floor in a step: it is seen to fall (draw only)
+      // (pad-div, 04:35: off the skirt's foot, at a real ball's gravity, 10900 a second squared (R 15 is 13.5 mm: 0.9 mm a unit),
+      // not 1800: falling 56 at 1800 took 0.25 s and 170 across the floor, where the physics has it on the floor 20 past the lip,
+      // so it was drawn going through the LOX line's channel, under which the physics rolled it (1531 frames in 6 aimer games, 15
+      // deep; at 10900, 21, 2 deep: tools/e2/bt-bots-pad.js, FALLG). The other rooms' falls are as they were)
       if (w.rail < 0 && w.hold < 0 && (w.room === 0 || (w.room === 2 && HPm) || (w.room === 3 && ENGm) || (w.room === 5 && CAPm && SIM.DOCKR && w.fromRail === SIM.DOCKR.id)) && ballFall.h != null && h < ballFall.h - 1 && Math.hypot(w.x - ballFall.x, w.y - ballFall.y) < 60 && !REDUCED) {
-        ballFall.v += 1800 * dt; ballFall.h = Math.max(h, ballFall.h - ballFall.v * dt); h = ballFall.h;
+        ballFall.v += (w.room === 3 && ENGm ? 10900 : 1800) * dt; ballFall.h = Math.max(h, ballFall.h - ballFall.v * dt); h = ballFall.h;
       } else { ballFall.v = 0; ballFall.h = h; }
       ballFall.x = w.x; ballFall.y = w.y;
       // (pass 5: a free ball over the window's open dip rolls in it: drawn at its depth there (SIM.DIP.ball: the highest a ball
@@ -8925,6 +8949,11 @@ function* createGen(o, CS) {
       ballBlob.position.set(WX(bx) + LX * up, blobH + 0.5, WZ(by) + LY * up); ballBlob.scale.set(sz, 1, sz * 1.08);
       // (the oxygen locker's chute runs under the floor: the ball is seen only sinking into the cup and coming up the hatch)
       if (ENGm && SIM.CHUTE_E && w.rail === SIM.CHUTE_E.id) { const r = SIM.CHUTE_E, near = Math.min(Math.hypot(w.x - r.X[0], w.y - r.Y[0]), Math.hypot(w.x - r.X[r.n - 1], w.y - r.Y[r.n - 1])); if (near > 12) ball.visible = ballBlob.visible = false; }
+      // (pad-div, 04:20: the flame pit's pipe runs under the floor: the ball is seen only sinking into the pit (out 3 from its
+      // middle it went on sliding sideways into the floor, 12 deep). The stack's kicker's lift rises inside the tower: the ball
+      // is seen from where it reaches the door's well's floor, the deck's height, and rolls out of the door)
+      if (ENGm && SIM.PIT_PIPE && w.rail === SIM.PIT_PIPE.id && w.rs_ > 3) ball.visible = ballBlob.visible = false;
+      if (ENGm && SIM.STACK_UP && w.rail === SIM.STACK_UP.id && (w.z || 0) < ENGm.deck - 0.3) ball.visible = ballBlob.visible = false;
       // (the fuel tanks' tower door, 2026-12-04: set for the deck, the ball is seen going down into the hole under the gauge, and
       // seen again inside the door, in its tunnel. Since 2026-12-05 it drops down a shaft open all the way to the deck and nothing
       // stands in its way, so the parts round it hide it, as everywhere else (until then it was hidden by rule here: its top stood
