@@ -6864,7 +6864,10 @@ function* createGen(o, CS) {
       { const P = GS.lpts, plan = GS.lplan, Z = (i) => P[i][2], LWd = 17.5;
         sweep(bB, plan, (i) => boxProf(LWd + 2.5, 0, Math.max(0.5, Z(i) - 3)));
         sweep(recess, plan, (i) => boxProf(LWd, Z(i) - 3, Z(i) - 0.6));
-        for (const sd of [1, -1]) { const g = new GB(); sweepFaces(g, plan, (i) => pillProf(2.6, Z(i) - 3, Z(i) + 13, sd * (LWd + 0.5)), { smooth: true }); lput(goldL, g.geo()); }
+        // (its stiles end where its floor comes down to 16: below that the ladder lands on the left inlane, and a ball rolling
+        // on the inlane passed through the stiles' last 45 (the free-ball detector: 5,322 steps in 3 games, its centre inside))
+        const iEnd = (() => { let k = P.length - 1; while (k > 1 && Z(k) < 16) k--; return k; })();
+        for (const sd of [1, -1]) { const g = new GB(); sweepFaces(g, plan.slice(0, iEnd + 1), (i) => pillProf(2.6, Z(i) - 3, Z(i) + 13, sd * (LWd + 0.5)), { smooth: true }); lput(goldL, g.geo()); }
         let acc = 0; for (let i = 1; i < P.length; i++) { acc += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); if (acc < 10) continue; acc = 0;
           const L = laterals(plan.slice(Math.max(0, i - 1), i + 2), false)[Math.min(1, i)], [x, y] = plan[i];
           tube(goldL, [[x + L[2] * LWd, y + L[3] * LWd, Z(i) - 1.2], [x - L[2] * LWd, y - L[3] * LWd, Z(i) - 1.2]], 1.4, 6); }
