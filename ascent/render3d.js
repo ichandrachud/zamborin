@@ -2900,6 +2900,9 @@ function* createGen(o, CS) {
     if (s.kind === 'valve') { inv('hole', s.x, s.y, 'drain valve hole'); return out; }
     // (trio-div: the centrifuge's floor cup, flush in the floor: HALLB draws it, its hazard ring and its lamp)
     if (s.kind === 'cfcup') { inv('hole', s.x, s.y, 'centrifuge floor cup'); return out; }
+    // (trio-div: the capsule's docking port, flush in the floor: CAPB draws it, its lip, hazard ring and lamp. Drawn here as well
+    // until 2026-12-08, it had a second hole and a chrome torus 3.2 proud of the floor, which the free ball rolled through)
+    if (s.kind === 'dport') return out;
     // THE STOPWATCH's SCOOP (the gym, 2026-12-01): its cup in the pier's walkway, a yellow lamp ring round it (the finish:
     // it breathes while the track is the next shot), FINISH printed by it; the stopwatch itself is the building's
     if (s.kind === 'watch') {
