@@ -3236,9 +3236,11 @@ function* createGen(o, CS) {
   if (!HPm) { gauge.position.set(WX(538), 3, WZ(157));
     const nd = new Mesh(new BoxGeometry(36, 2, 3), std({ color: 0xE0574A, roughness: 0.3, emissive: 0x401008 })); nd.position.x = 16; gauge.add(nd);
     gauge.add(new Mesh(new CylinderGeometry(5, 5, 4, 16), M.chrome)); }
-  else { gauge.position.set(WX(HALL_DIAL[0]), HPm.deck + 1.6, WZ(SIM.ROOMS[2].y0 + HALL_DIAL[1]));
-    const nd = new Mesh(new RoundedBoxGeometry(17, 1.6, 3, 1, 0.6), std({ color: 0xE0574A, roughness: 0.3, emissive: 0x6A1008 })); nd.position.x = 7; gauge.add(nd);
-    gauge.add(new Mesh(new CylinderGeometry(3.4, 3.4, 2.6, 16), M.chrome)); }
+  // (trio-div: the gallery's needle and hub lie flush on the dial, 0.5 proud: 1.6 proud, a ball rolling over the gallery,
+  // as the G-lane's kicker throws it, sank 1.5 into the needle)
+  else { gauge.position.set(WX(HALL_DIAL[0]), HPm.deck + 0.3, WZ(SIM.ROOMS[2].y0 + HALL_DIAL[1]));
+    const nd = new Mesh(new BoxGeometry(17, 0.5, 3), std({ color: 0xE0574A, roughness: 0.3, emissive: 0x6A1008 })); nd.position.x = 7; gauge.add(nd);
+    gauge.add(new Mesh(new CylinderGeometry(3.4, 3.4, 0.5, 16), M.chrome)); }
   yield 0.328;
   // ============================================================
   // THE TANK AS A BUILDING (2026-12-01; play.js TP, the brief's Updates 50-51). Two floors: the pool deck (the playfield)
@@ -3703,8 +3705,9 @@ function* createGen(o, CS) {
       const dens = (U) => { const o = []; for (let i = 0; i < U.length; i++) { const a = U[i]; o.push(a); if (i < U.length - 1) { const b = U[i + 1], d = Math.hypot(b[0] - a[0], b[1] - a[1]), k = Math.ceil(d / 3); for (let j = 1; j < k; j++) o.push([a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k]); } } return o; };
       const Ur = dens(GLANE.L.concat(GLANE.cap.slice(1, -1)).concat(GLANE.R.slice().reverse()));
       { const g = new GB(); sweepFaces(g, Ur, () => pillProf(HW, -HW, ZT), { smooth: true }); lput(WAL, g.geo()); }
-      // (a light band along its top, an edge made of value: without it the red wall read as a hose from the flippers)
-      { const g = new GB(); sweepFaces(g, Ur, () => boxProf(2.2, ZT - 0.4, ZT + 0.5)); lput(std({ color: 0xF4E2D4, roughness: 0.32, metalness: 0.15 }), g.geo()); }
+      // (a light band along its top, an edge made of value: without it the red wall read as a hose from the flippers. Amber,
+      // the hall's lamp colour: cream, as first, was 1.7% of the room's parts and all of it beige)
+      { const g = new GB(); sweepFaces(g, Ur, () => boxProf(2.2, ZT - 0.4, ZT + 0.5)); lput(std({ color: 0xF0B04A, roughness: 0.32, metalness: 0.15 }), g.geo()); }
       for (const e of [Ur[0], Ur[Ur.length - 1]]) { lput(WAL, placed(new CylinderGeometry(HW, HW, ZT - HW, 16), e[0], e[1], (ZT - HW) / 2)); lput(WAL, placed(new SphereGeometry(HW, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), e[0], e[1], ZT - HW)); }
       for (let i = 1; i < Ur.length; i++) { const a = Ur[i - 1], b = Ur[i]; shadowSeg.push([a[0], a[1], b[0], b[1], ZT / 2, 2 * HW + 4, 0.25]); }
       { const cp = SIM.railPos(r, r.kickS), cx = cp[0], cy = cp[1];

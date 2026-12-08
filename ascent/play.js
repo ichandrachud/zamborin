@@ -527,9 +527,11 @@ const SIM = (function () {
     // room's foot. The kicker holds the ball, then throws it up over the pump room and the gallery's left wing in an arc onto
     // the gallery's top run, where the loop's wire let it go: the last three points are the loop's, so it drops into S, I or
     // M as the loop's did (K.LOOP_V). A weak shot rolls back out of the mouth.
+    // (its middle 60 out from the wall's line at 44 or more, 2026-12-08: at 57.5 a riding ball, 15 round, ran 1.6 into the
+    // drawn wall: trio tools bt-rides.js)
     glane: { mouth: 34, flare: { s0: 0, len: 70, half: 34 }, cup: [63, 284], rolls: [530, 452, 345], spinY: 400,
-      lane: [[120, 600, 0], [111.5, 585.6, 0], [102.5, 570.5, 0], [93.5, 554.5, 0], [85, 537, 0], [77.5, 518.5, 0], [71, 498.5, 0], [65.5, 477, 0], [61.5, 455, 0], [59, 432, 0], [58, 408, 0],
-        [57.5, 384, 0], [57.5, 360, 0], [58, 336, 0], [59, 314, 0], [60.5, 298, 0], [63, 284, 0]],
+      lane: [[120, 600, 0], [111.5, 585.6, 0], [102.5, 570.5, 0], [93.5, 554.5, 0], [85, 537, 0], [77.5, 518.5, 0], [71, 498.5, 0], [65.5, 477, 0], [62.5, 455, 0], [60.8, 432, 0], [60.2, 408, 0],
+        [60, 384, 0], [60, 360, 0], [60.2, 336, 0], [60.8, 314, 0], [61.5, 298, 0], [63, 284, 0]],
       arc: [[65.5, 270.5, 54], [71, 255, 70], [80, 238, 84], [93, 220, 96], [110, 200, 106], [132, 180, 114], [158, 158, 119], [188, 136, 122], [222, 114, 122], [258, 95, 120], [294, 79, 116],
         [330, 65, 109], [370, 47, 95], [392, 50, 94], [404, 52, 56]] },
     // the centrifuge's cup, down at the floor (trio-div): a kickout hole at the arm's reach, `a` degrees round from the hub's
