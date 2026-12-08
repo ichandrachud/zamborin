@@ -2160,7 +2160,10 @@ function* createGen(o, CS) {
       const g = hinged(G.a[0] - eu[0] * ex, G.a[1] - eu[1] * ex, G.b[0] + eu[0] * ex, G.b[1] + eu[1] * ex, 32, 26, std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 }), 0, 1.9); g.G = G; return g;
     }
     if (look === 'boom') {
-      const px = Q.side ? Q.x1 - 2.5 : Q.x0 + 2.5, py = Q.y - 36, hB = 36, len = Q.x1 - Q.x0 - 6;
+      // (the finishing kit, item 8: the boom hangs beside the sling's arm over the outlane's top (KARM), 12 below its line, its post
+      // in the cabinet's wall, 33 up under the arm's height; it was 36 up at the lane's foot, its post 2.5 into the lane. ?kickarm=0:
+      // as it was)
+      const onArm = QV('kickarm', 1) !== 0, px = onArm ? (Q.side ? Q.x1 + 2.5 : Q.x0 - 2.5) : Q.side ? Q.x1 - 2.5 : Q.x0 + 2.5, py = onArm ? SIM.ROOMS[Q.room].y0 + 772 + 12 : Q.y - 36, hB = onArm ? 33 : 36, len = Q.x1 - Q.x0 - 6;
       post(roundPoly([[px - 2.4, py - 2.4], [px + 2.4, py - 2.4], [px + 2.4, py + 2.4], [px - 2.4, py + 2.4]], 1.2, 4), 0, hB + 3, 1);
       const piv = new Group(); piv.position.set(WX(px), hB, WZ(py)); scene.add(piv);
       const bc = cv(256, 16), bg = bc.getContext('2d'); for (let k2 = 0; k2 < 8; k2++) { bg.fillStyle = k2 % 2 ? '#F4F1EA' : '#C8302A'; bg.fillRect(k2 * 32, 0, 32, 16); }
@@ -2193,6 +2196,63 @@ function* createGen(o, CS) {
     // (pass 7, 2026-12-06: the chute now eases onto the floor before its end (SIM rail's run-out, CP.dramp.run), so the ball
     // rolls out on the floor under it: its bar 32 up and the flap 26 long, as the room's other low flaps; tools barclear7.js)
     const dk = onDeckFlap(G), g = hinged(G.a[0], G.a[1], G.b[0], G.b[1], dk ? 33 : low || chuteEnd ? 32 : 30, dk ? 27 : low || chuteEnd ? 26 : 24, chuteEnd ? std({ color: 0x1F5A63, roughness: 0.4, metalness: 0.25 }) : std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 }), hall ? HPm.deck : dk || 0, pr); g.G = G; if (chuteEnd) g.out = SIM.DOCKR; gates.push(g); }
+  // THE KICKBACK GATE IN THE SLING'S MOULDING (the finishing kit, item 8; the owner's marks 4 and 20: "can it be combined with
+  // the adjacent triangle?"). Over each outlane's top an arm of the sling's own red plastic: in a flipper house from the sling's
+  // apex post across the inlane's mouth and over the house's tip; outside a house from under the edge of the art plastic that
+  // already reaches from the sling to the post between the lanes; then along the gate's line to the cabinet's wall, into it.
+  // The gate hangs from it: the flap (kbGates' gate, drawn above, unchanged), its posts' domed nuts through the arm; the gym's
+  // boom on a post in the wall beside it (kickbackGate); the tank's gate is its suit bank. In the arm over the outlane, the KICK
+  // lamp: green while that kickback is ready, its green glass unlit once used (SIM.kbReady), white blinking for 0.6 s as it fires; a lens and its
+  // glow, all twelve in two instanced meshes. The arm's underside is 3.4 or more over a ball's top: a ball passes under it.
+  // ?kickarm=0: none.
+  const KARM = (() => {
+    if (QV('kickarm', 1) === 0 || !SIM.KICKS || !SIM.KICKS.length || !SIM.kbReady) return null;
+    // a band hw either side of a path, round at both ends (radius hw, the flipper tip's 7 in a house)
+    const bandPoly = (P, hw) => {
+      const n = P.length, T = P.map((p, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; });
+      const Lf = P.map((p, i) => [p[0] - T[i][1] * hw, p[1] + T[i][0] * hw]), Rt = P.map((p, i) => [p[0] + T[i][1] * hw, p[1] - T[i][0] * hw]);
+      const cap = (p, t, from) => { const a0 = Math.atan2(from[1] - p[1], from[0] - p[0]), s = Math.sign(t[0] * (from[1] - p[1]) - t[1] * (from[0] - p[0])) || 1, out = [];
+        for (let k = 1; k < 12; k++) { const a = a0 - s * Math.PI * k / 12; out.push([p[0] + Math.cos(a) * hw, p[1] + Math.sin(a) * hw]); } return out; };
+      return cleanPoly(Lf.concat(cap(P[n - 1], T[n - 1], Lf[n - 1]), Rt.slice().reverse(), cap(P[0], [-T[0][0], -T[0][1]], Rt[0])));
+    };
+    const lamps = [];
+    SIM.KICKS.forEach((Q, k) => {
+      const r = Q.room, y0 = SIM.ROOMS[r].y0, sd = Q.side, X = (x) => (sd ? 600 - x : x), xw = sd ? 600 - SIM.ROOMS[r].xr : SIM.ROOMS[r].xl, hz = HOUSE_ROOMS_.has(r);
+      const G = SIM.GATES.find((q) => q.kick === k), S = SIM.SLINGS.find((q) => q.room === r && q.side === sd);
+      const yg = G ? G.a[1] - y0 : hz ? 772 : 775, [z0, z1] = hz ? [36.2, 38.6] : [33.4, 35.8], hw = hz ? 7 : 9.5;
+      // the arm's path in the left side's terms (room-local); its round end 3 into the cabinet's wall, no further (the plunger's
+      // tube runs behind the right one: a ball in it passed 2.4 into an arm that went 9 into the wall; tools armclear.js)
+      const xe = xw + hw - 3; let path;
+      if (hz && S) { const A = [X(S.posts[0][0]), S.posts[0][1] - y0], C = [100, yg], B = [84, yg]; path = [];
+        for (let i = 0; i <= 12; i++) { const u = i / 12, a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u; path.push([a * A[0] + b * C[0] + c * B[0], a * A[1] + b * C[1] + c * B[1]]); }
+        for (let x = 76; x > xe; x -= 8) path.push([x, yg]); path.push([xe, yg]); }
+      else { path = []; for (let x = 86; x > xe; x -= 8) path.push([x, yg]); path.push([xe, yg]); }
+      let poly = bandPoly(path, hw).map(([x, y]) => [X(x), y + y0]); if (sd) poly = poly.reverse();
+      const top = new GB(); filletPrism(top, poly, z0, z1, 1.0, { dome: 0.35, unloop: true });
+      const m = new Mesh(top.geo(), M.slingTop.clone()); m.userData.part = 'kickback arm'; scene.add(m);
+      castShadow((c) => { c.beginPath(); poly.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, z1, 0.4, null, y0 + yg);
+      // its stand-offs: on the sling's apex post (a house's sling plastic is at 30, its nut to 32.8) and in the wall (or on the
+      // flap's own outer post, which then reaches up to it), each with a domed nut on the arm
+      const stand = (x, y, lo) => { put('chrome', placed(new CylinderGeometry(1.9, 1.9, z0 - lo, 12), x, y, (lo + z0) / 2)); put('chrome', placed(new SphereGeometry(2.2, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), x, y, z1)); };
+      if (hz && S) stand(S.posts[0][0], S.posts[0][1], 32.8);
+      const ex = G && G.inset ? 2.9 : 0, wx = G ? Math.min(X(G.a[0]), X(G.b[0])) - ex : xw - 2.2; stand(X(wx), y0 + yg, 0);
+      inv('plastic', X((xw + 88) / 2), y0 + yg, 'kickback arm');
+      lamps.push({ k, x: X((xw + 85) / 2), y: y0 + yg, h: z1 + 0.15, on: -1 });
+    });
+    const n = lamps.length, mm = new Matrix4(), c0 = new Color(0, 0, 0);
+    const lens = new InstancedMesh(new SphereGeometry(3.6, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.4, 1), new MeshBasicMaterial({ color: 0xFFFFFF, toneMapped: false }), n);
+    const halo = new InstancedMesh(flat(new PlaneGeometry(30, 30)), new MeshBasicMaterial({ map: GLOW, color: 0xFFFFFF, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false }), n);
+    lamps.forEach((L, i) => { mm.makeTranslation(WX(L.x), L.h, WZ(L.y)); lens.setMatrixAt(i, mm); mm.makeTranslation(WX(L.x), L.h + 0.3, WZ(L.y)); halo.setMatrixAt(i, mm); lens.setColorAt(i, c0); halo.setColorAt(i, c0); });
+    for (const q of [lens, halo]) { q.instanceColor.setUsage(DynamicDrawUsage); q.frustumCulled = false; scene.add(q); } halo.renderOrder = 4;
+    const GRN = new Color('#57D38C'), WHT = new Color('#FFF4E2'), cc = new Color();
+    return { lamps, lens, halo, update(w) {
+      let ch = false;
+      lamps.forEach((L, i) => { const fired = w.kickT && w.t - w.kickT[L.k] < 0.6 && w.t >= w.kickT[L.k], st = fired ? (REDUCED || Math.floor((w.t - w.kickT[L.k]) / 0.1) % 2 ? 2 : 3) : SIM.kbReady(w, L.k) ? 1 : 0;
+        if (st === L.on) return; L.on = st; ch = true;
+        const col = st === 2 ? WHT : st === 3 ? c0 : GRN, v = st === 0 ? 0.13 : 1;      // (used: its green glass unlit; red on the red arm did not read)
+        lens.setColorAt(i, cc.copy(col).multiplyScalar(v)); halo.setColorAt(i, cc.copy(col).multiplyScalar(st === 0 ? 0 : 0.55)); });
+      if (ch) { lens.instanceColor.needsUpdate = true; halo.instanceColor.needsUpdate = true; } } };
+  })();
   // across the neck's ramp, over the flap: the ball pushes it up the ramp (and back, if it rolls back)
   let neckGate = null;
   {
@@ -10097,6 +10157,7 @@ function* createGen(o, CS) {
       S.faceMat.emissiveIntensity = (S.vault && gymPart(w) === 'vault' ? 0.3 + 0.8 * faceBr : b2) + (REDUCED ? 0 : k * S.gain); }
     // ---- dumbbells: their bodies lit, a 150 ms flash when hit, and their light on the paint ----
     if (CHASE) CHASE.update(w, t);
+    if (KARM) KARM.update(w);
     const hallLights = [];          // the hall's lamps' light on its paint: its beacons, its screens, its shutter's lamps
     for (let i = 0; i < bumps.length; i++) {
       const b = bumps[i], fl = REDUCED ? 0 : Math.max(0, 1 - (t - w.bumpT[i]) / 0.15);
@@ -10559,6 +10620,8 @@ function* createGen(o, CS) {
     // the rule (2026-11-29): what is lit as the next shot in a room right now: its arrows and chevrons SET to 0.35 or more
     // (what the rules light, not how far a lamp's fade has got: fades run on the wall clock, so a harness stepping frames
     // back to back reads the last scene's lamps still lit). The canister's are left out: a side shot, not the next.
+    // (the finishing kit) the KICK lamps in the slings' arms: each kickback's lamp, its place and its state (1 ready, 0 used, 2/3 firing)
+    karm: () => (KARM ? KARM.lamps.map((L) => ({ k: L.k, room: SIM.KICKS[L.k].room, side: SIM.KICKS[L.k].side, x: Math.round(L.x), y: Math.round(L.y), h: L.h, on: L.on })) : null),
     // (the finishing kit) every cue lamp of a room: its place, its target, how lit it is, and its target's glow now (0-1 of TG_K)
     cues: (room) => INSS[room || 0].list.filter((o) => o.tg).map((o) => { const P = o.tgs ? o.tgs[o.tgk || 0] : o.tg, q = INSS[room || 0].tglow; let gl = 0;
       if (q && o.tgi != null) { const c = new Color(); q.getColorAt(o.tgi, c); gl = Math.max(c.r, c.g, c.b) / Math.max(1e-6, Math.max(o.c.r, o.c.g, o.c.b)); }
