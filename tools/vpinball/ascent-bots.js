@@ -79,7 +79,7 @@ function cradled(room, side, gate) {
   SIM.setKeys(w, side === 'L', side === 'R'); SIM.steps(w, HZ * 2.5);
   return w;
 }
-const NAMED = new Set(['neck', 'neckFail', 'can', 'centrifuge', 'loadMiss', 'loadBack', 'scoop', 'weights', 'bumpers', 'suit', 'hatch', 'screens', 'fall', 'foot', 'gateHit', 'backstroke', 'hatchHit', 'hallHit', 'rocketHit', 'lap', 'trackFail', 'vault']);
+const NAMED = new Set(['booth', 'neck', 'neckFail', 'can', 'centrifuge', 'loadMiss', 'loadBack', 'scoop', 'weights', 'bumpers', 'suit', 'hatch', 'screens', 'fall', 'foot', 'gateHit', 'backstroke', 'hatchHit', 'hallHit', 'rocketHit', 'lap', 'trackFail', 'vault']);
 // The outcome of one flip: the first named thing after it.
 function outcome(w0, side, flipAt, holdMs) {
   const w = SIM.clone(w0), room = w.room, y0 = SIM.ROOMS[room].y0;
@@ -99,6 +99,7 @@ function outcome(w0, side, flipAt, holdMs) {
     for (const e of w.events) if (e.startsWith('S:') && NAMED.has(e.slice(2))) {
       let s = e.slice(2);
       if (s === 'centrifuge' || s === 'loadMiss') return { shot: 'load', t: tms - flipAt };
+      if (s === 'booth') s = 'can';      // (pool-div: the control booth at the air line's top, resting, is the tank's canister shot all the same)
       if (w.tVent != null && (s === 'neck' || s === 'can')) return { shot: s, t: w.tVent, via: 'vent' };
       // a shot that only glanced a target on its way: follow it to where it goes, for the ones that matter
       if (s === 'screens' || s === 'hatch' || s === 'bumpers' || s === 'suit' || s === 'weights') { w.firstHit = w.firstHit || s; continue; }
@@ -365,6 +366,7 @@ function misOutcome(w0, side, flipAt) {
     if (SIM.TGAUGES) SIM.TGAUGES.forEach((b, k) => { if (w.bumpT[b] === w.t) r.add('gauge' + k); });
     if (SIM.LEAKS) SIM.LEAKS.forEach((id, k) => { if (w.standT[id] === w.t) r.add('leak' + k); });
     if (SIM.RADIO && room === 5) for (let k = 0; k < 4; k++) if (w0.drops[24 + k] && !w.drops[24 + k]) r.add('radio' + k);
+    if (SIM.SUITB && room === 1) for (let k = 0; k < 3; k++) if (w0.drops[28 + k] && !w.drops[28 + k]) r.add('suitT' + k);      // (pool-div: the suit bank)
     if (w.rail === SIM.AIRLIFT.id) { r.add('airlift'); break; }
     if (w.rail === SIM.LOOP.id && w.rs_ > SIM.LOOP.L * 0.6) { r.add('loopRide'); break; }
     // (the hall as a building, 2026-12-01: the simulator is a ramp into the capsule, which holds the ball on the ramp)
@@ -424,10 +426,11 @@ function misValue(room, w, r) {
     else if (st.part === 'can') v = r.has('can') ? 1 : 0;
     else if (st.part === 'rep') v = r.has('bumpers') ? 1 : ride ? 0.5 : 0;
   } else if (room === 1) {
-    // (the gantry's parts: the hoist lets the ball out at the suit; the airlock's bubbles bring it up among the bumpers)
+    // (the gantry's parts: the hoist lets the ball out into the bumpers; the airlock's kicker brings it up among them)
+    // (pool-div: Suit check's first part is the suit bank, each target once, as the capsule's radio switches)
     const deck = ride || r.has('airlift');
     if (st.part === 'hoist') v = ride ? 1 : 0;
-    else if (st.part === 'suit') v = ride ? 1 : r.has('airlift') ? 0.3 : 0;
+    else if (st.part === 'suit') v = SIM.SUITB ? ([0, 1, 2].some((k) => w.drops[28 + k] && !M.seen.includes(k) && r.has('suitT' + k)) ? 1 : 0) : ride ? 1 : r.has('airlift') ? 0.3 : 0;
     else if (['lanes', 'gantry', 'tool'].includes(st.part)) v = deck ? 1 : (r.has(st.part === 'tool' ? 'backstroke' : st.part) ? 1 : 0);
     else if (st.part === 'airlock') v = r.has('airlock') ? 1 : 0;
     else if (st.part === 'dive') v = r.has('dive') ? 1 : deck ? 0.37 : 0;      // (a visit to the gantry leaves by the dive hole 37% of the time)
