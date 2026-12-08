@@ -527,7 +527,7 @@ function printDrillMapR(dm, room) {
 function engOutcome(w0, side, flipAt, hold) {
   const w = SIM.clone(w0), y0 = SIM.ROOMS[3].y0; hold = hold || 250;
   SIM.setKeys(w, false, false); w.events.length = 0;
-  const r = { gauges: [0, 0, 0, 0], umb: [0, 0], thr: 0, pumps: [0, 0], valves: 0, fuel: 0, fuelIn: 0, neck: 0, lox: 0, stack: 0, can: 0, vents: [0, 0], lanes: 0, out: 0, foot: 0, door: 0, t: -1 };
+  const r = { gauges: [0, 0, 0, 0], umb: [0, 0], thr: 0, pumps: [0, 0], valves: 0, fuel: 0, fuelIn: 0, neck: 0, lox: 0, hatch: 0, pit: 0, stack: 0, can: 0, vents: [0, 0], lanes: 0, out: 0, foot: 0, door: 0, t: -1 };
   const d0 = w.drops.slice(); let up = false;
   for (let i = 0; i < HZ * 3.5; i++) {
     const tms = i * 1000 / HZ, on = tms >= flipAt && tms < flipAt + hold;
@@ -540,12 +540,16 @@ function engOutcome(w0, side, flipAt, hold) {
       if (e === 'S:fuel') { r.fuel = 1; if (r.t < 0) r.t = tms - flipAt; } else if (e === 'S:fuelFail') r.fuelIn = 1; else if (e === 'S:neck') { r.neck = 1; if (r.t < 0) r.t = tms - flipAt; }
       else if (e === 'S:can') r.can = 1; else if (e === 'S:rocketHit') r.door = 1; else if (e === 'S:lanes') r.lanes++;
       else if (e === 'S:stack') { r.stack = 1; r.vents[1] = 1; }      // (the right vent is the vent stack's hole since 2026-12-02)
+      else if (e === 'S:pit') r.pit = 1; else if (e === 'S:hatch') r.hatch = 1;      // (pad-div: the flame pit; the dome hatch, unlit)
     }
     w.events.length = 0;
     if (w.phase !== 'play') { if (w.phase === 'drain' || w.phase === 'over') r[w.stats.E.outDrains ? 'out' : 'foot'] = 1; break; }
-    // (2026-12-02: the LOX line always takes the ball; up into the hatch once its fork has turned, else down onto the skirt)
-    if (w.rail === SIM.RAMP_E.id) { if (SIM.loxUp(w)) r.neck = 1; else r.lox = 1; if (r.t < 0) r.t = tms - flipAt; break; }
-    if (w.hold >= 0 || (w.rail >= 0 && w.rail !== SIM.RAMP_F.id)) break;
+    // (pad-div, 2026-12-08: the LOX line lands the ball at the column's foot, and it rolls on up into the dome hatch: the flip
+    // is followed until the hatch has it, lit (the way up: S:neck, as the hatch fires) or not (S:hatch). Before, the line's
+    // fork decided it at the line's mouth)
+    if (w.rail === SIM.RAMP_E.id && !r.lox) { r.lox = 1; if (r.t < 0) r.t = tms - flipAt; }
+    if (w.hold === SIM.HATCH_E) { if (w.hatchUp) { r.neck = 1; r.t = tms - flipAt; } else r.hatch = 1; break; }
+    if (w.hold >= 0 || (w.rail >= 0 && w.rail !== SIM.RAMP_F.id && w.rail !== SIM.RAMP_E.id)) break;
     if (w.y < y0 + 760) up = true;
     if (up && w.rail < 0 && w.y > y0 + 840 && tms > flipAt + hold) break;
   }
@@ -570,7 +574,7 @@ function printEngMap(dm, label) {
   const gl = (k) => 'gauge ' + (k + 1) + ' (' + SIM.EP.gauges[k].join(',') + ')';
   const lines = [[gl(0), (r) => r.gauges[0]], [gl(1), (r) => r.gauges[1]], [gl(2), (r) => r.gauges[2]], [gl(3), (r) => r.gauges[3]],
     ['umbilical, left', (r) => r.umb[0]], ['umbilical, right', (r) => r.umb[1]], ['throttle', (r) => r.thr], ['pump, left', (r) => r.pumps[0]], ['pump, right', (r) => r.pumps[1]], ['valves', (r) => r.valves],
-    ['fuel line, ridden', (r) => r.fuel], ['fuel line, rolled back', (r) => r.fuelIn && !r.fuel], ['way up', (r) => r.neck], ['LOX line (to the skirt)', (r) => r.lox], ['the gate (shut)', (r) => r.door], ['canister', (r) => r.can],
+    ['fuel chute, ridden', (r) => r.fuel], ['fuel chute, rolled back', (r) => r.fuelIn && !r.fuel], ['way up', (r) => r.neck], ['LOX line', (r) => r.lox], ['dome hatch (shut)', (r) => r.hatch], ['flame pit', (r) => r.pit], ['the gate (shut)', (r) => r.door], ['canister', (r) => r.can],
     ['vent, left', (r) => r.vents[0]], ['vent stack (right)', (r) => r.vents[1]], ['I G N lanes', (r) => r.lanes], ['outlane', (r) => r.out], ['drain', (r) => r.foot]];
   const sum = {};
   for (const side of ['L', 'R']) {
@@ -589,7 +593,7 @@ function printEngMap(dm, label) {
 const ARM_T = 90;
 function engGoal(w, pol) {
   const g = w.g, E = g.E;
-  if (!SIM.rocketOpen(w, 0)) return 'drills';
+  if (!SIM.rocketOpen(w, 0)) return K.ENG_MIS ? 'mis' : 'drills';      // (engines-1 model: the engines' missions)
   if (pol !== 'arm' || w.t - g.liftAt > ARM_T) return 'up';
   const need = !g.kick[0] || !g.kick[1] || E.extraLit || (!E.extraGot && E.rung < 4) || (!g.post && E.rung < 3);
   return need ? 'arm' : 'up';
@@ -607,6 +611,18 @@ function engValue(w, rs, rp, goal) {
         if (r.umb[s] && up) v += urgent ? (s === 1 - E.umbSide ? 1 : 0) : 0.4; }
     }
     if (D[0] < 0) v += pumping ? (r.fuel ? 0.5 : 0) : (r.pumps[0] || r.pumps[1] ? 0.2 : 0);
+  } else if (goal === 'mis') {
+    // (engines-1 model: the running mission's part, else its start shot, the vent stack)
+    const M = g.M[3], st = SIM.misStep(w, 3), standing = (s) => SIM.BANKS[4 + s].ids.filter((k) => w.drops[k]).length;
+    if (!st) v += r.vents[1] || r.pit ? 1 : 0;      // (pad-div: the flame pit is a start shot too)
+    else if (st.part === 'gauge') { for (let k = 0; k < 4; k++) if (r.gauges[k] && !(st.distinct && M.seen.includes(k))) v += st.distinct ? 0.3 : 1; }
+    else if (st.part === 'armA') { for (const s of [0, 1]) if (r.umb[s] && standing(s)) v += 0.6; }
+    else if (st.part === 'armB') { const s = 1 - M.armSide; if (r.umb[s] && standing(s)) v += 1; }
+    else if (st.part === 'pump') v += r.pumps[0] || r.pumps[1] ? 0.6 : 0;
+    else if (st.part === 'fuel') v += pumping ? (r.fuel ? 1 : 0) : (r.pumps[0] || r.pumps[1] ? 0.3 : 0);
+    else if (st.part === 'thr') v += r.thr ? 0.8 : 0;
+    else if (st.part === 'stack') v += r.vents[1] ? 1 : 0;
+    else if (st.part === 'up') v += r.neck ? 1 : 0;
   } else if (goal === 'arm') {
     if (E.extraLit && r.can) v += 1;
     for (const s of [0, 1]) if (!g.kick[s]) { const up = SIM.BANKS[4 + s].ids.filter((k) => w.drops[k]).length; v += Math.min(r.umb[s], up) / 3 * 0.4; }
@@ -614,11 +630,11 @@ function engValue(w, rs, rp, goal) {
   } else if (r.neck) v += 1;
   if (r.foot || (r.out && !(g.kick[0] && g.kick[1]))) v -= 0.5;
   // the shut gate throws the ball straight back down the middle: a quarter of the engines' drains came off it
-  if (goal === 'drills' && r.door) v -= 0.15;
+  if ((goal === 'drills' || goal === 'mis') && r.door) v -= 0.15;
   return v;
 }
 function engPick(aim, side, w, goal) {
-  const rs = (goal === 'drills' ? aim.eng.shut : aim.eng.open)[side], rp = (goal === 'drills' ? aim.eng.pumped : aim.eng.openP)[side];
+  const shut = goal === 'drills' || goal === 'mis', rs = (shut ? aim.eng.shut : aim.eng.open)[side], rp = (shut ? aim.eng.pumped : aim.eng.openP)[side];
   const val = rs.map((r, i) => engValue(w, r, rp[i], goal));
   let best = null;
   for (let i = 0; i < rs.length; i++) {
@@ -850,7 +866,7 @@ function play(policy, seed, maxT, aim, opts) {
     let keys = [false, false];
     // a mission menu open (the hoist or the simulator has the ball): tap toward the mission the policy wants
     // (and the fuel tanks' pump and the capsule's checklist, 2026-12-05: until then the bot took whatever the menu showed there)
-    const Mn = (w.room <= 2 || w.room >= 4) && w.g.M[w.room];
+    const Mn = (w.room <= 2 || w.room >= 4 || K.ENG_MIS) && w.g.M[w.room];
     if (w.phase === 'play' && Mn && Mn.menu && policy === 'aimer') {
       const want = misChoice(w, w.room, o.mis == null ? 'order' : o.mis);
       const tap = Mn.sel !== want && !w.keyR && !w.keyL;
@@ -925,7 +941,7 @@ function summarise(label, res) {
     E: Object.fromEntries(Object.keys(res[0].E || {}).map((k) => [k, +mean((g) => g.E[k]).toFixed(2)])),
     // THE MISSIONS: per room, per mission, passed / tried (a try is a start; one pass a game at most), and the share of
     // the games that reached the room in which it was passed
-    missions: Object.fromEntries([0, 1, 2, 4, 5].map((r) => [{ 0: 'gym', 1: 'tank', 2: 'hall', 4: 'tanks', 5: 'capsule' }[r], [0, 1, 2, 3].map((k) => {
+    missions: Object.fromEntries((K.ENG_MIS ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 4, 5]).map((r) => [{ 0: 'gym', 1: 'tank', 2: 'hall', 3: 'pad', 4: 'tanks', 5: 'capsule' }[r], [0, 1, 2, 3].map((k) => {
       const tr = res.reduce((a, g) => a + (g.misTries ? g.misTries[r][k] : 0), 0), ps = res.filter((g) => g.misPass && g.misPass[r][k] >= 0).length, reached = Math.max(1, res.filter((g) => g.maxRoom >= r).length);
       const fl = [0, 1, 2, 3].map((st) => res.reduce((a, g) => a + ((g.misFail && g.misFail[r][k][st]) || 0), 0));
       return SIM.MISSIONS[r][k].key + ' ' + ps + '/' + tr + ' (' + (tr ? Math.round(100 * ps / tr) : 0) + '% of tries, ' + Math.round(100 * ps / reached) + '% of games; failed at steps ' + fl.join('/') + ')'; })])),
