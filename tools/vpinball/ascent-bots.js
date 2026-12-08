@@ -362,7 +362,9 @@ function misOutcome(w0, side, flipAt) {
     // (the fuel tanks as a building, 2026-12-02: the pump is the start shot; the feed line rides to the deck before the
     // separation is armed; the drain valve sends the ball back to the right flipper)
     if (SIM.PUMP && w.rail === SIM.PUMP.id) { r.add('pumpRide'); break; }
-    if (SIM.PUMP && w.rail === SIM.RAMP_T.id && room === 4) { r.add('feedRide'); break; }
+    // (trio-div, 2026-12-08: the feed line's foot is a floor chute ridden on the ball's own speed; a ride is one that reaches
+    // the riser kicker's cup: a weak one rolls back out, and the flip goes on)
+    if (SIM.PUMP && w.rail === SIM.RAMP_T.id && room === 4 && (SIM.RAMP_T.kickS == null || w.feedHold >= 0 || w.feedDone)) { r.add('feedRide'); break; }
     if (SIM.VALVE != null && w.hold === SIM.VALVE) { r.add('valve'); break; }
     // (the capsule as a building, 2026-12-02: the life support ramp is the start shot; which guidance star, and the lit one)
     if (SIM.LIFE && w.rail === SIM.LIFE.id) { r.add('lifeRide'); break; }
