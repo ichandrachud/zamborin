@@ -936,15 +936,32 @@ function* createGen(o, CS) {
   };
   // ---------- THE STEEL BALL (the finishing kit, 2026-12-08; the owner's mark 21: "our ball looks like a pearl", make it a real
   // steel ball bearing). It mirrored a fixed pale studio (ballEnv: a beige-to-white gradient, blurred), the same in every room:
-  // pale and soft all over, a pearl. Now each room gives it a room to mirror, built from that room's own painting: the
-  // playfield under it in the painting's colours (its toned picture in 3 x 4 patches, laid out as the table is: up the table is
-  // away), a black band at the horizon (the cabinet's walls: the dark line round a real chrome ball), a dim cabinet over it
-  // with hard bright strips in it (the light rails down both sides, the backbox's glow up the table, the apron's warm bulbs).
-  // Blurred hardly at all, so its highlights are small and hard; its colour a steel's, a little under white (a mirror that
-  // returns 70% of the light, not 100%). Made once a room, the first time the ball is in it (STEEL.use, in draw), and again if
-  // that room's painting lands after (STEEL.palette, applyBase). Its size and physics are untouched. ?steel=0: the pearl.
+  // pale and soft all over, a pearl. A real chrome pinball is mostly bright silver: its upper half mirrors the cabinet over it
+  // (the lamps and the lighting: near white, a little warm), its lower half a softly blurred, darker, nearly grey copy of the
+  // playfield, with a few small crisp spots where the lamps are, and a thin dark edge where it meets the floor. So each room
+  // gives it that room to mirror (the redo, the same afternoon: the first mirror had a black horizon, a dim cabinet with long
+  // light tubes in it and the floor at full colour: a dark glass marble with a drawn-on white arc, harder to see than the pearl):
+  //   OVER THE HORIZON  a warm near-white cabinet, brightest overhead (the game camera looks down at 66 degrees, so the middle
+  //                     of the ball shows what is over it: this is the ball's brightness); lower down, soft and broad, the
+  //                     cabinet's greyer walls, the backbox's lit glass in a darker frame, the dim room behind the player (a
+  //                     mirror shows what is round it). No tubes or strips: they mirror as arcs.
+  //   THE LAMPS         five small bright squares over it, each a crisp round spot on the ball; none low (a lamp near the
+  //                     horizon lands at the ball's edge, stretched into a streak).
+  //   THE HORIZON       the floor's reflection meets the cabinet's over a narrow band, with a thin seam a third darker (the
+  //                     cabinet's foot; not black): the crisp line that makes a mirror read as a mirror.
+  //   UNDER IT          the room's own playfield in its painting's colours (its toned picture in 3 x 4 patches, laid out as the
+  //                     table is: up the table is away), blurred (each patch half its neighbours), nearly grey (0.15 of
+  //                     its colour kept) and darker than the cabinet; darkest straight down, where the ball meets its own
+  //                     shadow: the thin dark edge.
+  // Its colour a steel's, a little under white. Made once a room, the first time the ball is in it (STEEL.use, in draw), and
+  // again if that room's painting lands after (STEEL.palette, applyBase). Its size and physics are untouched. ?steel=0: the
+  // pearl. Its level is set so that at the game camera it is as bright as the pearl was, or a little brighter, in every room
+  // (the cabinet's 2.0 is over 1 because the tone curve flattens the top: the ball's middle sits near white either way).
+  // (Knobs, for the measures: ?stcab the cabinet's level, ?stgr its level at the horizon against overhead, ?stwall the walls,
+  // ?sthz the horizon's width, ?stseam its dark seam, ?stfl the floor's level, ?stfs the floor colour kept, ?stlamp the lamps)
   const STEEL = { on: QV('steel', 1) !== 0, pal: [], env: [], stale: [], room: -1, made: 0, ms: 0 };
-  if (STEEL.on) { M.ball.color.set(0xD9DCE0); M.ball.roughness = 0.04; M.ball.envMapIntensity = 1.0; }
+  const ST_CAB = QV('stcab', 2.0), ST_FL = QV('stfl', 0.3), ST_FS = QV('stfs', 0.15), ST_LAMP = QV('stlamp', 9), ST_GR = QV('stgr', 0.5), ST_HZ = QV('sthz', 0.05), ST_SEAM = QV('stseam', 0.32), ST_WALL = QV('stwall', 0.45);
+  if (STEEL.on) { M.ball.color.set(0xE6E8EB); M.ball.roughness = 0.05; M.ball.envMapIntensity = 1.0; }
   STEEL.palette = (room, c) => { if (!STEEL.on || !c) return;
     const t = cv(24, 32), g = t.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, 24, 32);
     const d = g.getImageData(0, 0, 24, 32).data, out = [];
@@ -952,28 +969,43 @@ function* createGen(o, CS) {
       for (let y = j * 8; y < j * 8 + 8; y++) for (let x = i * 8; x < i * 8 + 8; x++) { const q = (y * 24 + x) * 4; r += d[q]; gg += d[q + 1]; b += d[q + 2]; }
       out.push(new Color().setRGB(r / 64 / 255, gg / 64 / 255, b / 64 / 255, SRGBColorSpace)); }
     STEEL.pal[room] = out; STEEL.stale[room] = true; };
+  // the floor a ball mirrors, from a room's 3 x 4 patches: each blurred into its neighbours, 0.15 of its colour kept, and
+  // its brightness set round the floor's level (the brighter patches a little brighter: the square root of their share)
+  STEEL.floorOf = (P) => {
+    if (!P) return null;
+    const lum = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b, B = [];
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 3; i++) { const c = new Color(0, 0, 0); let wsum = 0;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const jj = j + dj, ii = i + di; if (jj < 0 || jj > 3 || ii < 0 || ii > 2) continue;
+        const w = di === 0 && dj === 0 ? 1 : 0.5 / (Math.abs(di) + Math.abs(dj)); c.add(P[jj * 3 + ii].clone().multiplyScalar(w)); wsum += w; }
+      B.push(c.multiplyScalar(1 / wsum)); }
+    const mean = B.reduce((s, c) => s + lum(c), 0) / B.length || 1e-3;
+    return B.map((c) => { const l = lum(c) || 1e-3, grey = new Color(l, l, l), k = ST_FL * Math.sqrt(l / mean) / l;
+      return grey.lerp(c, ST_FS).multiplyScalar(k); }); };
   STEEL.envFor = (room) => {
-    const t0 = performance.now(), s = new Scene(), sph = new SphereGeometry(100, 64, 32), pos = sph.attributes.position, col = [], P = STEEL.pal[room];
-    const black = new Color('#07080A'), cab0 = new Color('#636467'), cab1 = new Color('#ABADB0'), fb = new Color('#2A3346'), c = new Color(), c2 = new Color();
+    const t0 = performance.now(), s = new Scene(), sph = new SphereGeometry(100, 96, 48), pos = sph.attributes.position, col = [], F = STEEL.floorOf(STEEL.pal[room]);
+    const cabW = new Color('#FFF6EA'), cabC = new Color('#EEF3FF'), fb = new Color(0.2, 0.2, 0.21), c = new Color(), c2 = new Color();
     for (let i = 0; i < pos.count; i++) { const x = pos.getX(i) / 100, y = pos.getY(i) / 100, z = pos.getZ(i) / 100;
-      if (y < -0.03) {
-        // the playfield: its patch by the direction across (x) and up the table (z: away is up the painting), blended between
-        // neighbours so no patch has an edge; toward the horizon it meets the cabinet's black
-        if (P) { const u = clamp((x + 1) / 2 * 3 - 0.5, 0, 2), v = clamp((z + 1) / 2 * 4 - 0.5, 0, 3), i0 = Math.floor(u), j0 = Math.floor(v), i1 = Math.min(2, i0 + 1), j1 = Math.min(3, j0 + 1), fu = u - i0, fv = v - j0;
-          c.copy(P[j0 * 3 + i0]).lerp(P[j0 * 3 + i1], fu); c2.copy(P[j1 * 3 + i0]).lerp(P[j1 * 3 + i1], fu); c.lerp(c2, fv); } else c.copy(fb);
-        // (the painting is toned dark, the ground behind the parts; the playfield a ball mirrors is lit: raised 3 times)
-        c.multiplyScalar(3.0).lerp(black, 1 - ss(-0.03, -0.22, y));
-      } else if (y < 0.06) c.copy(black);
-      else c.copy(cab0).lerp(cab1, ss(0.06, 1, y));
+      // the playfield: its patch by the direction across (x) and up the table (z: away is up the painting), blended between
+      // neighbours so no patch has an edge; darkest straight down (the ball's own shadow under it: the thin dark edge)
+      if (F) { const u = clamp((x + 1) / 2 * 3 - 0.5, 0, 2), v = clamp((z + 1) / 2 * 4 - 0.5, 0, 3), i0 = Math.floor(u), j0 = Math.floor(v), i1 = Math.min(2, i0 + 1), j1 = Math.min(3, j0 + 1), fu = u - i0, fv = v - j0;
+        c.copy(F[j0 * 3 + i0]).lerp(F[j0 * 3 + i1], fu); c2.copy(F[j1 * 3 + i0]).lerp(F[j1 * 3 + i1], fu); c.lerp(c2, fv); } else c.copy(fb);
+      c.multiplyScalar(1 - 0.75 * ss(-0.5, -1, y));
+      // the cabinet: warm near-white, brightest overhead and toward the player (the room's lights). Under it, soft and broad
+      // (a mirror shows what is round it; a sky with nothing in it reads as white paint): the cabinet's walls down both sides,
+      // greyer; up the table the backbox, its lit glass cooler and bright in a darker frame; behind the player, the dim room
+      const up = ss(0.0, 0.9, y), low = 1 - ss(0.3, 0.6, y), side = ss(0.45, 0.8, Math.abs(x)) * low * ss(-0.6, -0.2, -Math.abs(z) + 0.1),
+        bb = ss(0.45, 0.75, -z) * ss(0.06, 0.16, y) * (1 - ss(0.5, 0.62, y)), glass = bb * (1 - ss(0.22, 0.4, Math.abs(x))) * ss(0.12, 0.2, y) * (1 - ss(0.42, 0.5, y)),
+        room = ss(0.5, 0.85, z) * low;
+      c2.copy(cabW).lerp(cabC, glass).multiplyScalar(ST_CAB * (ST_GR + (0.94 - ST_GR) * up + 0.06 * clamp(z, 0, 1)) * (1 - ST_WALL * side) * (1 - 0.45 * bb + 0.5 * glass) * (1 - 0.35 * room));
+      // the horizon: the floor's reflection eases into the cabinet's over a band, with a faint darker seam (the cabinet's foot)
+      c.lerp(c2, ss(0.03 - ST_HZ, 0.03 + ST_HZ, y)).multiplyScalar(1 - ST_SEAM * Math.exp(-(((y - 0.01) / 0.04) ** 2)));
       col.push(c.r, c.g, c.b); }
     sph.setAttribute('color', new Float32BufferAttribute(col, 3)); s.add(new Mesh(sph, new MeshBasicMaterial({ side: BackSide, vertexColors: true })));
-    const strip = (w, h, p, hex, k) => { const m = new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ color: new Color(hex).multiplyScalar(k), side: DoubleSide })); m.position.set(p[0], p[1], p[2]); m.lookAt(0, 0, 0); s.add(m); };
-    // the light rails down both sides, just over the horizon; two tubes overhead; the backbox's glow up the table; the apron's
-    // warm bulbs toward the player; a warm and a cool bulb low on the sides
-    strip(5, 150, [-82, 20, 0], '#FFF3E2', 5.0); strip(5, 150, [82, 20, 0], '#FFF3E2', 4.4);
-    strip(3, 120, [-22, 94, 0], '#FFFFFF', 4.0); strip(3, 120, [22, 94, 0], '#FFFFFF', 4.0);
-    strip(46, 16, [0, 40, -88], '#DCE6FF', 3.4); strip(40, 4, [0, 18, 94], '#FFD3A0', 2.6);
-    strip(7, 7, [-86, 9, 30], '#FF9A5A', 3.0); strip(6, 6, [86, 7, -40], '#7FB2FF', 3.0);
+    // the lamps: small squares facing the ball, high over it (a crisp round spot each); warm overhead, one cooler up the table
+    const lamp = (dir, sz, hex, k) => { const v = new Vector3(dir[0], dir[1], dir[2]).normalize().multiplyScalar(92), m = new Mesh(new PlaneGeometry(sz, sz), new MeshBasicMaterial({ color: new Color(hex).multiplyScalar(k), side: DoubleSide }));
+      m.position.copy(v); m.lookAt(0, 0, 0); s.add(m); };
+    lamp([-0.34, 0.8, 0.46], 5, '#FFF4E4', ST_LAMP); lamp([0.4, 0.74, 0.52], 4, '#FFF4E4', ST_LAMP);
+    lamp([0.08, 0.9, -0.42], 5, '#EAF2FF', ST_LAMP); lamp([-0.5, 0.62, -0.3], 3.5, '#FFE9D2', ST_LAMP * 0.8); lamp([0.52, 0.66, -0.12], 3.5, '#FFF4E4', ST_LAMP * 0.8);
     const pm = new PMREMGenerator(renderer), tex = pm.fromScene(s, 0.004).texture; pm.dispose();
     s.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
     STEEL.made++; STEEL.ms += performance.now() - t0; return tex; };
@@ -1290,6 +1322,81 @@ function* createGen(o, CS) {
     return { pts: out, fs };
   }
   const HOUSE_ROOMS_ = new Set(SIM.HOUSE_ROOMS || []);
+  // THE KICKBACK LIP (the finishing kit, item 8, redone 2026-12-08 at the coordinator's review: "make the gate part of the
+  // sling's moulding instead ... The lip's outline is one fair curve, continuous with the sling's outline"). Each sling's own
+  // body reaches over its outlane's top to the wall as one smooth flat lip: in a flipper house the sling's moulding, in the
+  // house's paint and with its rolled edge, 36.2 to 39.4 up (over the house's plastic, 36, and the sling's, 30); in the pool and
+  // the hall the sling's lifted art plastic (33.8 to 36), its outline drawn on to the wall. Its plan outline is one closed
+  // curve: a polygon whose corners carry their own rounds, sampled every 0.5 and smoothed along it (Gaussian, 5), with the turn
+  // at its top end a clothoid pair (the bend easing in and out, never under 7 round). In a house: from the wall (both edges
+  // flaring into it, the end 3 inside) along the gate's line, onto the rubber's outer face up the flank on a concave round, over
+  // inside the top post's round and back down the kicker's face, across the sling's top to its bottom edge, and on along that
+  // edge past the bottom post into the tongue's underside: the sling's own bottom edge runs on into the lip. In the pad the
+  // tongue's top bends down under the hatch's ring. In the pool and the hall the plastic's own outline (its art in its old box)
+  // goes over the rubber all round (1.4 out past its top post's round, so the pool's rope ramp's ball passes 2.5 over it) and
+  // on into the tongue. Graded with the curve-grace reading (the kit's lip/check3.js, on
+  // measure.lips()): every lip 0 kinks, 0 jumps; each sling with its lip only the rubber's own post rounds. ?kickarm=0: none.
+  const KLIP = (() => {
+    if (QV('kickarm', 1) === 0 || !SIM.KICKS || !SIM.KICKS.length || !SIM.kbReady) return null;
+    const Hs = 0.5, sub = (a, b) => [a[0] - b[0], a[1] - b[1]], add = (a, b) => [a[0] + b[0], a[1] + b[1]], mul = (a, k) => [a[0] * k, a[1] * k], nrm = (a) => mul(a, 1 / Math.hypot(a[0], a[1]));
+    const lineX = (p, u, q, v) => { const den = u[0] * v[1] - u[1] * v[0], t = ((q[0] - p[0]) * v[1] - (q[1] - p[1]) * v[0]) / den; return [p[0] + u[0] * t, p[1] + u[1] * t]; };
+    const area = (P) => { let a = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
+    const resample = (P) => { const Q = P.concat([P[0]]), cum = [0]; for (let i = 1; i < Q.length; i++) cum.push(cum[i - 1] + Math.hypot(Q[i][0] - Q[i - 1][0], Q[i][1] - Q[i - 1][1]));
+      const L = cum[cum.length - 1], n = Math.max(8, Math.round(L / Hs)), out = []; let j = 1;
+      for (let k = 0; k < n; k++) { const s = L * k / n; while (j < Q.length - 1 && cum[j] < s) j++; const a = Q[j - 1], b = Q[j], u = (s - cum[j - 1]) / ((cum[j] - cum[j - 1]) || 1); out.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]); } return out; };
+    // each corner rounded by its own radius (where two corners' tangent lengths would overlap on a side, both shortened)
+    const filleted = (P, R) => { const n = P.length, F = [];
+      for (let i = 0; i < n; i++) { const a = P[(i + n - 1) % n], v = P[i], b = P[(i + 1) % n], r = R[i] || 0, u1 = nrm(sub(a, v)), u2 = nrm(sub(b, v)), half = Math.acos(clamp(u1[0] * u2[0] + u1[1] * u2[1], -1, 1)) / 2;
+        F.push({ v, u1, u2, half, l2: Math.hypot(b[0] - v[0], b[1] - v[1]), tl: r > 0 && half < Math.PI / 2 - 1e-3 ? r / Math.tan(half) : 0, cut: 1 }); }
+      for (let i = 0; i < n; i++) { const f = F[i], g = F[(i + 1) % n], room = f.l2 * 0.98; if (f.tl + g.tl > room) { const k = room / (f.tl + g.tl); f.cut = Math.min(f.cut, k); g.cut = Math.min(g.cut, k); } }
+      const out = []; for (const f of F) { const tl = f.tl * f.cut; if (tl <= 0) { out.push(f.v); continue; }
+        const rr = tl * Math.tan(f.half), bi = nrm(add(f.u1, f.u2)), c = add(f.v, mul(bi, rr / Math.sin(f.half))), p0 = add(f.v, mul(f.u1, tl)), p1 = add(f.v, mul(f.u2, tl));
+        const a0 = Math.atan2(p0[1] - c[1], p0[0] - c[0]); let d = Math.atan2(p1[1] - c[1], p1[0] - c[0]) - a0; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+        const k = Math.max(4, Math.ceil(Math.abs(d) * rr / 0.25)); for (let j = 0; j <= k; j++) { const t = a0 + d * j / k; out.push([c[0] + Math.cos(t) * rr, c[1] + Math.sin(t) * rr]); } }
+      return resample(out); };
+    // a clothoid pair between the line in (heading u1) and the line out (u2) that meet at V: the curvature rising evenly to km
+    // and falling evenly back
+    const clothoid = (V, u1, u2, km) => { let th = Math.atan2(u2[1], u2[0]) - Math.atan2(u1[1], u1[0]); while (th > Math.PI) th -= 2 * Math.PI; while (th < -Math.PI) th += 2 * Math.PI;
+      const L = 2 * Math.abs(th) / km, n = Math.ceil(L / 0.05), ds = L / n, sg = Math.sign(th); let x = 0, y = 0, a = 0; const P = [[0, 0]];
+      for (let i = 0; i < n; i++) { const s = (i + 0.5) * ds, k = km * (1 - Math.abs(2 * s / L - 1)) * sg; a += k * ds / 2; x += Math.cos(a) * ds; y += Math.sin(a) * ds; a += k * ds / 2; if ((i + 1) % 10 === 0) P.push([x, y]); }
+      const T = x - y / Math.tan(th), h0 = Math.atan2(u1[1], u1[0]), c = Math.cos(h0), s0 = Math.sin(h0), S = [V[0] - u1[0] * T, V[1] - u1[1] * T];
+      return P.map(([px, py]) => [S[0] + px * c - py * s0, S[1] + px * s0 + py * c]); };
+    // corners [[x, y], round, sigma(, weight)] -> filleted, then smoothed with each sample's sigma from the corners near it
+    const build = (V) => { let P = filleted(V.map((v) => v[0]), V.map((v) => v[1])); if (area(P) < 0) P = P.reverse();
+      const n = P.length, s0 = P.map((p) => { let a = 0, b = 0; for (const v of V) { const w = (v[3] == null ? 1 : v[3]) * Math.exp(-((p[0] - v[0][0]) ** 2 + (p[1] - v[0][1]) ** 2) / 72) + 1e-12; a += w * v[2]; b += w; } return a / b; });
+      const ease = (A, e) => { const w = Math.ceil(3 * e / Hs); return A.map((_, i) => { let a = 0, b = 0; for (let k = -w; k <= w; k++) { const v = Math.exp(-0.5 * (k * Hs / e) ** 2); a += v * A[((i + k) % n + n) % n][0]; b += v; } return a / b; }); };
+      const sg = ease(s0.map((v) => [v]), 6);
+      return resample(P.map((_, i) => { const e = sg[i], w = Math.ceil(3 * e / Hs); let x = 0, y = 0, S = 0; for (let k = -w; k <= w; k++) { const v = Math.exp(-0.5 * (k * Hs / e) ** 2), q = P[((i + k) % n + n) % n]; x += q[0] * v; y += q[1] * v; S += v; } return [x / S, y / S]; })); };
+    // the tongue's end in the wall: its two edges flare into the wall's face (round rw); 3 inside the wall, out of sight
+    const wallEnd = (o, top) => { const xf = o.xw - 0.4, xb = o.xw - 3, yt = o.yg - (o.hwT || o.hw), yb = o.yg + o.hw;
+      return top ? [[[xb, yt - o.rw - 20], 2, 1.5], [[xf, yt - o.rw - 20], 1.5, 1.5], [[xf, yt], o.rw, 4.5]] : [[[xf, yb], o.rw, 4.5], [[xf, yb + o.rw + 20], 1.5, 1.5], [[xb, yb + o.rw + 20], 2, 1.5]]; };
+    const houseLip = (o, A, B, C, RO) => {
+      const uf = nrm(sub(B, A)), nf = [-uf[1], uf[0]], uc = nrm(sub(C, A)), nc = [uc[1], -uc[0]], ub = nrm(sub(C, B)), nb = [-ub[1], ub[0]];
+      const FL = add(A, mul(nf, RO)), FC = add(A, mul(nc, RO)), BL = add(B, mul(nb, RO)), yb = o.yg + o.hw, V = wallEnd(o, true);
+      for (const p of o.upper) V.push(p);
+      V.push([lineX(FL, uf, [0, o.yU], [1, 0]), 10, 5]);                                                    // (U: onto the flank)
+      const cl = clothoid(lineX(FL, uf, FC, uc), [-uf[0], -uf[1]], uc, 1 / 7); for (const p of cl) V.push([p, 0, 5, 3 / cl.length]);      // (over the top)
+      V.push([add(FC, mul(uc, 35)), 30, 5], [add(BL, mul(ub, 24)), 12, 5], [lineX(BL, ub, [0, yb], [1, 0]), 40, 5]);      // (F, G, Z)
+      return build(V.concat(wallEnd(o, false)));
+    };
+    const plasticLip = (o) => { const yt = o.yg - o.hw, yb = o.yg + o.hw;
+      return build(wallEnd(o, true).concat([[[92, yt], 14, 5], [[122, 745], 20, 5], [[145, 726], 14, 5], [[163, 737], 16, 5], [[190, 806], 20, 5], [[198, 834], 12, 5], [[184, 851], 12, 5], [[158, 845], 16, 5], [[134, 823], 20, 5], [[100, 803], 25, 5], [[88, yb], 14, 5]], wallEnd(o, false))); };
+    const out = [], local = {};
+    SIM.KICKS.forEach((Q, k) => {
+      const r = Q.room, y0 = SIM.ROOMS[r].y0, sd = Q.side, hz = HOUSE_ROOMS_.has(r), G = SIM.GATES.find((q) => q.kick === k);
+      const S = SIM.SLINGS.find((q) => q.room === r && q.side === 0); if (!S) return;
+      const xw = SIM.ROOMS[r].xl, yg = G ? G.a[1] - y0 : hz ? 786 : 772, o = { xw, yg, hw: 9.5, rw: 10 };
+      if (!local[r]) { const P = S.posts.map((p) => [p[0], p[1] - y0]);
+        // (the pad, its gate's line 772: the tongue's top 14.5 up, over the star post at 88, 766 (it stands under the lip, a nut
+        // on it), then bending down under the hatch's ring, 1 clear of it)
+        if (hz && yg < 780) Object.assign(o, { hwT: 14.5, upper: [[[92, yg - 14.5], 12, 5], [[106, yg + 1], 20, 5]] });
+        local[r] = hz ? houseLip(Object.assign(o, { yU: 785, upper: o.upper || [[[95, yg - 9.5], 40, 5]] }), P[0], P[1], P[2], S.rho[0] + 0.2) : plasticLip(o); }
+      let poly = local[r].map(([x, y]) => [sd ? 600 - x : x, y + y0]); if (sd) poly = poly.reverse();
+      out.push({ k, room: r, side: sd, kind: hz ? 'house' : 'plastic', xw, yg, local: local[r], poly, z0: hz ? 36.2 : 33.8, z1: hz ? 39.4 : 36, bev: 1.6,
+        jewel: [sd ? 600 - (xw + 85) / 2 : (xw + 85) / 2, y0 + yg + (hz && yg < 780 ? -2.5 : 0)], gate: G || null });
+    });
+    return out;
+  })();
   for (const S of SIM.SLINGS) {
     const tri = S.pts;
     if (HOUSE_ROOMS_.has(S.room)) slingFaces.push(null);      // (its body and its plastic are the flipper house's: THE FLIPPER HOUSE)
@@ -1509,6 +1616,28 @@ function* createGen(o, CS) {
       const pm = plastic(S.room, Q, 30, S.side, y0, 512, true), base0 = pm.emissiveIntensity;
       slingFaces[si] = { material: { set emissiveIntensity(v) { pm.emissiveIntensity = base0 + v * 2.0; }, get emissiveIntensity() { return pm.emissiveIntensity; } } };
       HOUSEB.info.slings.push({ room: S.room, side: S.side, P, Q });
+      // THE KICKBACK LIP (KLIP): this sling's moulding drawn on over its outlane's top to the wall, in the base's own paint with
+      // its rolled edge (softBodyGen, as the base, the edge 1.6 round), its underside closed; the KICK jewel's seat a soft dark
+      // well in its paint (the jewel: KARM). Held on a chrome stand-off on the bottom post (on the sling's plastic, 30) under a
+      // domed nut, and by the wall it runs into.
+      const LP = KLIP && KLIP.find((q) => q.room === S.room && q.side === S.side);
+      if (LP) {
+        const T = canvasFor(LP.poly, 512), tex = ctex(T.c); tex.anisotropy = maxAniso; paintBase(T, HOUSE_LOOK[S.room].col, tex);
+        { const g = T.g, [cx, cy] = T.toC(LP.jewel[0], LP.jewel[1]), rr = 6.5 * T.k, gr = g.createRadialGradient(cx, cy, 2.4 * T.k, cx, cy, rr);
+          gr.addColorStop(0, 'rgba(0,0,0,0.6)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.3)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, rr, 0, Math.PI * 2); g.fill(); tex.needsUpdate = true; }
+        const body = yield* softBodyGen(LP.poly, LP.z1, LP.bev, { base: LP.z0, uvBox: T.box, step: 1 }), under = new GB();
+        prism(under, LP.poly, LP.z0, LP.z1, { top: false, bottom: true, sides: false });
+        const top = new Mesh(body.top, new MeshPhysicalMaterial({ map: tex, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08, metalness: 0.2 }));
+        const side = new Mesh(merge([body.side, under.geo()]), rimShade(std({ color: HOUSE_LOOK[S.room].col, roughness: 0.32, metalness: 0.25 }), 0.5));
+        top.userData.part = side.userData.part = 'kickback lip'; scene.add(top, side);
+        castShadow((cg) => { cg.beginPath(); LP.poly.forEach((p, i) => (i ? cg.lineTo(p[0], p[1]) : cg.moveTo(p[0], p[1]))); cg.closePath(); cg.fill(); }, LP.z1, 0.4, null, y0 + LP.yg);
+        const [bx, by] = S.posts[1];
+        put('chrome', placed(new CylinderGeometry(1.9, 1.9, LP.z0 - 30, 12), bx, by, (30 + LP.z0) / 2));
+        put('chrome', placed(new SphereGeometry(2.2, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), bx, by, LP.z1));
+        // (a star post under the lip, the pad's: the lip rests on it, a domed nut over it)
+        for (const [px, py] of SIM.DRAW.posts) if (inPoly(LP.poly, px, py)) put('chrome', placed(new SphereGeometry(2.6, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), px, py, LP.z1));
+        inv('plastic', S.side ? 600 - 90 : 90, y0 + LP.yg, 'kickback lip');
+      }
     }
   }
   // rollover buttons in the inlanes and outlanes, and in the top lanes
@@ -1542,15 +1671,24 @@ function* createGen(o, CS) {
   // ============================================================
   const PLASTICS = ARTIMG('plastics.jpg');
   const plasticPools = [], plasticMats = [];
-  function plastic(poly, cell, h, anchors, base, flipX, focus) {
+  function plastic(poly, cell, h, anchors, base, flipX, focus, art) {
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of poly) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     const bw = x1 - x0, bh = y1 - y0, c = cv(512, Math.max(64, Math.round(512 * bh / bw))), g = c.getContext('2d'), tex = ctex(c);
     g.fillStyle = '#0B1230'; g.fillRect(0, 0, c.width, c.height);
     const fy = focus == null ? 0.5 : focus;   // where in the cell the crop is centred, top to bottom
-    const draw = () => { const s2 = Math.max(c.width / 512, c.height / 512); g.save(); if (flipX) { g.translate(c.width, 0); g.scale(-1, 1); }
-      g.drawImage(PLASTICS, cell[0] * 512, cell[1] * 512, 512, 512, (c.width - 512 * s2) / 2, (c.height - 512 * s2) * fy, 512 * s2, 512 * s2); g.restore();
+    // (the kickback lip, KLIP: a plastic drawn on to the wall keeps its art in its old box (art.box), faded out softly past its
+    // old outline (art.mask) into the plastic's own dark; the KICK jewel's seat (art.jewel) a soft darker well)
+    const toC = (x, y) => [(x - x0) / bw * c.width, (y - y0) / bh * c.height];
+    const draw = () => { const ab = art ? [toC(art.box[0], art.box[1]), toC(art.box[0] + art.box[2], art.box[1] + art.box[3])] : [[0, 0], [c.width, c.height]], aw = ab[1][0] - ab[0][0], ah = ab[1][1] - ab[0][1];
+      const s2 = Math.max(aw / 512, ah / 512), L = art ? (flipX ? c.width - ab[1][0] : ab[0][0]) : 0;
+      const pic = art ? cv(c.width, c.height) : c, pg = art ? pic.getContext('2d') : g;
+      pg.save(); if (flipX) { pg.translate(c.width, 0); pg.scale(-1, 1); }
+      pg.drawImage(PLASTICS, cell[0] * 512, cell[1] * 512, 512, 512, L + (aw - 512 * s2) / 2, ab[0][1] + (ah - 512 * s2) * fy, 512 * s2, 512 * s2); pg.restore();
       // a printed border: the art fades to the edge's own dark, value not line
-      g.save(); g.globalCompositeOperation = 'source-atop'; const vg = g.createRadialGradient(c.width / 2, c.height / 2, Math.min(c.width, c.height) * 0.35, c.width / 2, c.height / 2, Math.max(c.width, c.height) * 0.72); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(4,6,18,0.55)'); g.fillStyle = vg; g.fillRect(0, 0, c.width, c.height); g.restore();
+      pg.save(); pg.globalCompositeOperation = 'source-atop'; const mx = (ab[0][0] + ab[1][0]) / 2, my = (ab[0][1] + ab[1][1]) / 2, vg = pg.createRadialGradient(mx, my, Math.min(aw, ah) * 0.35, mx, my, Math.max(aw, ah) * 0.72); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(4,6,18,0.55)'); pg.fillStyle = vg; pg.fillRect(0, 0, c.width, c.height); pg.restore();
+      if (art) { const k = c.width / bw; pg.save(); pg.globalCompositeOperation = 'destination-in'; pg.filter = 'blur(' + (3 * k).toFixed(1) + 'px)'; pg.beginPath(); art.mask.forEach((p, i) => { const q = toC(p[0], p[1]); if (i) pg.lineTo(q[0], q[1]); else pg.moveTo(q[0], q[1]); }); pg.closePath(); pg.fill(); pg.restore();
+        g.drawImage(pic, 0, 0);
+        if (art.jewel) { const [cx, cy] = toC(art.jewel[0], art.jewel[1]), rr = 6.5 * k, gr = g.createRadialGradient(cx, cy, 2.4 * k, cx, cy, rr); gr.addColorStop(0, 'rgba(0,0,0,0.6)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.3)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, rr, 0, Math.PI * 2); g.fill(); } }
       tex.needsUpdate = true; };
     whenLoaded(PLASTICS, draw);
     tex.anisotropy = maxAniso;
@@ -1576,8 +1714,11 @@ function* createGen(o, CS) {
       // (its stand-offs rise from the sling's corner posts: soft slings' posts are inside the old points, which a ball now rolls
       // past: one left at the old lower corner sank a ball touching the sling 9.9 into it, the finishing kit's slingbt)
       const slp = (sd, old) => { const S2 = SOFT && SIM.SLINGS.find((q) => q.room === room && q.side === sd); return S2 ? S2.posts.map((p) => p.slice()) : old; };
-      plastic(lift, cell, 36, slp(0, [[140, 738 + y0], [140, 806 + y0], [184, 826 + y0]]).concat([[88, 766 + y0]]), 0, false, room === 0 ? 0.15 : 0.35);
-      plastic(lift.map(([x, y]) => [600 - x, y]).reverse(), cell, 36, slp(1, [[460, 738 + y0], [460, 806 + y0], [416, 826 + y0]]).concat([[512, 766 + y0]]), 0, true, room === 0 ? 0.15 : 0.35);
+      // (the kickback lip, KLIP: this plastic drawn on over the outlane's top to the wall, its art in its old box)
+      const KL = (sd) => KLIP && KLIP.find((q) => q.room === room && q.side === sd), liftR = lift.map(([x, y]) => [600 - x, y]).reverse();
+      const artOf = (sd, P) => { let a = 1e9, b = 1e9, c2 = -1e9, d = -1e9; for (const [x, y] of P) { a = Math.min(a, x); b = Math.min(b, y); c2 = Math.max(c2, x); d = Math.max(d, y); } return { box: [a, b, c2 - a, d - b], mask: P, jewel: KL(sd).jewel }; };
+      plastic(KL(0) ? KL(0).poly : lift, cell, 36, slp(0, [[140, 738 + y0], [140, 806 + y0], [184, 826 + y0]]).concat([[88, 766 + y0]]), 0, false, room === 0 ? 0.15 : 0.35, KL(0) ? artOf(0, lift) : null);
+      plastic(KL(1) ? KL(1).poly : liftR, cell, 36, slp(1, [[460, 738 + y0], [460, 806 + y0], [416, 826 + y0]]).concat([[512, 766 + y0]]), 0, true, room === 0 ? 0.15 : 0.35, KL(1) ? artOf(1, liftR) : null);
     }
     // (the instructor pointing up the ramp stood beside the gym's neck, on its walls, until 2026-12-01: the neck went, the
     // climbing frame fills that corner)
@@ -2119,22 +2260,30 @@ function* createGen(o, CS) {
   // GATES: hinged flaps on a wire between two posts
   // ============================================================
   const gates = [];
-  function hinged(ax, ay, bx, by, h, drop, mat, base, postR) {
+  function hinged(ax, ay, bx, by, h, drop, mat, base, postR, lip) {
     const b0 = base || 0, PR = postR || 1.9; h += b0;
     const mx = (ax + bx) / 2, my = (ay + by) / 2, len = Math.hypot(bx - ax, by - ay), ang = Math.atan2(by - ay, bx - ax);
     const holder = new Group(); holder.position.set(WX(mx), h, WZ(my)); holder.rotation.y = -ang; scene.add(holder);
     // (in a soft room, 2026-12-04: the flap and its band rounded plates, the wire and the posts finer, so they read round)
     const soft = SOFTY(my), sg = soft ? 2 : 1;
-    holder.add(new Mesh(new CylinderGeometry(1.4, 1.4, len, 8 * sg).rotateZ(Math.PI / 2), M.chrome));
+    // (a kickback lip's gate, lip: {z0, xw, poly}, the finishing kit: the flap a slim blade, 1 thick with no band, on a finer
+    // wire, hung from the lip's underside by two chrome hangers in place of the posts from the floor; where an end is in the
+    // wall, the wire runs on into it)
+    const blade = !!lip, th = blade ? 1.0 : 1.6;
+    holder.add(new Mesh(new CylinderGeometry(blade ? 1.0 : 1.4, blade ? 1.0 : 1.4, len, 8 * sg).rotateZ(Math.PI / 2), M.chrome));
     const swing = new Group(); holder.add(swing);
-    const flap = new Mesh(soft ? new RoundedBoxGeometry(len - 6, drop, 1.6, 2, 0.7) : new BoxGeometry(len - 6, drop, 1.6), mat || M.satin); flap.position.y = -drop / 2 - 1; swing.add(flap);
-    const band = new Mesh(soft ? new RoundedBoxGeometry(len - 6, 2.4, 1.9, 2, 0.9) : new BoxGeometry(len - 6, 2.4, 1.9), M.chrome); band.position.y = -drop + 0.4; swing.add(band);
+    const flap = new Mesh(soft ? new RoundedBoxGeometry(len - 6, drop, th, 2, blade ? 0.45 : 0.7) : new BoxGeometry(len - 6, drop, th), mat || M.satin); flap.position.y = -drop / 2 - 1; swing.add(flap);
+    if (!blade) { const band = new Mesh(soft ? new RoundedBoxGeometry(len - 6, 2.4, 1.9, 2, 0.9) : new BoxGeometry(len - 6, 2.4, 1.9), M.chrome); band.position.y = -drop + 0.4; swing.add(band); }
     // (2026-12-05: the posts 1.9 round, inside the physics' end of the gate (2): at 2.2 a ball against the gate's end stood 0.2 in them)
-    for (const [x, y] of [[ax, ay], [bx, by]]) { put('chrome', placed(new CylinderGeometry(PR, PR, h + 2 - b0, 10 * sg), x, y, b0 + (h + 2 - b0) / 2)); put('chrome', placed(new SphereGeometry(2.8, 10 * sg, 6 * sg, 0, Math.PI * 2, 0, Math.PI / 2), x, y, h + 2)); }
+    for (const [x, y] of [[ax, ay], [bx, by]]) {
+      if (blade) { const xl = x < 300 ? x : 600 - x; if (xl < lip.xw + 1.2 || !inPoly(lip.poly, x, y)) continue;
+        put('chrome', placed(new CylinderGeometry(1.1, 1.1, lip.z0 + 0.4 - h, 10 * sg), x, y, (h + lip.z0 + 0.4) / 2)); put('chrome', placed(new SphereGeometry(1.7, 10 * sg, 8 * sg), x, y, h)); continue; }
+      put('chrome', placed(new CylinderGeometry(PR, PR, h + 2 - b0, 10 * sg), x, y, b0 + (h + 2 - b0) / 2)); put('chrome', placed(new SphereGeometry(2.8, 10 * sg, 6 * sg, 0, Math.PI * 2, 0, Math.PI / 2), x, y, h + 2)); }
     castShadow((c) => { c.lineWidth = 3; c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke(); }, h, 0.4, null, my);
     inv('moving', mx, my, 'gate');
-    // (push: the flap's own numbers for flapClear: from 1 to drop + 1 down from the bar, 0.95 half thick (its band), w either side)
-    return { swing, a: 0, v: 0, push: { hold: holder, r0: 1, r1: drop + 1, half: 0.95, w: (len - 6) / 2 } };
+    // (push: the flap's own numbers for flapClear: from 1 to drop + 1 down from the bar, 0.95 half thick (its band), w either side;
+    // a blade 0.5)
+    return { swing, a: 0, v: 0, push: { hold: holder, r0: 1, r1: drop + 1, half: blade ? 0.5 : 0.95, w: (len - 6) / 2 } };
   }
   // the plunger lane's exit: one way, out of the tube and into the gym
   // (the hall's doorway flap, 2026-12-01: on the gallery, at the deck's height)
@@ -2157,13 +2306,16 @@ function* createGen(o, CS) {
     const Q = SIM.KICKS[k], look = SIM.KB_LOOK ? SIM.KB_LOOK[Q.room] : null;
     if (look === 'flap') {
       const G = SIM.GATES.find((q) => q.kick === k), ex = G.inset ? 2.9 : 0, eL = Math.hypot(G.b[0] - G.a[0], G.b[1] - G.a[1]), eu = [(G.b[0] - G.a[0]) / eL, (G.b[1] - G.a[1]) / eL];
-      const g = hinged(G.a[0] - eu[0] * ex, G.a[1] - eu[1] * ex, G.b[0] + eu[0] * ex, G.b[1] + eu[1] * ex, 32, 26, std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 }), 0, 1.9); g.G = G; return g;
+      const LP = KLIP && KLIP.find((q) => q.k === k);
+      const g = hinged(G.a[0] - eu[0] * ex, G.a[1] - eu[1] * ex, G.b[0] + eu[0] * ex, G.b[1] + eu[1] * ex, 32, 26, std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 }), 0, 1.9, LP ? { z0: LP.z0, xw: LP.xw, poly: LP.poly } : null); g.G = G; return g;
     }
     if (look === 'boom') {
       // (the finishing kit, item 8: the boom hangs beside the sling's arm over the outlane's top (KARM), 12 below its line, its post
       // in the cabinet's wall, 33 up under the arm's height; it was 36 up at the lane's foot, its post 2.5 into the lane. ?kickarm=0:
       // as it was)
-      const onArm = QV('kickarm', 1) !== 0, px = onArm ? (Q.side ? Q.x1 + 2.5 : Q.x0 - 2.5) : Q.side ? Q.x1 - 2.5 : Q.x0 + 2.5, py = onArm ? SIM.ROOMS[Q.room].y0 + 772 + 12 : Q.y - 36, hB = onArm ? 33 : 36, len = Q.x1 - Q.x0 - 6;
+      // (the kickback lip, 2026-12-08: its post just below the lip's lower flare into the wall, 5 clear of it, so the boom swings
+      // up beside the lip, not through it)
+      const LPb = KLIP && KLIP.find((q) => q.k === k), onArm = QV('kickarm', 1) !== 0, px = onArm ? (Q.side ? Q.x1 + 2.5 : Q.x0 - 2.5) : Q.side ? Q.x1 - 2.5 : Q.x0 + 2.5, py = LPb ? SIM.ROOMS[Q.room].y0 + LPb.yg + 9.5 + 10 + 5 : onArm ? SIM.ROOMS[Q.room].y0 + 772 + 12 : Q.y - 36, hB = onArm ? 33 : 36, len = Q.x1 - Q.x0 - 6;
       post(roundPoly([[px - 2.4, py - 2.4], [px + 2.4, py - 2.4], [px + 2.4, py + 2.4], [px - 2.4, py + 2.4]], 1.2, 4), 0, hB + 3, 1);
       const piv = new Group(); piv.position.set(WX(px), hB, WZ(py)); scene.add(piv);
       const bc = cv(256, 16), bg = bc.getContext('2d'); for (let k2 = 0; k2 < 8; k2++) { bg.fillStyle = k2 % 2 ? '#F4F1EA' : '#C8302A'; bg.fillRect(k2 * 32, 0, 32, 16); }
@@ -2197,59 +2349,27 @@ function* createGen(o, CS) {
     // rolls out on the floor under it: its bar 32 up and the flap 26 long, as the room's other low flaps; tools barclear7.js)
     const dk = onDeckFlap(G), g = hinged(G.a[0], G.a[1], G.b[0], G.b[1], dk ? 33 : low || chuteEnd ? 32 : 30, dk ? 27 : low || chuteEnd ? 26 : 24, chuteEnd ? std({ color: 0x1F5A63, roughness: 0.4, metalness: 0.25 }) : std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 }), hall ? HPm.deck : dk || 0, pr); g.G = G; if (chuteEnd) g.out = SIM.DOCKR; gates.push(g); }
   // THE KICKBACK GATE IN THE SLING'S MOULDING (the finishing kit, item 8; the owner's marks 4 and 20: "can it be combined with
-  // the adjacent triangle?"). Over each outlane's top an arm of the sling's own red plastic: in a flipper house from the sling's
-  // apex post across the inlane's mouth and over the house's tip; outside a house from under the edge of the art plastic that
-  // already reaches from the sling to the post between the lanes; then along the gate's line to the cabinet's wall, into it.
-  // The gate hangs from it: the flap (kbGates' gate, drawn above, unchanged), its posts' domed nuts through the arm; the gym's
-  // boom on a post in the wall beside it (kickbackGate); the tank's gate is its suit bank. In the arm over the outlane, the KICK
-  // lamp: green while that kickback is ready, its green glass unlit once used (SIM.kbReady), white blinking for 0.6 s as it fires; a lens and its
-  // glow, all twelve in two instanced meshes. The arm's underside is 3.4 or more over a ball's top: a ball passes under it.
-  // ?kickarm=0: none.
+  // the adjacent triangle?"; redone 2026-12-08: no separate arm). Over each outlane's top the sling's own lip (KLIP, drawn with
+  // the slings); the gate hangs under it: the flap a slim blade on two hangers from the lip (hinged's lip), the gym's boom on a
+  // post in the wall just below the lip (kickbackGate), the tank's gate is its suit bank. In the lip over the outlane, the KICK
+  // lamp, an inset jewel: green while that kickback is ready (SIM.kbReady), its green glass unlit (dark) once used, white
+  // blinking for 0.6 s as it fires; a lens and its glow, all twelve in two instanced meshes. ?kickarm=0: none.
   const KARM = (() => {
-    if (QV('kickarm', 1) === 0 || !SIM.KICKS || !SIM.KICKS.length || !SIM.kbReady) return null;
-    // a band hw either side of a path, round at both ends (radius hw, the flipper tip's 7 in a house)
-    const bandPoly = (P, hw) => {
-      const n = P.length, T = P.map((p, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; });
-      const Lf = P.map((p, i) => [p[0] - T[i][1] * hw, p[1] + T[i][0] * hw]), Rt = P.map((p, i) => [p[0] + T[i][1] * hw, p[1] - T[i][0] * hw]);
-      const cap = (p, t, from) => { const a0 = Math.atan2(from[1] - p[1], from[0] - p[0]), s = Math.sign(t[0] * (from[1] - p[1]) - t[1] * (from[0] - p[0])) || 1, out = [];
-        for (let k = 1; k < 12; k++) { const a = a0 - s * Math.PI * k / 12; out.push([p[0] + Math.cos(a) * hw, p[1] + Math.sin(a) * hw]); } return out; };
-      return cleanPoly(Lf.concat(cap(P[n - 1], T[n - 1], Lf[n - 1]), Rt.slice().reverse(), cap(P[0], [-T[0][0], -T[0][1]], Rt[0])));
-    };
-    const lamps = [];
-    SIM.KICKS.forEach((Q, k) => {
-      const r = Q.room, y0 = SIM.ROOMS[r].y0, sd = Q.side, X = (x) => (sd ? 600 - x : x), xw = sd ? 600 - SIM.ROOMS[r].xr : SIM.ROOMS[r].xl, hz = HOUSE_ROOMS_.has(r);
-      const G = SIM.GATES.find((q) => q.kick === k), S = SIM.SLINGS.find((q) => q.room === r && q.side === sd);
-      const yg = G ? G.a[1] - y0 : hz ? 772 : 775, [z0, z1] = hz ? [36.2, 38.6] : [33.4, 35.8], hw = hz ? 7 : 9.5;
-      // the arm's path in the left side's terms (room-local); its round end 3 into the cabinet's wall, no further (the plunger's
-      // tube runs behind the right one: a ball in it passed 2.4 into an arm that went 9 into the wall; tools armclear.js)
-      const xe = xw + hw - 3; let path;
-      if (hz && S) { const A = [X(S.posts[0][0]), S.posts[0][1] - y0], C = [100, yg], B = [84, yg]; path = [];
-        for (let i = 0; i <= 12; i++) { const u = i / 12, a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u; path.push([a * A[0] + b * C[0] + c * B[0], a * A[1] + b * C[1] + c * B[1]]); }
-        for (let x = 76; x > xe; x -= 8) path.push([x, yg]); path.push([xe, yg]); }
-      else { path = []; for (let x = 86; x > xe; x -= 8) path.push([x, yg]); path.push([xe, yg]); }
-      let poly = bandPoly(path, hw).map(([x, y]) => [X(x), y + y0]); if (sd) poly = poly.reverse();
-      const top = new GB(); filletPrism(top, poly, z0, z1, 1.0, { dome: 0.35, unloop: true });
-      const m = new Mesh(top.geo(), M.slingTop.clone()); m.userData.part = 'kickback arm'; scene.add(m);
-      castShadow((c) => { c.beginPath(); poly.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, z1, 0.4, null, y0 + yg);
-      // its stand-offs: on the sling's apex post (a house's sling plastic is at 30, its nut to 32.8) and in the wall (or on the
-      // flap's own outer post, which then reaches up to it), each with a domed nut on the arm
-      const stand = (x, y, lo) => { put('chrome', placed(new CylinderGeometry(1.9, 1.9, z0 - lo, 12), x, y, (lo + z0) / 2)); put('chrome', placed(new SphereGeometry(2.2, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), x, y, z1)); };
-      if (hz && S) stand(S.posts[0][0], S.posts[0][1], 32.8);
-      const ex = G && G.inset ? 2.9 : 0, wx = G ? Math.min(X(G.a[0]), X(G.b[0])) - ex : xw - 2.2; stand(X(wx), y0 + yg, 0);
-      inv('plastic', X((xw + 88) / 2), y0 + yg, 'kickback arm');
-      lamps.push({ k, x: X((xw + 85) / 2), y: y0 + yg, h: z1 + 0.15, on: -1 });
-    });
+    if (!KLIP || !KLIP.length) return null;
+    // (2026-12-08, at the coordinator's review: the arm is gone; the lamp is an inset jewel in the sling's own lip, KLIP, its
+    // seat a soft dark well painted in the lip's top, the jewel sunk 1 into it)
+    const lamps = KLIP.map((L) => ({ k: L.k, x: L.jewel[0], y: L.jewel[1], h: L.z1 - 1.0, on: -1 }));
     const n = lamps.length, mm = new Matrix4(), c0 = new Color(0, 0, 0);
-    const lens = new InstancedMesh(new SphereGeometry(3.6, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.4, 1), new MeshBasicMaterial({ color: 0xFFFFFF, toneMapped: false }), n);
+    const lens = new InstancedMesh(new SphereGeometry(3.4, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.42, 1), new MeshBasicMaterial({ color: 0xFFFFFF, toneMapped: false }), n);
     const halo = new InstancedMesh(flat(new PlaneGeometry(30, 30)), new MeshBasicMaterial({ map: GLOW, color: 0xFFFFFF, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false }), n);
-    lamps.forEach((L, i) => { mm.makeTranslation(WX(L.x), L.h, WZ(L.y)); lens.setMatrixAt(i, mm); mm.makeTranslation(WX(L.x), L.h + 0.3, WZ(L.y)); halo.setMatrixAt(i, mm); lens.setColorAt(i, c0); halo.setColorAt(i, c0); });
+    lamps.forEach((L, i) => { mm.makeTranslation(WX(L.x), L.h, WZ(L.y)); lens.setMatrixAt(i, mm); mm.makeTranslation(WX(L.x), L.h + 1.6, WZ(L.y)); halo.setMatrixAt(i, mm); lens.setColorAt(i, c0); halo.setColorAt(i, c0); });
     for (const q of [lens, halo]) { q.instanceColor.setUsage(DynamicDrawUsage); q.frustumCulled = false; scene.add(q); } halo.renderOrder = 4;
     const GRN = new Color('#57D38C'), WHT = new Color('#FFF4E2'), cc = new Color();
     return { lamps, lens, halo, update(w) {
       let ch = false;
       lamps.forEach((L, i) => { const fired = w.kickT && w.t - w.kickT[L.k] < 0.6 && w.t >= w.kickT[L.k], st = fired ? (REDUCED || Math.floor((w.t - w.kickT[L.k]) / 0.1) % 2 ? 2 : 3) : SIM.kbReady(w, L.k) ? 1 : 0;
         if (st === L.on) return; L.on = st; ch = true;
-        const col = st === 2 ? WHT : st === 3 ? c0 : GRN, v = st === 0 ? 0.13 : 1;      // (used: its green glass unlit; red on the red arm did not read)
+        const col = st === 2 ? WHT : st === 3 ? c0 : GRN, v = st === 0 ? 0.13 : 1;      // (used: its green glass unlit, dark)
         lens.setColorAt(i, cc.copy(col).multiplyScalar(v)); halo.setColorAt(i, cc.copy(col).multiplyScalar(st === 0 ? 0 : 0.55)); });
       if (ch) { lens.instanceColor.needsUpdate = true; halo.instanceColor.needsUpdate = true; } } };
   })();
@@ -10622,6 +10742,8 @@ function* createGen(o, CS) {
     // back to back reads the last scene's lamps still lit). The canister's are left out: a side shot, not the next.
     // (the finishing kit) the KICK lamps in the slings' arms: each kickback's lamp, its place and its state (1 ready, 0 used, 2/3 firing)
     karm: () => (KARM ? KARM.lamps.map((L) => ({ k: L.k, room: SIM.KICKS[L.k].room, side: SIM.KICKS[L.k].side, x: Math.round(L.x), y: Math.round(L.y), h: L.h, on: L.on })) : null),
+    // (the kickback lips' plan outlines: room-local in the left side's terms as designed (local), and as drawn (poly, world))
+    lips: () => (KLIP ? KLIP.map((L) => ({ k: L.k, room: L.room, side: L.side, kind: L.kind, xw: L.xw, yg: L.yg, z0: L.z0, z1: L.z1, jewel: L.jewel, local: L.local, poly: L.poly })) : null),
     // (the finishing kit) every cue lamp of a room: its place, its target, how lit it is, and its target's glow now (0-1 of TG_K)
     cues: (room) => INSS[room || 0].list.filter((o) => o.tg).map((o) => { const P = o.tgs ? o.tgs[o.tgk || 0] : o.tg, q = INSS[room || 0].tglow; let gl = 0;
       if (q && o.tgi != null) { const c = new Color(); q.getColorAt(o.tgi, c); gl = Math.max(c.r, c.g, c.b) / Math.max(1e-6, Math.max(o.c.r, o.c.g, o.c.b)); }
