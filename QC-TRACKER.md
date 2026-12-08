@@ -1865,6 +1865,9 @@ sets. Measured on all four plus orbit as a control, at 1280x900 and 390x844:
 
 ### A4. Every ad stands 150px clear of the game — 2026-12-07, branch `ads-ready`
 
+**Merged to main and pushed 2026-12-08, on the owner's go** (a fast-forward; main had
+not moved). Next is the owner's: resubmit the sitemap, then Request review in AdSense.
+
 **Google asks for at least 150px between a content ad and a game**, or no ad on the
 page, because a pointer that leaves the canvas mid-move lands on whatever is beside
 it, and accidental clicks are the commonest reason an AdSense account is suspended.
