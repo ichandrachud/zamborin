@@ -517,7 +517,7 @@ function printDrillMapR(dm, room) {
 function engOutcome(w0, side, flipAt, hold) {
   const w = SIM.clone(w0), y0 = SIM.ROOMS[3].y0; hold = hold || 250;
   SIM.setKeys(w, false, false); w.events.length = 0;
-  const r = { gauges: [0, 0, 0, 0], umb: [0, 0], thr: 0, pumps: [0, 0], valves: 0, fuel: 0, fuelIn: 0, neck: 0, lox: 0, stack: 0, can: 0, vents: [0, 0], lanes: 0, out: 0, foot: 0, door: 0, t: -1 };
+  const r = { gauges: [0, 0, 0, 0], umb: [0, 0], thr: 0, pumps: [0, 0], valves: 0, fuel: 0, fuelIn: 0, neck: 0, lox: 0, hatch: 0, pit: 0, stack: 0, can: 0, vents: [0, 0], lanes: 0, out: 0, foot: 0, door: 0, t: -1 };
   const d0 = w.drops.slice(); let up = false;
   for (let i = 0; i < HZ * 3.5; i++) {
     const tms = i * 1000 / HZ, on = tms >= flipAt && tms < flipAt + hold;
@@ -530,12 +530,16 @@ function engOutcome(w0, side, flipAt, hold) {
       if (e === 'S:fuel') { r.fuel = 1; if (r.t < 0) r.t = tms - flipAt; } else if (e === 'S:fuelFail') r.fuelIn = 1; else if (e === 'S:neck') { r.neck = 1; if (r.t < 0) r.t = tms - flipAt; }
       else if (e === 'S:can') r.can = 1; else if (e === 'S:rocketHit') r.door = 1; else if (e === 'S:lanes') r.lanes++;
       else if (e === 'S:stack') { r.stack = 1; r.vents[1] = 1; }      // (the right vent is the vent stack's hole since 2026-12-02)
+      else if (e === 'S:pit') r.pit = 1; else if (e === 'S:hatch') r.hatch = 1;      // (pad-div: the flame pit; the dome hatch, unlit)
     }
     w.events.length = 0;
     if (w.phase !== 'play') { if (w.phase === 'drain' || w.phase === 'over') r[w.stats.E.outDrains ? 'out' : 'foot'] = 1; break; }
-    // (2026-12-02: the LOX line always takes the ball; up into the hatch once its fork has turned, else down onto the skirt)
-    if (w.rail === SIM.RAMP_E.id) { if (SIM.loxUp(w)) r.neck = 1; else r.lox = 1; if (r.t < 0) r.t = tms - flipAt; break; }
-    if (w.hold >= 0 || (w.rail >= 0 && w.rail !== SIM.RAMP_F.id)) break;
+    // (pad-div, 2026-12-08: the LOX line lands the ball at the column's foot, and it rolls on up into the dome hatch: the flip
+    // is followed until the hatch has it, lit (the way up: S:neck, as the hatch fires) or not (S:hatch). Before, the line's
+    // fork decided it at the line's mouth)
+    if (w.rail === SIM.RAMP_E.id && !r.lox) { r.lox = 1; if (r.t < 0) r.t = tms - flipAt; }
+    if (w.hold === SIM.HATCH_E) { if (w.hatchUp) { r.neck = 1; r.t = tms - flipAt; } else r.hatch = 1; break; }
+    if (w.hold >= 0 || (w.rail >= 0 && w.rail !== SIM.RAMP_F.id && w.rail !== SIM.RAMP_E.id)) break;
     if (w.y < y0 + 760) up = true;
     if (up && w.rail < 0 && w.y > y0 + 840 && tms > flipAt + hold) break;
   }
@@ -560,7 +564,7 @@ function printEngMap(dm, label) {
   const gl = (k) => 'gauge ' + (k + 1) + ' (' + SIM.EP.gauges[k].join(',') + ')';
   const lines = [[gl(0), (r) => r.gauges[0]], [gl(1), (r) => r.gauges[1]], [gl(2), (r) => r.gauges[2]], [gl(3), (r) => r.gauges[3]],
     ['umbilical, left', (r) => r.umb[0]], ['umbilical, right', (r) => r.umb[1]], ['throttle', (r) => r.thr], ['pump, left', (r) => r.pumps[0]], ['pump, right', (r) => r.pumps[1]], ['valves', (r) => r.valves],
-    ['fuel line, ridden', (r) => r.fuel], ['fuel line, rolled back', (r) => r.fuelIn && !r.fuel], ['way up', (r) => r.neck], ['LOX line (to the skirt)', (r) => r.lox], ['the gate (shut)', (r) => r.door], ['canister', (r) => r.can],
+    ['fuel chute, ridden', (r) => r.fuel], ['fuel chute, rolled back', (r) => r.fuelIn && !r.fuel], ['way up', (r) => r.neck], ['LOX line', (r) => r.lox], ['dome hatch (shut)', (r) => r.hatch], ['flame pit', (r) => r.pit], ['the gate (shut)', (r) => r.door], ['canister', (r) => r.can],
     ['vent, left', (r) => r.vents[0]], ['vent stack (right)', (r) => r.vents[1]], ['I G N lanes', (r) => r.lanes], ['outlane', (r) => r.out], ['drain', (r) => r.foot]];
   const sum = {};
   for (const side of ['L', 'R']) {
@@ -600,7 +604,7 @@ function engValue(w, rs, rp, goal) {
   } else if (goal === 'mis') {
     // (engines-1 model: the running mission's part, else its start shot, the vent stack)
     const M = g.M[3], st = SIM.misStep(w, 3), standing = (s) => SIM.BANKS[4 + s].ids.filter((k) => w.drops[k]).length;
-    if (!st) v += r.vents[1] ? 1 : 0;
+    if (!st) v += r.vents[1] || r.pit ? 1 : 0;      // (pad-div: the flame pit is a start shot too)
     else if (st.part === 'gauge') { for (let k = 0; k < 4; k++) if (r.gauges[k] && !(st.distinct && M.seen.includes(k))) v += st.distinct ? 0.3 : 1; }
     else if (st.part === 'armA') { for (const s of [0, 1]) if (r.umb[s] && standing(s)) v += 0.6; }
     else if (st.part === 'armB') { const s = 1 - M.armSide; if (r.umb[s] && standing(s)) v += 1; }

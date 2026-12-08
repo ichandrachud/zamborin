@@ -263,10 +263,17 @@ const facing = (T, d, v) => at(T[0] + T[5] * d, T[1] + T[6] * d, -T[5] * v, -T[6
 { // the pool's top lanes light under the hall's chute
   const L = S.LANES[1], w = at(L.x[1], L.y - 40, 0, 80); w.fl = 1; run(w, 0.8); ok(w.g.lanesP[1] === 1, 'a ball dropping through the tank\'s middle top lane lights it'); }
 { // every room's pop bumpers kick
+  // (pad-div: the pad's valves stand on the skirt, floor 1, among its walls: the ball comes at each from the first side with
+  // room for it, at 500)
+  const clr1 = (x, y) => S.SEG.every((g) => { if (g[7] === 0) return true; const dx = g[2] - g[0], dy = g[3] - g[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - g[0]) * dx + (y - g[1]) * dy) / l2)); return Math.hypot(x - g[0] - t * dx, y - g[1] - t * dy) > K.R + g[6] + 2; })
+    && S.CIRC.every((c) => c[5] === 0 || Math.hypot(x - c[0], y - c[1]) > K.R + c[2] + 2);
+  const DP = S.ENG.deckPoly, onDeck = (x, y) => { let c = false; for (let i = 0, j = DP.length - 1; i < DP.length; j = i++) { const a = DP[i], b = DP[j]; if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+  // (the right one is tucked under the dome by the stack's flap: no side has 18 clear, so nearer, and on sixteen sides)
+  const valveAt = (x, y, r) => { for (const gap of [18, 10, 4]) for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8, d = r + K.R + gap, px = x + Math.cos(a) * d, py = y + Math.sin(a) * d; if (onDeck(px, py) && clr1(px, py)) { const w = at(px, py, -Math.cos(a) * 500, -Math.sin(a) * 500); w.fl = 1; return w; } } return at(x, y - r - 40, 0, 500); };
   // (the gym's corner one, under the balcony's top beside the pier, is struck from below)
   // (the hall's beacons, on its gallery under the S I M lanes, are struck from the side)
   // (the capsule's top thruster, 2026-12-06: 40 over it is inside the room's top wall, so it is hit from the side, as the hall's are)
-  let k = 0; S.BUMPERS.forEach(([x, y, r, rm], i) => { const below = i === 8 || i === 2, side = rm === 5 && S.THRUSTERS && i === S.THRUSTERS[0], sd = rm === 2 && Math.hypot(x - r - 32 - 300, y - 352) < S.HP.faceR + 20 ? -1 : 1, w = rm === 2 || side ? at(x - sd * (r + 32), y, sd * 500, 0) : at(i === 2 ? x - 14 : x, below ? y + r + 55 : y - r - 40, 0, below ? -600 : 500); if (S.GANTRY.includes(i) || rm === 2 || S.BOTTLES.includes(i) || S.FANS.includes(i)) w.fl = 1; run(w, 0.3); if (w.bumpT[i] > 0) k++; }); ok(k === S.BUMPERS.length, 'all ' + S.BUMPERS.length + ' pop bumpers kick (' + k + ')'); }
+  let k = 0; S.BUMPERS.forEach(([x, y, r, rm], i) => { const below = i === 8 || i === 2, side = rm === 5 && S.THRUSTERS && i === S.THRUSTERS[0], sd = rm === 2 && Math.hypot(x - r - 32 - 300, y - 352) < S.HP.faceR + 20 ? -1 : 1, w = S.VALVES.includes(i) ? valveAt(x, y, r) : rm === 2 || side ? at(x - sd * (r + 32), y, sd * 500, 0) : at(i === 2 ? x - 14 : x, below ? y + r + 55 : y - r - 40, 0, below ? -600 : 500); if (S.GANTRY.includes(i) || rm === 2 || S.BOTTLES.includes(i) || S.FANS.includes(i) || S.VALVES.includes(i)) w.fl = 1; run(w, 0.3); if (w.bumpT[i] > 0) k++; }); ok(k === S.BUMPERS.length, 'all ' + S.BUMPERS.length + ' pop bumpers kick (' + k + ')'); }
 { // the ways up end in one-way gates: the ball pushes out into the room above
   const w = atMouth(2600); run(w, 6, (q) => q.room === 1 && q.rail < 0); run(w, 0.3); ok(w.gateT.some((t) => t > 0), 'the gym\'s ramp pushes the ball out through its gate into the tank'); }
 { // a ball rolling down the wall onto an outlane's deflector rolls off its tip, never rests there (the gym's left one is the
@@ -560,7 +567,10 @@ const GAUS = () => S.STANDS.map((t, i) => (t[7] === 'gauge' ? i : -1)).filter((i
   hold(w, K.IGNITE_T); ok(S.rocketOpen(w, 0) && w.notes.some((n) => n.text === 'Liftoff') && S.beatText(w) === 'Up to the fuel tanks', 'liftoff ' + K.IGNITE_T + ' s after ignition: the gate open');
   hold(w, K.LIFT_RAMP + 0.05); ok(Math.abs(S.weight(w) - 1.3) < 1e-6 && K.G_BURN === 1.3, 'in flight the ball weighs ' + S.weight(w).toFixed(2) + ' g while the first stage burns'); }
 { const r = S.RAMP_E, w = rocketAt(3, r.X[0] - r.t0[0] * 50, r.Y[0] - S.ROOMS[3].y0 - r.t0[1] * 50, r.t0[0] * 900, r.t0[1] * 900); w.g.drillR[0] = [-1, -1, -1]; w.g.gateRAt[0] = -1; w.g.liftAt = -1;
-  run(w, 4, (q) => q.rail < 0 && q.fl === 1); ok(w.rail < 0 && w.fl === 1 && w.room === 3 && w.stats.rocketHits === 0 && w.stats.necksR[0] === 0, 'before liftoff the LOX line takes the ball all the same (no gate): its fork turns it down onto the skirt'); }
+  // (pad-div, 2026-12-08: the line lands the ball at the column's foot, it rolls up into the dome hatch, and the hatch, the way up
+  // not open, kicks it out onto the skirt. Before, the line's fork turned it down onto the skirt)
+  let caught = false; run(w, 4, (q) => { if (q.hold === S.HATCH_E) caught = true; return caught && q.hold < 0; }); run(w, 0.2);
+  ok(caught && w.fl === 1 && w.room === 3 && w.stats.rocketHits === 0 && w.stats.necksR[0] === 0, 'before liftoff the LOX line takes the ball all the same (no gate): it lands it at the column\'s foot, the ball rolls up into the dome hatch, and the hatch kicks it out onto the skirt'); }
 { // (engines build, 2026-12-07: the LOX line's mouth takes every ball that crosses its line, at any angle: the flare's walls stand
   // clear of it. Its first flare began 17 along the climbing path, 14.1 in plan past the line, and turned away balls at the
   // mouth's edges coming in at an angle: of 1,002 flips from the cradles 142 rode, against 204 with no flare. 23:15: and at speed,
@@ -581,13 +591,14 @@ const GAUS = () => S.STANDS.map((t, i) => (t[7] === 'gauge' ? i : -1)).filter((i
     if (got || inSpan) n++;
     if (got) rode++; else if (inSpan) missed.push(u.toFixed(0) + ' at ' + deg + ' deg, ' + sp); }
   ok(rode === n && n >= all - 2, 'the LOX line\'s mouth takes every ball that crosses it, across its width, at up to 40 degrees off straight and at 700, 1,800 and 2,900 a second: ' + rode + ' of ' + n + ' ride (of ' + all + ' rolled, ' + (all - n) + ' end their crossing step past the mouth\'s end)' + (missed.length ? ' (turned away: ' + missed.slice(0, 12).join('; ') + (missed.length > 12 ? '...' : '') + ')' : '') + '; its flare\'s walls begin ' + r.flareS + ' up the path'); }
-{ // the fork turns up only FORK_T after liftoff (the hatch is opening till then): the same shot reaches the fork about 1 s in
+{ // (pad-div) the dome hatch fires the ball up only if the way up opened FORK_T before it caught it (the hatch is opening till
+  // then): the same shot, liftoff timed either side of that. Before, the LOX line's fork decided it, at the fork
   const r = S.RAMP_E, shotAt = (lift) => { const w = rocketAt(3, r.X[0] - r.t0[0] * 50, r.Y[0] - S.ROOMS[3].y0 - r.t0[1] * 50, r.t0[0] * 900, r.t0[1] * 900);
-    w.g.drillR[0] = [0, 0, 0]; w.g.igniteAt = 0; w.g.gateRAt[0] = w.g.liftAt = w.t + lift; let forkT = -1;
-    run(w, 6, (q) => { if (forkT < 0 && (q.rail === S.LOX_DOWN.id || (q.rail === r.id && q.rs_ > r.forkS))) forkT = q.t; return q.rail < 0 && (q.fl === 1 || q.room === 4); }); return { w, forkT }; };
-  const a = shotAt(0.75), b = shotAt(0.35);
-  ok(a.w.room === 3 && a.w.fl === 1 && b.w.room === 4 && b.w.stats.necksR[0] === 1 && a.forkT - 0.75 < K.FORK_T && b.forkT - 0.35 > K.FORK_T,
-    'the fork turns up into the hatch only ' + K.FORK_T + ' s after liftoff: at the fork ' + (a.forkT - 0.75).toFixed(2) + ' s after it, down onto the skirt; ' + (b.forkT - 0.35).toFixed(2) + ' s after, up into the fuel tanks'); }
+    const t0 = w.t; w.g.drillR[0] = [0, 0, 0]; w.g.igniteAt = 0; w.g.gateRAt[0] = w.g.liftAt = w.t + lift; let catchT = -1;
+    run(w, 6, (q) => { if (catchT < 0 && q.hold === S.HATCH_E) catchT = q.t - t0; return catchT >= 0 && q.hold < 0 && q.rail < 0; }); return { w, catchT }; };
+  const c = shotAt(100), a = shotAt(c.catchT - K.FORK_T / 2), b = shotAt(c.catchT - 1.5 * K.FORK_T);
+  ok(c.catchT > 0 && a.w.room === 3 && a.w.fl === 1 && a.w.stats.necksR[0] === 0 && b.w.room === 4 && b.w.stats.necksR[0] === 1,
+    'the dome hatch fires the ball up only ' + K.FORK_T + ' s after liftoff: the LOX shot reaches it ' + c.catchT.toFixed(2) + ' s in; liftoff ' + (K.FORK_T / 2).toFixed(2) + ' s before that, kicked out onto the skirt; ' + (1.5 * K.FORK_T).toFixed(2) + ' s before, up into the fuel tanks'); }
 { const r = S.RAMP_E, w = rocketAt(4, 300, 300); S.skipTo(w, 4); const w2 = rocketAt(3, r.X[0] - r.t0[0] * 50, r.Y[0] - S.ROOMS[3].y0 - r.t0[1] * 50, r.t0[0] * 900, r.t0[1] * 900); S.skipTo(w2, 4);
   run(w2, 6, (q) => q.room === 4 && q.rail < 0); ok(w2.room === 4 && w2.stats.necksR[0] === 1 && Math.abs(S.weight(w2) - K.G_BURN) < 1e-6, 'after liftoff the same shot rides up into the fuel tanks, ' + S.weight(w2).toFixed(2) + ' g'); void w; }
 { const w = rocketAt(4, 300, 940, 0, 300); run(w, 1, (q) => q.phase !== 'play');
@@ -761,7 +772,9 @@ const BK = (key) => S.BANKS.find((b) => b.key === key);
   ok(a.stats.E.fuelFails === 1 && a.stats.E.fuelRides === 0, 'a soft shot up the fuel line with no pump spinning rolls back out');
   const b = put(); b.g.E.pumpUntil[1] = b.t + K.PUMP_SPIN; run(b, 6, (q) => q.stats.E.fuelRides || q.stats.E.fuelFails);
   ok(b.stats.E.fuelRides === 1 && b.stats.E.pumped === 1, 'the same shot with a turbopump spinning: the line carries it up, a pumped ride');
-  run(b, 3, (q) => q.fl === 0 && q.rail < 0); ok(b.fl === 0 && b.g.E.lanes.some(Boolean), 'and it lets the ball onto the skirt, which rolls it down through an I G N lane (lit: ' + b.g.E.lanes.join('') + ')'); }
+  // (pad-div: the fuel chute ends in the vent stack's kicker, which lifts the ball onto the skirt's right end, into the valves)
+  let deck = false; run(b, 30, (q) => { if (q.fl === 1 && q.rail < 0) deck = true; return deck && q.fl === 0 && q.rail < 0 && q.hold < 0; });
+  ok(deck && b.fl === 0 && b.room === 3, 'and the vent stack\'s kicker lifts it onto the skirt, and it comes off it'); }
 { const w = startMis(engines(300, 500), 3, 2); w.g.E.fuelPumped = true; R.fuelRide(w); const early = w.g.M[3].step; R.hitBumper(w, S.PUMPS[0]); const s1 = w.g.M[3].step;
   w.g.E.fuelPumped = true; R.fuelRide(w); const s2 = w.g.M[3].step; R.hitDrop(w, BK('throttle').ids[0]);
   ok(early === 0 && s1 === 1 && s2 === 2 && w.g.M[3].passed[2] >= 0, 'Fuel the engines: a turbopump, the fuel line while it spins, then the throttle, in that order (the fuel line first counts nothing)'); }
@@ -801,8 +814,9 @@ const BK = (key) => S.BANKS.find((b) => b.key === key);
   w.t += K.LVL_T - 1; R.stepKit(w); const still = w.g.E.lvl === 1; w.t += 2; R.stepKit(w); ok(still && w.g.E.lvl === 0, 'a level is lost ' + K.LVL_T + ' s after the last set'); }
 { const w = engines(300, 500); w.g.E.lanes = [1, 0, 0]; S.setKeys(w, false, true); ok(w.g.E.lanes[1] === 1 && w.g.E.lanes[0] === 0, 'a flip moves the lit I G N lane (lane change)'); }
 { const Ln = S.LANES.find((q) => q.room === 3); let lit = 0;
-  for (let i = 0; i < 3; i++) { const w = engines(Ln.x[i], Ln.y - S.ROOMS[3].y0 - 40, 0, 60); w.fl = 1; run(w, 1, (q) => q.fl === 0); if (w.fl === 0 && w.g.E.lanes[i] === 1 && w.g.E.lanes.filter(Boolean).length === 1) lit++; }
-  ok(lit === 3, 'a ball on the skirt dropping through an I G N lane\'s gap lights that lane (' + lit + ' of 3)'); }
+  // (pad-div: rollovers on the skirt now: the ball rolls on over it, down the column and the LOX line (I), or off the lobe's foot)
+  for (let i = 0; i < 3; i++) { const w = engines(Ln.x[i], Ln.y - S.ROOMS[3].y0 - 40, 0, 60); w.fl = 1; run(w, 3, (q) => q.fl === 0 && q.rail < 0); if (w.fl === 0 && w.g.E.lanes[i] === 1 && w.g.E.lanes.filter(Boolean).length === 1) lit++; }
+  ok(lit === 3, 'a ball on the skirt rolling down an I G N lane lights that lane, and only it (' + lit + ' of 3)'); }
 // earned kickbacks, the ball save, the skill shot
 { const w = engines(64, 780, 0, 120); run(w, 3, (q) => q.phase !== 'play'); ok(w.phase === 'drain' && w.stats.E.outDrains === 1, 'in the engines an outlane with no kickback armed loses the ball'); }
 { const w = engines(64, 780, 0, 120); w.g.kick = [1, 0]; run(w, 1.5, (q) => q.stats.kicks > 0); ok(w.stats.kicks === 1 && w.g.kick[0] === 0 && w.phase === 'play', 'armed, the kickback throws it back in once, and is used up'); }
@@ -831,33 +845,35 @@ const BK = (key) => S.BANKS.find((b) => b.key === key);
   say(); R.openMenu(w, 3); say(); R.moveMenu(w, 3, 1); say(); R.closeMenu(w, 3); say(); R.hitDrop(w, BK('umbL').ids[0]); say(); R.hitDrop(w, BK('umbR').ids[0]); say();
   startMis(w, 3, 2); say(); R.hitBumper(w, S.PUMPS[0]); say(); w.g.E.fuelPumped = true; R.fuelRide(w); say(); R.hitDrop(w, BK('throttle').ids[0]); say();
   hold(w, K.DRILL_TRAVEL + 0.05); say(); hold(w, K.IGNITE_T); say();
-  ok(seen.join(' / ') === 'Shoot the vent stack / Choose: Pressure check / Choose: Umbilicals / An umbilical arm / Now the other arm / Shoot the vent stack / Spin a turbopump / The fuel line while it spins / The throttle / Ignition / Ignition / Up to the fuel tanks',
+  ok(seen.join(' / ') === 'Shoot the vent stack / Choose: Pressure check / Choose: Umbilicals / An umbilical arm / Now the other arm / Shoot the vent stack / Spin a turbopump / The chute, pump on / The throttle / Ignition / Ignition / Up to the fuel tanks',
     'the pad\'s story line is the next shot: ' + seen.join(' / ')); }
 console.log('the engines: a building of two floors (2026-12-02)');
-{ // the skirt's only way down is the lanes: balls dropped all over it (seeded), every one leaves through a lane's gap, soon
+{ // (pad-div, 2026-12-08) the skirt's ways down are the lobe's foot (the drop onto the bay's floor) and the LOX line, back down to
+  // the right flipper: balls dropped all over it (seeded, any way at up to 500), every one leaves, none stuck, none nudged.
+  // (Before: through the I G N lanes' gaps, every one lighting a lane, within 5 s)
   const P = S.ENG.deckPoly, inP = (x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
   const clear = (x, y) => S.SEG.every((g) => { if (g[7] === 0) return true; const dx = g[2] - g[0], dy = g[3] - g[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - g[0]) * dx + (y - g[1]) * dy) / l2)); return Math.hypot(x - g[0] - t * dx, y - g[1] - t * dy) > K.R + g[6] + 1; })
     && S.CIRC.every((c) => c[5] === 0 || Math.hypot(x - c[0], y - c[1]) > K.R + c[2] + 1);
   // (and not inside a ride's walled landing, between its two sides: no ball is ever there)
-  const inLanding = (x, y) => [[S.RAMP_F, S.ENG.fuelIn, S.RAMP_F.L], [S.LOX_DOWN, 0, S.LOX_DOWN.L], [S.RAMP_E, S.ENG.loxIn, S.ENG.upClear]].some(([r, a, b]) => { for (let i = 0; i < r.n; i++) if (r.S[i] >= a && r.S[i] <= b && Math.hypot(x - r.X[i], y - r.Y[i]) < K.R + 6) return true; return false; });
+  const inLanding = (x, y) => [[S.STACK_UP, S.ENG.stackIn, S.STACK_UP.L], [S.RAMP_E, S.ENG.loxIn, S.RAMP_E.L]].some(([r, a, b]) => { for (let i = 0; i < r.n; i++) if (r.S[i] >= a && r.S[i] <= b && Math.hypot(x - r.X[i], y - r.Y[i]) < K.R + 6) return true; return false; });
   let seed = 7; const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
-  let n = 0, out = 0, lit = 0, slow = 0, nudge = 0, worst = 0, behind = 0;
-  for (let k = 0; k < 400 && n < 120; k++) {
-    // (right of the LOX line's landing: the deck's left end behind it is walled off, no ball reaches it, and none may)
-    const x = 185 + rnd() * 300, ly = 50 + rnd() * 140, y = S.ROOMS[3].y0 + ly; if (!inP(x, y) || !clear(x, y) || inLanding(x, y)) continue;
-    n++; const w = engines(x, ly, (rnd() - 0.5) * 500, (rnd() - 0.5) * 400); w.fl = 1; const t0 = w.t;
-    run(w, 10, (q) => { if (q.fl === 1 && q.x < 145) behind++; return q.fl === 0 || q.room !== 3; }); nudge += w.stats.nudges;
-    if (w.fl === 0 && w.room === 3) { out++; if (w.g.E.lanes.some(Boolean)) lit++; worst = Math.max(worst, w.t - t0); if (w.t - t0 > 5) slow++; }
+  let n = 0, out = 0, lox = 0, nudge = 0, hatch = 0; const ts = [];
+  for (let k = 0; k < 1000 && n < 120; k++) {
+    const x = 125 + rnd() * 350, ly = 50 + rnd() * 290, y = S.ROOMS[3].y0 + ly; if (!inP(x, y) || !clear(x, y) || inLanding(x, y)) continue;
+    const a = rnd() * 2 * Math.PI, v = rnd() * 500; n++; const w = engines(x, ly, Math.cos(a) * v, Math.sin(a) * v); w.fl = 1; const t0 = w.t; let back = false;
+    run(w, 30, (q) => { if (q.rail === S.RAMP_E.id) back = true; return (q.fl === 0 && q.rail < 0 && q.hold < 0) || q.room !== 3; }); nudge += w.stats.nudges; hatch += w.stats.E.hatch || 0;
+    if (w.fl === 0 && w.room === 3) { out++; lox += back; ts.push(w.t - t0); }
   }
-  ok(n >= 100 && out === n && lit === n && nudge === 0 && slow === 0 && behind === 0, 'the skirt: ' + n + ' balls dropped all over it, ' + out + ' leave through a lane\'s gap (lit ' + lit + '), none stuck (nudges ' + nudge + '), none behind the LOX landing (' + behind + '), the slowest ' + worst.toFixed(1) + ' s'); }
-{ // a ball on the bay's floor driven up at the lanes' exits meets the skirt's face: never up a lane
-  let up = 0; for (const x of [200, 250, 300]) { const w = engines(x, 260, 0, -900); run(w, 0.6); if (w.fl !== 0 || w.y < S.ROOMS[3].y0 + 190) up++; }
-  ok(up === 0, 'a ball on the floor driven up at the lanes meets the skirt\'s face (0 of 3 went up a lane)'); }
+  ts.sort((a, b) => a - b); const med = ts[ts.length >> 1] || 0, p90 = ts[Math.floor(ts.length * 0.9)] || 0, worst = ts[ts.length - 1] || 0;
+  ok(n >= 100 && out === n && nudge === 0 && hatch === 0, 'the skirt: ' + n + ' balls dropped all over it, any way, all ' + out + ' leave it (' + lox + ' back down the LOX line, the rest off the lobe\'s foot), none stuck (nudges ' + nudge + '), none into the shut hatch (' + hatch + '); median ' + med.toFixed(1) + ' s, 90% ' + p90.toFixed(1) + ', the slowest ' + worst.toFixed(1)); }
+{ // a ball on the bay's floor driven up at the lobe's foot meets the skirt's face: never onto the skirt
+  let up = 0; for (const x of [250, 280, 310]) { const w = engines(x, 400, 0, -900); run(w, 0.6); if (w.fl !== 0 || w.y < S.ROOMS[3].y0 + 330) up++; }
+  ok(up === 0, 'a ball on the floor driven up at the lobe\'s foot meets the skirt\'s face (0 of 3 went up onto it: ' + up + ')'); }
 { // the vent stack: the hole at its foot takes a ball on the left flipper's line, lit gives air, and the kicker lifts it onto the skirt
   const H = S.SAUCERS[S.STACK_HOLE], w = engines(H.x - 0.339 * 90, H.y - S.ROOMS[3].y0 + 0.941 * 90, 0.339 * 700, -0.941 * 700); w.t = w.at = 1000 * K.VENT_PER + K.VENT_PER / 2 + 1; w.g.o2 = 50;
   let menu = false; run(w, 0.4, (q) => q.hold >= 0); const held = w.hold === S.STACK_HOLE, air = w.g.o2 >= 50 + K.VENT_O2 - 1; menu = w.g.M[3].menu;
   run(w, 3, (q) => q.rail < 0 && q.hold < 0 && q.fl === 1); const f = w.stats.E.fuelRides;
-  ok(held && air && w.fl === 1 && f === 0 && w.rail < 0, 'the vent stack: its hole takes the ball (lit: +' + K.VENT_O2 + ' s air), its kicker puts it on the fuel line\'s last stretch and onto the skirt (no fuel line ride)');
+  ok(held && air && w.fl === 1 && f === 0 && w.rail < 0, 'the vent stack: its hole takes the ball (lit: +' + K.VENT_O2 + ' s air), its kicker lifts it onto the skirt\'s right end (no fuel ride)');
   ok(!K.ENG_MIS || (menu && w.g.M[3].run === 0), 'and while it holds the ball the missions\' menu is open; the kicker lets it go and the mission chosen starts (Pressure check running)'); }
 { // the oxygen locker: the canister holds the ball, then its chute brings it up at the top of the left inlane, to the left flipper
   const s = S.SAUCERS.find((q) => q.room === 3 && q.kind === 'can'), w = engines(s.x + 30, s.y - S.ROOMS[3].y0 + 20, -500, -300); w.canT[s.i] = -999;
@@ -865,6 +881,33 @@ console.log('the engines: a building of two floors (2026-12-02)');
   run(w, 4, (q) => q.rail < 0 && q.hold < 0 && q.y > S.ROOMS[3].y0 + 800); const inl = w.x > 88 && w.x < 200 && w.y > S.ROOMS[3].y0 + 800;
   ok(held && inl && w.stats.cans === 1, 'the oxygen locker: the canister takes the ball (air), its chute brings it up the left inlane to the left flipper (' + w.x.toFixed(0) + ', ' + (w.y - S.ROOMS[3].y0).toFixed(0) + ')'); }
 
+console.log('the launch pad re-divided (pad-div, 2026-12-08)');
+{ // the dome hatch is shut to any ball but the one the LOX line has just thrown up the column (HATCH_OPEN_T): a ball rolled up
+  // the column at it on the skirt rolls on past; the same ball with the line's clock just set (the null), the hatch takes it
+  const H = S.SAUCERS[S.HATCH_E], at = (lox) => { const w = engines(H.x, H.y - S.ROOMS[3].y0 + 70, 0, -420); w.fl = 1; if (lox) w.loxT = w.t; let held = false;
+    run(w, 0.8, (q) => { if (q.hold === S.HATCH_E) held = true; return held; }); return held; };
+  const shut = at(false), open = at(true);
+  ok(!shut && open, 'the dome hatch: a ball up the column on its own rolls past it (taken: ' + shut + '); the LOX line\'s ball, the same ball, it takes (' + open + ')'); }
+{ // the flame pit: a slow ball drops in, the missions' menu opens, its kicker pipes it under the floor to the vent stack's kicker
+  // and onto the skirt; a hard shot flies over it (PIT_V)
+  const Pt = S.SAUCERS[S.PIT_E], at = (v) => engines(Pt.x, Pt.y - S.ROOMS[3].y0 + 60, 0, -v);
+  const w = at(300); let held = false, menu = false, piped = false;
+  run(w, 8, (q) => { if (q.hold === S.PIT_E) held = true; if (q.g.M[3].menu) menu = true; if (q.rail === S.PIT_PIPE.id) piped = true; return piped && q.rail < 0 && q.hold < 0 && q.fl === 1; });
+  const h = at(700); let hHeld = false; run(h, 0.8, (q) => { if (q.hold === S.PIT_E) hHeld = true; return false; });
+  ok(held && (!K.ENG_MIS || menu) && piped && w.fl === 1 && w.room === 3 && !hHeld, 'the flame pit takes a slow ball (300, 60 below it): the menu opens, its kicker pipes it to the vent stack\'s kicker and onto the skirt; a hard one (700) flies over (taken: ' + hHeld + ')'); }
+{ // the fuel chute: a ball into its mouth with a turbopump spinning rides it up the right wall into the vent stack's kicker and
+  // onto the skirt, a fuel ride; with none spinning (the null) it rolls back out of it, no ride
+  const r = S.RAMP_F, at = (pumped) => { const w = engines(r.X[0] - r.t0[0] * 30, r.Y[0] - S.ROOMS[3].y0 - r.t0[1] * 30, r.t0[0] * 800, r.t0[1] * 800); if (pumped) w.g.E.pumpUntil = [1e9, 1e9];
+    let rode = false, up = false; run(w, 8, (q) => { if (q.rail === r.id) rode = true; if (q.rail === S.STACK_UP.id) up = true; return (up && q.rail < 0 && q.fl === 1) || (rode && !up && q.rail < 0 && q.fl === 0); });
+    return { rode, up, deck: w.fl === 1, rides: w.stats.E.fuelRides, fails: w.stats.E.fuelFails }; };
+  const p = at(true), u = at(false);
+  ok(p.rode && p.up && p.deck && p.rides === 1 && u.rode && !u.up && u.rides === 0 && u.fails === 1, 'the fuel chute: pumped, the ball rides it into the vent stack\'s kicker and onto the skirt (a fuel ride); not pumped, it rolls back out (no ride)'); }
+{ // the kickbacks behind their gates: a ball falling into an outlane with its kickback armed is thrown back up past the flap; not
+  // armed (the null), it is lost; and a ball thrown up inside an outlane, its kickback idle, does not get out past the flap
+  const res = [0, 1].map((sd) => [1, 0].map((armed) => { const w = engines(sd === 0 ? 60 : 540, 756, 0, 200), t0 = w.t; w.g.kick[sd] = armed; let up = false;
+    run(w, 4, (q) => { if (q.y - S.ROOMS[3].y0 < 740 && q.vy < 0 && q.t - t0 > 0.3) { up = true; return true; } return false; }); return { up, lost: w.stats.ballsLost > 0 || w.phase !== 'play' }; }));
+  const esc = [0, 1].map((sd) => { const w = engines(sd === 0 ? 62 : 538, 800, 0, -500); w.g.kick[sd] = 0; return run(w, 2, (q) => q.y - S.ROOMS[3].y0 < 760); });
+  ok(res.every(([a, b]) => a.up && !a.lost && !b.up && b.lost) && esc.every((e) => !e) && S.ENG.kbGates.length === 2, 'the kickbacks behind gates: armed, each throws the ball back up past its flap; not armed, the ball is lost; a ball thrown up inside an outlane does not get out (' + esc.join(', ') + ')'); }
 console.log('the fuel tanks: a building of three levels (2026-12-02)');
 const tanks = (x, ly, vx, vy, fl) => { const w = rocketAt(4, x, ly, vx, vy); w.g.drillR[1] = [-1, -1, -1]; w.g.gateRAt[1] = -1; w.g.saveUntil = -1; w.fl = fl || 0; return w; };
 { // the pump: a ball into its intake waits in the drum (the menu open), then the helix carries it up onto the deck
@@ -931,12 +974,13 @@ console.log('solid ramps');
     for (let i = 0; i < r.n; i++) if (r.Z[i] < K.RAMP_CLEAR && r.S[i] > r.lowIn && r.S[i] < r.lowOut && r !== S.TUBE) { bad.push(r.name + '@' + r.S[i].toFixed(0)); break; } }
   // (the capsule's orbit since 2026-12-05 is a trough sunk in the floor and a ride under the window's glass, walled by curbs: no
   // longer a ramp over the table)
-  ok(bad.length === 0 && S.RAILS.filter((r) => r.solid).length === (S.DOCKR ? 11 : 10), 'every ramp (the loop the eighth, the gym\'s running track the ninth, the capsule\'s life support ramp the tenth, its docking ramp the eleventh (model B); the hoist, its feed, the lines under the floors and the capsule\'s orbit are lifts) is ' + K.RAMP_CLEAR + ' over the table except at its walled ends' + (bad.length ? ' (low: ' + bad.join(', ') + ')' : '')); }
+  // (pad-div, 2026-12-08: the pad's fuel line is a chute on the floor now, walled on the floor: not a ramp; ten ramps)
+  ok(bad.length === 0 && S.RAILS.filter((r) => r.solid).length === (S.DOCKR ? 10 : 9), 'every ramp (ten: the tube, the gym\'s ramp and running track, the load, the LOX line, the tanks\' feed line, the capsule\'s life support ramp, the loop, the simulator\'s, the docking ramp (model B); the pad\'s fuel chute, the hoist, its feed, the lines under the floors and the capsule\'s orbit are lifts) is ' + K.RAMP_CLEAR + ' over the table except at its walled ends' + (bad.length ? ' (low: ' + bad.join(', ') + ')' : '')); }
 // a ball thrown at a ramp's low end, square to it, from each side that has room: it comes back, never through
 const sideOf = (r, sv) => { const p = S.railPos(r, sv), q = S.railPos(r, sv + 3), a = S.railPos(r, sv - 3), tx = q[0] - a[0], ty = q[1] - a[1], l = Math.hypot(tx, ty); return { p, nx: ty / l, ny: -tx / l }; };
 const clearAt = (x, y, rid) => S.SEG.every((g) => { if (g[5] === -2) return true; const dx = g[2] - g[0], dy = g[3] - g[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - g[0]) * dx + (y - g[1]) * dy) / l2)); return Math.hypot(x - g[0] - t * dx, y - g[1] - t * dy) > K.R + g[6] + 2; })
   && S.CIRC.every((c) => Math.hypot(x - c[0], y - c[1]) > K.R + c[2] + 2);
-for (const [r, mk] of [[S.RAMP_F, (x, y) => engines(x, y - S.ROOMS[3].y0)], [S.RAMPS_R[0], (x, y) => engines(x, y - S.ROOMS[3].y0)], [S.LOAD, (x, y) => at(x, y)], [S.RAMP_G, (x, y) => at(x, y)]]) {
+for (const [r, mk] of [[S.RAMPS_R[0], (x, y) => engines(x, y - S.ROOMS[3].y0)], [S.LOAD, (x, y) => at(x, y)], [S.RAMP_G, (x, y) => at(x, y)]]) {
   const sv = (r.skirtIn + r.lowIn) / 2, { p, nx, ny } = sideOf(r, sv); let tried = 0, through = 0;
   for (const sd of [1, -1]) {
     const d0 = r.skirtW + K.R + 10, x = p[0] + nx * sd * d0, y = p[1] + ny * sd * d0; if (!clearAt(x, y)) continue;
