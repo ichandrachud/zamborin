@@ -74,6 +74,17 @@ const SIM = (function () {
     // 380. The slings are never under water (the pool's water is inside its glass tank), so there is no wet kick.
     SLING_ADD: 330,
     SLING_SPREAD: 0.08,
+    // SOFT SLINGS (the finishing kit, 2026-12-08; the owner's mark 13: the slings are "globally very sharp", make them
+    // "softer, like the flippers"). Each corner of a sling is a round post: its rubber wraps it at the flipper tip's radius
+    // (7, FLIPPERS' r2) where it was a point. SLING_RC is the corner's radius on the walls' centre line (the rubber 2 outside
+    // it: 5 + 2 = 7); 0 is the sharp triangle, to the bit. The face is the same line; its straight kicks (THE SLINGS, below).
+    SLING_RC: 5,
+    // the apex (the 27-degree corner at the sling's top): its post 3 down the corner's bisector from the old point, rubber 7 round,
+    // so it stands 4 proud of the two lines there. Inscribed as the others (21 down), its top was 16 lower than the old point's,
+    // and the rope's release into the tank (it drops the ball just left of the pool's left sling's top, and the point threw
+    // it back into the inlane) came down the face's side 58 times in 100 (225 releases round the rope's speed): the rules
+    // test's 'the gym's way up' failed. At [3, 7], 2 in 100 (the old point: 4); at [0, 7] 10, [6, 7] 13, [10, 7] 33.
+    SLING_APEX: [3, 7],
     RAIL_FRIC: 110,
     PLUNGE_V: 1900, PULL_T: 1.2,
     STUCK_T: 4, STUCK_D: 3,
@@ -981,6 +992,7 @@ const SIM = (function () {
   const W_ = 0, SLING = 1, STAND = 2, DROP = 3, ONEWAY = 4, GATE = 5, DOOR = 6;
   const POST = 0, BUMPER = 1, POSTUP = 2;      // POSTUP: a rocket room's centre post, there only while it is up
   const GAUGEC = 4;                            // (2026-12-02) the engines' gauges: a drum, its id the gauge's standup (a target face down)
+  const SLINGPOST = 5;                         // (the finishing kit, 2026-12-08) a sling's round corner, its id the sling's: SOFT SLINGS
   const TURBINE = 3;                           // the engines' turbopumps: a hit spins them, but they do not kick (a bumper's kick
                                                // that low threw a third of the engines' lost balls into the drain or an outlane)
   const DRAW = { walls: [], posts: [] };      // what the renderers draw: walls with their room
@@ -1109,9 +1121,34 @@ const SIM = (function () {
       if (house) FEEDS.push([SEG.length - 24, 24]);      // (the guide ends in the feed's 24 walls: houseFeedL)
       const sl = [S(140, 738), S(140, 806), S(184, 826)];
       const [a, b, c] = sl;
-      SEG.push([a[0], a[1], c[0], c[1], SLING, SLINGS.length, 2]);
-      SEG.push([a[0], a[1], b[0], b[1], W_, -1, 2]); SEG.push([b[0], b[1], c[0], c[1], W_, -1, 2]);
-      SLINGS.push({ pts: sl, room: r, side, n: side === 0 ? [0.894, -0.447] : [-0.894, -0.447] });
+      // THE SLINGS (soft since the finishing kit, 2026-12-08: K.SLING_RC, K.SLING_APEX). The same triangle as ever, the face a-c
+      // and the two sides, but each corner is a round post (CIRC, SLINGPOST), its rubber at the flipper tip's radius (7), and the
+      // rubber a belt round the three: each wall the outer tangent from one post to the next. Below, b and c inscribed (the
+      // lines unmoved), the apex a nearly at its old point (4 proud of the lines there, tapering to 0 at the next posts).
+      // Only the face's straight kicks, and only within 0.12 to 0.88 of the way from a to c, where it always kicked (kt: that
+      // stretch in the straight's own terms); the posts only bounce, as the face's ends did. The drawn sling is this
+      // outline (render3d: slingLoop).
+      const rc = K.SLING_RC || 0, nS = side === 0 ? [0.894, -0.447] : [-0.894, -0.447], si = SLINGS.length, V3 = [a, b, c];
+      // each corner's post: a centre and an outer (rubber) radius. Inscribed: rc off both its lines, rubber rc + 2 (the old wall's
+      // rubber was 2: rc 0 is the old point to the bit). The apex a may instead sit K.SLING_APEX = [s, rho]: its centre s down the
+      // corner's bisector from the vertex, its rubber rho round (BELOW: why)
+      let A2 = 0; for (let i = 0; i < 3; i++) { const p = V3[i], q = V3[(i + 1) % 3]; A2 += p[0] * q[1] - q[0] * p[1]; }
+      const sg = A2 > 0 ? 1 : -1;
+      const slPost = (i) => { const V = V3[i], P = V3[(i + 2) % 3], N = V3[(i + 1) % 3], l1 = Math.hypot(P[0] - V[0], P[1] - V[1]), l2 = Math.hypot(N[0] - V[0], N[1] - V[1]), u1 = [(P[0] - V[0]) / l1, (P[1] - V[1]) / l1], u2 = [(N[0] - V[0]) / l2, (N[1] - V[1]) / l2];
+        const half = Math.acos(Math.max(-1, Math.min(1, u1[0] * u2[0] + u1[1] * u2[1]))) / 2, bl = Math.hypot(u1[0] + u2[0], u1[1] + u2[1]), bi = [(u1[0] + u2[0]) / bl, (u1[1] + u2[1]) / bl];
+        const ap = i === 0 && K.SLING_APEX, s = ap ? ap[0] : rc / Math.sin(half), rho = ap ? ap[1] : rc + 2;
+        return { c: [V[0] + bi[0] * s, V[1] + bi[1] * s], rho }; };
+      const PO = [slPost(0), slPost(1), slPost(2)];
+      // the belt: each wall the rubber's outer tangent from one post to the next, 2 inside it (the walls' own rubber, 2)
+      const NE = [0, 1, 2].map((i) => { const P = PO[i], Q = PO[(i + 1) % 3], dx = Q.c[0] - P.c[0], dy = Q.c[1] - P.c[1], L = Math.hypot(dx, dy), u = [dx / L, dy / L], pp = [sg * u[1], -sg * u[0]], be = (P.rho - Q.rho) / L, al = Math.sqrt(Math.max(0, 1 - be * be));
+        return [al * pp[0] + be * u[0], al * pp[1] + be * u[1]]; });
+      const wallOf = (i) => { const P = PO[i], Q = PO[(i + 1) % 3], n = NE[i]; return [P.c[0] + n[0] * (P.rho - 2), P.c[1] + n[1] * (P.rho - 2), Q.c[0] + n[0] * (Q.rho - 2), Q.c[1] + n[1] * (Q.rho - 2)]; };
+      const WF = wallOf(2), FL = Math.hypot(c[0] - a[0], c[1] - a[1]), spOf = (x, y) => ((x - a[0]) * (c[0] - a[0]) + (y - a[1]) * (c[1] - a[1])) / FL;
+      const s0 = spOf(WF[2], WF[3]), s1 = spOf(WF[0], WF[1]);      // (the face wall runs from c's post to a's: s0 at a's end)
+      SEG.push([WF[2], WF[3], WF[0], WF[1], SLING, si, 2]);
+      { const w0 = wallOf(0), w1 = wallOf(1); SEG.push([w0[0], w0[1], w0[2], w0[3], W_, -1, 2]); SEG.push([w1[0], w1[1], w1[2], w1[3], W_, -1, 2]); }
+      if (rc > 0 || K.SLING_APEX) PO.forEach((Q) => CIRC.push([Q.c[0], Q.c[1], Q.rho, SLINGPOST, si, -1]));
+      SLINGS.push({ pts: sl, room: r, side, n: nS, rc, posts: PO.map((Q) => Q.c), rho: PO.map((Q) => Q.rho), belt: NE, kt: [(0.12 * FL - s0) / (s1 - s0), (0.88 * FL - s0) / (s1 - s0)], kick: [0.12 * FL, 0.88 * FL] });
       // under the flipper: a funnel to the centre drain
       const funnel = [S(190, 918), S(262, 990)];
       FUNNEL_SEG.push(SEG.length); wall(funnel, { kind: 'funnel' });
@@ -3024,7 +3061,7 @@ const SIM = (function () {
           w.vx -= (1 + e) * vn * nx; w.vy -= (1 + e) * vn * ny;
           if (-vn > hit) { hit = -vn; hitK = steel ? 'steel' : kind === SLING ? 'sling' : kind === STAND || kind === DROP ? 'target' : SRAD[i] > 0 ? 'rubber' : 'wall'; }
           if (steel && -vn > 150 && w.t - w.doorT > 0.3) { w.doorT = w.t; if (w.room >= 3) { w.stats.rocketHits++; ev(w, 'door'); shot(w, 'rocketHit'); } else if (w.room === 1) { w.stats.hatchHits++; ev(w, 'door'); shot(w, 'hatchHit'); } else if (w.room === 2) { w.stats.hallHits = (w.stats.hallHits || 0) + 1; ev(w, 'door'); shot(w, 'hallHit'); } else { w.stats.doorHits++; ev(w, 'door'); shot(w, 'gateHit'); } }
-          if (kind === SLING && -vn > K.SLING_MIN && t > 0.12 && t < 0.88) {
+          if (kind === SLING && -vn > K.SLING_MIN && t > Math.max(0, SLINGS[SID[i]].kt[0]) && t < Math.min(1, SLINGS[SID[i]].kt[1])) {
             // only the face fires, as on a real machine: a ball on a corner post just bounces
             // the kicker's arm adds its push along the face's normal to whatever the rubber gave back (K.SLING_ADD)
             const n = SLINGS[SID[i]].n, kk = K.SLING_ADD * jit(w, K.SLING_SPREAD);
@@ -3138,6 +3175,12 @@ const SIM = (function () {
         const out = Math.max(kick, -vn * K.E_WALL);
         w.vx += (out - vn) * nx; w.vy += (out - vn) * ny;
         hitBumper(w, c[4]);
+      } else if (kind === SLINGPOST) {
+        // (a soft sling's corner post: rubber, and it only bounces, as the face's own ends do. Only the face's straight fires,
+        // as on a real machine, where the switch sits behind the straight stretch of rubber: SOFT SLINGS. Tried 2026-12-08 with
+        // the posts kicking too, near the face's line: the gym and the pool threw a ball back and forth 3 and 4 times, where
+        // the sharp slings did once, and the rules test's ping-pong checks failed)
+        if (vn < 0) { const e = -vn > K.REST ? K.E_RUBBER : 0; w.vx -= (1 + e) * vn * nx; w.vy -= (1 + e) * vn * ny; if (-vn > hit) { hit = -vn; hitK = 'sling'; } }
       } else if (vn < 0) {
         // (a gauge's drum gives as a target does, not as a rubber post; struck on its lower face it lights)
         const e = -vn > K.REST ? (kind === GAUGEC ? 0.3 : K.E_RUBBER) : 0;
