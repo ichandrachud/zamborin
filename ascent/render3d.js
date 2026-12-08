@@ -792,7 +792,7 @@ function* createGen(o, CS) {
   yield 0.022;
   const ballEnv = makeEnv(new Color('#5E5650'), new Color('#8C8780'), new Color('#C9CED8'));
   const key = new DirectionalLight(0xFFF1E0, 1.25); key.position.set(-LX * 1000, 1000, -LY * 1000); scene.add(key, key.target);
-  scene.add(new HemisphereLight(0xE8EEFF, 0x1A2236, 0.55));
+  const hemi = new HemisphereLight(0xE8EEFF, 0x1A2236, 0.55); scene.add(hemi);
   yield 0.029;
   // ---------- SHADOWS AND CHROME (2026-12-05, the owner: "Objects are not casting shadows on the floor or other objects as they
   // should and it is making everything look like it is floating and look very plasticky and fake. I am also missing the chrome
@@ -935,82 +935,73 @@ function* createGen(o, CS) {
     blob: new MeshBasicMaterial({ map: blobTex(), transparent: true, depthWrite: false, opacity: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
   };
   // ---------- THE STEEL BALL (the finishing kit, 2026-12-08; the owner's mark 21: "our ball looks like a pearl", make it a real
-  // steel ball bearing). It mirrored a fixed pale studio (ballEnv: a beige-to-white gradient, blurred), the same in every room:
-  // pale and soft all over, a pearl. A real chrome pinball is mostly bright silver: its upper half mirrors the cabinet over it
-  // (the lamps and the lighting: near white, a little warm), its lower half a softly blurred, darker, nearly grey copy of the
-  // playfield, with a few small crisp spots where the lamps are, and a thin dark edge where it meets the floor. So each room
-  // gives it that room to mirror (the redo, the same afternoon: the first mirror had a black horizon, a dim cabinet with long
-  // light tubes in it and the floor at full colour: a dark glass marble with a drawn-on white arc, harder to see than the pearl):
-  //   OVER THE HORIZON  a warm near-white cabinet, brightest overhead (the game camera looks down at 66 degrees, so the middle
-  //                     of the ball shows what is over it: this is the ball's brightness); lower down, soft and broad, the
-  //                     cabinet's greyer walls, the backbox's lit glass in a darker frame, the dim room behind the player (a
-  //                     mirror shows what is round it). No tubes or strips: they mirror as arcs.
-  //   THE LAMPS         five small bright squares over it, each a crisp round spot on the ball; none low (a lamp near the
-  //                     horizon lands at the ball's edge, stretched into a streak).
-  //   THE HORIZON       the floor's reflection meets the cabinet's over a narrow band, with a thin seam a third darker (the
-  //                     cabinet's foot; not black): the crisp line that makes a mirror read as a mirror.
-  //   UNDER IT          the room's own playfield in its painting's colours (its toned picture in 3 x 4 patches, laid out as the
-  //                     table is: up the table is away), blurred (each patch half its neighbours), nearly grey (0.15 of
-  //                     its colour kept) and darker than the cabinet; darkest straight down, where the ball meets its own
-  //                     shadow: the thin dark edge.
-  // Its colour a steel's, a little under white. Made once a room, the first time the ball is in it (STEEL.use, in draw), and
-  // again if that room's painting lands after (STEEL.palette, applyBase). Its size and physics are untouched. ?steel=0: the
-  // pearl. Its level is set so that at the game camera it is as bright as the pearl was, or a little brighter, in every room
-  // (the cabinet's 2.0 is over 1 because the tone curve flattens the top: the ball's middle sits near white either way).
-  // (Knobs, for the measures: ?stcab the cabinet's level, ?stgr its level at the horizon against overhead, ?stwall the walls,
-  // ?sthz the horizon's width, ?stseam its dark seam, ?stfl the floor's level, ?stfs the floor colour kept, ?stlamp the lamps)
-  const STEEL = { on: QV('steel', 1) !== 0, pal: [], env: [], stale: [], room: -1, made: 0, ms: 0 };
-  const ST_CAB = QV('stcab', 2.0), ST_FL = QV('stfl', 0.3), ST_FS = QV('stfs', 0.15), ST_LAMP = QV('stlamp', 9), ST_GR = QV('stgr', 0.5), ST_HZ = QV('sthz', 0.05), ST_SEAM = QV('stseam', 0.32), ST_WALL = QV('stwall', 0.45);
-  if (STEEL.on) { M.ball.color.set(0xE6E8EB); M.ball.roughness = 0.05; M.ball.envMapIntensity = 1.0; }
-  STEEL.palette = (room, c) => { if (!STEEL.on || !c) return;
-    const t = cv(24, 32), g = t.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, 24, 32);
-    const d = g.getImageData(0, 0, 24, 32).data, out = [];
-    for (let j = 0; j < 4; j++) for (let i = 0; i < 3; i++) { let r = 0, gg = 0, b = 0;
-      for (let y = j * 8; y < j * 8 + 8; y++) for (let x = i * 8; x < i * 8 + 8; x++) { const q = (y * 24 + x) * 4; r += d[q]; gg += d[q + 1]; b += d[q + 2]; }
-      out.push(new Color().setRGB(r / 64 / 255, gg / 64 / 255, b / 64 / 255, SRGBColorSpace)); }
-    STEEL.pal[room] = out; STEEL.stale[room] = true; };
-  // the floor a ball mirrors, from a room's 3 x 4 patches: each blurred into its neighbours, 0.15 of its colour kept, and
-  // its brightness set round the floor's level (the brighter patches a little brighter: the square root of their share)
-  STEEL.floorOf = (P) => {
-    if (!P) return null;
-    const lum = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b, B = [];
-    for (let j = 0; j < 4; j++) for (let i = 0; i < 3; i++) { const c = new Color(0, 0, 0); let wsum = 0;
-      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const jj = j + dj, ii = i + di; if (jj < 0 || jj > 3 || ii < 0 || ii > 2) continue;
-        const w = di === 0 && dj === 0 ? 1 : 0.5 / (Math.abs(di) + Math.abs(dj)); c.add(P[jj * 3 + ii].clone().multiplyScalar(w)); wsum += w; }
-      B.push(c.multiplyScalar(1 / wsum)); }
-    const mean = B.reduce((s, c) => s + lum(c), 0) / B.length || 1e-3;
-    return B.map((c) => { const l = lum(c) || 1e-3, grey = new Color(l, l, l), k = ST_FL * Math.sqrt(l / mean) / l;
-      return grey.lerp(c, ST_FS).multiplyScalar(k); }); };
+  // steel ball bearing). It mirrored a fixed pale studio (ballEnv), the same in every room: a pearl. The first redo mirrored a
+  // painted sky, bright over the horizon and a blurred grey floor under it, held to the pearl's brightness: still a white body
+  // with a soft grey band, still a pearl (the owner, the same evening, with three photographs of steel). What makes steel read
+  // as steel is that it is a MIRROR: it shows what is round it, sharply, dark masses and bright windows with crisp edges
+  // between them. So each room's ball mirrors THAT ROOM: the scene itself, captured once into a cube map from the ball's height
+  // over the room's lower middle, while a cabinet and a room round it stand in the scene for that moment only:
+  //   THE TABLE        the room's own floor, parts and colours (the capture IS the scene: nothing painted). Seen from the ball's
+  //                    height the floor is all glancing angles, where its clear coat mirrors the dark and hides the painting;
+  //                    a ball on a lit playfield shows the painting, so for the capture the coat is thinned and the lights raised
+  //   THE CABINET      its side boards, dark, from under the floor to over the glass: a dark band round the ball's horizon
+  //   THE ROOM         light grey walls and ceiling (a mirror in a lit room is mostly light) ...
+  //   THE LIGHTS       ... with two broad light boxes over the table, not square to it: a big one over the left and up the
+  //                    table, its near corner just past the ball's middle at the game camera, and a smaller, cooler one to the
+  //                    right (bright windows with crisp edges; broad, not strips: a strip mirrors as an arc); the backbox's lit
+  //                    glass up the table; two small lamps (two sharp hits)
+  //   THE DARK MASSES  toward the player: a dark hood over them, off to the right and not square, and the player and the
+  //                    cabinet's front low down, off to the left (the dark of the room a photographer is in, in the refs)
+  // The ball: metal, its colour steel's (a little under white, a little cool), roughness 0.1: sharp; its rim brighter by the
+  // material's own Fresnel. The table's sun on so smooth a mirror is one point thousands of times brighter than white, and the
+  // glow pass spread it into a soft white cap over the ball at the game camera, the pearl's look again: its direct light is kept
+  // to 0.02 of itself, so the sun stays a small sharp hit as the lamps in the mirror are. Size and physics untouched.
+  // WHEN: a capture costs a few dozen ms (the first one more, its shaders), so it is never made in a frame of play: each room's
+  // is made in the page's idle time once the page is ready, the ball's own room first, and again when a room's painting lands;
+  // until its room's is made the ball mirrors the old studio. ?steel=0: the pearl. Measured against the owner's three
+  // photographs of steel and chrome (kit/refs) by the share of dark, the spread of light and the crispness of the edges in its
+  // disc, close up and at the game camera's size (tools steeldet.py). (Knobs, for the measures: ?stpan the light boxes, ?stroom
+  // the room, ?stfloor the playfield's light, ?stsz the cube's size, ?strough, ?stcol, ?stds the sun's share)
+  const STEEL = { on: QV('steel', 1) !== 0, pal: [], rt: [], env: [], stale: [], room: -1, made: 0, ms: 0, last: 0, max: 0, busy: false };
+  const ST_PAN = QV('stpan', 2.4), ST_ROOM = QV('stroom', 0.55), ST_FLOOR = QV('stfloor', 2.5), ST_FLE = QV('stfle', 1.8), ST_SZ = QV('stsz', 256), ST_DS = QV('stds', 0.02), ST_DK = QV('stdk', 0.06), ST_BD = QV('stbd', 0.04);
+  if (STEEL.on) { M.ball.color.set(QV('stcol', 0xD8DBE0)); M.ball.roughness = QV('strough', 0.1); M.ball.metalness = 1; M.ball.envMapIntensity = 1.0;
+    if (ST_DS !== 1) M.ball.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= ' + ST_DS.toFixed(4) + ';'); }; }
+  // the cabinet, the room and the lights round a point P (the ball's centre at the capture), for the capture only
+  STEEL.shell = (P) => {
+    const g = new Group(), mat = (k, hex) => new MeshBasicMaterial({ color: new Color(hex).multiplyScalar(k), side: DoubleSide }), dark = mat(ST_DK, '#E4E6EA'), up = new Vector3(0, 1, 0);
+    const quad = (w, h, pos, rot, m, turn) => { const q = new Mesh(new PlaneGeometry(w, h), m); q.position.set(P.x + pos[0], P.y + pos[1], P.z + pos[2]); q.rotation.set(rot[0], rot[1], rot[2]); if (turn) q.rotateOnWorldAxis(up, turn); g.add(q); return q; };
+    const room = new Mesh(new BoxGeometry(2600, 1600, 4200), new MeshBasicMaterial({ color: new Color('#E4E6EA').multiplyScalar(ST_ROOM), side: BackSide }));
+    room.position.set(P.x, P.y + 500, P.z); g.add(room);
+    for (const sd of [-1, 1]) quad(4000, 150, [sd * 318, 55 - R, 0], [0, Math.PI / 2, 0], mat(ST_BD, '#E4E6EA'));                 // (the side boards, to 130)
+    const H = 430, flat = [Math.PI / 2, 0, 0];
+    quad(420, 1170, [-150, H, -415], flat, mat(ST_PAN, '#F6F7FA'), 0.12); quad(210, 700, [255, H, -410], flat, mat(ST_PAN * 0.75, '#EEF3FF'), -0.06);   // (the light boxes)
+    quad(520, 380, [150, H - 4, 390], flat, dark, -0.22); quad(700, 300, [-170, 150 - R, 640], [0, 0, 0], dark);                  // (the hood; the player)
+    quad(520, 260, [0, 200, -1150], [0, 0, 0], mat(2, '#FFE7C8'));                                                                  // (the backbox)
+    for (const [x, y, z] of [[-150, 380, 330], [140, 400, 420]]) quad(14, 14, [x, y, z], flat, mat(40, '#FFFFFF'));                 // (two small lamps)
+    return g; };
   STEEL.envFor = (room) => {
-    const t0 = performance.now(), s = new Scene(), sph = new SphereGeometry(100, 96, 48), pos = sph.attributes.position, col = [], F = STEEL.floorOf(STEEL.pal[room]);
-    const cabW = new Color('#FFF6EA'), cabC = new Color('#EEF3FF'), fb = new Color(0.2, 0.2, 0.21), c = new Color(), c2 = new Color();
-    for (let i = 0; i < pos.count; i++) { const x = pos.getX(i) / 100, y = pos.getY(i) / 100, z = pos.getZ(i) / 100;
-      // the playfield: its patch by the direction across (x) and up the table (z: away is up the painting), blended between
-      // neighbours so no patch has an edge; darkest straight down (the ball's own shadow under it: the thin dark edge)
-      if (F) { const u = clamp((x + 1) / 2 * 3 - 0.5, 0, 2), v = clamp((z + 1) / 2 * 4 - 0.5, 0, 3), i0 = Math.floor(u), j0 = Math.floor(v), i1 = Math.min(2, i0 + 1), j1 = Math.min(3, j0 + 1), fu = u - i0, fv = v - j0;
-        c.copy(F[j0 * 3 + i0]).lerp(F[j0 * 3 + i1], fu); c2.copy(F[j1 * 3 + i0]).lerp(F[j1 * 3 + i1], fu); c.lerp(c2, fv); } else c.copy(fb);
-      c.multiplyScalar(1 - 0.75 * ss(-0.5, -1, y));
-      // the cabinet: warm near-white, brightest overhead and toward the player (the room's lights). Under it, soft and broad
-      // (a mirror shows what is round it; a sky with nothing in it reads as white paint): the cabinet's walls down both sides,
-      // greyer; up the table the backbox, its lit glass cooler and bright in a darker frame; behind the player, the dim room
-      const up = ss(0.0, 0.9, y), low = 1 - ss(0.3, 0.6, y), side = ss(0.45, 0.8, Math.abs(x)) * low * ss(-0.6, -0.2, -Math.abs(z) + 0.1),
-        bb = ss(0.45, 0.75, -z) * ss(0.06, 0.16, y) * (1 - ss(0.5, 0.62, y)), glass = bb * (1 - ss(0.22, 0.4, Math.abs(x))) * ss(0.12, 0.2, y) * (1 - ss(0.42, 0.5, y)),
-        room = ss(0.5, 0.85, z) * low;
-      c2.copy(cabW).lerp(cabC, glass).multiplyScalar(ST_CAB * (ST_GR + (0.94 - ST_GR) * up + 0.06 * clamp(z, 0, 1)) * (1 - ST_WALL * side) * (1 - 0.45 * bb + 0.5 * glass) * (1 - 0.35 * room));
-      // the horizon: the floor's reflection eases into the cabinet's over a band, with a faint darker seam (the cabinet's foot)
-      c.lerp(c2, ss(0.03 - ST_HZ, 0.03 + ST_HZ, y)).multiplyScalar(1 - ST_SEAM * Math.exp(-(((y - 0.01) / 0.04) ** 2)));
-      col.push(c.r, c.g, c.b); }
-    sph.setAttribute('color', new Float32BufferAttribute(col, 3)); s.add(new Mesh(sph, new MeshBasicMaterial({ side: BackSide, vertexColors: true })));
-    // the lamps: small squares facing the ball, high over it (a crisp round spot each); warm overhead, one cooler up the table
-    const lamp = (dir, sz, hex, k) => { const v = new Vector3(dir[0], dir[1], dir[2]).normalize().multiplyScalar(92), m = new Mesh(new PlaneGeometry(sz, sz), new MeshBasicMaterial({ color: new Color(hex).multiplyScalar(k), side: DoubleSide }));
-      m.position.copy(v); m.lookAt(0, 0, 0); s.add(m); };
-    lamp([-0.34, 0.8, 0.46], 5, '#FFF4E4', ST_LAMP); lamp([0.4, 0.74, 0.52], 4, '#FFF4E4', ST_LAMP);
-    lamp([0.08, 0.9, -0.42], 5, '#EAF2FF', ST_LAMP); lamp([-0.5, 0.62, -0.3], 3.5, '#FFE9D2', ST_LAMP * 0.8); lamp([0.52, 0.66, -0.12], 3.5, '#FFF4E4', ST_LAMP * 0.8);
-    const pm = new PMREMGenerator(renderer), tex = pm.fromScene(s, 0.004).texture; pm.dispose();
-    s.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
-    STEEL.made++; STEEL.ms += performance.now() - t0; return tex; };
-  STEEL.use = (room) => { if (!STEEL.env[room] || STEEL.stale[room]) { if (STEEL.env[room]) STEEL.env[room].dispose(); STEEL.env[room] = STEEL.envFor(room); STEEL.stale[room] = false; }
-    M.ball.envMap = STEEL.env[room]; STEEL.room = room; };
+    const t0 = performance.now(), P = new Vector3(WX(300), R, WZ(SIM.ROOMS[room].y0 + 700)), sh = STEEL.shell(P);
+    const hid = [ball, ballBlob].filter((o) => o.visible); hid.forEach((o) => (o.visible = false)); scene.add(sh);
+    // (the coat kept just over 0, so no material changes its shader)
+    const li = [key.intensity, hemi.intensity], fm = roomMats.map((m) => [m.clearcoat, m.emissiveIntensity]);
+    key.intensity *= ST_FLOOR; hemi.intensity *= ST_FLOOR; roomMats.forEach((m) => { if (m.clearcoat > 0) m.clearcoat = 0.001; m.emissiveIntensity *= ST_FLE; });
+    const pm = new PMREMGenerator(renderer), rt = pm.fromScene(scene, 0, 1, 5000, { size: ST_SZ, position: P }); pm.dispose();
+    scene.remove(sh); hid.forEach((o) => (o.visible = true)); key.intensity = li[0]; hemi.intensity = li[1]; roomMats.forEach((m, i) => { m.clearcoat = fm[i][0]; m.emissiveIntensity = fm[i][1]; });
+    sh.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+    STEEL.made++; STEEL.last = performance.now() - t0; STEEL.ms += STEEL.last; STEEL.max = Math.max(STEEL.max, STEEL.last); return rt; };
+  STEEL.make = (room) => { const old = STEEL.rt[room]; STEEL.rt[room] = STEEL.envFor(room); STEEL.env[room] = STEEL.rt[room].texture; STEEL.stale[room] = false;
+    if (STEEL.room === room) M.ball.envMap = STEEL.env[room]; if (old) old.dispose(); };
+  // one room a go, in the page's idle time, once the page is ready: the ball's own room first
+  STEEL.want = (r) => !STEEL.env[r] || STEEL.stale[r];
+  STEEL.idle = () => { if (!STEEL.on || STEEL.busy) return; STEEL.busy = true;
+    const later = (f, ms) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(f, { timeout: ms }) : setTimeout(f, 30));
+    const go = () => { STEEL.busy = false;
+      if (!BOOT.ready) { setTimeout(STEEL.idle, 250); return; }
+      let r = STEEL.room >= 0 && STEEL.want(STEEL.room) ? STEEL.room : -1; for (let k = 0; r < 0 && k < SIM.ROOMS.length; k++) if (STEEL.want(k)) r = k;
+      if (r < 0) return; STEEL.make(r); STEEL.idle(); };
+    later(go, 1000); };
+  STEEL.palette = (room, c) => { if (!STEEL.on || !c) return; STEEL.pal[room] = true; STEEL.stale[room] = true; STEEL.idle(); };
+  STEEL.use = (room) => { STEEL.room = room; M.ball.envMap = STEEL.env[room] || ballEnv; if (STEEL.want(room)) STEEL.idle(); };
   const GLOW = glowTex(), CHEV = chevronTex(), JEWEL = jewelTex();
   const glowMat = (hex, op) => new MeshBasicMaterial({ map: GLOW, color: new Color(hex), transparent: true, opacity: op == null ? 1 : op, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
   const flat = (geo) => geo.rotateX(-Math.PI / 2);
@@ -10149,7 +10140,7 @@ function* createGen(o, CS) {
     if (orbiting && CAPB.wonAt == null) CAPB.wonAt = clock; else if (!orbiting) CAPB.wonAt = null;
     const show = w.phase !== 'drain' && w.phase !== 'over' && (!(w.phase === 'won' && w.y < -100) || orbiting);
     ball.visible = ballBlob.visible = show && !FX.noBall; if (TNKB.frost) TNKB.frost.k.value = 0;
-    if (STEEL.on && ball.visible && (STEEL.room !== w.room || STEEL.stale[w.room])) STEEL.use(w.room);      // (the steel ball mirrors the room it is in)
+    if (STEEL.on && ball.visible && STEEL.room !== w.room) STEEL.use(w.room);      // (the steel ball mirrors the room it is in; see STEEL)
     if (show) {
       // (a ball on the tank's gantry rides at its height, and its shadow falls on the gantry; on the gym's pier, the same)
       let floorH = w.rail < 0 && w.fl === 1 ? deckOf(w.room) : 0;
@@ -10669,7 +10660,9 @@ function* createGen(o, CS) {
     // every part by kind and where it stands: the density detector counts these
     inventory: () => INV.map((p) => Object.assign({}, p)),
     // (the finishing kit) the steel ball: how many rooms' mirrors are made, their cost, each room's palette (sRGB hex, 3 x 4)
-    steel: () => ({ on: STEEL.on, made: STEEL.made, ms: +STEEL.ms.toFixed(1), room: STEEL.room, pal: STEEL.pal.map((P) => (P ? P.map((c) => '#' + c.getHexString(SRGBColorSpace)) : null)) }),
+    cam: () => camera.position.toArray(),
+    steelRedo: (r) => { STEEL.make(r); return +STEEL.last.toFixed(1); },
+    steel: () => ({ on: STEEL.on, made: STEEL.made, ms: +STEEL.ms.toFixed(1), last: +STEEL.last.toFixed(1), max: +STEEL.max.toFixed(1), room: STEEL.room, ready: SIM.ROOMS.map((_, r) => !STEEL.want(r)), painted: STEEL.pal.map((p) => !!p) }),
     // 'paint': the painting alone (no parts, no inserts, no lamp light); 'parts': everything, but no lamp light or flashes
     // (so a light pool is not counted as a part); null: as played. The plain-ground detector renders both and compares.
     layers(mode) {
