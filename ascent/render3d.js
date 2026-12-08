@@ -1362,7 +1362,8 @@ function* createGen(o, CS) {
   for (const p of SIM.INLANES.concat(SIM.OUTLANES)) put('satin', placed(new CylinderGeometry(5, 5.5, 1.2, 16), p.x, p.y, 0.6));
   for (const x of SIM.LANE_X) put('satin', placed(new CylinderGeometry(5, 5.5, 1.2, 16), x, SIM.LANE_Y - 14, 0.6));
   // (the engines' I G N lanes are gaps in the skirt's rim since 2026-12-02: no rollovers; their lamps are on the deck)
-  for (const Ln of SIM.LANES.filter((q) => q.room >= 3 && !q.gaps)) for (const x of Ln.x) put('satin', SOFTY(Ln.y) ? placed(new LatheGeometry(roundOpen([[5.5, 0], [5.0, 1.2], [0, 1.2]], 0.5, 4).map(([q, z]) => new Vector2(q, z)), 24), x, Ln.y - 14, Ln.fl === 1 ? deckOf(Ln.room) : 0) : placed(new CylinderGeometry(5, 5.5, 1.2, 16), x, Ln.y - 14, (Ln.fl === 1 ? deckOf(Ln.room) : 0) + 0.6));      // (a soft room's: its rim rolled)
+  // (trio-div: a lane's y may be one a lane; the capsule bay's C O 2 lanes are lit inserts, CAPB.co2, not buttons)
+  for (const Ln of SIM.LANES.filter((q) => q.room >= 3 && !q.gaps && q.key !== 'co2')) Ln.x.forEach((x, i) => { const ly = Array.isArray(Ln.y) ? Ln.y[i] : Ln.y; put('satin', SOFTY(ly) ? placed(new LatheGeometry(roundOpen([[5.5, 0], [5.0, 1.2], [0, 1.2]], 0.5, 4).map(([q, z]) => new Vector2(q, z)), 24), x, ly - 14, Ln.fl === 1 ? deckOf(Ln.room) : 0) : placed(new CylinderGeometry(5, 5.5, 1.2, 16), x, ly - 14, (Ln.fl === 1 ? deckOf(Ln.room) : 0) + 0.6)); });      // (a soft room's: its rim rolled)
   // the rocket's centre posts (R3): a chrome post with a red rubber ring, sunk flush while down; it rises when earned
   const posts = (SIM.POSTS || []).map((p) => {
     const g = new Group(); g.position.set(WX(p.x), 0, WZ(p.y)); scene.add(g);
@@ -6555,6 +6556,11 @@ function* createGen(o, CS) {
       g.save(); TF(); g.strokeStyle = 'rgba(8,30,34,0.35)'; g.lineWidth = 1.6;
       for (const r0 of [60, 110, 160]) { g.beginPath(); g.arc(560, F5(414), r0, Math.PI * 0.5, Math.PI * 1.5); g.stroke(); }
       g.restore();
+      // (trio-div) THE C O 2 LANES painted on the deck: a cream line either side of each insert, along the kick's line
+      if (CP.trio) { const RL = CP.trio.co2.rolls, n = RL.length; g.save(); TF(); g.strokeStyle = 'rgba(255,234,190,0.55)'; g.lineWidth = 2.2; g.lineCap = 'round';
+        for (let i = 0; i <= n; i++) { const a = RL[Math.max(0, i - 1)], b = RL[Math.min(n - 1, i)], x = i === 0 ? a[0] - 14 : i === n ? b[0] + 14 : (a[0] + b[0]) / 2, y = i === 0 ? a[1] + 10 : i === n ? b[1] - 10 : (a[1] + b[1]) / 2;
+          g.beginPath(); g.moveTo(x - 1.5, F5(y + 16)); g.lineTo(x + 1.5, F5(y - 16)); g.stroke(); }
+        g.restore(); }
       // (SHADOWS: only their contact, the shadow map casts the rest)
       for (const [fn2, h0, a0] of deckSh) { const h = SHD.on ? Math.min(h0, 1.5) : h0, a = SHD.on ? Math.min(0.6, a0 * 0.95) : a0; g.save(); g.filter = 'blur(' + ((SHD.on ? 2 : 2 + h * 0.2) * k).toFixed(1) + 'px)'; TF(h); g.fillStyle = g.strokeStyle = 'rgba(0,0,0,' + a + ')'; fn2(g); g.restore(); }
       g.save(); TF(); g.strokeStyle = 'rgba(200,255,250,0.16)'; g.lineWidth = 5; g.beginPath(); FACE.forEach(([x, y], i) => { const [nx, ny] = fn(i); return i ? g.lineTo(x - nx * 3, y - ny * 3) : g.moveTo(x - nx * 3, y - ny * 3); }); g.stroke(); g.restore();
@@ -6578,15 +6584,18 @@ function* createGen(o, CS) {
       }
       inv('guide', 90, F5(200), 'left orbit');
       // THE D O C K LANES: five soft teal fins, their domed chrome tips; a satin rollover in each lane; its letter below it
-      const D = CP.dock, fin = rimShade(std({ color: 0x3C8790, roughness: 0.36, metalness: 0.3 }), 0.4), FH = 20;
-      for (const x of D.xs) {
-        sweep(fin, [[x, F5(D.y0)], [x, F5(D.y1)]], () => softProf(D.fin, 0, FH));
-        for (const y of [D.y0, D.y1]) { bake(M.chrome, new CylinderGeometry(D.tip, D.tip, FH + 1, 18), x, F5(y), (FH + 1) / 2); bake(M.chrome, new SphereGeometry(D.tip, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), x, F5(y), FH + 1); }
-        castShadow((c) => { c.lineWidth = D.tip * 2; c.lineCap = 'round'; c.beginPath(); c.moveTo(x, F5(D.y0)); c.lineTo(x, F5(D.y1)); c.stroke(); }, FH, 0.4, null, F5(D.y0));
-      }
-      const LXs = D.xs.slice(1).map((x, k) => (x + D.xs[k]) / 2), LTy = F5(D.y1 + 14);
-      CAPB.dock = LXs.map((x, k) => {
-        bake(M.satin, new CylinderGeometry(5, 5.5, 1.2, 16), x, F5(D.roll), 0.6);
+      // (trio-div, the capsule's model: the lanes over the thrusters, each fin its own ends (CP.dock y0 and y1 per fin), each
+      // lane's rollover where CP.dock.rolls puts it, the fourth lane between the last fin and the padding; each letter under
+      // its rollover)
+      const D = CP.dock, at = (v, k) => (Array.isArray(v) ? v[k] : v), fin = rimShade(std({ color: 0x3C8790, roughness: 0.36, metalness: 0.3 }), 0.4), FH = 20;
+      D.xs.forEach((x, k) => { const fy0 = at(D.y0, k), fy1 = at(D.y1, k);
+        sweep(fin, [[x, F5(fy0)], [x, F5(fy1)]], () => softProf(D.fin, 0, FH));
+        for (const y of [fy0, fy1]) { bake(M.chrome, new CylinderGeometry(D.tip, D.tip, FH + 1, 18), x, F5(y), (FH + 1) / 2); bake(M.chrome, new SphereGeometry(D.tip, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), x, F5(y), FH + 1); }
+        castShadow((c) => { c.lineWidth = D.tip * 2; c.lineCap = 'round'; c.beginPath(); c.moveTo(x, F5(fy0)); c.lineTo(x, F5(fy1)); c.stroke(); }, FH, 0.4, null, F5(fy0));
+      });
+      const ROLLS = D.rolls || D.xs.slice(1).map((x, k) => [(x + D.xs[k]) / 2, D.roll]);
+      CAPB.dock = ROLLS.map(([x, ry], k) => { const ly0 = D.rolls ? ry + 20 : D.y1 + 14, LTy = F5(ly0);
+        bake(M.satin, new CylinderGeometry(5, 5.5, 1.2, 16), x, F5(ry), 0.6);
         const disc = (lit) => { const c = cv(128, 128), g2 = c.getContext('2d'), gr = g2.createRadialGradient(64, 64, 8, 64, 64, 60);
           gr.addColorStop(0, lit ? '#FFE3A0' : '#4A3410'); gr.addColorStop(1, lit ? '#E08A10' : '#20160A'); g2.fillStyle = gr; g2.beginPath(); g2.arc(64, 64, 58, 0, 7); g2.fill();
           g2.fillStyle = lit ? '#2A1606' : '#B08A50'; g2.font = '900 74px AscentInter, Inter, sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText('DOCK'[k], 64, 68);
@@ -6594,12 +6603,51 @@ function* createGen(o, CS) {
         // (pass 5: the window a dip, the letters' lower edges lie over its upper rim: each disc, and its glow, follows the dip's
         // floor there (a disc subdivided, every point lowered by the dip's depth under it), 0.5 over it as on the floor; flat, the
         // disc stood 0.8 into a ball rolling in the dip under its edge, tools bt-bots7)
-        const onDip = (geo) => { if (!SIM.DIP) return geo; const P = geo.attributes.position, ly0 = D.y1 + 14; for (let k = 0; k < P.count; k++) P.setY(k, P.getY(k) - SIM.DIP.depth(x + P.getX(k), ly0 + P.getZ(k))); return geo; };
+        const onDip = (geo) => { if (!SIM.DIP) return geo; const P = geo.attributes.position; for (let k = 0; k < P.count; k++) P.setY(k, P.getY(k) - SIM.DIP.depth(x + P.getX(k), ly0 + P.getZ(k))); return geo; };
         const on = disc(true), off = disc(false), m = new Mesh(onDip(flat(SIM.DIP ? new RingGeometry(0, 9, 32, 8) : new CircleGeometry(9, 32))), off); m.position.set(WX(x), 0.5, WZ(LTy)); m.renderOrder = 4; scene.add(m);
         const gl = new Mesh(onDip(flat(SIM.DIP ? new PlaneGeometry(40, 40, 16, 16) : new PlaneGeometry(40, 40))), glowMat('#FFB347', 0)); gl.position.set(WX(x), 0.7, WZ(LTy)); gl.renderOrder = 5; gl.visible = false; scene.add(gl);
         return { m, on, off, gl, x, cur: -1 };
       });
-      inv('guide', 298, F5(D.roll), 'dock lanes');
+      inv('guide', ROLLS[0][0], F5(ROLLS[0][1]), 'dock lanes');
+    }
+    // ======== THE CAPSULE RE-DIVIDED (trio-div, 2026-12-08; play.js CP.trio) ========
+    if (CP.trio) {
+      const TR = CP.trio, PO = (m) => { m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; return m; };
+      const flush = (m, geo, x, y, z) => { const o = new Mesh(flat(geo), m); o.position.set(WX(x), z, WZ(y)); scene.add(o); return o; };
+      // THE DOCKING PORT: a hole flush in the floor at the docking ramp's old mouth (the right flipper's shot): a chrome lip, a
+      // hazard ring, an amber ring in it lit while the port is worth shooting (SIM.dockLit), steady while it holds the ball
+      { const s = SIM.SAUCERS[SIM.DPORT];
+        decal(HOLE, s.x, s.y, s.cap + 0.6);
+        flush(PO(M.chrome.clone()), new RingGeometry(s.cap - 0.2, s.cap + 2.4, 56), s.x, s.y, 0.05);
+        flush(PO(std({ map: HAZ_RING, roughness: 0.45 })), new RingGeometry(s.cap + 2.4, s.cap + 9, 64, 1), s.x, s.y, 0.04);
+        const ringM = PO(LAMPM('#FFB43C', 0.15)); flush(ringM, new RingGeometry(s.cap - 6, s.cap - 3, 40), s.x, s.y, 0.35);
+        CAPB.port = { ringM, cur: 0 }; inv('hole', s.x, s.y, 'docking port'); }
+      // ITS KICKER, under the stowage lane: the cup flush with the floor, a dark well in a chrome ring, an amber ring lit as the
+      // port takes the ball, the plunger rising as it fires the ball up the lane into the left orbit
+      { const [cx, cly] = TR.dport.out, cy = F5(cly);
+        flush(PO(std({ color: 0x0C0F12, roughness: 0.9, metalness: 0.1 })), new CircleGeometry(16.6, 40), cx, cy, 0.02);
+        flush(PO(M.chrome.clone()), new RingGeometry(15.6, 18.4, 48), cx, cy, 0.04);
+        const ringM = PO(LAMPM('#FFB43C', 0.15)); flush(ringM, new RingGeometry(11.5, 14.5, 36), cx, cy, 0.03);
+        const pl = new Mesh(new CylinderGeometry(6, 6, 10, 20), M.chrome); pl.position.set(WX(cx), -5.2, WZ(cy)); scene.add(pl);
+        CAPB.portKick = { ringM, pl, cur: 0 }; inv('moving', cx, cy, 'docking port kicker'); }
+      // THE BAY's C O 2 LANES: three lit inserts flush in its deck, each its letter, on the line the checklist's kick carries
+      // the ball up between the scrubbers (the lanes themselves painted on the deck: no fins, a fin on the sloping deck made a
+      // ledge); lit for a lane made, all three flashing as the set is made
+      CAPB.co2 = TR.co2.rolls.map(([x, ly], k) => {
+        const disc = (lit) => { const c = cv(128, 128), g2 = c.getContext('2d'), gr = g2.createRadialGradient(64, 64, 8, 64, 64, 60);
+          gr.addColorStop(0, lit ? '#C8FFE0' : '#123A2A'); gr.addColorStop(1, lit ? '#2FBF74' : '#0A1E16'); g2.fillStyle = gr; g2.beginPath(); g2.arc(64, 64, 58, 0, 7); g2.fill();
+          g2.fillStyle = lit ? '#062014' : '#7FD8A8'; g2.font = '900 74px AscentInter, Inter, sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText('CO2'[k], 64, 68);
+          return new MeshBasicMaterial({ map: ctex(c), toneMapped: false }); };
+        bake(M.chrome, flat(new RingGeometry(7.6, 9.2, 32)), x, F5(ly), DK + 0.35);
+        const on = disc(true), off = disc(false), m = new Mesh(flat(new CircleGeometry(7.6, 32)), off); m.position.set(WX(x), DK + 0.3, WZ(F5(ly))); m.renderOrder = 4; scene.add(m);
+        const gl = new Mesh(flat(new PlaneGeometry(34, 34)), glowMat('#5CFFA8', 0)); gl.position.set(WX(x), DK + 0.6, WZ(F5(ly))); gl.renderOrder = 5; gl.visible = false; scene.add(gl);
+        inv('lamp', x, F5(ly), 'C O 2 lane');
+        return { m, on, off, gl, cur: -1 }; });
+      // THE MISSION RING round the window (the study's ring in the open centre): sixteen lamps on the floor just outside its rim,
+      // four to a mission from the lower left over the top: Comms, Life support, Star sight, Orbit. Only on the window's left and
+      // top: on its right the thrusters, the D O C K fins and the drop bank stand at the rim
+      { const [wx, wy, wr] = CP.window; CAPB.misRing = [];
+        for (let k = 0; k < 16; k++) { const a = (134 + (k >> 2) * 38 + (k & 3) * 8) * D2R; CAPB.misRing.push(lamp3(wx + Math.cos(a) * (wr + 16), F5(wy + Math.sin(a) * (wr + 16)), 0.05, 2.2, '#FFB347')); } }
     }
     // ======== the deck's lamps, instanced ========
     CAPB.finish = () => {
@@ -6631,6 +6679,21 @@ function* createGen(o, CS) {
     if (C && CAPB.dock) { const want = SIM.K.DOCK_WIN !== 'level' && g.kick && (!g.kick[0] || !g.kick[1]) && w.phase === 'play', made = t - (C.dockT == null ? -9 : C.dockT) < 1.2;
       CAPB.dock.forEach((o, k) => { const on = made ? (Math.floor(t * 4) % 2 === 0) : !!C.dock[k], v = on ? 1 : want ? 0.25 + 0.35 * br : 0;
         if (o.cur !== v) { o.cur = v; o.m.material = on ? o.on : o.off; o.gl.visible = v > 0.01; o.gl.material.opacity = on ? 0.45 : 0.3 * v; } }); }
+    // (trio-div) THE DOCKING PORT's ring: breathing while it is worth shooting (SIM.dockLit), steady while it holds the ball; its
+    // kicker's ring lit while the port holds the ball and as it fires, its plunger up through the floor as it fires (w.dportT)
+    if (CAPB.port) { const P = CAPB.port, K2 = CAPB.portKick, held = w.hold === SIM.DPORT, on = w.phase === 'play' && SIM.dockLit(w), since = t - (w.dportT == null ? -9 : w.dportT);
+      P.cur = step(P.cur, held ? 1 : on ? 0.3 + 0.6 * br : 0.06, 0.06, 0.3); P.ringM.emissiveIntensity = 0.15 + 1.7 * P.cur;
+      K2.cur = step(K2.cur, held || (since >= 0 && since < 0.3) ? 1 : 0.06, 0.06, 0.3); K2.ringM.emissiveIntensity = 0.15 + 1.7 * K2.cur;
+      K2.pl.position.y = since >= 0 && since < 0.25 ? -5.2 + 14 * Math.sin(Math.PI * since / 0.25) : -5.2; }
+    // (trio-div) the bay's C O 2 letters: lit for a lane made, all three flashing as the set is made (the lanes reset under them)
+    if (C && CAPB.co2) { const made = t - (C.co2T == null ? -9 : C.co2T) < 1.2, L = C.co2 || [0, 0, 0];
+      CAPB.co2.forEach((o, k) => { const on = made ? (Math.floor(t * 4) % 2 === 0) : !!L[k], v = on ? 1 : 0;
+        if (o.cur !== v) { o.cur = v; o.m.material = on ? o.on : o.off; o.gl.visible = on; o.gl.material.opacity = 0.45; } }); }
+    // (trio-div) THE MISSION RING round the window: four lamps a mission; a passed mission's steady in its grade's colour (the
+    // board's), the one running breathing in it, the rest a low amber
+    if (CAPB.misRing) { const MR = misOf(w, 5);
+      CAPB.misRing.forEach((o, i) => { const k = i >> 2, Mk = SIM.MISSIONS[5][k], pass = !!MR && MR.passed[k] >= 0, run = !!MR && !MR.menu && MR.run === k, col = pass || run ? HALL_GRADE[Mk.grade - 1] : '#FFB347';
+        if (o.col !== col) { o.col = col; o.c.set(col); o.dirty = true; } o.tgt = pass ? 1 : run ? 0.35 + 0.65 * br : 0.12; }); }
     let lit = false;
     for (const o of CAPB.lamps) { const was = o.cur; o.cur = step(o.cur, o.tgt, 0.06, 0.14); if (o.cur === was && !o.dirty) continue; o.dirty = false; lit = true;
       CAPB.lens.setColorAt(o.k, ladC.copy(o.c).multiplyScalar(0.18 + 1.1 * o.cur)); CAPB.halo.setColorAt(o.k, ladC.copy(o.c).multiplyScalar(0.55 * o.cur)); }
@@ -7910,6 +7973,7 @@ function* createGen(o, CS) {
         occ.push({ b: [p[0], p[1] - y0, ux, uy, 3.5, w0] }); if (p[2] > 20) occ.push({ b: [p[0], p[1] - y0 - p[2] * 0.8, ux, uy, 3.5 + p[2] * 0.4, w0] }); }
       for (const g of r.gate) occ.push({ c: [g[0], g[1] - y0, CP.dramp.nose + 3] }); }
 
+    if (SIM.DPORT >= 0) { const s = SIM.SAUCERS[SIM.DPORT]; occ.push({ c: [s.x, s.y - y0, s.cap + 10] }, { c: [CP.trio.dport.out[0], CP.trio.dport.out[1], 20] }); }
     // ---- the way up: two arrows on the orbit's shot (the right flipper's) up to the GO gate, ORBIT in the lead ----
     { const tip = [r0.X[0] - r0.t0[0] * 18, r0.Y[0] - r0.t0[1] * 18], P3 = CR.orbit[3], from = [P3[0], Y(P3[1])], lens = [36, 26], w0 = 22;
       const L = Math.hypot(from[0] - tip[0], from[1] - tip[1]), ux = (tip[0] - from[0]) / L, uy = (tip[1] - from[1]) / L, ang = Math.atan2(uy, ux);
@@ -7934,8 +7998,8 @@ function* createGen(o, CS) {
     label('STAGING', 300, Y(742), 5.4, 'center');
     // (MODEL B: the docking ramp crosses the lane from 320 to 420, high: its name and two lamps up the channel over its end, one under)
     if (SIM.DOCKR) { label('STOWAGE', 62, Y(447), 4.6, 'center'); G.lane = [[63, 238], [63, 262], [68, 424]].map(([x, ly]) => add({ shape: 'chev', x, y: Y(ly), ang: Math.PI / 2, sz: 11, col: '#46B7FF', light: 26, key: 'lane' })); }
-    else { label('STOWAGE', 74, Y(356), 4.6, 'center');
-    G.lane = [376, 408, 440].map((ly) => add({ shape: 'chev', x: 70, y: Y(ly), ang: Math.PI / 2, sz: 11, col: '#46B7FF', light: 26, key: 'lane' })); }
+    else { label('STOWAGE', 74, Y(CP.trio ? 346 : 356), 4.6, 'center');      // (trio-div: the port's kicker stands at the lane's foot)
+    G.lane = (CP.trio ? [368, 394] : [376, 408, 440]).map((ly) => add({ shape: 'chev', x: 70, y: Y(ly), ang: Math.PI / 2, sz: 11, col: '#46B7FF', light: 26, key: 'lane' })); }
     label('GO', 218, Y(598), 5.6, 'center');
     // ---- the foot: kickbacks at the outlanes (lit while armed), ball save between the flippers, the inlane stars ----
     G.kickIdx = SIM.KICKS.map((Q, i) => (Q.room === room ? i : -1)).filter((i) => i >= 0);
@@ -7954,7 +8018,7 @@ function* createGen(o, CS) {
     G.starR = [0, 1, 2].map((k) => fitRoute(add0, CR['star' + k + (k === 2 ? 'U' : '')], y0, [30, 62, 94], DRILL.red, 'drill shot', true, occ, [-24, 110]));
     G.canR = fitRoute(add0, CR.can, y0, [30, 62, 94], C.green, 'drill shot', true, occ);
     // (MODEL B: THE DOCKING RAMP's route, violet, lit while what the D O C K lanes give is worth having; its name beside it)
-    if (SIM.DOCKR) { label('DOCK', 186, Y(716), 5.6, 'center'); G.drampR = fitRoute(add0, CR.dramp, y0, [30, 62, 94], DRILL.violet, 'drill shot', true, occ, [-8, 90]); }
+    if (SIM.DOCKR || SIM.DPORT >= 0) { label('DOCK', 186, Y(716), 5.6, 'center'); G.drampR = fitRoute(add0, CR.dramp, y0, [30, 62, 94], DRILL.violet, 'drill shot', true, occ, [-8, 90]); }
     return (w, set, t, g) => {
       const open = SIM.rocketOpen(w, 2), live = w.room === room && (w.phase === 'play' || w.phase === 'held' || w.phase === 'drain'), M = misOf(w, room), st = misStepOf(w, room), won = w.phase === 'won', C5 = g.C, E = g.E;
       const br = REDUCED ? 1 : 0.55 + 0.45 * Math.cos(clock * Math.PI * 2 * 0.8);
@@ -8770,6 +8834,8 @@ function* createGen(o, CS) {
       // (the hall as a building: the centrifuge's cup rides high over the floor; the ball in it, and thrown from it)
       if (HPm && (w.phase === 'spin' || w.phase === 'thrown')) h = CFH.ball;
       // (trio-div: caught from the floor cup, the kicker under it lifts it up into the centrifuge's cup as the cup passes over)
+      // (trio-div: the docking port takes the ball under the floor to its kicker: it sinks out of sight in the hole)
+      if (CAPm && SIM.DPORT >= 0 && w.rail < 0 && w.hold === SIM.DPORT) h = R - Math.min(1, (w.holdT || 0) / 0.3) * 34;
       if (CFHOLE && w.phase === 'spin' && (w.spinT || 0) < 0.25) { const k = clamp((w.spinT || 0) / 0.25, 0, 1); h = R - 10 + (CFH.ball - R + 10) * k * k * (3 - 2 * k); }
       // off the front of the gym's pier the physics drops it to the floor in a step: it is seen to fall (draw only)
       if (w.rail < 0 && w.hold < 0 && (w.room === 0 || (w.room === 2 && HPm) || (w.room === 3 && ENGm) || (w.room === 5 && CAPm && SIM.DOCKR && w.fromRail === SIM.DOCKR.id)) && ballFall.h != null && h < ballFall.h - 1 && Math.hypot(w.x - ballFall.x, w.y - ballFall.y) < 60 && !REDUCED) {
