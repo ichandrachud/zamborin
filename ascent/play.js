@@ -4979,7 +4979,7 @@ function storyForms(w) {
       // (a clock that waits for the ball back at the flippers says so until it starts)
       const clk = M.wait ? (st.clock ? st.clock + ' s ' : '') + 'from the flippers' : left == null ? '' : Math.max(0, Math.ceil(left)) + ' s left';
       const f = [[part, cnt, clk], [cnt || part, clk], [clk || cnt || part]].map((a) => a.filter(Boolean).join(', '));
-      return { beat, forms: f };
+      return { beat, forms: f, live: !!(cnt || clk) };      // (live: the running mission's own count or clock, see drawStrip)
     }
     if (!open) { const n = SIM.misPassed(M), of = K.MIS_WAY; return { beat, forms: ['Missions passed: ' + n + ' of ' + of, n + ' of ' + of + ' missions', n + ' of ' + of] }; }
   }
@@ -5209,7 +5209,8 @@ function drawDrawer(w) {
   // bank: helmet, gloves, boots", is 277 px; the figures 230), and the next shot is how the player knows what to do, so
   // it is never cut while it can be whole: the figures make room for it, the points first, then the seconds (the gauge
   // still shows the oxygen; while it is low the height goes instead), then the height, then the balls. The story line's
-  // detail (the mission's part, count and clock) shows only when all four figures and the next shot leave room for it.
+  // detail (after its dot) outranks the points, and a running mission's own count or clock outranks the seconds and the
+  // height as well: see tryPick below.
   // (The beat before its detail, as since 2026-12-02: the detail alone, '0 of 4 lit', never stands in for it.) Pulled
   // down (the game paused), the row is the score: all four figures always, the story line in what is left (none, on a
   // phone too narrow to leave it a word); so a figure the row gave up is one pull away, never gone.
@@ -5237,12 +5238,18 @@ function drawDrawer(w) {
   const sf = storyForms(w), avail = right - left, fitsIn = (t, room) => ctx.measureText(t).width <= room;
   let pick = null;
   if (drawer.u > 0 || drawer.drag) { const ids = SETS[0], room = avail - setW(ids), cand = sf.forms.map((f) => sf.beat + '   \u00b7   ' + f).concat([sf.beat]), line = cand.find((t) => fitsIn(t, room)); pick = { ids, line: line || (room >= 64 ? fitText(sf.beat, room) : ''), whole: !!line }; }
-  for (let k = 0; k < SETS.length && !pick; k++) {
-    const room = avail - setW(SETS[k]);
-    const cand = (k === 0 ? sf.forms.map((f) => sf.beat + '   \u00b7   ' + f) : []).concat([sf.beat]);
+  // What the story adds after its dot outranks the points: it is tried with all four figures, then without the points,
+  // and only then does the next shot stand alone. A running mission's own count or clock ("0 of 5", "55 s left") is
+  // the live task and outranks more: it is also tried without the oxygen's seconds (its gauge stays) or the height,
+  // then with the balls alone. (The first build tried it only with all four, so at 390 wide "Shoot the hoist  \u00b7  0 of 2"
+  // lost its count to "0" points and a timed mission lost its clock. The two-row bar always had them.)
+  const tryPick = (k, counted) => {
+    const room = avail - setW(SETS[k]), cand = counted ? sf.forms.map((f) => sf.beat + '   \u00b7   ' + f) : [sf.beat];
     const line = cand.find((t) => fitsIn(t, room));
-    if (line) pick = { ids: SETS[k], line, whole: true };
-  }
+    return line ? { ids: SETS[k], line, whole: true } : null;
+  };
+  for (let k = 0; k <= (sf.live ? 3 : 1) && !pick; k++) pick = tryPick(k, true);
+  for (let k = 0; k < SETS.length && !pick; k++) pick = tryPick(k, false);
   if (!pick) { const ids = SETS[3]; pick = { ids, line: fitText(sf.beat, avail - setW(ids)), whole: false }; }
   let x = right; const boxes = [];
   for (const id of pick.ids) { F[id].draw(x); boxes.push({ id, x0: x - F[id].w, x1: x }); x -= F[id].w + GAP; }
