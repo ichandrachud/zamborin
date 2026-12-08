@@ -95,6 +95,13 @@ function outcome(w0, side, flipAt, holdMs) {
     // wins: off the exam the kicker sends the ball back out, and the map never saw a way up from the capsule. The shot is the
     // ball in the GO lane's mouth)
     if (room === 5 && SIM.RAMP_O && w.rail === SIM.RAMP_O.id) return { shot: 'neck', t: tms - flipAt };
+    // (the gym re-divided, 2026-12-08: the way up is the climbing ramp onto the climbing frame's deck, or the locker up into
+    // it, with the rope lit: every ball on the deck comes to the rope's kicker in its lowest corner, and the climb from the
+    // deck takes longer than this map's 4 s. The shot is the ball onto the deck; the ramp rolled back is neckFail)
+    if (room === 0 && SIM.GP.div) for (const e of w.events) {
+      if ((e === 'S:climb' || e === 'S:locker') && SIM.gateOpen(w)) return { shot: 'neck', t: tms - flipAt };
+      if (e === 'S:climbFail') return { shot: 'neckFail', t: tms - flipAt };
+    }
     for (const e of w.events) if (e === 'S:vent0' || e === 'S:vent1') { if (w.tVent == null) w.tVent = tms - flipAt; }
     for (const e of w.events) if (e.startsWith('S:') && NAMED.has(e.slice(2))) {
       let s = e.slice(2);
