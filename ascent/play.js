@@ -250,8 +250,9 @@ const SIM = (function () {
     // (pad-div, 2026-12-08, the launch pad re-divided) LOX_ARRIVE: the speed range the LOX line's end gives a ball at the dome
     // hatch (it lets it go up the column at whatever that takes); the hatch holds a ball HATCH_HOLD (unlit) or HATCH_UP_HOLD
     // (lit, then the way up) and kicks it out at HATCH_KICK; the flame pit takes a ball slower than PIT_V and holds it PIT_HOLD;
-    // a kickback's gate lets the ball it kicked back out for KB_GATE_T
-    LOX_ARRIVE: [140, 260], HATCH_OPEN_T: 1.5, VALVE_KICK: 0.6, VALVE_TWIST: 0.45, HATCH_HOLD: 0.6, HATCH_UP_HOLD: 0.45, HATCH_KICK: [230, 20], PIT_V: 260, PIT_HOLD: 0.8, KB_GATE_T: 0.5,
+    // (a kickback's gate lets the ball it kicked back out for KB_GATE_T: pad-div defined it here too, at the same 0.5; lacerta-div
+    // keeps the one above, so that one number is the gate's)
+    LOX_ARRIVE: [140, 260], HATCH_OPEN_T: 1.5, VALVE_KICK: 0.6, VALVE_TWIST: 0.45, HATCH_HOLD: 0.6, HATCH_UP_HOLD: 0.45, HATCH_KICK: [230, 20], PIT_V: 260, PIT_HOLD: 0.8,
     MENU_HOLD: 2.6,       // the simulator holds the ball this long while its mission menu is open (SCOOP_HOLD otherwise)
     MIS_CLOCK: 10,        // grade 2: seconds for the second part, once the first is done (missed: back to the first)
     // (2026-12-06, the owner: Life support's canister clock starts when the ball is back at the flippers, not at the fifth
@@ -2127,11 +2128,13 @@ const SIM = (function () {
     wall(L.concat(cap.slice(1, -1)).concat(Rt.slice().reverse()), { fl: 0, draw: false, rad: 5, kind: 'chute', id });
     return { L, R: Rt, cap };
   }
-  function kbGates(room, ly) {
-    const y0 = ROOMS[room].y0, inner = HOUSE_ROOMS.includes(room) ? HOUSE_POST : 88, out = [];
-    KICKS.forEach((Q, k) => { if (Q.room !== room) return; const xw = Q.side === 0 ? ROOMS[room].xl : 600 - ROOMS[room].xr, a = xw + 1, b = inner - 1;
+  // (lacerta-div: the launch pad's gates are built here too, as its model had them: from the wall's line to 88, inset 0, inner 88;
+  // G.inset is kept for the drawing, which carries the posts into the walls only where the physics' ends stand off them)
+  function kbGates(room, ly, inset = 1, inner = HOUSE_ROOMS.includes(room) ? HOUSE_POST : 88) {
+    const y0 = ROOMS[room].y0, out = [];
+    KICKS.forEach((Q, k) => { if (Q.room !== room) return; const xw = Q.side === 0 ? ROOMS[room].xl : 600 - ROOMS[room].xr, a = xw + inset, b = inner - inset;
       const cx = Q.side === 0 ? (a + b) / 2 : 600 - (a + b) / 2; gate(cx, y0 + ly, [0, 1], (b - a) / 2, room, 0);
-      const G = GATES[GATES.length - 1]; G.open = (w) => w.t - w.kickT[k] < K.KB_GATE_T; G.kick = k; out.push(GATES.length - 1); });
+      const G = GATES[GATES.length - 1]; G.open = (w) => w.t - w.kickT[k] < K.KB_GATE_T; G.kick = k; G.inset = inset; out.push(GATES.length - 1); });
     return out;
   }
   // (the plunger's exit flap went on 2026-12-01: the tube hands the ball straight to the running track)
@@ -2366,9 +2369,7 @@ const SIM = (function () {
     // KICKBACKS BEHIND GATES (pad-div, 2026-12-08, Space Cadet's lower third): a flap across each outlane's top. It lets a ball
     // in, and out again only the ball its kickback has just thrown back up (GATES' `open`, the one new thing a gate can have:
     // while it says so, the flap swings both ways). The flipper house's walls are not touched
-    ENG.kbGates = [];
-    KICKS.forEach((Q, k) => { if (Q.room !== 3) return; gate((Q.x0 + Q.x1) / 2, E3(EP.kbGateY), [0, 1], (Q.x1 - Q.x0) / 2, 3, 0);
-      GATES[GATES.length - 1].open = (w) => w.t - w.kickT[k] < K.KB_GATE_T; GATES[GATES.length - 1].kick = k; ENG.kbGates.push(GATES.length - 1); });
+    ENG.kbGates = kbGates(3, EP.kbGateY, 0, 88);      // (lacerta-div: the one gate builder, kbGates)
     ENG.deckPoly = ENG.rim.concat(ENG.top.slice().reverse());
     const onDeck = (r, i) => inPoly(r.X[i], r.Y[i], ENG.deckPoly);
     const firstOn = (r) => { for (let i = 0; i < r.n; i++) if (onDeck(r, i)) return r.S[i]; return r.L; };
@@ -2491,6 +2492,9 @@ const SIM = (function () {
 
   // (trio-div) the capsule's kickbacks behind gates
   CAP.kbGates = CP.trio ? kbGates(5, CP.trio.kbGateY) : [];
+  // (lacerta-div) how each room's kickback gates are drawn (render3d's kickbackGate): 'flap' where kbGates built one, 'boom' in the
+  // divided gym (its striped booms), null in the tank (its gate is the suit bank) and in an undivided gym
+  const KB_LOOK = ROOMS.map((_, r) => (GATES.some((G) => G.kick != null && G.room === r) ? 'flap' : r === 0 && GP.div ? 'boom' : null));
   // ---------- the gym's gate: a steel door across the ramp's mouth, post to post ----------
   // While it stands the ball bounces off it (a wall that is there or not by the run's state, like the
   // flaps above, which are there or not by the ball's direction). Three drills drop it, each its own
@@ -2932,12 +2936,40 @@ const SIM = (function () {
   const ventTurn = (w, k) => Math.floor((w.t - k * K.VENT_PER / 2) / K.VENT_PER);
   const ventLit = (w, k) => (w.t - k * K.VENT_PER / 2 - ventTurn(w, k) * K.VENT_PER) < K.VENT_LIT && w.g.E.ventUsed[k] !== ventTurn(w, k);
   const SIDE = ['left', 'right'];
+  // KICKBACKS BEHIND GATES, ONE MECHANISM FOR EVERY ROOM (lacerta-div, 2026-12-08). The six models built it three ways: the kit
+  // rooms' g.kick, the tank's g.tkick (pool-div) and the gym's g.kickG (gym-div). Each room's rule is now one entry of KB, and the
+  // kickback code (kickbacks), the arming (kbArm), the lamps and the gates' drawing (render3d's kickbackGate) all read it.
+  //   key    the room's pair of 'ready' flags in the game state (the kit rooms share one pair); null: no pair
+  //   on(r)  whether the pair is in force; off, the room's kickbacks are always ready (the hall, a training centre, always is)
+  //   miss   what an outlane does with a ball when its side is not ready: the gym loses the ball, the tank drops it under the apron
+  //          and down the drain chute to the gym (tankOut), a kit room drains it to the room below (roomDrain)
+  //   fire   what firing one counts and says; it is then used up until its room's targets arm it again
+  // Which targets arm which side stays with the targets (kbArm's callers): the gym's pennants the left and its weight rack the
+  // right, and every ball both; the tank's suit bank both, and the ball coming up into the tank both; the kit rooms' arm banks,
+  // skill shot, bolts and D O C K lanes, and a new ball's first flip. The gates themselves: kbGates (a one-way flap across the
+  // outlane's top, GATES' `open`) in the hall, the launch pad, the fuel tanks and the capsule; the gym's is a boom drawn over the
+  // outlane, the tank's is its suit bank (KICK lamps only). KB_LOOK says which, for the drawing.
+  const KB = [
+    { key: 'kickG', on: () => GP.div && K.GYM_KICK === 'gate',
+      miss: (w) => { w.stats.gymOut++; w.stats.footDrains++; shot(w, 'foot'); loseBall(w, 'drain'); },
+      fire: (w, sd) => { w.stats.gymKicks++; note(w, 'Kickback, ' + SIDE[sd] + ': its gate shuts', 'warn'); } },
+    { key: 'tkick', on: () => !!K.TKICK, miss: (w, sd) => tankOut(w, sd),
+      fire: (w, sd) => { w.stats.tkUsed = (w.stats.tkUsed || 0) + 1; note(w, 'Kickback, ' + SIDE[sd] + ': used', 'warn'); } },
+    { key: null, on: () => false }].concat([3, 4, 5].map(() => (
+    { key: 'kick', on: (r) => KIT[r], miss: (w) => { w.stats.E.outDrains++; roomDrain(w); },
+      fire: (w, sd) => { w.stats.E.kicks++; note(w, 'Kickback, ' + SIDE[sd] + ': used', 'warn'); } })));
+  // the ready pair room r's kickbacks read now, or null (always ready)
+  const kbPair = (w, r) => (KB[r] && KB[r].key && KB[r].on(r) ? w.g[KB[r].key] : null);
+  // is kickback k ready (it will fire)?
+  const kbReady = (w, k) => { const P = kbPair(w, KICKS[k].room); return !P || !!P[KICKS[k].side]; };
+  // arm room r's kickback on side sd (-1: both); returns how many of them were not ready before
+  function kbArm(w, r, sd) { const P = w.g[KB[r].key]; let n = 0; for (const s2 of sd < 0 ? [0, 1] : [sd]) { if (!P[s2]) n++; P[s2] = 1; } return n; }
   const LVL_PTS = [300, 600, 1000, 1500, 2000];               // a bumper hit in the engines, by the bumpers' level
   const SKILL_GAUGE = 3;                                       // the gauge lit for the skill shot: the right one, 12 ms from the left cradle
                                                                // (the held ball's), the hardest of the four from there
   function armKick(w, side) {
-    const g = w.g; if (g.kick[side]) return false;
-    g.kick[side] = 1; w.stats.E.kickArms++; note(w, 'Kickback armed, ' + SIDE[side], 'score'); ev(w, 'bank'); return true;
+    if (!kbArm(w, 3, side)) return false;      // (the kit rooms share one pair: room 3's entry names it)
+    w.stats.E.kickArms++; note(w, 'Kickback armed, ' + SIDE[side], 'score'); ev(w, 'bank'); return true;
   }
   // the engines' bumpers: points by the level the I G N lanes have raised them to; a turbopump spins PUMP_SPIN s
   function hitBumperE(w, i) {
@@ -3105,8 +3137,8 @@ const SIM = (function () {
   function dockSet(w) {
     const g = w.g, C = g.C; C.dock = [0, 0, 0, 0]; C.dockSets++; C.dockT = w.t; w.stats.E.dockSets++; score(w, K.DOCK_PTS); ev(w, 'bank');
     if (K.DOCK_WIN === 'level') { C.thrLv = Math.min(3, (C.thrLv || 0) + 1); note(w, 'D O C K  thrusters ' + [1, 2, 3, 5][C.thrLv] + 'x', 'score'); return; }
-    const was = g.kick.slice(); g.kick = [1, 1]; w.stats.E.dockKicks += (was[0] ? 0 : 1) + (was[1] ? 0 : 1);
-    note(w, was[0] && was[1] ? 'D O C K  ' + fmt(K.DOCK_PTS) : 'D O C K  docking clamps: kickbacks armed', 'score');
+    const n = kbArm(w, 5, -1); w.stats.E.dockKicks += n;
+    note(w, !n ? 'D O C K  ' + fmt(K.DOCK_PTS) : 'D O C K  docking clamps: kickbacks armed', 'score');
   }
   // MODEL B (pass 3): the docking ramp lit, the next shot, while what the D O C K lanes give is worth having
   function dockLit(w) { const g = w.g; if ((!DOCKR && DPORT < 0) || w.phase !== 'play' || !g.C) return false; return K.DOCK_WIN === 'level' ? (g.C.thrLv || 0) < 3 : !!g.kick && (!g.kick[0] || !g.kick[1]); }
@@ -3209,14 +3241,14 @@ const SIM = (function () {
       if (GP.div && B.room === 0) {
         if (B.key === 'vault') { score(w, 5000); note(w, 'The whole vault  10,000', 'score'); return; }
         const sd = B.key === 'pennants' ? 0 : 1;
-        if (K.GYM_KICK === 'gate' && !w.g.kickG[sd]) { w.g.kickG[sd] = 1; note(w, (sd ? 'Weight rack' : 'Pennants') + ' down: ' + SIDE[sd] + ' kickback armed', 'score'); ev(w, 'kickArm'); }
+        if (K.GYM_KICK === 'gate' && kbArm(w, 0, sd)) { note(w, (sd ? 'Weight rack' : 'Pennants') + ' down: ' + SIDE[sd] + ' kickback armed', 'score'); ev(w, 'kickArm'); }
         else note(w, (sd ? 'Weight rack' : 'Pennants') + ' down  5,000', 'score');
         return;
       }
       // the tank's tool bank (its backstroke flags) and the hall's flags: mission parts too
       if (B.key === 'backstroke') mis(w, 1, 'bank'); else if (B.key === 'flags') mis(w, 2, 'flags');
       // (pool-div) the suit checked: both of the tank's kickbacks armed, as Space Cadet's hazard banks arm its kickbacks
-      if (B.key === 'suit') { const a = !w.g.tkick[0] || !w.g.tkick[1]; w.g.tkick = [1, 1]; w.stats.tkArms = (w.stats.tkArms || 0) + 1; note(w, a ? 'Suit checked: kickbacks armed' : 'Suit checked  5,000', 'big'); return; }
+      if (B.key === 'suit') { const a = kbArm(w, 1, -1) > 0; w.stats.tkArms = (w.stats.tkArms || 0) + 1; note(w, a ? 'Suit checked: kickbacks armed' : 'Suit checked  5,000', 'big'); return; }
       const d = DRILLS.findIndex((q) => q.bank === b);
       if (d >= 0) note(w, DRILLS[d].name + ' down  5,000', 'score');      // (the gym's banks: the gate is the missions' since 2026-12-01)
       else {
@@ -3316,7 +3348,7 @@ const SIM = (function () {
     if (w.phase === 'held' && (L || R)) {
       w.phase = 'play'; w.g.inPlay = true; w.ax = w.x; w.ay = w.y; w.at = w.t; ev(w, 'launch');
       // in a kit room a new ball's first flip starts its ball save and its skill shot (a saved ball gets neither again)
-      const g = w.g; if (KIT[w.room]) { if (g.saveArm) { g.saveArm = false; g.saveUntil = w.t + K.BALL_SAVE; if (K.KICK_NEW) g.kick = [1, 1]; if (K.POST_NEW && !g.post) { g.post = true; g.postHit = false; } } if (g.E.skillArm) { g.E.skillArm = false; g.E.skillUntil = w.t + K.SKILL_T; } }
+      const g = w.g; if (KIT[w.room]) { if (g.saveArm) { g.saveArm = false; g.saveUntil = w.t + K.BALL_SAVE; if (K.KICK_NEW) kbArm(w, 3, -1); if (K.POST_NEW && !g.post) { g.post = true; g.postHit = false; } } if (g.E.skillArm) { g.E.skillArm = false; g.E.skillUntil = w.t + K.SKILL_T; } }
     }
     // a flip in the gym moves the lit top lanes, left or right (climb's lane change); in the gym it works
     // while the ball waits at the plunger and while it rides up the tube too, so a launch can be steered
@@ -3734,7 +3766,7 @@ const SIM = (function () {
       const k = r === RAMP_P ? 1 : 0;
       w.stats.necks[k]++; score(w, k === 0 ? 5000 : 10000);
       note(w, k === 0 ? 'Up into the tank' : 'Up into the simulator hall', 'big'); ev(w, 'neck'); shot(w, 'neck');
-      if (k === 1) mis(w, 1, 'up'); else { mis(w, 0, 'up'); g.tkick = [1, 1]; }      // (pool-div: into the tank, its kickbacks ready)
+      if (k === 1) mis(w, 1, 'up'); else { mis(w, 0, 'up'); kbArm(w, 1, -1); }      // (pool-div: into the tank, its kickbacks ready)
       // the gym's jackpot, lit by its two standups: the neck scores double, once
       if (k === 0 && g.jack) { g.jack = false; g.marks = [0, 0]; g.jackSets++; score(w, 5000); note(w, GP.div ? 'Rope jackpot  10,000' : 'Neck jackpot  10,000', 'big'); }
       const v = Math.max(160, Math.min(360, sp)) * jit(w, 0.1);
@@ -4071,21 +4103,10 @@ const SIM = (function () {
     for (let k = 0; k < KICKS.length; k++) {
       const Q = KICKS[k];
       if (Q.room === w.room && w.y > Q.y && w.x > Q.x0 && w.x < Q.x1 && w.vy > -50) {
-        if (KIT[Q.room]) {
-          if (!w.g.kick[Q.side]) { w.stats.E.outDrains++; roomDrain(w); return true; }
-          w.g.kick[Q.side] = 0; w.stats.E.kicks++; note(w, 'Kickback, ' + SIDE[Q.side] + ': used', 'warn');
-        } else if (Q.room === 1 && K.TKICK) {
-          // (pool-div) THE TANK's kickbacks, behind their gates: each is ready as the ball comes up into the tank, fires once and
-          // is used up; the suit bank arms both again. Not ready, its gate stays shut and the outlane drops the ball under the
-          // apron, out through the drain chute, down to the gym (a fall, as down the middle)
-          if (!w.g.tkick[Q.side]) { tankOut(w, Q.side); return true; }
-          w.g.tkick[Q.side] = 0; w.stats.tkUsed = (w.stats.tkUsed || 0) + 1; note(w, 'Kickback, ' + SIDE[Q.side] + ': used', 'warn');
-        }
-        // (gym-div) the gym's kickbacks behind their gates: armed, it fires and its gate shuts; not armed, the outlane loses it
-        if (Q.room === 0 && GP.div && K.GYM_KICK === 'gate') {
-          if (!w.g.kickG[Q.side]) { w.stats.gymOut++; w.stats.footDrains++; shot(w, 'foot'); loseBall(w, 'drain'); return true; }
-          w.g.kickG[Q.side] = 0; w.stats.gymKicks++; note(w, 'Kickback, ' + SIDE[Q.side] + ': its gate shuts', 'warn');
-        }
+        // (lacerta-div: every room's rule is KB's: the kit rooms', the tank's (pool-div: ready as the ball comes up into the tank,
+        // not ready its outlane drops the ball down the drain chute to the gym) and the gym's (gym-div: not ready, it is lost))
+        const P = kbPair(w, Q.room);
+        if (P) { if (!P[Q.side]) { KB[Q.room].miss(w, Q.side); return true; } P[Q.side] = 0; KB[Q.room].fire(w, Q.side); }
         w.kickT[k] = w.t; w.stats.kicks = (w.stats.kicks || 0) + 1;
         w.x = Q.x; w.y = Q.y; w.vx = (Q.side === 0 ? 1 : -1) * K.KICK_VX * jit(w, 0.3); w.vy = -K.KICK_V * jit(w, 0.05);
         w.ax = w.x; w.ay = w.y; w.at = w.t; score(w, 100); ev(w, 'kick'); shot(w, 'kick');
@@ -4305,7 +4326,7 @@ const SIM = (function () {
     const g = w.g;
     if (g.stage === 0) toPlunger(w); else holdBall(w, w.room);
     g.o2 = K.O2_MAX; g.lowWarned = false; g.saveArm = true; g.E.skillArm = true;
-    g.kickG = [1, 1];      // (gym-div: Space Cadet arms its kickbacks with every ball)
+    kbArm(w, 0, -1);      // (gym-div: Space Cadet arms its kickbacks with every ball)
   }
   // The stages, one machine each (the owner's long game, 2026-11-28). A stage finished is a rank earned for good: a new
   // game starts at the stage it ended in, never further back. Only the training centre is built.
@@ -4369,7 +4390,7 @@ const SIM = (function () {
 
   return { K, DT, FL, SEG, CIRC, RAILS, TUBE, RAMP_G, RAMP_P, LOAD, RAMPS, DRAW, ROOMS, NECKS, BELTS, BUMPERS, WEIGHTS, PENNANTS, DROPS, BANKS, STANDS, MARKS,
     WATER, VENTS, CF, HATCH, SAUCERS, CANS, SLINGS, GUIDES, FOOTS, TOP_Y, FOOT_Y,
-    PIN_FOOT, HOUSE, HOUSE_ROOMS, HOUSE_PAD, INLANES, OUTLANES, KICKS, DEFLECT, GATES, LANE_X, LANE_Y, LANES, BACKSTROKE, FLAGS,
+    PIN_FOOT, HOUSE, HOUSE_ROOMS, HOUSE_PAD, INLANES, OUTLANES, KICKS, KB_LOOK, kbReady, DEFLECT, GATES, LANE_X, LANE_Y, LANES, BACKSTROKE, FLAGS,
     create, clone, setKeys, setPlunger, launch, tick, steps, stepOnce, railPos, roomOf, heightM, fmt, beatText, roomText, engTask, nextDrillR,
     canLit, ventOn, cupPos, cupVel, cupNear, wrapA, toPlunger, DRILLS, DOOR_SEG, gateOpen, drillsDone,
     DRILLS_T, HATCH_SEG, HATCH_Y, hatchOpen, drillsDoneT, HUNG_BUOY, extraLit, STAGES,

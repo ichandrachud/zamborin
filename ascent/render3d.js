@@ -2038,8 +2038,43 @@ function* createGen(o, CS) {
   // flap itself, in the door's red with lit heads on its posts: THE TOWER DOOR)
   // (pad-div: the vent stack's kicker's flap, where it lets the ball out onto the skirt)
   const onDeckFlap = (G) => (ENGm && G.rail != null && G.rail === SIM.STACK_UP.id ? ENGm.deck : 0);
+  // KICKBACK GATES, DRAWN IN ONE PLACE (lacerta-div, 2026-12-08): every room's kickback gate is built here, in its room's look
+  // (SIM.KB_LOOK; the rule is play.js's KB, one for every room). A FLAP: the one-way flap across the outlane's top (kbGates), in
+  // chrome as the room's other low flaps (its bar 32 up, 26 long); the gates' code below swings it. (trio-div: where the physics'
+  // ends stand 1 off the walls, G.inset, its posts go 2.9 further out, into the walls, so a ball rolling down against a wall does
+  // not pass through one: at the physics' ends they stood 2.8 into it (bt-bots, the fuel tanks); the wire and the flap reach the
+  // walls with them. The launch pad's run to the walls' lines, as its model drew them.) A BOOM (gym-div): a striped boom on a post
+  // at the cabinet's side, up (open) while its kickback is ready, down across the lane (shut) once it has saved a ball; above a
+  // ball (it passes under); a lamp on the post, green or red (kickbackGateTick). The room bakes the post into its own moulding
+  // (post). The tank has none: its gate is the suit bank, and its KICK lamps say. The finishing kit builds them into the slings'
+  // moulding here.
+  function kickbackGate(k, post) {
+    const Q = SIM.KICKS[k], look = SIM.KB_LOOK ? SIM.KB_LOOK[Q.room] : null;
+    if (look === 'flap') {
+      const G = SIM.GATES.find((q) => q.kick === k), ex = G.inset ? 2.9 : 0, eL = Math.hypot(G.b[0] - G.a[0], G.b[1] - G.a[1]), eu = [(G.b[0] - G.a[0]) / eL, (G.b[1] - G.a[1]) / eL];
+      const g = hinged(G.a[0] - eu[0] * ex, G.a[1] - eu[1] * ex, G.b[0] + eu[0] * ex, G.b[1] + eu[1] * ex, 32, 26, std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 }), 0, 1.9); g.G = G; return g;
+    }
+    if (look === 'boom') {
+      const px = Q.side ? Q.x1 - 2.5 : Q.x0 + 2.5, py = Q.y - 36, hB = 36, len = Q.x1 - Q.x0 - 6;
+      post(roundPoly([[px - 2.4, py - 2.4], [px + 2.4, py - 2.4], [px + 2.4, py + 2.4], [px - 2.4, py + 2.4]], 1.2, 4), 0, hB + 3, 1);
+      const piv = new Group(); piv.position.set(WX(px), hB, WZ(py)); scene.add(piv);
+      const bc = cv(256, 16), bg = bc.getContext('2d'); for (let k2 = 0; k2 < 8; k2++) { bg.fillStyle = k2 % 2 ? '#F4F1EA' : '#C8302A'; bg.fillRect(k2 * 32, 0, 32, 16); }
+      const arm = new Mesh(new RoundedBoxGeometry(len, 3.4, 3.4, 2, 1.4), std({ map: ctex(bc), roughness: 0.4 })); arm.position.x = (Q.side ? -1 : 1) * len / 2; piv.add(arm);
+      const lampM = new MeshBasicMaterial({ color: new Color('#57D38C').multiplyScalar(0.3), toneMapped: false }), lmp = new Mesh(new SphereGeometry(2.6, 12, 8), lampM); lmp.position.set(WX(px), hB + 5, WZ(py)); scene.add(lmp);
+      inv('moving', px, py, 'kickback gate');
+      return { Q, k, piv, lampM, a: 0, side: Q.side };
+    }
+    return null;
+  }
+  // a boom's swing (0.3 s) and its lamp, each frame
+  function kickbackGateTick(B, w, rdt) {
+    const armed = SIM.kbReady(w, B.k), tgt = armed ? 1 : 0;
+    B.a = REDUCED ? tgt : B.a + clamp(tgt - B.a, -rdt / 0.3, rdt / 0.3);
+    B.piv.rotation.z = (B.side ? -1 : 1) * B.a * 1.35; B.lampM.color.set(armed ? '#57D38C' : '#E0574A').multiplyScalar(armed ? 1.1 : 0.9);
+  }
   // (2026-12-05: and the pump line's end flap, on the fuel deck, is the ice run's: THE ICE RUN's END)
   for (const G of SIM.GATES) { if (TNKm && G.rail != null && (G.rail === SIM.FEED_DOWN.id || G.rail === SIM.PUMP.id)) continue;
+    if (G.kick != null) { const g = kickbackGate(G.kick); if (g) gates.push(g); continue; }      // (lacerta-div: drawn in one place)
     // (2026-12-05: where a ball rolls on under the bar (its floor, the hall's deck), the bar is 2 higher and the flap 2 longer: at 30
     // over its floor the ball's top, 30 up, stood 1.4 into the bar. Not across a ride that ends higher, over the line (the gym ramp's
     // end, at 30: its ball sits on the bar), nor under a raised floor (the tank's gantry, the fuel deck), where no ball comes)
@@ -2052,11 +2087,7 @@ function* createGen(o, CS) {
     // (and its bar 39 up, the flap 33 long: the ball comes down the chute's last slope under it, its top up to 36.2 there)
     // (pass 7, 2026-12-06: the chute now eases onto the floor before its end (SIM rail's run-out, CP.dramp.run), so the ball
     // rolls out on the floor under it: its bar 32 up and the flap 26 long, as the room's other low flaps; tools barclear7.js)
-    // (trio-div, 2026-12-08: a kickback's gate runs wall to wall across its outlane, the physics' ends 1 off each wall; its posts
-    // go 2.9 further out, into the walls, so a ball rolling down against a wall does not pass through one: at the physics' ends
-    // they stood 2.8 into it (bt-bots, the fuel tanks); the wire and the flap reach the walls with them)
-    const ex = G.kick != null ? 2.9 : 0, eL = Math.hypot(G.b[0] - G.a[0], G.b[1] - G.a[1]), eu = [(G.b[0] - G.a[0]) / eL, (G.b[1] - G.a[1]) / eL];
-    const dk = onDeckFlap(G), g = hinged(G.a[0] - eu[0] * ex, G.a[1] - eu[1] * ex, G.b[0] + eu[0] * ex, G.b[1] + eu[1] * ex, dk ? 33 : low || chuteEnd ? 32 : 30, dk ? 27 : low || chuteEnd ? 26 : 24, chuteEnd ? std({ color: 0x1F5A63, roughness: 0.4, metalness: 0.25 }) : std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 }), hall ? HPm.deck : dk || 0, pr); g.G = G; if (chuteEnd) g.out = SIM.DOCKR; gates.push(g); }
+    const dk = onDeckFlap(G), g = hinged(G.a[0], G.a[1], G.b[0], G.b[1], dk ? 33 : low || chuteEnd ? 32 : 30, dk ? 27 : low || chuteEnd ? 26 : 24, chuteEnd ? std({ color: 0x1F5A63, roughness: 0.4, metalness: 0.25 }) : std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 }), hall ? HPm.deck : dk || 0, pr); g.G = G; if (chuteEnd) g.out = SIM.DOCKR; gates.push(g); }
   // across the neck's ramp, over the flap: the ball pushes it up the ramp (and back, if it rolls back)
   let neckGate = null;
   {
@@ -7414,16 +7445,8 @@ function* createGen(o, CS) {
         inv('guide', c[0], c[1], 'vaulting box'); }
       // ---- THE KICKBACKS' GATES: in each outlane over its kickback, a striped boom on a post at the cabinet's side, up (open)
       // while the kickback is armed, down across the lane (shut) once it has saved a ball; above a ball (it passes under) ----
-      GYMB.booms = SIM.KICKS.filter((Q) => Q.room === 0).map((Q) => {
-        const px = Q.side ? Q.x1 - 2.5 : Q.x0 + 2.5, py = Q.y - 36, hB = 36, len = Q.x1 - Q.x0 - 6;
-        fp(goldL, roundPoly([[px - 2.4, py - 2.4], [px + 2.4, py - 2.4], [px + 2.4, py + 2.4], [px - 2.4, py + 2.4]], 1.2, 4), 0, hB + 3, 1);
-        const piv = new Group(); piv.position.set(WX(px), hB, WZ(py)); scene.add(piv);
-        const bc = cv(256, 16), bg = bc.getContext('2d'); for (let k = 0; k < 8; k++) { bg.fillStyle = k % 2 ? '#F4F1EA' : '#C8302A'; bg.fillRect(k * 32, 0, 32, 16); }
-        const arm = new Mesh(new RoundedBoxGeometry(len, 3.4, 3.4, 2, 1.4), std({ map: ctex(bc), roughness: 0.4 })); arm.position.x = (Q.side ? -1 : 1) * len / 2; piv.add(arm);
-        const lampM = new MeshBasicMaterial({ color: new Color('#57D38C').multiplyScalar(0.3), toneMapped: false }), lmp = new Mesh(new SphereGeometry(2.6, 12, 8), lampM); lmp.position.set(WX(px), hB + 5, WZ(py)); scene.add(lmp);
-        inv('moving', px, py, 'kickback gate');
-        return { Q, piv, lampM, a: 0, side: Q.side };
-      });
+      // (lacerta-div: built by kickbackGate, the one place every room's kickback gate is drawn; the post in the room's gold)
+      GYMB.booms = SIM.KICKS.map((Q, k) => (Q.room === 0 ? kickbackGate(k, (poly, y0, y1, bev) => fp(goldL, poly, y0, y1, bev)) : null)).filter(Boolean);
     } else {
     // ======== THE BALCONY: a cream wall, its dado band, its walkway; the pier at its top ========
     fp(cream, GS.balcony, 0, DK - 4, 2.5);
@@ -7694,9 +7717,7 @@ function* createGen(o, CS) {
       ck.armMat.emissiveIntensity = 0.6 * u; const v = lit ? (part === 'up' ? br : 0.6) : 0.12;
       ck.ringMat.emissiveIntensity = 0.15 + 1.3 * v + 1.5 * u; ck.glow.material.opacity = 0.35 * v + 0.4 * u; }
     // the kickbacks' gates: up while armed, down across the outlane once used (it swings in 0.3 s); its lamp green or red
-    for (const B of GYMB.booms || []) { const armed = g.kickG && g.kickG[B.side], tgt = armed ? 1 : 0;
-      B.a = REDUCED ? tgt : B.a + clamp(tgt - B.a, -rdt / 0.3, rdt / 0.3);
-      B.piv.rotation.z = (B.side ? -1 : 1) * B.a * 1.35; B.lampM.color.set(armed ? '#57D38C' : '#E0574A').multiplyScalar(armed ? 1.1 : 0.9); }
+    for (const B of GYMB.booms || []) kickbackGateTick(B, w, rdt);
   };
 
 
@@ -8371,6 +8392,7 @@ function* createGen(o, CS) {
     G.flags = SIM.FLAGS.map((T) => add({ shape: 'tri', x: 503, y: T[1], ang: 0, sz: 8, col: CRM, light: 26, key: 'flag' }));
     G.flagRoute = rt(chevs(add, [330, 800], [500, 650], 168, 2, 40, DRILL.amber, 'flag shot', TCH));      // (168: at 150 its second lay on RE-ENTRY's grade)
     G.stars = SIM.INLANES.filter((p) => p.room === 2).map((p) => add({ shape: 'star', x: p.x, y: p.y - 12, r: 9, col: CRM, light: 30, key: 'inlane' }));
+    G.kickIdx = SIM.KICKS.map((Q, i) => (Q.room === 2 ? i : -1)).filter((i) => i >= 0);      // (lacerta-div: not 2, 3: the tank has kickbacks now)
     G.kick = SIM.OUTLANES.filter((p) => p.room === 2).map((p) => { const o = add({ shape: 'shield', x: p.x, y: 852, r: 8, col: CRM, light: 30, key: 'kickback' }); label('KICK', p.x, 873, 5.6, 'center'); return o; });
     // ---- the mission board, low on the console ----
     // (2026-12-02: two either side of the way up's arrows, which ran through the middle of it, over the clock and two names;
@@ -8396,7 +8418,7 @@ function* createGen(o, CS) {
       canSet(G.can, set, w, t); if (G.o2) o2Set(G.o2, set, w);
       for (let i = 0; i < 3; i++) set(G.flags[i], w.drops[9 + i] ? (part === 'flag' ? 0.3 * br : 0) : 1);
       misBoardSet(G.board, set, w, 2, br);
-      for (let k2 = 0; k2 < 2; k2++) { set(G.stars[k2], t - w.rollT[12 + k2] < 1.0 ? 1 : 0); set(G.kick[k2], t - w.kickT[2 + k2] < 0.5 ? 1 : 0.28); }
+      for (let k2 = 0; k2 < 2; k2++) { set(G.stars[k2], t - w.rollT[12 + k2] < 1.0 ? 1 : 0); set(G.kick[k2], t - w.kickT[G.kickIdx[k2]] < 0.5 ? 1 : 0.28); }
       set(G.foot, w.room === 2 && w.phase === 'play' ? 0.5 : 0);
     };
   }
