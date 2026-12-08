@@ -547,7 +547,10 @@ if (S.HP.glane) {
 // to a ball from out in the hall, and the three cleared raise the points multiplier
 if (S.BANKS.some((b) => b.key === 'warn')) {
   const B = S.BANKS.find((b) => b.key === 'warn'); let down = 0;
-  for (const id of B.ids) { const T = S.DROPS[id], w = at(T[0] + T[5] * 45, T[1] + T[6] * 45, -T[5] * 600, -T[6] * 600); run(w, 0.4, (q) => !q.drops[id]); if (!w.drops[id]) down++; }
+  // (each ball rolls at its target along the line from the hall's right flipper, not along the target's own normal: a check that
+  // took its approach from the part could not see the part turned the wrong way, and its null passed)
+  const RF = S.FL.find((f) => f.room === 2 && f.side === 'R');
+  for (const id of B.ids) { const T = S.DROPS[id], dx = RF.px - T[0], dy = RF.py - T[1], dl = Math.hypot(dx, dy), ux = dx / dl, uy = dy / dl, w = at(T[0] + ux * 60, T[1] + uy * 60, -ux * 600, -uy * 600); run(w, 0.4, (q) => !q.drops[id]); if (!w.drops[id]) down++; }
   const w = at(300, 500); B.ids.forEach((id) => R.hitDrop(w, id));
   ok(down === 3 && w.g.E.multI === 1 && w.notes.some((n) => /Warning lights out/.test(n.text)), 'the warning lights: each goes down to a ball from out in the hall (' + down + ' of 3); the three down: points 2x'); }
 { // Centrifuge: three loops
