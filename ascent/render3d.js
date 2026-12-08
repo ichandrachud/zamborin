@@ -644,7 +644,7 @@ function faceTex(kind) {
   const w = 256, h = 160, c = cv(w, h), g = c.getContext('2d');
   const F = { weight: ['#C8342A', '#6A150E', '#FFF1D8'], screen: ['#1D3B2B', '#0C1A12', '#57D38C'], suit: ['#F2EEE6', '#B9B2A4', '#C8301E'], hatch: ['#F2EEE6', '#B9B2A4', '#C8301E'],
     pennant: ['#2F6FE0', '#143A8A', '#FFF1D8'], mark: ['#FBF6EA', '#D9D0BD', '#C8301E'], markB: ['#3A7EE0', '#1D4A92', '#F4EFE6'], backstroke: ['#2E7FD0', '#164A8A', '#FFF1D8'], flag: ['#F2BE3A', '#B37A12', '#1C1C1E'],
-    umbilical: ['#3E8CFF', '#173E86', '#F2BE3A'], throttle: ['#D8DEE8', '#6E7888', '#1C1C1E'], vent: ['#3A414C', '#181C22', '#8FA0B4'], frame: ['#F2B43A', '#A8660E', '#3A2408'] }[kind];
+    umbilical: ['#3E8CFF', '#173E86', '#F2BE3A'], throttle: ['#D8DEE8', '#6E7888', '#1C1C1E'], vent: ['#3A414C', '#181C22', '#8FA0B4'], frame: ['#F2B43A', '#A8660E', '#3A2408'], warn: ['#E0402E', '#7A1810', '#FFD25A'] }[kind];
   const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, F[0]); gr.addColorStop(1, F[1]); g.fillStyle = gr; g.fillRect(0, 0, w, h);
   g.fillStyle = 'rgba(255,255,255,0.28)'; g.fillRect(0, 0, w, 12);
   g.fillStyle = F[2];
@@ -659,6 +659,9 @@ function faceTex(kind) {
   else if (kind === 'throttle') { g.fillRect(w * 0.18, h * 0.42, w * 0.64, h * 0.16); g.beginPath(); g.arc(w * 0.82, h * 0.5, 22, 0, Math.PI * 2); g.fill(); }
   // the fuel tanks' ring frames: a riveted frame band across amber (2026-12-02)
   else if (kind === 'frame') { g.fillRect(0, h * 0.4, w, h * 0.2); g.fillStyle = '#E8C070'; for (let x = 18; x < w; x += 34) { g.beginPath(); g.arc(x, h * 0.5, 5.5, 0, Math.PI * 2); g.fill(); } }
+  // (trio-div: the hall's warning lights: an amber triangle, a dark bar and dot in it)
+  else if (kind === 'warn') { g.beginPath(); g.moveTo(w / 2, 22); g.lineTo(w / 2 + 62, h - 22); g.lineTo(w / 2 - 62, h - 22); g.closePath(); g.lineJoin = 'round'; g.lineWidth = 10; g.strokeStyle = F[2]; g.stroke(); g.fill();
+    g.fillStyle = '#2A0A06'; g.fillRect(w / 2 - 6, 58, 12, 44); g.beginPath(); g.arc(w / 2, 116, 7, 0, Math.PI * 2); g.fill(); }
   else if (kind === 'vent') { for (let y = 24; y < h - 10; y += 22) { const sl = g.createLinearGradient(0, y, 0, y + 14); sl.addColorStop(0, F[2]); sl.addColorStop(1, '#2A3038'); g.fillStyle = sl; g.fillRect(16, y, w - 32, 12); } }
   else { g.fillRect(0, h * 0.62, w, h * 0.16); }
   return ctex(c);
@@ -738,6 +741,10 @@ function* createGen(o, CS) {
   const inv = (cat, x, y, what) => INV.push({ cat, x, y, what });
   // THE HALL as a building (2026-12-01): its control gallery's deck, its simulator ramp and capsule (play.js HP, HALL, SIMR)
   const HPm = SIM.HP && SIM.HALL && SIM.SIMR ? SIM.HP : null;
+  // (trio-div, 2026-12-08, the hall's model: the centrifuge's cup comes for the ball through a hole in the floor (play.js
+  // HP.cfHole), and the loop is a floor lane up the left wall to a kicker (HP.glane))
+  const CFHOLE = HPm && HPm.cfHole ? SIM.SAUCERS.find((q) => q.kind === 'cfcup') || null : null;
+  const GLANE = HPm && SIM.HALL.glane && SIM.LOOP.kicker ? SIM.HALL.glane : null;
   const HALL_PUMP_H = 26;      // the pump room's roof: under the loop's wire (its rails at 38 and over)
   // THE ENGINES as a building (2026-12-02): the tank skirt's deck, the dome, the vent stacks, the LOX line's fork (play.js EP, ENG)
   const ENGm = SIM.EP && SIM.ENG && SIM.LOX_DOWN && SIM.EP.deck ? SIM.EP : null;
@@ -1800,9 +1807,10 @@ function* createGen(o, CS) {
   // under the cup's sweep (CUP_BOT, the cup's underside; THE SIMULATOR HALL below) and its end is open, a tongue over the
   // cup; it hangs from two brackets on the left wall, nothing standing in the open floor under it)
   const CUP_BOT = HPm ? SIM.LOAD.Z[SIM.LOAD.n - 1] + 1 : 1e9;
-  plasticRamp(SIM.LOAD, SIM.LOAD.L, 'RIDE', { skirt: SIM.LOAD.solid ? SIM.LOAD.lowIn : 0, skirtOut: SIM.LOAD.solid ? SIM.LOAD.lowOut : null, lamps: HALLRAMP, mat: 'hall',
+  // (trio-div: none with the floor cup; the ramp is off the table in the physics, its index kept)
+  if (!CFHOLE) plasticRamp(SIM.LOAD, SIM.LOAD.L, 'RIDE', { skirt: SIM.LOAD.solid ? SIM.LOAD.lowIn : 0, skirtOut: SIM.LOAD.solid ? SIM.LOAD.lowOut : null, lamps: HALLRAMP, mat: 'hall',
     wallH: HPm ? (sv, h) => clamp(CUP_BOT - 4.5 - h, 0, 24) : null, hangers: HPm ? [SIM.LOAD.L * 0.6] : null, hangRoom: 2 });
-  solidRamp(SIM.LOAD, { plastic: 'both', endWall: !HPm, mat: 'hallWall' });
+  if (!CFHOLE) solidRamp(SIM.LOAD, { plastic: 'both', endWall: !HPm, mat: 'hallWall' });
 
   yield 0.266;
   // ============================================================
@@ -2055,7 +2063,29 @@ function* createGen(o, CS) {
     }
     return ctex(c);
   }
-  const HALL_GATE = (() => {
+  // (trio-div, 2026-12-08: with the floor cup there is no ramp to shut. The shutter's three lamps lie in the floor behind the
+  // hole instead, in an arc, the medals and the star as before and lit the same way (HG.lamps; HALLB draws the hole). The
+  // hole takes the ball shut or open: shut it gives it back, open the cup comes round for it. The way up's flasher stands on
+  // the G-lane's inner wall beside it)
+  function hallGateHole() {
+    const s = CFHOLE, LR = 10, RAD = 46;
+    const lamps = [235, 265, 295].map((deg, i) => {
+      const d = HG_ORDER[i], col = new Color(HALL_LAMP_COL[d]), a = deg * Math.PI / 180, x = s.x + Math.cos(a) * RAD, y = s.y + Math.sin(a) * RAD;
+      const lum = 0.2126 * col.r + 0.7152 * col.g + 0.0722 * col.b, dim = 0.165 / lum;
+      const mat = new MeshBasicMaterial({ map: hallIconTex(d), color: col.clone().multiplyScalar(dim), toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      const lens = new Mesh(flat(new CircleGeometry(LR, 40)), mat); lens.position.set(WX(x), 0.16, WZ(y)); scene.add(lens);
+      put('chrome', placed(flat(new RingGeometry(LR, LR + 1.6, 40)), x, y, 0.12));
+      const glow = new Mesh(flat(new PlaneGeometry(LR * 4.6, LR * 4.6)), new MeshBasicMaterial({ map: HALO, color: col.clone(), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
+      glow.position.set(WX(x), 1, WZ(y)); glow.renderOrder = 6; scene.add(glow);
+      inv('lamp', x, y, 'cup lamp');
+      return { d, sv: 1e9, mat, glow, wx: x, wy: y, h: 0.16, cur: 0, col, dim, lens, r: LR };
+    });
+    const comets = [0, 1, 2].map(() => [0, 1, 2, 3].map(() => { const m = new Mesh(flat(new PlaneGeometry(1, 1)), glowMat('#FFFFFF', 0)); m.renderOrder = 8; m.visible = false; scene.add(m); return m; }));
+    // the flasher: on the pump room's roof at its corner over the hole (on the G-lane's wall, a white dome there read as a
+    // second ball, as the gym's did in the air in 2026-11)
+    return { body: new Group(), lamps, shadow: { material: { opacity: 0 }, visible: false }, comets, setCut: () => {}, H: 0, rolled: 0, flash: [158, SIM.ROOMS[2].y0 + 178, HALL_PUMP_H], hole: true };
+  }
+  const HALL_GATE = CFHOLE ? hallGateHole() : (() => {
     const r0 = SIM.LOAD, t0 = r0.t0;
     const at = (sv) => { if (sv >= 0) return SIM.railPos(r0, sv); return [r0.X[0] + t0[0] * sv, r0.Y[0] + t0[1] * sv, 0]; };
     const S = []; for (let sv = HG_S0; sv <= HG_S1 + 0.1; sv += 4) S.push(sv);
@@ -2499,12 +2529,12 @@ function* createGen(o, CS) {
   // ============================================================
   // TARGETS: the weights and the pennants (drop banks), and the standups
   // ============================================================
-  const DROP_COL = { weight: '#C8342A', umbilical: '#3E8CFF', throttle: '#C4CAD4', frame: '#E8A21E' };     // a drop blade's plastic (faceTex's own)
+  const DROP_COL = { weight: '#C8342A', umbilical: '#3E8CFF', throttle: '#C4CAD4', frame: '#E8A21E', warn: '#E0402E' };     // a drop blade's plastic (faceTex's own)
   const FACES = { weight: faceTex('weight'), screen: faceTex('screen'), suit: faceTex('suit'), hatch: faceTex('hatch'), pennant: faceTex('pennant'), mark: faceTex('mark'), markB: faceTex('markB'), backstroke: faceTex('backstroke'), flag: faceTex('flag'),
-    umbilical: faceTex('umbilical'), throttle: faceTex('throttle'), vent: faceTex('vent'), gauge: dialTex(), frame: faceTex('frame') };
+    umbilical: faceTex('umbilical'), throttle: faceTex('throttle'), vent: faceTex('vent'), gauge: dialTex(), frame: faceTex('frame'), warn: faceTex('warn') };
   const frame3 = (T) => { let a = Math.atan2(T[3], T[2]); const zx = -Math.sin(a), zz = Math.cos(a); if (zx * T[5] + zz * T[6] < 0) a += Math.PI; return -a; };
   const drops = SIM.DROPS.map((T, i) => {
-    const [x, y, , , half] = T, kind = i < 3 ? 'weight' : ['pennant', 'pennant', 'backstroke', 'flag', 'umbilical', 'umbilical', 'throttle', 'frame'][SIM.BANKS.findIndex((b) => b.ids.indexOf(i) >= 0)];
+    const [x, y, , , half] = T, kind = i < 3 ? 'weight' : ['pennant', 'pennant', 'backstroke', 'flag', 'umbilical', 'umbilical', 'throttle', 'frame', null, 'warn'][SIM.BANKS.findIndex((b) => b.ids.indexOf(i) >= 0)];
     const dz = (SIM.BACKSTROKE || []).includes(T) && SIM.TP ? SIM.TP.deck : 0;      // (the tank's tool bank: on its gantry)
     const g = new Group(); g.position.set(WX(x), dz, WZ(y)); g.rotation.y = frame3(T); scene.add(g);
     const body = new Group(); g.add(body);
@@ -2535,7 +2565,8 @@ function* createGen(o, CS) {
       inv('moving', x, y, 'radio switch');
       return { g, body, p: 1, depth, kind: 'radio', faceMat: null, base: 0, radioLamp: lamp, radio: (SIM.RADIO || []).indexOf(T) };
     }
-    if (kind === 'weight' || kind === 'umbilical' || kind === 'throttle' || kind === 'frame') {
+    // (trio-div: the hall's warning lights, on the pump room's face, the same moulded blade: red, a warning triangle on its face)
+    if (kind === 'weight' || kind === 'umbilical' || kind === 'throttle' || kind === 'frame' || kind === 'warn') {
       // MOULDED (2026-11-30): a plastic blade with every edge rounded (the rounding catches the light along its top and
       // down its corners), its printed top toward the player, its face to the ball in the plastic's own colour, the sides a
       // shade darker. It was an iron box with a picture on top: a flat strip.
@@ -2866,6 +2897,8 @@ function* createGen(o, CS) {
     if (s.x < 0 || s.x > 600) return out;            // (the hall's old simulator scoop: off the table since 2026-12-01)
     // (the fuel tanks' drain valve, 2026-12-02: its hole is cut in the floor under the hood, its well and lit rim the building's)
     if (s.kind === 'valve') { inv('hole', s.x, s.y, 'drain valve hole'); return out; }
+    // (trio-div: the centrifuge's floor cup, flush in the floor: HALLB draws it, its hazard ring and its lamp)
+    if (s.kind === 'cfcup') { inv('hole', s.x, s.y, 'centrifuge floor cup'); return out; }
     // THE STOPWATCH's SCOOP (the gym, 2026-12-01): its cup in the pier's walkway, a yellow lamp ring round it (the finish:
     // it breathes while the track is the next shot), FINISH printed by it; the stopwatch itself is the building's
     if (s.kind === 'watch') {
@@ -3195,6 +3228,8 @@ function* createGen(o, CS) {
   const cfLamps = new InstancedMesh(flat(new PlaneGeometry(2, 2)), glowMat('#FFB84A', 1), 16); cfLamps.frustumCulled = false; cfLamps.renderOrder = 2; scene.add(cfLamps);
   for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8; const rr = HPm ? 184 : 194; bm.compose(bpv.set(WX(CF.hx + Math.cos(a) * rr), 1, WZ(CF.hy + Math.sin(a) * rr)), bq.identity(), bs.set(16, 1, 16)); cfLamps.setMatrixAt(i, bm); }
   cfLamps.instanceMatrix.needsUpdate = true;
+  // (trio-div: in the hall's model the ring is the missions' (below), its colours in the instances: the material white)
+  if (CFHOLE) { cfLamps.material.color.set('#FFFFFF'); for (let i = 0; i < 16; i++) cfLamps.setColorAt(i, new Color('#FFB84A')); }
   // the g gauge's needle (it reads the arm's speed): on the painted dial, or (the hall as a building) on the gallery's dial
   const HALL_DIAL = [212, 104];
   const gauge = new Group(); scene.add(gauge);
@@ -3610,7 +3645,7 @@ function* createGen(o, CS) {
     // ======== THE LOOP's WIREFORM: off its clear lower stretch (solidRamp's plates), two rails under the ball and two guides
     // at its sides, banked into its turns, on the ball's own centre line; posts down to the pump room's roof where it runs
     // over it, a bracket from the pump room's side where it climbs beside it, and its end lying on the deck ========
-    {
+    if (!GLANE) {
       const r = SIM.LOOP, PH = HALL_PUMP_H, pts = rp(r, 4, Math.max(0, (r.skirtIn || 30) - 6), r.L), n = pts.length;
       const P = pts.map((p) => new Vector3(WX(p[0]), p[2] + R, WZ(p[1])));
       const Tn = P.map((p, i) => P[Math.min(n - 1, i + 1)].clone().sub(P[Math.max(0, i - 1)]).normalize());
@@ -3654,6 +3689,43 @@ function* createGen(o, CS) {
       { const i = n - 1; for (const a of [9, -9]) { const v = atw(i, a, -15), [x, y] = toG(v); put('chrome', placed(new CylinderGeometry(3.2, 3.6, Math.max(0.8, v.y - DK), 12), x, y, DK + Math.max(0.8, v.y - DK) / 2)); } }
       inv('guide', r.X[r.n >> 1], r.Y[r.n >> 1], 'loop wireform');
     }
+    // ======== THE G-LANE (trio-div, 2026-12-08, Space Cadet's division: the loop's wire is a lane on the floor up the left wall,
+    // as the fuel tanks' feed chute). Its walls on the physics' own line (SIM.HALL.glane, chuteWalls: R + 7 out, radius 5): from
+    // the mouth's flare up the wall and round THE KICKER's cup at its top as one wall, red as the pump room's pipes, a stadium in
+    // section. Its rollovers' lamps (1G 2G 3G) are the floor's inserts between them (buildHall). The cup at its top lies flush
+    // with the floor: a dark well in a chrome ring, an amber ring lit while it holds the ball, the kicker's plunger rising as it
+    // throws the ball up over the pump room onto the gallery (no wire: the throw flies, and nothing stands on the deck) ========
+    const LAMPM = (hex, k) => std({ color: new Color(hex).multiplyScalar(0.25), emissive: new Color(hex), emissiveIntensity: k == null ? 0.6 : k, roughness: 0.3 });
+    const PO = (m) => { m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; return m; };
+    const flush = (m, geo, x, y, z) => { const o = new Mesh(flat(geo), m); o.position.set(WX(x), z, WZ(y)); scene.add(o); return o; };
+    if (GLANE) {
+      const r = SIM.LOOP, HW = 5, ZT = 24, WAL = rimShade(std({ color: 0xC23A2C, roughness: 0.42, metalness: 0.35 }), 0.45);
+      const dens = (U) => { const o = []; for (let i = 0; i < U.length; i++) { const a = U[i]; o.push(a); if (i < U.length - 1) { const b = U[i + 1], d = Math.hypot(b[0] - a[0], b[1] - a[1]), k = Math.ceil(d / 3); for (let j = 1; j < k; j++) o.push([a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k]); } } return o; };
+      const Ur = dens(GLANE.L.concat(GLANE.cap.slice(1, -1)).concat(GLANE.R.slice().reverse()));
+      { const g = new GB(); sweepFaces(g, Ur, () => pillProf(HW, -HW, ZT), { smooth: true }); lput(WAL, g.geo()); }
+      // (a light band along its top, an edge made of value: without it the red wall read as a hose from the flippers)
+      { const g = new GB(); sweepFaces(g, Ur, () => boxProf(2.2, ZT - 0.4, ZT + 0.5)); lput(std({ color: 0xF4E2D4, roughness: 0.32, metalness: 0.15 }), g.geo()); }
+      for (const e of [Ur[0], Ur[Ur.length - 1]]) { lput(WAL, placed(new CylinderGeometry(HW, HW, ZT - HW, 16), e[0], e[1], (ZT - HW) / 2)); lput(WAL, placed(new SphereGeometry(HW, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), e[0], e[1], ZT - HW)); }
+      for (let i = 1; i < Ur.length; i++) { const a = Ur[i - 1], b = Ur[i]; shadowSeg.push([a[0], a[1], b[0], b[1], ZT / 2, 2 * HW + 4, 0.25]); }
+      { const cp = SIM.railPos(r, r.kickS), cx = cp[0], cy = cp[1];
+        flush(PO(std({ color: 0x0C0F12, roughness: 0.9, metalness: 0.1 })), new CircleGeometry(16.6, 40), cx, cy, 0.02);
+        flush(PO(M.chrome.clone()), new RingGeometry(15.6, 18.4, 48), cx, cy, 0.04);
+        const ringM = PO(LAMPM('#FFB43C', 0.15)); flush(ringM, new RingGeometry(11.5, 14.5, 36), cx, cy, 0.03);
+        const pl = new Mesh(new CylinderGeometry(6, 6, 10, 20), M.chrome); pl.position.set(WX(cx), -5.2, WZ(cy)); scene.add(pl);
+        HALLB.glCup = { ringM, pl, cur: 0 }; inv('moving', cx, cy, 'G-lane kicker'); }
+      inv('guide', r.X[r.n >> 3], r.Y[r.n >> 3], 'G-lane');
+      HALLB.info.glane = { kickS: +r.kickS.toFixed(1), wallPts: Ur.length };
+    }
+    // ======== THE CENTRIFUGE's FLOOR CUP (trio-div): the hole the cup comes round over, flush in the floor, a chrome lip, a
+    // hazard ring, an amber ring in it lit as the way up (breathing while it is the next shot, steady while it holds the ball) ====
+    if (CFHOLE) {
+      const s = CFHOLE;
+      decal(HOLE, s.x, s.y, s.cap + 0.6);
+      flush(PO(M.chrome.clone()), new RingGeometry(s.cap - 0.2, s.cap + 2.4, 56), s.x, s.y, 0.05);
+      flush(PO(std({ map: HAZ_RING, roughness: 0.45 })), new RingGeometry(s.cap + 2.4, s.cap + 9, 64, 1), s.x, s.y, 0.04);
+      const ringM = PO(LAMPM('#FFB43C', 0.15)); flush(ringM, new RingGeometry(s.cap - 6, s.cap - 3, 40), s.x, s.y, 0.35);
+      HALLB.cfHole = { ringM, cur: 0 };
+    }
     // ======== THE ROOF HATCH: where the centrifuge throws you up into the rocket. Round, on the roof slab over the hall's top
     // left (the plan's, near x 196), a hazard ring round its dark mouth, amber lamps round that; it stands into the pad's
     // apron under its funnel (nothing rolls there) and keeps to the slab's edge on the hall's side ========
@@ -3690,7 +3762,7 @@ function* createGen(o, CS) {
     // so the canister standing in it (the physics' post) is seen from the flippers, over its cup ========
     {
       const s = SIM.SAUCERS.find((q) => q.room === 2 && q.kind === 'can'), xl = SIM.ROOMS[2].xl;
-      if (s) {
+      if (s && !HPm.canAt) {      // (trio-div: the canister stands free in the hall's lower centre, HP.canAt: no locker)
         const a = [xl, s.y - 56], b = [s.x + 10, s.y - 40], H = 62, ux = (b[0] - a[0]) / Math.hypot(b[0] - a[0], b[1] - a[1]), uy = (b[1] - a[1]) / Math.hypot(b[0] - a[0], b[1] - a[1]);
         // its back: on the hood's line, as thick as the hood (its rad), to the roof
         fp(NV.dk, [[a[0], a[1] - 3], [b[0] + ux * 2 + uy * 3, b[1] + uy * 2 - ux * 3], [b[0] + ux * 2 - uy * 3, b[1] + uy * 2 + ux * 3], [a[0], a[1] + 3]], 0, H - 4, 1.4);
@@ -3873,6 +3945,13 @@ function* createGen(o, CS) {
     if (CFB.shadow) { const cp = SIM.cupPos(w.cfA), on = inPoly(HALLB.DP, cp[0] + LX * (CFH.cupB - HPm.deck), cp[1] + LY * (CFH.cupB - HPm.deck)), base = on ? HPm.deck : 0, up = CFH.cupB - base;
       CFB.shadow.position.set(WX(cp[0] + LX * up), base + 0.55, WZ(cp[1] + LY * up)); const sz = 1 + up * 0.004; CFB.shadow.scale.set(sz, 1, sz * 1.08); }
     if (CFB.pedMat) CFB.pedMat.emissiveIntensity = 0.5 + 1.2 * beat;
+    // (trio-div) the G-lane's kicker: its ring breathing while the G-lane is the next shot, lit while it holds the ball; the
+    // plunger rising with the ball as it throws it. The floor cup: breathing while it is the way up, steady while it holds the ball
+    const stp = (cur, tgt) => (REDUCED ? tgt : cur < tgt ? Math.min(tgt, cur + rdt / 0.06) : Math.max(tgt, cur - rdt / 0.3));
+    if (HALLB.glCup) { const C2 = HALLB.glCup, r = SIM.LOOP, onL = w.rail === r.id, inCup = onL && w.feedHold >= 0, up = onL && w.feedDone ? w.rs_ - r.kickS : -1;
+      C2.cur = stp(C2.cur, inCup ? 1 : part === 'loop' ? 0.3 + 0.45 * br : 0.06); C2.ringM.emissiveIntensity = 0.15 + 1.7 * C2.cur;
+      C2.pl.position.y = up >= 0 && up < 60 ? -5.2 + Math.min(20, up * 0.6) : -5.2; }
+    if (HALLB.cfHole) { const C2 = HALLB.cfHole; C2.cur = stp(C2.cur, w.hold === CFHOLE.i ? 1 : part === 'up' ? 0.3 + 0.6 * br : open ? 0.35 : 0.06); C2.ringM.emissiveIntensity = 0.15 + 1.7 * C2.cur; }
   };
   yield 0.363;
   // ============================================================
@@ -7360,7 +7439,8 @@ function* createGen(o, CS) {
   function buildHall({ add, label, G, CRM }) {
     const r0 = SIM.LOAD, TCH = 12.5, rt = (cs) => cs.slice().reverse();
     // ---- the way up: three arrows on the right flipper's shot into the loading ramp's mouth, UP in the lead ----
-    { const tip = [r0.X[0] - r0.t0[0] * 24, r0.Y[0] - r0.t0[1] * 24], from = [337, 884], lens = [56, 44, 36], w0 = 26;
+    // (trio-div: into the centrifuge's floor cup, 30 short of its middle)
+    { const from = [337, 884], tip = CFHOLE ? (() => { const dx = CFHOLE.x - from[0], dy = CFHOLE.y - from[1], d = Math.hypot(dx, dy); return [CFHOLE.x - dx / d * 34, CFHOLE.y - dy / d * 34]; })() : [r0.X[0] - r0.t0[0] * 24, r0.Y[0] - r0.t0[1] * 24], lens = [56, 44, 36], w0 = 26;
       const L = Math.hypot(from[0] - tip[0], from[1] - tip[1]), ux = (tip[0] - from[0]) / L, uy = (tip[1] - from[1]) / L, ang = Math.atan2(uy, ux);
       let back = 0;
       G.neck = lens.map((len, j) => { const w = j ? w0 * (0.62 + 0.3 * len / lens[0]) : w0, cx = tip[0] - ux * (back + len / 2), cy = tip[1] - uy * (back + len / 2); back += len + 6;
@@ -7371,7 +7451,7 @@ function* createGen(o, CS) {
     // beacons' route too (the capsule launches the ball up into them), lit amber then ----
     if (HPm) { const r = SIM.SIMR, tip = [r.X[0] - r.t0[0] * 26, r.Y[0] - r.t0[1] * 26], from = [300, 812], L = Math.hypot(tip[0] - from[0], tip[1] - from[1]), ux = (tip[0] - from[0]) / L, uy = (tip[1] - from[1]) / L;
       G.simRoute = rt(chevs(add, from, tip, L - 20, 2, 36, DRILL.white, 'simulator shot', TCH));
-      label('SIMULATOR', from[0] + ux * (L - 104) - 40, from[1] + uy * (L - 104), 5.6, 'center'); }
+      label('SIMULATOR', from[0] + ux * (L - 104) + (HPm.canAt ? 52 : -40), from[1] + uy * (L - 104), 5.6, 'center'); }      // (trio-div: right of its chevrons, clear of the free canister's ring)
     else { const sc = SIM.SAUCERS[3];
       G.sim = add({ shape: 'ring', x: sc.x, y: sc.y, r: 28, r0: 24, col: DRILL.white, light: 40, key: 'simulator' });
       G.simRoute = rt(chevs(add, [300, 812], [sc.x, sc.y + 28], 150, 2, 36, DRILL.white, 'simulator shot', TCH));
@@ -7380,7 +7460,9 @@ function* createGen(o, CS) {
     // (2026-12-01: below the pump room, which covers the wall above 250)
     { const L0 = SIM.LOOP, m = [(L0.gate[0][0] + L0.gate[1][0]) / 2, (L0.gate[0][1] + L0.gate[1][1]) / 2], gy = HPm ? [338, 298, 258] : [300, 248, 196];
       G.loopRoute = rt(chevs(add, [372, 840], [m[0] + 6, m[1] + 18], 300, 3, 70, DRILL.blue, 'loop shot', TCH));
-      G.loops = [0, 1, 2].map((j) => { const o = add({ shape: 'dot', x: 64, y: gy[j], r: 6.5, col: C.green, light: 26, key: 'g' }); label((j + 1) + 'G', 64, gy[j] + 15, 5.6, 'center'); return o; });
+      // (trio-div: on the G-lane, its rollovers: a lamp on the lane's floor at each, its name beside it outside the lane)
+      if (GLANE) G.loops = [0, 1, 2].map((j) => { const p = SIM.railPos(L0, L0.rollS[j]); const o = add({ shape: 'dot', x: p[0], y: p[1], r: 6.5, col: C.green, light: 26, key: 'g' }); label((j + 1) + 'G', p[0] + 40, p[1] + 2, 5.6, 'center'); return o; });
+      else G.loops = [0, 1, 2].map((j) => { const o = add({ shape: 'dot', x: 64, y: gy[j], r: 6.5, col: C.green, light: 26, key: 'g' }); label((j + 1) + 'G', 64, gy[j] + 15, 5.6, 'center'); return o; });
       // the spinner's turns: ten little lamps in a ladder beside it, a turn each
       const p = SIM.railPos(L0, L0.spinS);
       G.turns = Array.from({ length: 10 }, (_, j) => add({ shape: 'dot', x: p[0] + 44, y: p[1] + 36 - j * 8, r: 2.8, col: DRILL.amber, light: 12, key: 'turns' }));
@@ -7414,7 +7496,7 @@ function* createGen(o, CS) {
       // (the red screen is lit on the screen itself, below in the stands' loop: the next shot then is the screen)
       if (G.sim) set(G.sim, part === 'start' ? br : M && M.menu ? 1 : 0);
       const cnt = M ? M.cnt : 0;
-      for (let j = 0; j < 3; j++) set(G.loops[j], part === 'loop' ? (j < cnt ? 1 : 0.15) : 0);
+      for (let j = 0; j < 3; j++) set(G.loops[j], GLANE && t - g.glT[j] < 0.8 ? 1 : part === 'loop' ? (j < cnt ? 1 : 0.15) : 0);      // (the G-lane's: each lit as the ball rolls over it)
       for (let j = 0; j < 10; j++) set(G.turns[j], part === 'spin' ? (j < cnt ? 1 : 0.15) : 0);
       if (G.lanes) for (let i = 0; i < 3; i++) set(G.lanes[i], g.lanesH && g.lanesH[i] ? 1 : part === 'lanes' ? 0.3 * br : 0);
       canSet(G.can, set, w, t); if (G.o2) o2Set(G.o2, set, w);
@@ -8171,7 +8253,7 @@ function* createGen(o, CS) {
     { room: 1, x: 22, y: 1104, h: (SIM.TP ? SIM.TP.deck : 0) + WALL_H, col: '#5CFFA8' },                     // the tank's canister, in the control booth on the gantry's level
     // (the hall as a building, 2026-12-01: the roof hatch's on the slab beside the round hatch; the canister's on its locker)
     { room: 2, x: HPm ? 234 : 368, y: HPm ? -2 : 8, h: SLAB_H, col: '#FFE2A8' },                             // the roof hatch: the way out (it fires as the centrifuge spins; the way up that breathes is the shutter's, below)
-    { room: 2, x: HPm ? 48 : 40, y: HPm ? 424 : 420, h: HPm ? 62 : WALL_H, col: '#5CFFA8' },                 // the hall's canister
+    { room: 2, x: HPm && HPm.canAt ? HPm.canAt[0] : HPm ? 48 : 40, y: HPm && HPm.canAt ? SIM.ROOMS[2].y0 + HPm.canAt[1] - 30 : HPm ? 424 : 420, h: HPm && HPm.canAt ? 42 : HPm ? 62 : WALL_H, col: '#5CFFA8' },      // (trio-div: on the free canister's valve)                 // the hall's canister
     // the hall's way up (cool white, as the gym's and the tank's): on the shutter's housing, at its end away from the arm
     { room: 2, x: HALL_GATE.flash[0], y: HALL_GATE.flash[1], h: HALL_GATE.flash[2], col: '#E6F0FF', way: true },
     // the rocket's (7-10): each way up's (cool white) on its gate's outer post; the engines' ignition (a hot orange) on the
@@ -8684,6 +8766,8 @@ function* createGen(o, CS) {
       else if (w.rail < 0 && w.hold >= 0) h = floorH + R - (CAPm && (w.hold === SIM.CLIP || w.hold === SIM.VENT5) ? 0 : Math.min(1, w.holdT / 0.12) * 10);      // (the checklist's clip holds it on the deck; the vent's wire starts at the deck)
       // (the hall as a building: the centrifuge's cup rides high over the floor; the ball in it, and thrown from it)
       if (HPm && (w.phase === 'spin' || w.phase === 'thrown')) h = CFH.ball;
+      // (trio-div: caught from the floor cup, the kicker under it lifts it up into the centrifuge's cup as the cup passes over)
+      if (CFHOLE && w.phase === 'spin' && (w.spinT || 0) < 0.25) { const k = clamp((w.spinT || 0) / 0.25, 0, 1); h = R - 10 + (CFH.ball - R + 10) * k * k * (3 - 2 * k); }
       // off the front of the gym's pier the physics drops it to the floor in a step: it is seen to fall (draw only)
       if (w.rail < 0 && w.hold < 0 && (w.room === 0 || (w.room === 2 && HPm) || (w.room === 3 && ENGm) || (w.room === 5 && CAPm && SIM.DOCKR && w.fromRail === SIM.DOCKR.id)) && ballFall.h != null && h < ballFall.h - 1 && Math.hypot(w.x - ballFall.x, w.y - ballFall.y) < 60 && !REDUCED) {
         ballFall.v += 1800 * dt; ballFall.h = Math.max(h, ballFall.h - ballFall.v * dt); h = ballFall.h;
@@ -9064,6 +9148,13 @@ function* createGen(o, CS) {
     beat = clamp(beat + (spinning ? rdt / 0.6 : -rdt / 1.2), 0, 1);
     const near = Math.max(0, 1 - Math.abs(SIM.wrapA(w.cfA - CF.loadAng)) / (SIM.K.CF_WIN * Math.PI / 180 * 2.5));
     cfLamps.material.opacity = 0.18 + 0.12 * near + 0.5 * beat;
+    // (trio-div, the hall's model: THE MISSION RING round the centrifuge, the study's ring in an open centre. Its sixteen lamps
+    // four to a mission, clockwise from the top left: Centrifuge, Docking, Power failure, Re-entry. A passed mission's four
+    // steady in its grade's colour (the board's), the one running breathing in it, the rest the arm's amber)
+    if (CFHOLE) { const MR = misOf(w, 2), brr = REDUCED ? 1 : 0.6 + 0.4 * Math.cos(clock * Math.PI * 2 * 0.7);
+      if (MR) for (let i = 0; i < 16; i++) { const k = [2, 2, 2, 2, 3, 3, 3, 3, 0, 0, 0, 0, 1, 1, 1, 1][i], Mk = SIM.MISSIONS[2][k], pass = MR.passed[k] >= 0, run = !MR.menu && MR.run === k;
+        ladC.set(pass || run ? HALL_GRADE[Mk.grade - 1] : '#FFB84A').multiplyScalar(pass ? 1.6 : run ? 0.6 + 1.2 * brr : 1); cfLamps.setColorAt(i, ladC); }
+      cfLamps.instanceColor.needsUpdate = true; }
     gauge.rotation.y = -(2.4 - 2.6 * clamp((w.cfW || 0) / (2 * Math.PI * SIM.K.CF_TURNS), 0, 1));
     // ---- the plunger pulls back ----
     plunger.position.z = w.pull * 26;
