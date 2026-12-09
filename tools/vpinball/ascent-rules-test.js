@@ -263,6 +263,11 @@ if (DIV) { // THE GYM RE-DIVIDED (2026-12-08): one short climbing ramp up onto t
     const roll = (v) => { const w = at(LK.x + 8, LK.y - 16, -0.45 * v, 0.89 * v); let held = false; run(w, 0.4, (q) => { if (q.hold === S.LOCKER) held = true; return held; }); return held; };
     const slow = roll(450), fast = roll(S.K.LOCKER_SINK + 200);
     ok(slow && !fast, 'the locker is a hole: a ball rolling down over it at 450 is taken (' + slow + '), one at ' + (S.K.LOCKER_SINK + 200) + ' rolls over it (' + !fast + ')'); }
+  { // (2026-12-09) the pool's cradle: a ball dropped on its raised flippers rests where it did before the house (205.6, 864.9),
+    // against the feed's end lifted by TP.cradleStop, and where holdBall puts it (heldAt)
+    const rest = (side) => { const x = side === 'L' ? 232 : 368, w = at(x, S.ROOMS[1].y0 + 820, 0, 0); S.setKeys(w, side === 'L', side === 'R'); S.steps(w, S.K.HZ * 2.5); return [w.x, w.y - S.ROOMS[1].y0]; };
+    const L = rest('L'), R = rest('R'), H = S.heldAt(1, 'L');
+    ok(Math.hypot(L[0] - 205.6, L[1] - 864.9) < 0.6 && Math.hypot(R[0] - 394.4, R[1] - 864.9) < 0.6 && Math.hypot(H[0] - L[0], H[1] - S.ROOMS[1].y0 - L[1]) < 0.3, 'the pool\'s cradle: a ball on a raised flipper rests at (' + L.map((v) => v.toFixed(1)).join(', ') + ') and (' + R.map((v) => v.toFixed(1)).join(', ') + '), as before the house, where holdBall puts it'); }
   if (S.GP.v31) { // (pass 3.1) THE PIT: shot up its mouth along every line that reaches it (through the mouth's middle and 15 either side,
     // 30 to 80 degrees up, three speeds), each ball taken is held and kicked back out of the mouth onto the right flipper or its
     // inlane, never into a drain; each visit a lap (1,000), the third four laps and the count starts again

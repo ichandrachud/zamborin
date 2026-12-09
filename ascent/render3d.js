@@ -1944,7 +1944,10 @@ function* createGen(o, CS) {
       const a0 = Math.atan2(gEnd[1] - C[1], gEnd[0] - C[0]);
       const hf = hit(Fn[0], Fn[1]), fStart = hf && hf[1] > 0 && hf[1] < 1 ? [Fn[0][0] + (Fn[1][0] - Fn[0][0]) * hf[1], Fn[0][1] + (Fn[1][1] - Fn[0][1]) * hf[1]] : Fn[0];
       let a1 = Math.atan2(fStart[1] - C[1], fStart[0] - C[0]); while (a1 > a0) a1 -= Math.PI * 2;
-      const arc = Array.from({ length: 39 }, (_, j) => { const a = a0 + (a1 - a0) * (j + 1) / 40; return [C[0] + Math.cos(a) * rc, C[1] + Math.sin(a) * rc]; });
+      // (2026-12-09, the climb's play pass: the pool's feed ends 7.3 above the pivot's circle, its cradle stop (play.js
+      // TP.cradleStop), so the arc leaves the feed's end at its own distance and eases in to the circle, no step in the edge)
+      const r0 = Math.max(rc, Math.hypot(gEnd[0] - C[0], gEnd[1] - C[1])), ease = (j) => { const u = Math.min(1, (j + 1) / 14); return r0 + (rc - r0) * (1 - Math.cos(Math.PI * u)) / 2; };
+      const arc = Array.from({ length: 39 }, (_, j) => { const a = a0 + (a1 - a0) * (j + 1) / 40, rr = ease(j); return [C[0] + Math.cos(a) * rr, C[1] + Math.sin(a) * rr]; });
       // (it runs on under the side wall, 4 past its line, and under the floor slab at 1004: those edges are never seen)
       const xb = H.xw - 4 + ins * 1.4, yb = 1004, fEnd = Fn[Fn.length - 1];
       // (the pool's rebuild, 2026-12-09: its house stops at its outer face, as the drawing's does: the outlane's foot is open floor,

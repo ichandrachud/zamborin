@@ -577,6 +577,10 @@ const SIM = (function () {
     liftGate: [[342.4, 199.86], [381.6, 204.74]],      // (its ends found on E6 by their x: a chord 38 long, 34 clear between the walls' round ends)
     // mark 5: THE POOL, a flush glass floor over deep water filling the marked area (the glass's outline, corners rounded as
     // drawn); the basin under it poolDepth deep, the capsule (the airlock) standing in it
+    // (2026-12-09, the climb's play pass) the pool house's feed end lifted this far (room-local, left side; the right mirrored),
+    // from (193.6, 880.6) to (193.0, 873.3): a ball on a raised flipper rests at (205.5, 864.9) again, as before the house
+    // (205.6, 864.9), and the suit bank's middle target is 14 ms off the left flipper (4 from the pivot's rest, 12 before)
+    cradleStop: [-0.6, -7.3],
     poolEdge: { v: [[515, 229], [515, 404], [499, 524], [444, 646], [300, 656], [196, 622], [91, 478], [86, 382], [319, 382], [354, 229]], r: [34, 170, 150, 58, 700, 56, 140, 40, 40, 34] },
     poolDepth: 58,
     // mark 8: the rope from the gym rises under the floor and comes up through a brass hatch above the left sling (the
@@ -1443,12 +1447,12 @@ const SIM = (function () {
   const HOUSE = [];
   // the house's inlane side, left side, room-local: over the post's tip, then the owner's curve, a cubic leaving the tip
   // straight down and meeting the inlane guide's line at x 146 along it (tangent at both ends), then the feed (below)
-  function houseGuideL() {
+  function houseGuideL(r) {
     const gy = (x) => 826 + (x - 88) * 47 / 105, gl = Math.hypot(105, 47), G = [105 / gl, 47 / gl], E = [146, gy(146)], x1 = 2 * HOUSE_TIP[0] - HOUSE_POST;
     const C = [[x1, HOUSE_TIP[1]], [x1, 810], [E[0] - G[0] * 30, E[1] - G[1] * 30], E];
     const bz = (t) => { const u = 1 - t; return [0, 1].map((k) => u * u * u * C[0][k] + 3 * u * u * t * C[1][k] + 3 * u * t * t * C[2][k] + t * t * t * C[3][k]); };
     const tip = Array.from({ length: 13 }, (_, j) => { const a = Math.PI * (1 + j / 12); return [HOUSE_TIP[0] + Math.cos(a) * HOUSE_TIP[2], HOUSE_TIP[1] + Math.sin(a) * HOUSE_TIP[2]]; });
-    return tip.concat(Array.from({ length: 32 }, (_, j) => bz((j + 1) / 32)), houseFeedL(E, G));
+    return tip.concat(Array.from({ length: 32 }, (_, j) => bz((j + 1) / 32)), houseFeedL(E, G, r));
   }
   // THE FEED (2026-12-04): the guide's last stretch, from x 146 to its end, bends down onto the flipper's resting top
   // surface. It ran straight on at the guide's slope (24 degrees) to (193, 873). The owner's smooth curve keeps about 94% of
@@ -1463,13 +1467,20 @@ const SIM = (function () {
   // boil-off vent's window from there (8 ms to 4): the vent and two bolts were re-aimed for it (FP.vent), and holdBall and the
   // page's cradle now hold the ball there (heldAt; they put it at 205.6, 864.9 and it rolled in).
   const HOUSE_FL = [192, 900, 261.6, 947, 16, 7];      // the left flipper, room-local (FLIPPERS, below): pivot, tip, radii
-  function houseFeedL(E, G) {
+  function houseFeedL(E, G, r) {
     const [px, py, tx, ty, r1, r2] = HOUSE_FL, a = Math.atan2(ty - py, tx - px), n = [Math.sin(a), -Math.cos(a)];
     // the flipper's top surface at rest, from over its pivot to over its tip, and its direction T
     const A0 = [px + n[0] * r1, py + n[1] * r1], A1 = [tx + n[0] * r2, ty + n[1] * r2], l = Math.hypot(A1[0] - A0[0], A1[1] - A0[1]), T = [(A1[0] - A0[0]) / l, (A1[1] - A0[1]) / l];
     // run back up that line to the house's circle round the pivot: |A0 - s T - pivot| = r1 + 3.5
     const f = [A0[0] - px, A0[1] - py], b = f[0] * T[0] + f[1] * T[1], s = b + Math.sqrt(b * b - f[0] * f[0] - f[1] * f[1] + (r1 + 3.5) ** 2);
-    const P = [A0[0] - T[0] * s, A0[1] - T[1] * s], k = Math.hypot(P[0] - E[0], P[1] - E[1]) / 3;
+    let P = [A0[0] - T[0] * s, A0[1] - T[1] * s];
+    // (2026-12-09, the climb's play pass: THE POOL's cradle stop. The feed's end is where a ball on the raised flipper comes to
+    // rest against the house; ending it on the pivot's circle moved the pool's rest 5.7 nearer the pivot, (205.6, 864.9) to
+    // (199.9, 866.3), and the suit bank's middle target, set from the old rest, went from 12 ms off the left flipper to 4.
+    // TP.cradleStop lifts the pool's feed end that far (room-local, left side), its last stretch with it, to the thin guide's old
+    // end (193, 873): the rest is back where the bank was set. The drawn house follows its walls, as everywhere)
+    if (r === 1 && TP.cradleStop) P = [P[0] + TP.cradleStop[0], P[1] + TP.cradleStop[1]];
+    const k = Math.hypot(P[0] - E[0], P[1] - E[1]) / 3;
     const C = [E, [E[0] + G[0] * k, E[1] + G[1] * k], [P[0] - T[0] * k, P[1] - T[1] * k], P];
     const bz = (t) => { const u = 1 - t; return [0, 1].map((m) => u * u * u * C[0][m] + 3 * u * u * t * C[1][m] + 3 * u * t * t * C[2][m] + t * t * t * C[3][m]); };
     return Array.from({ length: 24 }, (_, j) => bz((j + 1) / 24));
@@ -1502,7 +1513,7 @@ const SIM = (function () {
         // the side wall, all the way up (a room above has its own), then the slope into the inlane
         wall([S(xw, 0), S(xw, 700), S(88, 766)], { kind: 'side', w: 7 });
       }
-      const guide = house ? houseGuideL().map(([x, ly]) => S(x, ly)) : [S(88, 766), S(88, 826), S(193, 873)];
+      const guide = house ? houseGuideL(r).map(([x, ly]) => S(x, ly)) : [S(88, 766), S(88, 826), S(193, 873)];
       wall(guide, { kind: 'guide', id: house && HOUSE_PAD.includes(r) ? PAD : -1 }); GUIDES.push(guide);
       if (house) FEEDS.push([SEG.length - 24, 24]);      // (the guide ends in the feed's 24 walls: houseFeedL)
       const sl = [S(140, 738), S(140, 806), S(184, 826)];
@@ -3832,7 +3843,8 @@ const SIM = (function () {
   // the flipper from above, settles within 0.03 of it). (205.6, 864.9) in every room, mirrored for the right flipper; in a
   // flipper house's room (the fuel tanks) (199.9, 866.3), since the feed's bend (2026-12-04) moved the cradle 5.7 left.
   // holdBall and the page's cradle put the ball here, so a held ball does not roll in on the first flip
-  function heldAt(room, side) { const [x, ly] = HOUSE_ROOMS.includes(room) ? [199.9, 866.3] : [205.6, 864.9]; return [side === 'R' ? 600 - x : x, ROOMS[room].y0 + ly]; }
+  // (the pool's, 2026-12-09: its feed's end lifted by TP.cradleStop, (205.5, 864.9))
+  function heldAt(room, side) { const [x, ly] = room === 1 && TP.cradleStop ? [205.5, 864.9] : HOUSE_ROOMS.includes(room) ? [199.9, 866.3] : [205.6, 864.9]; return [side === 'R' ? 600 - x : x, ROOMS[room].y0 + ly]; }
   // A ball held on a room's left flipper, raised, until the player's first flip (the rocket's every ball, and a game
   // begun at a later stage): its tank stays full and the world waits for it.
   function holdBall(w, room) {
