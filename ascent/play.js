@@ -118,6 +118,13 @@ const SIM = (function () {
     CF_WIN: 6,            // degrees either side of the loading point where the cup takes the ball
     CF_SPIN: 2.6,         // seconds of spin-up once it has the ball
     CF_TURNS: 1.25,       // turns a second at full spin
+    // (the hall's rebuild, 2026-12-09) UNLIT, the cup on the floor still gives the ball a ride: the arm takes it when it comes
+    // round, spins up more gently (CF_LOW_SPIN seconds to CF_LOW_TURNS a second, about half the lit speed) and lets go at
+    // CF_LOW_ANG degrees, where its flight across the hall peaks on the gallery's landing (404, 52), the G-lane kick's: the ball
+    // is set down there and rolls on through the S I M lanes as after the G-lane (K.LOOP_V). 0.6525 turns is 4.1 radians a
+    // second: from the cup at 148.8 degrees, (150.3, 261.3), the ball leaves at (371.6, -613.9) and peaks 0.682 s later at
+    // (403.8, 51.9)
+    CF_LOW_TURNS: 0.6525, CF_LOW_SPIN: 1.2, CF_LOW_ANG: 148.8,
     DRAIN_WAIT: 0.9, SCOOP_HOLD: 1.3,
     // the gym's outlanes: a kickback at the foot of each, always ready, so an outlane is never a drain
     KICK_V: 1020, KICK_VX: 0,
@@ -633,7 +640,14 @@ const SIM = (function () {
     // (its mouth where the left flipper's shots to the right side really cross, 28 degrees right of straight up, and 34 either
     // side: measured from the left cradle 62 ms of flips, the widest 44 (the old scoop 66 / 40; the gym's track 48-54, the
     // tank's hoist 54). Drawn at (426, 510) facing 15 degrees it took 22.)
-    simRamp: [[462, 548, 0], [480.8, 512.7, 8], [485.4, 446.4, 22], [482, 380, 34], [486, 340, 46], [490, 306, 50], [491, 290, 50]],
+    // (the hall's rebuild, 2026-12-09: ONE SWEEP, the approved drawing's: from the same mouth, heading the same way, it curves
+    // round onto a straight run up to the doorway at x 485.9, where the old line wandered 482-491; its heights the old line's,
+    // at the same heights up the screen. Was [[462, 548, 0], [480.8, 512.7, 8], [485.4, 446.4, 22], [482, 380, 34],
+    // [486, 340, 46], [490, 306, 50], [491, 290, 50]])
+    simRamp: [[462, 548, 0], [472.1, 528.5, 4.4], [481, 506.2, 9.4], [485.4, 480.6, 14.8], [485.9, 452.6, 20.7], [485.9, 412.6, 28.1], [485.9, 372.6, 36.2], [485.9, 332.6, 46.9], [485.9, 300.1, 50], [486.6, 290, 50]],
+    // (its last 10 lean right, so it leaves heading 6 degrees right, as the drawing's route leaves the doorway: the ball's line clears the railing's end at
+    // 29 degrees by 3.9 (the old line by 4.6); straight up, it grazed it. The doorway stays where it was, the drawing's: simDoor)
+    simDoor: [[467.27, 302.09], [513.08, 306.27]],
     simMouth: 34, simHold: [476, 512],
     // the drop: the gallery's bottom edge, from the doorway's right side to the right wall
     dropR: [560, 340],
@@ -651,7 +665,14 @@ const SIM = (function () {
     // M as the loop's did (K.LOOP_V). A weak shot rolls back out of the mouth.
     // (its middle 60 out from the wall's line at 44 or more, 2026-12-08: at 57.5 a riding ball, 15 round, ran 1.6 into the
     // drawn wall: trio tools bt-rides.js)
-    glane: { mouth: 34, flare: { s0: 0, len: 70, half: 34 }, cup: [63, 284], rolls: [530, 452, 345], spinY: 400,
+    // (the hall's rebuild, 2026-12-09: the flare in to the lane over 95, the drawing's, not 70; and THE FOOT, the drawing's
+    // face from the flare's outer wall down to the cabinet wall. The drawing took the slot between them for dead: it is not.
+    // Shots up the left wall went up it 2.6 times an aimer game and 6.5 a masher game, and wedged where it narrows, at
+    // (50, 563), until nudged out (up to 31 s; tools sim-tools/pocket.js). The face shuts it: those shots glance off it.
+    // Its line an eased spline through the drawn face, a point every 2.5: the curve check reads no kink and no jump)
+    cfPark: true,      // (the hall's rebuild: the arm rests over the hole between rides, as drawn: stepArm)
+    glane: { mouth: 34, flare: { s0: 0, len: 95, half: 34 }, cup: [63, 284],
+      foot: [[88.30, 616.30], [87.10, 618.50], [85.90, 620.70], [84.69, 622.89], [83.41, 625.04], [82.06, 627.15], [80.61, 629.19], [79.08, 631.17], [77.48, 633.10], [75.81, 634.97], [74.09, 636.79], [72.33, 638.57], [70.52, 640.30], [68.68, 641.99], [66.80, 643.65], [64.89, 645.27], [62.96, 646.86], [61.00, 648.42], [59.02, 649.95], [57.00, 651.44], [54.96, 652.88], [52.89, 654.29], [50.80, 655.68], [48.69, 657.03], [46.56, 658.34], [44.39, 659.59], [42.20, 660.81], [40.00, 662.00]], rolls: [530, 452, 345], spinY: 400,
       lane: [[120, 600, 0], [111.5, 585.6, 0], [102.5, 570.5, 0], [93.5, 554.5, 0], [85, 537, 0], [77.5, 518.5, 0], [71, 498.5, 0], [65.5, 477, 0], [62.5, 455, 0], [60.8, 432, 0], [60.2, 408, 0],
         [60, 384, 0], [60, 360, 0], [60.2, 336, 0], [60.8, 314, 0], [61.5, 298, 0], [63, 284, 0]],
       arc: [[65.5, 270.5, 54], [71, 255, 70], [80, 238, 84], [93, 220, 96], [110, 200, 106], [132, 180, 114], [158, 158, 119], [188, 136, 122], [222, 114, 122], [258, 95, 120], [294, 79, 116],
@@ -1632,7 +1653,7 @@ const SIM = (function () {
   // It turns clockwise on screen. The cup takes the ball at eight o'clock,
   // where it is moving up and to the left, the way the loading ramp points;
   // it lets go at ten o'clock, moving up and to the right, at the roof hatch.
-  const CF = { hx: 300, hy: 352, A: 175, hubR: 46, room: 2, loadAng: (HP.cfHole ? HP.cfHole.a : 210) * Math.PI / 180, throwAng: 160 * Math.PI / 180 };
+  const CF = { hx: 300, hy: 352, A: 175, hubR: 46, room: 2, loadAng: (HP.cfHole ? HP.cfHole.a : 210) * Math.PI / 180, throwAng: 160 * Math.PI / 180, lowAng: K.CF_LOW_ANG * Math.PI / 180 };
   CIRC.push([CF.hx, CF.hy, CF.hubR, POST, -1]);
   CF.load = [CF.hx + Math.cos(CF.loadAng) * CF.A, CF.hy - Math.sin(CF.loadAng) * CF.A];
   // the roof hatch the throw leaves through
@@ -2103,7 +2124,11 @@ const SIM = (function () {
   SIMR.holdS = (() => { let b = 0, bd = 1e9; for (let i = 0; i < SIMR.n; i++) { const d = Math.hypot(SIMR.X[i] - HP.simHold[0], SIMR.Y[i] - ROOMS[2].y0 - HP.simHold[1]); if (d < bd) { bd = d; b = i; } } return SIMR.S[b]; })();
   // where it passes the gallery's face (the doorway), by path length
   // (its mouth stands outside the face's circle too: the crossing is the last one, from inside to out)
-  SIMR.faceS = (() => { for (let i = SIMR.n - 2; i >= 0; i--) if (Math.hypot(SIMR.X[i] - 300, SIMR.Y[i] - ROOMS[2].y0 - 352) < HP.faceR) return SIMR.S[i + 1]; return SIMR.L; })();
+  // (the hall's rebuild: where it crosses the doorway's line (HP.simDoor); its line up the screen at 485.9 crosses the face's
+  // circle 14 above the doorway)
+  SIMR.faceS = HP.simDoor ? (() => { const [a, b] = HP.simDoor, yAt = (x) => a[1] + (x - a[0]) * (b[1] - a[1]) / (b[0] - a[0]);
+    for (let i = SIMR.n - 2; i >= 0; i--) if (SIMR.Y[i] - ROOMS[2].y0 > yAt(SIMR.X[i])) return SIMR.S[i + 1]; return SIMR.L; })()
+    : (() => { for (let i = SIMR.n - 2; i >= 0; i--) if (Math.hypot(SIMR.X[i] - 300, SIMR.Y[i] - ROOMS[2].y0 - 352) < HP.faceR) return SIMR.S[i + 1]; return SIMR.L; })();
   HOIST.holdS = HOIST.L - 1;      // (pool-div: where the hoist's top holds the ball while the mission menu is open)
   HOIST.rk = AIRLIFT.rk = DIVE.rk = LOOP.rk = SIMR.rk = -1; PIPES.forEach((r) => { r.rk = -1; }); TUBES.forEach((r) => { r.rk = -1; });
   // a lid from the top of the loop mouth's right side rail to the top of the centrifuge's hub, on the line that just
@@ -2325,7 +2350,7 @@ const SIM = (function () {
     const sAt = (sv) => railSide(SIMR, sv, sv, 0)[0];
     // the doorway: the simulator ramp's sides where it meets the face, at deck height
     const dL = railSide(SIMR, SIMR.faceS, SIMR.faceS, 23)[0], dR = railSide(SIMR, SIMR.faceS, SIMR.faceS, -23)[0];
-    const door = [dL, dR].sort((p, q) => p[0] - q[0]);
+    const door = HP.simDoor ? HP.simDoor.map(([x, ly]) => [x, H1(ly)]) : [dL, dR].sort((p, q) => p[0] - q[0]);
     HALL.door = door; HALL.drop = [door[1], P(2, HP.dropR[0], HP.dropR[1])];
     // the screens' gaps in the face and the railing, either side of each screen's middle (its half-length, 13, and its rad)
     // (the screens' ends exactly: the railing and the face are as thick as a screen (rad 4), one smooth surface; with the
@@ -2371,6 +2396,8 @@ const SIM = (function () {
     // (trio-div, 2026-12-08) THE G-LANE's walls up the left wall, round the pump-room kicker's cup at its top; the kickbacks'
     // gates across the outlanes (as the fuel tanks')
     if (HP.glane) { HALL.glane = chuteWalls(LOOP, [HP.glane.cup[0], H1(HP.glane.cup[1])], CHUTE_ID, HP.glane.flare); HALL.kbGates = kbGates(2, HP.kbGateY); }
+    // (the hall's rebuild) the G-lane's foot: its face shuts the slot between the flare and the cabinet wall (HP.glane.foot)
+    if (HP.glane && HP.glane.foot) wall(HP.glane.foot.map(([x, y]) => [x, H1(y)]), { fl: 0, draw: false, kind: 'glaneFoot' });
   }
 
   // ---------- THE ENGINES as a building: its walls, floor by floor (2026-12-02) ----------
@@ -2638,7 +2665,7 @@ const SIM = (function () {
       rideB: [-1, -1],                                           // the burst of each bubble column the ball last rode
       suitT: -9,                                                 // when the ball last struck the hanging suit
       cfA: 0, cfW: 2 * Math.PI / K.CF_PERIOD,                    // the centrifuge's angle (screen, counter-clockwise) and speed
-      spinT: 0, throwT: 0,
+      spinT: 0, throwT: 0, cfLow: false, cfZ: 0, cfFly: null,
       events: [], notes: [],
       g: newGame(),
       stats: { flips: 0, nudges: 0, launches: 0, footDrains: 0, falls: 0, roomsLost: 0, cans: 0, o2Gained: 0, necks: [0, 0], neckFails: [0, 0],
@@ -2655,7 +2682,7 @@ const SIM = (function () {
                E: { kicks: 0, saves: 0, postSaves: 0, outDrains: 0, fuelRides: 0, fuelFails: 0, pumped: 0, combos: 0, jackpots: 0, skill: 0, extra: 0, vents: 0, multMax: 0, lvlMax: 0, rungMax: 0, posts: 0, kickArms: 0, thr: 0, dockSets: 0, dockKicks: 0, dramps: 0 } },
     };
     for (let i = 0; i < NF; i++) w.fa[i] = FL[i].rest;
-    w.cfA = (o.seed ? (o.seed * 2.39996) % (2 * Math.PI) : 0);   // every seed finds the arm somewhere else
+    w.cfA = HP.cfPark ? CF.loadAng : (o.seed ? (o.seed * 2.39996) % (2 * Math.PI) : 0);   // every seed finds the arm somewhere else (parked: over the hole)
     toPlunger(w);
     // a game begun at a later stage (a rank earned: the start screen offers it): its first room's ball waits on the flipper
     if (o.stage > 0) { w.g.stage = o.stage; w.g.minY = Math.min(w.g.minY, ROOMS[STAGES[o.stage].rooms[0]].y0 + 1000); w.stats.rocketT0 = 0; holdBall(w, STAGES[o.stage].rooms[0]); }
@@ -3965,13 +3992,35 @@ const SIM = (function () {
   const cupPos = (a) => [CF.hx + Math.cos(a) * CF.A, CF.hy - Math.sin(a) * CF.A];
   const cupNear = (w) => Math.abs(wrapA(w.cfA - CF.loadAng)) <= K.CF_WIN * Math.PI / 180;
   function catchBall(w) {
-    w.phase = 'spin'; w.spinT = 0; w.rail = -1; w.stats.loads++;
+    w.phase = 'spin'; w.spinT = 0; w.rail = -1; w.stats.loads++; w.cfLow = false;
     score(w, 25000); note(w, 'The centrifuge has you', 'big'); ev(w, 'catch'); shot(w, 'centrifuge'); mis(w, 2, 'up');
+  }
+  // (the hall's rebuild, 2026-12-09) UNLIT: the cup takes the ball for a gentler ride, over the gallery's rail to its landing
+  function catchLow(w) {
+    w.phase = 'spin'; w.spinT = 0; w.rail = -1; w.cfLow = true; w.stats.cfRides = (w.stats.cfRides || 0) + 1;
+    note(w, 'Centrifuge ride', 'score'); ev(w, 'catch'); shot(w, 'cfRide');
   }
   // the cup's velocity on screen, turning clockwise at w rad/s
   const cupVel = (a, om) => [Math.sin(a) * CF.A * om, Math.cos(a) * CF.A * om];
   function stepSpin(w) {
     w.spinT += DT;
+    if (w.cfLow) {
+      const u = Math.min(1, w.spinT / K.CF_LOW_SPIN), w0 = 2 * Math.PI / K.CF_PERIOD, w1 = 2 * Math.PI * K.CF_LOW_TURNS;
+      w.cfW = w0 + (w1 - w0) * u * u;
+      const before = w.cfA;
+      w.cfA = wrapA(w.cfA - w.cfW * DT);
+      if (u >= 1 && wrapA(before - CF.lowAng) >= 0 && wrapA(w.cfA - CF.lowAng) < 0) {
+        // it lets go at exactly CF_LOW_ANG, at full speed: the flight is worked out from there (stepThrown), so it lands where
+        // it was drawn to, every time
+        w.cfA = CF.lowAng; const p = cupPos(w.cfA), v = cupVel(w.cfA, w1);
+        w.cfFly = { x: p[0], y: p[1], vx: v[0], vy: v[1], T: -v[1] / K.G };
+        w.x = p[0]; w.y = p[1]; w.vx = v[0]; w.vy = v[1]; w.cfZ = CF_LOW_Z0;
+        w.phase = 'thrown'; w.throwT = 0; ev(w, 'throw');
+        return;
+      }
+      const p = cupPos(w.cfA), v = cupVel(w.cfA, w.cfW); w.x = p[0]; w.y = p[1]; w.vx = v[0]; w.vy = v[1];
+      return;
+    }
     const u = Math.min(1, w.spinT / K.CF_SPIN), w0 = 2 * Math.PI / K.CF_PERIOD, w1 = 2 * Math.PI * K.CF_TURNS;
     w.cfW = w0 + (w1 - w0) * u * u;
     const before = w.cfA;
@@ -3982,9 +4031,26 @@ const SIM = (function () {
       w.phase = 'thrown'; w.throwT = 0; ev(w, 'throw');
     }
   }
+  // (the unlit throw's height, for the drawing: it leaves the cup level, CF_LOW_Z0 under the ball, and drops onto the gallery's
+  // deck, HP.deck, as it reaches the landing: over the gallery's rail (DK + 15) the whole way)
+  const CF_LOW_Z0 = 115.5;
   function stepThrown(w) {
     w.throwT += DT;
     w.cfW = Math.max(2 * Math.PI / K.CF_PERIOD, w.cfW - DT * 3); w.cfA = wrapA(w.cfA - w.cfW * DT);
+    if (w.cfLow) {
+      const F = w.cfFly, t = Math.min(w.throwT, F.T), u = t / F.T;
+      w.x = F.x + F.vx * t; w.y = F.y + F.vy * t + 0.5 * K.G * t * t; w.vx = F.vx; w.vy = F.vy + K.G * t;
+      w.cfZ = CF_LOW_Z0 + (HP.deck - CF_LOW_Z0) * u * u;
+      if (w.y < w.g.minY) w.g.minY = w.y;
+      if (w.throwT >= F.T) {
+        // set down on the landing, and on through the S I M lanes at the G-lane's speeds (K.LOOP_V, LOOP's line)
+        w.phase = 'play'; w.cfLow = false; w.cfFly = null; w.cfZ = 0; w.room = 2;
+        score(w, 2500); shot(w, 'cfLand'); ev(w, 'neck');
+        const vv = K.LOOP_V[0] + (K.LOOP_V[1] - K.LOOP_V[0]) * rng(w);
+        release(w, w.x, w.y, LOOP.t1[0] * vv, Math.max(40, LOOP.t1[1] * vv), 1);
+      }
+      return;
+    }
     w.vy += K.G * DT; w.x += w.vx * DT; w.y += w.vy * DT;
     if (w.y < w.g.minY) w.g.minY = w.y;
     if (w.y < -140) graduate(w);
@@ -4269,7 +4335,15 @@ const SIM = (function () {
       }
     }
   }
-  function stepArm(w) { if (w.phase !== 'spin' && w.phase !== 'thrown') { w.cfW = 2 * Math.PI / K.CF_PERIOD; w.cfA = wrapA(w.cfA - w.cfW * DT); } }
+  // (the hall's rebuild, 2026-12-09, HP.cfPark: the drawing's arm "at rest over the hole, with the cup ready": between rides it
+  // turns on round to the hole and waits there, so a ball in the hole is caught at once (it waited up to 3.9 s for the arm))
+  function stepArm(w) {
+    if (w.phase === 'spin' || w.phase === 'thrown') return;
+    w.cfW = 2 * Math.PI / K.CF_PERIOD;
+    if (HP.cfPark && w.cfA === CF.loadAng) { w.cfW = 0; return; }
+    const before = w.cfA; w.cfA = wrapA(w.cfA - w.cfW * DT);
+    if (HP.cfPark && wrapA(before - CF.loadAng) >= 0 && wrapA(w.cfA - CF.loadAng) < 0) { w.cfA = CF.loadAng; w.cfW = 0; }
+  }
   // Which room the ball is in, its best height, and the falls between rooms.
   function trackRoom(w) {
     const g = w.g;
@@ -4294,7 +4368,8 @@ const SIM = (function () {
     w.holdT += DT;
     const s = SAUCERS[w.hold];
     // (the hall's centrifuge cup, lit: until the arm brings the cup round to it, and the cup has the ball)
-    if (s.kind === 'cfcup' && hallOpen(w)) { if (Math.abs(wrapA(w.cfA - CF.loadAng)) < 0.02) { w.hold = -1; catchBall(w); } return; }
+    // (the hall's rebuild, 2026-12-09: unlit too, for its gentler ride, catchLow)
+    if (s.kind === 'cfcup') { if (Math.abs(wrapA(w.cfA - CF.loadAng)) < 0.02) { w.hold = -1; if (hallOpen(w)) catchBall(w); else catchLow(w); } return; }
     const hold = s.kind === 'dport' ? K.KICK_HOLD : s.kind === 'can' || s.kind === 'cfcup' ? K.CAN_HOLD : s.kind === 'airlock' ? K.FEED_HOLD : s.kind === 'stack' || s.kind === 'pit' ? (w.g.M[3] && w.g.M[3].menu ? K.MENU_HOLD : s.kind === 'pit' ? K.PIT_HOLD : K.STACK_HOLD) : s.kind === 'hatch' ? (w.hatchUp ? K.HATCH_UP_HOLD : K.HATCH_HOLD) : s.kind === 'valve' || s.kind === 'vent5' ? K.VALVE_HOLD : s.kind === 'rope' ? K.ROPE_HOLD : s.kind === 'locker' ? K.LOCKER_HOLD : w.g.M[s.room].menu ? K.MENU_HOLD : K.SCOOP_HOLD;
     if (w.holdT >= hold) {
       if (s.kind === 'valve') { w.hold = -1; enterRail(w, DRAINL, K.PIPE_V); ev(w, 'holeOut'); return; }
@@ -4444,7 +4519,7 @@ const SIM = (function () {
     ENG, RAMP_E2, CHUTE_E, STACK_HOLE, loxUp, STACK_UP, PIT_PIPE, HATCH_E, PIT_E,
     FP, TNK, CHUTE_ID, FEED_DOWN, PUMP, SPILLW, DRAINL, VALVE, BOLTS, VENT4, BOTTLES, FRAMES, boltLit, TGAUGES, LEAKS,
     CP, CAP, LIFE, VENTR, CLIP, VENT5, STARS, FANS, RADIO, starLit, ORB, THRUSTERS, DOCKR, dockLit, DIP, DPORT,
-    _rules: { refill, hitBumper, hitDrop, hitStand, catchBall, graduate, footDrain, railEnd, enterRail, completeDrill, passLane, completeDrillT, ride, loseBall, newBall, completeDrillH,
+    _rules: { refill, hitBumper, hitDrop, hitStand, catchBall, catchLow, graduate, footDrain, railEnd, enterRail, completeDrill, passLane, completeDrillT, ride, loseBall, newBall, completeDrillH,
       completeDrillR, staging, orbit, roomDrain, armKick, fuelRide, bankE, gaugeE, ventE, laneSetE, stepKit,
       boltHit, bottleHit, gaugeHitF, leakHit, laneSetF, feedRide, valveIn, stepKitF,
       starHit, fanHit, lifeRide, stepKitC, toClip,
@@ -5763,7 +5838,10 @@ function stepCamera(dt) {
     intro = null;
   }
   const cfBeat = w.g.stage === 0;      // the centrifuge's story beat is the training centre's ending
-  if (w.phase === 'spin' || (w.phase === 'thrown' && w.y > 120)) {
+  // (the unlit ride, w.cfLow, is no story beat: the view goes on as in play)
+  if (w.cfLow && (w.phase === 'spin' || w.phase === 'thrown')) {
+    target = MODE === 'mobile' ? restCy(w.room, span) : Math.min(restCy(w.room, span), w.y + span / 2 - span * 0.16);
+  } else if (w.phase === 'spin' || (w.phase === 'thrown' && w.y > 120)) {
     // the story beat: the view settles on the centrifuge and draws in a little
     span = span0 * 0.86; target = SIM.CF.hy + 40;
   } else if (w.phase === 'thrown' || (w.phase === 'won' && cfBeat)) {
@@ -5922,6 +6000,10 @@ function scene(name, opt) {
   else if (name === 'fall') { at(300, 1960, 6, 700); w.room = 1; }
   else if (name === 'catch') { w.cfA = SIM.CF.loadAng; SIM._rules.catchBall(w); w.spinT = o.spinT || 0.6; const p = SIM.cupPos(w.cfA); w.x = p[0]; w.y = p[1]; w.room = 2; w.g.minY = w.y; }
   else if (name === 'throw') { w.phase = 'thrown'; w.cfA = SIM.CF.throwAng - 0.3; w.cfW = 2 * Math.PI * K.CF_TURNS; const p = SIM.cupPos(SIM.CF.throwAng); const v = SIM.cupVel(SIM.CF.throwAng, w.cfW); w.x = p[0]; w.y = p[1] - 120; w.vx = v[0]; w.vy = v[1] + 300; w.throwT = 0.1; w.room = 2; w.g.minY = w.y; }
+  // (the hall's rebuild: the unlit ride, the arm just round to the cup with the ball (o.spinT into the spin-up), or in flight o.t s)
+  else if (name === 'ride') { const hz = SIM.K.HZ; w.cfA = SIM.CF.loadAng; SIM._rules.catchLow(w); w.room = 2; const p = SIM.cupPos(w.cfA); w.x = p[0]; w.y = p[1]; w.g.minY = Math.min(w.g.minY, w.y);
+    for (let i = 0; i < Math.round((o.spinT || 0) * hz) && w.phase === 'spin'; i++) SIM.stepOnce(w);
+    if (o.t != null) { for (let i = 0; i < 10 * hz && w.phase === 'spin'; i++) SIM.stepOnce(w); for (let i = 0; i < Math.round(o.t * hz) && w.phase === 'thrown'; i++) SIM.stepOnce(w); } }
   else if (name === 'low') { at(205.6, 1864.9); w.g.o2 = 18; w.g.lowWarned = true; }
   else if (name === 'won') { at(300, 400); w.stats.cans = 2; w.stats.falls = 1; w.g.points = 168250; SIM._rules.graduate(w); w.stats.gradT = 141; w.y = -200; endShown = true; card = 'won'; }
   // the rocket: each room at rest (the rooms below done long ago); the pad's third drill this instant (the light runs to its
