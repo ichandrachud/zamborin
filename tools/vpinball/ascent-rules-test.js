@@ -1191,7 +1191,8 @@ const tanks = (x, ly, vx, vy, fl) => { const w = rocketAt(4, x, ly, vx, vy); w.g
     run(w, 1, (q) => q.g.M[4].step > 0); return w.g.M[4].step === 1; });
   ok(hit.every(Boolean), 'a ball rolled at each leak target\'s face strikes it (' + hit.map((q) => q ? 'hit' : 'missed').join(', ') + ')'); }
 { // the deck's one way down is the spillway, into the valve: balls dropped all over it (seeded)
-  const D = [[40, 12], [500, 12]].concat(S.FP.face, S.FP.isl, S.FP.slope.slice(1)), inP = (x, y) => { let c = false; for (let i = 0, j = D.length - 1; i < D.length; j = i++) { const a = D[i], b = D[j]; if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+  // (tanks rebuild, 2026-12-09: the deck's edge runs from the face's end down the spill line's weir to its back railing)
+  const D = [[40, 12], [500, 12]].concat(S.FP.face, S.FP.spill.slice(1, -1), S.FP.isl, S.FP.slope.slice(1)), inP = (x, y) => { let c = false; for (let i = 0, j = D.length - 1; i < D.length; j = i++) { const a = D[i], b = D[j]; if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
   const clear = (x, y) => S.SEG.every((g) => { if (g[7] === 0) return true; const dx = g[2] - g[0], dy = g[3] - g[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - g[0]) * dx + (y - g[1]) * dy) / l2)); return Math.hypot(x - g[0] - t * dx, y - g[1] - t * dy) > K.R + g[6] + 1; }) && S.CIRC.every((c) => c[5] === 0 || Math.hypot(x - c[0], y - c[1]) > K.R + c[2] + 1);
   let seed = 3, n = 0, out = 0, nud = 0; const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
   for (let k = 0; k < 300 && n < 60; k++) { const x = 45 + rnd() * 455, ly = 16 + rnd() * 240; if (!inP(x, ly) || !clear(x, S.ROOMS[4].y0 + ly)) continue; n++;
