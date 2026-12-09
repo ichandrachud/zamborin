@@ -1027,6 +1027,12 @@ const BK = (key) => S.BANKS.find((b) => b.key === key);
   ok(st === 2 && opened && w.g.M[3].passed[3] >= 0 && S.misPassed(w.g.M[3]) === 1 && w.g.gateRAt[0] >= 0, 'the Countdown on its own: both arms, the vent stack (the way up opens: ignition now, liftoff ' + K.IGNITE_T + ' s on), the LOX line passes it'); }
 { const w = startMis3(engines(300, 500), 3, UMBS()); R.mis(w, 3, 'stack'); const opened = w.g.gateRAt[0] >= 0, clk = S.MISSIONS[3][3].clock; hold(w, Math.min(clk, 120) + 0.5);      // (capped: --break takes the clock away)
   ok(opened && w.g.M[3].run < 0 && w.g.M[3].passed[3] < 0 && w.g.igniteAt < 0 && w.g.gateRAt[0] < 0, 'the Countdown out of time (' + clk + ' s) on its last part: failed, and the way up it opened shuts again'); }
+// (rebuild-pad, 2026-12-09) the COUNTDOWN window's five lamps count the Countdown down: none before it, one as it starts, one more
+// a step, all five once passed; another mission running lights none
+{ const C = (w) => S.ENG.countLit(w).n, w0 = engines(300, 500), before = C(w0), w = startMis(w0, 3, 3), c1 = C(w), nx = S.ENG.countLit(w).next;
+  const [a, b] = UMBS(); R[a[0]](w, ...a[1]); const c2 = C(w); R[b[0]](w, ...b[1]); const c3 = C(w); R.mis(w, 3, 'stack'); const c4 = C(w); R.mis(w, 3, 'up');
+  const c5 = C(w), other = C(startMis(engines(300, 500), 3, 1));
+  ok(before === 0 && c1 === 1 && nx === 1 && c2 === 2 && c3 === 3 && c4 === 4 && c5 === 5 && w.g.M[3].passed[3] >= 0 && other === 0, 'the COUNTDOWN window: none lit, then 1 as the Countdown starts, 2, 3, 4 a step, all 5 once it passes; Umbilicals running lights none (' + [before, c1, c2, c3, c4, c5, other] + ')'); }
 // the rides' lens strips (choice 4): lit only when they matter
 { const w = engines(300, 500), a = S.stripLit(w); R.hitBumper(w, S.PUMPS[0]); const b = S.stripLit(w); w.t += K.PUMP_SPIN + 0.01; const c = S.stripLit(w);
   R.openWay(w, 3, true); const d = S.stripLit(w); w.t = w.g.gateRAt[0] + 0.01; const e = S.stripLit(w); w.t = w.g.gateRAt[0] + K.FORK_T + 0.01; const f = S.stripLit(w);
