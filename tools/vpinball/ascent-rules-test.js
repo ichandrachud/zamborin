@@ -258,6 +258,16 @@ if (DIV) { // THE GYM RE-DIVIDED (2026-12-08): one short climbing ramp up onto t
   { // the locker: shot up into it, the ball is held, passes under the floor and comes up through the deck, moving up it
     const w = at(LK.x, LK.y + 40, 0, -500); let held = false, out = null; run(w, 3, (q) => { if (q.hold === S.LOCKER) held = true; else if (held) { out = { fl: q.fl, x: q.x, v: Math.hypot(q.vx, q.vy), vy: q.vy }; return true; } return false; });
     ok(held && out && out.fl === 1 && out.x < 240 && out.vy < 0 && out.v > 300 && w.stats.lockers === 1, 'the locker: a ball shot up into it is held, and comes up through the deck (floor 1) moving up it' + (out ? ' (at ' + Math.round(out.v) + ')' : '')); }
+  { // (2026-12-09) the locker is a hole: a ball rolling down over it is taken, from any side, slower than LOCKER_SINK; a fast one
+    // rolls over it (as the fuel tanks' sinkhole). Placed just above the hole, rolling down-left along the kerb's face toward it
+    const roll = (v) => { const w = at(LK.x + 8, LK.y - 16, -0.45 * v, 0.89 * v); let held = false; run(w, 0.4, (q) => { if (q.hold === S.LOCKER) held = true; return held; }); return held; };
+    const slow = roll(450), fast = roll(S.K.LOCKER_SINK + 200);
+    ok(slow && !fast, 'the locker is a hole: a ball rolling down over it at 450 is taken (' + slow + '), one at ' + (S.K.LOCKER_SINK + 200) + ' rolls over it (' + !fast + ')'); }
+  { // (2026-12-09) the pool's cradle: a ball dropped on its raised flippers rests where it did before the house (205.6, 864.9),
+    // against the feed's end lifted by TP.cradleStop, and where holdBall puts it (heldAt)
+    const rest = (side) => { const x = side === 'L' ? 232 : 368, w = at(x, S.ROOMS[1].y0 + 820, 0, 0); S.setKeys(w, side === 'L', side === 'R'); S.steps(w, S.K.HZ * 2.5); return [w.x, w.y - S.ROOMS[1].y0]; };
+    const L = rest('L'), R = rest('R'), H = S.heldAt(1, 'L');
+    ok(Math.hypot(L[0] - 205.6, L[1] - 864.9) < 0.6 && Math.hypot(R[0] - 394.4, R[1] - 864.9) < 0.6 && Math.hypot(H[0] - L[0], H[1] - S.ROOMS[1].y0 - L[1]) < 0.3, 'the pool\'s cradle: a ball on a raised flipper rests at (' + L.map((v) => v.toFixed(1)).join(', ') + ') and (' + R.map((v) => v.toFixed(1)).join(', ') + '), as before the house, where holdBall puts it'); }
   if (S.GP.v31) { // (pass 3.1) THE PIT: shot up its mouth along every line that reaches it (through the mouth's middle and 15 either side,
     // 30 to 80 degrees up, three speeds), each ball taken is held and kicked back out of the mouth onto the right flipper or its
     // inlane, never into a drain; each visit a lap (1,000), the third four laps and the count starts again
@@ -1127,6 +1137,32 @@ const BK = (key) => S.BANKS.find((b) => b.key === key);
   // (pad-div: rollovers on the skirt now: the ball rolls on over it, down the column and the LOX line (I), or off the lobe's foot)
   for (let i = 0; i < 3; i++) { const w = engines(Ln.x[i], Ln.y - S.ROOMS[3].y0 - 40, 0, 60); w.fl = 1; run(w, 3, (q) => q.fl === 0 && q.rail < 0); if (w.fl === 0 && w.g.E.lanes[i] === 1 && w.g.E.lanes.filter(Boolean).length === 1) lit++; }
   ok(lit === 3, 'a ball on the skirt rolling down an I G N lane lights that lane, and only it (' + lit + ' of 3)'); }
+// (2026-12-09) THE GYM's SAVE: a ball lost between the gym's flippers within K.GYM_SAVE s of the plunger's launch, or of a
+// saved ball's first flip, is held on the left flipper with a note; after that it is lost. The outlanes and the rocket's
+// rooms are not touched by it (their own tests above and below)
+if (K.GYM_SAVE) { const w = S.create({ seed: 4 }); const y0 = S.ROOMS[0].y0, gnote = (q) => q.notes.some((n) => n.text === 'Ball saved');
+  const drop = (q) => { q.rail = -1; q.hold = -1; q.x = q.px = 300; q.y = q.py = y0 + 940; q.vx = 0; q.vy = 300; run(q, 1, (r) => r.phase !== 'play'); };
+  S.launch(w, 1); S.steps(w, HZ * 1); drop(w);
+  const a = w.phase === 'held' && w.room === 0 && w.g.balls === K.BALLS && w.stats.gymSaves === 1 && gnote(w) && w.g.gymSaveArm;
+  S.setKeys(w, true, false); S.stepOnce(w); S.setKeys(w, false, false); const open = w.g.gymSaveUntil - w.t; w.t += K.GYM_SAVE - 1; drop(w);
+  const b = w.phase === 'held' && w.stats.gymSaves === 2 && Math.abs(open - K.GYM_SAVE) < 0.01;
+  S.setKeys(w, true, false); S.stepOnce(w); S.setKeys(w, false, false); w.t += K.GYM_SAVE + 0.1; drop(w);
+  const c = w.phase === 'drain' && w.g.balls === K.BALLS - 1 && w.stats.gymSaves === 2;
+  const w2 = at(300, y0 + 940, 0, 300); run(w2, 1, (q) => q.phase !== 'play'); const d = w2.phase === 'drain';
+  ok(a && b && c && d, 'the gym\'s save: lost between the flippers ' + K.GYM_SAVE + ' s from the launch it is held on the flipper with a note (' + a + '), again from the saved ball\'s first flip (' + b + '), after that lost (' + c + '); a ball not launched has none (' + d + ')'); }
+// (2026-12-09) THE CLIMB's SAVE, the pool and the hall: a ball that falls between a room's flippers within K.CLIMB_SAVE s
+// of coming up into it (or of a saved ball's first flip there) is held on that room's left flipper with a note; after that it
+// falls to the room below as before
+if (K.CLIMB_SAVE) for (const room of [1, 2]) { const y0 = S.ROOMS[room].y0, gnote = (q) => q.notes.some((n) => n.text === 'Ball saved');
+  const w = at(300, y0 + 500, 0, 0); w.room = room - 1; S.stepOnce(w);      // come up into the room from below
+  const drop = (q) => { q.rail = -1; q.hold = -1; q.fl = 0; q.x = q.px = 300; q.y = q.py = y0 + 940; q.vx = 0; q.vy = 300; run(q, 1, (r) => r.phase !== 'play' || r.room !== room); };
+  w.t += K.CLIMB_SAVE - 1; drop(w);
+  const a = w.phase === 'held' && w.room === room && w.stats.falls === 0 && w.stats.climbSaves === 1 && gnote(w);
+  S.setKeys(w, true, false); S.stepOnce(w); S.setKeys(w, false, false); w.t += K.CLIMB_SAVE - 1; drop(w);
+  const b = w.phase === 'held' && w.stats.climbSaves === 2;
+  S.setKeys(w, true, false); S.stepOnce(w); S.setKeys(w, false, false); w.t += K.CLIMB_SAVE + 0.1; drop(w);
+  const c = w.phase === 'play' && w.room === room - 1 && w.stats.falls === 1 && w.g.balls === K.BALLS;
+  ok(a && b && c, 'the climb\'s save in ' + ['', 'the pool', 'the hall'][room] + ': a fall between its flippers ' + (K.CLIMB_SAVE - 1) + ' s after coming up is held on its flipper with a note (' + a + '), again from the saved ball\'s first flip (' + b + '); after ' + K.CLIMB_SAVE + ' s it falls (' + c + ')'); }
 // earned kickbacks, the ball save, the skill shot
 { const w = engines(64, 780, 0, 120); run(w, 3, (q) => q.phase !== 'play'); ok(w.phase === 'drain' && w.stats.E.outDrains === 1, 'in the engines an outlane with no kickback armed loses the ball'); }
 { const w = engines(64, 780, 0, 120); w.g.kick = [1, 0]; run(w, 1.5, (q) => q.stats.kicks > 0); ok(w.stats.kicks === 1 && w.g.kick[0] === 0 && w.phase === 'play', 'armed, the kickback throws it back in once, and is used up'); }

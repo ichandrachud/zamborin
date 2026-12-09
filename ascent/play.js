@@ -176,6 +176,12 @@ const SIM = (function () {
     // VAULT_TSLIDE: the vault bank's tip drawn in, its targets slid up its face (the gym's derivation block says why)
     LAP_KICK: [-133, 356], PIT_PTS: 1000, PIT_OUT_V: 260, PIT_RAIL: true, VAULT_TRIM: 18, VAULT_TSLIDE: 9,
     ROPE_HOLD: 0.45, ROPE_KICK: 1, LOCKER_HOLD: 0.4, LOCKER_T: 0.5, LOCKER_V: 340, LADDER_FRIC: 600, ROPE_PTS: 2500, LOCKER_PTS: 2500, CLIMB_PTS: 2500,
+    // (2026-12-09, the climb's play pass: the locker is a hole, as the drawing and the gym's plan have it (its mouth flat in
+    // the physics), so it takes a ball rolling over it slower than LOCKER_SINK from any side, as the fuel tanks' sinkhole does
+    // at SINK_V; it took only a ball moving up into it. The kerb's face runs from it down to the middle of the flippers, and a
+    // ball rolled back out of the track crossed the hole at 580 to 660 and on down the face into the drain: 99 of the robots'
+    // 102 gym drains in 36 games came down the middle, 34 of them off the face's side, 13 over the hole)
+    LOCKER_SINK: 700,
     // the kickbacks behind their gates (Space Cadet's out-lane kickers): 'gate', armed with each ball and by clearing a bank on
     // its side (the pennants the left, the weight rack the right), used up when it fires, and not armed the outlane loses the
     // ball; 'always', the gym's kickbacks as they were (always ready)
@@ -221,6 +227,19 @@ const SIM = (function () {
     // get it on their own parts later): drills that are chains, not counts, and things that can be done at any time,
     // each shown at its own shot. A kit room's kickbacks and centre post are EARNED, and used up when they save you.
     BALL_SAVE: 8,         // seconds of ball save from the first flip of each new ball (once a ball)
+    // (2026-12-09, the climb's play pass, the coordinator's decision: the gym is the easiest room) THE GYM's SAVE: a ball lost
+    // between the gym's flippers within GYM_SAVE s of entering play (the plunger's launch) or of its last save comes back, held
+    // on the left flipper, its window starting again at the first flip. The outlanes keep their kickbacks; no other room's
+    // save changes (the rocket's kit rooms keep BALL_SAVE, once a ball). The gym's foot lamp, where the kit rooms' SAVE lamp
+    // stands, is lit while it holds. 0: none. 75: the shortest that meets the climb's targets with CLIMB_SAVE 30 (60 left the
+    // pool reached in 64% of 36 robot games, against 65; 75, 69%)
+    GYM_SAVE: 75,
+    // (the same pass) THE CLIMB's SAVE, the pool and the hall only: a ball that falls between a room's flippers within
+    // CLIMB_SAVE s of entering that room from below (or of its last save there) is held on that room's left flipper instead
+    // of falling into the room below, its window starting again at the first flip. The hall's FALL lamp is lit while it
+    // holds (the rebuilt pool has no lamp there: its save shows the note). 0: none. 30: the shortest that meets the targets
+    // (15 left the hall reached in 44% and graduated 22%; 30, 53% and 33%)
+    CLIMB_SAVE: 30,
     // Each new ball comes with both kickbacks armed and the centre post up (Space Cadet arms its kickbacks every ball);
     // the room's rules earn them again once used. Measured with the strong bot (aimer s15, 30-40 games from the pad): with
     // all three earned only, a ball lasted ~45 s and 3% of games lifted off; kickbacks each ball, 23%; and the post, 47%;
@@ -577,6 +596,10 @@ const SIM = (function () {
     liftGate: [[342.4, 199.86], [381.6, 204.74]],      // (its ends found on E6 by their x: a chord 38 long, 34 clear between the walls' round ends)
     // mark 5: THE POOL, a flush glass floor over deep water filling the marked area (the glass's outline, corners rounded as
     // drawn); the basin under it poolDepth deep, the capsule (the airlock) standing in it
+    // (2026-12-09, the climb's play pass) the pool house's feed end lifted this far (room-local, left side; the right mirrored),
+    // from (193.6, 880.6) to (193.0, 873.3): a ball on a raised flipper rests at (205.5, 864.9) again, as before the house
+    // (205.6, 864.9), and the suit bank's middle target is 14 ms off the left flipper (4 from the pivot's rest, 12 before)
+    cradleStop: [-0.6, -7.3],
     poolEdge: { v: [[515, 229], [515, 404], [499, 524], [444, 646], [300, 656], [196, 622], [91, 478], [86, 382], [319, 382], [354, 229]], r: [34, 170, 150, 58, 700, 56, 140, 40, 40, 34] },
     poolDepth: 58,
     // mark 8: the rope from the gym rises under the floor and comes up through a brass hatch above the left sling (the
@@ -1443,12 +1466,12 @@ const SIM = (function () {
   const HOUSE = [];
   // the house's inlane side, left side, room-local: over the post's tip, then the owner's curve, a cubic leaving the tip
   // straight down and meeting the inlane guide's line at x 146 along it (tangent at both ends), then the feed (below)
-  function houseGuideL() {
+  function houseGuideL(r) {
     const gy = (x) => 826 + (x - 88) * 47 / 105, gl = Math.hypot(105, 47), G = [105 / gl, 47 / gl], E = [146, gy(146)], x1 = 2 * HOUSE_TIP[0] - HOUSE_POST;
     const C = [[x1, HOUSE_TIP[1]], [x1, 810], [E[0] - G[0] * 30, E[1] - G[1] * 30], E];
     const bz = (t) => { const u = 1 - t; return [0, 1].map((k) => u * u * u * C[0][k] + 3 * u * u * t * C[1][k] + 3 * u * t * t * C[2][k] + t * t * t * C[3][k]); };
     const tip = Array.from({ length: 13 }, (_, j) => { const a = Math.PI * (1 + j / 12); return [HOUSE_TIP[0] + Math.cos(a) * HOUSE_TIP[2], HOUSE_TIP[1] + Math.sin(a) * HOUSE_TIP[2]]; });
-    return tip.concat(Array.from({ length: 32 }, (_, j) => bz((j + 1) / 32)), houseFeedL(E, G));
+    return tip.concat(Array.from({ length: 32 }, (_, j) => bz((j + 1) / 32)), houseFeedL(E, G, r));
   }
   // THE FEED (2026-12-04): the guide's last stretch, from x 146 to its end, bends down onto the flipper's resting top
   // surface. It ran straight on at the guide's slope (24 degrees) to (193, 873). The owner's smooth curve keeps about 94% of
@@ -1463,13 +1486,20 @@ const SIM = (function () {
   // boil-off vent's window from there (8 ms to 4): the vent and two bolts were re-aimed for it (FP.vent), and holdBall and the
   // page's cradle now hold the ball there (heldAt; they put it at 205.6, 864.9 and it rolled in).
   const HOUSE_FL = [192, 900, 261.6, 947, 16, 7];      // the left flipper, room-local (FLIPPERS, below): pivot, tip, radii
-  function houseFeedL(E, G) {
+  function houseFeedL(E, G, r) {
     const [px, py, tx, ty, r1, r2] = HOUSE_FL, a = Math.atan2(ty - py, tx - px), n = [Math.sin(a), -Math.cos(a)];
     // the flipper's top surface at rest, from over its pivot to over its tip, and its direction T
     const A0 = [px + n[0] * r1, py + n[1] * r1], A1 = [tx + n[0] * r2, ty + n[1] * r2], l = Math.hypot(A1[0] - A0[0], A1[1] - A0[1]), T = [(A1[0] - A0[0]) / l, (A1[1] - A0[1]) / l];
     // run back up that line to the house's circle round the pivot: |A0 - s T - pivot| = r1 + 3.5
     const f = [A0[0] - px, A0[1] - py], b = f[0] * T[0] + f[1] * T[1], s = b + Math.sqrt(b * b - f[0] * f[0] - f[1] * f[1] + (r1 + 3.5) ** 2);
-    const P = [A0[0] - T[0] * s, A0[1] - T[1] * s], k = Math.hypot(P[0] - E[0], P[1] - E[1]) / 3;
+    let P = [A0[0] - T[0] * s, A0[1] - T[1] * s];
+    // (2026-12-09, the climb's play pass: THE POOL's cradle stop. The feed's end is where a ball on the raised flipper comes to
+    // rest against the house; ending it on the pivot's circle moved the pool's rest 5.7 nearer the pivot, (205.6, 864.9) to
+    // (199.9, 866.3), and the suit bank's middle target, set from the old rest, went from 12 ms off the left flipper to 4.
+    // TP.cradleStop lifts the pool's feed end that far (room-local, left side), its last stretch with it, to the thin guide's old
+    // end (193, 873): the rest is back where the bank was set. The drawn house follows its walls, as everywhere)
+    if (r === 1 && TP.cradleStop) P = [P[0] + TP.cradleStop[0], P[1] + TP.cradleStop[1]];
+    const k = Math.hypot(P[0] - E[0], P[1] - E[1]) / 3;
     const C = [E, [E[0] + G[0] * k, E[1] + G[1] * k], [P[0] - T[0] * k, P[1] - T[1] * k], P];
     const bz = (t) => { const u = 1 - t; return [0, 1].map((m) => u * u * u * C[0][m] + 3 * u * u * t * C[1][m] + 3 * u * t * t * C[2][m] + t * t * t * C[3][m]); };
     return Array.from({ length: 24 }, (_, j) => bz((j + 1) / 24));
@@ -1502,7 +1532,7 @@ const SIM = (function () {
         // the side wall, all the way up (a room above has its own), then the slope into the inlane
         wall([S(xw, 0), S(xw, 700), S(88, 766)], { kind: 'side', w: 7 });
       }
-      const guide = house ? houseGuideL().map(([x, ly]) => S(x, ly)) : [S(88, 766), S(88, 826), S(193, 873)];
+      const guide = house ? houseGuideL(r).map(([x, ly]) => S(x, ly)) : [S(88, 766), S(88, 826), S(193, 873)];
       wall(guide, { kind: 'guide', id: house && HOUSE_PAD.includes(r) ? PAD : -1 }); GUIDES.push(guide);
       if (house) FEEDS.push([SEG.length - 24, 24]);      // (the guide ends in the feed's 24 walls: houseFeedL)
       const sl = [S(140, 738), S(140, 806), S(184, 826)];
@@ -3145,7 +3175,7 @@ const SIM = (function () {
       // THE RULES KIT (R3: the engines first). Protections are earned and come up with the ball: a kit room's kickbacks
       // (left, right; used up when one fires), the centre post (up, and whether it has touched the ball: it drops once the
       // ball is back up the room), a new ball's ball save (armed until the ball's first flip, then BALL_SAVE s, once a ball)
-      kick: [0, 0], post: false, postHit: false, saveArm: true, saveUntil: -1,
+      kick: [0, 0], post: false, postHit: false, saveArm: true, saveUntil: -1, gymSaveUntil: -1, gymSaveArm: false, climbSaveUntil: -1, climbSaveArm: false, climbSaveRoom: -1,
       tkick: [1, 1],              // (pool-div) the tank's kickbacks: ready as the game starts and each time the ball comes up into the tank
       // the engines' own: the gauges lit (AMBER), the first umbilical arm and when (BLUE), rides while a pump spun (RED),
       // when each pump stops, the I G N lanes and the bumpers' level, the fuel line's ladder, the multiplier, the extra
@@ -3832,7 +3862,8 @@ const SIM = (function () {
   // the flipper from above, settles within 0.03 of it). (205.6, 864.9) in every room, mirrored for the right flipper; in a
   // flipper house's room (the fuel tanks) (199.9, 866.3), since the feed's bend (2026-12-04) moved the cradle 5.7 left.
   // holdBall and the page's cradle put the ball here, so a held ball does not roll in on the first flip
-  function heldAt(room, side) { const [x, ly] = HOUSE_ROOMS.includes(room) ? [199.9, 866.3] : [205.6, 864.9]; return [side === 'R' ? 600 - x : x, ROOMS[room].y0 + ly]; }
+  // (the pool's, 2026-12-09: its feed's end lifted by TP.cradleStop, (205.5, 864.9))
+  function heldAt(room, side) { const [x, ly] = room === 1 && TP.cradleStop ? [205.5, 864.9] : HOUSE_ROOMS.includes(room) ? [199.9, 866.3] : [205.6, 864.9]; return [side === 'R' ? 600 - x : x, ROOMS[room].y0 + ly]; }
   // A ball held on a room's left flipper, raised, until the player's first flip (the rocket's every ball, and a game
   // begun at a later stage): its tank stays full and the world waits for it.
   function holdBall(w, room) {
@@ -3846,6 +3877,8 @@ const SIM = (function () {
     if (w.phase === 'held' && (L || R)) {
       w.phase = 'play'; w.g.inPlay = true; w.ax = w.x; w.ay = w.y; w.at = w.t; ev(w, 'launch');
       // in a kit room a new ball's first flip starts its ball save and its skill shot (a saved ball gets neither again)
+      if (w.g.climbSaveArm && w.room === w.g.climbSaveRoom) { w.g.climbSaveArm = false; w.g.climbSaveUntil = w.t + K.CLIMB_SAVE; }      // (THE CLIMB's SAVE: again from a saved ball's first flip)
+      if (w.room === 0 && w.g.gymSaveArm) { w.g.gymSaveArm = false; w.g.gymSaveUntil = w.t + K.GYM_SAVE; }      // (THE GYM's SAVE: again from a saved ball's first flip)
       const g = w.g; if (KIT[w.room]) { if (g.saveArm) { g.saveArm = false; g.saveUntil = w.t + K.BALL_SAVE; if (K.KICK_NEW) kbArm(w, 3, -1); if (K.POST_NEW && !g.post) { g.post = true; g.postHit = false; } } if (g.E.skillArm) { g.E.skillArm = false; g.E.skillUntil = w.t + K.SKILL_T; } }
     }
     // a flip in the gym moves the lit top lanes, left or right (climb's lane change); in the gym it works
@@ -3866,6 +3899,7 @@ const SIM = (function () {
     if (w.keyP && !on && w.pull > 0.02) {
       w.phase = 'play'; w.rail = TUBE.id; w.rs_ = 0; w.rv = K.PLUNGE_V * w.pull; w.railT = 0;
       w.stats.launches++; w.lastPull = w.pull; ev(w, 'plunge'); w.pull = 0;
+      if (K.GYM_SAVE) w.g.gymSaveUntil = w.t + K.GYM_SAVE;      // (THE GYM's SAVE: from the launch)
     }
     w.keyP = !!on;
   }
@@ -4586,7 +4620,7 @@ const SIM = (function () {
       if (Math.hypot(w.x - s.x, w.y - s.y) >= s.cap) continue;
       // (a cup faces down and takes a ball shot up into it; the tank's dive hole and outlets take a ball from any side)
       if (s.kind === 'clip') continue;                      // (the capsule's checklist: only its ramp puts the ball in it)
-      const sink = s.kind === 'hole' || s.kind === 'outlet' || s.kind === 'watch' || s.kind === 'stack' || s.kind === 'valve' || s.kind === 'vent5' || s.kind === 'rope' || s.kind === 'pit' || s.kind === 'cfcup' || s.kind === 'dport' || (s.kind === 'can' && s.room === 5);      // (the capsule's canister: its alcove is its only way in; the gym's rope kicker: the deck's lowest corner)
+      const sink = (s.kind === 'locker' && K.LOCKER_SINK && Math.hypot(w.vx, w.vy) < K.LOCKER_SINK) || s.kind === 'hole' || s.kind === 'outlet' || s.kind === 'watch' || s.kind === 'stack' || s.kind === 'valve' || s.kind === 'vent5' || s.kind === 'rope' || s.kind === 'pit' || s.kind === 'cfcup' || s.kind === 'dport' || (s.kind === 'can' && s.room === 5);      // (the capsule's canister: its alcove is its only way in; the gym's rope kicker: the deck's lowest corner)
       if (!sink && w.vy > -40) continue;
       if (s.kind === 'pit' && Math.hypot(w.vx, w.vy) > K.PIT_V) continue;      // (the flame pit: a hard shot flies over)
       if (s.kind === 'hatch' && !(w.loxT != null && w.t - w.loxT < K.HATCH_OPEN_T)) continue;      // (the dome hatch: shut but to the LOX line's ball)
@@ -4826,6 +4860,10 @@ const SIM = (function () {
     // a ball stays in its own machine's rooms (the rocket's drain takes a ball before it could reach the hall)
     const r = ROOMS[w.room].stage === 1 ? Math.max(3, roomOf(w.y)) : Math.max(0, Math.min(2, roomOf(w.y)));
     if (r !== w.room) {
+      // (THE CLIMB's SAVE: a fall between the pool's or the hall's flippers inside its window is held on that room's flipper)
+      if (r < w.room && w.rail < 0 && K.CLIMB_SAVE && (w.room === 1 || w.room === 2) && g.climbSaveRoom === w.room && w.t < g.climbSaveUntil && w.x > 110 && w.x < 490) {
+        g.climbSaveUntil = -1; g.climbSaveArm = true; w.stats.climbSaves = (w.stats.climbSaves || 0) + 1; holdBall(w, w.room); note(w, 'Ball saved', 'big'); ev(w, 'feed'); ev(w, 'climbSave'); return; }
+      if (r > w.room && K.CLIMB_SAVE && (r === 1 || r === 2)) { g.climbSaveRoom = r; g.climbSaveUntil = w.t + K.CLIMB_SAVE; g.climbSaveArm = false; }
       if (r < w.room && w.rail < 0) {
         // a fall: out of the chute and into the room below (it can cascade)
         w.stats.falls++; w.stats.roomsLost += w.room - r; ev(w, 'fall'); shot(w, 'fall');
@@ -4904,6 +4942,9 @@ const SIM = (function () {
   }
   function footDrain(w) {
     w.stats.footDrains++; shot(w, 'foot');
+    const g = w.g;
+    if (K.GYM_SAVE && w.t < g.gymSaveUntil && w.x > 110 && w.x < 490) {      // (between the flippers: the outlanes have their kickbacks)
+      g.gymSaveUntil = -1; g.gymSaveArm = true; w.stats.gymSaves = (w.stats.gymSaves || 0) + 1; holdBall(w, 0); note(w, 'Ball saved', 'big'); ev(w, 'feed'); ev(w, 'gymSave'); return; }
     loseBall(w, 'drain');
   }
   // A ball lost, past the gym's flippers or out of air (it stops where its air ran out). The last one ends the game;
@@ -4923,7 +4964,7 @@ const SIM = (function () {
   function newBall(w) {
     const g = w.g;
     if (g.stage === 0) toPlunger(w); else holdBall(w, w.room);
-    g.o2 = K.O2_MAX; g.lowWarned = false; g.saveArm = true; g.E.skillArm = true;
+    g.o2 = K.O2_MAX; g.lowWarned = false; g.saveArm = true; g.E.skillArm = true; g.gymSaveUntil = -1; g.gymSaveArm = false; g.climbSaveUntil = -1; g.climbSaveArm = false;
     kbArm(w, 0, -1);      // (gym-div: Space Cadet arms its kickbacks with every ball)
   }
   // The stages, one machine each (the owner's long game, 2026-11-28). A stage finished is a rank earned for good: a new

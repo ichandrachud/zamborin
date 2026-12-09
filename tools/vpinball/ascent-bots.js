@@ -830,8 +830,11 @@ function aimerKeys(w, st, aim, sigma, r, refill) {
       return [false, false];
     }
   }
-  // the ball is coming down into the room's foot: raise the flipper it will land on, to catch it
-  const ly = w.y - y0;
+  return catchKeys(w, st);
+}
+// the ball is coming down into the room's foot: raise the flipper it will land on, to catch it; else the reflexes
+function catchKeys(w, st) {
+  const ly = w.y - SIM.ROOMS[w.room].y0;
   if (w.t > st.cool && ly > 620 && w.vy > -80) {
     const tt = Math.max(0, (870 - ly) / Math.max(200, w.vy + 1));
     const xl = w.x + w.vx * tt;
@@ -842,6 +845,7 @@ function aimerKeys(w, st, aim, sigma, r, refill) {
   st.passed = st.passed && ly > 700;
   return reflexStep(w, st.rx);
 }
+const newSt = () => ({ rx: newReflex(), cool: 0, passed: false });
 
 function play(policy, seed, maxT, aim, opts) {
   const o = opts || {};
@@ -888,7 +892,11 @@ function play(policy, seed, maxT, aim, opts) {
     if (tr && !tr.done && (w.t - tr.t0) * 1000 > tr.tf) {
       let res = null;
       const glance = tr.pick === 'drill' ? ['screens', 'hatch', 'suit'] : ['screens', 'hatch', 'bumpers', 'suit', 'weights'];
-      for (const e of w.events) if (e.startsWith('S:') && (NAMED.has(e.slice(2)) || (tr.pick === 'drill' && e === 'S:pennants')) && !glance.includes(e.slice(2))) { res = e.slice(2); break; }
+      // (2026-12-09, the climb's play pass: the gym's way up is the ball onto the deck, as the shot map scores it (outcome); its
+      // S:neck comes when the rope has carried it into the pool, 4 to 7 s after the flip, and the 5 s limit below counted a way up
+      // made as 'none': the gym's aimed neck read 0% of 8 when it was made)
+      if (tr.room === 0 && SIM.GP.div) for (const e of w.events) if ((e === 'S:climb' || e === 'S:locker') && SIM.gateOpen(w)) { res = 'neck'; break; }
+      if (!res) for (const e of w.events) if (e.startsWith('S:') && (NAMED.has(e.slice(2)) || (tr.pick === 'drill' && e === 'S:pennants')) && !glance.includes(e.slice(2))) { res = e.slice(2); break; }
       if (!res && (w.t - tr.t0) > 5) res = 'none';
       if (!res && w.phase !== 'play') res = w.phase;
       if (res) { const k = tr.pick + '>' + res; st.result[k] = (st.result[k] || 0) + 1; tr.done = true; }
@@ -951,7 +959,7 @@ function summarise(label, res) {
     pocketsAt: Object.entries(pk).sort((a, b) => b[1] - a[1]).slice(0, 5).map((e) => e[0] + ' x' + e[1]).join('  ') };
 }
 
-module.exports = { misMap, misPick, misValue, misChoice, engMap, printEngMap, engOutcome, SIM, playWorld, cradled, outcome, shotMap, aimTable, play, summarise, reflexSides, printShotMap, drillMap, printDrillMap, drillPick, drillMapT, printDrillMapT, drillPickT, drillMapH, printDrillMapH, drillPickH, drillMapR, printDrillMapR, drillPickR };
+module.exports = { catchKeys, newSt, misMap, misPick, misValue, misChoice, engMap, printEngMap, engOutcome, SIM, playWorld, cradled, outcome, shotMap, aimTable, play, summarise, reflexSides, printShotMap, drillMap, printDrillMap, drillPick, drillMapT, printDrillMapT, drillPickT, drillMapH, printDrillMapH, drillPickH, drillMapR, printDrillMapR, drillPickR };
 
 if (require.main === module) {
   const argv = process.argv.slice(2), cmd = argv[0] || 'shots';
