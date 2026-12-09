@@ -7012,7 +7012,7 @@ function* createGen(o, CS) {
       quilt: std({ map: quiltT, roughness: 0.75 }), leather: std({ color: 0xB8501A, roughness: 0.62 }), creamDk: std({ color: 0xA89A7C, roughness: 0.66 }),
       teal: std({ color: 0x1F5A63, roughness: 0.42, metalness: 0.25 }), tealDk: std({ color: 0x123A41, roughness: 0.5, metalness: 0.2 }), tealLt: std({ color: 0x3C8790, roughness: 0.36, metalness: 0.3 }),
       // (the rebuild, pass 2: the padding's face, the drawing's orange (scene_caps: C.orange x 0.92))
-      face: std({ color: 0xE0661E, roughness: 0.5 }),
+      face: std({ color: 0xF07A3A, roughness: 0.5, emissive: new Color('#3A1606') }),      // (pass 2: lighter, a touch lit: the drawing's face reads 188, 102, 57)
       strap: std({ color: 0xA3271F, roughness: 0.6 }), bezel: std({ color: 0xCFD6DA, roughness: 0.18, metalness: 0.95 }),
       yellow: std({ color: 0xE8B322, roughness: 0.38, metalness: 0.2 }), dark: std({ color: 0x05070A, roughness: 0.9 }), darkDS: std({ color: 0x0A0F14, roughness: 0.8, side: DoubleSide }),
       steelLt: std({ color: 0x9FB2BF, roughness: 0.3, metalness: 0.85 }), steelDk: std({ color: 0x3B464D, roughness: 0.4, metalness: 0.7 }), red: std({ color: 0xC0322B, roughness: 0.4 }),
@@ -7243,7 +7243,9 @@ function* createGen(o, CS) {
         for (let j = 1; j <= N; j++) for (let i = 1; i <= N; i++) g.quad(V[j - 1][i - 1], V[j - 1][i], V[j][i], V[j][i - 1]);
         return g.geo(); };
       // the Earth: the well's Earth canvas (et), its circle WR - 6 round
-      const earth = new Mesh(dishBand(0, DR0, 0, WR - 6, 2.5), std({ map: et, emissiveMap: et, emissive: 0xFFFFFF, emissiveIntensity: 0.42, roughness: 0.55 }));
+      // (pass 2: tinted the drawing's cyan and lit mostly from within; lit by the room the Earth read white with haze, 202, 223, 232
+      // where the drawing has 122, 218, 250)
+      const earth = new Mesh(dishBand(0, DR0, 0, WR - 6, 2.5), std({ map: et, emissiveMap: et, color: CP.rb ? 0x223C50 : 0xFFFFFF, emissive: CP.rb ? 0x84D8FF : 0xFFFFFF, emissiveIntensity: CP.rb ? 1.06 : 0.42, roughness: CP.rb ? 1 : 0.55, envMapIntensity: CP.rb ? 0 : 1 }));
       scene.add(earth); CAPB.dish = [earth];
       // the gallery: clear glass, the same dish, from the Earth's edge to the cut
       // (the rebuild, pass 2: the drawing's glass band, blue, its shelf a cyan line 132 round with 18 cyan lamps on it)
@@ -7368,7 +7370,7 @@ function* createGen(o, CS) {
     // them, standing on the floor from the mouth's two round noses (the physics' posts) to the bay's face; padded head cushions
     // on the bolsters' top ends; a red X harness over the seat to a chrome buckle 2R + 6 over it, the ball passing under ========
     // the capsule's leather (2026-12-06: the suit's orange, was a cream 0xE6D8B8): the couch, the chute's rolled edges, the bolsters
-    const LEATHER = rimShade(new MeshPhysicalMaterial({ color: 0xD8641C, roughness: 0.72, sheen: 0.8, sheenRoughness: 0.45, sheenColor: new Color(0xFFB27A) }), 0.45);
+    const LEATHER = rimShade(new MeshPhysicalMaterial({ color: 0xD8641C, roughness: 0.72, sheen: 0.8, sheenRoughness: 0.45, sheenColor: new Color(0xFFB27A), emissive: new Color(CP.rb ? '#4A1404' : '#000000') }), 0.45);      // (pass 2: a touch lit, the drawing's bolster reads 194, 45, 7)
     const crewCouch = (r, sFace) => {
       const pts = rp(r, 1.5, 0, r.L), n = pts.length, plan = pts.map((p) => [p[0], p[1]]), Lr = laterals(plan, false);
       // where the ball can be: its centre on the path (on the table before the mouth), up to latMax across it (LIFE.lat's widest),
@@ -7409,7 +7411,7 @@ function* createGen(o, CS) {
       if (CP.rb) CAPB.planarUV(seatGeo, 11);      // (14 deep: its normals face away from its middle, and a dished top's edges must face up)
       // the bolsters: to 8 short of the bay's face, their ends rounded over (the last half-width of each shrinks to its middle)
       const iBE = iOf(sFace - 8), endK = (i) => { const rr = bw(i) / 2, e = S(i) - (S(iBE) - rr); return e > 0 ? rr * (1 - Math.sqrt(Math.max(0, 1 - (e / rr) * (e / rr)))) : 0; };
-      const SHELL = rimShade(std({ color: 0x1F5A63, roughness: 0.4, metalness: 0.25 }), 0.45);
+      const SHELL = rimShade(std({ color: CP.rb ? 0x3A9AA4 : 0x1F5A63, roughness: 0.4, metalness: 0.25 }), 0.45);      // (pass 2: the drawing's lighter teal)
       for (const sd of [1, -1]) {
         // (the capsule rebuild: from the noses on, RC.at up the path: before them the bolster's corners stood out past the noses' round)
         const kB = r.rc ? Math.round(r.rc.at / 1.5) : 0, PB = plan.slice(kB, iBE + 1);
@@ -7446,7 +7448,7 @@ function* createGen(o, CS) {
       // (2R + 6 over the seat under it, and higher if it must be: a ball further up the slope stands higher, so the buckle and
       // every strap clear the top of every place of the ball by 1.5)
       // (the capsule rebuild, pass 2: as drawn, the walls' crowns a cream line with warm lamps along them every 16, no harness)
-      if (CP.rb) { const CREAM = std({ color: 0xF6E7C6, roughness: 0.45 });
+      if (CP.rb) { const CREAM = std({ color: 0xF6E7C6, roughness: 0.45, emissive: new Color('#FFE2A0'), emissiveIntensity: 0.55 });
         for (const sd of [1, -1]) { const P = []; for (let i = iOf(4); i <= iBE - 2; i++) { const q = side(i, sd * (wi(i) + bw(i) / 2)); P.push([q[0], q[1], zf(i) + bh(i) + bw(i) / 2 - endK(i) + 0.1]); } tube(CREAM, P, 0.8, 6);
           for (let t = 8; t < S(iBE) - 6; t += 16) { const i = iOf(t), q = side(i, sd * (wi(i) + bw(i) / 2)); litLamp(q[0], q[1], zf(i) + bh(i) + bw(i) / 2 - endK(i) + 0.3, 2.6, '#FFC865', 1); } }
         CAPB.info.couch = { bolsterEnd: +S(iBE).toFixed(1) }; }
@@ -7709,7 +7711,7 @@ function* createGen(o, CS) {
         bake(SLAT, new BoxGeometry(2 * GW - 1, 0.9, 2.2).rotateX(0.5), p[0], p[1], zc, Math.atan2(-(p2[0] - p[0]), -(p2[1] - p[1]))); nSlat++; }
       // the brass lips on the walls' tops
       const BRASS = std({ color: 0xC9973C, roughness: 0.3, metalness: 0.85 }), LG = laterals(pl, false);
-      if (CP.rb) { const CREAM = std({ color: 0xF6E7C6, roughness: 0.45 }); for (const sd of [1, -1]) tube(CREAM, STW.map((q, i) => [q.x + LG[iW + i][0] * sd * (GW + 0.6), q.y + LG[iW + i][1] * sd * (GW + 0.6), topOf(q) + GT / 2 - 0.4]), 0.75, 6); }
+      if (CP.rb) { const CREAM = std({ color: 0xF6E7C6, roughness: 0.45, emissive: new Color('#FFE2A0'), emissiveIntensity: 0.55 }); for (const sd of [1, -1]) tube(CREAM, STW.map((q, i) => [q.x + LG[iW + i][0] * sd * (GW + 0.6), q.y + LG[iW + i][1] * sd * (GW + 0.6), topOf(q) + GT / 2 - 0.4]), 0.75, 6); }
       else for (const sd of [1, -1]) tube(BRASS, STW.map((q, i) => [q.x + LG[iW + i][0] * sd * GM, q.y + LG[iW + i][1] * sd * GM, topOf(q) + GT / 2 - 0.3]), 1.3, 8);
       // teal brackets from the right wall to the chute's outer face, under its walls' feet, where there is room for one
       if (!CP.rb) for (const sv of [100, 145]) { const i = ST.findIndex((q) => q.s >= sv); if (i < 0) continue; const q = ST[i], ox = q.x + LG[i][0] * (GW + GT), oy = q.y + LG[i][1] * (GW + GT);
@@ -7980,7 +7982,7 @@ function* createGen(o, CS) {
       // the bolster (both stand over its edges); cyan lamps down its middle, the kicker's cup in its throat. THE FLOOR LANE's two
       // chrome rails (CP.rb.rail1, rail2, 14 high), the lane itself printed on the drawn floor (blue, STOWAGE, its amber lamps) ========
       if (CP.rb && SIM.ORBL) {
-        const OL = SIM.ORBL, chM = rimShade(std({ color: 0x1A4C9A, roughness: 0.42, metalness: 0.12 }), 0.45), PL = [], ZL = [];
+        const OL = SIM.ORBL, chM = std({ color: 0x1C5CC4, roughness: 0.7, envMapIntensity: 0.25 }), PL = [], ZL = [];      // (pass 2: no rim light, matt: glossy it read grey-white, 149, 167, 200 where the drawing has 47, 115, 199)
         for (let i = 0, nS = Math.ceil(OL.L / 2); i <= nS; i++) { const q = SIM.railPos(OL, OL.L * i / nS); PL.push([q[0], q[1]]); ZL.push(q[2]); }
         sweep(chM, PL, (i) => [[-27, ZL[i] - 3], [-27, ZL[i]], [27, ZL[i]], [27, ZL[i] - 3]]);      // (pass 2: 27 either side, under the padding's face and the bolster: at 23 a sliver of floor showed between them)
         CAPB.orbLamps = [];
