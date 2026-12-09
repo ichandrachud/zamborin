@@ -2763,7 +2763,6 @@ function* createGen(o, CS) {
   }
   // (2026-12-05: and the pump line's end flap, on the fuel deck, is the ice run's: THE ICE RUN's END)
   for (const G of SIM.GATES) { if (TNKm && G.rail != null && (G.rail === SIM.FEED_DOWN.id || G.rail === SIM.PUMP.id)) continue;
-    if (G.noDraw) continue;      // (the gym's deck flap, pass 3.1: physics only, the drawing has no flap there)
     if (G.kick != null) { const g = kickbackGate(G.kick); if (g) gates.push(g); continue; }      // (lacerta-div: drawn in one place)
     // (2026-12-05: where a ball rolls on under the bar (its floor, the hall's deck), the bar is 2 higher and the flap 2 longer: at 30
     // over its floor the ball's top, 30 up, stood 1.4 into the bar. Not across a ride that ends higher, over the line (the gym ramp's
@@ -2775,9 +2774,12 @@ function* createGen(o, CS) {
     // (pass 5: the docking chute's flap where it lands, in the chute's own teal: the chute's end, not a part of its own)
     const chuteEnd = SIM.DOCKR && G.rail === SIM.DOCKR.id && SIM.CP.dramp && SIM.CP.dramp.land;
     // (and its bar 39 up, the flap 33 long: the ball comes down the chute's last slope under it, its top up to 36.2 there)
+    // (pass 3.1: the gym's deck flap, the climbing ramp's top end, G.gymDeck: a wire gate on the deck (GS.DT up), chrome as the
+    // room's other flaps and the deck's lane guides, its plate 18 deep; the ball passes up under it off the ramp, and coming back
+    // down the deck rolls along it to the cup)
     // (pass 7, 2026-12-06: the chute now eases onto the floor before its end (SIM rail's run-out, CP.dramp.run), so the ball
     // rolls out on the floor under it: its bar 32 up and the flap 26 long, as the room's other low flaps; tools barclear7.js)
-    const dk = onDeckFlap(G), g = hinged(G.a[0], G.a[1], G.b[0], G.b[1], dk ? 33 : low || chuteEnd ? 32 : 30, dk ? 27 : low || chuteEnd ? 26 : 24, chuteEnd ? std({ color: 0x1F5A63, roughness: 0.4, metalness: 0.25 }) : std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 }), hall ? HPm.deck : dk || 0, pr); g.G = G; if (chuteEnd) g.out = SIM.DOCKR; gates.push(g); }
+    const dk = onDeckFlap(G), g = hinged(G.a[0], G.a[1], G.b[0], G.b[1], dk ? 33 : low || chuteEnd ? 32 : 30, dk ? 27 : G.gymDeck ? 18 : low || chuteEnd ? 26 : 24, chuteEnd ? std({ color: 0x1F5A63, roughness: 0.4, metalness: 0.25 }) : std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 }), G.gymDeck ? GS.DT : hall ? HPm.deck : dk || 0, pr); g.G = G; if (chuteEnd) g.out = SIM.DOCKR; gates.push(g); }
   // THE KICKBACK GATE IN THE SLING'S MOULDING (the finishing kit, item 8; the owner's marks 4 and 20: "can it be combined with
   // the adjacent triangle?"; redone 2026-12-08: no separate arm). Over each outlane's top the sling's own lip (KLIP, drawn with
   // the slings); the gate hangs under it: the flap a slim blade on two hangers from the lip (hinged's lip), the gym's boom on a

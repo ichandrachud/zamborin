@@ -145,14 +145,24 @@ const SIM = (function () {
     // THE GYM RE-DIVIDED (gym-div, 2026-12-08): the rope's kicker holds the ball ROPE_HOLD (the climber takes hold), dark it
     // kicks it back up the deck at ROPE_KICK times its kick (once a visit); the locker holds LOCKER_HOLD, then the ball is
     // LOCKER_T under the floor and comes up through the deck's hole at LOCKER_V; the ladder's rungs slow a ball LADDER_FRIC
-    CLIMB_VMAX: 900,      // the climbing ramp lets the ball onto the deck at most this fast (its end is a lip, the ball goes on up the deck)
-    MEDBALL_KICK: 0.55,   // a medicine ball's kick, a share of a pop bumper's (heavy and soft: at a full kick a deck visit lasted 5.7 s)
+    CLIMB_VMAX: 760,      // the climbing ramp lets the ball onto the deck at most this fast (its end is a lip, the ball goes on up the deck)
+    MEDBALL_TWIST: [0.45, 0, 0], MEDBALL_KICK: [0.8, 0.2, 0.2],   // a medicine ball's kick, a share of a pop bumper's (heavy and soft: at a full kick a deck visit lasted 5.7 s)
+    // (pass 3.1, the deck as drawn: the climbing ramp's ball runs up the P lane and drops back down it onto the second ball. At
+    // CLIMB_VMAX 900, 0.55 each, no lean, no turn: the P lane 15 ms of 52, the way up 5 of 48 within 6 s (gymwin). CLIMB_TURN
+    // (radians, to the left) and the guides' lean TOP_TILT (degrees, feet to the left, the middle and right guides: TOP_TILT_K)
+    // set it at the P lane's mouth; the two lower balls soft, so it leaves the second's shoulder down the deck's right side to
+    // the flap and the cup (up within 6 s: 94 of 98 ms); the first, under the T lane, lively and thrown off true (TWIST): the
+    // drawing seats it so close under the T lane's guides that a ball down that lane cannot pass it either side, only back up)
+    CLIMB_TURN: 0.105, TOP_TILT: 6, TOP_TILT_K: [0, 1, 1],
+    // (pass 3.1: LOCKER_V 520 -> 340, so a ball out of the deck's hole settles to the rope's cup sooner; at its jitter's floor it
+    // still comes up at 305)
+    TRACK_FLARE: true,      // (pass 3.1: the track's mouth flared inside the drawn kerb and bank; the walls' build, THE GYM REBUILT)
     // (pass 3.1) THE PIT's kick out of its mouth onto the right inlane, and a lap's points (the third: four times)
     // (LAP_KICK: the pit's free kick, used only with PIT_RAIL false (the rules' break); PIT_RAIL: its kicker sends the ball down
     // its way out (PIT_OUT) at PIT_OUT_V; PIT_PTS a pit visit (LAP_PTS, below, is the running track's lap); VAULT_TRIM and
     // VAULT_TSLIDE: the vault bank's tip drawn in, its targets slid up its face (the gym's derivation block says why)
     LAP_KICK: [-133, 356], PIT_PTS: 1000, PIT_OUT_V: 260, PIT_RAIL: true, VAULT_TRIM: 18, VAULT_TSLIDE: 9,
-    ROPE_HOLD: 0.45, ROPE_KICK: 1, LOCKER_HOLD: 0.4, LOCKER_T: 0.5, LOCKER_V: 520, LADDER_FRIC: 600, ROPE_PTS: 2500, LOCKER_PTS: 2500, CLIMB_PTS: 2500,
+    ROPE_HOLD: 0.45, ROPE_KICK: 1, LOCKER_HOLD: 0.4, LOCKER_T: 0.5, LOCKER_V: 340, LADDER_FRIC: 600, ROPE_PTS: 2500, LOCKER_PTS: 2500, CLIMB_PTS: 2500,
     // the kickbacks behind their gates (Space Cadet's out-lane kickers): 'gate', armed with each ball and by clearing a bank on
     // its side (the pennants the left, the weight rack the right), used up when it fires, and not armed the outlane loses the
     // ball; 'always', the gym's kickbacks as they were (always ready)
@@ -1165,6 +1175,7 @@ const SIM = (function () {
       V.vaultTrim = tr || -1; V.lines.vault.pts = [].concat(...P.map(([x, y]) => { const sv = x * d[0] + y * d[1] - s0; return [x - (1 - f) * sv * d[0], y - (1 - f) * sv * d[1]]; }));
       V.vault.c = V.vault.c.map(([x, y]) => [x - d[0] * ts, y - d[1] * ts]); }
     GP.ramp = V.ramp; GP.ladder = V.ladder; GP.chute = V.track.map(([x, y]) => [x, y, 0]); GP.trackMouth = 30; GP.chuteW = 24;
+    V.top.tilt = (GP.topTilt != null ? GP.topTilt : K.TOP_TILT) * Math.PI / 180; V.top.tiltK = GP.topTiltK || K.TOP_TILT_K; if (GP.topLift) V.top.lift = GP.topLift;
     GP.deckLanes = V.top; GP.medballs = V.medballs; GP.kicker = V.cup; GP.locker = V.locker; GP.lockerOut = V.deckHole; GP.gap = V.gap;
     GP.ropeW = V.rope.concat(GP.ropeW.slice(GP.ropeW.findIndex((p) => p[1] <= -22)));
     GP.rack = { c: V.rack.c, dir: V.rack.dir, half: 14 };
@@ -1540,7 +1551,9 @@ const SIM = (function () {
     .concat(GP.div ? [{ room: 0, x: GP.deckLanes.xs, y: ROOMS[0].y0 + GP.deckLanes.y, word: 'TOP', k0: 45, fl: 1, deck: true }] : []);
   // (the left guide, 25 from the wall, is hooked to it: a ball came down the wall onto its top and rested there, between it
   // and the wall, 1 of 1000 balls dropped over the gym)
-  if (GP.div) GP.deckLanes.guides.forEach((x, k) => wall((k === 0 ? [[40, ROOMS[0].y0 + GP.deckLanes.g0 - 18]] : []).concat([[x, ROOMS[0].y0 + GP.deckLanes.g0], [x, ROOMS[0].y0 + GP.deckLanes.g1]]), { rad: 3, w: 3, kind: 'lane', fl: 1 }));
+  // (pass 3.1, GP.deckLanes.tilt: the guides lean, each turned about its top, its foot to the left (radians): the P lane's mouth
+  // flares to meet a ball off the climbing ramp, which the deck's narrowing sends up and to the left)
+  if (GP.div) GP.deckLanes.guides.forEach((x, k) => wall((k === 0 ? [[40, ROOMS[0].y0 + GP.deckLanes.g0 - 18]] : []).concat([[x, ROOMS[0].y0 + GP.deckLanes.g0], [x - (GP.deckLanes.g1 - GP.deckLanes.g0) * Math.tan(GP.deckLanes.tilt || 0) * ((GP.deckLanes.tiltK || [1, 1, 1])[k]), ROOMS[0].y0 + GP.deckLanes.g1 - ((GP.deckLanes.lift || [0, 0, 0])[k])]]), { rad: 3, w: 3, kind: 'lane', fl: 1 }));
   // (on the gallery; the last, by the right wall, runs up to the roof: stopped short, its top and the wall held a ball)
   HP.lanes.guides.forEach((x, k) => wall([[x, ROOMS[2].y0 + (k === HP.lanes.guides.length - 1 ? 12 : HP.lanes.g0)], [x, ROOMS[2].y0 + HP.lanes.g1]], { rad: 3, w: 3, kind: 'lane', fl: 1 }));
   [0, 1, 2, 3].map((k) => TP.lanes.xs[0] - 20 + 40 * k).forEach((x) => wall([[x, ROOMS[1].y0 + TP.lanes.g0], [x, ROOMS[1].y0 + TP.lanes.g1]], { rad: 3, w: 3, kind: 'lane', fl: 1 }));      // (on the gantry)
@@ -2258,8 +2271,15 @@ const SIM = (function () {
       const L = V.lines[key], P = pts(L.pts), n = P.length, skip = new Set(L.bridge || []); GYM.lines[key] = P;
       if (key === 'bank' && GP.footLift) P.forEach((p) => { if (p[1] > G1(700) && p[0] > 505) { const u = Math.min(1, (p[0] - 505) / 20), f = u * u * (3 - 2 * u) * Math.max(0, Math.min(1, (600 - p[0]) / 25)); p[1] -= GP.footLift * f; } });
       if (key === 'vault' || (key === 'L1' && nullW('left')) || (key === 'kerb' && nullW('chute'))) continue;
+      // (THE TRACK'S AND THE PIT'S MOUTHS FLARED, K.TRACK_FLARE, inside the drawn outline: each cap's corner cut straight from the
+      // point [a] to [b] of the drawing's line: the kerb's on the track's side (up to 6 px in), the bank's both ways, to a point
+      // between the track and the pit (up to 9 px in). The walls only: the kerb and the bank are drawn whole. The left
+      // flipper's shots at the bank's end bounced off its round cap, a 46-wide shadow across both mouths: lap 27 -> 36 ms,
+      // the pit 2 -> 8 (gymwin))
+      const FL = (GP.trackFlare || (K.TRACK_FLARE ? { kerb: [[245, 254]], bank: [[186, 193], [193, 204]] } : {}))[key] || [];
+      const Q = P.map((p, i) => { for (const [ia, ib] of FL) if (i > ia && i < ib) { const t = (i - ia) / (ib - ia); return [P[ia][0] + t * (P[ib][0] - P[ia][0]), P[ia][1] + t * (P[ib][1] - P[ia][1])]; } return p; });
       let run = []; const flush = () => { if (run.length >= 2) wall(run, { draw: false, kind: KIND[key], rad: 0.5 }); run = []; };
-      for (let i = 0; i < (L.closed ? n : n - 1); i++) { const a = P[i], b = P[(i + 1) % n];
+      for (let i = 0; i < (L.closed ? n : n - 1); i++) { const a = Q[i], b = Q[(i + 1) % n];
         if (skip.has(i) || skip.has((i + 1) % n) || (a[1] < G1(8) && b[1] < G1(8))) { flush(); continue; }
         if (!run.length) run.push(a); run.push(b); }
       flush();
@@ -2294,13 +2314,14 @@ const SIM = (function () {
       Object.assign(SL, { posts: PO.map((Q) => Q.c), rho: PO.map((Q) => Q.rho), belt: NE, kt: [(0.12 * FL - s0) / (s1 - s0), (0.88 * FL - s0) / (s1 - s0)] });
     }
     GYM.shoulder = V.shoulder.map(([x, ly]) => [x, G1(ly)]); wall(GYM.shoulder, { draw: false, kind: 'frame', rad: 0.5, fl: 0 });
-    // (the ramp's top end on the deck: a one-way flap, not drawn (the drawing has none). Up the ramp the ball passes it; coming
+    // (the ramp's top end on the deck: a one-way flap, drawn as a hinged flap standing on the deck (render3d's gates, G.gymDeck;
+    // the drawing has none: at the coordinator's review no ball may seem to roll on an invisible edge). Up the ramp the ball passes it; coming
     // back down the deck it rolls along it, down to the left, over the shoulder's top and on down the deck's front to the rope's
     // cup, the deck's low end. Laid straight across the ramp's end (V.deckStop) it was a pocket: the deck's front rises from the
     // ramp's end to the shoulder (312 at x 166.5), so a ball that came down beside the ramp sat in the corner, 13 of 34 ramp
     // shots, 3 to 4 s, until the game's nudge. The flap runs from the deck's right side (x 248, y 297) to the shoulder's top)
     { const A = [248, 297], B = [166.5, 311.9], L = Math.hypot(B[0] - A[0], B[1] - A[1]), d = [(B[0] - A[0]) / L, (B[1] - A[1]) / L];
-      gate((A[0] + B[0]) / 2, G1((A[1] + B[1]) / 2), [-d[1], d[0]], L / 2, 0, 1); GATES[GATES.length - 1].noDraw = true; GYM.deckFlap = GATES.length - 1;      // (n: up the deck, the way it passes)
+      gate((A[0] + B[0]) / 2, G1((A[1] + B[1]) / 2), [-d[1], d[0]], L / 2, 0, 1); GATES[GATES.length - 1].gymDeck = true; GYM.deckFlap = GATES.length - 1;      // (n: up the deck, the way it passes)
       GYM.deckStop = [[A[0], G1(A[1])], [B[0], G1(B[1])]]; }
     GYM.gap = V.gap.map(([x, ly]) => [x, G1(ly)]);
     // the floor's edge of the block, for the tools: the frame's face seen from the floor, from the F I T lanes' side (the deck's
@@ -3723,11 +3744,14 @@ const SIM = (function () {
       w.x = c[0] + nx * lim; w.y = c[1] + ny * lim;
       const vn = w.vx * nx + w.vy * ny;
       if (kind === BUMPER) {
-        const kick = K.BUMP_KICK * jit(w, 0.08) * (BUOYS.includes(c[4]) ? K.BUOY_KICK : BEACONS.includes(c[4]) ? K.BEACON_KICK : MEDBALLS.includes(c[4]) ? K.MEDBALL_KICK : VALVES.includes(c[4]) ? K.VALVE_KICK : 1);
+        const kick = K.BUMP_KICK * jit(w, 0.08) * (BUOYS.includes(c[4]) ? K.BUOY_KICK : BEACONS.includes(c[4]) ? K.BEACON_KICK : MEDBALLS.includes(c[4]) ? [].concat(K.MEDBALL_KICK)[MEDBALLS.indexOf(c[4]) % [].concat(K.MEDBALL_KICK).length] : VALVES.includes(c[4]) ? K.VALVE_KICK : 1);
         const out = Math.max(kick, -vn * K.E_WALL);
         // (pad-div: a valve on the skirt throws the ball off true by up to VALVE_TWIST either way, as a real pop bumper does: a
         // ball dropped dead centre on one from a lane above bounced straight back up the lane, again and again, for minutes)
-        if (VALVES.includes(c[4])) { const a = (rng(w) * 2 - 1) * K.VALVE_TWIST, ca = Math.cos(a), sa = Math.sin(a), tx = nx * ca - ny * sa, ty = nx * sa + ny * ca;
+        // (pass 3.1: the gym's medicine balls too, by MEDBALL_TWIST: a ball back down the T lane fell on the first one's crown and was
+        // thrown straight back up the lane, or into the V it makes with the deck's left wall, for 12 s and more)
+        const tw = VALVES.includes(c[4]) ? K.VALVE_TWIST : MEDBALLS.includes(c[4]) ? [].concat(K.MEDBALL_TWIST)[MEDBALLS.indexOf(c[4]) % [].concat(K.MEDBALL_TWIST).length] : 0;
+        if (tw) { const a = (rng(w) * 2 - 1) * tw, ca = Math.cos(a), sa = Math.sin(a), tx = nx * ca - ny * sa, ty = nx * sa + ny * ca;
           w.vx += -vn * nx + out * tx; w.vy += -vn * ny + out * ty; }
         else { w.vx += (out - vn) * nx; w.vy += (out - vn) * ny; }
         hitBumper(w, c[4]);
@@ -3922,7 +3946,11 @@ const SIM = (function () {
       // T O P lanes); a new visit to the deck: the rope's kicker will kick it back once
       w.stats.climbs++; score(w, K.CLIMB_PTS); shot(w, 'climb'); ev(w, 'climb'); w.ropeUsed = false;
       const v = Math.max(140, Math.min(K.CLIMB_VMAX, 380 + 0.22 * sp));      // (it lost most of its speed on the lip: the ball goes on up the deck at 730-900, not the 1600-2600 the ramp carried)
-      release(w, r.X[r.n - 1], r.Y[r.n - 1], r.t1[0] * v, r.t1[1] * v, 1);
+      // (pass 3.1, K.CLIMB_TURN: the deck narrows up its right side, which the ramp's right lip runs straight on as; out along the
+      // ramp's own line the ball met that side 100 up and was thrown left across the T O P lanes' fins. Turned up the deck's own
+      // line it runs up beside that side into the P lane)
+      const ca = Math.cos(K.CLIMB_TURN || 0), sa = Math.sin(K.CLIMB_TURN || 0), tx = ca * r.t1[0] + sa * r.t1[1], ty = -sa * r.t1[0] + ca * r.t1[1];
+      release(w, r.X[r.n - 1], r.Y[r.n - 1], tx * v, ty * v, 1);
     } else if (GP.div && r === LADDER) {
       // (gym-div) off the ladder's foot, into the left inlane
       const v = Math.max(120, Math.min(700, sp));
