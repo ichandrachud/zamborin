@@ -3355,7 +3355,9 @@ function* createGen(o, CS) {
     const capMat = std({ color: new Color(capHex), emissive: new Color(capHex), emissiveIntensity: 0.55, roughness: 0.18, metalness: 0.05 });
     const dome = new Mesh(new SphereGeometry(r - 1, 40, 14, 0, Math.PI * 2, 0, Math.PI / 2), capMat); dome.scale.set(1, 7 / (r - 1), 1); dome.position.y = 19; g.add(dome);
     const rr = (r - 1) * 0.485; g.add(atPos(new Mesh(flat(new TorusGeometry(rr, 0.75, 8, 40)), M.chrome), 0, 19 + 7 * Math.sqrt(1 - 0.485 * 0.485) - 0.3, 0));
-    const ring = atPos(new Mesh(flat(new TorusGeometry(r + 0.6, 1.0, 8, 48)), M.chrome), 0, 9, 0); g.add(ring);
+    // (its ring 9 up, its outside r + 1.25: there a ball against the body (r) reaches r + 1.3. At r + 1.6, and 15 up on the fans,
+    // the robots found the ball 1.6 inside it)
+    const ring = atPos(new Mesh(flat(new TorusGeometry(r + 0.25, 1.0, 8, 48)), M.chrome), 0, 9, 0); g.add(ring);
     castShadow((c) => { c.beginPath(); c.arc(x, y, r + 3.5, 0, Math.PI * 2); c.fill(); }, z0 + 26, 0.45, null, y);
     return { g, body, capMat, ring };
   }
@@ -3380,7 +3382,7 @@ function* createGen(o, CS) {
     return { g, skirtMat, ring, puffs, room: 5, B: BSTYLE[0], beacon: -1, cur: 0, thr: true };
   }
   function capScrubber(x, y, r, i) {
-    if (CAPm.rb) { const K = capKitBumper(x, y, r, CAPm.deck, '#3FC870', '#6DFF9A'); K.ring.position.y = R; K.ring.scale.setScalar(1);
+    if (CAPm.rb) { const K = capKitBumper(x, y, r, CAPm.deck, '#3FC870', '#6DFF9A');
       const glow = new Mesh(flat(new PlaneGeometry(r * 4.2, r * 4.2)), glowMat('#6DFF9A', 0.2)); glow.position.y = 0.6; K.g.add(glow);
       const fan = new Group(); K.g.add(fan);
       capDeckSh.push([(c) => { c.beginPath(); c.arc(x, y, r * 1.06, 0, Math.PI * 2); c.fill(); }, 26, 0.5]);
@@ -8014,10 +8016,18 @@ function* createGen(o, CS) {
         for (const sd of [0, 1]) { const X = (x) => (sd ? 600 - x : x), g = 786;
           let P = [[140, 738], [124, 757], [102, 773], [74, g - 1], [46, g], [26, g]].map(([x, y]) => [X(x), y5 + y]);
           for (let it = 0; it < 4; it++) { const Q = [P[0]]; for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1]; Q.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); } Q.push(P[P.length - 1]); P = Q; }
+          // (then resampled every 1 and eased over a gaussian of 6, its ends held: the corner-cut line alone had 9 curvature breaks
+          // and 2 jumps in the curve check; this one has none)
+          { const d = [0]; for (let i = 1; i < P.length; i++) d.push(d[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); const Rr = [];
+            const Lt = d[d.length - 1], TS = []; for (let t = 0; t < Lt; t += 1) TS.push(t); TS.push(Lt);
+            for (let k = 0, j = 1; k < TS.length; k++) { const t = TS[k]; while (j < d.length - 1 && d[j] < t) j++; const u = (t - d[j - 1]) / ((d[j] - d[j - 1]) || 1); Rr.push([P[j - 1][0] + (P[j][0] - P[j - 1][0]) * u, P[j - 1][1] + (P[j][1] - P[j - 1][1]) * u]); }
+            const n = Rr.length, sg = 6; P = Rr.map((q, i) => { if (i === 0 || i === n - 1) return q; const w = Math.min(18, i, n - 1 - i); let x = 0, y = 0, W = 0; for (let k = -w; k <= w; k++) { const g = Math.exp(-0.5 * (k / sg) ** 2); x += Rr[i + k][0] * g; y += Rr[i + k][1] * g; W += g; } return [x / W, y / W]; }); }
           sweep(WHITE, P, () => softProf(6, 33, 38.6), { smooth: true });
           sweep(TEAL, P, () => boxProf(3.4, 38.2, 38.75), {});
           castShadow((c) => { c.lineWidth = 12; c.lineCap = 'round'; c.beginPath(); P.forEach((q, i) => (i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]))); c.stroke(); }, 39, 0.4, null, P[0][1]);
-          const q0 = [X(140), y5 + 738]; bake(M.chrome, new CylinderGeometry(5.5, 5.5, 37, 28), q0[0], q0[1], 18.5); bake(M.chrome, new SphereGeometry(5.5, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.4, 1), q0[0], q0[1], 37); }
+          // (the pillar on the physics' post, 0.5 inside its round (rho): the drawing's 5.5 at the corner stood 1.5 past where a ball turns)
+          const SL = SIM.SLINGS.find((q) => q.room === 5 && q.side === sd), q0 = SL.posts[0], pr = Math.min(5.5, SL.rho[0] - 0.5);
+          bake(M.chrome, new CylinderGeometry(pr, pr, 37, 28), q0[0], q0[1], 18.5); bake(M.chrome, new SphereGeometry(pr, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.4, 1), q0[0], q0[1], 37); }
         CAPB.info.slings = { lips: lips.map((q) => q.k), plastics: mats.length };
         // THE WALL DEFLECTORS as drawn: the padding's moulding, 30 high, the alcove lips' orange leather, run back into the wall.
         // Its faces are the physics' (the rubber wall 2 round its line): the triangle grown 2, its tip rounded 2 about the post
