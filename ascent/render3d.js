@@ -61,6 +61,30 @@ import {
 const ACES = 4, HALF_FLOAT = 1016, LINEAR = 1006, NEAREST = 1003;
 
 const ART = { gym: './art/gym.jpg', pool: './art/pool.jpg', sim: './art/sim.jpg', pad: './art/pad.jpg', tanks: './art/tanks.jpg', capsule: './art/capsule.jpg' };
+// THE DRAWN FLOORS (the rebuild's foundation, 2026-12-09). A room whose approved drawing paints its floor as an illustrated
+// playfield carries that floor here: ./art/floor-<key>.jpg (the exporter, redesign/tools-export/floor_export.py, writes it
+// from the drawing's own scene: top down, 1117 x 1862, the room's table x 0-600 across and its y0 to y0 + 1000 down, so it
+// lies on the floor exactly as the painting does). A room's line below is null until its floor is exported; then it is the
+// exporter's version, a short hash (also the file's ?v=, so a new export is never served from a stale cache). A drawn floor
+// is final colour: it takes no grade (tone, TONE, the baked grade and art/toned/ are the painting's, not its) and replaces
+// the painting's dressing (the gym's lifting platform, the capsule's window frame, the hall's mirrored capsule); the shadows
+// at the parts' feet, the holes and the steel ball's palette are laid on it as on the painting. If it fails to load, the
+// painting is used and the console says so. One line a room, each with a comment line between: six rooms set six lines.
+const FLOOR_ART = [];
+// (the gym's drawn floor: room 0)
+FLOOR_ART[0] = null;
+// (the pool's: room 1; its floor today is drawn in code, tankFloor, and that stays the fallback)
+FLOOR_ART[1] = null;
+// (the hall's: room 2)
+FLOOR_ART[2] = null;
+// (the launch pad's: room 3)
+FLOOR_ART[3] = null;
+// (the fuel tanks': room 4)
+FLOOR_ART[4] = null;
+// (the capsule's: room 5)
+FLOOR_ART[5] = null;
+// (the size every drawn floor is exported at: the painted floors' canvas, so it is laid on with no resampling)
+const FLOOR_W = 1117, FLOOR_H = 1862;
 const WALL_H = 40;          // the rooms' side walls stand this far out from the back wall
 const GUIDE_H = 24;         // inner guides: metal bands on posts
 const SLAB_H = 58;          // floors and ceilings between the rooms
@@ -1025,6 +1049,369 @@ function* createGen(o, CS) {
   const shadowSeg = [];   // [x0, y0, x1, y1, h, width, alpha]
   const whenLoaded = (im, fn) => { if (im.complete && im.naturalWidth) fn(); else im.addEventListener('load', fn, { once: true }); };
   const ARTIMG = (name) => { const im = new Image(); try { im.fetchPriority = 'low'; } catch (_) {} im.decoding = 'async'; im.src = new URL('./art/' + name, import.meta.url).href; return im; };
+
+  // ============================================================
+  // THE FOUNDATION'S PARTS (the rebuild, wave 0, 2026-12-09). The six approved drawings share some kinds of part; they are
+  // made once here, so that six room agents do not each invent them (nor all edit the same lines). NOTHING is built until a
+  // room calls one: with no room calling them, the game is drawn exactly as it was. Each takes table units (x across 0-600,
+  // y down the machine, h above the room's floor; rot and tilt in radians) and the drawings' own materials (redesign/tools:
+  // skin.SHOW, art3.P3 and the lamp colours; the capsule's dark chrome and smoked glass; the pool's water and medallion).
+  // How to use each, with an example: F/rebuild/FOUNDATION-README.md. ?fnd=demo builds one of each on the gym's floor.
+  //   FND.plate(x, y, h, o)        a printed plate set into a part: its word or picture, a rim, lit from behind if asked
+  //   FND.label(text, x, y, h, o)  a word printed onto a part (no plate): cream on a dark band unless told otherwise
+  //   FND.lamp(x, y, h, o)         a lamp insert: a lens (round, or a rounded oblong; a letter printed on it; its colour
+  //                                fading to a second down it) in a chrome bezel. Its handle's set(v) lights it, 0 to 1
+  //   FND.glassChannel(P, o)       dark smoked glass set flush in the floor along a path: a soft glow inside, lamps along it
+  //   FND.glassFloor(poly, o)      a flush glass floor over water: the floor cut, the water's well, the water, the glass, a rim
+  //   FND.hatch(x, y, h, o)        a modelled hatch: a rolled lip with rivets, its mouth's light (or a picture), a lid on a hinge
+  //   FND.medallion(x, y, h, o)    a mission medallion: a printed disc of rings and rays, its mission lamps round it
+  //   FND.floorCut(room, fn)       a hole in the room's floor (fn draws its path in table units): a well, a mouth, water
+  // Lamps are drawn instanced (FND.finish, once the rooms are built: one draw call a lamp shape); FND.tick lights them.
+  // ============================================================
+  const FND = (() => {
+    const F = { cuts: SIM.ROOMS.map(() => []), lamps: [], groups: [], chases: [], waters: [], lids: [], plates: [], made: false };
+    // the drawings' materials (sRGB, as the drawings paint them)
+    const COL = { chrome: '#D9DDE4', chromeDk: '#7D8796', brass: '#E7AB5C', gold: '#E2A535', navy: '#12336E', navyDk: '#0B1E40', ink: '#0B2340', cream: '#FFF3DC',
+      red: '#D6341F', yellow: '#F2B51F', teal: '#2F9F97', tealDk: '#16676B', water: '#08447E', waterLt: '#1AA9CF', waterHi: '#7FE3F2', rayA: '#F7D38F', rayB: '#BDE5DE' };
+    const LAMPC = { warm: '#FFC865', white: '#FFF3D6', green: '#6DFF9A', cyan: '#8FE8FF', red: '#FF5A3C', violet: '#C58BFF', amber: '#FFAB3A' };
+    const hexOf = (c) => LAMPC[c] || COL[c] || c, colOf = (c) => new Color(hexOf(c));
+    F.COL = COL; F.LAMPC = LAMPC;
+    // its metals and paints, merged with the room's static parts (one draw call a material a room, as every part's)
+    BIN.fndBrass = []; M.fndBrass = std({ color: COL.brass, metalness: 0.85, roughness: 0.28 });
+    BIN.fndChromeDk = []; M.fndChromeDk = std({ color: COL.chromeDk, metalness: 1, roughness: 0.2 });
+    BIN.fndNavy = []; M.fndNavy = std({ color: COL.navy, metalness: 0.35, roughness: 0.42 });
+    BIN.fndWell = []; M.fndWell = std({ color: 0x0A1016, metalness: 0.2, roughness: 0.7, side: DoubleSide });
+    const metalBin = (m) => (m === 'brass' ? 'fndBrass' : m === 'chromeDk' ? 'fndChromeDk' : m === 'navy' ? 'fndNavy' : 'chrome');
+    // a part's own frame: at (x, y, h), turned rot about the vertical, then tilted tilt about its own across axis (a plate on
+    // a sloped face). Geometry built round the world's origin (table 300, 1500) is placed by it.
+    const QY = new Quaternion(), QX = new Quaternion(), AY = new Vector3(0, 1, 0), AX = new Vector3(1, 0, 0);
+    const frameOf = (x, y, h, rot, tilt, s) => { QY.setFromAxisAngle(AY, rot || 0); QX.setFromAxisAngle(AX, tilt || 0); QY.multiply(QX);
+      return new Matrix4().compose(new Vector3(WX(x), h || 0, WZ(y)), QY, new Vector3(s || 1, s || 1, s || 1)); };
+    const O = (lx, lz) => [300 + lx, 1500 + lz];          // a local point (across, along) as the table point at the origin
+    const rrect = (w, d, r) => cleanPoly(roundPoly([O(-w / 2, -d / 2), O(w / 2, -d / 2), O(w / 2, d / 2), O(-w / 2, d / 2)], Math.min(r, w / 2 - 0.01, d / 2 - 0.01), 6));
+    const loop3 = (poly, hh) => { const L = poly.map(([px, py]) => [px, py, hh]); L.push(L[0].slice()); return L; };
+    const room0 = (y) => SIM.roomOf(y);
+    // WCAG contrast of two sRGB hexes, and the ink that reads best on a ground (cream or the drawings' ink)
+    const lumHex = (hx) => { const c = new Color(hexOf(hx)); return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; };   // (Color holds linear light)
+    const contrast = (a, b) => { const la = lumHex(a), lb = lumHex(b); return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05); };
+    const inkFor = (bg) => (contrast(COL.cream, bg) >= contrast(COL.ink, bg) ? COL.cream : COL.ink);
+    F.contrast = contrast;
+    // a word printed in a box of the canvas, as large as fits (the house's type: AscentInter, 800, letters spaced)
+    const FONT = (px) => '800 ' + px + 'px AscentInter, Inter, sans-serif';
+    const printWord = (g, text, x0, y0, bw, bh, ink, capPx) => {
+      const lines = String(text).split('\n'); let px = capPx || bh / lines.length * 0.78;
+      const widthAt = (p, s) => { g.font = FONT(p); let wsum = 0; for (const ch of s) wsum += g.measureText(ch).width + p * 0.1; return wsum - p * 0.1; };
+      for (const s of lines) { const wd = widthAt(px, s); if (wd > bw * 0.9) px *= bw * 0.9 / wd; }
+      g.font = FONT(px); g.fillStyle = ink; g.textBaseline = 'middle';
+      lines.forEach((s, k) => { const wd = widthAt(px, s); let cx = x0 + (bw - wd) / 2; const cy = y0 + bh * (k + 0.5) / lines.length + px * 0.04;
+        g.font = FONT(px); for (const ch of s) { g.fillText(ch, cx, cy); cx += g.measureText(ch).width + px * 0.1; } });
+      return px;
+    };
+
+    // ---------------------------------------------------------------- PLATES and LABELS
+    // FND.plate(x, y, h, { w, d, t, r, rot, tilt, col, text, ink, cap, art, rim, rimR, lit, sink }): a plate w x d, t thick
+    // (corners rounded r), its top printed: its colour, then art (a canvas, or fn(g, w, d) drawing in plate units from its
+    // top left), then text (its ink cream or navy, whichever reads better, unless ink is given; cap its letters' height in
+    // units). rim: 'chrome' | 'brass' | 'chromeDk' a rolled rim round it. lit: lit from behind, 0-1 (true 0.8); set(v) after.
+    // It stands t - sink above h (sink 0.6: set into the part). Returns { mesh, mat, set(v), ratio } (ratio: its word's contrast).
+    F.plate = (x, y, h, o = {}) => {
+      const w = o.w || 40, d = o.d || 12, t = o.t == null ? 1.2 : o.t, cr = o.r == null ? Math.min(3, w / 3, d / 3) : o.r, sink = o.sink == null ? 0.6 : o.sink;
+      const ppu = Math.min(16, 1024 / Math.max(w, d)), c = cv(Math.max(8, Math.round(w * ppu)), Math.max(8, Math.round(d * ppu))), g = c.getContext('2d');
+      const bg = hexOf(o.col || 'navy'); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
+      if (o.art) { if (typeof o.art === 'function') { g.save(); g.scale(c.width / w, c.height / d); o.art(g, w, d); g.restore(); } else g.drawImage(o.art, 0, 0, c.width, c.height); }
+      let ratio = null;
+      if (o.text) { const ink = hexOf(o.ink || inkFor(bg)); ratio = +contrast(ink, bg).toFixed(2); const m = Math.min(c.width, c.height) * 0.12; printWord(g, o.text, m, m * 0.7, c.width - 2 * m, c.height - 1.4 * m, ink, o.cap ? o.cap * c.height / d : 0); }
+      const tex = ctex(c); tex.anisotropy = maxAniso;
+      const lit = o.lit === true ? 0.8 : +o.lit || 0;
+      const mat = std({ color: 0xFFFFFF, map: tex, roughness: o.rough == null ? 0.35 : o.rough, metalness: 0, emissive: 0xFFFFFF, emissiveMap: tex, emissiveIntensity: lit });
+      const poly = rrect(w, d, cr), top = new GB(), side = new GB();
+      prism(top, poly, -sink, t - sink, { uvBox: [300 - w / 2, 1500 - d / 2, w, d], sideGB: side, smooth: true });
+      const T = frameOf(x, y, h, o.rot, o.tilt), mesh = new Mesh(top.geo().applyMatrix4(T), mat); scene.add(mesh);
+      put('dark', side.geo().applyMatrix4(T));
+      if (o.rim) { const rr = o.rimR || 0.8, gb = new GB(); tube3(gb, loop3(grow(poly, rr * 0.6), t - sink), rr, 8); put(metalBin(o.rim), gb.geo().applyMatrix4(T)); }
+      inv('insert', x, y, o.what || 'plate' + (o.text ? ' ' + o.text : ''));
+      F.plates.push({ text: o.text || '', x, y, ratio });
+      return { mesh, mat, ratio, set(v) { mat.emissiveIntensity = v === true ? 0.8 : +v || 0; } };
+    };
+    // FND.label(text, x, y, h, { cap, rot, tilt, ink, band, lit }): a word printed onto a part, cap its letters' height in units.
+    // band: the dark band behind it (the house's: rgba(7,10,19,0.82), cream ink, 6.7:1 on any ground), or null for none (then
+    // give ink, and check it reads on the part). Returns the mesh.
+    F.label = (text, x, y, h, o = {}) => {
+      const cap = o.cap || 6, px = 40, c = cv(64, 64); let g = c.getContext('2d'); g.font = FONT(px);
+      let wsum = 0; for (const ch of String(text)) wsum += g.measureText(ch).width + px * 0.1; c.width = Math.ceil(wsum + px * 0.9); c.height = 64; g = c.getContext('2d');
+      const band = o.band === undefined ? 'rgba(7,10,19,0.82)' : o.band;
+      if (band) { g.fillStyle = band; g.beginPath(); g.roundRect(2, 6, c.width - 4, 52, 10); g.fill(); }
+      printWord(g, text, px * 0.45, 6, c.width - px * 0.9, 52, hexOf(o.ink || 'cream'), px);
+      const t = ctex(c); t.anisotropy = maxAniso;
+      const m = new Mesh(flat(new PlaneGeometry(cap * c.width / px, cap * 64 / px)), new MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false, color: new Color(0.92, 0.92, 0.92).multiplyScalar(o.lit ? 1.1 : 1), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      m.applyMatrix4(frameOf(x, y, (h || 0) + 0.25, o.rot, o.tilt)); m.renderOrder = 5; scene.add(m);
+      F.plates.push({ text: String(text), x, y, ratio: band ? 6.7 : null });
+      return m;
+    };
+
+    // ---------------------------------------------------------------- LAMP INSERTS
+    // FND.lamp(x, y, h, { r | w, d, cr, rot, tilt, col, col2, letter, bezel, metal, halo, v, what }): a lens set at h: round
+    // (radius r, 4) or, given w and d, a rounded oblong (corners cr); col its colour (a name: warm white green cyan red violet
+    // amber, or a hex), col2 the colour it fades to down its length (the pad's amber to red); letter printed dark on it;
+    // bezel the chrome rim's width (1.5; 0 none), metal 'chrome' | 'brass' | 'chromeDk'; halo its glow's size (1). Returns
+    // { set(v), blink(hz), get v }: set(v) eases it to v (0 dark, 1 lit; 0.06 s up, 0.14 s down; at once with reduced motion).
+    // (Lit, a lens shows its own colour at full strength, not white: its glow is the halo's.)
+    F.lamp = (x, y, h, o = {}) => {
+      const pill = !!o.w, r = o.r || 4, w = pill ? o.w : 2 * r, d = pill ? (o.d || o.w) : 2 * r, cr = pill ? Math.min(o.cr == null ? Math.min(w, d) * 0.4 : o.cr, w / 2, d / 2) : r;
+      const L = { x, y, h: h || 0, rot: o.rot || 0, tilt: o.tilt || 0, pill, r, w, d, cr, key: pill ? ['p', w, d, cr].join(':') : 'r', c: colOf(o.col || 'amber'), c2: colOf(o.col2 || o.col || 'amber'),
+        cur: o.v || 0, tgt: o.v || 0, hz: 0, chase: null, letter: o.letter ? String(o.letter) : '', halo: o.halo == null ? 1 : o.halo, dirty: true, room: room0(y) };
+      const b = o.bezel == null ? 1.5 : o.bezel;
+      if (b > 0) { const T = frameOf(x, y, L.h, L.rot, L.tilt);
+        if (!pill) put(metalBin(o.metal), flat(new TorusGeometry(r + b * 0.5, b * 0.5, 8, 32)).translate(0, 0.3, 0).applyMatrix4(T));
+        else { const gb = new GB(); tube3(gb, loop3(rrect(w + b, d + b, cr + b / 2), 0.3), b * 0.5, 8); put(metalBin(o.metal), gb.geo().applyMatrix4(T)); } }
+      if (F.made) console.warn('FND.lamp after FND.finish: build lamps with the room');
+      L.i = F.lamps.length; F.lamps.push(L); inv('lamp', x, y, o.what || 'lamp insert' + (L.letter ? ' ' + L.letter : ''));
+      return { L, set(v) { L.tgt = Math.max(0, Math.min(1, +v || 0)); }, blink(hz) { L.hz = hz || 0; }, get v() { return L.cur; } };
+    };
+    // lamps chase along a row (a glass channel's, a ring's): base the dimmest a lamp falls to, speed lamps a second, on false stops
+    F.chase = (handles, o = {}) => { const C = { L: handles.map((q) => q.L), base: o.base == null ? 0.2 : o.base, speed: o.speed || 6, gap: o.gap || 4, on: o.on !== false };
+      F.chases.push(C); return { set(on) { C.on = !!on; }, C }; };
+    // the lenses, drawn instanced: one InstancedMesh a lamp shape, its colour per lamp (and its second colour, and how lit,
+    // in two attributes of its own); a glow over each; the lamps' letters one merged mesh from one atlas
+    const LENS = (() => { const c = cv(64, 64), g = c.getContext('2d'), gr = g.createRadialGradient(28, 26, 2, 32, 32, 32);
+      gr.addColorStop(0, '#FFFFFF'); gr.addColorStop(0.55, '#F0F0F0'); gr.addColorStop(0.9, '#B8B8B8'); gr.addColorStop(1, '#A0A0A0'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return ctex(c); })();
+    const lensMat = () => { const m = new MeshBasicMaterial({ map: LENS, toneMapped: false });
+      m.onBeforeCompile = (sh) => {
+        sh.vertexShader = sh.vertexShader.replace('#include <color_pars_vertex>', '#include <color_pars_vertex>\nattribute vec3 fndC2;\nattribute float fndLv;\nvarying vec3 vFndC2;\nvarying float vFndLv;')
+          .replace('#include <color_vertex>', '#include <color_vertex>\nvFndC2 = fndC2; vFndLv = fndLv;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <color_pars_fragment>', '#include <color_pars_fragment>\nvarying vec3 vFndC2;\nvarying float vFndLv;')
+          .replace('#include <color_fragment>', 'diffuseColor.rgb *= mix(vColor.rgb, vFndC2, 1.0 - vMapUv.y) * (0.14 + 0.86 * vFndLv);'); };
+      m.customProgramCacheKey = () => 'fndLens'; return m; };
+    F.finish = () => {
+      if (F.made) return; F.made = true; if (!F.lamps.length) return;
+      const groups = new Map(); for (const L of F.lamps) { if (!groups.has(L.key)) groups.set(L.key, []); groups.get(L.key).push(L); }
+      const mm = new Matrix4(), S = new Matrix4(), k0 = new Color(0, 0, 0);
+      for (const [key, list] of groups) {
+        const L0 = list[0], n = list.length;
+        let geo; if (!L0.pill) geo = flat(new CircleGeometry(0.5, 28)); else { const gb = new GB(); prism(gb, rrect(L0.w, L0.d, L0.cr), 0, 0, { sides: false, uvBox: [300 - L0.w / 2, 1500 - L0.d / 2, L0.w, L0.d] }); geo = gb.geo(); }
+        const lens = new InstancedMesh(geo, lensMat(), n), halo = new InstancedMesh(flat(new PlaneGeometry(1, 1)), new MeshBasicMaterial({ map: GLOW, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false }), n);
+        list.forEach((L, j) => { L.g = F.groups.length; L.j = j;
+          mm.copy(frameOf(L.x, L.y, L.h + 0.25, L.rot, L.tilt)); if (!L.pill) mm.multiply(S.makeScale(2 * L.r, 1, 2 * L.r)); lens.setMatrixAt(j, mm); lens.setColorAt(j, L.c);
+          const hs = Math.max(L.w, L.d) * 2.6 * L.halo; halo.setMatrixAt(j, frameOf(L.x, L.y, L.h + 0.7, L.rot, L.tilt).multiply(S.makeScale(hs, 1, hs))); halo.setColorAt(j, k0); });
+        const IBA = lens.instanceColor.constructor;
+        geo.setAttribute('fndC2', new IBA(new Float32Array(list.flatMap((L) => [L.c2.r, L.c2.g, L.c2.b])), 3));
+        const lv = new IBA(new Float32Array(n), 1); lv.setUsage(DynamicDrawUsage); geo.setAttribute('fndLv', lv);
+        halo.instanceColor.setUsage(DynamicDrawUsage);
+        lens.frustumCulled = halo.frustumCulled = false; lens.renderOrder = 5; halo.renderOrder = 6; scene.add(lens, halo);
+        F.groups.push({ key, list, lens, halo, lv });
+      }
+      // the letters: each lamp's letter (or short word) from one atlas, dark ink on the lens
+      const lettered = F.lamps.filter((L) => L.letter);
+      if (lettered.length) {
+        const words = [...new Set(lettered.map((L) => L.letter))].slice(0, 64), A = cv(512, 512), g = A.getContext('2d');
+        words.forEach((s, k) => { const cx = (k % 8) * 64, cy = Math.floor(k / 8) * 64; printWord(g, s, cx + 4, cy + 4, 56, 56, '#FFFFFF', s.length > 1 ? 0 : 46); });
+        const gb = new GB(), V = new Vector3();
+        for (const L of lettered) { const k = words.indexOf(L.letter); if (k < 0) continue; const T = frameOf(L.x, L.y, L.h + 0.45, L.rot, L.tilt), s = Math.min(L.w, L.d) * 0.72;
+          const u0 = (k % 8) / 8, v0 = 1 - (Math.floor(k / 8) + 1) / 8, ids = [[-1, -1, 0, 1], [1, -1, 1, 1], [1, 1, 1, 0], [-1, 1, 0, 0]].map(([a, c2, u, v]) => { V.set(a * s / 2, 0, c2 * s / 2).applyMatrix4(T);
+            return gb.v(V.x, V.y, V.z, 0, 1, 0, u0 + u / 8, v0 + v / 8); }); gb.quad(ids[0], ids[1], ids[2], ids[3]); }
+        const t = ctex(A); t.anisotropy = maxAniso;
+        const m = new Mesh(gb.geo(), new MeshBasicMaterial({ map: t, color: new Color(COL.navyDk), transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+        m.renderOrder = 6; m.frustumCulled = false; scene.add(m); F.letterMesh = m;
+      }
+    };
+
+    // ---------------------------------------------------------------- GLASS CHANNELS
+    // FND.glassChannel(P, { hw, h, col, lampCol, spacing, s0, s1, inlaid, edge, glow }): the ball's way under the floor seen
+    // through glass set flush along the path P ([[x, y], ...] in table units): hw its half width (8), h the floor's height
+    // there (0). inlaid (the default; the capsule's feed line): dark smoked glass, the floor faint through it, a soft glow
+    // deep inside along its middle (col, amber), a slim dark-chrome edge, small lamps every spacing (40). inlaid false (the
+    // capsule's docking strip): clearer glass, its track lit down the middle, chrome edges, brighter lamps every 22.
+    // Returns { lamps, glass, glow, set(v) the glow's level 0-1, chase(on) }.
+    const GLOWLINE = (() => { const c = cv(64, 4), g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 64, 0);
+      gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.3, 'rgba(255,255,255,0.35)'); gr.addColorStop(0.5, 'rgba(255,255,255,1)'); gr.addColorStop(0.7, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, 64, 4); return ctex(c); })();
+    const along = (P, step) => { const out = [P[0].slice()]; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), k = Math.max(1, Math.round(L / step));
+      for (let j = 1; j <= k; j++) out.push([a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k]); } return out; };
+    const ribbon = (Q, s, hw, hh) => { const gb = new GB(), n = Q.length, Ls = s[n - 1] || 1;
+      const ids = Q.map((p, i) => { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(n - 1, i + 1)], tx = b[0] - a[0], ty = b[1] - a[1], tl = Math.hypot(tx, ty) || 1, nx = -ty / tl, ny = tx / tl;
+        return [gb.v(WX(p[0] + nx * hw), hh, WZ(p[1] + ny * hw), 0, 1, 0, 0, s[i] / Ls), gb.v(WX(p[0] - nx * hw), hh, WZ(p[1] - ny * hw), 0, 1, 0, 1, s[i] / Ls)]; });
+      for (let i = 1; i < n; i++) gb.quad(ids[i - 1][0], ids[i][0], ids[i][1], ids[i - 1][1]); return gb.geo(); };
+    const offset = (Q, d) => Q.map((p, i) => { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(Q.length - 1, i + 1)], tx = b[0] - a[0], ty = b[1] - a[1], tl = Math.hypot(tx, ty) || 1; return [p[0] - ty / tl * d, p[1] + tx / tl * d]; });
+    F.glassChannel = (P, o = {}) => {
+      const inlaid = o.inlaid !== false, hw = o.hw || 8, hh = o.h || 0, tint = colOf(o.col || 'amber');
+      let Q = along(P, 2); const s0 = []; let acc = 0; Q.forEach((p, i) => { if (i) acc += Math.hypot(p[0] - Q[i - 1][0], p[1] - Q[i - 1][1]); s0.push(acc); });
+      const a = o.s0 || 0, b = o.s1 == null ? acc : o.s1, keep = Q.map((p, i) => s0[i] >= a - 1e-6 && s0[i] <= b + 1e-6); Q = Q.filter((p, i) => keep[i]); const S = s0.filter((v, i) => keep[i]).map((v) => v - a);
+      const glassM = new MeshPhysicalMaterial({ color: inlaid ? COL.navyDk : new Color(COL.navyDk).lerp(tint, 0.3), roughness: 0.05, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.5,
+        transparent: true, opacity: inlaid ? 0.8 : 0.58, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+      const glass = new Mesh(ribbon(Q, S, hw, hh + 0.12), glassM); glass.renderOrder = 3; scene.add(glass);
+      const glowM = new MeshBasicMaterial({ map: GLOWLINE, color: tint, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false, opacity: inlaid ? 0.32 : 0.75 });
+      const glow = new Mesh(ribbon(Q, S, inlaid ? hw * 0.8 : hw * 0.45, hh + 0.2), glowM); glow.renderOrder = 4; scene.add(glow);
+      const eg = new GB(), er = inlaid ? 0.5 : 0.75; for (const sd of [-1, 1]) tube3(eg, offset(Q, sd * (hw + er)).map(([px, py]) => [px, py, hh + 0.2]), er, 6, { dome: true });
+      put(o.edge || (inlaid ? 'fndChromeDk' : 'chrome'), eg.geo());
+      const sp = o.spacing || (inlaid ? 40 : 22), lamps = [];
+      for (let sv = sp * 0.6, k = 0; sv < S[S.length - 1] - 4; sv += sp, k++) { let j = 0; while (j < S.length - 1 && S[j + 1] < sv) j++; const u = (sv - S[j]) / ((S[j + 1] - S[j]) || 1), p = [Q[j][0] + (Q[j + 1][0] - Q[j][0]) * u, Q[j][1] + (Q[j + 1][1] - Q[j][1]) * u];
+        lamps.push(F.lamp(p[0], p[1], hh + 0.05, { r: inlaid ? 2.2 : 2.8, col: o.lampCol || o.col || 'amber', bezel: inlaid ? 0.7 : 1, metal: inlaid ? 'chromeDk' : 'chrome', halo: inlaid ? 0.7 : 1, v: inlaid ? (k % 2 ? 0.35 : 0.75) : (k % 3 === 1 ? 0.45 : 1), what: 'glass channel lamp' })); }
+      inv('guide', Q[0][0], Q[0][1], 'glass channel');
+      const ch = F.chase(lamps, { base: inlaid ? 0.3 : 0.4, on: false }), g0 = glowM.opacity;
+      return { lamps, glass, glow, set(v) { glowM.opacity = g0 * Math.max(0, +v); }, chase(on) { ch.set(on); if (!on) lamps.forEach((q, k) => q.set(inlaid ? (k % 2 ? 0.35 : 0.75) : (k % 3 === 1 ? 0.45 : 1))); } };
+    };
+
+    // ---------------------------------------------------------------- THE FLOOR's HOLES
+    // FND.floorCut(room, fn): fn(g) draws the hole's path in table units (x, and the table's own y: g.arc(x, y, r, ...)); the
+    // room's floor is cut there (its picture made transparent, the floor's alphaTest), so what is built under it shows
+    F.floorCut = (room, fn) => { F.cuts[room].push(fn); };
+    F.cutFloor = (room, g, k) => { g.save(); g.setTransform(k, 0, 0, k, 0, -SIM.ROOMS[room].y0 * k); g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000';
+      for (const fn of F.cuts[room]) { g.beginPath(); fn(g); g.fill(); } g.restore(); };
+
+    // ---------------------------------------------------------------- A GLASS FLOOR OVER WATER
+    // FND.glassFloor(poly, { circle: [cx, cy, r], h, depth, rim, rimR, metal, deep, shallow, light }): the pool's. Its outline
+    // poly ([[x, y], ...], table units) or circle; the floor cut under it; a well depth deep (12) with dark tiled walls; the
+    // water at its floor, deep blue (#08447E) lightening to #1AA9CF, the light's caustics (#7FE3F2) drifting over it; the glass
+    // flush at h (0), clear with a few streaks of light; a rolled rim (chrome, rimR 1.4). Returns { water, glass, set(v) }.
+    const STREAK = (() => { const c = cv(256, 256), g = c.getContext('2d'); g.fillStyle = 'rgba(214,240,255,0.08)'; g.fillRect(0, 0, 256, 256);
+      for (const [x0, wd, al] of [[30, 26, 0.26], [70, 8, 0.36], [150, 40, 0.18], [205, 10, 0.3]]) { g.save(); g.translate(x0, 0); g.transform(1, 0, -0.55, 1, 0, 0);
+        const gr = g.createLinearGradient(0, 0, wd, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,255,255,' + al + ')'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, wd, 512); g.restore(); }
+      const t = ctex(c); t.wrapS = t.wrapT = RepeatWrapping; return t; })();
+    const causticTex = (deep, shallow, light) => { const N = 256, c = cv(N, N), g = c.getContext('2d'); let sd = 11; const rnd = () => { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; };
+      const gr = g.createLinearGradient(0, 0, N, N); gr.addColorStop(0, deep); gr.addColorStop(0.5, shallow); gr.addColorStop(1, deep); g.fillStyle = gr; g.fillRect(0, 0, N, N);
+      g.globalCompositeOperation = 'lighter'; g.lineJoin = 'round';
+      for (let q = 0; q < 70; q++) { const cx = rnd() * N, cy = rnd() * N, r0 = 7 + rnd() * 12; g.strokeStyle = light; g.globalAlpha = 0.12 + rnd() * 0.16; g.lineWidth = 1.2 + rnd() * 1.6;
+        for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) { g.beginPath(); for (let a = 0; a <= 6.3; a += 0.5) { const rr = r0 * (0.75 + 0.5 * rnd()), X = cx + ox + Math.cos(a) * rr, Y = cy + oy + Math.sin(a) * rr; if (a === 0) g.moveTo(X, Y); else g.lineTo(X, Y); } g.closePath(); g.stroke(); } }
+      const t = ctex(c); t.wrapS = t.wrapT = RepeatWrapping; return t; };
+    F.glassFloor = (poly, o = {}) => {
+      if (!poly && o.circle) { const [cx, cy, rr] = o.circle; poly = Array.from({ length: 96 }, (_, i) => [cx + Math.cos(i / 96 * Math.PI * 2) * rr, cy + Math.sin(i / 96 * Math.PI * 2) * rr]); }
+      const hh = o.h || 0, depth = o.depth || 12, cyM = poly.reduce((a, p) => a + p[1], 0) / poly.length, room = room0(cyM);
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const [px, py] of poly) { x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py); }
+      F.floorCut(room, (g) => poly.forEach(([px, py], i) => (i ? g.lineTo(px, py) : g.moveTo(px, py))));
+      const wall = new GB(); prism(wall, poly, hh - depth - 1, hh - 0.05, { top: false, smooth: true }); put('fndWell', wall.geo());
+      const tex = causticTex(hexOf(o.deep || 'water'), hexOf(o.shallow || 'waterLt'), hexOf(o.light || 'waterHi')); tex.repeat.set((x1 - x0) / 90, (y1 - y0) / 90);
+      const wm = std({ color: 0xFFFFFF, map: tex, emissive: 0xFFFFFF, emissiveMap: tex, emissiveIntensity: 0.55, roughness: 0.25, metalness: 0 });
+      const wg = new GB(); prism(wg, poly, hh - depth, hh - depth, { sides: false, uvBox: [x0, y0, x1 - x0, y1 - y0] });
+      const water = new Mesh(wg.geo(), wm); scene.add(water);
+      const gm = new MeshPhysicalMaterial({ color: 0xE8F8FF, map: STREAK, transparent: true, opacity: 1, roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 2.0, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+      const gg = new GB(); prism(gg, poly, hh + 0.1, hh + 0.1, { sides: false, uvBox: [x0, y0, 120, 120] }); const glass = new Mesh(gg.geo(), gm); glass.renderOrder = 3; scene.add(glass);
+      if (o.rim !== false) { const rr = o.rimR || 1.4, rg = new GB(); tube3(rg, loop3(poly, hh + 0.2), rr, 8); put(metalBin(o.metal), rg.geo()); }
+      const W = { tex, wm, k0: wm.emissiveIntensity, v: 1 }; F.waters.push(W); inv('hole', (x0 + x1) / 2, (y0 + y1) / 2, 'glass floor over water');
+      return { water, glass, set(v) { W.v = Math.max(0, +v); wm.emissiveIntensity = W.k0 * W.v; } };
+    };
+
+    // ---------------------------------------------------------------- HATCHES
+    // FND.hatch(x, y, h, { rm, ro, lip, depth, metal, trunk, side, light, art, rivets, hazard, lamps, lid, cut }): a round
+    // hatch at (x, y), its lip's foot at h. rm the mouth's radius (15), ro the lip's outer (24), lip its height (2.6), metal
+    // its lip 'brass' (the gym's, the pool's) | 'chrome' | 'chromeDk'; trunk: a navy drum it stands on, that tall (0: set in
+    // the surface); depth its well (16), the well's floor lit light (cyan) or a picture art (a canvas, or fn(g, size): the
+    // hall's roof hatch's sky); rivets round the lip (8); hazard: a printed yellow and black ring round it (the pad's dome
+    // door, the hall's floor hatch); lamps: { n, col, at } lamps round it, at past the lip (6); lid: false, or { r, open
+    // (degrees, 135: leaning out past upright), hinge (degrees in plan, 0 the +x side, 90 down the table), col, metal }; cut:
+    // cut the floor under the mouth (when the well goes under the floor). Returns { lid, lamps, open(deg), light(v) }.
+    const HAZ = (() => { const c = cv(512, 16), g = c.getContext('2d'); g.fillStyle = COL.yellow; g.fillRect(0, 0, 512, 16); g.fillStyle = '#17181B';
+      for (let x = -16; x < 512; x += 16) { g.beginPath(); g.moveTo(x, 16); g.lineTo(x + 8, 0); g.lineTo(x + 16, 0); g.lineTo(x + 8, 16); g.fill(); } const t = ctex(c); t.wrapS = RepeatWrapping; return t; })();
+    F.hatch = (x, y, h, o = {}) => {
+      const rm = o.rm || 15, ro = o.ro || 24, lip = o.lip == null ? 2.6 : o.lip, depth = o.depth || 16, hh = h || 0, room = room0(y), metal = o.metal || 'brass', trunk = o.trunk || 0;
+      const at = (g2, dx, dz) => g2.translate(WX(x) + (dx || 0), 0, WZ(y) + (dz || 0));
+      // the lip: rolled over from the mouth's wall to its outer edge
+      put(metalBin(metal), at(new LatheGeometry(roundOpen([[rm, hh - 1.2], [rm, hh + lip], [ro, hh + lip * 0.5], [ro, hh - 0.4]], lip * 0.42, 5).map(([r2, z]) => new Vector2(r2, z)), 48)));
+      // the well: dark, down from the lip; its floor lit (the light under it) or a picture
+      put('fndWell', at(new CylinderGeometry(rm - 0.1, rm - 0.1, depth, 40, 1, true).translate(0, hh - depth / 2, 0)));
+      if (trunk > 0) put('fndNavy', at(new CylinderGeometry(ro + 0.2, ro + 0.6, trunk, 48, 1, true).translate(0, hh - trunk / 2, 0)));
+      let mouthTex = null; if (o.art) { const N = 256; const c = cv(N, N), g = c.getContext('2d'); if (typeof o.art === 'function') o.art(g, N); else g.drawImage(o.art, 0, 0, N, N); mouthTex = ctex(c); }
+      else { const c = cv(64, 64), g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, '#FFFFFF'); gr.addColorStop(0.6, '#C8C8C8'); gr.addColorStop(1, '#5A5A5A'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); mouthTex = ctex(c); }
+      const lightC = colOf(o.light || 'cyan'), mm = new MeshBasicMaterial({ map: mouthTex, color: o.art ? new Color(1, 1, 1) : lightC.clone(), toneMapped: false });
+      const mouth = new Mesh(at(flat(new CircleGeometry(rm - 0.1, 40)).translate(0, hh - depth + 0.2, 0)), mm); scene.add(mouth);
+      const glow = new Mesh(at(flat(new PlaneGeometry(rm * 3.2, rm * 3.2)).translate(0, hh + lip + 0.6, 0)), glowMat(o.art ? 0xFFFFFF : lightC.getHex(), 0.35)); glow.renderOrder = 6; scene.add(glow);
+      const nR = o.rivets == null ? 8 : o.rivets, rivet = new SphereGeometry(Math.min(1.3, (ro - rm) * 0.12), 10, 5, 0, Math.PI * 2, 0, Math.PI / 2);
+      for (let k = 0; k < nR; k++) { const a = Math.PI * 2 * k / nR + 0.2, rq = (rm + ro) / 2; put('chrome', placed(rivet, x + Math.cos(a) * rq, y + Math.sin(a) * rq, hh + lip * 0.86)); }
+      if (o.hazard) { const hw2 = o.hazard === true ? 5 : o.hazard, t = HAZ.clone(); t.needsUpdate = true; t.repeat.set(Math.round(2 * Math.PI * (ro + hw2 / 2) / 8), 1);
+        const rg = new RingGeometry(ro + 0.4, ro + 0.4 + hw2, 64, 1), pos = rg.attributes.position, uv = rg.attributes.uv;
+        for (let i = 0; i < pos.count; i++) { const px = pos.getX(i), py = pos.getY(i); uv.setXY(i, (Math.atan2(py, px) / (Math.PI * 2) + 0.5), (Math.hypot(px, py) - ro - 0.4) / hw2); }
+        const hm = new Mesh(at(flat(rg).translate(0, hh + 0.15, 0)), std({ map: t, roughness: 0.45, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); scene.add(hm); }
+      const lamps = []; if (o.lamps) { const n = o.lamps.n || 8, rq = ro + (o.hazard ? (o.hazard === true ? 5 : o.hazard) : 0) + (o.lamps.at || 6);
+        for (let k = 0; k < n; k++) { const a = Math.PI * 2 * k / n - Math.PI / 2; lamps.push(F.lamp(x + Math.cos(a) * rq, y + Math.sin(a) * rq, hh, { r: o.lamps.r || 2.4, col: o.lamps.col || 'amber', bezel: 1, v: o.lamps.v == null ? 0.6 : o.lamps.v, what: 'hatch lamp' })); } }
+      if (o.cut || (o.cut !== false && hh - depth < 0 && hh < 2)) F.floorCut(room, (g) => g.arc(x, y, rm - 0.2, 0, Math.PI * 2));
+      // the lid: navy, a brass rim and wheel on its inside (the side the room sees once it stands open), on a brass hinge
+      let pivot = null; const Lid = o.lid === false ? null : Object.assign({ r: rm + 3, open: 135, hinge: 0, col: 'navy', metal: 'brass' }, o.lid || {});
+      if (Lid) {
+        const hingeA = Lid.hinge * Math.PI / 180, R2 = Lid.r, th = 2.2; pivot = new Group();
+        pivot.position.set(WX(x + Math.cos(hingeA) * (ro - 2)), hh + lip + 1, WZ(y + Math.sin(hingeA) * (ro - 2))); pivot.rotation.y = -hingeA;
+        const leaf = new Group(); pivot.add(leaf);
+        const body = new Mesh(new CylinderGeometry(R2, R2, th, 48).translate(-R2, th / 2, 0), Lid.col === 'navy' ? M.fndNavy : std({ color: hexOf(Lid.col), roughness: 0.45, metalness: 0.3 }));
+        const br = [new TorusGeometry(R2 - 1.4, 1.1, 8, 40).rotateX(Math.PI / 2).translate(-R2, -0.3, 0), new TorusGeometry(R2 * 0.3, 1.0, 8, 28).rotateX(Math.PI / 2).translate(-R2, -0.6, 0)];
+        for (let k = 0; k < 3; k++) br.push(new BoxGeometry(R2 * 0.6, 1.0, 1.4).translate(R2 * 0.3 - 0.6, 0, 0).rotateY(k * Math.PI / 3).translate(-R2, -0.6, 0));
+        br.push(new CylinderGeometry(1.5, 1.5, R2 * 0.9, 12).rotateX(Math.PI / 2).translate(0, 0.6, 0));
+        const det = new Mesh(merge(br), Lid.metal === 'brass' ? M.fndBrass : M[metalBin(Lid.metal)]);
+        leaf.add(body, det); leaf.rotation.z = -Lid.open * Math.PI / 180; scene.add(pivot);
+        F.lids.push({ leaf, cur: Lid.open, tgt: Lid.open });
+      }
+      inv('hole', x, y, o.what || 'hatch');
+      const LD = F.lids[F.lids.length - 1], K0 = mm.color.clone();
+      return { lid: pivot, lamps, mouth, open(deg) { if (Lid) LD.tgt = +deg; }, light(v) { mm.color.copy(K0).multiplyScalar(Math.max(0, +v)); glow.material.opacity = 0.35 * Math.max(0, +v); } };
+    };
+
+    // ---------------------------------------------------------------- MISSION MEDALLIONS
+    // FND.medallion(x, y, h, { r, raised, centre, rings, rays, lamps, lampR, lampW, lampD, labelCap }): a round printed disc
+    // of radius r (58): the pool's medallion scaled to it (a gold ring round its centre, a fan of cream and pale aqua rays,
+    // gold, a navy band with gold studs, gold) or rings: [[r0, r1, colour], ...] of your own; centre: a colour or fn(g, R)
+    // painting its middle (R the disc's radius in canvas pixels, the origin its centre); raised: it stands that thick with a
+    // brass rim (0: printed flush). lamps: [{ a (degrees, 0 the +x side, 90 down the table), col, text, letter }]: oblong
+    // mission lamps (lampW x lampD) at lampR (0.66 r) round it, each with its name printed past it. Returns { lamps, disc, set(i, v) }.
+    F.medallion = (x, y, h, o = {}) => {
+      const R = o.r || 58, hh = h || 0, ppu = Math.min(8, 1024 / (2 * R)), N = Math.round(2 * R * ppu), c = cv(N, N), g = c.getContext('2d'), C0 = N / 2, k = N / (2 * R);
+      const ring = (r0, r1, col) => { g.fillStyle = hexOf(col); g.beginPath(); g.arc(C0, C0, r1 * k, 0, Math.PI * 2); g.arc(C0, C0, r0 * k, 0, Math.PI * 2, true); g.fill('evenodd'); };
+      g.fillStyle = hexOf(typeof o.centre === 'string' ? o.centre : 'navy'); g.beginPath(); g.arc(C0, C0, R * k, 0, Math.PI * 2); g.fill();
+      const f = [0.409, 0.46, 0.885, 0.911, 0.979, 1].map((q) => q * R);
+      if (o.rings) for (const [r0, r1, col] of o.rings) ring(r0, r1, col);
+      else {
+        const n = o.rays || 36; for (let i = 0; i < n; i++) { g.fillStyle = i % 2 ? COL.rayB : COL.rayA; g.beginPath(); g.moveTo(C0, C0); g.arc(C0, C0, f[2] * k, i / n * Math.PI * 2, (i + 1) / n * Math.PI * 2); g.closePath(); g.fill(); }
+        g.fillStyle = hexOf(typeof o.centre === 'string' ? o.centre : 'navy'); g.beginPath(); g.arc(C0, C0, f[1] * k, 0, Math.PI * 2); g.fill();
+        ring(f[0], f[1], 'gold'); ring(f[2], f[3], 'gold'); ring(f[3], f[4], 'navy'); ring(f[4], f[5], 'gold');
+        g.fillStyle = '#E9B54E'; for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2, rq = (f[3] + f[4]) / 2 * k; g.beginPath(); g.arc(C0 + Math.cos(a) * rq, C0 + Math.sin(a) * rq, 1.5 * k, 0, Math.PI * 2); g.fill(); }
+      }
+      if (typeof o.centre === 'function') { g.save(); g.translate(C0, C0); g.beginPath(); g.arc(0, 0, (o.rings ? R * 0.4 : f[0]) * k, 0, Math.PI * 2); g.clip(); o.centre(g, R * k); g.restore(); }
+      const tex = ctex(c); tex.anisotropy = maxAniso;
+      const pm = std({ map: tex, roughness: 0.32, metalness: 0.1, emissive: 0xFFFFFF, emissiveMap: tex, emissiveIntensity: 0.3, polygonOffset: !o.raised, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+      let disc;
+      if (o.raised) { const cg = new CylinderGeometry(R, R, o.raised, 96); disc = new Mesh(cg.translate(WX(x), hh + o.raised / 2, WZ(y)), [M.fndBrass, pm, M.fndBrass]);
+        const rg = new GB(); tube3(rg, Array.from({ length: 97 }, (_, i) => [x + Math.cos(i / 96 * Math.PI * 2) * (R - 0.6), y + Math.sin(i / 96 * Math.PI * 2) * (R - 0.6), hh + o.raised]), 1.1, 8); put('fndBrass', rg.geo()); }
+      else disc = new Mesh(flat(new CircleGeometry(R, 96)).translate(WX(x), hh + 0.12, WZ(y)), pm);
+      scene.add(disc);
+      const lamps = (o.lamps || []).map((q) => { const a = (q.a || 0) * Math.PI / 180, rq = o.lampR || R * 0.66, lx = x + Math.cos(a) * rq, ly = y + Math.sin(a) * rq;
+        const hd = F.lamp(lx, ly, hh + (o.raised || 0.1), { w: o.lampW || R * 0.17, d: o.lampD || R * 0.26, col: q.col || 'amber', col2: q.col2, letter: q.letter, v: q.v == null ? 0.15 : q.v, what: 'mission lamp ' + (q.text || '') });
+        if (q.text) F.label(q.text, x + Math.cos(a) * (rq + (o.lampD || R * 0.26) * 0.5 + (o.labelCap || R * 0.085) * 1.2), y + Math.sin(a) * (rq + (o.lampD || R * 0.26) * 0.5 + (o.labelCap || R * 0.085) * 1.2), hh + (o.raised || 0.1), { cap: o.labelCap || R * 0.085 });
+        return hd; });
+      inv('insert', x, y, o.what || 'mission medallion');
+      return { lamps, disc, set(i, v) { if (lamps[i]) lamps[i].set(v); } };
+    };
+
+    // ---------------------------------------------------------------- EVERY FRAME
+    const lc = new Color();
+    F.tick = (w, t, rdt) => {
+      if (!F.made) return;
+      for (const C of F.chases) { if (!C.on) continue; const n = C.L.length;
+        C.L.forEach((L, j) => { if (REDUCED) { L.tgt = j % 2 ? C.base : 1; return; } const ph = ((j - t * C.speed) % C.gap + C.gap) % C.gap; L.tgt = C.base + (1 - C.base) * Math.max(0, 1 - ph); }); }
+      for (const G of F.groups) { let ch = false;
+        for (const L of G.list) {
+          const tg = L.hz > 0 && !REDUCED ? (Math.floor(t * L.hz * 2) % 2 ? L.tgt * 0.15 : L.tgt) : L.tgt, was = L.cur;
+          L.cur = REDUCED ? tg : L.cur < tg ? Math.min(tg, L.cur + rdt / 0.06) : Math.max(tg, L.cur - rdt / 0.14);
+          if (L.cur === was && !L.dirty) continue; L.dirty = false; ch = true;
+          G.lv.array[L.j] = L.cur; G.halo.setColorAt(L.j, lc.copy(L.c).multiplyScalar(0.55 * L.cur * L.halo)); }
+        if (ch) { G.lv.needsUpdate = true; G.halo.instanceColor.needsUpdate = true; } }
+      if (!REDUCED) for (const W of F.waters) { W.tex.offset.x = (t * 0.011) % 1; W.tex.offset.y = (t * 0.006) % 1; }
+      for (const D of F.lids) if (D.cur !== D.tgt) { D.cur = REDUCED ? D.tgt : D.cur < D.tgt ? Math.min(D.tgt, D.cur + 240 * rdt) : Math.max(D.tgt, D.cur - 240 * rdt); D.leaf.rotation.z = -D.cur * Math.PI / 180; }
+    };
+    F.info = () => ({ lamps: F.lamps.length, shapes: F.groups.length, chases: F.chases.length, waters: F.waters.length, lids: F.lids.length, cuts: F.cuts.map((q) => q.length), plates: F.plates.slice() });
+
+    // ---------------------------------------------------------------- ?fnd=demo: one of each, on the gym's floor
+    F.demo = () => {
+      const y0 = SIM.ROOMS[0].y0;
+      F.plate(172, y0 + 590, 0, { w: 46, d: 12, text: 'WARM-UP', col: 'red', rim: 'chrome' });
+      F.plate(172, y0 + 610, 0, { w: 46, d: 12, text: 'LIT PLATE', col: 'teal', rim: 'brass', lit: 0.5 });
+      F.label('LABEL', 172, y0 + 628, 0, { cap: 6 });
+      ['I', 'G', 'N'].forEach((ch, i) => F.lamp(150 + i * 22, y0 + 660, 0, { w: 16, d: 22, col: 'amber', col2: 'red', letter: ch, v: i === 1 ? 1 : 0.15 }));
+      [0, 1, 2].forEach((i) => F.lamp(150 + i * 22, y0 + 692, 0, { r: 4, col: ['green', 'cyan', 'violet'][i], v: i ? 1 : 0.15 }).blink(i === 2 ? 2 : 0));
+      F.hatch(300, y0 + 600, 0, { rm: 15, ro: 24, lid: { open: 135, hinge: 0 } });
+      F.hatch(420, y0 + 610, 0, { rm: 12, ro: 18, metal: 'chrome', hazard: 4, lamps: { n: 10, col: 'amber' }, lid: { open: 120, hinge: 180, col: 'red', metal: 'chrome' }, light: 'amber' });
+      F.glassFloor(null, { circle: [300, y0 + 700, 30], depth: 12 });
+      F.glassChannel([[360, y0 + 690], [400, y0 + 700], [440, y0 + 730], [470, y0 + 780]], { hw: 8, col: 'amber' }).chase(true);
+      F.glassChannel([[140, y0 + 760], [200, y0 + 745], [250, y0 + 745]], { hw: 9, col: 'cyan', inlaid: false });
+      F.medallion(300, y0 + 820, 0, { r: 44, lamps: [{ a: -150, col: 'amber', text: 'COMMS' }, { a: -110, col: 'cyan', text: 'SIGHT' }, { a: -70, col: 'green', text: 'LIFE' }, { a: -30, col: 'violet', text: 'ORBIT' }] });
+    };
+    return F;
+  })();
 
   yield 0.036;
   // ============================================================
@@ -9361,6 +9748,10 @@ function* createGen(o, CS) {
   yield 0.961;
   INSS.forEach((q) => q.paint());
 
+  // (the foundation's lamps, once every room has made its own: instanced, one draw call a lamp shape; ?fnd=demo one of each)
+  if (typeof location !== 'undefined' && /[?&]fnd=demo(&|$)/.test(location.search)) FND.demo();
+  FND.finish();
+
   yield 0.974;
   // ============================================================
   // MERGE the static parts: one draw call per material
@@ -9519,7 +9910,8 @@ function* createGen(o, CS) {
     // over its ramp): the painting's left strip (x 0-220, y 470-1000), mirrored, is laid over the right from x 380,
     // feathered 40 in from its left edge and 30 down from its top (the plan's own mask). (destination-in is unbounded in
     // Chrome: each gradient fills the whole strip.)
-    if (isP && room === 2 && HPm && noTone !== 'baked') {
+    const drawn = noTone === 'drawn';
+    if (isP && room === 2 && HPm && noTone !== 'baked' && !drawn) {
       const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height, sx = W / 600, sy = H / 1000;
       const c2 = cv(Math.round(220 * sx), Math.round(530 * sy)), x2 = c2.getContext('2d');
       x2.translate(c2.width, 0); x2.scale(-1, 1); x2.drawImage(img, 0, 0.47 * ih, (220 / 600) * iw, 0.53 * ih, 0, 0, c2.width, c2.height);
@@ -9532,8 +9924,9 @@ function* createGen(o, CS) {
     if (isP && TONE[room] && !noTone) { if (TONE_STAT) toneStat[room] = { before: +lumOf(c).toFixed(4) }; tone(room, g, W, H); if (TONE_STAT) toneStat[room].after = +lumOf(c).toFixed(4); }
     if (isP && noTone === 'baked') toneStat[room] = { baked: true };
     if (isP && TONE_Q === 'bake' && TONE[room] && !noTone) { const b = cv(W, H); b.getContext('2d').drawImage(c, 0, 0); bakedOut[room] = { canvas: b, key: toneKey(room), path: bakedPath(room), src: ART[SIM.ROOMS[room].key] }; }
-    if (isP && room === 0 && GS) gymFloorArt(g, W, H);
-    if (isP && room === 5 && CAPB.paintFloor) CAPB.paintFloor(g, W, H);
+    if (isP && drawn) toneStat[room] = { drawn: true };
+    if (isP && room === 0 && GS && !drawn) gymFloorArt(g, W, H);
+    if (isP && room === 5 && CAPB.paintFloor && !drawn) CAPB.paintFloor(g, W, H);
     if (isP) { baseCanvas[room] = cv(W, H); baseCanvas[room].getContext('2d').drawImage(c, 0, 0); }
     if (isP) STEEL.palette(room, c);      // (the steel ball's room to mirror: this painting's colours)
     // (the fuel tanks as a building, 2026-12-02: the deck wears the painting's copper tank, with its own shadows)
@@ -9543,6 +9936,8 @@ function* createGen(o, CS) {
     if (room === 4 && TNKB.holes) { TNKB.holes(g, W / 600); roomMats[4].alphaTest = 0.5; }
     // (the capsule's floor is cut at the staging hatch, 2026-12-02)
     if (room === 5 && CAPB.holes) { CAPB.holes(g, W / 600); roomMats[5].alphaTest = 0.5; }
+    // (the foundation's cuts: a hatch's mouth, a glass floor's water: FND.floorCut)
+    if (FND.cuts[room].length) { FND.cutFloor(room, g, W / 600); roomMats[room].alphaTest = 0.5; }
     const t = ctex(c); t.anisotropy = maxAniso;
     const mat = roomMats[room], old = mat.map; mat.map = t; mat.emissiveMap = t; mat.needsUpdate = true; if (old) old.dispose();
   }
@@ -9590,7 +9985,16 @@ function* createGen(o, CS) {
     const vg = g.createLinearGradient(0, 0, W, 0); vg.addColorStop(0, 'rgba(0,0,0,0.42)'); vg.addColorStop(0.14, 'rgba(0,0,0,0)'); vg.addColorStop(0.86, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.42)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
     return c;
   }
-  const loadArt = (i, hi, then, live) => {
+  // (a drawn floor's address: the room's key and its version)
+  const drawnPath = (i) => './art/floor-' + SIM.ROOMS[i].key + '.jpg?v=' + FLOOR_ART[i];
+  const loadArt = (i, hi, then, live, noDrawn) => {
+    // a drawn floor, in the same order and at the same priority as the painting it replaces; the painting if it fails
+    if (FLOOR_ART[i] && !noDrawn) {
+      const im = new Image(); try { im.fetchPriority = hi ? 'high' : 'low'; } catch (_) {} im.decoding = 'async';
+      im.onload = () => { (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => { applyBase(i, im, 'drawn'); painted[i] = true; artImg[i] = im; if (then) then(); }); };
+      im.onerror = () => { if (typeof console !== 'undefined') console.warn('ascent: the drawn floor ' + drawnPath(i) + ' did not load: the painting instead'); loadArt(i, hi, then, live, true); };
+      im.src = new URL(drawnPath(i), import.meta.url).href; return;
+    }
     if (i === 1 && SIM.TANK) { const c = tankFloor(); applyBase(1, c, true); painted[1] = true; artImg[1] = c; if (then) then(); return; }
     const baked = !live && !TONE_Q && !!TONE[i];
     const im = new Image(); try { im.fetchPriority = hi ? 'high' : 'low'; } catch (_) {} im.decoding = 'async';
@@ -10347,7 +10751,7 @@ function* createGen(o, CS) {
     }
     // ---- the tank's hoist: its chain runs while it carries the ball (or the feed does); the hall's spinner turns ----
     if (hoist.place && w.rail === SIM.HOIST.id && !REDUCED) { hoist.s += SIM.K.HOIST_V * rdt; hoist.place(hoist.s); }
-    TANKB.update(w, t, rdt); GYMB.update(w, t, rdt); HALLB.update(w, t, rdt); ENGB.update(w, t, rdt); TNKB.update(w, t, rdt); CAPB.update(w, t, rdt);
+    TANKB.update(w, t, rdt); GYMB.update(w, t, rdt); HALLB.update(w, t, rdt); ENGB.update(w, t, rdt); TNKB.update(w, t, rdt); CAPB.update(w, t, rdt); FND.tick(w, t, rdt);
     // ---- the gym's climbing ramp: past the loop its chain carries the ball up into the tank, and its links run ----
     if (gymLift.place && w.rail === gymLift.r.id && w.rs_ >= gymLift.s0 && !REDUCED) { gymLift.s += SIM.K.CLIMB_LIFT * rdt; gymLift.place(gymLift.s); }
     if (hoist.spin) {
@@ -10681,10 +11085,23 @@ function* createGen(o, CS) {
     lightAll(v) { for (const q of INSS) q.ctl.all = v == null ? null : +v; return v; },
     glows(on) { for (const q of INSS) if (q.halo) q.halo.visible = !!on; if (CHASE) CHASE.halo.visible = !!on; return on; },
     tone: () => Object.assign({}, toneStat),
+    // THE DRAWN FLOORS, for the room agents and the comparison tool (tools/vpinball/ascent-compare.mjs):
+    // floorArt(room, src): src a picture's address (a data: URL is fine), an <img> or a <canvas>, laid on the room's floor as
+    // its drawn floor would be, for this page only (nothing saved); null puts the room's own floor back. A promise of true.
+    floorArt(room, src) {
+      if (src == null) return new Promise((res) => loadArt(room, true, () => res(true), false, !FLOOR_ART[room]));
+      if (typeof src !== 'string') { applyBase(room, src, 'drawn'); artImg[room] = src; painted[room] = true; return Promise.resolve(true); }
+      return new Promise((res) => { const im = new Image(); im.onload = () => { applyBase(room, im, 'drawn'); artImg[room] = im; painted[room] = true; res(true); }; im.onerror = () => res('the picture did not load'); im.src = src; });
+    },
+    // the room's floor as laid on (its painting graded, or its drawn floor), before the parts' shadows: a PNG data URL
+    floorCanvas: (room) => (baseCanvas[room] ? baseCanvas[room].toDataURL('image/png') : null),
+    // the foundation's parts as built (FND): its lamps, their shapes, chases, waters, lids, floor cuts, and each printed word's contrast
+    fnd: () => FND.info(),
+    floorInfo: () => SIM.ROOMS.map((Rm, i) => ({ room: i, key: Rm.key, drawn: FLOOR_ART[i] ? drawnPath(i) : null, painted: painted[i], size: baseCanvas[i] ? [baseCanvas[i].width, baseCanvas[i].height] : null, tone: toneStat[i] || null })),
     // harness: grade a room's painting again with other TONE settings (to try a grade without a reload)
-    retone(room, T) { if (T) TONE[room] = Object.assign({}, TONE[room], T); if (artImg[room]) applyBase(room, artImg[room]); else if (room !== 1) loadArt(room, true, null, true); return TONE[room]; },
+    retone(room, T) { if (FLOOR_ART[room]) return 'a drawn floor: it takes no grade'; if (T) TONE[room] = Object.assign({}, TONE[room], T); if (artImg[room]) applyBase(room, artImg[room]); else if (room !== 1) loadArt(room, true, null, true); return TONE[room]; },
     baked: (mime) => Object.fromEntries(Object.entries(bakedOut).map(([r, b]) => [r, { key: b.key, path: b.path, src: b.src, jpg: b.canvas.toDataURL(mime || 'image/jpeg', +(typeof location !== 'undefined' && (/[?&]bakeq=([0-9.]+)/.exec(location.search) || [])[1]) || 0.92) }])),
-    bakedKeys: () => SIM.ROOMS.map((Rm, i) => (TONE[i] && i !== 1 ? { room: i, key: toneKey(i), path: bakedPath(i), src: ART[Rm.key] } : null)).filter(Boolean),
+    bakedKeys: () => SIM.ROOMS.map((Rm, i) => (TONE[i] && i !== 1 && !FLOOR_ART[i] ? { room: i, key: toneKey(i), path: bakedPath(i), src: ART[Rm.key] } : null)).filter(Boolean),
     // the inserts as drawn: world position, shape, how lit, and where an arrow points
     inserts: (room) => INSS[room || 0].list.map((o) => ({ id: o.id, key: o.key, shape: o.shape, x: o.x, y: o.y, ang: o.ang || 0, len: o.len || 0, w: o.w || 0, r: o.r || o.sz || 0, cur: +o.cur.toFixed(3), col: '#' + o.c.getHexString() })),
     mouth: (room) => [[SIM.RAMP_G.X[0], SIM.RAMP_G.Y[0]], [SIM.RAMP_P.X[0], SIM.RAMP_P.Y[0]], [SIM.LOAD.X[0], SIM.LOAD.Y[0]]][room || 0],
