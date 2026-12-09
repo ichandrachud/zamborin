@@ -6943,6 +6943,8 @@ function* createGen(o, CS) {
     const along = (geo, x, y, h, dx, dy, dz) => geo.applyMatrix4(new Matrix4().compose(new Vector3(WX(x), h, WZ(y)), new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), new Vector3(dx, dz, dy).normalize()), new Vector3(1, 1, 1)));
     const fpr2 = (sideMat, topMat, poly, y0, y1, bev, opts) => { const g = new GB(), sg = new GB(); filletPrism(g, poly, y0, y1, bev, Object.assign({ sideGB: sg }, opts || {})); lput(topMat, g.geo()); lput(sideMat, sg.geo()); };
     const deckSh = capDeckSh;
+    // (the capsule rebuild, pass 2: the drawing's tops, baked from its scene: their versions)
+    const CAP_ART = { hull: '49cba11b', right: 'ff9b1c8a' };
     // a segment thickened to hw either side, its ends round
     const thick = (a, b, hw) => { const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, nx = -uy, ny = ux, out = [];
       for (let k = 0; k <= 8; k++) { const t = -Math.PI / 2 + k * Math.PI / 8; out.push([b[0] + (ux * Math.cos(t) + nx * Math.sin(t)) * hw, b[1] + (uy * Math.cos(t) + ny * Math.sin(t)) * hw]); }
@@ -6963,6 +6965,8 @@ function* createGen(o, CS) {
     const MT = {
       quilt: std({ map: quiltT, roughness: 0.75 }), leather: std({ color: 0xB8501A, roughness: 0.62 }), creamDk: std({ color: 0xA89A7C, roughness: 0.66 }),
       teal: std({ color: 0x1F5A63, roughness: 0.42, metalness: 0.25 }), tealDk: std({ color: 0x123A41, roughness: 0.5, metalness: 0.2 }), tealLt: std({ color: 0x3C8790, roughness: 0.36, metalness: 0.3 }),
+      // (the rebuild, pass 2: the padding's face, the drawing's orange (scene_caps: C.orange x 0.92))
+      face: std({ color: 0xE0661E, roughness: 0.5 }),
       strap: std({ color: 0xA3271F, roughness: 0.6 }), bezel: std({ color: 0xCFD6DA, roughness: 0.18, metalness: 0.95 }),
       yellow: std({ color: 0xE8B322, roughness: 0.38, metalness: 0.2 }), dark: std({ color: 0x05070A, roughness: 0.9 }), darkDS: std({ color: 0x0A0F14, roughness: 0.8, side: DoubleSide }),
       steelLt: std({ color: 0x9FB2BF, roughness: 0.3, metalness: 0.85 }), steelDk: std({ color: 0x3B464D, roughness: 0.4, metalness: 0.7 }), red: std({ color: 0xC0322B, roughness: 0.4 }),
@@ -7014,7 +7018,24 @@ function* createGen(o, CS) {
     // ======== THE PADDING (the plan's 12): quilted cream from the side walls at y 320 in to the nose, closing both top corners, on
     // the physics' line (CAP.pad, both floors), its face the cream leather; a red strap with a chrome buckle over each ========
     const PADL = SIM.CAP.pad;
-    for (const sd of [0, 1]) {
+    // (the capsule rebuild, pass 2: a top the drawing's own light shows, from its scene (scratch tools bake.py): unlit, its
+    // colours final. Loaded low, after the rooms below; dark until it arrives)
+    const capArt = (name, fb) => { const m = new MeshBasicMaterial({ color: fb, toneMapped: false }); const im = ARTIMG(name);
+      whenLoaded(im, () => { const t = ctex(im); t.anisotropy = maxAniso; m.map = t; m.color.set(0xFFFFFF); m.needsUpdate = true; }); return m; };
+    // (the capsule rebuild, pass 2: THE PADDING AND THE HULL as drawn, scene_caps.py's padding. One moulding 58 high round the
+    // whole room. Its face is the ball's outer wall (the physics' line, CAP.pad and its mirror), down both sides to the slings'
+    // lips at 794, its end slanting back out. Its top: a quilted orange band 30 wide by the face, cream piping on the face's
+    // edge, and beyond the band, out to the drawing's edges (x -20 to 620, up to -140), THE HULL: the room's deep-space side
+    // art under riveted plating, the sealed nose hatch on it. The top is the drawing's own (art/capsule-hull.jpg); the face orange)
+    if (CP.rb) {
+      const FL = [[40, 794]].concat(PADL, PADL.slice().reverse().map((p) => [600 - p[0], p[1]]), [[560, 794]]);
+      const HP = [[-20, -140], [620, -140], [620, 752]].concat(FL.slice().reverse(), [[-20, 752]]).map(P5), HT = 58.5;
+      CAPB.hullMat = capArt('capsule-hull.jpg?v=' + CAP_ART.hull, 0x10204A);
+      { const g = new GB(), sg = new GB(); filletPrism(g, HP, 0, HT, 2.0, { uvBox: [-20, y5 - 140, 640, 940], sideGB: sg, steps: 4 }); scene.add(new Mesh(g.geo(), CAPB.hullMat)); lput(MT.face, sg.geo()); }
+      castShadow((c) => { c.beginPath(); HP.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, HT, 0.55, null, F5(200));
+      inv('guide', 80, F5(120), 'padding'); inv('guide', 520, F5(120), 'padding');
+    }
+    if (!CP.rb) for (const sd of [0, 1]) {
       const S = (p) => [sd ? 600 - p[0] : p[0], F5(p[1])];
       // (the capsule rebuild, mark 12 as drawn: ONE moulding round the room, the two halves meeting over the nose at 300 and running
       // down the side walls to the slings' lips at 794, as the drawing's padding)
@@ -7037,6 +7058,9 @@ function* createGen(o, CS) {
       if (!CP.rb) pr(MT.tealDk, [[218, F5(-12)], [382, F5(-12)], [382, F5(14)], [218, F5(14)]], SLAB_H - 0.3, SLAB_H + 0.8);
       // (the capsule rebuild: the drawing's nose hatch, at (300, -66), r 46 + 7, drawn sealed: nothing goes up)
       const hk = CP.rb ? 53 / 35 : 1, hx = 300, hy = F5(CP.rb ? -66 : 3), H0 = SLAB_H + 0.8;
+      // (the rebuild, pass 2: the drawing's hatch is its painting's, on the hull's top (in its art): a chrome ring stands round it)
+      if (CP.rb) { const tg = flat(new TorusGeometry(49.5, 3.5, 12, 72)); tg.scale(1, 0.85, 1); bake(M.chrome, tg, hx, hy, 58.5); inv('guide', hx, hy, 'docking hatch'); }
+      else {
       bake(MT.bezel, new CylinderGeometry(33 * hk, 35 * hk, 5, 48), hx, hy, H0 + 2.5);
       bake(MT.steelLt, new CylinderGeometry(27.5 * hk, 28 * hk, 6.4, 48), hx, hy, H0 + 3.2);
       bake(MT.red, flat(new TorusGeometry(12.5 * hk, 2.2, 10, 32)), hx, hy, H0 + 7.2);
@@ -7044,8 +7068,8 @@ function* createGen(o, CS) {
       bake(M.chrome, new CylinderGeometry(3.2, 3.2, 2.6, 14), hx, hy, H0 + 7.4);
       for (let k = 0; k < 16; k++) { const an = k / 16 * Math.PI * 2; bake(M.chrome, new SphereGeometry(1.6, 8, 6), hx + Math.cos(an) * 31 * hk, hy + Math.sin(an) * 31 * hk, H0 + 5.2); }
       castShadow((c) => { c.beginPath(); c.arc(hx, hy, 35 * hk, 0, Math.PI * 2); c.fill(); }, H0 + 8, 0.5, null, F5(20));
-      if (CP.rb) FND.plate(300, F5(-3), SLAB_H, { w: 44, d: 12, t: 1.6, r: 2.5, col: '#9C1C16', text: 'SEALED', cap: 6.5, ink: '#F6E7C6', rim: 'chrome' });
       inv('guide', hx, hy, 'docking hatch');
+      }
     }
 
     // ======== THE WINDOW (1) DIPS (2026-12-05, the design pass's round 2): a round well under level glass, so the ball still
