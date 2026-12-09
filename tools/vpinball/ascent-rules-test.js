@@ -263,6 +263,14 @@ if (DIV) { // THE GYM RE-DIVIDED (2026-12-08): one short climbing ramp up onto t
     const roll = (v) => { const w = at(LK.x + 8, LK.y - 16, -0.45 * v, 0.89 * v); let held = false; run(w, 0.4, (q) => { if (q.hold === S.LOCKER) held = true; return held; }); return held; };
     const slow = roll(450), fast = roll(S.K.LOCKER_SINK + 200);
     ok(slow && !fast, 'the locker is a hole: a ball rolling down over it at 450 is taken (' + slow + '), one at ' + (S.K.LOCKER_SINK + 200) + ' rolls over it (' + !fast + ')'); }
+  if (S.GP.v31) { // (2026-12-09) no ball rests behind the weight rack or on the climbing ramp's lips: dropped over each (the rack
+    // in all eight states of its three targets), none sits still 4 s and needs the table's nudge (K.WEIGHT_TRIM, K.LIP_CAP)
+    const y0 = S.ROOMS[0].y0, rest = (x, ly, vx, ds) => { const w = at(x, y0 + ly, vx, 40); w.fl = 0; if (ds) ds.forEach((v, i) => (w.drops[i] = v));
+      for (let k = 0; k < HZ * 6 && w.phase === 'play'; k++) { S.stepOnce(w); if (w.stats.nudges) return 1; } return 0; };
+    let rack = 0, lips = 0, nr = 0, nl = 0;
+    for (let st = 0; st < 8; st++) for (let x = 304; x <= 400; x += 12) { rack += rest(x, 412, (x % 24) - 12, [st & 1, (st >> 1) & 1, (st >> 2) & 1]); nr++; }
+    for (let x = 198; x <= 306; x += 6) for (const ly of [450, 488]) { lips += rest(x, ly, (x % 18) - 9); nl++; }
+    ok(rack === 0 && lips === 0, 'no ball rests behind the weight rack (' + rack + ' of ' + nr + ' need a nudge) or on the climbing ramp\'s lips (' + lips + ' of ' + nl + ')'); }
   { // (2026-12-09) the pool's cradle: a ball dropped on its raised flippers rests where it did before the house (205.6, 864.9),
     // against the feed's end lifted by TP.cradleStop, and where holdBall puts it (heldAt)
     const rest = (side) => { const x = side === 'L' ? 232 : 368, w = at(x, S.ROOMS[1].y0 + 820, 0, 0); S.setKeys(w, side === 'L', side === 'R'); S.steps(w, S.K.HZ * 2.5); return [w.x, w.y - S.ROOMS[1].y0]; };
