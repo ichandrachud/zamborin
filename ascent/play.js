@@ -5075,6 +5075,8 @@ const START_ROOM = (() => { const m = /[?&]start=(gym|tank|hall|pad|tanks|capsul
 // A zero-wide first frame must not read as a phone (DESIGN-SYSTEM 2).
 const MODE = (matchMedia('(pointer: coarse)').matches ||
               (window.innerWidth > 0 && window.innerWidth < 768)) ? 'mobile' : 'desktop';
+// (the page decided first, for its cover, with the same test: index.html. This is the one that counts)
+document.body.classList.remove('mode-mobile', 'mode-desktop');
 document.body.classList.add('mode-' + MODE);
 const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -5516,8 +5518,9 @@ let menuUsed = null;
 function drawAwards(w) {
   // (2026-12-07, the owner: "the game does not load on 'Press any key to start' only the graphic on the side loads": since
   // load item 4 the page is alive while the table is built, and it asked for a press the table could not answer yet. Until the
-  // table is up it says so; see loading3D)
-  if (loading3D() && !card) { drawNote({ text: 'Loading\u2026', kind: 'big' }); return; }
+  // table is up it says so; see loading3D. 2026-12-09, the owner: "a full splash image ... with a progress bar": the page's cover
+  // (index.html, play.css) now stands over the whole frame until the table is up, with its loading bar, so nothing is said here)
+  if (loading3D() && !card) return;
   if (intro && intro.wait && !card) { drawNote({ text: MODE === 'mobile' ? 'Tap to start' : 'Press any key to start', kind: 'big' }); return; }
   if (drawMenu(w)) return;
   const nt = w.notes[w.notes.length - 1];

@@ -28,7 +28,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Press+Start+2P&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../shared/tokens.css?v=1" />
   <link rel="stylesheet" href="../shared/chrome.css?v=20" />
-  <link rel="stylesheet" href="./play.css?v=4" />
+  <link rel="stylesheet" href="./play.css?v=5" />
   <!-- The 3D world's library: asked for early, it is the biggest file the world waits on. -->
   <link rel="modulepreload" href="./assets/three-r186.min.js" />
   <!-- Google AdSense. The site earns from these pages; keep both lines. -->
@@ -81,6 +81,22 @@
   </style>
 </head>
 <body class="game-content-page">
+  <!-- Phone or computer, decided before anything is drawn (play.js makes the same test and sets the same sizes once it has
+       arrived), so the cover is full size from its first paint and asks for the right picture (Marble's way). An embed
+       (?embed=1) is marked now too, with shared/embed.js's own test, so its first paint has no site header round the cover
+       (embed.js, at the page's end, does the rest) -->
+  <script>
+    (() => {
+      let embed = false; try { const q = new URLSearchParams(location.search); embed = q.has('embed') && q.get('embed') !== '0'; } catch (_) { embed = /[?&]embed=(?!0)/.test(location.search); }
+      if (embed) { document.documentElement.classList.add('embed'); document.body.classList.add('embed'); }
+      const mobile = matchMedia('(pointer: coarse)').matches || (innerWidth > 0 && innerWidth < 768);
+      document.body.classList.add('mode-' + (mobile ? 'mobile' : 'desktop'));
+      if (mobile && innerWidth > 0 && innerHeight > 0) {
+        document.body.style.setProperty('--canvas-w', innerWidth + 'px');
+        document.body.style.setProperty('--canvas-h', innerHeight + 'px');
+      }
+    })();
+  </script>
   <header class="site-header">
     <a class="brand" href="/" aria-label="Zamborin Games home">
       <img class="brand-logo" src="../images/zamborin-logo.svg?v=2" alt="Zamborin" />
@@ -113,7 +129,134 @@
       <div class="game-wrap">
         <canvas id="world3d" aria-hidden="true"></canvas>
         <canvas id="game" aria-label="Ascent (test build)"></canvas>
+        <!-- The cover (play.css, DESIGN-SYSTEM 3): over the whole frame from the first paint until the table is drawn -->
+        <div id="splash" class="splash" role="progressbar" aria-label="Loading LACERTA" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="splash-load"><span class="splash-load-label" id="splash-label">Fuelling the rocket</span><span class="splash-load-track"><span class="splash-load-fill" id="splash-fill"></span></span></div>
+        </div>
       </div>
+      <script>
+        /* THE COVER'S BAR (2026-12-09, the owner: "a full splash image ... with a progress bar so the user can see something is
+           happening and doesn't feel that the game is not working"). It runs here, as the page is read, so it waits for no file.
+           The bar is the game's real progress, in three parts, each part's share of the bar its share of the wait as measured
+           (cold and warm, a throttled phone and a desktop: the cover's README):
+           - the files: the game's three big files (its code, its 3D, the 3D library) as each arrives;
+           - the build: render3d builds the table a slice at a time and says how far it has got after each ('ascent-load',
+             stage 'build', frac: the share of the build's time gone, measured);
+           - the rest: the shaders and the pictures sent to the graphics chip ('shaders', 'textures'), then the first frame;
+           and it ends at 'game-ready', when the table is drawn. Between those the bar creeps on at the pace measured so far: its
+           target is always where the progress will be a few seconds ahead, reached by an animation of a transform, which the
+           browser runs even while the page is busy, so it keeps moving through every pause. It never goes back: each new target
+           gets a fill of its own, laid over the others, that grows from where the bar is to the target and stays there, and
+           what shows is the longest of them (re-aiming one moving fill jumped on screen after a long pause, measured: README);
+           a lower target is ignored. It never shows the end before the table is there (every part stops short of the next). */
+        (() => {
+          const S = document.getElementById('splash'), t0 = performance.now();
+          if (!S) return;
+          const fill = document.getElementById('splash-fill'), label = document.getElementById('splash-label'), B = document.body;
+          const mobile = B.classList.contains('mode-mobile'), wrap = S.parentNode;
+          // a phone's frame is its measured window from the first paint (play.js does the same when it arrives), never CSS dvh
+          const fit = () => { if (mobile && innerWidth > 0 && innerHeight > 0) { wrap.style.width = innerWidth + 'px'; wrap.style.height = innerHeight + 'px'; } };
+          fit(); addEventListener('resize', fit); if (window.visualViewport) visualViewport.addEventListener('resize', fit);
+          // the full picture: asked for once the game's code is in (the tiny copy in play.css shows until then). Asked for at
+          // once it took a quarter of a slow phone's line from the code and put the table 2-3 s later (measured: README); on a
+          // fast line the code is in within a second anyway
+          let art = false;
+          const getArt = () => {
+            if (art) return; art = true;
+            const u = getComputedStyle(S).getPropertyValue(mobile && innerHeight >= innerWidth ? '--art-mobile' : '--art-desktop').trim().replace(/^url\(['"]?|['"]?\)$/g, '');
+            if (u) { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'image'; l.href = u; l.setAttribute('fetchpriority', 'high'); document.head.appendChild(l); }
+            S.classList.add('art');
+          };
+          setTimeout(getArt, 12000);                                  // and in any case by 12 s
+          // each part's end on the bar, and how long the last part is expected to take (measured, cold and warm: README). On a
+          // phone the build is two-thirds of the wait; on a computer it is quick and the shaders are a third of it
+          const END = { files: 0.15, build: mobile ? 0.78 : 0.62, rest: 0.97 }, POST = mobile ? 4000 : 2600, LEAD = 3000;
+          const FILES = [/three-r\d+/, /\/play\.js/, /\/render3d\.js/], FILE_AT = [0.45, 0.72, 0.95];
+          let at = 0, gone = false, ready = false, got = 0, b0 = 0, b1 = 0, frac = 0, fracT = 0, steps = 0, setT = 0, last = null;
+          const seen = new Set(), fills = [], track = fill.parentNode;
+          const pos = (t) => {                                        // where the newest fill is, by this page's clock
+            if (!last) return 0.02;
+            const u = last.d ? Math.min(1, Math.max(0, (t - last.t0) / last.d)) : 1, c = last.d ? 400 / last.d : 0;
+            return last.m > last.a + 0.01 && last.d > 1200 ? (u < c ? last.a + (last.m - last.a) * u / c : last.m + (last.b - last.m) * (u - c) / (1 - c)) : last.a + (last.b - last.a) * u;
+          };
+          const set = (k, ms, m) => {                                // move the bar to k over ms (first catching up to m, where the
+            k = Math.min(k, ready ? 1 : END.rest);                   // progress is now, if it has fallen behind), never back
+            const now = performance.now();
+            if (!(k > at + 0.0005) || (!ready && k < at + 0.02 && now - setT < 250)) return;
+            const a = Math.min(k, pos(now)), sx = (v) => 'scaleX(' + v.toFixed(4) + ')';
+            m = Math.min(k, Math.max(a, m || 0));
+            const el = fill.cloneNode(false); el.removeAttribute('id'); el.style.transform = sx(k);
+            const keys = m > a + 0.01 && ms > 1200 ? [{ transform: sx(a), offset: 0 }, { transform: sx(m), offset: 400 / ms }, { transform: sx(k), offset: 1 }] : [{ transform: sx(a) }, { transform: sx(k) }];
+            let an = null;
+            try { an = el.animate(keys, { duration: ms, easing: 'linear', fill: 'forwards' }); } catch (_) {}
+            track.appendChild(el);
+            const me = { el, a, m, b: k, t0: now, d: an ? ms : 0 };
+            at = k; setT = now; last = me; fills.push(me);
+            // once it is there, the fills older than it can go (each ends lower)
+            if (an && an.finished) an.finished.then(() => setTimeout(() => { const i = fills.indexOf(me); if (i > 0) for (const F of fills.splice(0, i)) F.el.remove(); }, 300)).catch(() => {});
+            S.setAttribute('aria-valuenow', Math.round(a * 100));
+          };
+          const creep = (t, expect) => { const x = 3 * Math.max(0, t) / expect; return x / (x + 1); };     // 0.75 at the time expected, then slower, never 1
+          const model = (t) => {                                      // where the progress is at time t
+            if (b1) return END.build + (END.rest - END.build) * Math.max([0, 0.45, 0.7][Math.min(steps, 2)], creep(t - b1, POST));
+            if (b0) {                                                 // the build's pace so far (once it has run a second), carried on
+              const rate = fracT - b0 > 1000 ? frac / (fracT - b0) : 0, f = Math.min(0.98, frac + rate * Math.max(0, t - fracT));
+              return END.files + (END.build - END.files) * f;
+            }
+            return END.files * Math.max(0.9 * creep(t, 5000), FILE_AT[got - 1] || 0);
+          };
+          const push = () => { if (!gone && !ready) { const now = performance.now(); set(model(now + LEAD), LEAD, model(now)); } };
+          requestAnimationFrame(push);
+          const tick = setInterval(push, 200);
+          // the files, as each arrives
+          const onFile = (name) => { for (let i = 0; i < FILES.length; i++) if (FILES[i].test(name) && !seen.has(i)) { seen.add(i); got++; if (got === FILES.length) getArt(); push(); } };
+          try { new PerformanceObserver((l) => { for (const e of l.getEntries()) onFile(e.name); }).observe({ type: 'resource', buffered: true }); } catch (_) {}
+          // the build (it starts as the 3D arrives: 'ascent-r3d'), then the shaders and pictures
+          addEventListener('ascent-r3d', () => { if (!b0) b0 = performance.now(); getArt(); push(); note(); });
+          addEventListener('ascent-load', (e) => {
+            const d = e.detail || {}, now = performance.now();
+            if (d.stage === 'build') { if (!b0) b0 = now; if (d.frac > frac) { frac = +d.frac; fracT = now; } if (d.frac >= 1 && !b1) { b1 = now; note(); } }
+            else if (d.stage === 'shaders' || d.stage === 'textures') { if (!b0) b0 = now; if (!b1) b1 = now; steps++; }
+            push();
+          });
+          // the table is drawn: fill the bar, then fade (0.6 s, chrome.css) and tell play.js. Never before the cover has been up
+          // 2 s (DESIGN-SYSTEM 3; the flat table, ?flat=1, is ready in half a second): the bar takes the rest of that to fill
+          const finish = () => {
+            if (gone) return;
+            gone = true; clearInterval(tick);
+            const ms = 250 + Math.max(0, 2000 - (performance.now() - t0));
+            set(1, ms);
+            setTimeout(() => S.classList.add('fading'), ms);
+            setTimeout(() => {
+              S.remove(); removeEventListener('resize', fit); if (window.visualViewport) visualViewport.removeEventListener('resize', fit);
+              dispatchEvent(new CustomEvent('splash-done'));
+            }, ms + 600);
+          };
+          addEventListener('game-ready', () => { ready = true; finish(); }, { once: true });
+          // the label: the longest of its forms that fits the frame (DESIGN-SYSTEM 10.3)
+          const say = (forms) => {
+            const room = wrap.clientWidth - 32 - 44;
+            for (const f of forms) { label.textContent = f; if (label.scrollWidth <= room) return; }
+          };
+          // taking very long: say what it is still doing, rather than leave a bar that seems to have stopped
+          let slow = false, broke = false;
+          const note = () => {
+            if (!slow || ready || broke) return;
+            if (!b0) say(['Still loading on a slow connection', 'Still loading, slow connection', 'Still loading']);
+            else if (!b1) say(['Still building the table', 'Building the table', 'Still building']);
+            else say(['Nearly there']);
+          };
+          setTimeout(() => { slow = true; note(); }, 20000);
+          // the game failed to start: say so, and how to try again (the game's own code, by name; the 3D failing is not fatal:
+          // play.js then draws the flat table and says it is ready)
+          const failed = () => { if (!ready) { broke = true; say(['Something went wrong. Reload the page to try again', 'Something went wrong. Reload to try again', 'Reload the page to try again']); } };
+          addEventListener('error', (e) => {
+            const el = e && e.target;
+            if (el && el.tagName === 'SCRIPT' && /\/play\.js/.test(el.src || '')) failed();
+            else if (/\/play\.js/.test(String(e.filename || ''))) failed();
+          }, true);
+        })();
+      </script>
       <!-- Fullscreen only: the game's controls as icons down the screen's top-left corner, the X's twins (play.js draws
            their icons with ZAM_UI and wires them; in the page's frame they are drawn in the canvas instead) -->
       <div class="side-controls" id="side-controls">
@@ -185,9 +328,9 @@
   <script src="../shared/embed.js?v=1"></script>
   <script defer src="../shared/ads.js?v=2"></script>
   <script src="./sounds.js?v=8"></script>
-  <script src="./play.js?v=95"></script>
+  <script src="./play.js?v=98"></script>
   <!-- The world in 3D. Until it arrives play.js draws only the backdrop; a flat world only if this fails, WebGL is missing, or ?flat=1. -->
-  <script type="module" src="./render3d.js?v=100"></script>
+  <script type="module" src="./render3d.js?v=103"></script>
   <script>
     (() => {
       const btn = document.getElementById('focus-toggle');
@@ -220,16 +363,7 @@
       window.addEventListener('scroll', () => { if (!B.classList.contains('guide-open')) return; if (window.scrollY > 80) away = true; else if (away && window.scrollY < 4) back(); }, { passive: true });
     })();
 
-    // Splash: 2 s reveal, 0.6 s fade, remove from DOM at 2.7 s, then tell play.js.
-    (() => {
-      const splash = document.getElementById('splash');
-      if (!splash) return;
-      setTimeout(() => splash.classList.add('fading'), 2000);
-      setTimeout(() => {
-        splash.remove();
-        window.dispatchEvent(new CustomEvent('splash-done'));
-      }, 2700);
-    })();
+    // (the house's 2 s splash timer is not here: LACERTA's cover stays until the table is drawn, see the cover's own script)
   </script>
   <script defer src="/_vercel/insights/script.js"></script>
   <script defer src="/_vercel/speed-insights/script.js"></script>
