@@ -72,7 +72,7 @@ const ART = { gym: './art/gym.jpg', pool: './art/pool.jpg', sim: './art/sim.jpg'
 // painting is used and the console says so. One line a room, each with a comment line between: six rooms set six lines.
 const FLOOR_ART = [];
 // (the gym's drawn floor: room 0)
-FLOOR_ART[0] = null;
+FLOOR_ART[0] = '8b7cc00d';
 // (the pool's: room 1; its floor today is drawn in code, tankFloor, and that stays the fallback)
 FLOOR_ART[1] = '69170853';
 // (the hall's: room 2)
@@ -1582,12 +1582,15 @@ function* createGen(o, CS) {
     // side walls carry the room above's number: judged by it, the fuel tanks' were skipped with the capsule's, and none was drawn)
     const wly = wl.kind === 'side' ? (Math.min(...wl.pts.map((p) => p[1])) + Math.max(...wl.pts.map((p) => p[1]))) / 2 : 0, wRoom = wl.kind === 'side' ? SIM.roomOf(wly) : wl.room;
     if (wl.kind === 'side' && CAPm && wRoom === 5) continue;      // (the capsule's: teal, the building's (CAPB))
+    // (pass 3.1: the gym's left side wall stands inside the ladder's outer lip, and its right one inside the bank down to the
+    // bank's foot: the drawing shows the lip's and the bank's tops there, so only the plunger lane's wall below the bank is drawn)
+    const v31side = wl.kind === 'side' && SIM.GP && SIM.GP.v31 && wRoom === 0; if (v31side && wl.pts[0][0] < 300) continue;
     if ((SIM.HOUSE || []).some((H) => H.out === wl.pts || H.guide === wl.pts || H.funnel === wl.pts)) continue;      // (the flipper house's walls are its faces)
     if (wl.kind === 'side' && SOFTR(wRoom) && wl.pts.length === 2 && wl.pts[0][0] === wl.pts[1][0]) {
       // A SOFT ROOM's side wall (2026-12-04): its inner face on the physics' line (centred on it, it stood 4 into a ball's way), 8
       // thick, its top a half round (radius 4) under a chrome cap, each end a rounded nose; its top end 11 into the slab. In the
       // fuel tanks the left one rises to 18 over the deck's top (64) where the deck meets it, so a ball on the deck meets a wall
-      const xs = wl.pts[0][0], out = xs < 300 ? -1 : 1, ya = Math.min(wl.pts[0][1], wl.pts[1][1]) - 11, yb = Math.max(wl.pts[0][1], wl.pts[1][1]), ry0 = SIM.ROOMS[wRoom].y0;
+      const xs = wl.pts[0][0], out = xs < 300 ? -1 : 1, ya = v31side ? SIM.ROOMS[0].y0 + 796 : Math.min(wl.pts[0][1], wl.pts[1][1]) - 11, yb = Math.max(wl.pts[0][1], wl.pts[1][1]), ry0 = SIM.ROOMS[wRoom].y0;
       const hi = wRoom === 4 && TNKm && out < 0 ? TNKm.deck + 18 : WALL_H, hAt = (x, y) => WALL_H + (hi - WALL_H) * (1 - ss(170, 212, y - ry0));
       // (a sweep of its section along its middle, finer only where its top changes height; each end a round nose, a post of radius 4)
       const xm = xs + out * 4, ys = [ya]; for (let y = ry0 + 160; y <= ry0 + 222; y += 3) if (hi !== WALL_H && y > ya && y < yb) ys.push(y); ys.push(yb);
@@ -1603,7 +1606,7 @@ function* createGen(o, CS) {
       const cg = new GB(); tube3(cg, wl.pts.map((p) => [p[0], p[1], WALL_H + 1.5]), 2.6, 10, { caps: true }); put('chrome', cg.geo());
       castShadow((c) => { c.lineWidth = 10; c.lineJoin = 'round'; c.beginPath(); wl.pts.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.stroke(); }, WALL_H, 0.5, null, wl.pts[0][1] + 1);
     } else if (wl.kind === 'ceiling' || wl.kind === 'belt' || wl.kind === 'rubber') continue;     // the slabs, the belt and the deflectors are built whole below
-    else guide(wl.pts, wl.kind === 'lane' ? 4 : wl.w, wl.kind === 'neck' ? 30 : wl.kind === 'chute' ? (wl.room === 0 ? 9 : SLAB_H) : wl.kind === 'lane' ? 20 : GUIDE_H, wl.kind === 'neck' ? 'chrome' : 'satin', wl.fl === 1 ? deckOf(SIM.roomOf(wl.pts[0][1])) : 0);      // (the tank's A I R guides stand on its gantry)
+    else guide(wl.pts, wl.kind === 'lane' ? 4 : wl.w, wl.kind === 'neck' ? 30 : wl.kind === 'chute' ? (wl.room === 0 ? 9 : SLAB_H) : wl.kind === 'lane' ? (SIM.GP && SIM.GP.v31 && SIM.roomOf(wl.pts[0][1]) === 0 ? (wl.fl === 1 ? 12 : 14) : 20) : GUIDE_H, wl.kind === 'neck' ? 'chrome' : 'satin', wl.fl === 1 ? deckOf(SIM.roomOf(wl.pts[0][1])) : 0);      // (the tank's A I R guides stand on its gantry)
   }
   // floors and ceilings: real slabs between the rooms, open at the drain chute and where a ramp passes through
   // (2026-12-01: not where a ramp passes high over the slab: the gym's wire climbs over the tank's floor at 130)
@@ -1792,7 +1795,7 @@ function* createGen(o, CS) {
       out.push({ k, room: r, side: sd, kind: hz ? 'house' : 'plastic', xw, yg, local: local[r], poly, z0: hz ? 36.2 : 33.8, z1: hz ? 39.4 : 36, bev: 1.6,
         jewel: [sd ? 600 - (xw + 85) / 2 : (xw + 85) / 2, y0 + yg + (hz && yg < 780 ? -2.5 : 0)], gate: G || null });
     });
-    return out;
+    return SIM.GP && SIM.GP.v31 ? out.filter((q) => q.room !== 0) : out;      // (pass 3.1: the gym has no kickback lip)
   })();
   for (const S of SIM.SLINGS) {
     const tri = S.pts;
@@ -1852,6 +1855,7 @@ function* createGen(o, CS) {
   yield 0.076;
   // ---------- the outlanes' deflectors: rubber bands round a little triangle on the wall, posts at the corners ----------
   for (const D of SIM.DEFLECT) {
+    if (SIM.GP && SIM.GP.v31 && D.room === 0) continue;      // (pass 3.1: in the gym the left one is inside the ladder's lip and the right one inside the bank's foot, which does its job in the drawing)
     const tri = D.pts;
     if (SIM.GYM && tri[0][0] < 300 && SIM.roomOf(tri[0][1]) === 0) continue;      // (the gym's left one is the wall bars' bay's tail: built with the bay)
     if (CAPm && CAPm.rb && SIM.roomOf(tri[0][1]) === 5) continue;      // (the capsule rebuild: its deflectors are the padding's mouldings, built with the room)
@@ -2053,7 +2057,7 @@ function* createGen(o, CS) {
   }
   // rollover buttons in the inlanes and outlanes, and in the top lanes
   for (const p of SIM.INLANES.concat(SIM.OUTLANES)) put('satin', placed(new CylinderGeometry(5, 5.5, 1.2, 16), p.x, p.y, 0.6));
-  for (const x of SIM.LANE_X) put('satin', placed(new CylinderGeometry(5, 5.5, 1.2, 16), x, SIM.LANE_Y - 14, 0.6));
+  if (!(SIM.GP && SIM.GP.v31)) for (const x of SIM.LANE_X) put('satin', placed(new CylinderGeometry(5, 5.5, 1.2, 16), x, SIM.LANE_Y - 14, 0.6));
   // (the engines' I G N lanes are gaps in the skirt's rim since 2026-12-02: no rollovers; their lamps are on the deck)
   // (trio-div: a lane's y may be one a lane; the capsule bay's C O 2 lanes are lit inserts, CAPB.co2, not buttons)
   for (const Ln of SIM.LANES.filter((q) => q.room >= 3 && !q.gaps && q.key !== 'co2')) Ln.x.forEach((x, i) => { const ly = Array.isArray(Ln.y) ? Ln.y[i] : Ln.y; put('satin', SOFTY(ly) ? placed(new LatheGeometry(roundOpen([[5.5, 0], [5.0, 1.2], [0, 1.2]], 0.5, 4).map(([q, z]) => new Vector2(q, z)), 24), x, ly - 14, Ln.fl === 1 ? deckOf(Ln.room) : 0) : placed(new CylinderGeometry(5, 5.5, 1.2, 16), x, ly - 14, (Ln.fl === 1 ? deckOf(Ln.room) : 0) + 0.6)); });      // (a soft room's: its rim rolled)
@@ -2252,16 +2256,16 @@ function* createGen(o, CS) {
       if (r.side) for (const g0 of r.gate) plate([g0, [g0[0] + r.t0[0] * r.side, g0[1] + r.t0[1] * r.side]], () => PROF(1.3, 0, 22));
     }
   }
-  function clearTube(r, s0, s1, rad, mat) {
+  function clearTube(r, s0, s1, rad, mat, plain) {
     const pts = railPts(r, 6).filter((p) => p[3] >= s0 && p[3] <= s1);
     const g = new GB(); tube3(g, pts, rad, 18); put(mat || 'tube', g.geo());
-    let acc = -1e9; for (const p of pts) { if (p[3] - acc < 110) continue; acc = p[3];
+    let acc = plain ? 1e18 : -1e9; for (const p of pts) { if (p[3] - acc < 110) continue; acc = p[3];
       const W = new Vector3(WX(p[0]), p[2], WZ(p[1])), q = SIM.railPos(r, p[3] + 3), T = new Vector3(WX(q[0]), q[2] + R, WZ(q[1])).sub(W).normalize();
       const m = new Matrix4().lookAt(new Vector3(), T, Math.abs(T.y) > 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0)).setPosition(W);
       put('chrome', new TorusGeometry(rad + 0.6, 1.3, 6, 24).applyMatrix4(m)); }
     for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; shadowSeg.push([a[0], a[1], b[0], b[1], (a[2] + b[2]) / 2, rad * 1.8, 0.16]); }
   }
-  clearTube(SIM.TUBE, 0, SIM.TUBE.L, 19);
+  clearTube(SIM.TUBE, 0, SIM.TUBE.L, SIM.GP && SIM.GP.v31 ? 17 : 19, null, !!(SIM.GP && SIM.GP.v31));      // (pass 3.1: the drawing's glass tube is 10 round; a ball of 15 needs 17)
   solidRamp(SIM.TUBE, { mat: 'tube' });
   // (a solid ramp's wire starts where its flap ends)
   const cage0 = (r) => (r.solid && r.mouth ? r.skirtIn : 0);
@@ -2366,7 +2370,53 @@ function* createGen(o, CS) {
     const base = (x, y) => inPoly(vbox, x, y) ? 40 : inPoly(ladder, x, y) && y > G1(414) ? ladZ(x, y) - 4 : inPoly(deck, x, y) ? DT : inPoly(terrace, x, y) ? 30 : inPoly(behind, x, y) ? CH : y > 1988 && y < 2014 && (x < 262 || x > 338) ? SLAB_H : -1;
     return { div: true, DT, deck, terrace, ladder, ladSide, lpts, lplan, vbox, rA, rB, vn, behind, CH, base, bayF, face, frame: deck, bay: terrace };
   }
-  const GS = GPm ? GPm.div ? gsDiv() : (() => {
+  // ======== THE GYM REBUILT (pass 3.1, the owner's approved drawing, 2026-12-09) ========
+  // The drawing's own data (source-assets/.../rebuild/gym-tools/export_scene.py, from its scene, read only): the climbing
+  // frame's plan as 2-unit cells (x 0-320 by the room's y 0-800; a row a line of runs, base 36, [from, to)), every lamp it
+  // lights (x, the room's y, height, colour, size, strength) and the inserts' own lights (F I T, the mission ring, AGAIN, LAP,
+  // the slings, the hatch's and the tube's mouths)
+  const GYM31 = { mask: ';c-2t;c-2t;c-2t;c-2t;c-2t;c-2u;c-2u;c-2u;c-2u;c-2u;c-2v;c-2v;c-2v;c-2v;c-2v;c-2w;c-2w;c-2w;c-2w;c-2w;c-2x;c-2x;c-2x;c-2x;c-2x;c-2y;c-2y;c-2y;c-2y;c-2y;c-2z;c-2z;c-2z;c-2z;c-2z;c-30;c-30;c-30;c-30;c-30;c-31;c-31;c-31;c-31;c-31;c-32;c-32;c-32;c-32;c-32;c-33;c-33;c-33;c-33;c-33;c-34;c-34;c-34;c-34;c-34;c-35;c-35;c-35;c-35;c-36;c-36;c-36;c-36;c-36;c-37;c-37;c-37;c-37;c-37;c-38;c-38;c-38;c-38;c-38;c-39;c-39;c-39;c-39;c-39;c-3a;c-3a;c-3a;c-3a;c-3a;c-3b;c-3b;c-3b;c-3b;c-3b;c-3c;c-3c;c-3c;c-3c;c-3c;c-3d;c-3d;c-3d;c-3d;c-3d;c-3e;c-3e;c-3e;c-3e;c-3e;c-3f;c-3f;c-3f;c-3f;c-3f;c-3g;c-3g;c-3g;c-3g;c-3g;c-3h;c-3h;c-3h;c-3h;c-3i;c-3i;c-3i;c-3i;c-3i;c-3j;c-3j;c-3j;c-3j;c-3j;c-3k;c-3k;c-3k;c-3k;c-3k;c-3l;c-3l;c-3l;c-3l;c-3l;c-3m;c-3m;c-3m;c-3m;c-3m;c-3n;c-3n;c-3n;c-3n;c-3n;c-3o;c-3o;c-3o;c-3o;c-3o;c-3p;c-3p;c-3p;c-28,2f-3p;c-25,2h-3p;c-24,2j-3p;c-23,2k-3q;c-21,2k-3q;c-20,2l-3q;c-1z,2m-3q;c-1y,2m-3q;c-1x,2m-3r;c-1w,2n-3r;c-1v,2n-3r;c-1u,2n-3r;c-1t,2n-3r;c-1s,2n-3r;c-1r,2n-3s;c-1p,2o-3s;c-1n,2o-3s;c-1m,2o-3s;c-1k,2o-3s;c-1h,2o-3s;c-1f,2o-3t;c-1d,2p-3t;c-1c,2p-3t;c-1a,2p-3t;c-1a,2p-3t;c-19,2p-3t;c-18,2p-3u;c-18,2q-3u;c-18,2q-3u;c-18,2q-3u;c-18,2q-3u;c-18,2q-3u;c-17,2q-3u;c-17,2q-3v;c-17,2r-3v;c-17,2r-3v;c-17,2r-3v;c-17,2r-3v;c-17,2r-3v;c-17,2r-3w;c-17,2r-3w;c-17,2s-3w;c-17,2s-3w;c-17,2s-3w;c-18,2s-3w;c-18,2s-3w;c-18,2s-3x;c-18,2s-3x;c-18,2t-3x;c-18,2t-3x;c-18,2t-3x;c-18,2t-3x;c-18,2t-3x;c-18,2t-3x;c-18,2t-3y;c-18,2t-3y;c-18,2u-3y;c-18,2u-3y;c-18,2u-3y;c-18,2u-3y;c-18,2u-3y;c-18,2u-3y;c-18,2u-3z;c-18,2u-3z;c-18,2u-3z;c-18,2v-3z;c-18,2v-3z;c-18,2v-3z;c-18,2v-3z;c-18,2v-3z;c-18,2v-3z;c-18,2v-40;c-18,2v-40;c-18,2v-40;c-18,2w-40;c-18,2w-40;c-18,2w-40;c-18,2w-40;c-18,2w-40;c-18,2w-40;c-18,2w-40;c-18,2w-41;c-18,2w-41;c-18,2w-41;c-18,2x-41;c-18,2x-41;c-18,2x-41;c-18,2x-41;c-18,2x-41;c-18,2x-41;c-18,2x-41;c-18,2x-41;c-18,2x-42;c-18,2x-42;c-18,2x-42;c-18,2x-42;c-18,2x-42;c-18,2y-42;c-18,2y-42;c-18,2y-42;c-18,2y-42;c-18,2y-42;c-18,2y-42;c-18,2y-43;c-18,2y-43;c-18,2y-43;c-18,2y-43;c-18,2y-43;c-18,2y-43;c-18,2y-43;c-18,2y-43;c-18,2y-43;c-18,2y-44;c-18,2y-44;c-18,2y-44;c-18,2y-44;c-18,2y-44;c-18,2y-44;c-18,2y-44;c-18,2y-44;c-18,2y-45;c-18,2y-45;c-18,2y-45;c-18,2y-45;c-18,2y-45;c-18,2y-45;c-18,2y-3q,3z-45;c-18,2y-35,3z-45;c-19,2y-35,3z-45;c-19,2y-34,40-45;c-19,2y-34,40-44;c-19,2z-33,42-43;c-19,30-33;c-19;c-19;c-19;c-19;c-19;c-19;c-19;c-19;c-19;c-1a;c-1a;c-1a;c-1a;c-1a;c-1a;c-1a;c-1a;c-1b;c-1b;c-1b;c-1b;c-1b;c-1c;c-1c;c-1c;c-1c;c-1c;c-1d;c-1d;c-1d;c-1d;c-1e;c-1e;c-1e;c-1f;c-1f;c-1f;c-1g;c-1g;c-1h;c-1h;c-1h;c-1i;c-1i;c-1j;c-1j;c-1k;c-1k;c-1l;c-1l;c-1m;c-1m;c-1m;c-1m;c-1f,1i-1l;c-1d;c-1c;c-1a;c-19;c-17;c-16;c-14;c-12;c-11;c-z;c-z;c-z;c-y;c-y;c-x;c-v;c-u;c-t;c-s;c-r;c-r;c-q;c-q;c-p;c-p;c-o;c-o;c-o;c-n;c-n;c-n;c-n;c-n;c-m;c-m;d-m;d-l;e-k;f-j;;;;;;;;;;;',
+    lamps: [[452,524.3,0.5,'warm',2.2,0.9],[457.4,510.3,0.5,'warm',2.2,0.9],[461.8,496,0.5,'warm',2.2,0.9],[465.8,481.5,0.5,'warm',2.2,0.9],[469.1,466.9,0.5,'warm',2.2,0.9],[471.9,452.2,0.5,'warm',2.2,0.9],[474.3,437.4,0.5,'warm',2.2,0.9],[476.3,422.5,0.5,'warm',2.2,0.9],[478,407.6,0.5,'warm',2.2,0.9],[479.4,392.7,0.5,'warm',2.2,0.9],[480.6,377.7,0.5,'warm',2.2,0.9],[481.7,362.8,0.5,'warm',2.2,0.9],[482.6,347.8,0.5,'warm',2.2,0.9],[483.4,332.8,0.5,'warm',2.2,0.9],[484.3,317.8,0.5,'warm',2.2,0.9],[485.1,302.9,0.5,'warm',2.2,0.9],[485.9,287.9,0.5,'warm',2.2,0.9],[486.8,272.9,0.5,'warm',2.2,0.9],[487.6,258,0.5,'warm',2.2,0.9],[488.4,243,0.5,'warm',2.2,0.9],[489.3,228,0.5,'warm',2.2,0.9],[490.1,213,0.5,'warm',2.2,0.9],[490.9,198.1,0.5,'warm',2.2,0.9],[491.8,183.1,0.5,'warm',2.2,0.9],[492.6,168.1,0.5,'warm',2.2,0.9],[493.3,153.1,0.5,'warm',2.2,0.9],[493.3,138.1,0.5,'warm',2.2,0.9],[491.8,123.2,0.5,'warm',2.2,0.9],[487.1,109.1,0.5,'warm',2.2,0.9],[477.6,97.5,0.5,'warm',2.2,0.9],[464.3,91,0.5,'warm',2.2,0.9],[449.5,88.6,0.5,'warm',2.2,0.9],[434.5,87.3,0.5,'warm',2.2,0.9],[419.6,86.5,0.5,'warm',2.2,0.9],[404.6,86.4,0.5,'warm',2.2,0.9],[389.6,86.8,0.5,'warm',2.2,0.9],[374.6,87.9,0.5,'warm',2.2,0.9],[359.7,89.7,0.5,'warm',2.2,0.9],[344.9,92,0.5,'warm',2.2,0.9],[330.2,94.9,0.5,'warm',2.2,0.9],[315.6,98.5,0.5,'warm',2.2,0.9],[301.2,102.6,0.5,'warm',2.2,0.9],[287,107.4,0.5,'warm',2.2,0.9],[273,112.7,0.5,'warm',2.2,0.9],[259.9,120,0.5,'warm',2.2,0.9],[249.6,130.8,0.5,'warm',2.2,0.9],[243.2,144.2,0.5,'warm',2.2,0.9],[241.4,159.1,0.5,'warm',2.2,0.9],[243.5,173.9,0.5,'warm',2.2,0.9],[246.5,188.6,0.5,'warm',2.2,0.9],[249.4,203.3,0.5,'warm',2.2,0.9],[252.4,218,0.5,'warm',2.2,0.9],[255.4,232.7,0.5,'warm',2.2,0.9],[258.4,247.4,0.5,'warm',2.2,0.9],[261.4,262.1,0.5,'warm',2.2,0.9],[264.4,276.8,0.5,'warm',2.2,0.9],[267.3,291.5,0.5,'warm',2.2,0.9],[270.3,306.2,0.5,'warm',2.2,0.9],[273.3,320.9,0.5,'warm',2.2,0.9],[276.3,335.6,0.5,'warm',2.2,0.9],[279.3,350.3,0.5,'warm',2.2,0.9],[282.3,365,0.5,'warm',2.2,0.9],[285.2,379.7,0.5,'warm',2.2,0.9],[288.2,394.4,0.5,'warm',2.2,0.9],[291.2,409,0.5,'warm',2.2,0.9],[294.8,423.6,0.5,'warm',2.2,0.9],[301.7,436.8,0.5,'warm',2.2,0.9],[311.6,448.1,0.5,'warm',2.2,0.9],[321.9,458.9,0.5,'warm',2.2,0.9],[332.6,469.5,0.5,'warm',2.2,0.9],[442.5,535.7,0.5,'warm',2.2,0.9],[98.7,725.5,0.5,'warm',3,0.8],[105.8,750.4,0.5,'warm',3,0.8],[107.4,776.4,0.5,'warm',3,0.8],[116.5,800.1,0.5,'warm',3,0.8],[132.5,820.6,0.5,'warm',3,0.8],[154.1,835.1,0.5,'warm',3,0.8],[177.3,847,0.5,'warm',3,0.8],[198.7,861.8,0.5,'warm',3,0.8],[492.9,782.4,0.5,'warm',3,0.8],[480.3,805.3,0.5,'warm',3,0.8],[462.9,824.5,0.5,'warm',3,0.8],[441,837.6,0.5,'warm',3,0.8],[418,849.8,0.5,'warm',3,0.8],[397.8,866,0.5,'warm',3,0.8],[335,512,0.5,'green',2.4,1],[332.3,522,0.5,'green',2.4,1],[325,529.3,0.5,'green',2.4,1],[315,532,0.5,'green',2.4,1],[305,529.3,0.5,'green',2.4,1],[297.7,522,0.5,'green',2.4,1],[295,512,0.5,'green',2.4,1],[297.7,502,0.5,'green',2.4,1],[305,494.7,0.5,'green',2.4,1],[315,492,0.5,'green',2.4,1],[325,494.7,0.5,'green',2.4,1],[332.3,502,0.5,'green',2.4,1],[56,387,80.5,'warm',2.6,0.9],[56,409,80.3,'warm',2.6,0.9],[56,431,77.4,'warm',2.6,0.9],[56,453,72.3,'warm',2.6,0.9],[56,475,66.8,'warm',2.6,0.9],[56,497,61.3,'warm',2.6,0.9],[56,519,55.6,'warm',2.6,0.9],[56,541,49.8,'warm',2.6,0.9],[56.1,563,44,'warm',2.6,0.9],[56.7,585,38.3,'warm',2.6,0.9],[58.2,606.9,32.5,'warm',2.6,0.9],[60.9,628.8,26.4,'warm',2.6,0.9],[65.1,650.4,19.3,'warm',2.6,0.9],[71.2,671.5,12.1,'warm',2.6,0.9],[79.5,691.9,5.1,'warm',2.6,0.9],[89.5,710,3.1,'warm',2.6,0.9],[133,314,80.5,'green',2.4,1.1],[129.9,325.5,80.5,'green',2.4,1.1],[121.5,333.9,80.5,'green',2.4,1.1],[110,337,80.5,'green',2.4,1.1],[98.5,333.9,80.5,'green',2.4,1.1],[90.1,325.5,80.5,'green',2.4,1.1],[87,314,80.5,'green',2.4,1.1],[90.1,302.5,80.5,'green',2.4,1.1],[98.5,294.1,80.5,'green',2.4,1.1],[110,291,80.5,'green',2.4,1.1],[121.5,294.1,80.5,'green',2.4,1.1],[129.9,302.5,80.5,'green',2.4,1.1],[229,252,80.5,'violet',2,0.9],[224.6,262.6,80.5,'violet',2,0.9],[214,267,80.5,'violet',2,0.9],[203.4,262.6,80.5,'violet',2,0.9],[199,252,80.5,'violet',2,0.9],[203.4,241.4,80.5,'violet',2,0.9],[214,237,80.5,'violet',2,0.9],[224.6,241.4,80.5,'violet',2,0.9],[252.8,545.1,23.3,'cyan',3.4,0.9],[248.4,490.2,38.8,'cyan',3.4,0.9],[242.3,435.6,55.3,'cyan',3.4,0.9],[234.6,381.1,70.1,'cyan',3.4,0.9],[86,104,80.5,'white',4.2,1.2],[128,104,80.5,'white',4.2,1.2],[170,104,80.5,'white',4.2,1.2],[119,180,80.5,'amber',2,0.9],[113.5,197,80.5,'amber',2,0.9],[99,207.6,80.5,'amber',2,0.9],[81,207.6,80.5,'amber',2,0.9],[66.5,197,80.5,'amber',2,0.9],[61,180,80.5,'amber',2,0.9],[66.5,163,80.5,'amber',2,0.9],[81,152.4,80.5,'amber',2,0.9],[99,152.4,80.5,'amber',2,0.9],[113.5,163,80.5,'amber',2,0.9],[179,215,80.5,'amber',2,0.9],[173.5,232,80.5,'amber',2,0.9],[159,242.6,80.5,'amber',2,0.9],[141,242.6,80.5,'amber',2,0.9],[126.5,232,80.5,'amber',2,0.9],[121,215,80.5,'amber',2,0.9],[126.5,198,80.5,'amber',2,0.9],[141,187.4,80.5,'amber',2,0.9],[159,187.4,80.5,'amber',2,0.9],[173.5,198,80.5,'amber',2,0.9],[113,254,80.5,'amber',2,0.9],[107.5,271,80.5,'amber',2,0.9],[93,281.6,80.5,'amber',2,0.9],[75,281.6,80.5,'amber',2,0.9],[60.5,271,80.5,'amber',2,0.9],[55,254,80.5,'amber',2,0.9],[60.5,237,80.5,'amber',2,0.9],[75,226.4,80.5,'amber',2,0.9],[93,226.4,80.5,'amber',2,0.9],[107.5,237,80.5,'amber',2,0.9],[83,470,80.1,'amber',2.6,1.1],[83,498,73,'amber',2.6,1.1],[83,526,65.7,'amber',2.6,1.1],[552,618,0.5,'amber',2.2,1],[547.8,630.9,0.5,'amber',2.2,1],[536.8,638.9,0.5,'amber',2.2,1],[523.2,638.9,0.5,'amber',2.2,1],[512.2,630.9,0.5,'amber',2.2,1],[508,618,0.5,'amber',2.2,1],[512.2,605.1,0.5,'amber',2.2,1],[523.2,597.1,0.5,'amber',2.2,1],[536.8,597.1,0.5,'amber',2.2,1],[547.8,605.1,0.5,'amber',2.2,1],[432.5,604.9,24.5,'white',2.4,0.9],[453.2,563.7,24.5,'white',2.4,0.9],[470.4,521.8,24.5,'white',2.4,0.9],[482.9,478.9,24.5,'white',2.4,0.9],[491,434.2,24.5,'white',2.4,0.9],[496,388.1,24.5,'white',2.4,0.9],[499.1,340.9,24.5,'white',2.4,0.9],[501.8,293,24.5,'white',2.4,0.9],[504.5,245.1,24.5,'white',2.4,0.9],[468,46,1,'white',9,0.5],[344,290,10.5,'white',1.8,1],[340.8,302,10.5,'amber',1.8,1],[332,310.8,10.5,'white',1.8,1],[320,314,10.5,'amber',1.8,1],[308,310.8,10.5,'white',1.8,1],[299.2,302,10.5,'amber',1.8,1],[296,290,10.5,'white',1.8,1],[299.2,278,10.5,'amber',1.8,1],[308,269.2,10.5,'white',1.8,1],[320,266,10.5,'amber',1.8,1],[332,269.2,10.5,'white',1.8,1],[340.8,278,10.5,'amber',1.8,1],[384,380,10.5,'white',1.8,1],[380.8,392,10.5,'amber',1.8,1],[372,400.8,10.5,'white',1.8,1],[360,404,10.5,'amber',1.8,1],[348,400.8,10.5,'white',1.8,1],[339.2,392,10.5,'amber',1.8,1],[336,380,10.5,'white',1.8,1],[339.2,368,10.5,'amber',1.8,1],[348,359.2,10.5,'white',1.8,1],[360,356,10.5,'amber',1.8,1],[372,359.2,10.5,'white',1.8,1],[380.8,368,10.5,'amber',1.8,1],[436,300,10.5,'white',1.8,1],[432.8,312,10.5,'amber',1.8,1],[424,320.8,10.5,'white',1.8,1],[412,324,10.5,'amber',1.8,1],[400,320.8,10.5,'white',1.8,1],[391.2,312,10.5,'amber',1.8,1],[388,300,10.5,'white',1.8,1],[391.2,288,10.5,'amber',1.8,1],[400,279.2,10.5,'white',1.8,1],[412,276,10.5,'amber',1.8,1],[424,279.2,10.5,'white',1.8,1],[432.8,288,10.5,'amber',1.8,1],[483,428,0.5,'violet',2.4,1],[478.6,441.5,0.5,'violet',2.4,1],[467.1,449.9,0.5,'violet',2.4,1],[452.9,449.9,0.5,'violet',2.4,1],[441.4,441.5,0.5,'violet',2.4,1],[437,428,0.5,'violet',2.4,1],[441.4,414.5,0.5,'violet',2.4,1],[452.9,406.1,0.5,'violet',2.4,1],[467.1,406.1,0.5,'violet',2.4,1],[478.6,414.5,0.5,'violet',2.4,1],[316.8,440.4,12,'amber',3.2,1],[347.8,451.7,12,'amber',3.2,1],[378.8,463,12,'amber',3.2,1],[366.1,491.8,14,'white',3.4,1.1],[385.9,507.9,14,'white',3.4,1.1],[406.8,523.3,14,'white',3.4,1.1],[46,830,8.5,'amber',2.6,1.3],[54.2,830,8.5,'amber',2.6,1.3],[62.5,830,8.5,'amber',2.6,1.3],[70.8,830,8.5,'amber',2.6,1.3],[79,830,8.5,'amber',2.6,1.3],[64,851,0.5,'red',6,1.5],[521,830,8.5,'amber',2.6,1.3],[529.2,830,8.5,'amber',2.6,1.3],[537.5,830,8.5,'amber',2.6,1.3],[545.8,830,8.5,'amber',2.6,1.3],[554,830,8.5,'amber',2.6,1.3],[536,851,0.5,'red',6,1.5]],
+    glows: [[491.7,680.6,0.5,'#ffc865',4,0.7],[343,194,0.5,'#ff5a3c',4.6,0.9],[389,194,0.5,'#ff5a3c',4.6,0.9],[435,194,0.5,'#ff5a3c',4.6,0.9],[152,791.3,23,'#ffc865',5,0.8],[448,791.3,23,'#ffc865',5,0.8],[300,725,0.5,'#ff4518',3.6,0.7],[335.9,736.6,0.5,'#ffbd40',3.6,0.7],[358,767.1,0.5,'#56ffe5',3.6,0.7],[358,804.9,0.5,'#3298ff',3.6,0.7],[300,872,0.5,'#ff5a3c',6,0.7],[46,4,110,'#8fe8ff',9,1.3],[482.7,30.7,16,'#8fe8ff',6,1],[274,-36,32,'#8fe8ff',4,1.2],[326,-36,32,'#8fe8ff',4,1.2]] };
+  // Its heights, as the drawing's scene builds them (scene_gym.floor_z): the deck at 80, the ladder's channel on its rail, the
+  // ramp on its rail, blended by C2 steps; each lip 12 over the floor it keeps. Where the ramp bridges the floor (s 73.6 to 232,
+  // inside its outer half-width + 1.5) the floor runs on under it, the bridge's underside 7 under the ramp's rail
+  function gsV31() {
+    const V = GPm.v31, y0 = SIM.ROOMS[0].y0, Lw = GYMm.lines;
+    const line = (P) => { const S = [0]; for (let i = 1; i < P.length; i++) S.push(S[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); return { P, S }; };
+    const near = (Rl, x, y) => { const P = Rl.P; let bd = 1e18, bs = 0, bz = 0;
+      for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1e-9;
+        let t = ((x - a[0]) * dx + (y - a[1]) * dy) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = a[0] + dx * t - x, ey = a[1] + dy * t - y, e = ex * ex + ey * ey;
+        if (e < bd) { bd = e; bs = Rl.S[i - 1] + (Rl.S[i] - Rl.S[i - 1]) * t; bz = a[2] + (b[2] - a[2]) * t; } }
+      return { d: Math.sqrt(bd), s: bs, z: bz }; };
+    const RP = line(V.ramp), LP = line(V.ladder), LY = V.ladder;
+    const s5 = (e0, e1, x) => { let t = (x - e0) / (e1 - e0); t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * t * (t * (6 * t - 15) + 10); };
+    const ladZ = (ly) => { if (ly <= LY[0][1]) return LY[0][2]; for (let i = 1; i < LY.length; i++) if (ly <= LY[i][1]) { const a = LY[i - 1], b = LY[i]; return a[2] + (b[2] - a[2]) * (ly - a[1]) / ((b[1] - a[1]) || 1); } return LY[LY.length - 1][2]; };
+    // (x, table y) -> the frame's floor height there; whether the ramp bridges the floor there, and its rail's height
+    const fz = (x, y) => { const ly = y - y0, r = near(RP, x, ly), l = near(LP, x, ly), wo = 42 + 4 * Math.pow(Math.max(0, 1 - r.s / 90), 3);
+      const wr = s5(wo + 30, wo + 4, r.d) * s5(270, 300, ly), wl = Math.max(s5(62, 44, l.d), s5(420, 470, ly) * s5(170, 140, x));
+      let Z = 80; Z += (ladZ(ly) - Z) * wl; Z -= 6 * s5(700, 790, ly) * wl;
+      return { Z: Z + (r.z - Z) * wr, bridge: r.d < wo + 1.5 && r.s >= 73.6 && r.s <= 232, zr: r.z, s: r.s, wo }; };
+    // the frame's plan, its cells
+    const cells = new Set(); GYM31.mask.split(';').forEach((row, j) => { if (row) for (const run of row.split(',')) { const [a, b] = run.split('-').map((v) => parseInt(v, 36)); for (let i = a; i < b; i++) cells.add(j * 160 + i); } });
+    const inFrame = (x, y) => { const i = Math.floor(x / 2), j = Math.floor((y - y0) / 2); return i >= 0 && i < 160 && j >= 0 && j < 400 && cells.has(j * 160 + i); };
+    // the outlines, kept inside the room (its top under the slab): the lips (the third closed along the cabinet's wall, x 22),
+    // the kerb, the bank (to the table's edge) and the vault's cushion
+    const clip = (P) => P.map(([x, y]) => [Math.min(600, x), Math.max(y0, y)]).filter((p, i, A) => i === 0 || Math.hypot(p[0] - A[i - 1][0], p[1] - A[i - 1][1]) > 0.05);
+    const L1 = clip(Lw.L1), L2 = clip(Lw.L2), L3 = clip(Lw.L3.concat([[22, Lw.L3[Lw.L3.length - 1][1]], [22, Lw.L3[0][1]]]));
+    const bank = clip(Lw.bank.concat([[600, Lw.bank[Lw.bank.length - 1][1]], [600, y0]])).map(([x, y]) => [Math.min(560, x), y]).filter((p, i, A) => i === 0 || Math.hypot(p[0] - A[i - 1][0], p[1] - A[i - 1][1]) > 0.05), kerb = clip(Lw.kerb), vault = clip(Lw.vault);
+    const bed = [[560, y0], [600, y0], [600, y0 + 796], [560, y0 + 796]];
+    // the kerb's height along it (the drawing's kerb_height): 24, sinking to 5 over its last 60 at each end; measured along the track
+    const T = SIM.TRACK, sAt = (x, y) => { let bd = 1e18, bs = 0; for (let i = 0; i < T.n; i++) { const e = (x - T.X[i]) ** 2 + (y - T.Y[i]) ** 2; if (e < bd) { bd = e; bs = T.S[i]; } } return bs; };
+    const kS = kerb.map(([x, y]) => sAt(x, y)), k0 = Math.min(...kS), k1 = Math.max(...kS);
+    const kerbH = (x, y) => { const s = sAt(x, y); return 5 + 19 * s5(k0, k0 + 60, s) * s5(k1, k1 - 60, s); };
+    const lipIn = (x, y) => inPoly(L1, x, y) || inPoly(L2, x, y) || inPoly(L3, x, y);
+    // the top of whatever solid stands under (x, y), or -1 where nothing does (a ball's way)
+    const base = (x, y) => { const f = fz(x, y); if (lipIn(x, y)) return f.bridge ? -1 : f.Z + 12; if (inFrame(x, y)) return f.bridge ? -1 : f.Z;
+      if (inPoly(kerb, x, y)) return kerbH(x, y); if (inPoly(bank, x, y) || inPoly(vault, x, y)) return inPoly(vault, x, y) ? 20 : 24; return y > 1988 ? 0 : -1; };
+    return { div: true, v31: true, DT: 80, CH: 24, fz, s5, cells, inFrame, L1, L2, L3, bank, bed, kerb, vault, kerbH, base, topV: '9c75b233', face: [], ladder: [], terrace: [], bayF: SIM.BAYF, RP };
+  }
+  const GS = GPm ? GPm.v31 ? gsV31() : GPm.div ? gsDiv() : (() => {
     const V = GPm.vault;
     // the vaulting box's outline, `inset` in from its sides: its back against the climbing frame, its front one round nose
     const vault = (inset, back) => { const yb = G1(back == null ? V.back : back), o = [[V.x0 + inset, yb], [V.x1 - inset, yb]];
@@ -2640,7 +2690,8 @@ function* createGen(o, CS) {
     if (opts.neckPosts) for (const yy of [2150, 2070]) { const q = pts.reduce((a, p) => (Math.abs(p[1] - yy) < Math.abs(a[1] - yy) ? p : a)); put('chrome', placed(new CylinderGeometry(2.6, 2.6, q[2] - 3, 10), q[0], q[1], (q[2] - 3) / 2)); put('chrome', placed(new CylinderGeometry(4.6, 4.6, 1.6, 12), q[0], q[1], 0.8)); castShadow((c) => { c.beginPath(); c.arc(q[0], q[1], 3.5, 0, Math.PI * 2); c.fill(); }, q[2] - 3, 0.55, null, q[1]); }
   }
   // (its walls reach the floor until it clears a ball on the table: 36 until 2026-11-30, the side rails' length)
-  if (!GS) { plasticRamp(RG, sPlastic, 'UP', { skirt: RG.solid ? RG.lowIn : 36, hangers: [330, 560], neckPosts: true, gym: true }); solidRamp(RG, { plastic: 'in' }); cage(RG, sPlastic - 4, 36); }
+  if (GS && GS.v31) { /* (pass 3.1) the climbing ramp is the frame's own run-up strip and bridge: GYMB builds it */ }
+  else if (!GS) { plasticRamp(RG, sPlastic, 'UP', { skirt: RG.solid ? RG.lowIn : 36, hangers: [330, 560], neckPosts: true, gym: true }); solidRamp(RG, { plastic: 'in' }); cage(RG, sPlastic - 4, 36); }
   else if (GS.div) {
     // (gym-div) THE CLIMBING RAMP, short: the clear bridge all the way from its mouth onto the deck. It hangs from the block:
     // chrome brackets from its left wall across to the block's face, over the floor at the ramp's own height (a ball rolling
@@ -2773,9 +2824,12 @@ function* createGen(o, CS) {
     // (pass 5: the docking chute's flap where it lands, in the chute's own teal: the chute's end, not a part of its own)
     const chuteEnd = SIM.DOCKR && G.rail === SIM.DOCKR.id && SIM.CP.dramp && SIM.CP.dramp.land;
     // (and its bar 39 up, the flap 33 long: the ball comes down the chute's last slope under it, its top up to 36.2 there)
+    // (pass 3.1: the gym's deck flap, the climbing ramp's top end, G.gymDeck: a wire gate on the deck (GS.DT up), chrome as the
+    // room's other flaps and the deck's lane guides, its plate 18 deep; the ball passes up under it off the ramp, and coming back
+    // down the deck rolls along it to the cup)
     // (pass 7, 2026-12-06: the chute now eases onto the floor before its end (SIM rail's run-out, CP.dramp.run), so the ball
     // rolls out on the floor under it: its bar 32 up and the flap 26 long, as the room's other low flaps; tools barclear7.js)
-    const dk = onDeckFlap(G), g = hinged(G.a[0], G.a[1], G.b[0], G.b[1], dk ? 33 : low || chuteEnd ? 32 : 30, dk ? 27 : low || chuteEnd ? 26 : 24, chuteEnd ? std({ color: 0x1F5A63, roughness: 0.4, metalness: 0.25 }) : std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 }), hall ? HPm.deck : dk || 0, pr); g.G = G; if (chuteEnd) g.out = SIM.DOCKR; gates.push(g); }
+    const dk = onDeckFlap(G), g = hinged(G.a[0], G.a[1], G.b[0], G.b[1], dk ? 33 : low || chuteEnd ? 32 : 30, dk ? 27 : G.gymDeck ? 18 : low || chuteEnd ? 26 : 24, chuteEnd ? std({ color: 0x1F5A63, roughness: 0.4, metalness: 0.25 }) : std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 }), G.gymDeck ? GS.DT : hall ? HPm.deck : dk || 0, pr); g.G = G; if (chuteEnd) g.out = SIM.DOCKR; gates.push(g); }
   // THE KICKBACK GATE IN THE SLING'S MOULDING (the finishing kit, item 8; the owner's marks 4 and 20: "can it be combined with
   // the adjacent triangle?"; redone 2026-12-08: no separate arm). Over each outlane's top the sling's own lip (KLIP, drawn with
   // the slings); the gate hangs under it: the flap a slim blade on two hangers from the lip (hinged's lip), the gym's boom on a
@@ -2807,7 +2861,8 @@ function* createGen(o, CS) {
     const s = 14, p = SIM.railPos(RG, s), hw = 33;
     // (2026-12-05: 5 higher, the flap 5 longer: at 31 over the ramp the ball climbing on past it, the ramp rising a third as fast as it
     // runs, stood 1.2 into the bar 10 beyond it; at 36 the bar is 1.3 clear of it)
-    neckGate = hinged(p[0] - hw, p[1], p[0] + hw, p[1], p[2] + 36, 31, std({ color: 0xE8ECF2, metalness: 0.7, roughness: 0.25 }));
+    if (SIM.GP && SIM.GP.v31) { const hold = new Group(), swing = new Group(); hold.add(swing); hold.visible = false; neckGate = { swing, a: 0, v: 0, push: { hold, r0: 1, r1: 32, half: 0.95, w: hw - 3 } }; }      // (pass 3.1: none)
+    else neckGate = hinged(p[0] - hw, p[1], p[0] + hw, p[1], p[2] + 36, 31, std({ color: 0xE8ECF2, metalness: 0.7, roughness: 0.25 }));
     neckGate.s = s;
   }
   // A FLAP NEVER STANDS IN THE BALL (2026-12-05, the owner's rule: a ball never passes through a solid part). The angles at which a
@@ -2918,7 +2973,29 @@ function* createGen(o, CS) {
     const comets = [0, 1, 2].map(() => [0, 1, 2, 3].map(() => { const m = new Mesh(flat(new PlaneGeometry(1, 1)), glowMat('#FFFFFF', 0)); m.renderOrder = 8; m.visible = false; scene.add(m); return m; }));
     return { body, lamps, shadow: { material: { opacity: 0 } }, comets, setCut: () => {}, faceMat: null, H: 0, div: true };
   }
-  const GATE = GPm && GPm.div ? gateDiv() : (() => {
+  // (pass 3.1) NO GATE across the climbing ramp: the way up is THE ROPE from the cup in the deck's low corner, and its lamps are
+  // the drawing's ring of twelve round the cup, a third of it for each of the three (the first and second mission passed, the
+  // Fitness test): lit as each is earned; all twelve light the rope
+  function gateV31() {
+    const DT = GPm.frameDeck, body = new Group(); scene.add(body);
+    const cup = GPm.v31.cup, cx = cup[0], cy = G1(cup[1]), RR = 2.4;
+    const lamps = GATE_S.map((_, i) => {
+      const d = GATE_ORDER[i], col = new Color('#6DFF9A');
+      const lum = 0.2126 * col.r + 0.7152 * col.g + 0.0722 * col.b, dim = 0.165 / lum;
+      const mat = new MeshBasicMaterial({ color: col.clone().multiplyScalar(dim), toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      let mx = 0, my = 0;
+      for (let k = 0; k < 4; k++) { const a = 2 * Math.PI * (i * 4 + k) / 12, x = cx + 23 * Math.cos(a), y = cy + 23 * Math.sin(a); mx += x / 4; my += y / 4;
+        const lens = new Mesh(flat(new CircleGeometry(RR, 24)), mat); lens.position.set(WX(x), DT + 0.45, WZ(y)); lens.renderOrder = 3; body.add(lens);
+        put('chrome', placed(flat(new TorusGeometry(RR + 0.7, 0.7, 6, 24)), x, y, DT + 0.3)); inv('lamp', x, y, 'rope lamp'); }
+      const a = 2 * Math.PI * (i * 4 + 1.5) / 12, x = cx + 23 * Math.cos(a), y = cy + 23 * Math.sin(a);
+      const glow = new Mesh(flat(new PlaneGeometry(30, 30)), new MeshBasicMaterial({ map: HALO, color: col.clone(), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
+      glow.position.set(WX(x), DT + 1.2, WZ(y)); glow.renderOrder = 6; body.add(glow);
+      return { d, sv: 1e9, mat, glow, wx: x, wy: y, h: DT + 0.45, cur: 0, col, dim, lens: null };
+    });
+    const comets = [0, 1, 2].map(() => [0, 1, 2, 3].map(() => { const m = new Mesh(flat(new PlaneGeometry(1, 1)), glowMat('#FFFFFF', 0)); m.renderOrder = 8; m.visible = false; scene.add(m); return m; }));
+    return { body, lamps, shadow: { material: { opacity: 0 } }, comets, setCut: () => {}, faceMat: null, H: 0, div: true };
+  }
+  const GATE = GPm && GPm.v31 ? gateV31() : GPm && GPm.div ? gateDiv() : (() => {
     const r0 = SIM.RAMP_G, t0 = r0.t0;
     // the ramp's centre line from just below its mouth to the housing (s < 0 runs on straight out of the mouth)
     const at = (sv) => { if (sv >= 0) return SIM.railPos(r0, sv); return [r0.X[0] + t0[0] * sv, r0.Y[0] + t0[1] * sv, 0]; };
@@ -3152,7 +3229,8 @@ function* createGen(o, CS) {
   // ============================================================
   {
     const P = [];
-    if (GS && GS.div) {
+    if (GS && GS.v31) { /* (pass 3.1: no bulbs; the drawing's lamps are its light) */ }
+    else if (GS && GS.div) {
       // (gym-div: on the chute's outer wall along the right, and on the wall bars' terrace inside the bay's face, clear of the ladder)
       for (const y of [2160, 2190, 2220, 2250, 2370, 2400, 2430, 2460]) P.push([556.5, y, GS.CH]);
       for (let y = 2440; y <= 2640; y += 28) { const f = GS.face.reduce((a, q) => (Math.abs(q[1] - y) < Math.abs(a[1] - y) ? q : a)), x = f[0] - 10; if (!inPoly(GS.ladder, x - 6, y) && inPoly(GS.terrace, x, y)) P.push([x, y, 30]); }
@@ -3605,6 +3683,32 @@ function* createGen(o, CS) {
     const g = new Group(); g.position.set(WX(x), dz, WZ(y)); g.rotation.y = frame3(T); scene.add(g);
     const body = new Group(); g.add(body);
     let depth = 34;
+    if (GPm && GPm.v31 && SIM.roomOf(y) === 0 && (i < 6 || (SIM.VAULT_IDS || []).includes(i))) {
+      // (pass 3.1) THE GYM's TARGETS, the drawing's: the weight rack three standup targets (iron plates in a chrome rim, 18 tall,
+      // an amber lamp in each face, lit while it stands as the next shot); the pennants and the vault's three lit inserts in the
+      // faces they stand in (the wall bars' lip, the cushion), each from that face out to the physics' line (the bar's front, 5
+      // proud of it), so a ball meets what it sees. Down, each sinks into a dark slot in the floor
+      const a = frame3(T), rack = i < 3, pen = i >= 3 && i < 6;
+      put('dark', placed(new RoundedBoxGeometry(half * 2 + 4, 0.5, rack ? 11 : 9, 1, 0.24), x, y, 0.28, a));
+      let lampMat = null;
+      if (rack) {
+        const chrome = std({ color: 0xD2A868, metalness: 0.75, roughness: 0.28 }), iron = std({ color: 0x2C2E33, roughness: 0.45, metalness: 0.3 });      // (its rim brass, as the drawing shows it under its lamps)
+        body.add(atPos(new Mesh(new RoundedBoxGeometry(half * 2 + 1, 18, 8.6, 3, 4.0), chrome), 0, 9, 0));
+        body.add(atPos(new Mesh(new RoundedBoxGeometry(half * 2 - 3, 18.5, 4.6, 3, 2.2), iron), 0, 9.25, 0));
+        lampMat = new MeshBasicMaterial({ color: new Color('#FFB040').multiplyScalar(0.25), toneMapped: false });
+        const ld = new Mesh(new SphereGeometry(3.2, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2), lampMat); ld.scale.z = 0.45; ld.position.set(0, 12, 4.3); body.add(ld);
+        GYM31.rackL = GYM31.rackL || []; GYM31.rackL[i] = lampMat;
+      } else {
+        // from the face (3 behind the line at the lip, 0.3 at the cushion) to the bar's front (5 before it)
+        const back = pen ? 3 : 0.3, th = back + 5, hh = pen ? 22 : 15;
+        const mat = std({ color: pen ? 0xF5C23A : 0xF4EFE6, roughness: pen ? 0.3 : 0.45, emissive: new Color(pen ? '#FFB040' : '#FFF3D6'), emissiveIntensity: 0.08 });
+        body.add(atPos(new Mesh(new RoundedBoxGeometry(half * 2 + 2, hh, th, 3, Math.min(2.6, th / 2 - 0.05)), mat), 0, hh / 2, (5 - back) / 2));
+        Object.assign(body.userData, { faceMat: mat });
+      }
+      castShadow((c) => { c.save(); c.translate(x, y); c.rotate(Math.atan2(T[3], T[2])); c.fillRect(-half - 3, -4, half * 2 + 6, 8); c.restore(); }, 0.5, 0.5, null, y);
+      inv('moving', x, y, rack ? 'rack target' : pen ? 'pennant target' : 'vault target');
+      return { g, body, p: 1, depth: 26, kind: rack ? 'weight' : pen ? 'pennant' : 'vault', faceMat: body.userData.faceMat || null, base: body.userData.faceMat ? 0.08 : 0, lampMat };
+    }
     // the slot it drops into, which stays when it is down: a dark well in a steel frame, a chrome lip on the ball's side
     // (merged into the room's static meshes: they never move)
     const slot = (len, th) => { const a = frame3(T); put('gun', placed(new RoundedBoxGeometry(len + 6, 1.2, th + 6, 1, 0.6), x, y, dz + 0.6, a)); put('dark', placed(SOFTY(y) ? new RoundedBoxGeometry(len + 1, 0.6, th + 1, 1, 0.28) : new BoxGeometry(len + 1, 0.6, th + 1), x, y, dz + 1.3, a));      // (engines-1: a soft room's slot rounded)
@@ -4005,6 +4109,25 @@ function* createGen(o, CS) {
     if (s.kind === 'airlock' && SIM.TP && SIM.TP.poolEdge) return out;
     // THE STOPWATCH's SCOOP (the gym, 2026-12-01): its cup in the pier's walkway, a yellow lamp ring round it (the finish:
     // it breathes while the track is the next shot), FINISH printed by it; the stopwatch itself is the building's
+    if (s.kind === 'watch' && GPm && GPm.v31) {
+      // (pass 3.1) THE STOPWATCH: its face is the drawn floor's (a cream dial, sixty ticks, the red hand); a chrome bezel 5 wide
+      // stands 6 round it, its crown a chrome knob; it glows while it is the next shot or the menu is open (GYMB.update)
+      const R0 = s.cap, ringMat = std({ color: 0xD9DDE4, metalness: 0.85, roughness: 0.22, emissive: new Color('#FFD25A'), emissiveIntensity: 0.2 });
+      const ring = new Mesh(new LatheGeometry(roundOpen([[R0, -0.5], [R0, 5.2], [R0 + 5, 4.2], [R0 + 5, -0.5]], 1.8, 4).map(([r2, z]) => new Vector2(r2, z)), 48), ringMat);
+      ring.position.set(WX(s.x), 0, WZ(s.y)); scene.add(ring);
+      put('chrome', placed(new CylinderGeometry(2.6, 2.6, 9, 16), s.x + 3, s.y - R0 - 5.5, 4.5));
+      const glow = new Mesh(flat(new PlaneGeometry(64, 64)), glowMat('#FFD25A', 0)); glow.position.set(WX(s.x), 1.4, WZ(s.y)); glow.renderOrder = 6; scene.add(glow);
+      inv('hole', s.x, s.y, 'stopwatch');
+      return Object.assign(out, { watch: true, ringMat, glow });
+    }
+    if (s.kind === 'lap') {
+      // (pass 3.1) THE PIT's KICKOUT: a hole at the pocket's end, a chrome ring round it (its amber ring and its LAP inserts are
+      // the room's lamps)
+      decal(HOLE, s.x, s.y, s.cap - 0.5, 0);
+      put('chrome', placed(new LatheGeometry(roundOpen([[s.cap, -1], [s.cap, 1.4], [s.cap + 2.5, 0.9], [s.cap + 2.5, -0.5]], 0.8, 3).map(([r2, z]) => new Vector2(r2, z)), 40), s.x, s.y, 0));
+      inv('hole', s.x, s.y, 'pit kickout');
+      return out;
+    }
     if (s.kind === 'watch') {
       decal(HOLE, s.x, s.y, s.cap + 1, fh);
       const ring = new Mesh(flat(new TorusGeometry(s.cap + 1.5, 2, 10, 36)), std({ color: 0x8A6A1E, emissive: new Color('#FFD25A'), emissiveIntensity: 0.2, roughness: 0.3 })); ring.position.set(WX(s.x), fh + 1, WZ(s.y)); scene.add(ring);
@@ -4065,13 +4188,20 @@ function* createGen(o, CS) {
     }
     // (gym-div) THE LOCKER: a hole in the floor by the chute's wall (Space Cadet's wormhole), a steel hatch-ring round it; the ball
     // goes under the floor and comes up through the deck (its lamp ring is an insert)
+    if (GPm && GPm.v31 && s.kind === 'locker') {
+      // (pass 3.1) THE LOCKER: a hole in the floor, a thin steel lip flush round it (its violet ring: the room's lamps)
+      decal(HOLE, s.x, s.y, s.cap + 0.5, fh); put('steel', placed(flat(new TorusGeometry(s.cap + 1, 0.6, 8, 40)), s.x, s.y, fh + 0.4));
+      inv('hole', s.x, s.y, 'locker');
+      return Object.assign(out, { locker: true });
+    }
     if (GPm && GPm.div && s.kind === 'locker') {
       decal(HOLE, s.x, s.y, s.cap + 1, fh); put('steel', placed(flat(new TorusGeometry(s.cap + 2, 2.4, 10, 40)), s.x, s.y, fh + 1));
       for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + 0.3; put('chrome', placed(new SphereGeometry(1.6, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), s.x + Math.cos(a) * (s.cap + 2), s.y + Math.sin(a) * (s.cap + 2), fh + 2)); }
       inv('hole', s.x, s.y, 'locker');
       return Object.assign(out, { locker: true });
     }
-    decal(HOLE, s.x, s.y, s.kind === 'hole' || s.kind === 'outlet' ? 15 : 19, fh); put('chrome', placed(flat(new TorusGeometry(s.kind === 'hole' || s.kind === 'outlet' ? 15.5 : 19.5, 2.2, 8, 36)), s.x, s.y, fh + 1));
+    if (!(GPm && GPm.v31 && s.kind === 'can' && s.noTank)) {      // (pass 3.1: the canister's cup is flush: below)
+      decal(HOLE, s.x, s.y, s.kind === 'hole' || s.kind === 'outlet' ? 15 : 19, fh); put('chrome', placed(flat(new TorusGeometry(s.kind === 'hole' || s.kind === 'outlet' ? 15.5 : 19.5, 2.2, 8, 36)), s.x, s.y, fh + 1)); }
     if (s.kind === 'can' && s.room === 3 && ENGm) {
       // (rebuild-pad, 2026-12-09, the approved drawing's pass 2: THE OXYGEN STATION) the oxygen bottle standing on the alcove's
       // hood over the intake (the cup): green, a white shoulder (its band, lit when the canister is), a chrome valve with a red
@@ -4098,7 +4228,17 @@ function* createGen(o, CS) {
       inv('guide', BX, BY, 'oxygen bottle'); inv('hole', s.x, s.y, 'oxygen intake');
       return out;
     }
-    if (s.kind === 'can' && s.noTank && GPm && GPm.div) {
+    if (s.kind === 'can' && s.noTank && GPm && GPm.v31) {
+      // (pass 3.1) THE CANISTER's CUP: flush, a hole with a thin chrome lip and a band of light round it (the oxygen gauge's twelve
+      // green lamps round that: GYMB)
+      decal(HOLE, s.x, s.y, s.cap + 0.5, 0.05).renderOrder = 7;
+      const g = new Group(); g.position.set(WX(s.x), 0, WZ(s.y)); scene.add(g);
+      g.add(atPos(new Mesh(new TorusGeometry(s.cap + 1, 0.6, 8, 40).rotateX(Math.PI / 2), M.chrome), 0, 0.4, 0));
+      const bandMat = std({ color: 0xF4F1E8, emissive: 0x9CF2C8, emissiveIntensity: 0, roughness: 0.3 });
+      g.add(atPos(new Mesh(new RingGeometry(s.cap + 2.5, s.cap + 4.5, 40).rotateX(-Math.PI / 2), bandMat), 0, 0.3, 0));
+      const glow = new Mesh(flat(new PlaneGeometry(90, 90)), glowMat('#7FF2BE', 0)); glow.position.set(WX(s.x), 2, WZ(s.y)); scene.add(glow);
+      Object.assign(out, { g, bandMat, glow, lit: -1 });
+    } else if (s.kind === 'can' && s.noTank && GPm && GPm.div) {
       // (gym-div) the canister in the open middle, the gravity well of its light circle: no tank over the cup (one there stood in
       // the rack's shots), a cup in the floor with a green enamel collar, a chrome lip and a band of light round it
       decal(HOLE, s.x, s.y, s.cap + 1, 0.05).renderOrder = 7;      // (drawn after its glow: the cup stays dark in the green)
@@ -8661,7 +8801,134 @@ function* createGen(o, CS) {
     // ======== THE GYM RE-DIVIDED (gym-div, 2026-12-08): THE BLOCK (the climbing frame's deck, the wall bars' terrace, the
     // ladder), THE CHUTE (the running track, a walled lane up the right wall to THE STOPWATCH), THE VAULTING BOX behind the vault
     // bank, the rope and its kicker. The kit and the colours are gym-1's: medal gold, the mats' blue, the track's red ========
-    if (GS.div) {
+    // ======== THE GYM REBUILT (pass 3.1, the owner's approved drawing, 2026-12-09): every raised part the drawing's own shape
+    // and height (GS: gsV31), its tops in the drawing's own colours (art/top-gym.jpg, laid on and lit as the drawn floor is),
+    // its lamps the drawing's (FND.lamp, GYM31), the rope's hatch, the rope, the stopwatch's bezel, the kickbacks' lamp bars ========
+    if (GS.v31) {
+      const y0 = SIM.ROOMS[0].y0, V = GPm.v31, fz = GS.fz;
+      // the tops' colour: as the drawn floor (the same picture grid, the same material and light), so a top shows as drawn
+      const tc = cv(FLOOR_W, FLOOR_H), ttex = ctex(tc); ttex.anisotropy = maxAniso;
+      { const im = ARTIMG('top-gym.jpg?v=' + GS.topV); whenLoaded(im, () => { tc.getContext('2d').drawImage(im, 0, 0, FLOOR_W, FLOOR_H); ttex.needsUpdate = true; }); }
+      const m0 = roomMats[0];
+      const topMat = new MeshPhysicalMaterial({ map: ttex, emissiveMap: ttex, color: m0.color.clone(), roughness: 0.5, metalness: 0, emissive: m0.emissive.clone(), emissiveIntensity: m0.emissiveIntensity,
+        clearcoat: m0.clearcoat, clearcoatRoughness: m0.clearcoatRoughness, envMap: m0.envMap, envMapIntensity: m0.envMapIntensity });
+      // the sides: the frame's moulding (its recess navy), the kerb's white, the bank's gold rim, the cushion's red
+      const sideF = std({ color: 0x1B3A72, roughness: 0.5 }), sideK = std({ color: 0xE6E0D6, roughness: 0.45 }), sideB = std({ color: 0xD49A50, roughness: 0.35, metalness: 0.25 }), sideV = std({ color: 0xC8402D, roughness: 0.5 });
+      const uvOf = (x, y) => [x / 600, 1 - (y - y0) / 1000];
+      // A PRISM on an outline: its top at top(x, y) (its normals from top's slope), its foot at bot(x, y); the top in the tops'
+      // picture, the sides in `side`; the sides' top edge turned half out (a band of light along it: value, not a line)
+      const vprism = (P0, top, bot, side) => {
+        let P = P0.slice(); if (Math.hypot(P[0][0] - P[P.length - 1][0], P[0][1] - P[P.length - 1][1]) < 0.05) P.pop();
+        const n = P.length, H = P.map(([x, y]) => top(x, y)), B = P.map(([x, y]) => bot(x, y));
+        const nrm = (x, y) => { const e = 0.7, dx = (top(x + e, y) - top(x - e, y)) / (2 * e), dy = (top(x, y + e) - top(x, y - e)) / (2 * e), l = Math.hypot(dx, 1, dy); return [-dx / l, 1 / l, -dy / l]; };
+        const gt = new GB(), ids = P.map(([x, y], i) => { const [nx, ny, nz] = nrm(x, y), [u, v] = uvOf(x, y); return gt.v(WX(x), H[i], WZ(y), nx, ny, nz, u, v); });
+        const I = earcut(P); for (let k = 0; k < I.length; k += 3) gt.tri(ids[I[k]], ids[I[k + 1]], ids[I[k + 2]]);
+        lput(topMat, gt.geo());
+        // the sides: each vertex's outward normal the mean of its two edges' (a smooth wall round every curve)
+        const en = []; for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1; let nx = dy / L, ny = -dx / L;
+          if (inPoly(P, (a[0] + b[0]) / 2 + nx * 0.3, (a[1] + b[1]) / 2 + ny * 0.3)) { nx = -nx; ny = -ny; } en.push([nx, ny]); }
+        const gs = new GB();
+        const cut = (k) => P[k][1] <= y0 + 0.01 || P[k][0] >= 599.99;
+        for (let i = 0; i < n; i++) { const j = (i + 1) % n; if (H[i] - B[i] < 0.05 && H[j] - B[j] < 0.05) continue; if (cut(i) && cut(j)) continue;
+          const q = [i, j].map((k) => { const pv = en[(k + n - 1) % n], nx0 = en[k][0] + pv[0], ny0 = en[k][1] + pv[1], l = Math.hypot(nx0, ny0) || 1, nx = nx0 / l, ny = ny0 / l;
+            const [x, y] = P[k], tl = Math.SQRT1_2;
+            return [gs.v(WX(x), B[k], WZ(y), nx, 0, ny), gs.v(WX(x), H[k] - 1.2, WZ(y), nx, 0, ny), gs.v(WX(x), H[k], WZ(y), nx * tl, tl, ny * tl)]; });
+          gs.quad(q[0][0], q[1][0], q[1][1], q[0][1]); gs.quad(q[0][1], q[1][1], q[1][2], q[0][2]); }
+        lput(side, gs.geo());
+      };
+      // ---- THE CLIMBING FRAME, one moulding: its floor (the deck, the ramp's run-up strip, the ladder's channel) one surface
+      // over the drawing's plan at the drawing's heights; its three lips stand on it, 12 over it, down to the floor or, over the
+      // bridge, to 7 under the ramp's rail (the floor runs on under it, the bay's way to the F I T lanes) ----
+      {
+        const NX = 161, Hv = new Float32Array(NX * 401).fill(NaN);
+        const hAt = (i, j) => { const k = j * NX + i; if (Number.isNaN(Hv[k])) Hv[k] = fz(i * 2, y0 + j * 2).Z; return Hv[k]; };
+        GS.cells.forEach((c) => { const i = c % 160, j = (c - i) / 160; hAt(i, j); hAt(i + 1, j); hAt(i, j + 1); hAt(i + 1, j + 1); });
+        const g = new GB(), vid = new Map(), hv = (i, j) => { const k = j * NX + i; return Number.isNaN(Hv[k]) ? null : Hv[k]; };
+        const V0 = (i, j) => { const k = j * NX + i; let v = vid.get(k); if (v != null) return v;
+          const h = Hv[k], hx0 = hv(i - 1, j), hx1 = hv(i + 1, j), hy0 = hv(i, j - 1), hy1 = hv(i, j + 1);
+          const dx = (hx0 != null && hx1 != null) ? (hx1 - hx0) / 4 : hx1 != null ? (hx1 - h) / 2 : hx0 != null ? (h - hx0) / 2 : 0;
+          const dy = (hy0 != null && hy1 != null) ? (hy1 - hy0) / 4 : hy1 != null ? (hy1 - h) / 2 : hy0 != null ? (h - hy0) / 2 : 0, l = Math.hypot(dx, 1, dy);
+          const edge = !(GS.cells.has(j * 160 + i) && GS.cells.has(j * 160 + i - 1) && GS.cells.has((j - 1) * 160 + i) && GS.cells.has((j - 1) * 160 + i - 1)) && j > 0;
+          const [u, w2] = uvOf(i * 2, y0 + j * 2); v = g.v(WX(i * 2), edge && h < 20 ? 0 : h, WZ(y0 + j * 2), -dx / l, 1 / l, -dy / l, u, w2); vid.set(k, v); return v; };
+        GS.cells.forEach((c) => { const i = c % 160, j = (c - i) / 160; g.quad(V0(i, j), V0(i + 1, j), V0(i + 1, j + 1), V0(i, j + 1)); });
+        lput(topMat, g.geo());
+        const lipTop = (x, y) => fz(x, y).Z + 12, lipBot = (x, y) => { const f = fz(x, y); return f.bridge ? Math.max(0, f.zr - 7) : 0; };
+        for (const P of [GS.L1, GS.L2, GS.L3]) vprism(P, lipTop, lipBot, sideF);
+        // the bridge's underside, 7 under the rail, across the lips' outer edges; and the floor's edge across the ramp where the
+        // bridge ends (the shoulder), a face from the floor to it
+        const RPp = GS.RP, at = (sv) => { const P = RPp.P, S = RPp.S; let i = 1; while (i < P.length - 1 && S[i] < sv) i++; const t = (sv - S[i - 1]) / ((S[i] - S[i - 1]) || 1), a = P[i - 1], b = P[i];
+          const tx = b[0] - a[0], ty = b[1] - a[1], l = Math.hypot(tx, ty) || 1; return [a[0] + tx * t, y0 + a[1] + ty * t, a[2] + (b[2] - a[2]) * t, tx / l, ty / l]; };
+        const gu = new GB(); let prev = null;
+        for (let sv = 73.6; sv <= 232.01; sv += 4) { const [x, y, z, tx, ty] = at(Math.min(sv, 232)), wo = 42 + 4 * Math.pow(Math.max(0, 1 - sv / 90), 3) + 1, h = Math.max(0.2, z - 7);
+          const a = gu.v(WX(x - ty * wo), h, WZ(y + tx * wo), 0, -1, 0), b = gu.v(WX(x + ty * wo), h, WZ(y - tx * wo), 0, -1, 0); if (prev) gu.quad(prev[0], prev[1], b, a); prev = [a, b]; }
+        lput(sideF, gu.geo());
+        { const [x, y, z, tx, ty] = at(232), wo = 43, h = z - 7, gq = new GB();
+          const q = [[-wo, 0], [wo, 0], [wo, h], [-wo, h]].map(([o, hh]) => gq.v(WX(x - ty * o), hh, WZ(y + tx * o), -tx, 0, -ty)); gq.quad(q[0], q[1], q[2], q[3]); lput(sideF, gq.geo()); }
+        inv('guide', 120, G1(150), 'climbing frame (deck)'); inv('guide', 230, G1(450), 'climbing ramp (bridge)'); inv('guide', 60, G1(560), 'ladder lane');
+      }
+      // ---- THE RUNNING TRACK's KERB (24, its ends sinking to 5) and BANK (24, round THE PIT, the windows printed on it), THE
+      // VAULT's CUSHION (20) ----
+      vprism(GS.kerb, GS.kerbH, () => 0, sideK);
+      vprism(GS.bank, () => 24, () => 0, sideB);
+      // (the plunger lane, under the launch tube: the bank's windows carried on as its bed, just under the tube's floor (15), so the
+      // ball in the tube rides over them and through nothing)
+      vprism(GS.bed, () => 14.6, () => 0, sideB);
+      vprism(GS.vault, () => 20, () => 0, sideV);
+      inv('guide', 450, G1(420), 'running track kerb'); inv('guide', 540, G1(300), 'bank'); inv('guide', 390, G1(505), 'vault cushion');
+      // ---- THE ROPE: hemp, from the cup up to the hatch on the deck's top corner; THE HATCH: a brass-ringed trunk, its lid open ----
+      { const hemp = std({ color: 0xC99A5A, roughness: 0.8 }); tube(hemp, V.rope.map(([x, ly, z]) => [x, G1(ly), z]), 2.6, 8); }
+      const [hx, hy, hz] = V.hatch;
+      GYMB.hatch = FND.hatch(hx, G1(hy), hz + 2, { rm: 15, ro: 24, trunk: hz + 2 - GPm.frameDeck, lid: { r: 18, open: 135, hinge: 0 }, light: 'cyan', what: 'rope hatch' });
+      // ---- THE SLINGS' PLASTICS in the drawing's art (the painting's rocket on the mural's night sky, its cream rim): its top
+      // picture laid over each sling's plastic, lit with it when it kicks ----
+      for (let si = 0; si < SIM.SLINGS.length; si++) { const S = SIM.SLINGS[si]; if (S.room !== 0) continue;
+        const Q = cleanPoly(slingLoop(S, -2.5, 4).pts), g = new GB(), ids = Q.map(([x, y]) => { const [u, v] = uvOf(x, y); return g.v(WX(x), 30.08, WZ(y), 0, 1, 0, u, v); });
+        const I = earcut(Q); for (let k = 0; k < I.length; k += 3) g.tri(ids[I[k]], ids[I[k + 1]], ids[I[k + 2]]);
+        const mat = topMat.clone(); mat.clearcoatRoughness = 0.05; const b0 = mat.emissiveIntensity, m = new Mesh(g.geo(), mat); m.userData.part = 'house sling plastic'; scene.add(m);
+        const prev = slingFaces[si]; slingFaces[si] = { material: { set emissiveIntensity(v) { if (prev) prev.material.emissiveIntensity = v; mat.emissiveIntensity = b0 * (1 + v * 2.5); }, get emissiveIntensity() { return prev ? prev.material.emissiveIntensity : 0; } } }; }
+      // ---- THE KICKBACKS' LAMP BARS: out of each house's wall across its outlane, low (a ball rolls over them), lit while armed ----
+      const bars = [[42, 83], [517, 558]];
+      for (const [xa, xb] of bars) { const gb = new GB(); tube3(gb, [[xa, G1(830), 1.6], [xb, G1(830), 1.6]], 2.4, 10, { caps: true }); lput(std({ color: 0xE0A040, roughness: 0.4, emissive: new Color('#FFB040'), emissiveIntensity: 0.25 }), gb.geo()); }
+      // ---- THE LAMPS, the drawing's: each where it lit it; the dumbbells' own and the foot's are their parts' ----
+      const H31 = { top: [], fit: [], lap: [], ring: [], pen: [], rack: [], vault: [], kick: [], bars: [[], []], pit: [], locker: [], hole: [], kerb: [], ramp: [], deco: [] };
+      for (const [x, ly, z, col, r, k] of GYM31.lamps) {
+        if (r === 1.8 || (col === 'warm' && r === 3) || col === 'green' || r === 9 || (col === 'amber' && r === 3.2)) continue;
+        const L = FND.lamp(x, G1(ly), z, { r, col, v: 0.8, bezel: r < 3 ? 1 : 1.5 });
+        const grp = col === 'white' && r === 4.2 ? 'top' : col === 'amber' && r === 2.6 && ly > 800 ? null : col === 'amber' && r === 2.6 ? 'pen' : col === 'amber' && r === 3.2 ? 'rack'
+          : col === 'white' && r === 3.4 ? 'vault' : col === 'red' ? 'kick' : col === 'amber' && r === 2.2 ? 'pit' : col === 'violet' && r === 2.4 ? 'locker' : col === 'violet' ? 'hole'
+          : col === 'white' && r === 2.4 ? 'kerb' : col === 'cyan' ? 'ramp' : 'deco';
+        if (grp) H31[grp].push(Object.assign(L, { x, ly })); else H31.bars[x < 300 ? 0 : 1].push(L);
+      }
+      for (const kk of ['top', 'rack', 'vault', 'kick']) H31[kk].sort((a, b) => a.x - b.x);
+      H31.pen.sort((a, b) => a.ly - b.ly);
+      // the inserts' lamps over the drawn inserts: F I T, LAP 1-2-3 up the pit, the ring of ten round the emblem (the rank)
+      H31.fit = GYM31.glows.filter((q) => Math.abs(q[1] - 194) < 1).sort((a, b) => a[0] - b[0]).map(([x, ly], i) => FND.lamp(x, G1(ly), 0, { w: 15, d: 19, cr: 5, col: 'red', letter: 'FIT'[i], v: 0.2 }));
+      { const pm = V.pit.mouth, mo = [(pm[0][0] + pm[1][0]) / 2, (pm[0][1] + pm[1][1]) / 2], sa = V.pit.saucer, dv = [sa[0] - mo[0], sa[1] - mo[1]];
+        H31.lap = [0.30, 0.47, 0.64].map((f, i) => FND.lamp(mo[0] + dv[0] * f, G1(mo[1] + dv[1] * f), 0, { r: 6.5, col: 'warm', letter: String(i + 1), v: 0.2 })); }
+      { const RC = ['#D63A14', '#F0B23C', '#43C6B2', '#3C8EFF', '#F6E4BD'];
+        H31.ring = Array.from({ length: 10 }, (_, k) => { const a = -Math.PI / 2 + 2 * Math.PI * k / 10; return FND.lamp(300 + 61 * Math.cos(a), G1(786 + 61 * Math.sin(a)), 0, { r: 4.6, col: RC[k % 5], v: 0.15 }); }); }
+      // the oxygen gauge: the drawing's twelve green lamps round the canister (a twelfth of a ball's tank each)
+      { const cn = V.canister; GYMB.o2 = Array.from({ length: 12 }, (_, i) => lamp3(cn[0] + Math.sin(i * Math.PI / 6) * 20, G1(cn[1]) - Math.cos(i * Math.PI / 6) * 20, 0.2, 2.4, C_GREEN)); }
+      GYMB.top = []; GYMB.jack = null; GYMB.booms = [];
+      // each frame: the drawing's lamps on the game's state
+      GYMB.tick31 = (w, t, rdt, part, br) => {
+        const g = w.g;
+        H31.top.forEach((L, i) => L.set(g.lanesD && g.lanesD[i] ? 1 : part === 'deck' ? 0.3 * br : 0.2));
+        H31.fit.forEach((L, i) => L.set(g.lanes[i] || t - g.laneT < 0.9 ? 1 : 0.2));
+        H31.lap.forEach((L, i) => L.set((g.lap || 0) > i ? 1 : 0.2));
+        const rk = (g.rankPts || 0) % 10; H31.ring.forEach((L, i) => L.set(i < rk ? 1 : 0.15));
+        H31.pen.forEach((L, i) => L.set(!w.drops[3 + i] ? 1 : part === 'pennant' ? 0.3 + 0.5 * br : 0.15));
+        (GYM31.rackL || []).forEach((m, i) => m && m.color.set('#FFB040').multiplyScalar(part === 'plate' && w.drops[i] ? 0.35 + 0.75 * br : 0.25));
+        H31.vault.forEach((L, i) => L.set(SIM.VAULT_IDS && !w.drops[SIM.VAULT_IDS[i]] ? 1 : part === 'vault' ? 0.3 + 0.5 * br : 0.15));
+        for (let s2 = 0; s2 < 2; s2++) { const armed = g.kickG ? !!g.kickG[s2] : true, fire = t - w.kickT[s2] < 0.5, v = fire ? 1 : armed ? 0.8 : 0.08;
+          if (H31.kick[s2]) H31.kick[s2].set(v); H31.bars[s2].forEach((L) => L.set(v)); }
+        const held = (k) => (k < 0 ? 0 : w.hold === k ? 1 : w.relS === k && w.t - (w.relST || -9) < 0.8 ? 1 - (w.t - w.relST) / 0.8 : 0);
+        const pk = held(SIM.LAP_K), lk = held(SIM.LOCKER);
+        H31.pit.forEach((L) => L.set(Math.max(0.6, pk))); H31.locker.forEach((L) => L.set(Math.max(0.6, lk))); H31.hole.forEach((L) => L.set(Math.max(0.55, lk)));
+        H31.kerb.forEach((L) => L.set(part === 'start' || part === 'lap' ? 0.45 + 0.55 * br : 0.8));
+        H31.ramp.forEach((L) => L.set(0.8));
+      };
+    } else if (GS.div) {
       const DT = GS.DT, CH = GS.CH;
       const goldL = std({ color: 0xC98A1E, roughness: 0.34, metalness: 0.18 }), matB = std({ color: 0x2456A6, roughness: 0.8 }), recess = std({ color: 0x14254A, roughness: 0.85 });
       const bB = std({ color: 0x2456A6, roughness: 0.78 }), bR = std({ color: 0xB3372A, roughness: 0.5 }), vR2 = std({ color: 0x9A2C22, roughness: 0.5 });
@@ -9083,6 +9350,7 @@ function* createGen(o, CS) {
     // the scoop's ring: the finish, the next shot's target while the track is (it breathes), steady while the menu is open
     const cw = cans[SIM.WATCH]; if (cw && cw.ringMat) { const v = part === 'start' || part === 'lap' ? br : menu ? 1 : 0.1; cw.ringMat.emissiveIntensity = 0.15 + 1.2 * v; cw.glow.material.opacity = 0.4 * v; }
     if (!GS.div) return;
+    if (GYMB.tick31) GYMB.tick31(w, t, rdt, part, br);
     // (gym-div) the deck's T O P lanes (lit as each is rolled; all three light the rope's jackpot), the jackpot lamp
     const g = w.g; (GYMB.top || []).forEach((o, i) => { o.tgt = g.lanesD && g.lanesD[i] ? 1 : 0; });
     if (GYMB.jack) GYMB.jack.tgt = g.jack ? br : 0;
@@ -9491,6 +9759,12 @@ function* createGen(o, CS) {
     vault: [[370, 526], [362, 554], [353, 583], [344, 611], [335, 640], [326, 669], [317, 697]], pennant: [[153, 544], [166, 571], [180, 597], [193, 623], [207, 650], [221, 677]],
     rep: [[281, 306], [267, 331], [252, 357], [238, 383], [224, 410], [209, 436]], can: [[315, 512], [329, 538], [336, 567], [342, 596], [348, 624], [354, 653], [360, 682], [366, 711]] };
   function buildGym({ add, label, G, CRM }) {
+    // (pass 3.1: the rebuilt gym's inserts are the drawing's, painted in its floor and lit by its lamps: GYMB)
+    if (GPm && GPm.v31) { G.mouth = [SIM.RAMP_G.X[0], SIM.RAMP_G.Y[0]];
+      // (all but the foot's: the drawing shows the outlanes' KICK shields and the drain's -36 S, the division's own, as they were)
+      G.kick = SIM.OUTLANES.filter((p) => p.room === 0).map((p) => { const o = add({ shape: 'shield', x: p.x, y: 2852, r: 8, col: CRM, light: 30, key: 'kickback' }); label('KICK', p.x, 2873, 5.6, 'center'); return o; });
+      G.foot = add({ shape: 'pill', x: 300, y: 2906, w: 34, h: 11, col: C.red, light: 30, key: 'foot' }); label('-36 S', 300, 2930, PRINT, 'center');
+      return () => {}; }
     const DIV = !!(GPm && GPm.div), y0 = SIM.ROOMS[0].y0, Y = (ly) => y0 + ly, GR = DIV ? GYM_ROUTES_DIV : GYM_ROUTES;
     // (gym-div: footprints, as the other rooms place theirs: what stands on the floor first, then every insert and label as it
     // is placed, and each route's chevrons slid along it clear of all of it)
@@ -10790,10 +11064,10 @@ function* createGen(o, CS) {
     // the gym's ramp mouth, on its left post at the shutter's corner (cool white: the way up). It stood 26 off the post, in
     // the air over open floor, and unlit it read as a second ball (2026-11-27): now on the post, as the pool's is
     // (gym-div: on the rope's gallows over its kicker, the way up)
-    GS && GS.div ? { room: 0, x: 43.5, y: SIM.SAUCERS[SIM.ROPE_K].y + 2, h: GPm.frameDeck + 43, col: '#E6F0FF', way: true } : { room: 0, x: SIM.RAMP_G.gate[0][0], y: SIM.RAMP_G.gate[0][1], h: 35, col: '#E6F0FF', way: true },
+    GS && GS.v31 ? { room: 0, x: GPm.v31.hatch[0], y: G1(GPm.v31.hatch[1]), h: GPm.v31.hatch[2] + 4, col: '#E6F0FF', way: true } : GS && GS.div ? { room: 0, x: 43.5, y: SIM.SAUCERS[SIM.ROPE_K].y + 2, h: GPm.frameDeck + 43, col: '#E6F0FF', way: true } : { room: 0, x: SIM.RAMP_G.gate[0][0], y: SIM.RAMP_G.gate[0][1], h: 35, col: '#E6F0FF', way: true },
     // the gym's canister: on the treadmill's roller (its right one since 2026-12-01: the climbing ramp passes over the left)
     // (gym-div: no tank over the cup now; on the vaulting box's top, at its corner nearest the cup)
-    GS && GS.div ? { room: 0, x: 402, y: SIM.ROOMS[0].y0 + 509, h: 46, col: '#5CFFA8' } : { room: 0, x: GPm ? SIM.BELTS[0].x1 : 236, y: 2476, h: 40, col: '#5CFFA8' },
+    GS && GS.v31 ? { room: 0, x: GPm.v31.canister[0], y: G1(GPm.v31.canister[1]), h: 2, col: '#5CFFA8' } : GS && GS.div ? { room: 0, x: 402, y: SIM.ROOMS[0].y0 + 509, h: 46, col: '#5CFFA8' } : { room: 0, x: GPm ? SIM.BELTS[0].x1 : 236, y: 2476, h: 40, col: '#5CFFA8' },
     { room: 1, x: 596, y: 1046, h: CAB_H + 6, col: '#E6F0FF', way: true },                                 // the tank's way up (cool white, as the gym's): on the hatch's housing, by the bubble line's mouth (the hatch covers the neck post it stood on)
     { room: 1, x: 22, y: 1104, h: (SIM.TP ? SIM.TP.deck : 0) + WALL_H, col: '#5CFFA8' },                     // the tank's canister, in the control booth on the gantry's level
     // (the hall as a building, 2026-12-01: the roof hatch's on the slab beside the round hatch; the canister's on its locker)
@@ -10806,7 +11080,7 @@ function* createGen(o, CS) {
     // (the engines' since 2026-12-02: no gate; on a bracket off the LOX line's solid ramp, at its mouth's left corner)
   ].concat(ROCKET_GATES.map((RG) => { const F0 = RG.room === 4 && TNKB.flash ? TNKB.flash : RG.room === 5 && CAPB.flash ? CAPB.flash : ENGB.flash; return (RG.none || RG.go) && F0 ? { room: RG.room, x: F0[0], y: F0[1], h: F0[2], col: '#E6F0FF', way: true } : { room: RG.room, x: RG.G.a[0], y: RG.G.a[1], h: 30, col: '#E6F0FF', way: true }; }),
     SIM.ROOMS.length > 3 ? [{ room: 3, x: 40, y: SIM.ROOMS[3].y0 + 700, h: WALL_H, col: '#FFB070' }] : []).map((f) => {
-    const g = new Group(); g.position.set(WX(f.x), f.h, WZ(f.y)); scene.add(g);
+    const g = new Group(); g.position.set(WX(f.x), f.h, WZ(f.y)); scene.add(g); if (GPm && GPm.v31 && f.room === 0) g.visible = false;
     g.add(new Mesh(new CylinderGeometry(6.2, 6.8, 3, 20).translate(0, 1.5, 0), M.chrome));
     const mat = std({ color: new Color(f.col).multiplyScalar(0.55), emissive: new Color(f.col), emissiveIntensity: 0.25, roughness: 0.12, transparent: true, opacity: 0.9 });
     g.add(new Mesh(new SphereGeometry(7.5, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 3, 0), mat));
