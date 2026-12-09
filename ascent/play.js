@@ -456,6 +456,11 @@ const SIM = (function () {
     // valve that threw the ball straight back up the skirt, round and round, minutes on end)
     rim: [[121, 130], [140, 150], [156, 166], [170, 180], [178, 192], [178, 336], [300, 336], [326, 310], [326, 200], [322, 192], [360, 188], [396, 179], [428, 162], [452, 142], [474, 124]],
     rimDrop: [5, 7],
+    // (rebuild-pad, 2026-12-09, the owner's mark 15, "one seamless part with softer angles": the skirt's FACE on the bay's floor
+    // follows the rim with each corner rounded as the approved drawing rounds it (redesign/pad, padgeo.unit_outline: a radius a
+    // rim point, 0 none), the notch at lane N's post (rim point 9) smoothed over as the drawing smooths it. Only the face a ball
+    // on the floor meets: the deck's own railing, its lanes and its drop are the rim's, as before)
+    rimR: [0, 20, 24, 24, 30, 0, 22, 22, 14, 0, 40, 40, 40, 30, 0], rimSkip: [9],
     // the LOX line's landing at the column's foot, a wall on its right: a ball rolling down the column rolls on down onto the
     // line's end, and back down the line to the right flipper (the line's way back, as on a real machine)
     landing: { x1: 228, top: 296 },
@@ -2384,7 +2389,18 @@ const SIM = (function () {
     // floor 0: the skirt's face, its rim from stack to stack, under the lanes too (a ball the valves kick up meets it: as on the
     // tank's gantry and the gym's platform, a lane over a bumper was a loop)
     ENG.rim = EP.rim.map(([x, ly]) => P(x, ly));
-    wall(ENG.rim, { fl: 0, draw: false, kind: 'skirt', rad: 3 });
+    // (rebuild-pad: the face rounded, EP.rimR; the 3D draws the face on this line. A corner rounded at radius r: the two straights
+    // cut back to where an arc of radius r meets them tangent, at most 0.45 of the shorter, the arc every 2)
+    ENG.rimSoft = (() => { const R0 = EP.rimR || [], skip = EP.rimSkip || [], P = ENG.rim.filter((p, i) => !skip.includes(i)), rr = R0.filter((r, i) => !skip.includes(i)), out = [P[0]];
+      for (let i = 1; i < P.length - 1; i++) { const a = P[i - 1], b = P[i], c = P[i + 1], r = rr[i] || 0, l1 = Math.hypot(a[0] - b[0], a[1] - b[1]), l2 = Math.hypot(c[0] - b[0], c[1] - b[1]);
+        const u1 = [(a[0] - b[0]) / l1, (a[1] - b[1]) / l1], u2 = [(c[0] - b[0]) / l2, (c[1] - b[1]) / l2], th = Math.acos(Math.max(-1, Math.min(1, u1[0] * u2[0] + u1[1] * u2[1])));
+        if (!r || th > Math.PI - 0.02) { out.push(b); continue; }
+        const t = Math.min(r / Math.tan(th / 2), 0.45 * Math.min(l1, l2)), re = t * Math.tan(th / 2), wv = [u1[0] + u2[0], u1[1] + u2[1]], wl = Math.hypot(wv[0], wv[1]) || 1, d = re / Math.sin(th / 2);
+        const C = [b[0] + wv[0] / wl * d, b[1] + wv[1] / wl * d], p1 = [b[0] + u1[0] * t, b[1] + u1[1] * t], p2 = [b[0] + u2[0] * t, b[1] + u2[1] * t];
+        const a1 = Math.atan2(p1[1] - C[1], p1[0] - C[0]); let da = Math.atan2(p2[1] - C[1], p2[0] - C[0]) - a1; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+        const k = Math.max(2, Math.ceil(Math.abs(da) * re / 2)); for (let j = 0; j <= k; j++) out.push([C[0] + Math.cos(a1 + da * j / k) * re, C[1] + Math.sin(a1 + da * j / k) * re]); }
+      out.push(P[P.length - 1]); return out; })();
+    wall(ENG.rimSoft, { fl: 0, draw: false, kind: 'skirt', rad: 3 });
     // the oxygen locker: the alcove's outline in the left wall
     ENG.locker = EP.locker.map(([x, ly]) => P(x, ly));
     wall(ENG.locker, { fl: 0, draw: false, kind: 'locker' });
@@ -2408,6 +2424,14 @@ const SIM = (function () {
     // while it says so, the flap swings both ways). The flipper house's walls are not touched
     ENG.kbGates = kbGates(3, EP.kbGateY, 0, 88);      // (lacerta-div: the one gate builder, kbGates)
     ENG.deckPoly = ENG.rim.concat(ENG.top.slice().reverse());
+    // (rebuild-pad, 2026-12-09) THE COUNTDOWN WINDOW's five numbered lamps, 5 to 1 (the approved drawing's suggestion: they show
+    // the Countdown mission's steps). How many are lit, from the 5: one as the Countdown starts, one more for each of its four
+    // steps done (an arm, the other arm, the vent stack, the LOX line: liftoff), so all five once it has passed. `next`: the
+    // lamp the step now running will light (it blinks), -1 when none. Not running and not passed: none lit
+    ENG.countLit = (w) => { const M = w.g.M && w.g.M[3]; if (!M || !K.ENG_MIS) return { n: 0, next: -1 };
+      if (M.passed[EXAM] >= 0) return { n: 5, next: -1 };
+      if (M.run !== EXAM) return { n: 0, next: -1 };
+      return { n: 1 + M.step, next: 1 + M.step < 5 ? 1 + M.step : -1 }; };
     const onDeck = (r, i) => inPoly(r.X[i], r.Y[i], ENG.deckPoly);
     const firstOn = (r) => { for (let i = 0; i < r.n; i++) if (onDeck(r, i)) return r.S[i]; return r.L; };
     // the rides' landings on the deck are walled down to it (a ball on the deck goes round them, never under or through):
