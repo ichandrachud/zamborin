@@ -428,7 +428,9 @@ if (!DIV) { // the ways up end in one-way gates: the ball pushes out into the ro
   // (the capsule's left one is under the canister's alcove: nothing rolls down the wall onto it, 2026-12-02)
   // (the fuel tanks' left one is under the leak bank since 2026-12-04: the bank's lowest body covers the wall above it, and this
   // check's drop spot is inside that body. The bank's own drops are the next check.)
-  let rest = 0; for (const D of S.DEFLECT) for (const dx of [0, 14]) { const gymL = D.room === 0 && D.side === 0; if ((D.room === 5 || D.room === 4) && D.side === 0) continue; const w = at(gymL ? 112 + dx : D.side ? 548 - dx : 52 + dx, S.ROOMS[D.room].y0 + (gymL ? 650 : 640), 0, 0); run(w, 5); rest += w.stats.nudges; }
+  // (the hall's left one is under the G-lane's foot since its rebuild, 2026-12-09: the foot's face covers the wall above it down
+  // to y 662, and 640 is inside it. A ball rolling down the face comes down the wall onto it: it drops from 676, under the face)
+  let rest = 0; for (const D of S.DEFLECT) for (const dx of [0, 14]) { const gymL = D.room === 0 && D.side === 0, hallL = D.room === 2 && D.side === 0 && S.HP.glane && S.HP.glane.foot; if ((D.room === 5 || D.room === 4) && D.side === 0) continue; const w = at(gymL ? 112 + dx : D.side ? 548 - dx : 52 + dx, S.ROOMS[D.room].y0 + (gymL ? 650 : hallL ? 676 : 640), 0, 0); run(w, 5); rest += w.stats.nudges; }
   ok(rest === 0, 'a ball dropped onto either deflector rolls off (nudges ' + rest + ')'); }
 { // the fuel tanks' leak bank: a ball dropped anywhere clear over the left wall's strip, from the vent stack down to the deflector,
   // rolls off (nothing rests on a target's roof, in the gaps between the bodies, or where the lowest body meets the deflector).
@@ -651,16 +653,22 @@ console.log('the centrifuge');
 // loading point, in place of the loading ramp. Lit (the hall's gate open), it holds a ball until the arm brings the cup round,
 // whatever the arm's angle, and the cup takes it there; shut, it kicks the ball back out. (Nulled in trio-div's
 // tools/hall-null.js: NULL=cfnohold, the hole takes nothing; NULL=cfopen, the hall's gate always open)
-const CFC = S.SAUCERS.find((q) => q.kind === 'cfcup');
+const CFC = S.SAUCERS.find((q) => q.kind === 'cfcup'), SIM_DECK = S.HP.deck;
 if (CFC) {
   { let caught = 0, worst = 0, off = 0; const n = 36;
     for (let a = 0; a < 360; a += 360 / n) { const w = openedH(at(CFC.x + 50, CFC.y, -300, 0)); w.cfA = a * Math.PI / 180; let t0 = -1, p = null;
       run(w, K.CF_PERIOD + 1, (q) => { if (q.hold === CFC.i && t0 < 0) t0 = q.t; if (q.phase === 'spin' && !p) p = S.cupPos(q.cfA); return q.phase !== 'play'; });
       if (w.phase === 'spin' && t0 >= 0) { caught++; worst = Math.max(worst, w.t - t0); off = Math.max(off, Math.hypot(p[0] - CFC.x, p[1] - CFC.y)); } }
     ok(caught === n && worst <= K.CF_PERIOD + 0.05 && off < 6, 'the centrifuge cup on the floor, lit: a ball rolled into its hole is held until the arm brings the cup round, and the cup takes it there, from every arm angle (' + caught + ' of ' + n + ', the longest wait ' + worst.toFixed(2) + ' s, the cup ' + off.toFixed(1) + ' from the hole)'); }
-  { const w = at(CFC.x + 50, CFC.y, -300, 0); let held = 0, out = null;
-    run(w, 3, (q) => { if (q.hold === CFC.i) held += 1 / HZ; else if (held > 0 && !out) out = [q.vx, q.vy]; return q.hold < 0 && held > 0 && Math.hypot(q.x - CFC.x, q.y - CFC.y) > 40; });
-    ok(w.phase === 'play' && w.stats.cfHoles === 1 && !S.hallOpen(w) && Math.abs(held - K.CAN_HOLD) < 0.05 && out && out[0] > 0 && out[1] < 0, 'shut, the same ball is held ' + held.toFixed(2) + ' s and kicked back out into the hall, up and to the right (no ride)'); }
+  // (the hall's rebuild, 2026-12-09: shut, the cup gives it a gentler ride, over the gallery's rail onto the G-lane's landing,
+  // then on as after the G-lane. It replaces 'shut, the same ball is held CAN_HOLD and kicked back out (no ride)')
+  { let rides = 0, worst = 0, off = 0, peak = 0, zlo = 1e9, onDeck = 0, low = 0; const n = 36;
+    for (let a = 0; a < 360; a += 360 / n) { const w = at(CFC.x + 50, CFC.y, -300, 0); w.cfA = a * Math.PI / 180; let t0 = -1, tc = -1, rel = null;
+      for (let i = 0; i < HZ * 10; i++) { const ph = w.phase; S.stepOnce(w); if (w.hold === CFC.i && t0 < 0) t0 = w.t; if (w.phase === 'spin' && tc < 0) { tc = w.t; if (w.cfLow) low++; }
+        if (w.phase === 'spin') peak = Math.max(peak, w.cfW); if (ph === 'spin' && w.phase === 'thrown') rel = w.cfA; if (w.phase === 'thrown') zlo = Math.min(zlo, w.cfZ);
+        if (ph === 'thrown' && w.phase === 'play') { rides++; worst = Math.max(worst, tc - t0); off = Math.max(off, Math.hypot(w.x - 403.8, w.y - 51.9), Math.abs(rel * 180 / Math.PI - K.CF_LOW_ANG) * 10); if (w.fl === 1 && w.room === 2) onDeck++; break; } } }
+    ok(rides === n && low === n && onDeck === n && worst <= K.CF_PERIOD + 0.05 && off < 2 && Math.abs(peak / 2 / Math.PI - K.CF_LOW_TURNS) < 0.01 && zlo >= SIM_DECK - 0.5 && !S.hallOpen(at(300, 600)),
+      'shut, a ball in the cup\'s hole waits for the arm and gets the gentler ride from every arm angle (' + rides + ' of ' + n + ', the longest wait ' + worst.toFixed(2) + ' s), ' + (peak / 2 / Math.PI).toFixed(3) + ' turns a second, let go at ' + K.CF_LOW_ANG + ' degrees, set down on the gallery at the landing (' + off.toFixed(2) + ' off), never lower than the deck in flight (' + zlo.toFixed(1) + ')'); }
 }
 if (!CFC) { // the same shot up the loading ramp, with the arm started at every angle: the cup must take it only inside its window
   let caught = 0, tries = 0;
@@ -732,6 +740,14 @@ if (S.HP.glane) {
       const x = p[0] + dy / dl * off * side, y = p[1] - dx / dl * off * side; if (x < 60 || x > 545 || S.CIRC.some((c) => Math.hypot(x - c[0], y - c[1]) < c[2] + 18) || !S.SEG.every((g) => { if (g[7] === 1) return true; const ex = g[2] - g[0], ey = g[3] - g[1], l2 = ex * ex + ey * ey || 1, t = Math.max(0, Math.min(1, ((x - g[0]) * ex + (y - g[1]) * ey) / l2)); return Math.hypot(x - g[0] - t * ex, y - g[1] - t * ey) > K.R + (g[6] || 3) + 2; })) continue;
       n++; const w = at(x, y, (rnd() - 0.5) * 1200, (rnd() - 0.5) * 1200, 3 + k); run(w, 3, (q) => { if (q.rail < 0 && q.hold < 0 && q.fl === 0 && q.room === 2 && near(q.x, q.y) < 12) { inside++; return true; } return false; }); }
     ok(n === 80 && inside === 0, 'the G-lane: ' + n + ' balls thrown about on the floor beside it, none ever inside its walls but by its mouth (' + inside + ')'); }
+  // (the hall's rebuild, 2026-12-09) THE FOOT: the slot between the flare's outer wall and the cabinet wall was not dead, as its
+  // drawing believed: shots up the left wall went up it and wedged where it narrows, at (50, 563), and stayed until nudged (a
+  // ball from (64, 700) at 1,000 up, before the foot: there for good). Its face shuts it: such shots glance off back into play
+  if (S.HP.glane.foot) { let n = 0, stuck = 0, above = 0, worst = 0;
+    for (let x = 50; x <= 80; x += 6) for (const vy of [-700, -1000, -1300, -1600]) for (const vx of [-200, -80, 0, 80]) {
+      n++; const w = at(x, 700, vx, vy); let up = 0, minY = 1e9; run(w, 4, (q) => { if (q.rail < 0 && q.room === 2 && q.x < 92 && q.y < 664) { up += 1 / HZ; minY = Math.min(minY, q.y); } return false; });
+      worst = Math.max(worst, up); if (minY < 600) above++; if (w.phase === 'play' && w.stats.nudges > 0) stuck++; }
+    ok(above === 0 && stuck === 0 && worst < 0.3, 'the G-lane\'s foot: ' + n + ' shots up the left wall from its outlane\'s top glance off its face, none up into the slot behind it (' + above + '), none at rest (' + stuck + '), the longest beside the face ' + worst.toFixed(2) + ' s'); }
 }
 // THE WARNING LIGHTS (trio-div): three drop targets on the pump room's lower face, turned toward the right flipper; each goes down
 // to a ball from out in the hall, and the three cleared raise the points multiplier
