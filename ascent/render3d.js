@@ -674,7 +674,7 @@ function faceTex(kind) {
   const w = 256, h = 160, c = cv(w, h), g = c.getContext('2d');
   const F = { weight: ['#C8342A', '#6A150E', '#FFF1D8'], screen: ['#1D3B2B', '#0C1A12', '#57D38C'], suit: ['#F2EEE6', '#B9B2A4', '#C8301E'], hatch: ['#F2EEE6', '#B9B2A4', '#C8301E'],
     pennant: ['#2F6FE0', '#143A8A', '#FFF1D8'], mark: ['#FBF6EA', '#D9D0BD', '#C8301E'], markB: ['#3A7EE0', '#1D4A92', '#F4EFE6'], backstroke: ['#2E7FD0', '#164A8A', '#FFF1D8'], flag: ['#F2BE3A', '#B37A12', '#1C1C1E'],
-    umbilical: ['#3E8CFF', '#173E86', '#F2BE3A'], throttle: ['#D8DEE8', '#6E7888', '#1C1C1E'], vent: ['#3A414C', '#181C22', '#8FA0B4'], frame: ['#F2B43A', '#A8660E', '#3A2408'], suitb: ['#F0692C', '#9A3A12', '#FFF1D8'], warn: ['#E0402E', '#7A1810', '#FFD25A'], vault: ['#F08A3A', '#A8481A', '#FFF1D8'] }[kind];
+    umbilical: ['#3E8CFF', '#173E86', '#F2BE3A'], throttle: ['#D8DEE8', '#6E7888', '#1C1C1E'], vent: ['#3A414C', '#181C22', '#8FA0B4'], frame: ['#62D8EC', '#1C7A94', '#0C3440'], suitb: ['#F0692C', '#9A3A12', '#FFF1D8'], warn: ['#E0402E', '#7A1810', '#FFD25A'], vault: ['#F08A3A', '#A8481A', '#FFF1D8'] }[kind];
   const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, F[0]); gr.addColorStop(1, F[1]); g.fillStyle = gr; g.fillRect(0, 0, w, h);
   g.fillStyle = 'rgba(255,255,255,0.28)'; g.fillRect(0, 0, w, 12);
   g.fillStyle = F[2];
@@ -687,9 +687,9 @@ function faceTex(kind) {
   // the engines': an umbilical arm's plate (blue, the drill's colour, a hazard band across it); the throttle's lever; a vent's grille
   else if (kind === 'umbilical') { g.save(); g.beginPath(); g.rect(0, h * 0.38, w, h * 0.3); g.clip(); g.fillStyle = '#1C1C1E'; g.fillRect(0, h * 0.38, w, h * 0.3); g.fillStyle = F[2]; for (let x = -h; x < w; x += 40) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + 20, h); g.lineTo(x + 20 + h, 0); g.lineTo(x + h, 0); g.closePath(); g.fill(); } g.restore(); }
   else if (kind === 'throttle') { g.fillRect(w * 0.18, h * 0.42, w * 0.64, h * 0.16); g.beginPath(); g.arc(w * 0.82, h * 0.5, 22, 0, Math.PI * 2); g.fill(); }
-  // the fuel tanks' ring frames: a riveted frame band across amber (2026-12-02)
+  // the fuel tanks' ring frames: a riveted frame band across cyan (2026-12-02; cyan, REBUILD 2026-12-09, as drawn)
   else if (kind === 'vault') { g.lineWidth = 16; g.lineJoin = 'round'; g.lineCap = 'round'; g.strokeStyle = F[2]; g.beginPath(); g.moveTo(w * 0.3, h * 0.66); g.lineTo(w * 0.5, h * 0.34); g.lineTo(w * 0.7, h * 0.66); g.stroke(); }
-  else if (kind === 'frame') { g.fillRect(0, h * 0.4, w, h * 0.2); g.fillStyle = '#E8C070'; for (let x = 18; x < w; x += 34) { g.beginPath(); g.arc(x, h * 0.5, 5.5, 0, Math.PI * 2); g.fill(); } }
+  else if (kind === 'frame') { g.fillRect(0, h * 0.4, w, h * 0.2); g.fillStyle = '#CFF4FA'; for (let x = 18; x < w; x += 34) { g.beginPath(); g.arc(x, h * 0.5, 5.5, 0, Math.PI * 2); g.fill(); } }
   // (pool-div) the tank's suit bank: a white helmet, its dark visor and a gold glint, on a pressure suit's orange
   else if (kind === 'suitb') { g.beginPath(); g.arc(w / 2, h * 0.52, 44, 0, Math.PI * 2); g.fill(); g.fillStyle = '#16222E'; g.beginPath(); g.ellipse(w / 2, h * 0.55, 30, 20, 0, 0, Math.PI * 2); g.fill(); g.fillStyle = '#E8B84A'; g.beginPath(); g.ellipse(w / 2 - 10, h * 0.5, 9, 5, -0.5, 0, Math.PI * 2); g.fill(); }
   // (trio-div: the hall's warning lights: an amber triangle, a dark bar and dot in it)
@@ -3302,36 +3302,23 @@ function* createGen(o, CS) {
       const geos = list.map((c) => { c.updateMatrix(); const q = c.geometry.index ? c.geometry : c.geometry.setIndex([...Array(c.geometry.attributes.position.count).keys()]); return q.clone().applyMatrix4(c.matrix); });
       for (const c of list) g.remove(c); g.add(new Mesh(merge(geos), mat)); }
   }
-  // THE FUEL TANKS' HELIUM BOTTLES (2026-12-02), the plan's: pressurant bottles on the fuel deck, its pop bumpers. A blue
-  // scalloped skirt, a lit body, the chrome ring at a ball's middle (the physics' circle), and on top the bottle itself: a
-  // filament-wound sphere on a steel collar, a red valve knob. Their light on the deck rises with the bottles' level.
-  const WRAP = (() => { const c = cv(256, 128), g = c.getContext('2d'); g.fillStyle = '#D9DEE2'; g.fillRect(0, 0, 256, 128);
-    g.strokeStyle = 'rgba(150,162,172,0.85)'; g.lineWidth = 4; for (let i = -16; i < 32; i++) { g.beginPath(); g.moveTo(i * 12, 0); g.lineTo(i * 12 + 128, 128); g.stroke(); }
-    g.strokeStyle = 'rgba(178,190,200,0.8)'; g.lineWidth = 3; for (let i = -16; i < 32; i++) { g.beginPath(); g.moveTo(i * 12, 128); g.lineTo(i * 12 + 128, 0); g.stroke(); }
-    const t = ctex(c); t.wrapS = RepeatWrapping; t.anisotropy = maxAniso; return t; })();
+  // THE FUEL TANKS' HELIUM BOTTLES (2026-12-02), the plan's: pressurant bottles on the fuel deck, its pop bumpers (rebuilt
+  // 2026-12-09 as drawn, below). Their light on the deck rises with the bottles' level.
   function heliumBottle(x, y, r, i) {
+    // (REBUILD 2026-12-09, redesign/tanks, as drawn: a white dome on a blue rim. Its base the physics' circle round (r), 14 over
+    // the deck, its side and the ring round its top the LOX blue; on it a white dome, 6 inside the rim, rising 20 over it; a
+    // white lamp on its crown; eight amber lamps round it on the deck. The old skirt, chrome ring, wound sphere and valve knob
+    // are gone)
     const D0 = TNKm.deck, g = new Group(); g.position.set(WX(x), D0, WZ(y)); scene.add(g);
-    // (2026-12-04, soft corners: the base a lathe, its top edge rolled over (1.2) and drawn in to 27 at its top; the skirt's scallops one
-    // smooth wave (no flats and creases between them), its top edge rolled 2.5. Every height of both inside a ball's reach round
-    // the physics' circle: it sank 2.2 into the old skirt)
-    g.add(new Mesh(new LatheGeometry(roundOpen([[r * 1.22, 0], [27.0, 4.0], [0, 4.0]], 1.5, 6).map(([q, h]) => new Vector2(q, h)), 64), M.iron));
-    g.add(atPos(new Mesh(flat(new RingGeometry(r * 0.6, 25.8, 64)), M.steel), 0, 4.02, 0));
-    const skirtMat = std({ color: 0x1D6FA6, roughness: 0.18, transparent: true, opacity: 0.9, emissive: new Color(0x1D6FA6).multiplyScalar(0.5), emissiveIntensity: 0.6 });
-    { const N = 12, poly = []; for (let k = 0; k < N * 8; k++) { const a = k / (N * 8) * Math.PI * 2, rr = r * (1.04 + 0.06 * (0.5 + 0.5 * Math.cos(a * N))); poly.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]); }
-      const sg = new GB(); filletPrism(sg, poly, 4, 8.5, 2.5, { steps: 6 }); const geo = sg.geo(); geo.translate(-WX(x), 0, -WZ(y)); g.add(new Mesh(geo, skirtMat)); }
-    const bodyMat = std({ color: 0xE8F6FF, emissive: 0x9FE3FF, emissiveIntensity: 1.0, roughness: 0.25 });
-    g.add(new Mesh(new LatheGeometry([[0.64, 6.5], [0.6, 7 + 0.12 * r], [0.57, 7 + 0.4 * r], [0.62, 7 + 0.62 * r], [0.68, 7 + 0.72 * r]].map(([q, h]) => new Vector2(q * r, h)), 36), bodyMat));
-    const ring = new Mesh(flat(new TorusGeometry(r * 0.9, Math.max(1.4, r * 0.07), 10, 40)), M.chrome); ring.position.y = R; g.add(ring);
-    // the bottle: a steel collar on the body, the wound sphere, its waist band, its valve
-    const top = 7 + 0.72 * r;
-    g.add(atPos(new Mesh(new LatheGeometry(roundOpen([[r * 0.68, -2], [r * 0.62, 2], [0, 2]], 1.2, 6).map(([q, h]) => new Vector2(q, h)), 48), M.steel), 0, top + 2, 0));
-    const capMat = std({ map: WRAP, roughness: 0.34, metalness: 0.25, emissive: 0x9FE3FF, emissiveIntensity: 0.05 });
-    const RS = r * 0.74; g.add(atPos(new Mesh(new SphereGeometry(RS, 36, 24), capMat), 0, top + 2 + RS, 0));
-    g.add(atPos(new Mesh(flat(new TorusGeometry(RS + 0.2, 1.4, 8, 36)), M.chrome), 0, top + 2 + RS, 0));
-    g.add(atPos(new Mesh(new CylinderGeometry(2.6, 2.6, 5, 24), M.chrome), 0, top + 2 + 2 * RS + 2, 0));
-    g.add(atPos(new Mesh(new SphereGeometry(3.4, 12, 8), std({ color: 0xC0322B, roughness: 0.4 })), 0, top + 2 + 2 * RS + 5.4, 0));
+    const skirtMat = std({ color: 0x1C68B8, roughness: 0.3, metalness: 0.25 }), bodyMat = std({ color: 0x2C8EE4, emissive: new Color('#2A9BFF'), emissiveIntensity: 0.15, roughness: 0.28, metalness: 0.2 });
+    const capMat = std({ color: 0xF2F5F8, emissive: new Color('#FFFFFF'), emissiveIntensity: 0.04, roughness: 0.26, metalness: 0.05 });
+    g.add(new Mesh(new LatheGeometry(roundOpen([[r, 0], [r, 14], [r - 6.5, 14]], 2.2, 6).map(([q, h]) => new Vector2(q, h)), 64), skirtMat));
+    g.add(atPos(new Mesh(flat(new RingGeometry(r - 6.5, r - 2, 64)), bodyMat), 0, 14.02, 0));
+    const dome = new Mesh(new SphereGeometry(r - 6, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), capMat); dome.scale.set(1, 20 / (r - 6), 1); g.add(atPos(dome, 0, 13.6, 0));
+    g.add(atPos(new Mesh(new SphereGeometry(3, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), std({ color: 0xFFFFFF, emissive: new Color('#FFFFFF'), emissiveIntensity: 0.7, roughness: 0.3 })), 0, 33.2, 0));
+    for (let k = 0; k < 8; k++) { const a = 2 * Math.PI * k / 8; FND.lamp(x + (r + 4) * Math.cos(a), y + (r + 4) * Math.sin(a), D0 + 0.25, { r: 1.8, col: 'amber', bezel: 0.6, v: 0.6, what: 'bottle lamp' }); }
     const glow = new Mesh(flat(new PlaneGeometry(r * 4.4, r * 4.4)), glowMat('#7FD8FF', 0.3)); glow.position.y = 0.6; g.add(glow);
-    tnkDeckSh.push([(c) => { c.beginPath(); c.arc(x, y, r * 1.1, 0, Math.PI * 2); c.fill(); }, top + 2 * RS, 0.5]);
+    tnkDeckSh.push([(c) => { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); }, 34, 0.5]);
     inv('moving', x, y, 'helium bottle (on the deck)');
     return { g, bodyMat, capMat, skirtMat, glow, room: 4, B: BSTYLE[4], beacon: -1, cur: 0, bottle: true };
   }
@@ -3508,7 +3495,7 @@ function* createGen(o, CS) {
   // ============================================================
   // TARGETS: the weights and the pennants (drop banks), and the standups
   // ============================================================
-  const DROP_COL = { weight: '#C8342A', umbilical: '#3E8CFF', throttle: '#C4CAD4', frame: '#E8A21E', suitb: '#E8622A', warn: '#E0402E', vault: '#E8782A' };      // (suitb, pool-div: the tank's suit bank, a pressure suit's orange)     // a drop blade's plastic (faceTex's own)
+  const DROP_COL = { weight: '#C8342A', umbilical: '#3E8CFF', throttle: '#C4CAD4', frame: '#2FB8D2', suitb: '#E8622A', warn: '#E0402E', vault: '#E8782A' };      // (suitb, pool-div: the tank's suit bank, a pressure suit's orange)     // a drop blade's plastic (faceTex's own)
   const FACES = { weight: faceTex('weight'), screen: faceTex('screen'), suit: faceTex('suit'), hatch: faceTex('hatch'), pennant: faceTex('pennant'), mark: faceTex('mark'), markB: faceTex('markB'), backstroke: faceTex('backstroke'), flag: faceTex('flag'),
     umbilical: faceTex('umbilical'), throttle: faceTex('throttle'), vent: faceTex('vent'), gauge: dialTex(), frame: faceTex('frame'), suitb: faceTex('suitb'), warn: faceTex('warn'), vault: faceTex('vault') };
   const frame3 = (T) => { let a = Math.atan2(T[3], T[2]); const zx = -Math.sin(a), zz = Math.cos(a); if (zx * T[5] + zz * T[6] < 0) a += Math.PI; return -a; };
@@ -5829,7 +5816,8 @@ function* createGen(o, CS) {
       return d2 < R * R ? DK + Math.sqrt(R * R - d2) : -Infinity; };
     pr(MT.wall, DPo, 0, DK - 3, { top: false, smooth: true });
     // the deck's top: the drawn floor's picture of it (the copper deck and its seams), the room's own grade, lit as the floor is
-    TNKB.deckMat = new MeshPhysicalMaterial({ color: 0xA2A2A2, roughness: 0.5, metalness: 0, emissive: 0xFFFFFF, emissiveIntensity: ROCKET_LOOK.emissive * 1.08, clearcoat: 0.2, clearcoatRoughness: 0.09, envMapIntensity: 0.06 });
+    TNKB.deckMat = new MeshPhysicalMaterial({ color: 0xA2A2A2, roughness: 0.5, metalness: 0, emissive: 0xFFFFFF, emissiveIntensity: ROCKET_LOOK.emissive * 1.22,      // (REBUILD 2026-12-09: 1.22, from 1.08: the drawing's deck is brighter)
+      clearcoat: 0.2, clearcoatRoughness: 0.09, envMapIntensity: 0.06 });
     TNKB.deckMat.envMap = scene.environment;
     { const g = new GB(), sg = new GB(); filletPrism(g, DPo, DK - 3, DK, 2.5, { unloop: true, uvBox: [0, y4, 600, 1000], sideGB: sg, steps: 5 }); scene.add(new Mesh(g.geo(), TNKB.deckMat)); lput(MT.wallDk, sg.geo()); }
     inv('guide', 300, F4(120), 'fuel deck');
@@ -6143,7 +6131,8 @@ function* createGen(o, CS) {
         // (its sizes the model's, for the physics' circle: x1.15 across at 23, x1.1 up; its rings and cap held to 22.6 across,
         // inside the circle: the model's stood 0.2 out of it, into balls glancing off)
         const x = b.x, y = b.y, S = b.r / 20, H = 1.1, atB = (geo, h) => geo.scale(S, H, S).translate(WX(x), h * H, WZ(y));
-        b.bodyMat = new MeshPhysicalMaterial({ color: 0xBFEFFF, emissive: new Color('#46C8FF'), emissiveIntensity: 0.85, roughness: 0.3, map: frostT(2, 1), clearcoat: 1, clearcoatRoughness: 0.1 });
+        // (REBUILD 2026-12-09, as drawn: PRESSURISE's red ring round each gauge: the body's light and its glow on the floor red)
+        b.bodyMat = new MeshPhysicalMaterial({ color: 0xFFC2B4, emissive: new Color('#FF4A2E'), emissiveIntensity: 0.85, roughness: 0.3, map: frostT(2, 1), clearcoat: 1, clearcoatRoughness: 0.1 });
         lput(GUN, atB(lathe([[0, 0.1], [23, 0.1], [23.4, 1.2], [22.2, 2.8], [18, 3.4], [17, 3.4]]), 0));
         scene.add(new Mesh(atB(new CylinderGeometry(16.5, 16.5, 9.2, 48, 1, true), 3.4 + 4.6), b.bodyMat));
         lput(CHR, atB(flat(new TorusGeometry(17.95, 1.7, 14, 56)), 13.2));
@@ -6156,7 +6145,7 @@ function* createGen(o, CS) {
         b.nsh = mk(NSH, 3 * k8, 5 * k8, hF + 0.12); b.nsh.renderOrder = 8; b.needle = mk(NEEDLE, 0, 0, hF + 0.3);
         { const hb = new Mesh(new SphereGeometry(12 * k8, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), HUB); hb.scale.y = 0.45; hb.position.set(WX(x), hF + 0.35, WZ(y)); scene.add(hb); }
         const dome = new Mesh(new SphereGeometry(17.4, 48, 12, 0, Math.PI * 2, 0, 0.7), GLASS); dome.scale.set(S, 0.42 * H, S); dome.position.set(WX(x), 23.3 * H, WZ(y)); dome.renderOrder = 9; scene.add(dome);
-        b.glow = new Mesh(flat(new RingGeometry(20 * S, 36 * S, 64)), glowMat('#7FD8FF', 0.32)); b.glow.position.set(WX(x), 0.6, WZ(y)); b.glow.renderOrder = 7; scene.add(b.glow);
+        b.glow = new Mesh(flat(new RingGeometry(20 * S, 36 * S, 64)), glowMat('#FF5A3C', 0.32)); b.glow.position.set(WX(x), 0.6, WZ(y)); b.glow.renderOrder = 7; scene.add(b.glow);
         castShadow((c) => { c.beginPath(); c.arc(x + 3, y + 4, 21 * S, 0, Math.PI * 2); c.fill(); }, 22 * H, 0.42, null, y);
         b.v = 0.1; b.vel = 0; b.top = 23.5 * H + 2;
         inv('moving', x, y, 'gauge bumper'); }
@@ -6165,9 +6154,10 @@ function* createGen(o, CS) {
     // wedge from the side wall (TNK.leakBody: its roof falling 30 degrees from the wall to the face's upper end, its underside 30
     // back up to the wall), the three one moulded bank along the wall, the room's frost, its edges rounded (2 inside the
     // physics' 3). Each target a frosted face lit from behind with the valve's wheel (cyan: a leak to find) in a chrome frame,
-    // its red handwheel on top, its face to the right flipper (the physics' normal) ========
+    // its red handwheel on top, its face to the right flipper (the physics' normal). REBUILD 2026-12-09, as drawn: the bank low
+    // and in the floor's picture, each target a plain block in its colour (red, orange, red), lit in it; no wheel, no frame ========
     {
-      const LBD = SIM.TNK.leakBody, X0 = LBD[0][0][0], BH = 26;
+      const LBD = SIM.TNK.leakBody, X0 = LBD[0][0][0], BH = 7;      // (REBUILD 2026-12-09: the wedges a low light kerb (they were 26 high, dark): the drawing's targets stand on the open floor; the wedges stay, they are the physics')
       { // (2026-12-04, Vertical Pinball 8: the bank read as a bright white sawtooth down the wall. Its plan stays the physics' (the
         // notches are where the middle target's right-flipper shots bank in: roof, underside, face; filled, it lost them all). Each
         // notch is one point now, where its two sides meet, filleted 12: a ball reaches 12.7 from that point at most, so the round
@@ -6190,24 +6180,23 @@ function* createGen(o, CS) {
           if (k < LBD.length - 1) { const nx = LBD[k + 1]; P.push(meet(L, B, nx[0], nx[1])); R.push(12); } else { P.push(B); R.push(6); } });
         const outl = P.concat([[X0 - 8, P[P.length - 1][1]], [X0 - 8, P[0][1]]]), rr = R.concat([0.01, 0.01]), yW = LBD[0][0][1];
         const bank = cleanPoly(roundPoly(grow(outl, 2), rr, 10));
-        const BANKSIDE = rimShade(std({ color: 0x5A7489, roughness: 0.55, metalness: 0.18 }), 0.35);   // (metal 0.5 mirrored the dark room: black, a hole)
-        const BANKTOP = std({ color: 0x6A8296, map: MT.frostFlat.map, roughness: 0.48, metalness: 0.35 });
-        fpr2(BANKSIDE, BANKTOP, bank, 0, BH, 3.2, { uvBox: [X0 - 8, yW, 80, 240], dome: 0.3 });
+        // (REBUILD 2026-12-09: the bank set into the floor's picture: its top wears the floor under it (TNKB.bankArt, copied as
+        // the floor arrives, TNKB.holes), its sides the floor's blue there)
+        const BANKSIDE = std({ color: 0x2C7CC8, roughness: 0.5, metalness: 0.05 });
+        const BANKTOP = TNKB.bankArt = new MeshStandardMaterial({ color: 0x2F84D2, roughness: 0.5 });
+        { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; bank.forEach(([x, y]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); });
+          TNKB.bankBox = [x0 - 2, y0 - 2 - y4, x1 - x0 + 4, y1 - y0 + 4]; }
+        fpr2(BANKSIDE, BANKTOP, bank, 0, BH, 3.2, { uvBox: [TNKB.bankBox[0], TNKB.bankBox[1] + y4, TNKB.bankBox[2], TNKB.bankBox[3]], dome: 0.3 });
         castShadow((c) => { c.beginPath(); bank.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, BH, 0.5, null, P[0][1] + 100);
         TNKB.leakBank = bank; inv('guide', X0 + 20, (P[0][1] + P[P.length - 1][1]) / 2, 'leak bank'); }
-      const GUN = std({ color: 0x3C454F, metalness: 0.8, roughness: 0.34 }), CHR = std({ color: 0xF2F5F8, metalness: 0.92, roughness: 0.15 }), RED = std({ color: 0xC22A1C, roughness: 0.38, metalness: 0.2 });
-      SIM.LEAKS.forEach((si) => { const T = SIM.STANDS[si], S = stands[si], x = T[0], y = T[1], n = [T[5], T[6]], t = [T[2], T[3]], ang = Math.atan2(n[1], n[0]);
+      SIM.LEAKS.forEach((si, li) => { const tc = li === 1 ? '#E8821C' : '#D2382A';      // (the drawing's targets: red, amber, red, each lit in its own colour: S.faceMat)
+        const T = SIM.STANDS[si], S = stands[si], x = T[0], y = T[1], n = [T[5], T[6]], t = [T[2], T[3]], ang = Math.atan2(n[1], n[0]);
+        const TGC = S.faceMat = std({ color: tc, emissive: new Color(tc), emissiveIntensity: 0.22, roughness: 0.36, metalness: 0.1 });
         const rect = (w, d, off) => cleanPoly(roundPoly([[-w, -d], [w, -d], [w, d], [-w, d]], Math.min(2.2, d * 0.9), 6)).map(([u, v]) => [x + t[0] * u + n[0] * (v + off), y + t[1] * u + n[1] * (v + off)]);
-        { const g = new GB(); filletPrism(g, rect(16, 6, -3), 0, 4, 1.2, { dome: 0.5 }); lput(GUN, g.geo()); }
-        { const g = new GB(); filletPrism(g, rect(T[4], 3.2, 0), 4, 33, 1.6, { dome: 0.6 }); lput(CHR, g.geo()); }
-        const f = new Mesh(new PlaneGeometry(22, 26), S.faceMat); f.position.set(WX(x + n[0] * 3.4), 18.5, WZ(y + n[1] * 3.4)); f.rotation.y = -ang + Math.PI / 2; scene.add(f);
+        { const g = new GB(); filletPrism(g, rect(T[4], 3.2, 0), 0, 26, 1.6, { dome: 0.6 }); const m = new Mesh(g.geo(), TGC); scene.add(m); }
         const hx = x - n[0] * 0.5, hy = y - n[1] * 0.5;
-        lput(CHR, placed(new CylinderGeometry(1.2, 1.2, 6, 12), hx, hy, 36));
-        lput(RED, placed(flat(new TorusGeometry(6.2, 1.25, 10, 32)), hx, hy, 39));
-        for (let k = 0; k < 3; k++) { const a = k * Math.PI * 2 / 3; lput(RED, new CylinderGeometry(0.6, 0.6, 6.2, 10).rotateZ(Math.PI / 2).translate(3.1, 0, 0).rotateY(a).translate(WX(hx), 39, WZ(hy))); }      // (round spokes, 2026-12-04)
-        lput(CHR, placed(new SphereGeometry(1.8, 12, 8), hx, hy, 39.2));
-        castShadow((c) => { c.beginPath(); c.ellipse(x - n[0] * 8, y - n[1] * 8, 18, 9, ang + Math.PI / 2, 0, Math.PI * 2); c.fill(); }, 34, 0.42, null, y);
-        S.glow = new Mesh(flat(new RingGeometry(0.01, 18, 48)), glowMat('#7FE6FF', 0)); S.glow.position.set(WX(x + n[0] * 12), 0.6, WZ(y + n[1] * 12)); S.glow.renderOrder = 7; scene.add(S.glow);
+        castShadow((c) => { c.beginPath(); c.ellipse(x - n[0] * 8, y - n[1] * 8, 18, 9, ang + Math.PI / 2, 0, Math.PI * 2); c.fill(); }, 26, 0.42, null, y);
+        S.glow = new Mesh(flat(new RingGeometry(0.01, 18, 48)), glowMat(tc, 0)); S.glow.position.set(WX(x + n[0] * 12), 0.6, WZ(y + n[1] * 12)); S.glow.renderOrder = 7; scene.add(S.glow);
         inv('moving', x, y, 'leak target'); });
     }
 
@@ -6387,6 +6376,8 @@ function* createGen(o, CS) {
       const Ur = dens(CH.L.concat(CH.cap.slice(1, -1)).concat(CH.R.slice().reverse()));
       { const g = new GB(); sweepFaces(g, Ur, () => pillProf(HW, -HW, ZT), { smooth: true }); lput(ORG, g.geo()); }
       nose(Ur[0], HW); nose(Ur[Ur.length - 1], HW); crest(Ur, HW, ZT);
+      // (REBUILD 2026-12-09, as drawn: amber lamps down the chute's floor, every 22 from its mouth to the cup, flush: no bezel)
+      TNKB.chuteLamps = []; for (let sv = 18; sv < RT.kickS - 24; sv += 22) { const q = SIM.railPos(RT, sv); TNKB.chuteLamps.push(FND.lamp(q[0], q[1], q[2] + 0.25, { r: 2.6, col: 'amber', bezel: 0, v: 0.55, what: 'chute lamp' })); }
       // the mouth's side rails, thin as the physics' (radius 2): from each gate post along the line's first heading, SR long,
       // into the wall's end
       for (const [g, e] of [[g0[0], CH.L[0]], [g0[1], CH.R[0]]]) { const P = dens([g, [g[0] + t0[0] * SR, g[1] + t0[1] * SR], e]), gb = new GB(); sweepFaces(gb, P, () => pillProf(2, -2, ZT - 3), { smooth: true }); lput(ORG, gb.geo()); crest(P, 2, ZT - 3); }
@@ -6486,55 +6477,27 @@ function* createGen(o, CS) {
           sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vWY;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWY = (modelMatrix * vec4(transformed, 1.0)).y;');
           sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vWY;').replace('#include <opaque_fragment>', 'float dpt = clamp(-vWY / 115.0, 0.0, 1.0);\noutgoingLight = mix(outgoingLight, vec3(0.010, 0.055, 0.17), pow(dpt, 0.8) * ' + (k || 0.82).toFixed(2) + ');\n#include <opaque_fragment>'); };
         mat.customProgramCacheKey = () => 'deep' + (k || 0.82); return mat; };
-      const LIPM = deepen(ICE.clone()); LIPM.transparent = false; LIPM.opacity = 1; LIPM.emissiveIntensity = 0.42; LIPM.side = DoubleSide;
-      const FOAM = new MeshPhysicalMaterial({ color: 0xFFFFFF, emissive: new Color('#CFF4FF'), emissiveIntensity: 0.35, transparent: true, opacity: 0.82, roughness: 0.02, clearcoat: 1, depthWrite: false });
+      // (REBUILD 2026-12-09: the well's art, the floor's own material in kind (its grey lit by its own picture); its map set by
+      // TNKB.holes as the floor arrives. planUV: a lathe round the well's centre mapped straight down onto that picture)
+      const WS = WCUT + 2;
+      TNKB.wellArt = new MeshBasicMaterial({ color: 0x2F86D8, side: DoubleSide });
+      const planUV = (geo, cx, cy) => { const p = geo.attributes.position, uv = geo.attributes.uv, ox = cx == null ? 0 : cx - WC[0], oy = cy == null ? 0 : cy - WC[1];
+        for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) + ox + WS) / (2 * WS), 1 - (p.getZ(i) + oy + WS) / (2 * WS)); uv.needsUpdate = true; return geo; };
+      TNKB.wellBox = [WC[0] - WS, WC[1] - WS, 2 * WS];
       const CHROME = deepen(std({ color: 0xE6ECF0, metalness: 1, roughness: 0.14 }), 0.6);
-      const GLOWC = (k) => std({ color: 0x0A2A3A, emissive: new Color('#7FE6FF'), emissiveIntensity: k == null ? 1.2 : k, roughness: 0.3 });
       const addM = (geo, mat, ro) => { const m = new Mesh(geo, mat); if (ro != null) m.renderOrder = ro; scene.add(m); return m; };
-      const bubble = (x, y, h, r) => addM(new SphereGeometry(r, 10, 7).translate(WX(x), h, WZ(y)), FOAM, 7);
-      const bubbleTrail = (P, every, spread, hOf) => { const Lq = laterals(P.map((p) => [p[0], p[1]]), false);
-        for (let k = 6; k < P.length - 4; k += every) { const off = (fhHash(k, 2) - 0.5) * spread, d = [P[k + 1][0] - P[k - 1][0], P[k + 1][1] - P[k - 1][1]], dl = Math.hypot(d[0], d[1]) || 1, x = P[k][0] + Lq[k][0] * off, y = P[k][1] + Lq[k][1] * off;
-          for (let m = 0; m < 4; m++) bubble(x - d[0] / dl * m * 3.3, y - d[1] / dl * m * 3.3, hOf(k) - m * 0.4, 1.45 - m * 0.27); } };
-      // the well: a rolled rim at the floor, its wall down to the cone, the cone frosted and lit, the water's surface over it
+      // the well: a rolled rim at the floor, its wall down to the cone (REBUILD 2026-12-09: both in the drawn well's picture)
       yield 0.589;
       { const prof = [new Vector2(WR0 + 7, -6)]; for (let k = 0; k <= 8; k++) { const a = k / 8 * Math.PI; prof.push(new Vector2(WR0 + 3.5 + Math.cos(a) * 3.5, -7 + Math.sin(a) * 3.5)); } prof.push(new Vector2(WR0, hAt(WR0)));
-        const m = addM(new LatheGeometry(prof.reverse(), 120), LIPM); m.position.set(WX(WC[0]), 0, WZ(F4(WC[1])));
+        const m = addM(planUV(new LatheGeometry(prof.reverse(), 120)), TNKB.wellArt); m.position.set(WX(WC[0]), 0, WZ(F4(WC[1])));
         const cp = []; for (let k = 0; k <= 40; k++) { const r = WR0 - (WR0 - WRE) * k / 40; cp.push(new Vector2(r, hAt(r))); }
-        const cc = cv(512, 512), cg2 = cc.getContext('2d'); cg2.fillStyle = '#2F86D8'; cg2.fillRect(0, 0, 512, 512);      // (REBUILD 2026-12-09: the drawing's whirlpool blue, deeper than the old #7FB8E0)
-        // (2026-12-05, the phone's load: the waves' four terms from one flat table, not four arrays made for every pixel: the same
-        // sums in the same order, so the same bytes, in a third of the time; it was the costliest line of the whole build)
-        { const img = cg2.getImageData(0, 0, 512, 512), dd = img.data, WV = [3, 1, 2, 0.3, -2, 3, 1, 1.7, 1, -4, 3, 2.9, 4, 2, -2, 4.1];
-          for (let j = 0; j < 512; j++) { const v = j / 512 * Math.PI * 2; for (let i = 0; i < 512; i++) { const u = i / 512 * Math.PI * 2;
-            let w = 0; for (let q = 0; q < 16; q += 4) { const a2 = WV[q], b2 = WV[q + 1], c2 = WV[q + 2], ph = WV[q + 3]; w += Math.sin(a2 * u + b2 * v + ph + c2 * Math.sin(b2 * u - a2 * v)); }
-            const c3 = Math.pow(Math.max(0, 1 - Math.abs(w) * 0.85), 6), o = (j * 512 + i) * 4; dd[o] = clamp(dd[o] * 0.8 + 100 * c3, 0, 255); dd[o + 1] = clamp(dd[o + 1] * 0.85 + 90 * c3, 0, 255); dd[o + 2] = clamp(dd[o + 2] * 0.9 + 70 * c3, 0, 255); } if (j % 64 === 63) yield 0.606 + 0.0157 * (j >> 6); } cg2.putImageData(img, 0, 0); }
-        yield 0.716;
-        const ct = ctex(cc); ct.wrapS = ct.wrapT = RepeatWrapping; ct.repeat.set(5, 2);
-        const CONE = deepen(new MeshPhysicalMaterial({ map: ct, emissiveMap: ct, emissive: 0xFFFFFF, emissiveIntensity: 0.24, color: 0xFFFFFF, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.2, side: DoubleSide }));
-        const cm = addM(new LatheGeometry(cp, 120), CONE); cm.position.set(WX(WC[0]), 0, WZ(F4(WC[1])));
-        const wp = []; for (let k = 0; k <= 40; k++) { const r = WR0 - (WR0 - WRE - 8) * k / 40; wp.push(new Vector2(r, hAt(r) + 12)); }
-        const nc = cv(256, 256), ng = nc.getContext('2d'), nid = ng.createImageData(256, 256), nd = nid.data;
-        yield 0.716;
-        for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) { const u = i / 256 * Math.PI * 2, v = j / 256 * Math.PI * 2, hx = 0.5 * Math.cos(2 * u + Math.sin(v)) + 0.3 * Math.cos(5 * u - 3 * v), hy = 0.5 * Math.cos(3 * v + Math.sin(2 * u)) + 0.3 * Math.cos(4 * v + 2 * u), o = (j * 256 + i) * 4; nd[o] = 128 + 55 * hx; nd[o + 1] = 128 + 55 * hy; nd[o + 2] = 255; nd[o + 3] = 255; }
-        ng.putImageData(nid, 0, 0); const nt = ctex(nc, false); nt.wrapS = nt.wrapT = RepeatWrapping; nt.repeat.set(6, 3);
-        const WSURF = new MeshPhysicalMaterial({ color: 0x1E78C8, transparent: true, opacity: 0.4, roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.03, normalMap: nt, normalScale: new Vector2(0.3, 0.3), envMapIntensity: 0.55, depthWrite: false, side: DoubleSide });
-        const wm = addM(new LatheGeometry(wp, 120), WSURF, 6); wm.position.set(WX(WC[0]), 0, WZ(F4(WC[1]))); }
-      // the spiral lip, from FP.well as the ball's path is (FP.drain), a pitch outside it: from the wall at the path's start
-      // (0.15 radians before it), radially in one pitch, then winding in to the heart; its top 19 over the channel's floor, a
-      // rolled half round
-      yield 0.729;
-      { const thL = WL.a0 * D2R - 0.15, lipP = [];
-        for (let k = 0; k < 12; k++) { const r = WR0 - WL.pitch * k / 11; lipP.push([WC[0] + Math.cos(thL) * r, WC[1] + Math.sin(thL) * r]); }
-        for (let phi = 0; ; phi += 0.02) { const r = WR0 - WL.pitch - WL.pitch * phi / (2 * Math.PI); if (r < WRE + 4) break; lipP.push([WC[0] + Math.cos(thL + phi) * r, WC[1] + Math.sin(thL + phi) * r]); }
-        // (2026-12-04, soft corners: the corner where the straight run turns into the spiral rounded at 12. Filleted on the closely
-        // spaced points it was capped at under 2: a mitre. Now the run goes straight in to the corner and the round joins the
-        // spiral where its tangent does)
-        const rC = WR0 - WL.pitch, C = [WC[0] + Math.cos(thL) * rC, WC[1] + Math.sin(thL) * rC], rp1 = -WL.pitch / (2 * Math.PI), tx = rp1 * Math.cos(thL) - rC * Math.sin(thL), ty = rp1 * Math.sin(thL) + rC * Math.cos(thL), tl = Math.hypot(tx, ty);
-        const F = roundOpen([lipP[0], C, [C[0] + tx / tl * 40, C[1] + ty / tl * 40]], 12, 10); F.pop(); const tLen = Math.hypot(F[F.length - 1][0] - C[0], F[F.length - 1][1] - C[1]);
-        const L = F.concat(lipP.slice(12 + Math.ceil((tLen + 0.5) / (0.02 * rC)))), plan = L.map((p) => [p[0], F4(p[1])]), g = new GB(), T6 = 6;
-        sweepFaces(g, plan, (i) => { const r = Math.hypot(L[i][0] - WC[0], L[i][1] - WC[1]), zb = hAt(r) - 3, zt = hAt(r) + 19, rr = T6 / 2, out = [[-rr, zb], [-rr, zt]]; for (let k = 1; k < 10; k++) { const a = Math.PI - k / 10 * Math.PI; out.push([Math.cos(a) * rr, zt + Math.sin(a) * rr]); } out.push([rr, zt]); out.push([rr, zb]); return out; }, { smooth: true });
-        addM(g.geo(), LIPM);
-        const e = L[L.length - 1], r = Math.hypot(e[0] - WC[0], e[1] - WC[1]); bake(LIPM, new SphereGeometry(3, 16, 8), e[0], F4(e[1]), hAt(r) + 19);
-        TNKB.info.well = { C: WC, R0: WR0, heart: WRE, lipPts: lipP.length, lip0: lipP[0].map((v) => +v.toFixed(2)) }; }
+        // (REBUILD 2026-12-09, the drawing's well: no stepped cone, no water, no lip. The cone and its wall wear the drawn floor's
+        // own picture of the well (TNKB.wellArt, copied from the floor as it arrives, before the cut), laid on from straight
+        // above: the drawing's whirlpool and its ice spiral, which is the ball's own path (tanks.py well_spiral: FP.well's), so
+        // the ball rides down the painted spiral under the glass)
+        const cm = addM(planUV(new LatheGeometry(cp, 120)), TNKB.wellArt); cm.position.set(WX(WC[0]), 0, WZ(F4(WC[1]))); }
+      // (REBUILD 2026-12-09: the spiral lip is gone: the drawing's well is smooth, its spiral painted)
+      TNKB.info.well = { C: WC, R0: WR0, heart: WRE, lipPts: 0 };
       // THE SINKHOLE: its hole the valve's (FP.sink); the shot comes in on the soft shot's heading (16.44 degrees, ideas/reps.js,
       // measured), the lamps placed round it on that line
       { const EA = 16.44 * D2R, d = [Math.sin(EA), -Math.cos(EA)], pp = [-d[1], d[0]], HSK = 22, hole = [FP.sink[0], FP.sink[1]], E = [hole[0] - d[0] * HSK, hole[1] - d[1] * HSK];
@@ -6549,10 +6512,10 @@ function* createGen(o, CS) {
         // the dish: a dimple in the glass only, rolling over into the opening; no throat: the ball drops straight into the channel
         const dish = []; for (let k = 0; k <= 14; k++) { const t = k / 14, r = 27 - 7 * t, z = 0.5 - 2.4 * (t * t * (3 - 2 * t)); dish.push(new Vector2(r, z)); }
         for (let k = 1; k <= 10; k++) { const a2 = k / 10 * Math.PI / 2; dish.push(new Vector2(17.4 + 2.6 * Math.cos(a2), -1.9 - 2.6 * Math.sin(a2))); }
-        const dm = addM(new LatheGeometry(dish.reverse(), 96), deepen(new MeshPhysicalMaterial({ map: frostT(3, 1), color: 0xD6F2FF, emissive: new Color('#4FB0E8'), emissiveIntensity: 0.32, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.06, transparent: true, opacity: 0.85, side: DoubleSide }), 0.6), 9); dm.position.set(WX(hx), 0, WZ(hy));
+        const dm = addM(new LatheGeometry(dish.reverse(), 96), new MeshPhysicalMaterial({ color: 0x0B1118, roughness: 0.3, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.08, side: DoubleSide }), 9)      // (REBUILD 2026-12-09: dark, as drawn); dm.position.set(WX(hx), 0, WZ(hy));
         bake(TNKB.holeMat, flat(new TorusGeometry(17.6, 1.1, 10, 48)), hx, hy, -4.4);
         // its edge reads by a soft light band where the dish meets the glass (value, no outline)
-        { const gl = new Mesh(flat(new RingGeometry(22, 32, 64)), glowMat('#9FE8FF', 0.16)); gl.position.set(WX(hx), 0.7, WZ(hy)); gl.renderOrder = 9; scene.add(gl); }
+        { const gl = new Mesh(flat(new RingGeometry(22, 32, 64)), glowMat('#9FE8FF', 0.06)); gl.position.set(WX(hx), 0.7, WZ(hy)); gl.renderOrder = 9; scene.add(gl); }
         // the oxygen tap: a flush capsule-shaped lamp in the glass beside it (it lights as the tap does)
         { const q = Lp(HSK + 4, -48), c0 = Math.cos(-EA + Math.PI / 2), s0 = Math.sin(-EA + Math.PI / 2), stad = cleanPoly(roundPoly([[-13, -5], [13, -5], [13, 5], [-13, 5]], 4.8, 8)).map(([u, v]) => [q[0] + u * c0 - v * s0, F4(q[1]) + u * s0 + v * c0]);
           TNKB.tapLamp = LAMPM('#5FE39A', 0.1);
@@ -6565,17 +6528,15 @@ function* createGen(o, CS) {
         TNKB.info.sink = { hole, heading: 16.44, r: +Math.hypot(hole[0] - WC[0], hole[1] - WC[1]).toFixed(1) }; }
       // THE EXIT: a flared drain at the heart, a chrome rolled rim, its bell curving down into a throat 17 across (the ball's), a
       // lit ring down the throat; the water swirls in (a vortex of bubbles round its mouth)
-      { const c = WC, zTop = hAt(WRE) + 2, rTop = WRE + 4, sense = 1;
-        const prof = [new Vector2(17, zTop - 90), new Vector2(17, zTop - 30)]; for (let k = 1; k <= 18; k++) { const t = k / 18; prof.push(new Vector2(17 + (rTop - 17) * (1 - Math.cos(t * Math.PI / 2)), zTop - 30 + 30 * Math.sin(t * Math.PI / 2))); }
-        const m = addM(new LatheGeometry(prof, 64), deepen(new MeshPhysicalMaterial({ map: frostT(3, 1), color: 0x7FC0E8, emissive: new Color('#2F8FD0'), emissiveIntensity: 0.45, roughness: 0.3, clearcoat: 1, side: DoubleSide }))); m.position.set(WX(c[0]), 0, WZ(F4(c[1])));
-        bake(CHROME, flat(new TorusGeometry(rTop + 0.8, 2.6, 14, 64)), c[0], F4(c[1]), zTop + 0.6);
-        bake(GLOWC(1.6), flat(new TorusGeometry(17.4, 1.2, 10, 48)), c[0], F4(c[1]), zTop - 34);
-        { const dm = new Mesh(flat(new CircleGeometry(17, 40)), new MeshBasicMaterial({ color: 0x02060C })); dm.position.set(WX(c[0]), zTop - 70, WZ(F4(c[1]))); scene.add(dm); }
-        for (let arm = 0; arm < 4; arm++) for (let k = 0; k < 9; k++) { const t = k / 9, a = arm * Math.PI / 2 + sense * t * 2.4, r = rTop + 10 - (rTop - 6) * t; bubble(c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r, zTop - 2 - 18 * t * t, 1.5 - 0.8 * t); }
+      { const c = WC, zTop = hAt(WRE) + 2, rTop = WRE + 4;
+        // (REBUILD 2026-12-09: the drawing shows no drain, only the spiral's end: the bell wears the well's picture, the throat
+        // below it the whirlpool's own blue at its heart; the chrome rim, the lit ring and the vortex of bubbles are gone)
+        const bell = [new Vector2(17, zTop - 30)]; for (let k = 1; k <= 18; k++) { const t = k / 18; bell.push(new Vector2(17 + (rTop - 17) * (1 - Math.cos(t * Math.PI / 2)), zTop - 30 + 30 * Math.sin(t * Math.PI / 2))); }
+        const m = addM(planUV(new LatheGeometry(bell, 64)), TNKB.wellArt); m.position.set(WX(c[0]), 0, WZ(F4(c[1])));
+        { const t = new Mesh(new CylinderGeometry(17, 17, 60, 40, 1, true), new MeshBasicMaterial({ color: 0x1F7FC0, side: DoubleSide })); t.position.set(WX(c[0]), zTop - 60, WZ(F4(c[1]))); scene.add(t); }
+        { const dm = new Mesh(flat(new CircleGeometry(17, 40)), new MeshBasicMaterial({ color: 0x17689E })); dm.position.set(WX(c[0]), zTop - 70, WZ(F4(c[1]))); scene.add(dm); }
         inv('hole', c[0], F4(c[1]), 'well drain'); }
-      // bubbles down the channel, on the ball's own spiral (FP.drain's: from r0 at a0, in by a pitch a turn)
-      { const path = []; for (let ph = 0; ; ph += 0.03) { const r = WL.r0 - WL.pitch * ph / (2 * Math.PI); if (r < WRE) break; const a = WL.a0 * D2R + ph; path.push([WC[0] + Math.cos(a) * r, WC[1] + Math.sin(a) * r]); }
-        bubbleTrail(path, 8, 18, (k) => hAt(Math.hypot(path[k][0] - WC[0], path[k][1] - WC[1])) + 8); }
+      // (REBUILD 2026-12-09: no bubbles down the channel: the drawing's well is glass over a painted swirl)
       // THE CUT, the bead, the glass: a circle round the well (its lip 6 thick and half a unit), a chrome bead round it, the glass
       // flush over it; the floor's painting cut there (TNKB.holes); dark far under it
       { const N = Math.round(2 * Math.PI * WCUT / 2), loop = Array.from({ length: N }, (_, i) => { const a = i / N * Math.PI * 2; return [WC[0] + Math.cos(a) * WCUT, WC[1] + Math.sin(a) * WCUT]; });
@@ -6591,7 +6552,15 @@ function* createGen(o, CS) {
             rowB.push([gt.v(WX(SK[0] + ux * tI), -2.6, WZ(SK[1] + uy * tI), 0, -1, 0), gt.v(WX(SK[0] + ux * tO), -2.6, WZ(SK[1] + uy * tO), 0, -1, 0)]); }
           for (let k = 0; k < K; k++) { gt.quad(rowT[k][0], rowT[k][1], rowT[k + 1][1], rowT[k + 1][0]); gt.quad(rowB[k][0], rowB[k][1], rowB[k + 1][1], rowB[k + 1][0]); }
           addM(gt.geo(), new MeshPhysicalMaterial({ color: 0xEAFBFF, transparent: true, opacity: 0.04, roughness: 0.03, clearcoat: 0.5, clearcoatRoughness: 0.02, envMapIntensity: 0.12, depthWrite: false }), 8); }
-        TNKB.holes = (g2, k) => { g2.save(); g2.globalCompositeOperation = 'destination-out'; g2.fillStyle = '#000'; g2.beginPath(); loop.forEach(([x, ly], i) => (i ? g2.lineTo(x * k, ly * k) : g2.moveTo(x * k, ly * k))); g2.closePath(); g2.fill();
+        // (REBUILD 2026-12-09: before the cut, the well's square of the floor's picture is copied for the well's own surfaces
+        // (TNKB.wellArt), the sinkhole's painted ring under the hole darkened to the hole's own shadow)
+        TNKB.holes = (g2, k) => { const [bx, by, bs] = TNKB.wellBox, ky = g2.canvas.height / 1000, wc = cv(512, 512), wg = wc.getContext('2d');
+          wg.drawImage(g2.canvas, bx * k, by * ky, bs * k, bs * ky, 0, 0, 512, 512);
+          { const q = 512 / bs, sx = (FP.sink[0] - bx) * q, sy = (FP.sink[1] - by) * q, gr = wg.createRadialGradient(sx, sy, 0, sx, sy, 21 * q); gr.addColorStop(0, 'rgba(3,8,14,0.8)'); gr.addColorStop(0.45, 'rgba(3,8,14,0.5)'); gr.addColorStop(1, 'rgba(3,8,14,0)'); wg.fillStyle = gr; wg.fillRect(0, 0, 512, 512); }
+          if (TNKB.bankBox && TNKB.bankArt) { const [ax, ay, aw, ah] = TNKB.bankBox, bc = cv(128, Math.round(128 * ah / aw)), bg = bc.getContext('2d'); bg.drawImage(g2.canvas, ax * k, ay * ky, aw * k, ah * ky, 0, 0, bc.width, bc.height);
+            const bt = ctex(bc); bt.anisotropy = maxAniso; const BA = TNKB.bankArt, ob = BA.map; BA.map = bt; BA.emissiveMap = bt; BA.color.set(0xA2A2A2); BA.emissive.set(0xFFFFFF); BA.emissiveIntensity = 0.62; BA.needsUpdate = true; if (ob) ob.dispose(); }
+          const wt = ctex(wc); wt.anisotropy = maxAniso; const WA = TNKB.wellArt, old = WA.map; WA.map = wt; WA.color.set(0xFFFFFF); WA.needsUpdate = true; if (old) old.dispose();
+          g2.save(); g2.globalCompositeOperation = 'destination-out'; g2.fillStyle = '#000'; g2.beginPath(); loop.forEach(([x, ly], i) => (i ? g2.lineTo(x * k, ly * k) : g2.moveTo(x * k, ly * k))); g2.closePath(); g2.fill();
           for (const [x, ly, r] of [[FP.hatch[0], FP.hatch[1], 15.4], [FP.wayIn[0], FP.wayIn[1], 15.4]]) { g2.beginPath(); g2.arc(x * k, ly * k, r * k, 0, Math.PI * 2); g2.fill(); } g2.restore(); };
         { const m = new Mesh(flat(new PlaneGeometry(520, 1000)), new MeshBasicMaterial({ color: 0x05080C })); m.position.set(WX(300), -150, WZ(F4(500))); scene.add(m); } }
       inv('hole', WC[0], F4(WC[1]), 'spiral well (under glass)');
@@ -6602,7 +6571,7 @@ function* createGen(o, CS) {
     // light running round them while the sinkhole is the next shot) ========
     {
       const WC = FP.well.C, R0 = FP.well.R0, rimP = (r0, r1, hb) => roundOpen([[r0, hb], [r0, 1.4], [(r0 + r1) / 2, 2.4], [r1, 1.4], [r1, hb]], 0.9, 5).map(([r, h]) => new Vector2(r, h));
-      lput(MT.steelLt, new LatheGeometry(rimP(R0 - 1, R0 + 4, -0.6), 160).translate(WX(WC[0]), 0, WZ(F4(WC[1]))));
+      lput(std({ color: 0xE4F2FA, emissive: new Color('#9FD8F4'), emissiveIntensity: 0.18, metalness: 0.3, roughness: 0.26 }), new LatheGeometry(rimP(R0 - 1, R0 + 4, -0.6), 160).translate(WX(WC[0]), 0, WZ(F4(WC[1]))));
       lput(MT.steelLt, new LatheGeometry(rimP(FP.sink[2], FP.sink[2] + 4, -3), 48).translate(WX(FP.sink[0]), 0, WZ(F4(FP.sink[1]))));
       TNKB.wellLamps = []; for (let k = 0; k < 24; k++) { const a = 2 * Math.PI * k / 24; TNKB.wellLamps.push(FND.lamp(WC[0] + (R0 + 8) * Math.cos(a), F4(WC[1] + (R0 + 8) * Math.sin(a)), 0.25, { r: 2, col: 'cyan', bezel: 0.8, what: 'well lamp' })); }
       TNKB.wellChase = FND.chase(TNKB.wellLamps, { speed: 5, base: 0.25, gap: 6, on: false });
@@ -6703,7 +6672,7 @@ function* createGen(o, CS) {
     // the sinkhole: its ring breathing while it is the next shot, lit as it takes the ball; Chill-down's count
     const inValve = w.hold === SIM.VALVE || (w.rail === SIM.DRAINL.id && w.rs_ < 40);
     TNKB.valveK = step(TNKB.valveK || 0, inValve ? 1 : part === 'valve' ? 0.3 + 0.55 * br : 0.1, 0.06, 0.3);
-    TNKB.holeMat.emissiveIntensity = 0.3 + 1.6 * TNKB.valveK;
+    TNKB.holeMat.emissiveIntensity = 0.1 + 1.6 * TNKB.valveK;      // (REBUILD 2026-12-09: dim at rest: the drawing's hole is dark)
     if (TNKB.wellChase) { const on = part === 'valve' && !REDUCED; TNKB.wellChase.set(on); if (!on) TNKB.wellLamps.forEach((q, i) => q.set(part === 'valve' ? 1 : i % 4 === 0 ? 0.55 : 0.25)); }
     TNKB.chill.forEach((m, i) => { m.emissiveIntensity = part === 'valve' ? (i < M4m.cnt ? 1.6 : 0.15 + 0.35 * br) : M4m && M4m.passed[0] >= 0 ? 0.9 : 0.05; });
     // the oxygen tap's lamp in the glass by the sinkhole, lit with its canister
