@@ -820,20 +820,39 @@ const SIM = (function () {
     // from every wall and post (nearer, its V with the chute held balls: 517 of 2,124 test drops at (312, 392, 80)), clear of
     // the spillway's drop into the sinkhole (31 from its line), 24 below the OXYGEN label. Every window from a held ball,
     // 0-600 ms: re-aim/PROPOSAL.md.
-    vent: [312, 398, 30, 14],
+    // (REBUILD, 2026-12-09: the spillway moved about 20 right and its foot turns a little more to the right to reach the sinkhole,
+    // so it stood 25.9 from the vent (surface to surface; a ball is 30): 192 of 426 balls dropped at rest round them stuck in
+    // that V. The vent moves 6.5 along its own face's normal, toward the flippers (312, 398 -> 317.6, 401.3), its aim unchanged:
+    // 32.4 clear, none stuck)
+    vent: [317.6, 401.3, 30, 14],
     // the deck's face, the riser to the spillway; the spillway's open edge; the deck's edge round the tank's back and up the slope
-    face: [[500, 140], [466, 150], [430, 168], [392, 188], [352, 206], [310, 224], [274, 240], [252, 250]],
-    spill: [[252, 250], [214, 268]],
-    isl: [[212.5, 273.4], [208.4, 268.4], [203.9, 263.8], [199.1, 259.5], [194.1, 255.6], [188.8, 252], [183.2, 248.8], [177.4, 246], [171.5, 243.5]],
+    // (REBUILD, 2026-12-09, the owner's drawn line, mark 23: redesign/tanks, geometry/tanks.json. THE FILL LANE runs flush along
+    // the deck's front (FP.lane, the owner's stroke as the drawing put it, 3.2 px from it at most), and the face is its outer
+    // lip: this line is 19 out from the lane's middle on the player's side (the lip, 16.5 to 21.5 out, radius 2.5 either side
+    // of it). It moved 23-37 toward the flippers. From the riser's face (x 500) to the spill head (the lane's s 235.5, where it
+    // starts down the spillway))
+    face: [[500, 138.7], [498, 141.7], [494.4, 147], [490.5, 152.4], [486.3, 157.8], [481.8, 163], [477.1, 168], [472.2, 172.7], [467.3, 177.2], [462.3, 181.4], [457.1, 185.5], [451.8, 189.4], [446.4, 193.2], [440.9, 196.8], [435.4, 200.2], [429.7, 203.4], [424.1, 206.5], [418.4, 209.4], [412.7, 212.3], [407, 214.9], [401.3, 217.5], [395.5, 220], [389.7, 222.5], [383.9, 224.8], [378.1, 227], [372.2, 229.2], [366.4, 231.2], [360.6, 233.3], [354.8, 235.2], [349.1, 237.1], [343.4, 239.1], [337.8, 240.9], [332.3, 242.8], [327, 244.8], [321.8, 246.8], [316.7, 248.9], [310.7, 251.6]],
+    // the spill line: across the lane at its head, then down the spillway's inner side (16.5 in) to the deck's back railing
+    // (the side weir). A deck ball over it goes down the spillway from where it crossed (SPILLW at the nearest point). The drawing
+    // walled that side and left the deck's edge behind it a pocket at (214, 263), lower than the spill head: every ball that came
+    // down the deck left of x 293 would have stayed there. So the deck's back railing (isl) runs down to the spillway's side and
+    // the side is open from the head to there, s 235.5 to 296
+    spill: [[310.7, 251.6], [295.2, 219.7], [290.7, 221.9], [284.7, 225.3], [278.8, 229], [273, 233.3], [267.4, 238], [262.2, 243.4], [257.4, 249.2], [253.2, 255.6], [249.6, 262.4], [246, 271.9]],
+    // the deck's back railing, from the weir's foot round the tank's back to the slope (one smooth bend, falling all the way to
+    // the weir: 0.54 at the slope, 0.2 at the weir)
+    isl: [[246, 271.9], [237.2, 269.9], [228.3, 267.5], [219.2, 264.6], [210, 261.3], [200.6, 257.5], [191, 253.3], [181.3, 248.6], [171.5, 243.5]],
     slope: [[171.5, 243.5], [104, 207], [40, 176]],
     riser: [[500, 12], [560, 12], [560, 146], [555.6, 158.8], [548.8, 168.6], [540.3, 174.5], [530, 176.5], [519.7, 174.5], [511.2, 168.6], [504.4, 158.8], [500, 146]],
     lanes: { xs: [247, 297, 347], y: 54, guides: [222, 272, 322, 372], g0: 28, g1: 80 },
-    bottles: [[250, 186, 23], [338, 140, 23], [436, 94, 23]],
+    // (REBUILD: bottle 3 moves 9 left, 436 -> 427, so a ball gets between it and the drop shaft: 33.5 clear)
+    bottles: [[250, 186, 23], [338, 140, 23], [427, 94, 23]],
     // the separation bolts, set into the deck's face (x picks the face's segment; ly is the face's height there, so projecting
     // onto it moves nothing). RE-AIMED with the vent (2026-12-04, sheet P): the left flipper reaches three narrow lanes on the face
     // (about x 282-300, 354-380 and 392-420); bolt 1 slides 21.9 left into the first (was 316, 220), bolt 3 24.9 left into the
     // third (was 442, 163), 40 clear of bolt 2, which stays. Any bolt, left flipper: 39 (8) -> 60 (50) ms; bolt 3 2 (2) -> 35 (33)
-    bolts: [[296, 230], [380, 194], [420, 173]],
+    // (REBUILD: on the new face, the drawing's x. Bolt 1 cannot stay at 296, the face now ends at the spill head (310.7, 251.6):
+    // it stands 11.5 in from that end, its whole width on the face (the drawing put its middle on the corner, at 304.5))
+    bolts: [[321.2, 247], [379.8, 229], [419.9, 211.5]],
     frames: { x: 548, ys: [330, 362, 394] },           // the ring frames: a drop bank on the right wall, facing in
     // THE PUMP: its intake turned 22 degrees to the right flipper, a trough up into its drum (it holds the ball there), the
     // helix once and a half round the tank (radius 72, 100 to 585 degrees, climbing 20 to 104), and its exit down onto the deck
@@ -844,7 +863,9 @@ const SIM = (function () {
     // round the tank's left side, 100 to 215 degrees, 20 to 100 high, and leaves by the same exit onto the deck. The plan is
     // today's points with the full turn between them taken out; the drum, the trough and the exit are as they were)
     pumpMouth: [210, 452, -22], pumpHalf: 24, pumpHold: [178, 404],
-    pump: [[210.0, 452.0, 0.0], [201.8, 431.6, 5.0], [193.5, 411.2, 11.0], [178.0, 404.0, 16.0], [127.5, 400.9, 20.0], [115.4, 397.7, 27.0], [98.7, 389.0, 37.4], [84.8, 376.3, 47.8], [74.7, 360.4, 58.3], [69.1, 342.5, 68.7], [68.3, 323.7, 79.1], [72.3, 305.4, 89.6], [81.0, 288.7, 100.0], [117.4, 250.8, 106.0], [140.0, 228.2, 102.0], [161.2, 207.0, 96.0], [181.0, 187.2, 90.0], [192.3, 175.9, 80.0], [200.8, 167.4, 62.0], [207.9, 160.3, 46.5]],
+    // (REBUILD, 2026-12-09, mark 16, the owner's "revert": the helix is TODAY's again, the two turns round the tank, 100 to 585
+    // degrees, climbing 20 to 104; the drawing drew render3d's own ice run on these points)
+    pump: [[210.0, 452.0, 0.0], [201.8, 431.6, 5.0], [193.5, 411.2, 11.0], [178.0, 404.0, 16.0], [127.5, 400.9, 20.0], [115.4, 397.7, 21.7], [98.7, 389.0, 24.3], [84.8, 376.3, 26.9], [74.7, 360.4, 29.5], [69.1, 342.5, 32.1], [68.3, 323.7, 34.7], [72.3, 305.4, 37.3], [81.0, 288.7, 39.9], [93.7, 274.8, 42.5], [109.6, 264.7, 45.1], [127.5, 259.1, 47.7], [146.3, 258.3, 50.3], [164.6, 262.3, 52.9], [181.3, 271.0, 55.5], [195.2, 283.7, 58.1], [205.3, 299.6, 60.7], [210.9, 317.5, 63.3], [211.7, 336.3, 65.9], [207.7, 354.6, 68.5], [199.0, 371.3, 71.1], [186.3, 385.2, 73.7], [170.4, 395.3, 76.3], [152.5, 400.9, 78.9], [133.7, 401.7, 81.5], [115.4, 397.7, 84.1], [98.7, 389.0, 86.7], [84.8, 376.3, 89.3], [74.7, 360.4, 91.9], [69.1, 342.5, 94.5], [68.3, 323.7, 97.1], [72.3, 305.4, 99.7], [81.0, 288.7, 102.3], [117.4, 250.8, 106.0], [140.0, 228.2, 102.0], [161.2, 207.0, 96.0], [181.0, 187.2, 90.0], [192.3, 175.9, 80.0], [200.8, 167.4, 62.0], [207.9, 160.3, 46.5]],
     // THE FEED LINE: up the right side into the riser, its diverter at the top. (Option B, 2026-12-04: shortened, the owner's
     // "make the orange ramp smaller": its mouth at (412, 372), turned 12 degrees to the left flipper, eased up into the old line
     // at (490, 270); its run across the well is gone. 24 ms of timing off the left flipper, measured.)
@@ -871,7 +892,9 @@ const SIM = (function () {
       [530, 110.9, 96.58], [530, 107.9, 97.11], [530, 104.9, 97.64], [530, 101.9, 98.17], [530, 98.9, 98.7], [530, 95.9, 99.23], [530, 92.9, 99.76], [530, 89.9, 100.29],
       [530, 86.9, 100.82], [530, 83.9, 101.35], [530, 80.9, 101.88], [530, 77.9, 102.41], [530, 74.9, 102.94], [530, 71.9, 103.47], [530, 68.9, 104], [530, 65.9, 104.53],
       [530, 62.9, 105.06], [530, 59.9, 105.59], [530, 56.9, 106.12], [530, 53.9, 106.64], [530, 50.9, 107.17], [530, 47.9, 107.7], [530, 46, 108]],
-    feedMouth: 22, fork: [530, 46],
+    // (REBUILD: the diverter is the drop shaft's port now, on the channel's left side at y 100.5, where the shaft stands in the
+    // riser's face)
+    feedMouth: 22, fork: [530, 100.5],
     // THE FEED CHUTE and THE RISER KICKER (trio-div, 2026-12-08, Space Cadet's division: the way up is a floor chute up the
     // right wall ending in a kicker, as its hyperspace chute). The girder from the mouth to the riser goes. The ball rolls up
     // the floor, walled both sides, on the feed line's own plan and through its own mouth, gate and side rails, on its OWN
@@ -880,31 +903,32 @@ const SIM = (function () {
     // the diverter as before (the deck's way down the tower, or up through the ring at staging). The ring frames stand beside it
     kickCup: [527.6, 196.5],
     kbGateY: 786,                  // (trio-div) the kickbacks' flaps, across the outlanes
-    // THE TOWER DOOR (2026-12-04, the owner's pick for mark A, idea C with 3a's lit hole: "Yes, build 3a"). There is no chute:
-    // set for the deck, the diverter drops the ball through the hole in the channel's floor under its gauge, down inside the
-    // riser (the tower the feed line climbs), and it rolls out of an arched door at the riser's foot (its face, x 500), then 33
-    // across the deck to the same landing, heading and out-only flap as the chute's ((468, 56) at 47). The riser stays a
-    // physics wall (the door is cut in the drawing only); the ride's walls are the same rule as before, R + 4 either side from
-    // where it comes under RAMP_CLEAR over the deck. Its points are the owner's model's (ideas-A/entry, aport-play.js); its
-    // entry still meets the feed line at its fork (RAMP_T.forkS 387.3, at (530, 45.6) at 108.1). Before:
-    // [[530, 46, 108], [510, 46, 104], [494, 48, 88], [480, 52, 54], [468, 56, 47]]
-    // (2026-12-05, a ball never passes through a solid part: the model's line went down slantwise from the hole to the door, and
-    // as it sank into the hole the ball went 5.5 into the girder's inner wall (and on down through the throat's wall and the
-    // riser's top). It now drops STRAIGHT DOWN the middle of the throat (x 530 to 529.6; the throat is 34.2 wide), turns at
-    // the bottom in a quarter round of 14.6, and runs level at 47 into the tunnel at x 515 and out of the door: 1.2 and more
-    // clear of the girder's and the throat's walls, the trapdoors and the tunnel's arch (measured against the drawn faces).
-    // 14 longer: 0.029 s more. Its entry, its last three points, its landing, heading and flap are as before. The model's:
-    // [[530, 46, 108], [525, 45.8, 100], [520, 45.5, 86], [515, 45.3, 70], [510, 45.2, 56], [505, 45.2, 48.5], [499, 45.4, 47], ...])
-    feedDown: (() => { const o = [], zT = 108, zB = 61.6, rr = 14.6, xe = 515;
-      for (let z = zT; z > zB + 1.2; z -= 2.5) o.push([+(530 - 0.4 * (zT - z) / (zT - zB)).toFixed(3), 46, z]);
-      for (let k = 0; k <= 9; k++) { const a = Math.PI / 2 * k / 9; o.push([+(xe + rr * Math.cos(a)).toFixed(3), +(46 - 0.7 * k / 9).toFixed(3), +(zB - rr * Math.sin(a)).toFixed(3)]); }
-      return o.concat([[512.5, 45.3, 47], [510, 45.2, 47], [507.5, 45.2, 47], [505, 45.2, 47], [499, 45.4, 47], [490, 48.6, 47], [479, 52.3, 47], [468, 56, 47]]); })(),
+    // THE DROP SHAFT (REBUILD, 2026-12-09, mark 23, the owner's drawn line: "the drop shaft in the riser's face, the fill lane
+    // along the deck's front, the spillway down to the floor aimed at the sinkhole"). The tower door, its tunnel and its chute
+    // are gone. Set for the deck, the diverter turns the ball out of the channel through the port in its left side, into a
+    // clear glass shaft standing in the riser's face (its middle 2.5 inside it, x 502.5, y 100.5, radius 19, its cap at 117.7);
+    // it falls down the shaft to the deck (46), rolls out of its foot along the fill lane (FP.lane; the lane's line runs straight
+    // out of the shaft's middle) and is let go on the lane at s 27, (480.5, 133.7): clear of the shaft (35 from its middle) and
+    // the riser (19.5). The lane carries it down the deck's front to the spill head and down the spillway: the feed line's
+    // balls go to the sinkhole; the deck (the L O X lanes, the He bottles) is fed by the pump only
+    // (the turn out through the port: a cubic from the fork, heading up the channel, to the shaft's middle, heading across; it
+    // bulges 1.3 up the channel at most, so the ball stays inside the port's glass, 18 round its line)
+    shaft: [502.5, 100.5, 19, 117.7],
+    feedDown: [[530, 100.5, 98.4], [528.96, 99.64, 98.4], [526.2, 99.23, 98.4], [522.22, 99.18, 98.4], [517.56, 99.38, 98.4], [512.74, 99.71, 98.4], [508.27, 100.08, 98.4], [504.69, 100.38, 98.4], [502.5, 100.5, 98.4], [502.5, 100.5, 95.4], [502.5, 100.5, 92.4], [502.5, 100.5, 89.4], [502.5, 100.5, 86.4], [502.5, 100.5, 83.4], [502.5, 100.5, 80.4], [502.5, 100.5, 77.4], [502.5, 100.5, 74.4], [502.5, 100.5, 71.4], [502.5, 100.5, 68.4], [502.5, 100.5, 65.4], [502.5, 100.5, 62.4], [501.2, 102.3, 58.6], [500, 104.1, 58], [498.8, 105.7, 57.1], [497.7, 107.2, 55.8], [496.8, 108.5, 54.2], [496.1, 109.5, 52.4], [495.5, 110.3, 50.4], [495.2, 110.8, 48.2], [495.1, 110.9, 46], [493.5, 113.5, 46], [491.9, 116, 46], [490.3, 118.6, 46], [488.7, 121.1, 46], [487.1, 123.6, 46], [485.5, 126.2, 46], [483.8, 128.7, 46], [482.2, 131.2, 46], [480.5, 133.7, 46]],
+    // THE FILL LANE (mark 23): the owner's stroke as the drawing laid it (geometry/tanks.json main_line.lane_3d, every 6): from
+    // the shaft's foot, flush along the deck's front at 46, to the spill head (s 235.5), then down the spillway to the floor at
+    // (265, 381.9), aimed at the sinkhole. Its half width 16.5; the lip 16.5 to 21.5 out on the player's side
+    lane: [[495.1, 110.9, 46], [491.9, 116, 46], [488.7, 121.1, 46], [485.5, 126.2, 46], [482.2, 131.2, 46], [478.8, 136.1, 46], [475.3, 141, 46], [471.6, 145.7, 46], [467.7, 150.3, 46], [463.6, 154.6, 46], [459.3, 158.8, 46], [454.8, 162.8, 46], [450.2, 166.7, 46], [445.5, 170.4, 46], [440.7, 174, 46], [435.8, 177.4, 46], [430.8, 180.7, 46], [425.6, 183.8, 46], [420.5, 186.8, 46], [415.2, 189.7, 46], [409.9, 192.5, 46], [404.5, 195.1, 46], [399.1, 197.7, 46], [393.6, 200.2, 46], [388.1, 202.5, 46], [382.5, 204.9, 46], [377, 207.1, 46], [371.4, 209.2, 46], [365.7, 211.3, 46], [360.1, 213.3, 46], [354.4, 215.3, 46], [348.7, 217.2, 46], [343, 219.1, 46], [337.4, 221, 46], [331.7, 223, 46], [326, 224.9, 46], [320.4, 227, 46], [314.8, 229.1, 46], [309.2, 231.4, 46], [303.7, 233.9, 46], [298.4, 236.5, 45.6], [293.1, 239.5, 44.7], [288.1, 242.7, 43.3], [283.2, 246.2, 41.5], [278.7, 250.1, 39.4], [274.5, 254.4, 37.1], [270.7, 259, 34.5], [267.4, 264, 31.9], [264.6, 269.4, 29.4], [262.3, 274.9, 27], [260.6, 280.7, 24.9], [259.5, 286.5, 23.1], [258.7, 292.5, 21.7], [258.4, 298.5, 20.7], [258.3, 304.5, 20.1], [258.5, 310.5, 20], [258.7, 316.5, 19.4], [259.1, 322.5, 18.2], [259.5, 328.5, 16.5], [259.9, 334.4, 14.4], [260.4, 340.4, 12.1], [261.1, 346.4, 9.7], [262.1, 352.3, 7.3], [263.3, 358.2, 5], [264.8, 364, 3], [266.6, 369.7, 1.4], [268.5, 375.4, 0.4], [270.3, 380.6, 0]], laneHalf: 16.5, laneTail: 235.5,
     // THE SPILLWAY's chute, from the deck's lowest corner down the tank's right side onto the floor. Until option B it ran into
     // the drain valve's hood at (229, 334), over the plinth's edge. With the hood gone it runs on 55 and sets the ball down clear
     // of the plinth, aimed at the sinkhole: it rolls in at 629, untouched (measured 2026-12-04; aimed straight down it went down
     // the middle, aimed left it glanced off the pump's intake). So the deck still drains into the valve, now in view.
     // `valve` and `hole` are the old hood's: the 3D reads them until it is rebuilt.
-    spillway: [[232, 252, 45], [240, 272, 38], [243, 296, 25], [242, 318, 14], [247, 342, 6], [254, 366, 1], [264, 388, 0]],
+    // (REBUILD: the fill lane's tail, from the spill head (s 235.5) down to the floor: 20 right of where it was; walled both
+    // sides, 16.5 to 21.5 out (FP.spillOut, FP.spillIn: the inner side from the plinth, 5.8 from it at the nearest, on down))
+    spillway: [[302.4, 234.5, 45.9], [297, 237.2, 45.4], [291.9, 240.2, 44.4], [286.8, 243.5, 42.9], [282.1, 247.2, 41], [277.6, 251.1, 38.9], [273.5, 255.5, 36.4], [269.8, 260.3, 33.9], [266.6, 265.3, 31.3], [264, 270.7, 28.8], [261.9, 276.3, 26.4], [260.3, 282.1, 24.4], [259.2, 288, 22.7], [258.6, 294, 21.4], [258.3, 300, 20.5], [258.3, 306, 20.1], [258.5, 312, 19.9], [258.8, 318, 19.2], [259.2, 324, 17.8], [259.6, 330, 16], [260, 335.9, 13.9], [260.5, 341.9, 11.5], [261.3, 347.9, 9.1], [262.4, 353.8, 6.7], [263.7, 359.6, 4.5], [265.2, 365.4, 2.6], [267, 371.1, 1.1], [268.9, 376.8, 0.2], [270.3, 380.6, 0]],
+    spillOut: [[307.2, 253.4], [302.8, 255.8], [298.8, 258.4], [295, 261.1], [291.6, 264], [288.6, 267.1], [286, 270.3], [283.7, 273.7], [281.8, 277.3], [280.3, 281.1], [279.1, 285.2], [278.2, 289.5], [277.7, 294.2], [277.4, 299.1], [277.3, 304.3], [277.4, 309.8], [277.7, 315.4], [278.1, 321.3], [278.4, 327.2], [278.8, 333], [279.3, 338.5], [279.9, 343.7], [280.7, 348.8], [281.8, 353.8], [283.1, 358.8], [284.7, 364], [286.4, 369.2], [288.2, 374.4]],
+    spillIn: [[224.8, 324.6], [240.1, 323.7], [240.5, 329.7], [240.9, 335.9], [241.5, 342.3], [242.3, 349], [243.4, 355.8], [244.8, 362.6], [246.5, 369.1], [248.5, 375.5], [250.5, 381.6], [252.3, 386.9]],
     valve: [240, 380, -15, 24, 50], hole: 16,
     // THE SINKHOLE (option B, 2026-12-04; the owner: "a slight hole with curved edges. To get in you must hit softly. If you hit
     // hard the ball will fly right over the hole"): set in the glass over the spiral well, it takes a ball slower than K.SINK_V.
@@ -2458,14 +2482,12 @@ const SIM = (function () {
     TNK.hood = { mouthR: vp(HW, 0), mouthL: vp(-HW, 0), backR: vp(HW, HL), backL: vp(-HW, HL) };
     TNK.face = PS(FP.face);
     // (option B, 2026-12-04: the hood is gone, and its walls with it; TNK.hood stays for the 3D until it is rebuilt)
-    wall(TNK.face.concat(PS([[258, 268], [260, 296], [255, 318]])), { fl: 0, draw: false, kind: 'face', rad: 3 });
-    // the spillway chute's lower half, down onto the floor (2026-12-04): walled both sides, as the 3D draws it (half width 16),
-    // and a flap across its end that lets the deck's ball out and nothing back up. Option B ran the chute on to the floor and
-    // nothing walled it below y 318: balls on the floor rolled through it, 739 positions in the 3D's sweep, up to 15 deep. The
-    // inner side starts inside the plinth (s 62), so nothing gets between the two. (Thin walls on the drawn sides, 15.5 to 17.5
-    // out: at 13 with radius 3, as the face's wall above, they stood 5 into the ball the chute lets go and threw it on 10)
-    wall([P(255, 318)].concat(railSide(SPILLW, 76, SPILLW.L, 16.5)), { fl: 0, draw: false, kind: 'chute', rad: 1 });
-    wall(railSide(SPILLW, 62, SPILLW.L, -16.5), { fl: 0, draw: false, kind: 'chute', rad: 1 });
+    // (REBUILD, 2026-12-09) the deck's face and the spillway's outer side, one wall from the riser's face to the spillway's end:
+    // the lip's line, 19 out from the lane's middle, radius 2.5 (its face 21.5 out, as drawn; inside, 16.5, the lane's side).
+    // The spillway's inner side, the same, from inside the plinth (5.8 from it at the nearest, s 342) on down, so nothing gets
+    // between the two; and a flap across the end that lets the deck's ball out and nothing back up
+    wall(TNK.face.concat(PS(FP.spillOut)), { fl: 0, draw: false, kind: 'face', rad: 2.5 });
+    wall(PS(FP.spillIn), { fl: 0, draw: false, kind: 'chute', rad: 2.5 });
     gate(SPILLW.X[SPILLW.n - 1], SPILLW.Y[SPILLW.n - 1], SPILLW.t1, 16, 4, 0); GATES[GATES.length - 1].rail = SPILLW.id;
     for (const ly of [304, 420]) { wall([P(560, ly), P(538, ly)], { fl: 0, draw: false, rad: 5, kind: 'frame' }); }
     // the leak targets' bodies (option B): each target stands on a wedge from the side wall, its roof falling 30 degrees from
@@ -2484,12 +2506,14 @@ const SIM = (function () {
     // floor 1, THE FUEL DECK: its railing along the face, round the tank's back and up the slope (the spillway's edge between
     // the face and the tank's back is open: the drop); the L O X lanes' guides; the feed line's chute where it comes down to the
     // deck, walled, a flap across its end (since the tower door, 2026-12-04: from inside the riser, out of its door, to the flap)
-    wall(TNK.face, { fl: 1, draw: false, kind: 'railing', rad: 3 });
+    // (REBUILD: the face's railing is the fill lane's lip, 16.5 to 21.5 out; the deck's side of the lane has no wall)
+    wall(TNK.face, { fl: 1, draw: false, kind: 'railing', rad: 2.5 });
     wall(PS(FP.isl.concat(FP.slope.slice(1))), { fl: 1, draw: false, kind: 'railing', rad: 3 });
     FP.lanes.guides.forEach((x) => { wall([P(x, FP.lanes.g0), P(x, FP.lanes.g1)], { fl: 1, draw: false, rad: 3, kind: 'lane' }); post(x, F4(FP.lanes.g0), 4.4, false, 1); post(x, F4(FP.lanes.g1), 4.4, false, 1); });
-    { const W = K.R + 4, r = FEED_DOWN; let s0 = r.L; for (let i = 0; i < r.n; i++) if (r.Z[i] < FP.deck + K.RAMP_CLEAR) { s0 = r.S[i]; break; }
-      for (const sd of [1, -1]) wall(railSide(r, Math.max(0, s0 - 10), r.L, sd * W), { fl: 1, draw: false, rad: 2 });
-      gate(r.X[r.n - 1], r.Y[r.n - 1], r.t1, W, 4, 1); GATES[GATES.length - 1].rail = r.id; TNK.feedIn = s0; }
+    // (REBUILD) the drop shaft: a glass column standing on the deck, half in the riser's face (the riser is the other half's
+    // wall); the feed line's ball comes down inside it and out along the lane, with nothing to wall: the tower door's chute
+    // and its flap are gone
+    post(FP.shaft[0], F4(FP.shaft[1]), FP.shaft[2], false, 1);
     // the pump's exit where it comes down to the deck: walled, a flap at its end (as the feed line's chute)
     { const W = K.R + 4, r = PUMP; let s0 = r.L; for (let i = r.n - 1; i >= 0; i--) if (r.Z[i] >= FP.deck + K.RAMP_CLEAR) { s0 = r.S[i]; break; }
       for (const sd of [1, -1]) wall(railSide(r, s0, r.L, sd * W), { fl: 1, draw: false, rad: 2 });
@@ -3667,6 +3691,8 @@ const SIM = (function () {
     const u = (s - r.S[lo]) / (r.S[hi] - r.S[lo] || 1);
     return [r.X[lo] + (r.X[hi] - r.X[lo]) * u, r.Y[lo] + (r.Y[hi] - r.Y[lo]) * u, r.Z[lo] + (r.Z[hi] - r.Z[lo]) * u, lo];
   }
+  // the arc length on rail r nearest to the point (x, y) (the plan's distance)
+  function railNear(r, x, y) { let b = 0, bd = 1e18; for (let i = 0; i < r.n; i++) { const d = (r.X[i] - x) ** 2 + (r.Y[i] - y) ** 2; if (d < bd) { bd = d; b = i; } } return r.S[b]; }
   function enterRail(w, r, v) { w.rail = r.id; w.rs_ = 0.5; w.rv = v; w.railT = 0; w.rlat = 0; w.rlm = 0; w.loxBack = false; ev(w, 'rail'); }
   // (fl: the floor it lands on; a rail lets the ball out on its end's floor (fl1) or, rolled back, its mouth's (fl0))
   function release(w, x, y, vx, vy, fl) {
@@ -4046,7 +4072,9 @@ const SIM = (function () {
     // (gym-div) the gym's deck: through the gap at its lowest corner, down the ladder lane
     if (GP.div && w.room === 0 && w.fl === 1 && w.vy > 0) { const [a, b] = GYM.gap; if (crossed(a[0], a[1], b[0], b[1], w.px, w.py, w.x, w.y)) { enterRail(w, LADDER, Math.max(60, w.vy)); w.stats.ladders++; shot(w, 'ladder'); ev(w, 'rail'); return true; } }
     // the fuel tanks' deck: over the spillway's edge, down its chute
-    if (w.room === 4 && w.fl === 1) { const [a, b] = TNK.spill; if (crossed(a[0], a[1], b[0], b[1], w.px, w.py, w.x, w.y) === -1) { enterRail(w, SPILLW, K.SPILL_V); return true; } }
+    // (REBUILD: the spill line is the lane's head and the weir down its inner side; the ball goes down from where it crossed)
+    if (w.room === 4 && w.fl === 1) { const T = TNK.spill; for (let k = 1; k < T.length; k++) { const a = T[k - 1], b = T[k];
+      if (crossed(a[0], a[1], b[0], b[1], w.px, w.py, w.x, w.y) === -1) { enterRail(w, SPILLW, K.SPILL_V); w.rs_ = Math.max(0.5, railNear(SPILLW, w.x, w.y)); return true; } } }
     // saucers: a lit canister or the simulator capsule takes the ball
     for (const s of SAUCERS) {
       if (Math.abs(w.y - s.y) > s.cap || Math.abs(w.x - s.x) > s.cap) continue;
