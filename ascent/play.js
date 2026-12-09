@@ -545,7 +545,25 @@ const SIM = (function () {
     // (its left side at x 100, from 148: with the gap at 148-188 a ball dropping off the deck landed on the hoist lane's left
     // wall, which pushed it into the solid under the wing (the robots' pockets at 188,1336 and 163,1337). The gap is 100-140
     // now, clear of the hoist lane by 30 and of the air line by 40)
-    wing: { x0: 100, gap: 40, y0: 348, y1: 340, d: 340, dx: 308 },
+    wing: { x0: 80, gap: 40, y0: 348, y1: 340, d: 340, dx: 308 },      // (rebuild-pool: x0 80, E6's)
+    // THE REBUILD (2026-12-09, the owner's approved drawing, redesign/pool; its geometry/pool.json). E6, mark 6: the deck's front
+    // edge as ONE fair line, its corners rounded (radius by corner, as drawn): down the wing's left side (out from x 100 to
+    // x 80, onto the air line's inner kerb, the owner's line), round into its foot, up the diagonal and along the old edge to
+    // the ladder. The wing drop is its round corner (e6Gap: from the point nearest the first to the point nearest the second);
+    // the deck's face stands e6Foot out from it on the floor. A ball on the deck that far past it has fallen off (K.WING_DY)
+    e6: { v: [[80, 174], [80, 350], [308, 340], [340, 199.4], [436, 212]], r: [0, 46, 38, 32, 0], gap: [[80, 300], [132, 348]], foot: 7 },
+    // the airlock's lift's flap in the deck: drawn 38 wide (its half: 19), on the old edge's line. It was 28, narrower than a ball
+    liftGate: [[342.4, 199.86], [381.6, 204.74]],      // (its ends found on E6 by their x: a chord 38 long, 34 clear between the walls' round ends)
+    // mark 5: THE POOL, a flush glass floor over deep water filling the marked area (the glass's outline, corners rounded as
+    // drawn); the basin under it poolDepth deep, the capsule (the airlock) standing in it
+    poolEdge: { v: [[515, 229], [515, 404], [499, 524], [444, 646], [300, 656], [196, 622], [91, 478], [86, 382], [319, 382], [354, 229]], r: [34, 170, 150, 58, 700, 56, 140, 40, 40, 34] },
+    poolDepth: 58,
+    // mark 8: the rope from the gym rises under the floor and comes up through a brass hatch above the left sling (the
+    // drawing's, 15 up and left of where the rope ended, clear of the sling's post and its lip), leaving it up and to the
+    // right along the old exit line. Room-local; the rope's run in the gym is GP.ropeW's (joined below the room blocks)
+    ropeHatch: [117, 711, 17, 22],
+    // (deep under the floor until it is inside the hatch's mouth (r 17), then up out of it on the old heading, up and right)
+    ropeIn: [[64, 1000, -24], [78, 960, -26], [92, 880, -28], [100, 800, -30], [103.4, 748.6, -30], [111.9, 725.1, -24], [115.3, 715.7, -14], [117, 711, 0]],
     // the two chutes, floor-level lanes up the side walls with lamps (the bubble tubes' places): the AIR LINE up the left wall
     // into the control booth, the ESCAPE CHUTE up the right wall to the hatch's kicker. Each mouth is on a flipper's cross
     // shot: the air line's on the right flipper's, where the hoist's was; the escape chute's on the left flipper's latest
@@ -1185,6 +1203,11 @@ const SIM = (function () {
   if (typeof process !== 'undefined' && process.env && process.env.ASCENT_GP) Object.assign(GP, JSON.parse(process.env.ASCENT_GP));
   if (typeof process !== 'undefined' && process.env && process.env.ASCENT_EP) Object.assign(EP, JSON.parse(process.env.ASCENT_EP));
   if (typeof process !== 'undefined' && process.env && process.env.ASCENT_TP) Object.assign(TP, JSON.parse(process.env.ASCENT_TP));
+  // (rebuild-pool, mark 8) THE ROPE's last run, in the tank, is the tank's: whatever the gym's rope does in the gym (its points
+  // at the gym's own y 0 and below the gym's top), it then drops inside the cabinet to under the tank's floor and runs on under it
+  // to the brass hatch (TP.ropeIn, the tank's y; the gym's y is 1000 less). It no longer climbs over the left outlane.
+  if (TP.ropeIn && GP.ropeW) { const gym = GP.ropeW.filter((p) => p[1] >= 0), e = gym[gym.length - 1];
+    GP.ropeW = gym.concat([[e[0], e[1] - 2, TP.ropeIn[0][2]]], TP.ropeIn.map(([x, ly, z]) => [x, ly - 1000, z])); }
   if (typeof process !== 'undefined' && process.env && process.env.ASCENT_HP) Object.assign(HP, JSON.parse(process.env.ASCENT_HP));
   if (typeof process !== 'undefined' && process.env && process.env.ASCENT_K) Object.assign(K, JSON.parse(process.env.ASCENT_K));
   const ROCKET_DRAIN = 990;      // in a rocket room a ball this far down the room (in its drain, past the funnel) is lost
@@ -1235,7 +1258,7 @@ const SIM = (function () {
   // body's faces, 0.5 in front of them, so a ball never sinks into it: render3d builds the body from these very walls
   // (HOUSE). Measured: the narrowest gap a ball passes, the curve to the sling's corner, 39.5 -> 34.3 (the ball 30 and
   // the sling's rubber 2: 2.3 to spare); the outlane 48 -> 45 wide. The other rooms keep the thin guide for now.
-  const HOUSE_ROOMS = typeof process !== 'undefined' && process.env && process.env.ASCENT_HOUSE ? JSON.parse(process.env.ASCENT_HOUSE) : [0, 3, 4, 5];      // (gym-1 model, 2026-12-07: the gym gets the house too; gym-div: ASCENT_HOUSE='[4,5]' in node, the tools' copy without it; engines-1 model, 2026-12-07: the engines get the house too)
+  const HOUSE_ROOMS = typeof process !== 'undefined' && process.env && process.env.ASCENT_HOUSE ? JSON.parse(process.env.ASCENT_HOUSE) : [0, 1, 3, 4, 5];      // (gym-1 model, 2026-12-07: the gym gets the house too; gym-div: ASCENT_HOUSE='[4,5]' in node, the tools' copy without it; engines-1 model, 2026-12-07: the engines get the house too; the pool's rebuild, 2026-12-09: the pool too, as its approved drawing has it)
   // THE PADDED INLANE (2026-12-05, the capsule): in the fuel tanks the owner's smooth curve keeps a falling ball's speed, so a
   // flipper held up to catch an inlane ball almost never does (3 of 150; the old sharp corner threw the speed away and 96
   // were caught). The capsule's house has the curve too, and its inlane face is padded, as the couch is: a ball rolling along
@@ -1264,6 +1287,10 @@ const SIM = (function () {
   // with them in). tools: house-drain/ (feednormal.js, tipthrow.js, replay2.js, drain-why-r.js)
   const FEEDS = [];           // (each house's feed: its first wall's place in SEG, and how many)
   const HOUSE_POST = 85, HOUSE_TIP = [88, 770, 3];      // the post's outlane side; its round tip (centre, radius), under the star post
+  // (the pool's rebuild, 2026-12-09: its house's outer face is the drawing's, x 79.5 (pool.json "mark 8: the left house"), so its
+  // post's outlane side stands at 79 and the outlane is the drawing's 55.3; the top closes across to the kit's round tip, under the
+  // lifted plastic; the inlane side, the owner's curve, is the kit's)
+  const housePost = (r) => (r === 1 && TP.poolEdge ? 79 : HOUSE_POST);
   const HOUSE = [];
   // the house's inlane side, left side, room-local: over the post's tip, then the owner's curve, a cubic leaving the tip
   // straight down and meeting the inlane guide's line at x 146 along it (tangent at both ends), then the feed (below)
@@ -1312,7 +1339,7 @@ const SIM = (function () {
         // the side wall to the outlane's floor; the floor and the guide's own back close the outlane (in a house, the post's
         // outlane side, up to its tip)
         wall([S(xw, 0), S(xw, 948)], { kind: 'side', w: 7 });
-        out = house ? [S(xw, 948), S(HOUSE_POST, 948), S(HOUSE_POST, HOUSE_TIP[1])] : [S(xw, 948), S(88, 948), S(88, 826)];
+        out = house ? [S(xw, 948), S(housePost(r), 948), S(housePost(r), HOUSE_TIP[1])].concat(housePost(r) < HOUSE_POST ? [S(HOUSE_POST, HOUSE_TIP[1])] : []) : [S(xw, 948), S(88, 948), S(88, 826)];
         wall(out, { kind: 'outlane', w: 5 });
         post(S(88, 766)[0], S(88, 766)[1], 5);            // the star post at the top of the inlane guide
         OUTLANES.push({ room: r, side, x: S((xw + 88) / 2, 800)[0], y: S(64, 800)[1] });
@@ -2112,14 +2139,20 @@ const SIM = (function () {
   // (pool-div: THE AIRLOCK's LIFT, the airlift's successor: the airlock in the open centre holds the ball, then its kicker
   // sends it under the floor and up through the flap onto the gantry, among the bumpers: a kickout hole between zones, not
   // a ride. Under the floor it is out of sight)
+  // (rebuild-pool: along the drawing's tube under the glass, so the ride is seen: down the airlock's throat into the capsule,
+  // out of its shoulder just under the glass, and up the deck's face through the flap. It was out of sight at z -26)
   const AIRLIFT = rail({ name: 'airlift', flat: true, lift: K.AIRLIFT_V, fl0: 0, fl1: 1,
-    pts: [[300, 500, 0], [300, 492, -20], [306, 460, -26], [322, 390, -26], [340, 320, -26], [354, 262, -26], [360, 232, -20], [362, 216, -2], [362, 204, 24], [362, 194, TP.deck], [TP.lift[0], TP.lift[1], TP.deck]].map(([x, ly, z]) => [x, T1(ly), z]) });
+    // (the drawing's z along its tubes is the tube's centre, the ball's centre: a rail's z is the ball's foot, 15 below it)
+    pts: (TP.poolEdge ? [[300, 500, 0], [300, 496, -24], [303, 484, -42], [309, 461, -51], [317, 426, -42], [325, 390, -37], [333, 355, -35], [340, 320, -34], [348, 285, -34], [356, 250, -34], [360, 232, -32], [362, 216, -14], [362, 200, 12], [362, 185, TP.deck], [TP.lift[0], TP.lift[1], TP.deck]]
+      : [[300, 500, 0], [300, 492, -20], [306, 460, -26], [322, 390, -26], [340, 320, -26], [354, 262, -26], [360, 232, -20], [362, 216, -2], [362, 204, 24], [362, 194, TP.deck], [TP.lift[0], TP.lift[1], TP.deck]]).map(([x, ly, z]) => [x, T1(ly), z]) });
   const FEED = AIRLIFT;      // (the old name: the 3D's chain watches it)
   // (pool-div: THE DIVE drops the ball through the gantry's floor and under the table to the right flipper's lane, where the
   // drain pipe came up before: the glass tank it sank in is gone)
   const PIPE_END = [[470, 712, -8], [490, 738, -4], [494, 754, 0]];
+  // (rebuild-pool: along the drawing's tube, deep under the glass beneath the airlift, out of the basin at its foot and up
+  // under the right lip at the old exit)
   const DIVE = rail({ name: 'dive', flat: true, lift: K.PIPE_V, fl0: 1, fl1: 0,
-    pts: [[TP.dive[0], TP.dive[1], TP.deck]].concat(TP.dive[1] > 260 ? [[TP.dive[0], TP.dive[1] + 14, 28], [TP.dive[0] + 2, TP.dive[1] + 30, 0], [TP.dive[0] + 8, TP.dive[1] + 46, -24], [372, 470, -26]] : [[300, 194, 28], [300, 210, 0], [302, 226, -24], [330, 330, -26], [372, 470, -26]]).concat([[410, 600, -26], [440, 680, -20]]).concat(PIPE_END).map(([x, ly, z]) => [x, T1(ly), z]) });
+    pts: TP.poolEdge ? [[288, 324, TP.deck], [288, 331, 0], [296, 358, -30], [304, 385, -50], [341, 428, -56], [372, 476, -56], [392, 529, -56], [407, 584, -55], [427, 638, -52], [455, 687, -42], [476, 722, -36], [485, 736, -30], [490, 744, -18]].concat([PIPE_END[2]]).map(([x, ly, z]) => [x, T1(ly), z]) : [[TP.dive[0], TP.dive[1], TP.deck]].concat(TP.dive[1] > 260 ? [[TP.dive[0], TP.dive[1] + 14, 28], [TP.dive[0] + 2, TP.dive[1] + 30, 0], [TP.dive[0] + 8, TP.dive[1] + 46, -24], [372, 470, -26]] : [[300, 194, 28], [300, 210, 0], [302, 226, -24], [330, 330, -26], [372, 470, -26]]).concat([[410, 600, -26], [440, 680, -20]]).concat(PIPE_END).map(([x, ly, z]) => [x, T1(ly), z]) });
   // (the drain pipes from the glass tank's outlets: gone with it. Kept as rails, off the table under the floor, so every
   // rail's index stands)
   const PIPES = [0, 1].map((k) => rail({ name: k ? 'pipeR' : 'pipeL', flat: true, lift: K.PIPE_V, fl0: 0, fl1: 0, pts: [[-400 - k * 20, T1(500), -40], [-400 - k * 20, T1(600), -40]] }));
@@ -2221,7 +2254,7 @@ const SIM = (function () {
   }
   // (lacerta-div: the launch pad's gates are built here too, as its model had them: from the wall's line to 88, inset 0, inner 88;
   // G.inset is kept for the drawing, which carries the posts into the walls only where the physics' ends stand off them)
-  function kbGates(room, ly, inset = 1, inner = HOUSE_ROOMS.includes(room) ? HOUSE_POST : 88) {
+  function kbGates(room, ly, inset = 1, inner = HOUSE_ROOMS.includes(room) ? housePost(room) : 88) {
     const y0 = ROOMS[room].y0, out = [];
     KICKS.forEach((Q, k) => { if (Q.room !== room) return; const xw = Q.side === 0 ? ROOMS[room].xl : 600 - ROOMS[room].xr, a = xw + inset, b = inner - inset;
       const cx = Q.side === 0 ? (a + b) / 2 : 600 - (a + b) / 2; gate(cx, y0 + ly, [0, 1], (b - a) / 2, room, 0);
@@ -2233,7 +2266,9 @@ const SIM = (function () {
   // (the tank's line into the hall has none since 2026-12-01: it comes up through a hatch in the floor, and nothing goes back)
   // (the engines' line comes up through a hatch since 2026-12-02, and the fuel tanks' feed line through the capsule's staging
   // hatch: a flap there stood across the cabin floor)
-  for (const r of [GP.div ? ROPE : RAMP_G]) gate(r.X[r.n - 1] + r.t1[0] * 22, r.Y[r.n - 1] + r.t1[1] * 22, r.t1, 22, r.dest);
+  // (the rope has none since the pool's rebuild, 2026-12-09: it comes up through the brass hatch, as the drawing has it; its
+  // flap, 22 past the hatch, made a ball's pocket with the air line's mouth post (143,668))
+  for (const r of [GP.div ? (TP.ropeHatch ? null : ROPE) : RAMP_G]) if (r) gate(r.X[r.n - 1] + r.t1[0] * 22, r.Y[r.n - 1] + r.t1[1] * 22, r.t1, 22, r.dest);
   // and across a solid ramp's low end: a flap that lets the ball out and nothing back in, between its two sides (the
   // loading ramp's end and the orbit's never let the ball out onto the table: theirs is a plain end)
   // (the hall's right side had a roof here from the tank line's exit flap up to the right wall, over the corkscrew's end
@@ -2325,15 +2360,68 @@ const SIM = (function () {
     return out;
   }
   const wingDrop = (x) => (x < WG.x0 || x > WG_D ? 231 : x <= WG.dx ? WG.y0 + K.WING_DY : WG.y0 + K.WING_DY + ((x - WG.dx) * (231 - WG.y0 - K.WING_DY)) / (WG_D - WG.dx));
+  // (rebuild-pool) a polyline's corners rounded: vertex i, if R[i], becomes an arc of that radius tangent to both its edges
+  // (shortened to fit half of either edge), sampled every `step`
+  function filletLine(V, R, closed, step) {
+    const n = V.length, out = [], at = (i) => V[(i + n) % n];
+    for (let i = 0; i < n; i++) {
+      const B = V[i];
+      if ((!closed && (i === 0 || i === n - 1)) || !R[i]) { out.push(B.slice()); continue; }
+      const A = at(i - 1), C = at(i + 1), l1 = Math.hypot(B[0] - A[0], B[1] - A[1]), l2 = Math.hypot(C[0] - B[0], C[1] - B[1]);
+      const u1 = [(B[0] - A[0]) / l1, (B[1] - A[1]) / l1], u2 = [(C[0] - B[0]) / l2, (C[1] - B[1]) / l2], cr = u1[0] * u2[1] - u1[1] * u2[0];
+      const phi = Math.acos(Math.max(-1, Math.min(1, u1[0] * u2[0] + u1[1] * u2[1])));
+      if (phi < 1e-4) { out.push(B.slice()); continue; }
+      let r = R[i], t = r * Math.tan(phi / 2); const lim = 0.5 * Math.min(l1, l2); if (t > lim) { t = lim; r = t / Math.tan(phi / 2); }
+      const sg = cr > 0 ? 1 : -1, P0 = [B[0] - u1[0] * t, B[1] - u1[1] * t], c = [P0[0] - u1[1] * sg * r, P0[1] + u1[0] * sg * r];
+      const a0 = Math.atan2(P0[1] - c[1], P0[0] - c[0]), k = Math.max(2, Math.ceil((r * phi) / step));
+      for (let j = 0; j <= k; j++) { const a = a0 + (sg * phi * j) / k; out.push([c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r]); }
+    }
+    const res = [out[0]];      // (the straights sampled every `step` too)
+    for (let i = 1; i < out.length; i++) { const a = out[i - 1], b = out[i], m = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step);
+      for (let j = 1; j <= m; j++) res.push([a[0] + ((b[0] - a[0]) * j) / m, a[1] + ((b[1] - a[1]) * j) / m]); }
+    return res;
+  }
+  // E6 (mark 6), room-local, every 3 along; the deck's face on the floor (FOOT out from it, away from the deck: on the right as
+  // it runs); the drop gap's two ends (indices); a ball on the deck past it by K.WING_DY has fallen off (wingOut: how far past)
+  const E6 = TP.e6 ? filletLine(TP.e6.v, TP.e6.r, false, 3) : null;
+  const E6N = E6 ? E6.map((p, i) => { const a = E6[Math.max(0, i - 1)], b = E6[Math.min(E6.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; }) : null;
+  const e6Near = (q) => { let b = 0, bd = 1e9; E6.forEach((p, i) => { const d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (d < bd) { bd = d; b = i; } }); return b; };
+  const E6G = E6 ? TP.e6.gap.map(e6Near) : null;
+  // (the pool's edge, mark 5: the glass floor's outline, room-local, every 3 along; drawn only: the ball rolls over the glass)
+  const POOL_EDGE = TP.poolEdge ? filletLine(TP.poolEdge.v, TP.poolEdge.r, true, 3) : null;
+  function wingOut(x, ly) {      // (signed: + on the floor's side of E6, - over the deck)
+    let bd = 1e9, sd = -1e9;
+    for (let i = 1; i < E6.length; i++) { const a = E6[i - 1], b = E6[i], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((x - a[0]) * dx + (ly - a[1]) * dy) / L2));
+      const px = a[0] + u * dx, py = a[1] + u * dy, d = Math.hypot(x - px, ly - py); if (d < bd) { bd = d; sd = (x - px) * -dy + (ly - py) * dx >= 0 ? d : -d; } }
+    return sd;
+  }
+  // (the wing's corner stands on the air line's kerb: between its face and the kerb is a wedge narrower than a ball down to
+  // WEDGE.y, solid under the deck (THE WALLS, below); over it a ball on the deck falls only once it is past that line)
+  const WEDGE = { x: 0, y: 353 };
+  const wingFell = (x, ly) => (ly > 231 && (!E6 || x < 66 || x > 336) ? true : E6 && ly > 174 && x >= 66 && x <= 336 ? (x < WEDGE.x ? ly > WEDGE.y + K.WING_DY : wingOut(x, ly) > K.WING_DY) : false);
   {
     const P = (x, ly) => [x, T1(ly)];
     // floor 0 under the gantry: its underside (its face on the floor), round the wing (the chutes and the hoist pass it on
     // their rails)
+    if (E6) {      // (rebuild-pool) the face along E6, FOOT out from it, from the gantry's underside round the corner and up the diagonal
+      const F = TP.e6.foot, face = E6.map((p, i) => [p[0] + E6N[i][0] * F, p[1] + E6N[i][1] * F]);
+      const i0 = face.findIndex((p) => p[1] >= 216), i1 = face.findIndex((p, i) => i > E6.length / 2 && p[1] <= 216);
+      let run = face.slice(i0, i1 + 1); run[run.length - 1] = [run[run.length - 1][0], 216];
+      // (the wedge between the round corner and the air line's kerb, narrower than a ball above WEDGE.y, closed across there)
+      { const kx = run[0][0], j = run.findIndex((p) => p[1] > 300 && p[0] >= kx + 2.5 + 2 * K.R + 0.5); WEDGE.x = run[j][0];
+        run = run.filter((p, i) => i >= j || p[1] <= 300).slice(); run.splice(run.findIndex((p) => p[0] >= WEDGE.x), 0, [kx, WEDGE.y]); }
+      wall([P(22, 216), P(run[0][0], 216)].concat(run.map(([x, ly]) => P(x, ly)), [P(578, 216)]), { fl: 0, draw: false });
+      TANK_FACE.push(...run);
+      // (mark 8: the brass hatch's lid at the rope's way in stands open, leaning out to the left of the hatch from its hinge at
+      // the ring's edge (x 96) to x 82, 30 high; a ball on the floor meets it as a post along its foot)
+      if (TP.ropeHatch) { const [hx, hy, , ro] = TP.ropeHatch; wall([P(hx - ro - 3, hy - 9), P(hx - ro - 3, hy + 17)], { fl: 0, draw: false, rad: 3 }); }
+    } else {
     wall([P(22, 216), P(WG.x0, 216), P(WG.x0, WG.y0 + 4), P(WG.dx, WG.y1 + 10), P(WG_D, 216), P(578, 216)], { fl: 0, draw: false });
-    TANK_FACE.push([WG.x0, 216], [WG.x0, WG.y0 + 4], [WG.dx, WG.y1 + 10], [WG_D, 216]);
+    TANK_FACE.push([WG.x0, 216], [WG.x0, WG.y0 + 4], [WG.dx, WG.y1 + 10], [WG_D, 216]); }
     // (the slot between the air line's right wall and the wing's left side is closed across at the wing's foot: 32 wide, a ball
     // would go in)
-    { const T = TUBES[0], q = chuteSide(T, T.L, -1).concat(chuteSide(T, T.L, 1)).filter((p) => p[1] > T1(WG.y0 - 30) && p[1] < T1(WG.y0 + 30) && p[0] < WG.x0).sort((a, b) => b[0] - a[0])[0];
+    // (rebuild-pool: the face stands on the air line's kerb now, round the wing's corner; nothing to close)
+    if (!E6) { const T = TUBES[0], q = chuteSide(T, T.L, -1).concat(chuteSide(T, T.L, 1)).filter((p) => p[1] > T1(WG.y0 - 30) && p[1] < T1(WG.y0 + 30) && p[0] < WG.x0).sort((a, b) => b[0] - a[0])[0];
       if (q) wall([[q[0] - 2, T1(WG.y0 + 4)], P(WG.x0, WG.y0 + 4)], { fl: 0, draw: false }); }
     // THE HOIST's lane: a wall either side of the chain from just inside its mouth to where the ramp clears a ball on the
     // floor, closed across there (the ramp's underside); a post at each jamb of the mouth. Above that the floor runs on
@@ -2361,11 +2449,26 @@ const SIM = (function () {
     // ball stopped against)
     const lx = TP.lift[0];
     // (the booth's front runs to its corner post at (116, 170) whatever the wing's left side: from there back to it)
+    const up = [42 / Math.hypot(42, 320), -320 / Math.hypot(42, 320)];      // square to the floor's slope (level, a ball rested on the flap)
+    if (E6) {      // (rebuild-pool) the deck's edge along E6: its left side to the drop gap (the round corner), then from the gap's far end
+      // along the foot and up the diagonal to the flap (38 wide, TP.liftGate), and on along the old edge to the ladder's gap
+      const xAt = (x) => { let b = 0; E6.forEach((p, i) => { if (p[1] < 230 && Math.abs(p[0] - x) < Math.abs(E6[b][0] - x) + (E6[b][1] < 230 ? 0 : 1e9)) b = i; }); return b; };
+      const gA = xAt(TP.liftGate[0][0]), gB = xAt(TP.liftGate[1][0]), G = [E6[gA], E6[gB]];      // (the flap on E6, between the drawn gate's two x)
+      wall([P(22, 150), P(116, 170), P(E6[0][0], 178)].concat(E6.slice(0, E6G[0] + 1).filter((p) => p[1] > 178).map(([x, ly]) => P(x, ly))), { fl: 1, draw: false, rad: 2 });
+      // (over the drop gap's left half the wing's face stands on the air line's kerb: a ball dropping off the corner leftward
+      // meets the face's line there on the deck's level, and falls clear of the kerb, never onto it)
+      { const T = TUBES[0], sides = [1, -1].map((sd) => chuteSide(T, T.L, sd, 2.5).filter((p) => p[1] > T1(286) && p[1] < T1(WEDGE.y + K.WING_DY + 12)));
+        const inner = sides.sort((a, b) => (b.length ? b[0][0] : 0) - (a.length ? a[0][0] : 0))[0];
+        if (inner.length > 1) wall(inner, { fl: 1, draw: false, rad: 2.5 }); }
+      wall(E6.slice(E6G[1], gA + 1).map(([x, ly]) => P(x, ly)), { fl: 1, draw: false, rad: 2 });
+      { const gl = Math.hypot(G[1][0] - G[0][0], G[1][1] - G[0][1]), gn = [(G[1][1] - G[0][1]) / gl, -(G[1][0] - G[0][0]) / gl];      // (square to the chord, pointing up the table)
+        gate((G[0][0] + G[1][0]) / 2, T1((G[0][1] + G[1][1]) / 2), gn, gl / 2, 1, 1); TP.liftAt = [G[0].slice(), G[1].slice()]; }
+      wall(E6.slice(gB).map(([x, ly]) => P(x, ly)), { fl: 1, draw: false, rad: 2 });
+    } else {
     wall((WG.x0 < 116 ? [P(22, 150), P(116, 170), P(WG.x0, 178)] : [P(22, 150), P(116, 170), P(WG.x0, sy(WG.x0))]).concat([P(WG.x0, WG.y0 + 4)]), { fl: 1, draw: false, rad: 2 });
     wall([P(WG_G1, WG.y0), P(WG.dx, WG.y1), P(WG_D, sy(WG_D)), P(lx - 14, sy(lx - 14))], { fl: 1, draw: false, rad: 2 });
-    const up = [42 / Math.hypot(42, 320), -320 / Math.hypot(42, 320)];      // square to the floor's slope (level, a ball rested on the flap)
     gate(lx, T1(sy(lx)), up, 14, 1, 1);
-    wall([P(lx + 14, sy(lx + 14)), P(TP.ladder[0], sy(TP.ladder[0]))], { fl: 1, draw: false, rad: 2 });
+    wall([P(lx + 14, sy(lx + 14)), P(TP.ladder[0], sy(TP.ladder[0]))], { fl: 1, draw: false, rad: 2 }); }
     wall([P(TP.ladder[1], 212), P(484, 204), P(484, 12)], { fl: 1, draw: false });
     wall([P(116, 12), P(116, 92)], { fl: 1, draw: false });
   }
@@ -4346,7 +4449,7 @@ const SIM = (function () {
     w.lastTouch = collide(w);
     trackRoom(w);
     // the gantry's ladder: a ball through its gap drops to the playfield below (the rescue station)
-    if (w.fl === 1 && w.room === 1 && w.y > ROOMS[1].y0 + wingDrop(w.x)) w.fl = 0;      // (pool-div: past the wing's foot too)
+    if (w.fl === 1 && w.room === 1 && wingFell(w.x, w.y - ROOMS[1].y0)) w.fl = 0;      // (pool-div: past the wing's foot too; rebuild-pool: past E6)
     // and the gym's pier: off its front edge, down into the F I T lanes
     if (!GP.div && w.fl === 1 && w.room === 0 && w.y > G1(GP.pier.edge + 16)) w.fl = 0;
     // and the hall's gallery: off its bottom edge by the right wall (the drop), down to the floor
@@ -4566,7 +4669,7 @@ const SIM = (function () {
     DRILLS_T, HATCH_SEG, HATCH_Y, hatchOpen, drillsDoneT, HUNG_BUOY, extraLit, STAGES,
     DRILLS_H, GATE_H, BEACONS, hallOpen, drillsDoneH,
     ROCKET_TOP, ROCKET_DRAIN, RAMP_E, RAMP_T, RAMP_O, RAMPS_R, GATES_R, RCHECKS, R_DRILLS, rocketOpen, drillsDoneR, weight, nextStage, holdBall, heldAt, skipTo,
-    HALL, SIMR, GP, GYM, TRACK, WATCH, VAULT_ID, BAYF, ROPE, LADDER, LOCKER, ROPE_K, MEDBALLS, VAULT_IDS, VAULTB, TP, HP, HOIST, FEED, AIRLIFT, DIVE, PIPES, TUBES, TANK, LOOP, GANTRY, SUITB, TANK_FACE, chuteOff, wingDrop, sy, MISSIONS, EXAM, RANKS, RANK_PER, misPassed, wayEarned, misStep,
+    HALL, SIMR, GP, GYM, TRACK, WATCH, VAULT_ID, BAYF, ROPE, LADDER, LOCKER, ROPE_K, MEDBALLS, VAULT_IDS, VAULTB, TP, HP, HOIST, FEED, AIRLIFT, DIVE, PIPES, TUBES, TANK, LOOP, GANTRY, SUITB, TANK_FACE, chuteOff, wingDrop, wingFell, E6, POOL_EDGE, sy, MISSIONS, EXAM, RANKS, RANK_PER, misPassed, wayEarned, misStep,
     EP, KIT, MULTS, LVL_PTS, SKILL_GAUGE, VALVES, PUMPS, UMB, THROTTLE, FREE_DROP, GAUGES, VENTS_E, RAMP_F, POSTS, pumpOn, stripLit, ventLit, ventTurn,
     ENG, RAMP_E2, CHUTE_E, STACK_HOLE, loxUp, STACK_UP, PIT_PIPE, HATCH_E, PIT_E,
     FP, TNK, CHUTE_ID, FEED_DOWN, PUMP, SPILLW, DRAINL, VALVE, BOLTS, VENT4, BOTTLES, FRAMES, boltLit, TGAUGES, LEAKS,
