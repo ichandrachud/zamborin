@@ -7006,7 +7006,7 @@ function* createGen(o, CS) {
     // (the rebuild, pass 2: THE LOW RINGS, the drawing's chrome rings round the window, the hatch, the port, the irises, the
     // saucers: drawn only, none in the physics, each 2.2 high at most, so the ball is drawn rolling over them (CAPB.liftAt: the
     // height its centre must have over the floor to clear the ring's section, a ball R round)
-    CAPB.lowRings = [];
+    CAPB.lowRings = []; CAPB.satin = std({ color: 0xCFD5DF, metalness: 0.85, roughness: 0.3 });
     const lowRing = (x, y, r0, r1, h, mat, fl) => { const N = 9, prof = [];
       for (let k = 0; k <= N; k++) { const u = k / N, r = r0 + (r1 - r0) * u, z = h * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(2 * u - 1), 4)), 0.5); prof.push([r, Math.max(0.05, z)]); }
       const lg = new LatheGeometry(prof.map(([r, z]) => new Vector2(r, z)).reverse(), Math.max(24, Math.round(r1 * 1.2)));
@@ -7219,7 +7219,7 @@ function* createGen(o, CS) {
           const sg = new GB(); tube3(sg, loop, 0.9, 6, {}); const sm = new Mesh(sg.geo(), new MeshBasicMaterial({ color: new Color('#9FF0FF'), toneMapped: false })); sm.renderOrder = 9; scene.add(sm); }
         for (let k = 0; k < 18; k++) { const a = 2 * Math.PI * k / 18 + 0.1, x = WC[0] + Math.cos(a) * 132, y = WC[1] + Math.sin(a) * 132; litLamp(x, y, -dAt(x, y) + 0.2, 2.6, '#8FE8FF', k % 3 !== 2 ? 1 : 0.35); }
         // the rim: chrome, 150 to 159.5 round, 2.2 high (the drawing's 7, low enough to roll over: a low ring)
-        lowRing(WC[0], WC[1], WR, WCUT + 0.5, 2.2, M.chrome);
+        lowRing(WC[0], WC[1], WR, WCUT + 0.5, 2.2, CAPB.satin);
         inv('guide', WC[0], WC[1] + WR + 4, 'window rim');
       }
       // the Earth's edge: a slim chrome ring lying on the dish where the glass begins
@@ -7690,7 +7690,7 @@ function* createGen(o, CS) {
         scene.add(new Mesh(geo, CAPB.troughMat)); }
       // the curbs, on the physics' (from the mouth's posts round the iris and back), a soft round top 10 high, 2 either side
       { const C0 = [lane(0, HW)].concat(ORB.curb.map(([x, ly]) => [x, F5(ly)]), [lane(0, -HW)]);
-        if (CP.rb) tube(M.chrome, C0.map((q) => [q[0], q[1], 0.5]), 1.3, 8);      // (the rebuild: flush, its edge a slim chrome bead)
+        if (CP.rb) tube(M.chrome, C0.map((q) => [q[0], q[1], -0.2]), 1.3, 8);      // (the rebuild: flush, its edge a slim chrome bead; pass 2: its top 1.1, under the drawing's parts' 1.5)
         else { const g = new GB(); sweepFaces(g, C0, () => pillProf(2, 0, 10), { smooth: true }); lput(MT.tealLt, g.geo());
         tube(M.chrome, C0.map((q) => [q[0], q[1], 10.2]), 0.9, 8); }
         if (!CP.rb) castShadow((c) => { c.lineWidth = 4; c.lineJoin = 'round'; c.beginPath(); C0.forEach((q, i) => (i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]))); c.stroke(); }, 10, 0.4, null, F5(500));
@@ -7772,6 +7772,7 @@ function* createGen(o, CS) {
       const XO = P5(ORB.out);
       shaft(XO, 0, ORB.zEnd - 4, ORB.zEnd + 10 + 2 * R + 1.5, Math.atan2(WC[1] - XO[1], WC[0] - XO[0]));
       CAPB.irisOut = iris(XO, 0.02, 18, 8, '#7FE6FF');
+      if (CP.rb) lowRing(XO[0], XO[1], 17.4, 20.4, 1.8, CAPB.satin);      // (the rebuild, pass 2: the drawing's exit ring, a low ring round the throat)
       CAPB.exitLamps = []; for (let k = 0; k < 10; k++) { const t = k / 10 * Math.PI * 2, q = [XO[0] + Math.cos(t) * 26, XO[1] + Math.sin(t) * 26]; if (Math.hypot(q[0] - WC[0], q[1] - WC[1]) < CAPB.well.cut + 4) continue;
         const o = { x: q[0], y: q[1], h: 0.05, r: 1.9, c: new Color('#7FE6FF'), cur: 0, tgt: 0, k: CAPB.lamps.length, dirty: true }; CAPB.lamps.push(o); CAPB.exitLamps.push(o); inv('lamp', q[0], q[1], 'exit lamp'); }
       CAPB.chevOut = [1.9, 2.8, 3.7].map((f) => { const q = [XO[0] - 0.1 * 18 * f, XO[1] + 18 * f], m = new Mesh(flat(new PlaneGeometry(15, 15)), new MeshBasicMaterial({ map: CHEV, color: new Color('#7FE6FF'), transparent: true, opacity: 0.25, depthWrite: false, toneMapped: false }));
@@ -7801,6 +7802,18 @@ function* createGen(o, CS) {
       // (its wall open toward the line that comes in under the floor: whole, the ball came through it)
       const m = new Mesh(new CylinderGeometry(18.6, 18.6, 46, 32, 1, true, 1.05, Math.PI * 2 - 2.1), MT.darkDS); m.position.set(WX(SH[0]), -23, WZ(SH[1])); scene.add(m);
       const b = new Mesh(flat(new CircleGeometry(18.6, 32)), MT.dark); b.position.set(WX(SH[0]), -45.5, WZ(SH[1])); scene.add(b);
+      if (CP.rb) {
+        // (the rebuild, pass 2: THE STAGING HATCH as drawn: a low chrome ring 18.6 to 26.5 with eight dark rivets on it, the
+        // painting's hatch (its handwheel) as a lid over the hole, opening as the ball comes up (CAPB.hatchK: an iris), fourteen
+        // amber lamps round it, none where the feed strip comes in. No hazard ring, no lid lying beside it)
+        lowRing(SH[0], SH[1], 18.6, 26.5, 2.2, CAPB.satin);
+        for (let k = 0; k < 8; k++) { const a = 2 * Math.PI * k / 8 + 0.39; bake(MT.steelDk, new SphereGeometry(1.3, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), SH[0] + Math.cos(a) * 22.55, SH[1] + Math.sin(a) * 22.55, 2.0); }
+        for (let k = 0; k < 14; k++) { const a = 2 * Math.PI * k / 14; if (Math.abs((((a / D2R - 82) + 180) % 360 + 360) % 360 - 180) < 16) continue; litLamp(SH[0] + Math.cos(a) * 31, SH[1] + Math.sin(a) * 31, 0.1, 2.1, '#FFAB3A', k % 2 ? 1 : 0.5); }
+        const lc = cv(256, 256), lg = lc.getContext('2d'), lt = ctex(lc); lt.anisotropy = maxAniso;
+        const im = ARTIMG('capsule.jpg'); whenLoaded(im, () => { lg.save(); lg.beginPath(); lg.arc(128, 128, 128, 0, 7); lg.clip(); lg.filter = 'saturate(1.25)'; lg.drawImage(im, 556 - 168, 75 - 168, 336, 336, 0, 0, 256, 256); lg.restore(); lt.needsUpdate = true; });
+        CAPB.hatchLid = new Mesh(flat(new CircleGeometry(19.4, 48)), std({ map: lt, roughness: 0.45, metalness: 0.2, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+        CAPB.hatchLid.position.set(WX(SH[0]), 0.15, WZ(SH[1])); scene.add(CAPB.hatchLid);
+      } else {
       { const hm = new Mesh(flat(new RingGeometry(18.2, 24, 48, 1)), std({ map: HAZ_RING, roughness: 0.45, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); hm.position.set(WX(SH[0]), 0.3, WZ(SH[1])); hm.renderOrder = 1; scene.add(hm); }
       put('chrome', placed(flat(new TorusGeometry(18.6, 0.9, 8, 40)), SH[0], SH[1], 0.0));
       for (let k = 0; k < 12; k++) { const an = k / 12 * Math.PI * 2; bake(M.chrome, new CylinderGeometry(1.5, 1.5, 0.5, 10), SH[0] + Math.cos(an) * 26.5, SH[1] + Math.sin(an) * 26.5, 0.55); }
@@ -7809,6 +7822,7 @@ function* createGen(o, CS) {
       bake(MT.bezel, flat(new TorusGeometry(15.6, 0.7, 6, 36)), SH[0] - 44, SH[1] + 6, 0.7);
       bake(MT.yellow, new RoundedBoxGeometry(10, 0.8, 3, 1, 0.3), SH[0] - 44, SH[1] + 6, 0.95);
       bake(MT.steelDk, new RoundedBoxGeometry(4, 0.8, 8, 1, 0.3), SH[0] - 27, SH[1] + 4, 0.5);
+      }
       CAPB.hatchGlow = new Mesh(flat(new PlaneGeometry(70, 70)), glowMat('#FFD25A', 0.1)); CAPB.hatchGlow.position.set(WX(SH[0]), 1.2, WZ(SH[1])); CAPB.hatchGlow.renderOrder = 2; scene.add(CAPB.hatchGlow);
       inv('hole', SH[0], SH[1], 'staging hatch'); inv('guide', SH[0] - 44, SH[1] + 6, 'hatch lid');
     }
@@ -7945,7 +7959,9 @@ function* createGen(o, CS) {
       { const s = SIM.SAUCERS[SIM.DPORT];
         // (the capsule rebuild, mark 19: flush as drawn: its cup, crosshair and amber lamps are the drawn floor's; no hazard ring)
         if (!CP.rb) decal(HOLE, s.x, s.y, s.cap + 0.6);
-        flush(PO(M.chrome.clone()), new RingGeometry(s.cap - 0.2, s.cap + 2.4, 56), s.x, s.y, 0.05);
+        if (CP.rb) { lowRing(s.x, s.y, s.cap - 0.2, s.cap + 5, 1.9, CAPB.satin);
+          for (let k = 0; k < 10; k++) { const a = 2 * Math.PI * k / 10; litLamp(s.x + Math.cos(a) * 26.5, s.y + Math.sin(a) * 26.5, 0.1, 2.3, '#FFAB3A', k % 2 ? 0.5 : 1); } }
+        else flush(PO(M.chrome.clone()), new RingGeometry(s.cap - 0.2, s.cap + 2.4, 56), s.x, s.y, 0.05);
         if (!CP.rb) flush(PO(std({ map: HAZ_RING, roughness: 0.45 })), new RingGeometry(s.cap + 2.4, s.cap + 9, 64, 1), s.x, s.y, 0.04);
         const ringM = PO(LAMPM('#FFB43C', 0.15)); flush(ringM, new RingGeometry(s.cap - 6, s.cap - 3, 40), s.x, s.y, 0.35);
         CAPB.port = { ringM, cur: 0 }; inv('hole', s.x, s.y, 'docking port'); }
@@ -8068,7 +8084,8 @@ function* createGen(o, CS) {
       for (const o of CAPB.exitLamps) o.tgt = kOut; for (const m of CAPB.chevOut) m.material.opacity = 0.12 + 0.8 * kOut;
     }
     // the staging hatch: lit as the ball comes up it
-    { const r = SIM.RAMP_T, up = w.rail === r.id && w.room === 5 && r.L - w.rs_ < 120, fl = g.stageAt != null && w.t - g.stageAt < SIM.K.FLOAT_T && w.room === 5; CAPB.hatchK = step(CAPB.hatchK || 0, up || fl ? 1 : 0, 0.08, 0.5); CAPB.hatchGlow.material.opacity = 0.1 + 0.5 * CAPB.hatchK; }
+    { const r = SIM.RAMP_T, up = w.rail === r.id && w.room === 5 && r.L - w.rs_ < 120, fl = g.stageAt != null && w.t - g.stageAt < SIM.K.FLOAT_T && w.room === 5; CAPB.hatchK = step(CAPB.hatchK || 0, up || fl ? 1 : 0, 0.08, 0.5); CAPB.hatchGlow.material.opacity = 0.1 + 0.5 * CAPB.hatchK;
+      if (CAPB.hatchLid) { const k = 1 - CAPB.hatchK; CAPB.hatchLid.scale.set(k, 1, k); CAPB.hatchLid.visible = k > 0.02; } }
   };
   yield 0.871;
   // ============================================================
