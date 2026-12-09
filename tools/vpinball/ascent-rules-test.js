@@ -16,7 +16,7 @@ if (BREAK && process.env.RULES_BREAK !== 'div') {
   // the gym's gate: no door at all, the two banks lighting each other's lamp, and flips that no longer move the lanes
   K.DOOR = false; S.MISSIONS[0][0].steps[0].n = 3; S.MISSIONS[0][1].steps[1].clock = 1e9; K.EXAM_T_GYM = 1e9; S.STANDS[21][7] = 'mark';
   { const setKeys0 = S.setKeys; S.setKeys = (w, L, R) => { const a = w.g.lanes.slice(), b = w.g.lanesP.slice(); setKeys0(w, L, R); w.g.lanes = a; w.g.lanesP = b; }; }
-  K.KICK_V = 0; K.REPS_SET = 1e9; K.RAMP_FRIC_G = 2000; S.LANE_X[1] = -999; S.PENNANTS[0][5] = -1; S.BANKS[1].ids = [3, 4, 0]; if (S.MARKS) S.MARKS[1] = 2;
+  K.KICK_V = 0; K.KB_V = 0; K.REPS_SET = 1e9; K.RAMP_FRIC_G = 2000; S.LANE_X[1] = -999; S.PENNANTS[0][5] = -1; S.BANKS[1].ids = [3, 4, 0]; if (S.MARKS) S.MARKS[1] = 2;
   // the tank's hatch: no hatch, the suit drill done in one hit, bubbles that never finish, the backstroke flags lighting the pennants' lamp
   // the tank's hatch: no hatch, the suit drill done in one hit, the capsule never done, a lifebuoy that does not light,
   // the suit's boots facing up (struck from below, they do not count), the A I R lanes' R out of the tank
@@ -400,7 +400,9 @@ console.log('the gym\'s furniture');
   for (const O of S.OUTLANES.filter((q) => !S.KIT[q.room])) for (let seed = 1; seed <= 60; seed++) {
     const y0 = S.ROOMS[O.room].y0, xw = O.side ? S.ROOMS[O.room].xr : S.ROOMS[O.room].xl, x0 = O.side ? 526 + (xw - 560) / 2 : 74 + (xw - 40) / 2;
     const w = at(x0, y0 + 780, (seed % 7 - 3) * 5, 120, seed); let crossX = null, inRoom = false;
-    run(w, 4, (q) => { if (q.stats.kicks && q.x > 110 && q.x < 490) inRoom = true; if (q.stats.kicks && crossX === null && q.y > y0 + 840 && q.vy > 0) crossX = q.x; return q.phase !== 'play' || q.room !== O.room; });
+    // (2026-12-09: not a ball the tank's outlane dropped down its drain chute: tankOut puts it at x 300 on its way to the gym, and
+    // this counted it as thrown back into the room: the pool's left kickback brought back 0 of 60 and this said 60)
+    run(w, 4, (q) => { if (q.stats.tkOuts) return true; if (q.stats.kicks && q.x > 110 && q.x < 490) inRoom = true; if (q.stats.kicks && crossX === null && q.y > y0 + 840 && q.vy > 0) crossX = q.x; return q.phase !== 'play' || q.room !== O.room; });
     runs++; kicks += w.stats.kicks ? 1 : 0; across += inRoom ? 1 : 0; neck += w.stats.necks[0]; if (crossX !== null && (crossX < 255 || crossX > 345)) onFlip++;
   }
   ok(kicks === runs && across === runs, 'every outlane ball meets its kickback and is thrown back into the room (' + kicks + ', ' + across + ' of ' + runs + ')');
@@ -1589,6 +1591,65 @@ if (S.DOCKR && S.CP.dramp && S.CP.dramp.land) {
   const r = S.DOCKR, G = S.GATES.find((g) => g.rail === r.id), ex = (G.a[0] + G.b[0]) / 2, ey = (G.a[1] + G.b[1]) / 2; let top = 0;
   for (let s = r.L - 80; s <= r.L + 1e-9; s += 0.05) { const p = S.railPos(r, s), d = (p[0] - ex) * G.n[0] + (p[1] - ey) * G.n[1]; if (Math.abs(d) < K.R) top = Math.max(top, p[2] + K.R + Math.sqrt(K.R * K.R - d * d)); }
   ok(top <= 30.05 && r.Z[r.n - 1] === 0, 'the docking chute lands before its end flap: the ball\'s top under the flap\'s bar ' + top.toFixed(2) + ' (a ball on the floor: 30; the bar 32 high)');
+}
+
+// EVERY OUTLANE'S KICKBACK BRINGS ITS BALL BACK INTO PLAY (2026-12-09, the owner's note 3: "when the ball enters here, the player
+// loses the ball even when it enters for the first time", the fuel tanks' right outlane). In every room, both outlanes: a ball
+// dropped into the outlane (27 ways: three places across it, three speeds, three slants) at ball start, and just after it has come
+// up from the room below by that room's own way up (the launch pad has none: the hall's climb ends the stage, and the pad's first
+// ball is held at its plunger, so its second case is that ball; and after liftoff, when it weighs the burn's 1.3, as in the
+// tanks). Each must be kicked and come out into the room (its middle 110-490 across), and not be lost, dropped to the room below
+// or back down the same outlane before then. Each kick gets its own jitter (w.rs). Before the fix the tanks brought back 11 and 17
+// of 108-114 (the 1.3 g ball fell short of the deflector), the pad after liftoff 11, the pool 0 on the left and 49 on the right
+// (the rope hatch's lid and the star post; the ball went down the drain chute to the gym). Where they come down is told too: on a
+// flipper or an inlane, in the gap between the flippers, or still up in the room 3 s after the kick. (The capsule's 3 s staging
+// float, the ball weighing 0.04 just after it comes up, is not in it: a ball dropped in then comes back about half the time, but
+// 1 in 160 real arrivals reach an outlane in the float; 'arrive' there drops the ball in once the room's own weight is back.
+// fixes/README.md)
+console.log('every outlane\'s kickback brings its ball back into play');
+{
+  const N = ['gym', 'pool', 'hall', 'pad', 'tanks', 'capsule'];
+  const start = (room, seed) => { if (room >= 3) { const w = S.create({ seed, stage: 1 }); S.skipTo(w, room); S.holdBall(w, room); S.setKeys(w, true, false); S.setKeys(w, false, false); return w; }
+    const w = S.create({ seed }); w.phase = 'play'; w.g.inPlay = true; w.rail = -1; w.hold = -1; w.room = room; return w; };
+  const lifted = (seed) => { const w = start(3, seed); w.t += 10; w.g.drillR[0] = [0, 0, 0]; w.g.igniteAt = w.g.liftAt = w.g.gateRAt[0] = w.t - 9; w.g.igniteNoted = w.g.liftNoted = w.g.gateRNoted[0] = true; return w; };
+  const arrive = (room, seed) => { let w;
+    if (room === 1) { w = start(0, seed); w.x = w.px = S.ROPE.X[0]; w.y = w.py = S.ROPE.Y[0]; w.fl = 1; R.enterRail(w, S.ROPE, 300); }
+    else if (room === 2) { w = start(1, seed); w.fl = 1; w.x = w.px = S.RAMP_P.X[0]; w.y = w.py = S.RAMP_P.Y[0]; R.enterRail(w, S.RAMP_P, 420); }
+    else if (room === 3) { w = start(2, seed); S.nextStage(w); S.setKeys(w, true, false); S.setKeys(w, false, false); return w; }
+    else if (room === 4) { w = start(3, seed); S.skipTo(w, 4); const r = S.RAMP_E; w.x = w.px = r.X[0] - r.t0[0] * 50; w.y = w.py = r.Y[0] - r.t0[1] * 50; w.vx = r.t0[0] * 900; w.vy = r.t0[1] * 900; }
+    else { w = start(4, seed); w.g.drillR[1] = [0, 0, 0]; w.g.gateRAt[1] = 0; w.g.gateRNoted[1] = true; R.enterRail(w, S.RAMP_T, 700); w.x = S.RAMP_T.X[0]; w.y = S.RAMP_T.Y[0]; }
+    if (!run(w, 12, (q) => q.room === room && q.rail < 0 && q.hold < 0)) return null;
+    run(w, room === 5 ? 0.1 + K.FLOAT_T + K.UPPER_RAMP : 0.1); return w.room === room && w.phase === 'play' ? w : null; };
+  // one ball into outlane `side` of w0's room: what became of it
+  const drop = (w0, side, d, idx) => {
+    const w = S.clone(w0), room = w.room, y0 = S.ROOMS[room].y0, Q = S.KICKS.find((q) => q.room === room && q.side === side), sg = side ? -1 : 1;
+    w.rs = ((idx + 1) * 2654435761) >>> 0 || 1; w.phase = 'play'; w.rail = -1; w.hold = -1; w.fl = 0; w.at = w.t; w.g.saveUntil = w.g.gymSaveUntil = w.g.climbSaveUntil = -1;
+    w.x = w.px = w.ax = (Q.x0 + Q.x1) / 2 + sg * d[0]; w.y = w.py = w.ay = y0 + 760; w.vx = sg * d[1]; w.vy = d[2];
+    const k0 = w.stats.kicks || 0, t0 = w.stats.tkOuts || 0; let tk = -1, out = false;
+    for (let i = 0; i < HZ * 7; i++) {
+      S.stepOnce(w);
+      if (tk < 0 && (w.stats.kicks || 0) > k0) tk = w.t;
+      if ((w.stats.tkOuts || 0) > t0 || w.phase !== 'play' || w.room !== room) return tk < 0 ? 'never kicked' : out ? 'lost after it came out' : 'fell back';
+      if (tk < 0) continue;
+      if (!out) { if (w.x > 110 && w.x < 490) out = true; else if ((w.stats.kicks || 0) > k0 + 1) return 'fell back'; else if (w.t - tk > 3) return 'never out'; continue; }
+      if (w.t - tk > 3 || w.hold >= 0 || w.rail >= 0) return 'in play';
+      if (w.y - y0 > 840 && w.vy > 0 && w.fl === 0) { const O = S.KICKS.find((q) => q.room === room && w.x > q.x0 && w.x < q.x1); return O ? (O.side === side ? 'same outlane' : 'other outlane') : w.x > 255 && w.x < 345 ? 'gap' : 'flipper'; }
+    }
+    return tk < 0 ? 'never kicked' : 'in play';
+  };
+  const D = []; for (const dx of [-6, 0, 6]) for (const vy of [80, 400, 800]) for (const vx of [-60, 0, 60]) D.push([dx, vx, vy]);
+  const cases = []; for (let r = 0; r < 6; r++) { cases.push([r, 'at ball start', (s) => start(r, s)]); if (r > 0) cases.push([r, r === 3 ? 'after the hall (the next stage\'s new ball)' : 'after coming up', (s) => arrive(r, s)]); if (r === 3) cases.push([r, 'after liftoff', lifted]); }
+  cases.forEach(([room, when, make], ci) => {
+    const T = { back: 0, n: 0, flipper: 0, gap: 0, inPlay: 0, bad: [] }; let made = true;
+    for (const side of [0, 1]) { let w0 = null; try { w0 = make(5 + side); } catch (e) { w0 = null; } if (!w0) { made = false; continue; }
+      // (each case its own jitter: the same 27 balls into the same room at ball start and after coming up would otherwise be
+      // kicked identically, and two rows of the same numbers say nothing about the second)
+      D.forEach((d, i) => { let res; try { res = drop(w0, side, d, ci * 1000 + side * 100 + i); } catch (e) { res = 'threw'; }
+        T.n++; if (res === 'flipper' || res === 'gap' || res === 'in play' || res === 'other outlane') T.back++; else T.bad.push(['L', 'R'][side] + ':' + res);
+        if (res === 'flipper') T.flipper++; else if (res === 'gap') T.gap++; else if (res === 'in play') T.inPlay++; }); }
+    const tally = {}; T.bad.forEach((b) => { tally[b] = (tally[b] || 0) + 1; });
+    ok(made && T.n === 2 * D.length && T.back === T.n, N[room] + ', ' + when + ': ' + T.back + ' of ' + T.n + ' balls dropped into the two outlanes are kicked back into play (' + T.flipper + ' come down on a flipper or an inlane, ' + T.gap + ' in the gap between the flippers, ' + T.inPlay + ' still up in the room)' + (T.bad.length ? '; NOT: ' + JSON.stringify(tally) : '') + (made ? '' : '; the room\'s ball could not be made'));
+  });
 }
 
 console.log('height');

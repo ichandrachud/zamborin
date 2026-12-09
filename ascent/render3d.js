@@ -5124,7 +5124,7 @@ function* createGen(o, CS) {
         for (let i = 0; i < NBT; i++) TANKB.bubs.push({ u: rnd(), x: rnd() - 0.5, z: rnd(), sz: 0.9 + rnd() * 1.6, sp: 0.5 + rnd() * 0.6 }); TANKB.bub = inst; }
       // THE WAYS IN AND OUT (mark 8): the rope's brass hatch (the gym's rope comes up through it under the floor), its lid
       // standing open, leaning out to the left (the physics' post at its foot: play.js); the dive's exit, a brass ring, cyan
-      TANKB.arrive = FND.hatch(TPB.ropeHatch[0], T1(TPB.ropeHatch[1]), 0, { rm: TPB.ropeHatch[2], ro: TPB.ropeHatch[3], metal: 'brass', light: 'warm', depth: 26, rivets: 8, lid: { r: 15, open: 118, hinge: 180 }, cut: true, what: 'rope hatch' });
+      TANKB.arrive = FND.hatch(TPB.ropeHatch[0], T1(TPB.ropeHatch[1]), 0, { rm: TPB.ropeHatch[2], ro: TPB.ropeHatch[3], metal: 'brass', light: 'warm', depth: 26, rivets: 8, lid: { r: TPB.ropeLid ? TPB.ropeLid.r : 15, open: TPB.ropeLid ? TPB.ropeLid.open : 118, hinge: 180 }, cut: true, what: 'rope hatch' });      // (2026-12-09: the lid's size and angle are play.js TP.ropeLid's, the physics' post is the drawn lid; 13 round, not 15, so the pool's left kickback's ball gets out under it)
       TANKB.diveExit = FND.hatch(494, T1(754), 0, { rm: 16.5, ro: 21, metal: 'brass', light: 'cyan', depth: 20, rivets: 0, lid: false, cut: true, what: 'dive exit' });
     }
 
