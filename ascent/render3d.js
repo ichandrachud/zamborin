@@ -7981,7 +7981,7 @@ function* createGen(o, CS) {
       if (CP.rb && SIM.ORBL) {
         const OL = SIM.ORBL, chM = rimShade(std({ color: 0x1A4C9A, roughness: 0.42, metalness: 0.12 }), 0.45), PL = [], ZL = [];
         for (let i = 0, nS = Math.ceil(OL.L / 2); i <= nS; i++) { const q = SIM.railPos(OL, OL.L * i / nS); PL.push([q[0], q[1]]); ZL.push(q[2]); }
-        sweep(chM, PL, (i) => [[-23, ZL[i] - 3], [-23, ZL[i]], [23, ZL[i]], [23, ZL[i] - 3]]);
+        sweep(chM, PL, (i) => [[-27, ZL[i] - 3], [-27, ZL[i]], [27, ZL[i]], [27, ZL[i] - 3]]);      // (pass 2: 27 either side, under the padding's face and the bolster: at 23 a sliver of floor showed between them)
         CAPB.orbLamps = [];
         for (let sv = 24, k = 0; sv < OL.L - 12; sv += 26, k++) { const q = SIM.railPos(OL, sv); CAPB.orbLamps.push(FND.lamp(q[0], q[1], q[2] + 0.9, { r: 2.6, col: 'cyan', v: k % 3 !== 2 ? 1 : 0.4, what: 'raised channel lamp' })); }
         for (const R2 of [CP.rb.rail1, CP.rb.rail2]) { const P = R2.map(P5); sweep(M.chrome, P, () => softProf(2.4, 0, 14));
