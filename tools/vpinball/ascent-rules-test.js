@@ -857,18 +857,24 @@ const capAt = (x, ly, vx, vy, fl) => { const w = rocketAt(5, x, ly, vx, vy); w.g
 { // THE CREW COUCH (2026-12-05): its mouth as wide as it is drawn. A ball crossing it anywhere between the noses rides it to the
   // checklist, carried in along its own line (no jump at the mouth), held inside the inner faces with the faces' slope counted
   const r = S.LIFE, t = r.t0, n = [t[1], -t[0]], y5 = S.ROOMS[5].y0, res = [];
-  for (const off of [-22, -12, 0, 12, 22]) { const w = capAt(r.X[0] + n[0] * off - t[0] * 40, r.Y[0] - y5 + n[1] * off - t[1] * 40, t[0] * 700, t[1] * 700);
+  // (the capsule rebuild, 2026-12-09: the drawn mouth is 60 between its walls, the model's 76 could not pass the smoothness check; a
+  // ball crosses it clean 15 either side of its middle: 0, 6 and 12 off it, and the room at the mouth over 14)
+  const OFFS = S.CP.rb ? [-12, -6, 0, 6, 12] : [-22, -12, 0, 12, 22];
+  for (const off of OFFS) { const w = capAt(r.X[0] + n[0] * off - t[0] * 40, r.Y[0] - y5 + n[1] * off - t[1] * 40, t[0] * 700, t[1] * 700);
     let jump = 0, inside = 0, lastFree = null, rode = false;
     run(w, 6, (q) => { if (q.rail === r.id) { if (!rode && lastFree) jump = Math.hypot(q.x - lastFree[0], q.y - lastFree[1]); rode = true;
         const dx = q.x - r.X[0], dy = q.y - r.Y[0], lat = Math.abs(dx * n[0] + dy * n[1]); if (lat > r.room(q.rs_) + 0.01) inside++; }
       else lastFree = [q.x, q.y]; return q.hold === S.CLIP; });
     res.push([off, rode, w.hold === S.CLIP, +jump.toFixed(2), inside]); }
-  ok(res.every(([, rode, clip, jump, inside]) => rode && clip && jump < 6 && inside === 0) && r.room(0) > 22.5, 'the crew couch: a ball crossing its mouth 0, 12 or 22 off its middle rides to the checklist, carried in along its line, inside the inner faces (' + JSON.stringify(res) + ')'); }
+  ok(res.every(([, rode, clip, jump, inside]) => rode && clip && jump < 6 && inside === 0) && r.room(0) > (S.CP.rb ? 14 : 22.5), 'the crew couch: a ball crossing its mouth ' + (S.CP.rb ? '0, 6 or 12' : '0, 12 or 22') + ' off its middle rides to the checklist, carried in along its line, inside the inner faces (' + JSON.stringify(res) + ')'); }
 { // (and rolled back, it comes out of the mouth where it went in, clear of the noses)
-  const r = S.LIFE, t = r.t0, n = [t[1], -t[0]], y5 = S.ROOMS[5].y0, w = capAt(r.X[0] + n[0] * 20 - t[0] * 30, r.Y[0] - y5 + n[1] * 20 - t[1] * 30, t[0] * 380, t[1] * 380);
+  // (the capsule rebuild: 12 off its middle in its 60 mouth, its noses CP.rb.couch.at up the path)
+  const RC = S.CP.rb ? S.CP.rb.couch : null, OFF = RC ? 12 : 20;
+  const r = S.LIFE, t = r.t0, n = [t[1], -t[0]], y5 = S.ROOMS[5].y0, w = capAt(r.X[0] + n[0] * OFF - t[0] * 30, r.Y[0] - y5 + n[1] * OFF - t[1] * 30, t[0] * 380, t[1] * 380);
   let out = null; run(w, 4, (q) => { if (q.fromRail === r.id && q.rail < 0 && !out) out = [q.x, q.y]; return !!out; });
   const lat = out ? (out[0] - r.X[0]) * n[0] + (out[1] - r.Y[0]) * n[1] : null;
-  ok(out && Math.abs(lat - 20) < 1.5 && r.gate.every((g) => Math.hypot(out[0] - g[0], out[1] - g[1]) > K.R + S.CP.life.nose - 0.01), 'the crew couch: a ball too slow for it rolls back out of its mouth where it went in (' + (lat == null ? 'never' : lat.toFixed(1)) + ' off its middle), clear of the noses'); }
+  const noses = RC ? [1, -1].map((sd) => [r.X[0] + t[0] * RC.at + n[0] * sd * RC.half, r.Y[0] + t[1] * RC.at + n[1] * sd * RC.half]) : r.gate;
+  ok(out && Math.abs(lat - OFF) < 1.5 && noses.every((g) => Math.hypot(out[0] - g[0], out[1] - g[1]) > K.R + (RC ? RC.nose : S.CP.life.nose) - 0.01), 'the crew couch: a ball too slow for it rolls back out of its mouth where it went in (' + (lat == null ? 'never' : lat.toFixed(1)) + ' off its middle), clear of the noses'); }
 { // (its shell stands on the floor from nose to bay: balls thrown at its sides and its noses from the floor never get inside its
   // outer faces, nor under it)
   const r = S.LIFE, t = r.t0, n = [t[1], -t[0]], y5 = S.ROOMS[5].y0; let worst = 1e9, k = 0;
@@ -907,8 +913,10 @@ const capAt = (x, ly, vx, vy, fl) => { const w = rocketAt(5, x, ly, vx, vy); w.g
   run(w, 8, (q) => q.room === 5 && q.rail < 0);
   ok(w.room === 5 && w.fl === 0 && Math.hypot(w.x - S.CP.hatch[0], w.y - S.ROOMS[5].y0 - S.CP.hatch[1]) < 6 && w.vy < -150 && w.g.staged, 'staging: up out of the hatch in the middle of the cabin, toward the window'); }
 { // the upper flipper: on the left wall, on the left button (a ball resting on it, flipped, goes up the room)
-  const i = S.FL.length - 1, w = capAt(92, 506, 0, 0); run(w, 0.25); const a0 = w.fa[i]; S.setKeys(w, true, false); let vy = 0; run(w, 0.25, (q) => { vy = Math.min(vy, q.vy); return false; });
-  ok(S.FL[i].room === 5 && S.FL[i].side === 'L' && Math.abs(w.fa[i] - a0) > 0.3 && vy < -400, 'the upper flipper: on the left wall, on the left button; a ball on it flipped goes up the room (' + vy.toFixed(0) + ')'); }
+  // (the capsule rebuild: its swing the most it turned while pressed: the drawn floor lane takes the flipped ball up the room
+  // fast, out of the flipper's reach, and the flipper falls back before the quarter second is out)
+  const i = S.FL.length - 1, w = capAt(92, 506, 0, 0); run(w, 0.25); const a0 = w.fa[i]; S.setKeys(w, true, false); let vy = 0, sw = 0; run(w, 0.25, (q) => { vy = Math.min(vy, q.vy); sw = Math.max(sw, Math.abs(q.fa[i] - a0)); return false; });
+  ok(S.FL[i].room === 5 && S.FL[i].side === 'L' && sw > 0.3 && vy < -400, 'the upper flipper: on the left wall, on the left button; a ball on it flipped goes up the room (' + vy.toFixed(0) + ')'); }
 { // the guidance stars: struck from any side
   let k = 0; for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) { const id = S.STARS[1], T = S.STANDS[id], w = capAt(T[0] - dx * 40, T[1] - S.ROOMS[5].y0 - dy * 40, dx * 400, dy * 400); run(w, 0.3); if (w.standT[id] > 0) k++; }
   ok(k === 4, 'a guidance star counts from any side (' + k + ' of 4)'); }
@@ -1257,7 +1265,8 @@ console.log('solid ramps');
   // chute), the pad's fuel line one (pad-div: a chute on the floor, walled on the floor), and trio-div the tanks' feed line
   // (a floor chute to a kicker), the hall's loop (the G-lane) and its loading ramp (off the table), and the capsule's
   // docking ramp (the docking port). Four are left on the table)
-  ok(bad.length === 0 && S.RAILS.filter((r) => r.solid && r.X[0] >= 0).length === (S.DOCKR ? 11 : 10) - (DIV ? 2 : 0) - 1 - (S.RAMP_T.chute ? 1 : 0) - (S.LOOP.chute ? 1 : 0) - (S.LOAD.X[0] < 0 ? 1 : 0), (DIV ? '(gym-div: the running track a chute on the floor, the plunger\'s tube walled) ' : '') + 'every ramp (the climbing ramp, the LOX line, the capsule\'s life support ramp and the simulator\'s; the pad\'s fuel line (pad-div), the tanks\' feed line, the hall\'s loop and load and the capsule\'s docking ramp (trio-div) are floor chutes or gone; the hoist, its feed, the lines under the floors and the capsule\'s orbit are lifts) is ' + K.RAMP_CLEAR + ' over the table except at its walled ends' + (bad.length ? ' (low: ' + bad.join(', ') + ')' : '')); }
+  // (the capsule rebuild: the raised channel, the left orbit, a ride walled by the padding and the bolster: one more)
+  ok(bad.length === 0 && S.RAILS.filter((r) => r.solid && r.X[0] >= 0).length === (S.DOCKR ? 11 : 10) + (S.ORBL ? 1 : 0) - (DIV ? 2 : 0) - 1 - (S.RAMP_T.chute ? 1 : 0) - (S.LOOP.chute ? 1 : 0) - (S.LOAD.X[0] < 0 ? 1 : 0), (DIV ? '(gym-div: the running track a chute on the floor, the plunger\'s tube walled) ' : '') + 'every ramp (the climbing ramp, the LOX line, the capsule\'s life support ramp and the simulator\'s; the pad\'s fuel line (pad-div), the tanks\' feed line, the hall\'s loop and load and the capsule\'s docking ramp (trio-div) are floor chutes or gone; the hoist, its feed, the lines under the floors and the capsule\'s orbit are lifts) is ' + K.RAMP_CLEAR + ' over the table except at its walled ends' + (bad.length ? ' (low: ' + bad.join(', ') + ')' : '')); }
 // a ball thrown at a ramp's low end, square to it, from each side that has room: it comes back, never through
 const sideOf = (r, sv) => { const p = S.railPos(r, sv), q = S.railPos(r, sv + 3), a = S.railPos(r, sv - 3), tx = q[0] - a[0], ty = q[1] - a[1], l = Math.hypot(tx, ty); return { p, nx: ty / l, ny: -tx / l }; };
 const clearAt = (x, y, rid) => S.SEG.every((g) => { if (g[5] === -2) return true; const dx = g[2] - g[0], dy = g[3] - g[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - g[0]) * dx + (y - g[1]) * dy) / l2)); return Math.hypot(x - g[0] - t * dx, y - g[1] - t * dy) > K.R + g[6] + 2; })
@@ -1298,11 +1307,34 @@ if (S.DPORT >= 0) {
   const dx = RF.px - P.x, dy = RF.py - P.y, dl = Math.hypot(dx, dy), ux = dx / dl, uy = dy / dl;
   const shoot = (v) => capAt(P.x + ux * 60, P.y - y5 + uy * 60, -ux * v, -uy * v);
   const w = shoot(0.75 * D.vmax), pts = w.g.points; let held = 0, caught = false, out = null, top = false;
-  run(w, 5, (q) => { if (q.hold === S.DPORT) { caught = true; held += 1 / HZ; } else if (caught && !out && q.rail < 0) out = { x: q.x, ly: q.y - y5, vy: q.vy, fl: q.fl }; if (out && q.y - y5 < 125) top = true; return top; });
+  // (the capsule rebuild: the kicker fires it onto the raised channel at its throat (ORBL.kickS), going up; it leaves the channel's top
+  // end on the nose's floor, going right toward the D O C K lanes)
+  const OL = S.ORBL; let rode = null;
+  run(w, 5, (q) => { if (q.hold === S.DPORT) { caught = true; held += 1 / HZ; } else if (OL && caught && rode == null && q.rail === OL.id) rode = { s: q.rs_, v: q.rv }; else if (caught && !out && q.rail < 0) out = { x: q.x, ly: q.y - y5, vx: q.vx, vy: q.vy, fl: q.fl }; if (out && q.y - y5 < 125) top = true; return top; });
   const scored = w.stats.E.dramps === 1 && w.g.points - pts >= K.DRAMP_PTS;
-  ok(caught && held >= 0.3 && scored && out && out.x < 110 && out.vy < 0 && out.fl === 0 && top, 'the docking port: a ball rolled into it on the right flipper\'s line is held ' + held.toFixed(2) + ' s (0.3 or more), scores ' + K.DRAMP_PTS + ', and is fired out of the stowage lane up the left orbit' + (out ? ' (' + out.x.toFixed(0) + ', ' + out.ly.toFixed(0) + ')' : '') + ' and on over the top');
+  ok(caught && held >= 0.3 && scored && out && (OL ? rode && Math.abs(rode.s - OL.kickS) < 20 && rode.v > 0 && out.ly < 60 && out.vx > 0 : out.x < 110 && out.vy < 0) && out.fl === 0 && top, 'the docking port: a ball rolled into it on the right flipper\'s line is held ' + held.toFixed(2) + ' s (0.3 or more), scores ' + K.DRAMP_PTS + ', and is fired ' + (OL ? 'up the raised channel from its throat (' + (rode ? rode.s.toFixed(0) + ' of ' + OL.L.toFixed(0) : 'never') + '), out of its top' : 'out of the stowage lane up the left orbit') + (out ? ' (' + out.x.toFixed(0) + ', ' + out.ly.toFixed(0) + ')' : '') + ' and on over the top');
   const f = shoot(1.6 * D.vmax); let fc = false; run(f, 0.4, (q) => { if (q.hold === S.DPORT) fc = true; return fc; });
   ok(!fc, 'the docking port: a ball faster than ' + D.vmax + ' rolls over it');
+}
+// THE RAISED CHANNEL (the capsule rebuild, 2026-12-09, mark 18: the left orbit's channel climbs to 40 on the wall side): a ball
+// rolled up its mouth fast rides over the top and leaves its top end toward the D O C K lanes; one too slow rolls back out of its
+// mouth onto the floor; a ball rolling into its top end off the nose's floor rides down it and out of its mouth, and one rolling
+// away from the top end is not taken. Each check's predicate is also tried on the other case, which must fail it (its null)
+if (S.ORBL) {
+  console.log('the capsule: the raised channel (the rebuild)');
+  const OL = S.ORBL, y5 = S.ROOMS[5].y0, t0 = OL.t0, e = OL.n - 1, t1 = OL.t1;
+  const ride = (w, secs) => { let on = false, maxZ = 0, out = null;
+    run(w, secs, (q) => { if (q.rail === OL.id) { on = true; maxZ = Math.max(maxZ, S.railPos(OL, q.rs_)[2]); } else if (on && q.rail < 0) { out = { x: q.x, ly: q.y - y5, vx: q.vx, vy: q.vy }; return true; } return false; });
+    return { on, maxZ, out }; };
+  const into = (v) => ride(capAt(OL.X[0] - t0[0] * 10, OL.Y[0] - y5 - t0[1] * 10, t0[0] * v, t0[1] * v), 4);
+  const over = (r) => r.on && r.maxZ >= K.RAMP_CLEAR && !!r.out && r.out.ly < 70 && r.out.vx > 0;
+  const back = (r) => r.on && !!r.out && r.out.ly > 300 && r.out.vy > 0;
+  const fast = into(900), slow = into(480);
+  ok(over(fast) && !over(slow), 'the raised channel: a ball rolled up its mouth at 900 rides over the top (' + fast.maxZ.toFixed(1) + ' high) and leaves its top end going right' + (fast.out ? ' (at ' + fast.out.x.toFixed(0) + ', ' + fast.out.ly.toFixed(0) + ')' : ' (never left it)') + '; one at 480 does not');
+  ok(back(slow) && !back(fast), 'the raised channel: a ball rolled up it at 480 rolls back out of its mouth onto the floor' + (slow.out ? ' (at ' + slow.out.x.toFixed(0) + ', ' + slow.out.ly.toFixed(0) + ', up to ' + slow.maxZ.toFixed(1) + ')' : '') + '; one at 900 does not');
+  const ex = OL.X[e] + t1[0] * 30, ey = OL.Y[e] + t1[1] * 30;
+  const down = ride(capAt(ex, ey - y5, -t1[0] * 300, -t1[1] * 300), 4), away = ride(capAt(ex, ey - y5, t1[0] * 300, t1[1] * 300), 1);
+  ok(back(down) && !away.on, 'the raised channel: a ball rolling into its top end off the nose\'s floor rides down it and out of its mouth' + (down.out ? ' (at ' + down.out.x.toFixed(0) + ', ' + down.out.ly.toFixed(0) + ')' : ' (' + (down.on ? 'never left it' : 'never taken') + ')') + '; one rolling away from it is not taken' + (away.on ? ' (it was)' : ''));
 }
 if (S.DOCKR || S.DPORT < 0) console.log('the capsule: the docking ramp (model B, pass 3)');
 // MODEL B (2026-12-06): a ball rolled into the docking ramp's mouth on its line rides it, scores, and drops off its lip into the

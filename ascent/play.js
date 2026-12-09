@@ -1089,6 +1089,103 @@ const SIM = (function () {
     fans: [[490, 372, 22], [536, 462, 22]], fan3: [538, 322, 18],
     co2: { fins: [], rolls: [[442, 362], [466, 338], [500, 322]], kick: [30, -300] },
     kbGateY: 786 };
+  // THE REBUILD (2026-12-09, the owner's approved drawing, iCloud sketches/2026-12-05-finish-six/redesign/capsule: "Yes, rebuild").
+  // Every line here is the drawing's own (its tools caps.py, read through the rebuild's rbgeo.py), room-local x, y, z over the floor.
+  // MARK 18, the left unit as one moulding: THE BOLSTER (`bolster`, its middle line, `bw` either side) is the stowage guide and the
+  // model's bolster as one piece, carried down to 458 and eased over 48 (within 1.5 of the model's line). On its wall side THE RAISED
+  // CHANNEL, the left orbit: a ride (`orbit`, [x, y, z], its middle between the padding's face and the bolster's), on the floor at its
+  // throat (its mouth across y 468, above the upper flipper's mount; the stowage kicker in it), one eased climb to 40 by y 318, level
+  // over the shoulder, one eased fall to the floor at the bolster's end, where it lets the ball out onto the nose toward the D O C K
+  // lanes; a ball rolling into its top end from the nose rides it down. On the room's side THE FLOOR LANE, inlaid, its inner edge a
+  // low chrome rail (`rail1`, `rail2`, `railW` either side; between them the window's rim). The padding's face (`pad`, the left side
+  // from y 322 to the nose; the right its mirror) eased over 36, within 0.9 of the model's. The upper flipper's mount (`mount`) as
+  // drawn, its corners rounded 8 (its nose 2.1 behind the old sharp point). MARK 19: the docking port's ride under its glass strip
+  // (`transfer`, drawn; the physics still holds the ball KICK_HOLD and fires it from the kicker), the GO lane's edge (`go`, flush,
+  // sunk: its sides run straight from the mouth into the bowl, 40 widening to 56). THE CREW COUCH (`couch`): its walls straight
+  // slabs `bw` wide, the seat `in0` across at the mouth to `in1` at the deck over `inL`, the mouth's noses `nose` round
+  // `half` out, `at` up the path from the mouth (the mouth 60 between the walls: the model's 76 could not pass the smoothness check)
+  CP.rb = { bw: 7, kicker: [68, 440], kickV: 900, railW: 2.4, lipW: 7.5,
+    couch: { in0: 30, in1: 22, inL: 112, bw: 17, nose: 8.5, half: 38.5, at: 8.5 },
+    bolster: [
+        [100, 458], [100, 452.97], [100, 447.93], [100, 442.9], [99.99, 437.87], [99.99, 432.83], [99.99, 427.8], [99.98, 422.77], [99.98, 417.73],
+        [99.98, 412.7], [99.97, 407.66], [99.96, 402.63], [99.96, 397.6], [99.95, 392.56], [99.94, 387.53], [99.93, 382.5], [99.93, 377.46], [99.92, 372.43],
+        [99.91, 367.4], [99.9, 362.36], [99.89, 357.33], [99.88, 352.3], [99.87, 347.26], [99.86, 342.23], [99.85, 337.2], [99.85, 332.16], [99.84, 327.13],
+        [99.83, 322.1], [99.83, 317.06], [99.82, 312.03], [99.81, 306.99], [99.81, 301.96], [99.8, 296.93], [99.8, 291.89], [99.79, 286.86], [99.78, 281.83],
+        [99.78, 276.79], [99.77, 271.76], [99.76, 266.73], [99.76, 261.69], [99.75, 256.66], [99.74, 251.63], [99.73, 246.59], [99.73, 241.56], [99.72, 236.53],
+        [99.72, 231.49], [99.72, 226.46], [99.75, 221.43], [99.84, 216.39], [100.03, 211.36], [100.37, 206.34], [100.88, 201.33], [101.58, 196.35], [102.47, 191.4],
+        [103.55, 186.48], [104.82, 181.61], [106.26, 176.78], [107.85, 172.01], [109.55, 167.27], [111.34, 162.57], [113.21, 157.89], [115.15, 153.25], [117.2, 148.65],
+        [119.37, 144.11], [121.68, 139.64], [124.11, 135.23], [126.67, 130.9], [129.36, 126.64], [132.16, 122.46], [135.08, 118.37], [138.11, 114.34], [141.24, 110.4],
+        [144.47, 106.54], [147.82, 102.78], [151.28, 99.13], [154.87, 95.6], [158.57, 92.19], [162.38, 88.9], [166.3, 85.74], [170.31, 82.7], [174.39, 79.76],
+        [178.54, 76.9], [182.74, 74.14], [187.01, 71.46], [191.34, 68.9], [195.74, 66.46], [200.21, 64.14], [204.75, 61.96], [209.34, 59.91], [214, 58]],
+    pad: [
+        [39.97, 321.79], [40.14, 313.63], [40.37, 305.46], [40.67, 297.3], [41.01, 289.13], [41.41, 280.97], [41.91, 272.82], [42.52, 264.67], [43.28, 256.54],
+        [44.19, 248.42], [45.26, 240.32], [46.47, 232.25], [47.82, 224.19], [49.3, 216.16], [50.93, 208.15], [52.7, 200.18], [54.64, 192.24], [56.73, 184.34],
+        [58.99, 176.49], [61.39, 168.68], [63.93, 160.92], [66.63, 153.21], [69.5, 145.56], [72.56, 137.99], [75.84, 130.5], [79.35, 123.13], [83.12, 115.88],
+        [87.16, 108.78], [91.45, 101.83], [95.99, 95.04], [100.78, 88.42], [105.81, 81.99], [111.07, 75.74], [116.58, 69.7], [122.32, 63.9], [128.3, 58.33],
+        [134.52, 53.03], [140.94, 47.99], [147.56, 43.19], [154.34, 38.64], [161.27, 34.32], [168.37, 30.28], [175.66, 26.58], [183.13, 23.28], [190.77, 20.4],
+        [198.55, 17.92], [206.44, 15.8], [214.44, 14.13], [222.52, 12.95]],
+    orbit: [
+        [66.44, 468, 0], [66.44, 458, 0], [66.44, 453, 0], [66.43, 448, 0], [66.43, 443, 0], [66.43, 438, 0],
+        [66.43, 432.99, 0], [66.42, 427.99, 0], [66.42, 422.99, 0.04], [66.42, 417.99, 0.26], [66.41, 412.99, 0.83], [66.41, 407.98, 1.81],
+        [66.41, 402.98, 3.26], [66.4, 397.98, 5.18], [66.4, 392.98, 7.55], [66.39, 387.98, 10.31], [66.39, 382.97, 13.38], [66.38, 377.97, 16.67],
+        [66.38, 372.97, 20.06], [66.37, 367.97, 23.46], [66.37, 362.96, 26.73], [66.36, 357.96, 29.79], [66.35, 352.95, 32.54], [66.35, 347.94, 34.89],
+        [66.34, 342.93, 36.8], [66.34, 337.92, 38.23], [66.35, 332.92, 39.2], [66.36, 327.91, 39.75], [66.39, 322.9, 39.97], [66.44, 317.89, 40],
+        [66.49, 312.88, 40], [66.56, 307.88, 40], [66.63, 302.87, 40], [66.72, 297.87, 40], [66.82, 292.86, 40], [66.93, 287.86, 40],
+        [67.05, 282.85, 40], [67.18, 277.85, 40], [67.34, 272.84, 40], [67.51, 267.84, 40], [67.72, 262.83, 40], [67.95, 257.83, 40],
+        [68.21, 252.82, 40], [68.5, 247.82, 40], [68.82, 242.81, 40], [69.17, 237.8, 40], [69.55, 232.78, 40], [69.97, 227.71, 40],
+        [70.39, 223.05, 40], [70.95, 217.68, 40], [71.62, 212.07, 40], [72.45, 206.26, 40], [73.44, 200.35, 40], [74.59, 194.43, 40],
+        [75.89, 188.53, 40], [77.34, 182.69, 40], [78.93, 176.91, 40], [80.64, 171.22, 40], [82.45, 165.7, 40], [84.31, 160.39, 40],
+        [86.21, 155.28, 40], [88.16, 150.25, 40], [90.24, 145.19, 40], [92.47, 140.05, 40], [94.86, 134.87, 40], [97.42, 129.71, 40],
+        [100.12, 124.62, 40], [102.98, 119.6, 40], [105.97, 114.67, 40], [109.1, 109.85, 40], [112.34, 105.14, 40], [115.68, 100.56, 40],
+        [119.14, 96.07, 40], [122.75, 91.63, 39.97], [126.53, 87.25, 39.65], [130.48, 82.95, 38.77], [134.59, 78.76, 37.2], [138.84, 74.71, 34.88],
+        [143.22, 70.8, 31.87], [147.71, 67.05, 28.28], [152.27, 63.48, 24.27], [156.84, 60.11, 20.04], [161.41, 56.92, 15.81], [166, 53.87, 11.8],
+        [170.71, 50.89, 8.2], [175.57, 48, 5.17], [180.58, 45.22, 2.84], [185.71, 42.6, 1.26], [190.93, 40.16, 0.37], [196.23, 37.93, 0.04],
+        [201.59, 35.89, 0], [204.78, 34.76, 0]],
+    transfer: [
+        [192, 646], [190.82, 642.14], [189.64, 638.28], [188.46, 634.42], [187.27, 630.56], [186.07, 626.71], [184.86, 622.85], [183.65, 619.01], [182.41, 615.16],
+        [181.17, 611.32], [179.91, 607.49], [178.63, 603.66], [177.33, 599.83], [176.02, 596.02], [174.68, 592.21], [173.33, 588.41], [171.94, 584.61], [170.54, 580.83],
+        [169.11, 577.06], [167.65, 573.29], [166.16, 569.54], [164.64, 565.8], [163.09, 562.07], [161.51, 558.36], [159.9, 554.65], [158.25, 550.97], [156.57, 547.3],
+        [154.85, 543.65], [153.1, 540.01], [151.31, 536.39], [149.48, 532.8], [147.61, 529.22], [145.7, 525.66], [143.76, 522.12], [141.77, 518.61], [139.74, 515.12],
+        [137.67, 511.66], [135.55, 508.22], [133.39, 504.81], [131.18, 501.43], [128.92, 498.08], [126.61, 494.77], [124.24, 491.5], [121.82, 488.27], [119.34, 485.09],
+        [116.79, 481.96], [114.17, 478.88], [111.49, 475.87], [108.74, 472.91], [105.92, 470.03], [103.03, 467.21], [100.07, 464.46], [97.05, 461.78], [93.98, 459.17],
+        [90.85, 456.62], [87.67, 454.13], [84.45, 451.69], [81.2, 449.29], [77.93, 446.93], [74.63, 444.6], [71.32, 442.3], [68, 440]],
+    rail1: [
+        [147, 458], [147, 453.91], [147, 449.83], [147, 445.74], [147, 441.65], [146.99, 437.56], [146.99, 433.48], [146.99, 429.39], [146.99, 425.3],
+        [146.98, 421.21], [146.98, 417.13], [146.98, 413.04], [146.97, 408.95], [146.97, 404.86], [146.96, 400.78], [146.96, 396.69], [146.95, 392.6], [146.94, 388.51],
+        [146.94, 384.43], [146.93, 380.34], [146.92, 376.25], [146.92, 372.16], [146.91, 368.08], [146.9, 363.99], [146.89, 359.9], [146.89, 355.81], [146.88, 351.73],
+        [146.87, 347.64], [146.86, 343.55], [146.86, 339.46], [146.85, 335.38], [146.84, 331.29]],
+    rail2: [
+        [158.55, 171.3], [160.26, 167.53], [162.08, 163.82], [164.01, 160.16], [166.07, 156.58], [168.24, 153.06], [170.53, 149.62], [172.92, 146.25], [175.41, 142.94],
+        [177.98, 139.7], [180.66, 136.55], [183.44, 133.49], [186.34, 130.55], [189.35, 127.71], [192.48, 125], [195.7, 122.41], [199.01, 119.93], [202.38, 117.54],
+        [205.8, 115.21], [209.27, 112.97], [212.79, 110.8], [216.38, 108.74], [220.03, 106.79], [223.74, 104.97], [227.51, 103.26], [231.33, 101.69]],
+    mount: [
+        [25.81, 475.42], [26.24, 473.46], [27.02, 471.62], [28.2, 470], [29.74, 468.73], [31.56, 467.88], [33.52, 467.5], [35.52, 467.63], [37.43, 468.24],
+        [39.15, 469.27], [40.66, 470.57], [42.02, 472.06], [43.28, 473.62], [44.5, 475.2], [45.73, 476.79], [46.96, 478.38], [48.19, 479.96], [49.41, 481.55],
+        [50.65, 483.13], [51.87, 484.71], [53.11, 486.3], [54.33, 487.88], [55.56, 489.47], [56.79, 491.05], [58.01, 492.64], [59.21, 494.25], [60.3, 495.93],
+        [61.19, 497.73], [61.74, 499.65], [61.85, 501.65], [61.49, 503.62], [60.75, 505.48], [59.76, 507.23], [58.62, 508.87], [57.42, 510.49], [56.23, 512.1],
+        [55.03, 513.7], [53.84, 515.32], [52.64, 516.92], [51.44, 518.53], [50.24, 520.14], [49.04, 521.75], [47.84, 523.36], [46.65, 524.97], [45.45, 526.57],
+        [44.25, 528.18], [43.05, 529.79], [41.81, 531.36], [40.45, 532.84], [38.92, 534.13], [37.17, 535.11], [35.25, 535.66], [33.25, 535.72], [31.29, 535.28],
+        [29.51, 534.36], [28.02, 533.03], [26.89, 531.38], [26.17, 529.51], [25.77, 527.55], [25.62, 525.55], [25.58, 523.54], [25.57, 521.54], [25.57, 519.53],
+        [25.57, 517.53], [25.57, 515.52], [25.57, 513.52], [25.57, 511.51], [25.57, 509.5], [25.57, 507.5], [25.57, 505.49], [25.57, 503.49], [25.57, 501.48],
+        [25.57, 499.48], [25.57, 497.47], [25.57, 495.47], [25.57, 493.46], [25.57, 491.45], [25.57, 489.45], [25.57, 487.44], [25.57, 485.44], [25.57, 483.43],
+        [25.57, 481.43], [25.58, 479.42], [25.63, 477.42]],
+    go: [
+        [192.46, 436.98], [192.72, 434], [193.25, 431.05], [194.06, 428.17], [195.17, 425.38], [196.57, 422.74], [198.23, 420.25], [200.16, 417.95], [202.31, 415.87],
+        [204.68, 414.03], [207.22, 412.45], [209.92, 411.14], [212.74, 410.14], [215.64, 409.42], [218.61, 409.03], [221.61, 408.94], [224.59, 409.18], [227.54, 409.72],
+        [230.41, 410.58], [233.17, 411.73], [235.8, 413.17], [238.26, 414.88], [240.52, 416.84], [242.57, 419.02], [244.39, 421.4], [245.98, 423.94], [247.35, 426.6],
+        [248.52, 429.36], [249.51, 432.19], [250.35, 435.07], [251.07, 437.97], [251.71, 440.9], [252.29, 443.84], [252.84, 446.79], [253.38, 449.73], [253.91, 452.68],
+        [254.43, 455.63], [254.96, 458.58], [255.49, 461.53], [256.02, 464.48], [256.55, 467.43], [257.08, 470.38], [257.61, 473.33], [258.14, 476.28], [258.66, 479.23],
+        [259.19, 482.18], [259.72, 485.12], [260.25, 488.07], [260.78, 491.02], [261.31, 493.97], [261.84, 496.92], [262.37, 499.87], [262.9, 502.82], [263.43, 505.77],
+        [263.95, 508.72], [264.48, 511.67], [265.01, 514.62], [265.54, 517.57], [266.07, 520.52], [266.6, 523.47], [267.13, 526.41], [267.66, 529.36], [268.19, 532.31],
+        [268.72, 535.26], [269.25, 538.21], [269.78, 541.16], [270.31, 544.11], [270.83, 547.06], [271.36, 550.01], [271.89, 552.96], [272.41, 555.91], [272.89, 558.86],
+        [273.31, 561.83], [273.56, 564.82], [273.58, 567.81], [273.24, 570.79], [272.49, 573.68], [271.32, 576.44], [269.72, 578.97], [267.75, 581.22], [265.45, 583.13],
+        [262.9, 584.7], [260.17, 585.93], [257.32, 586.87], [254.41, 587.58], [251.45, 588.03], [248.46, 588.2], [245.48, 588.01], [242.55, 587.39], [239.75, 586.34],
+        [237.14, 584.86], [234.81, 582.98], [232.8, 580.77], [231.12, 578.3], [229.74, 575.63], [228.62, 572.86], [227.66, 570.02], [226.8, 567.15], [225.97, 564.27],
+        [225.15, 561.39], [224.33, 558.51], [223.51, 555.62], [222.69, 552.74], [221.88, 549.86], [221.06, 546.98], [220.24, 544.09], [219.42, 541.21], [218.6, 538.33],
+        [217.79, 535.45], [216.97, 532.56], [216.15, 529.68], [215.33, 526.8], [214.52, 523.91], [213.7, 521.03], [212.88, 518.15], [212.07, 515.27], [211.25, 512.38],
+        [210.43, 509.5], [209.61, 506.62], [208.8, 503.74], [207.98, 500.85], [207.16, 497.97], [206.34, 495.09], [205.53, 492.21], [204.71, 489.32], [203.89, 486.44],
+        [203.07, 483.56], [202.25, 480.68], [201.44, 477.79], [200.62, 474.91], [199.81, 472.03], [198.99, 469.15], [198.17, 466.26], [197.35, 463.38], [196.54, 460.5],
+        [195.74, 457.61], [194.96, 454.72], [194.23, 451.81], [193.58, 448.88], [193.06, 445.93], [192.67, 442.96], [192.46, 439.98]] };
   // (tools may try other top halves: ASCENT_CP, a JSON object of CP's keys to replace, read only under Node)
   if (typeof process !== 'undefined' && process.env && process.env.ASCENT_CP) Object.assign(CP, JSON.parse(process.env.ASCENT_CP));
   if (CP.trio) { const T = CP.trio; CP.dock = Object.assign({}, CP.dock, T.dock); CP.thr = T.thr; CP.fans = T.fans; }
@@ -1977,15 +2074,19 @@ const SIM = (function () {
   // (the lane HW either side; at its end a round bowl, its curb BOWL round the iris, so the iris lies in a floor of its own)
   { const d = ORB.d, M = CP.orbit.mouth, HW = CP.orbit.half, BOWL = CP.orbit.bowl, I = ORB.I, Y = (ly) => RY(5, ly), nx = -d[1], ny = d[0], C = [];
     const sB = ORB.sI - Math.sqrt(BOWL * BOWL - HW * HW), P = (s, u) => [M[0] + d[0] * s + nx * u, Y(M[1] + d[1] * s + ny * u)];
+    if (CP.rb) {      // (the rebuild: the drawn edge, its sides straight from the mouth into the bowl; from 30 up the lane, as before)
+      const Gd = CP.rb.go, sOf = (p) => (p[0] - M[0]) * d[0] + (p[1] - M[1]) * d[1], k0 = Gd.findIndex((p) => sOf(p) < 30);
+      for (const p of Gd.slice(k0).concat(Gd.slice(0, k0))) if (sOf(p) >= 30) C.push([p[0], Y(p[1])]);
+    } else {
     for (let s = 30; s < sB; s += 12) C.push(P(s, HW)); C.push(P(sB, HW));
     const f0 = Math.atan2(HW, sB - ORB.sI); for (let k = 0; k <= 24; k++) { const f = f0 - k * 2 * f0 / 24; C.push(P(ORB.sI + Math.cos(f) * BOWL, Math.sin(f) * BOWL)); }
     for (let s = sB; s > 31; s -= 12) C.push(P(s, -HW));
-    C.push(P(30, -HW));
+    C.push(P(30, -HW)); }
     wall(C, { kind: 'curb5', draw: false, rad: 3 }); ORB.curb = C.map(([x, y]) => [x, y - ROOMS[5].y0]); }
   // THE LIFE SUPPORT RAMP (the capsule's start shot): off the left flipper, up onto the bay's deck to the checklist; THE VENT's
   // wire: from the hole in the bay's corner down the right wall into the right inlane
   const LIFE = (() => { const L = CP.life, d = [Math.sin(L.a * Math.PI / 180), -Math.cos(L.a * Math.PI / 180)], M = L.mouth, Y = (ly) => RY(5, ly);
-    return rail({ name: 'life', mouth: L.half, skirtIn: L.flareL, skirtW: 24, fl0: 0, fl1: 1, pts: [[M[0], Y(M[1]), 0], [M[0] + d[0] * 30, Y(M[1] + d[1] * 30), 19], [M[0] + d[0] * 60, Y(M[1] + d[1] * 60), 39], [M[0] + d[0] * 84, Y(M[1] + d[1] * 84), CP.deck + 0.3], [M[0] + d[0] * 108, Y(M[1] + d[1] * 108), CP.deck + 0.5]] }); })();
+    return rail({ name: 'life', mouth: CP.rb ? CP.rb.couch.half : L.half, skirtIn: L.flareL, skirtW: 24, fl0: 0, fl1: 1, pts: [[M[0], Y(M[1]), 0], [M[0] + d[0] * 30, Y(M[1] + d[1] * 30), 19], [M[0] + d[0] * 60, Y(M[1] + d[1] * 60), 39], [M[0] + d[0] * 84, Y(M[1] + d[1] * 84), CP.deck + 0.3], [M[0] + d[0] * 108, Y(M[1] + d[1] * 108), CP.deck + 0.5]] }); })();
   // (2026-12-05: its path level with the deck from 84 on, where it was 43, 1 under it: a ball crossing the bay's face sank 0.7 into
   // the deck's edge)
   // THE CREW COUCH's faces (CP.life), the 3D's to draw and the physics' own: inW the inner face's half width, bw the bolsters',
@@ -2001,6 +2102,10 @@ const SIM = (function () {
     LIFE.inW = (sv) => L.inW + L.flare * (1 - sst(0, L.flareL, sv));
     LIFE.bw = (sv) => L.bw[0] + (L.bw[1] - L.bw[0]) * sst(0.25, 0.85, sv / faceS);
     LIFE.outW = (sv) => LIFE.inW(sv) + LIFE.bw(sv) + L.shell;
+    // (the rebuild, CP.rb.couch: its walls straight slabs, the seat narrowing evenly from in0 at the mouth to in1 at inL; the
+    // mouth's noses `at` up the path, `half` out, `nose` round: the mouth 60 between the walls)
+    const RC = CP.rb ? CP.rb.couch : null;
+    if (RC) { LIFE.inW = (sv) => RC.in0 - (RC.in0 - RC.in1) * Math.max(0, Math.min(1, sv / RC.inL)); LIFE.bw = () => RC.bw - 3; LIFE.outW = (sv) => LIFE.inW(sv) + RC.bw; LIFE.rc = RC; }      // (its bolster RC.bw - 3, the shell's 3 round it: the 3D's)
     LIFE.dish = (sv) => L.dish * sst(0, 60, sv);      // (in over 60: where it deepened faster, a ball off the middle met the seat rising ahead of it)
     // a riding ball's offset across the couch: carried on along its own line from where it crossed the mouth (off, slope m per
     // unit of path), held inside the inner face, eased to the middle by lowIn (where the old ramp's walls began to close on it)
@@ -2010,7 +2115,7 @@ const SIM = (function () {
     const RMS = 0.5, RM = [], PL = (sv) => { const p = railPos(LIFE, Math.max(0, sv)); return Math.hypot(p[0] - LIFE.X[0], p[1] - LIFE.Y[0]) + Math.min(0, sv); };
     for (let k = 0; k * RMS <= LIFE.L + RMS; k++) { const sv = k * RMS, p0 = PL(sv); let m = 1e9;
       for (let q = sv - 2 * K.R; q <= sv + 2 * K.R; q += 0.25) { const e = PL(q) - p0; if (Math.abs(e) >= K.R) continue;
-        const f = q >= 0 ? LIFE.inW(q) : -q < L.nose ? L.half - Math.sqrt(L.nose * L.nose - q * q) : 1e9; m = Math.min(m, f - Math.sqrt(K.R * K.R - e * e)); }
+        const f = q >= 0 ? LIFE.inW(q) : RC ? 1e9 : -q < L.nose ? L.half - Math.sqrt(L.nose * L.nose - q * q) : 1e9; m = Math.min(m, f - Math.sqrt(K.R * K.R - e * e)); }
       RM.push(m); }
     LIFE.room = (sv) => { const k = Math.max(0, Math.min(RM.length - 2, Math.floor(sv / RMS))), u = Math.max(0, Math.min(1, sv / RMS - k)); return RM[k] + (RM[k + 1] - RM[k]) * u; };
     LIFE.lat = (off, m, sv) => { const room = LIFE.room(sv); return Math.max(-room, Math.min(room, off + m * sv)) * (1 - sst(0, LIFE.lowIn, sv)); };
@@ -2019,12 +2124,28 @@ const SIM = (function () {
     for (const sd of [1, -1]) {
       const C = []; let inB = 0;      // (on into the bay's face 6, its wall)
       for (let i = 0; i < LIFE.n; i++) { const sv = LIFE.S[i], q = nrm(i), o = sd * (LIFE.outW(sv) - 2), x = LIFE.X[i] + q[0] * o, y = LIFE.Y[i] + q[1] * o;
+        if (RC && sv < RC.at) continue;      // (the rebuild: the wall's outer face begins at its nose)
         C.push([x, y]); if (inPoly(x, y - ROOMS[5].y0, BAYC) && ++inB >= 3) break; }
       wall(C, { fl: 0, draw: false, kind: 'couch', rad: 2 });
-      post(LIFE.gate[sd > 0 ? 0 : 1][0], LIFE.gate[sd > 0 ? 0 : 1][1], L.nose, false, 0);
+      if (RC) { const q = nrm(0), t = [LIFE.X[1] - LIFE.X[0], LIFE.Y[1] - LIFE.Y[0]], tl = Math.hypot(t[0], t[1]); post(LIFE.X[0] + t[0] / tl * RC.at + q[0] * sd * RC.half, LIFE.Y[0] + t[1] / tl * RC.at + q[1] * sd * RC.half, RC.nose, false, 0); }
+      else post(LIFE.gate[sd > 0 ? 0 : 1][0], LIFE.gate[sd > 0 ? 0 : 1][1], L.nose, false, 0);
     }
   }
   const VENTR = rail({ name: 'vent5', noSkirt: true, fl0: 1, fl1: 0, pts: CP.ventWire.map(([x, ly, z]) => [x, RY(5, ly), z]) });
+  // THE REBUILD's RAISED CHANNEL (2026-12-09, mark 18; CP.rb.orbit): the left orbit as a ride, its floor the drawing's, as drawn
+  // (flat: rail() leaves its heights alone; its sides are the padding and the bolster, walls already, so it needs none of its
+  // own, and its top end none: noOut). In at its mouth across the throat going up; the stowage kicker in its throat fires the
+  // docking port's ball onto it at kickS; out at its top end onto the nose's floor, on toward the D O C K lanes (railEnd); and a
+  // ball rolling into that end from the nose rides it down (orbLTop: across `top`, R + 1 out past the end, going in), out of its
+  // mouth onto the upper flipper (railBack). solid: a ball that rolls back out of its mouth rides again as it re-crosses it, as
+  // at a solid ramp's (on the table it would be inside the channel)
+  const ORBL = CP.rb ? (() => { const r = rail({ name: 'orbitL', mouth: 26.5, flat: true, noOut: true, smooth: false, fl0: 0, fl1: 0, pts: CP.rb.orbit.map(([x, ly, z]) => [x, RY(5, ly), z]) });
+    r.solid = true; r.lowIn = r.L; r.lowOut = 0;      // (its low stretches, walled by the padding and the bolster: from its mouth up to where it clears a ball on the table, and from there at the top on)
+    for (let i = 0; i < r.n; i++) if (r.Z[i] >= K.RAMP_CLEAR) { r.lowIn = Math.min(r.lowIn, r.S[i]); r.lowOut = Math.max(r.lowOut, r.S[i]); }
+    const k = CP.rb.kicker; let bs = 0, bd = 1e9; for (let i = 0; i < r.n; i++) { const dd = Math.hypot(r.X[i] - k[0], r.Y[i] - RY(5, k[1])); if (dd < bd) { bd = dd; bs = r.S[i]; } } r.kickS = bs;
+    const e = r.n - 1, nx = r.t1[1], ny = -r.t1[0], hw = 20, ox = r.X[e] + r.t1[0] * (K.R + 1), oy = r.Y[e] + r.t1[1] * (K.R + 1);
+    r.top = [[ox + nx * hw, oy + ny * hw], [ox - nx * hw, oy - ny * hw]];
+    return r; })() : null;
   const RAMPS_R = [RAMP_E, RAMP_T, RAMP_O];
   RAMP_G.dest = 1; RAMP_P.dest = 2; RAMP_E.dest = 4; RAMP_E2.dest = 4; RAMP_T.dest = 5;
   const RAMPS = [RAMP_G, RAMP_P, RAMP_E, RAMP_T];
@@ -2135,6 +2256,7 @@ const SIM = (function () {
     for (const sd of [1, -1]) { const C = []; for (let i = 0; i < r.n && r.S[i] <= r.skirtIn + 1e-6; i++) C.push(railSide(r, r.S[i], r.S[i], sd * (r.outW(r.S[i]) - 1.5))[0]); wall(C, { fl: 0, draw: false, kind: 'dramp', rad: 3.5 }); }
     return r; })() : null;
   const RAMPS_SENSE = [RAMP_G, LOAD, RAMP_E, RAMP_T, RAMP_O, RAMP_F, LOOP, SIMR, PUMP, LIFE].concat(DOCKR ? [DOCKR] : []).concat(NOMOUTH ? [] : [HOIST, TUBES[0], TUBES[1], TRACK]);
+  if (ORBL) RAMPS_SENSE.push(ORBL);      // (the capsule rebuild's raised channel)
   // one-way gates: a hinged flap the ball pushes through one way and bounces off the other.
   // The plunger lane's exit: out of the tube into the gym, never back up into its mouth.
   const GATES = [];
@@ -2502,12 +2624,20 @@ const SIM = (function () {
   const CAP = {};
   {
     const C5 = (ly) => ROOMS[5].y0 + ly, PS = (pts) => pts.map(([x, ly]) => [x, C5(ly)]);
-    CAP.pad = cat(CP.pad, 6);
+    // (the rebuild, CP.rb: the padding's face, the mount, the alcove's lips and the bolster as drawn; the stowage guide is the
+    // bolster's foot now, and the floor lane has its low chrome rails)
+    const RB = CP.rb;
+    CAP.pad = RB ? RB.pad.map((p) => p.slice()) : cat(CP.pad, 6);
     for (const sd of [0, 1]) wall(PS(CAP.pad.map(([x, y]) => [sd ? 600 - x : x, y])), { draw: false, kind: 'padding', rad: 2 });
-    wall(PS(CP.mount), { fl: 0, draw: false, kind: 'mount', rad: 2 });
-    wall(PS([[CP.lane.x, CP.lane.y0], [CP.lane.x, CP.lane.y1]]), { fl: 0, draw: false, rad: 3, kind: 'lane' });
-    for (const ly of [CP.lane.y0, CP.lane.y1]) post(CP.lane.x, C5(ly), 4.4, false, 0);
-    for (const lip of CP.alcove) wall(PS(lip), { fl: 0, draw: false, kind: 'alcove', rad: 3 });
+    if (RB) wall(PS(RB.mount.concat([RB.mount[0]])), { fl: 0, draw: false, kind: 'mount', rad: 0.5 });
+    else wall(PS(CP.mount), { fl: 0, draw: false, kind: 'mount', rad: 2 });
+    if (!RB) { wall(PS([[CP.lane.x, CP.lane.y0], [CP.lane.x, CP.lane.y1]]), { fl: 0, draw: false, rad: 3, kind: 'lane' });
+      for (const ly of [CP.lane.y0, CP.lane.y1]) post(CP.lane.x, C5(ly), 4.4, false, 0); }
+    // (the lips: slabs RB.lipW round their lines, run 14 back into the wall, as drawn: their ends rounded 7.5)
+    for (const lip of CP.alcove) { if (!RB) { wall(PS(lip), { fl: 0, draw: false, kind: 'alcove', rad: 3 }); continue; }
+      const [a, b] = lip, L = Math.hypot(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+      wall(PS([[a[0] - t[0] * 14, a[1] - t[1] * 14], b]), { fl: 0, draw: false, kind: 'alcove', rad: RB.lipW }); }
+    if (RB) for (const R of [RB.rail1, RB.rail2]) wall(PS(R), { fl: 0, draw: false, kind: 'rail5', rad: RB.railW });
     CAP.bay = BAYC;
     wall(PS(CAP.bay), { fl: 0, draw: false, kind: 'bay', rad: 3 });
     wall(PS(CAP.bay), { fl: 1, draw: false, kind: 'railing', rad: 3 });
@@ -2520,6 +2650,7 @@ const SIM = (function () {
       // (pass 5: in two, `low` and `up`, either side of the chute's low end)
       // (pass 6: `up` comes already rounded (upDense), its wall `uw` round (the chute's own wall's half), and B's
       // bolster's end, a post `bw` round on `end`, where the channel's wall meets the lanes' first fin)
+      if (CP.rb) CAP.bolster = CP.rb.bolster.map((p) => p.slice());
       if (T.low && T.up && !CP.trio) { CAP.bolster = T.low; CAP.bolsterUp = T.upDense ? T.up.map((p) => p.slice()) : roundPath(T.up, 30, 10); wall(PS(CAP.bolsterUp), { fl: 0, draw: false, kind: 'bolster', rad: T.uw || T.bw }); if (T.uw) post(T.end[0], C5(T.end[1]), T.bw, false, 0); }
       wall(PS(CAP.bolster), { fl: 0, draw: false, kind: 'bolster', rad: T.bw });
       const D = CP.dock, at = (v, k) => (Array.isArray(v) ? v[k] : v); D.xs.forEach((x, k) => { const a = at(D.y0, k), b = at(D.y1, k); wall(PS([[x, a], [x, b]]), { fl: 0, draw: false, kind: 'fin', rad: D.fin }); post(x, C5(a), D.tip, false, 0); post(x, C5(b), D.tip, false, 0); });
@@ -3785,6 +3916,8 @@ const SIM = (function () {
     // does; at least sqrt(2gR/3) forward (134 a second at the drawn 1800: a ball rolling off an edge from rest parts from it at
     // that). Released at the lip itself, a ball that crawled to the end was put on the floor under the bed's end, and drawn
     // falling through it, 12.9 deep: 644 frames in 12 masher games, tools bt-bots6)
+    // (the rebuild's raised channel: out of its top end onto the nose's floor, on as it came, toward the D O C K lanes)
+    if (ORBL && r === ORBL) { const v = Math.max(60, sp); shot(w, 'orbitL'); release(w, r.X[r.n - 1] + r.t1[0] * 2, r.Y[r.n - 1] + r.t1[1] * 2, r.t1[0] * v, r.t1[1] * v, 0); return; }
     if (DOCKR && r === DOCKR) { drampRide(w); const so = Math.max(sp, Math.sqrt(2 / 3 * 1800 * K.R)), e = K.R + 1; release(w, r.X[r.n - 1] + r.t1[0] * e, r.Y[r.n - 1] + r.t1[1] * e, r.t1[0] * so, r.t1[1] * so, 0); return; }
     if (r === TUBE) {
       // (2026-12-01) over onto the gym's balcony: the running track's last stretch carries it to the stopwatch
@@ -3937,6 +4070,13 @@ const SIM = (function () {
   function toCapsule(w) {
     w.rs_ = SIMR.holdS; w.rv = 0; w.simHold = 0; w.railT = 0; ev(w, 'hole');
     w.stats.scoops++; score(w, 5000); shot(w, 'scoop'); w.g.simRuns++; if (!openMenu(w, 2)) note(w, 'Simulator  5,000', 'score');
+  }
+  // (the capsule rebuild) a ball on the nose's floor rolling into the raised channel's top end: it rides the channel down
+  function orbLTop(w) {
+    const T = ORBL.top; if (!crossed(T[0][0], T[0][1], T[1][0], T[1][1], w.px, w.py, w.x, w.y)) return false;
+    const vin = -(w.vx * ORBL.t1[0] + w.vy * ORBL.t1[1]); if (vin <= 0) return false;
+    enterRail(w, ORBL, -Math.max(40, vin)); w.rs_ = ORBL.L - 0.5; const p = railPos(ORBL, w.rs_); w.x = p[0]; w.y = p[1]; w.z = p[2]; shot(w, 'orbitLdown');
+    return true;
   }
   // a ball on the crew couch, off its middle: w.x, w.y, w.z (at its path) moved across by LIFE.lat, and up its dished seat
   function lifeLat(w, i) {
@@ -4226,6 +4366,7 @@ const SIM = (function () {
     w.x += w.vx * DT; w.y += w.vy * DT;
     w.qx = w.x; w.qy = w.y; w.qvx = w.vx; w.qvy = w.vy;     // (the ball before this step's collisions: a preGate mouth's view)
     w.lastTouch = collide(w);
+    if (ORBL && w.room === 5 && w.fl === 0 && orbLTop(w)) { trackRoom(w); return; }      // (the capsule rebuild's raised channel)
     trackRoom(w);
     // the gantry's ladder: a ball through its gap drops to the playfield below (the rescue station)
     if (w.fl === 1 && w.room === 1 && w.y > ROOMS[1].y0 + wingDrop(w.x)) w.fl = 0;      // (pool-div: past the wing's foot too)
@@ -4301,7 +4442,11 @@ const SIM = (function () {
       // the capsule's vent: onto its wire; the checklist: the mission chosen, it lets the ball up into the scrubbers
       if (s.kind === 'vent5') { w.hold = -1; enterRail(w, VENTR, 90); ev(w, 'holeOut'); return; }
       // the docking port: under the floor to its kicker in the stowage lane, which fires the ball up the left orbit
-      if (s.kind === 'dport') { const D = CP.trio.dport; w.hold = -1; release(w, D.out[0], ROOMS[5].y0 + D.out[1], (rng(w) - 0.5) * 20, -D.v * jit(w, 0.05), 0); ev(w, 'holeOut'); w.relS = s.i; w.relST = w.t; w.dportT = w.t; return; }
+      if (s.kind === 'dport') { const D = CP.trio.dport; w.hold = -1;
+        // (the rebuild: the stowage kicker is in the raised channel's throat; it fires the ball up the channel)
+        if (ORBL) { enterRail(w, ORBL, CP.rb.kickV * jit(w, 0.05)); w.rs_ = ORBL.kickS; const p = railPos(ORBL, w.rs_); w.x = p[0]; w.y = p[1]; w.z = p[2]; }
+        else release(w, D.out[0], ROOMS[5].y0 + D.out[1], (rng(w) - 0.5) * 20, -D.v * jit(w, 0.05), 0);
+        ev(w, 'holeOut'); w.relS = s.i; w.relST = w.t; w.dportT = w.t; return; }
       if (s.kind === 'clip') { closeMenu(w, 5); w.hold = -1; release(w, s.x, s.y - 4, s.kick[0] * jit(w, 0.4), s.kick[1] * jit(w, 0.15), 1); ev(w, 'holeOut'); w.relS = s.i; w.relST = w.t; return; }
       // the engines' vent stack: its kicker lifts the ball inside the stack onto the fuel line's last stretch, onto the skirt
       if (s.kind === 'stack') { closeMenu(w, 3); w.hold = -1; enterRail(w, STACK_UP, K.STACK_V); ev(w, 'holeOut'); return; }
@@ -4443,7 +4588,7 @@ const SIM = (function () {
     EP, KIT, MULTS, LVL_PTS, SKILL_GAUGE, VALVES, PUMPS, UMB, THROTTLE, FREE_DROP, GAUGES, VENTS_E, RAMP_F, POSTS, pumpOn, stripLit, ventLit, ventTurn,
     ENG, RAMP_E2, CHUTE_E, STACK_HOLE, loxUp, STACK_UP, PIT_PIPE, HATCH_E, PIT_E,
     FP, TNK, CHUTE_ID, FEED_DOWN, PUMP, SPILLW, DRAINL, VALVE, BOLTS, VENT4, BOTTLES, FRAMES, boltLit, TGAUGES, LEAKS,
-    CP, CAP, LIFE, VENTR, CLIP, VENT5, STARS, FANS, RADIO, starLit, ORB, THRUSTERS, DOCKR, dockLit, DIP, DPORT,
+    CP, CAP, LIFE, VENTR, CLIP, VENT5, STARS, FANS, RADIO, starLit, ORB, THRUSTERS, DOCKR, dockLit, DIP, DPORT, ORBL,
     _rules: { refill, hitBumper, hitDrop, hitStand, catchBall, graduate, footDrain, railEnd, enterRail, completeDrill, passLane, completeDrillT, ride, loseBall, newBall, completeDrillH,
       completeDrillR, staging, orbit, roomDrain, armKick, fuelRide, bankE, gaugeE, ventE, laneSetE, stepKit,
       boltHit, bottleHit, gaugeHitF, leakHit, laneSetF, feedRide, valveIn, stepKitF,
