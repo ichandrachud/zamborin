@@ -784,6 +784,15 @@ function beltTex() {
 function* createGen(o, CS) {
   const SIM = o.SIM, MODE = o.mode, REDUCED = !!o.reduced;
   const R = SIM.K.R;
+  // (the cover, 2026-12-09) THE START ROOM'S FLOOR, ASKED FOR FIRST. loadArt (LIGHT, below) asks for it near the build's end,
+  // and by then the build has asked for ~4 MB of the other rooms' pictures: on a slow phone (1.6 Mbps) it came ~2 s after the
+  // table, which the cover then lifted onto a grey floor. Asked for here, at the same address and priority, it is in the cache
+  // when loadArt asks. ?early=0: not (the measures)
+  const EARLY = [];
+  if (typeof Image === 'function' && !/[?&]early=0(&|$)/.test(typeof location !== 'undefined' ? location.search : '')) {
+    const i0 = SIM.ROOMS.findIndex((Rm) => Rm.stage === (o.stage || 0));
+    if (i0 >= 0 && FLOOR_ART[i0] && !(i0 === 1 && SIM.TANK)) { const im = new Image(); try { im.fetchPriority = 'high'; } catch (_) {} im.decoding = 'async'; im.src = new URL('./art/floor-' + SIM.ROOMS[i0].key + '.jpg?v=' + FLOOR_ART[i0], import.meta.url).href; EARLY.push(im); }
+  }
   const canvas = o.canvas;
   let NOWORDS = false;          // harness: every printed word left off (the no-words test)
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' });
@@ -2090,7 +2099,9 @@ function* createGen(o, CS) {
       const r = H.room, y0 = SIM.ROOMS[r].y0, P = houseWorld(H, 0), Q = houseWorld(H, 7);
       yield* base(r, P, HS.H, HS.bev, 512, 'flipper house');
       castShadow((cg) => { cg.beginPath(); P.forEach((p, i) => (i ? cg.lineTo(p[0], p[1]) : cg.moveTo(p[0], p[1]))); cg.closePath(); cg.fill(); }, HS.H, 0.5, null, y0 + 900);
-      yield 0.118 + 0.039 * HOUSE.indexOf(H);
+      // (the cover, 2026-12-09: the houses share the build's 0.081-0.2 between them, however many there are. At 0.118 + 0.039 a
+      // house they were set for three; with ten they ran to 0.465 and the next section's 0.247 sent the loading bar's number back)
+      yield 0.081 + 0.119 * (HOUSE.indexOf(H) + 0.5) / HOUSE.length;
       { const pm = plastic(r, Q, HS.H + HS.lift, H.side, y0, 1536, false, boxOf(houseWorld(H, 7, true)));
         // (the pool's rebuild, 2026-12-09: its art as saturated as the drawing's: less of the room's sky in its clearcoat, more of
         // its own light; measured on the house, colourfulness 45 to 60 against the drawing's 102)
@@ -2105,7 +2116,7 @@ function* createGen(o, CS) {
       const bx = boxOf(P); inv('guide', bx[0] + bx[2] / 2, bx[1] + bx[3] / 2, 'flipper house'); inv('plastic', bx[0] + bx[2] / 2, bx[1] + bx[3] / 2, 'flipper house art');
       const pad = (SIM.HOUSE_PAD || []).includes(r) ? padInlane(H, P) : null;
       HOUSEB.info.houses.push({ room: r, side: H.side, P, Q, pad });
-      yield 0.123 + 0.038 * HOUSE.indexOf(H);
+      yield 0.081 + 0.119 * (HOUSE.indexOf(H) + 1) / HOUSE.length;
     }
     // THE SLINGS in the house's design (the owner, 2026-12-03: "make sure 1 and 2 are related in design"): a kick lights the plastic
     for (let si = 0; si < SIM.SLINGS.length; si++) {
@@ -12427,7 +12438,15 @@ export function create(o) {
 // posted to itself (MessageChannel): the browser draws the page and takes its touches in between, as it does for any task. A
 // setTimeout(0) waits 4 ms at least once timers nest (?slicevia=timer: that way, for the measures): measured, the build then stood
 // idle a fifth of the time on a Mac. After each slice the page is told how far the build has got: window event 'ascent-load',
-// detail { stage: 'build', frac } (0..1). Resolves with what create() returns; rejects if the build throws.
+// detail { stage: 'build', frac } (0..1, the share of the build's time gone: FRAC_AT; never less than the last). Resolves with what
+// create() returns; rejects if the build throws.
+// (the cover, 2026-12-09) THE LOADING BAR'S NUMBER. The yields' numbers were set by the build's time on a Mac at 6x when it was
+// smaller; the rooms built since have moved where its time goes (0.4 to 0.5 took 60% of it). So 'frac' is read off this table:
+// at each of the yields' numbers, the share of the build's time gone when it was reached (the median of eight loads, a phone at
+// 6x CPU and a desktop, cold and warm, the curves within ~0.1 of each other), straight lines between. Re-measure when a room's
+// build changes much: finish-six/notes-12-09/cover/tools/cal.py
+const FRAC_AT = [[0, 0], [0.007, 0.012], [0.067, 0.048], [0.081, 0.072], [0.087, 0.098], [0.2, 0.267], [0.247, 0.467], [0.326, 0.518], [0.342, 0.635], [0.373, 0.68], [0.404, 0.732], [0.507, 0.812], [0.589, 0.853], [0.755, 0.868], [0.845, 0.89], [0.871, 0.915], [0.888, 0.949], [0.974, 0.967], [1, 1]];
+const fracOf = (v) => { for (let i = 1; i < FRAC_AT.length; i++) if (v <= FRAC_AT[i][0]) { const [a, p] = FRAC_AT[i - 1], [b, q] = FRAC_AT[i]; return p + (q - p) * (v - a) / Math.max(1e-9, b - a); } return 1; };
 export function createAsync(o, opt) {
   const sliceMs = (opt && opt.sliceMs) || 8, CS = { n: 0, ms: 0, max: 0, maxAt: 0, wall: 0, slice: sliceMs }, T0 = performance.now(), g = createGen(o, CS);
   const ch = typeof MessageChannel === 'function' && !(typeof location !== 'undefined' && /[?&]slicevia=timer(&|$)/.test(location.search)) ? new MessageChannel() : null;
@@ -12436,7 +12455,7 @@ export function createAsync(o, opt) {
     const end = () => { if (ch) { ch.port1.onmessage = null; ch.port1.close(); } };
     const slice = () => {
       const t0 = performance.now(); let r;
-      try { do { r = g.next(); if (!r.done && typeof r.value === 'number') frac = r.value; } while (!r.done && performance.now() - t0 < sliceMs); } catch (e) { end(); rej(e); return; }
+      try { do { r = g.next(); if (!r.done && typeof r.value === 'number') frac = Math.max(frac, fracOf(r.value)); } while (!r.done && performance.now() - t0 < sliceMs); } catch (e) { end(); rej(e); return; }
       const dt = performance.now() - t0; CS.n++; CS.ms += dt; if (dt > CS.max) { CS.max = dt; CS.maxAt = r.done ? 1 : frac; }
       if (r.done) { end(); CS.wall = performance.now() - T0; CS.via = ch ? 'message' : 'timer'; loadEvent('build', 1); res(r.value); }
       else { loadEvent('build', frac); if (ch) ch.port2.postMessage(0); else setTimeout(slice, 0); }
