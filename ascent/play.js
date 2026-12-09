@@ -84,7 +84,13 @@ const SIM = (function () {
     // and the rope's release into the tank (it drops the ball just left of the pool's left sling's top, and the point threw
     // it back into the inlane) came down the face's side 58 times in 100 (225 releases round the rope's speed): the rules
     // test's 'the gym's way up' failed. At [3, 7], 2 in 100 (the old point: 4); at [0, 7] 10, [6, 7] 13, [10, 7] 33.
-    SLING_APEX: [3, 7],
+    // (the shared look, 2026-12-09: [3, 7] stood 4.3 proud of the two lines, across shots that pass close by the corner: the
+    // gym's pit lost every line to it. [null, rho]: the post flush with both sides' rubber, its centre (rho - 2) / sin(half the
+    // corner) down the bisector, so it blocks no line the two sides do not. [null, 2] is the old point's own reach. Measured
+    // (the rope's releases into the pool, 300, still in the pool 1.5 s on): [3, 7] 300, [null, 2] 300, [null, 2.5] 598 of 600,
+    // [null, 3] 582 of 600, [null, 4] 234, [null, 5] 199, the gym's own round 8 108; the rules fail from [null, 5]. Flips from the
+    // cradles that reach the other sling's top post, rooms 1 to 5: 104 at [3, 7], 79 at [null, 2])
+    SLING_APEX: [null, 2],
     RAIL_FRIC: 110,
     PLUNGE_V: 1900, PULL_T: 1.2,
     STUCK_T: 4, STUCK_D: 3,
@@ -1516,7 +1522,7 @@ const SIM = (function () {
       const sg = A2 > 0 ? 1 : -1;
       const slPost = (i) => { const V = V3[i], P = V3[(i + 2) % 3], N = V3[(i + 1) % 3], l1 = Math.hypot(P[0] - V[0], P[1] - V[1]), l2 = Math.hypot(N[0] - V[0], N[1] - V[1]), u1 = [(P[0] - V[0]) / l1, (P[1] - V[1]) / l1], u2 = [(N[0] - V[0]) / l2, (N[1] - V[1]) / l2];
         const half = Math.acos(Math.max(-1, Math.min(1, u1[0] * u2[0] + u1[1] * u2[1]))) / 2, bl = Math.hypot(u1[0] + u2[0], u1[1] + u2[1]), bi = [(u1[0] + u2[0]) / bl, (u1[1] + u2[1]) / bl];
-        const ap = i === 0 && K.SLING_APEX, s = ap ? ap[0] : rc / Math.sin(half), rho = ap ? ap[1] : rc + 2;
+        const ap = i === 0 && K.SLING_APEX, s = ap ? (ap[0] == null ? (ap[1] - 2) / Math.sin(half) : ap[0]) : rc / Math.sin(half), rho = ap ? ap[1] : rc + 2;
         return { c: [V[0] + bi[0] * s, V[1] + bi[1] * s], rho }; };
       const PO = [slPost(0), slPost(1), slPost(2)];
       // the belt: each wall the rubber's outer tangent from one post to the next, 2 inside it (the walls' own rubber, 2)
