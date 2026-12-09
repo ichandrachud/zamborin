@@ -1835,6 +1835,7 @@ function* createGen(o, CS) {
   for (const D of SIM.DEFLECT) {
     const tri = D.pts;
     if (SIM.GYM && tri[0][0] < 300 && SIM.roomOf(tri[0][1]) === 0) continue;      // (the gym's left one is the wall bars' bay's tail: built with the bay)
+    if (CAPm && CAPm.rb && SIM.roomOf(tri[0][1]) === 5) continue;      // (the capsule rebuild: its deflectors are the padding's mouldings, built with the room)
     // (in a soft room, 2026-12-04: the plate's corners rounded 6; its rubber 0.4 inside the physics' line, not 2.8 outside it (a
     // ball sank 2.95 into it), its posts 2.0, not 2.4)
     const sft = SOFTY(tri[0][1]);
@@ -6989,7 +6990,7 @@ function* createGen(o, CS) {
     const fpr2 = (sideMat, topMat, poly, y0, y1, bev, opts) => { const g = new GB(), sg = new GB(); filletPrism(g, poly, y0, y1, bev, Object.assign({ sideGB: sg }, opts || {})); lput(topMat, g.geo()); lput(sideMat, sg.geo()); };
     const deckSh = capDeckSh;
     // (the capsule rebuild, pass 2: the drawing's tops, baked from its scene: their versions)
-    const CAP_ART = { hull: '49cba11b', deck: 'a693a3a5' };
+    const CAP_ART = { hull: '49cba11b', deck: 'a693a3a5', slings: '95a046f7' };
     // a segment thickened to hw either side, its ends round
     const thick = (a, b, hw) => { const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, nx = -uy, ny = ux, out = [];
       for (let k = 0; k <= 8; k++) { const t = -Math.PI / 2 + k * Math.PI / 8; out.push([b[0] + (ux * Math.cos(t) + nx * Math.sin(t)) * hw, b[1] + (uy * Math.cos(t) + ny * Math.sin(t)) * hw]); }
@@ -7991,6 +7992,44 @@ function* createGen(o, CS) {
         inv('ramp', 60, F5(300), 'raised channel');
       }
       inv('guide', 90, F5(200), 'left orbit');
+      // ======== THE CAPSULE REBUILD, PASS 2: THE SLINGS AS DRAWN. The flipper house's sling plastics wear the drawing's own
+      // tops (the astronaut in his pod in the blue swirl, the white rubber's band, the lit face: art/capsule-slings.jpg, baked
+      // from the drawing in its own light); the house's broad kickback lip gives way to the drawing's: a slim bridge from the
+      // sling's top post over the outlane into the wall, 33 to 39 high (the ball, 30, passes under it), teal down its middle and
+      // white either side, the KICK jewel (KARM, where it was) set in it; the top post a chrome pillar 5.5 round to 39. Done
+      // here on the house's own meshes, its lip's shadow job and nothing in the house's shared code ========
+      if (CP.rb) {
+        const BX = [20, y5 + 715, 560, 135], SLT = ARTIMG('capsule-slings.jpg?v=' + CAP_ART.slings), mats = [];
+        whenLoaded(SLT, () => { const t = ctex(SLT); t.anisotropy = maxAniso; for (const m of mats) { m.emissiveMap = t; m.needsUpdate = true; } });
+        const lips = (KLIP || []).filter((q) => q.room === 5), inRoom = (o) => { o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox, y = (b.min.z + b.max.z) / 2 + 1500; return y > y5 + 600 && y < y5 + 1000; };
+        for (const o of scene.children) { if (!o.isMesh || !o.userData.part || !inRoom(o)) continue; const p = o.userData.part;
+          if (p === 'kickback lip') o.visible = false;
+          else if (p === 'house sling plastic' && o.material.map) { const P = o.geometry.attributes.position, U = o.geometry.attributes.uv;
+            for (let k = 0; k < P.count; k++) U.setXY(k, (P.getX(k) + 300 - BX[0]) / BX[2], 1 - (P.getZ(k) + 1500 - BX[1]) / BX[3]); U.needsUpdate = true;
+            const m = o.material; m.map = null; m.color.setRGB(0, 0, 0); m.emissive.setRGB(1 / 0.45, 1 / 0.45, 1 / 0.45); m.toneMapped = false; m.clearcoat = 0.5; m.needsUpdate = true; mats.push(m); } }
+        for (let j = shadowJobs.length - 1; j >= 0; j--) { const J = shadowJobs[j]; if (J.room === 5 && lips.some((q) => Math.abs(J.h - q.z1) < 1e-6)) shadowJobs.splice(j, 1); }
+        const WHITE = std({ color: 0xF1EEE8, roughness: 0.35 }), TEAL = std({ color: 0x2B8790, roughness: 0.35, metalness: 0.2 });
+        for (const sd of [0, 1]) { const X = (x) => (sd ? 600 - x : x), g = 786;
+          let P = [[140, 738], [124, 757], [102, 773], [74, g - 1], [46, g], [26, g]].map(([x, y]) => [X(x), y5 + y]);
+          for (let it = 0; it < 4; it++) { const Q = [P[0]]; for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1]; Q.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); } Q.push(P[P.length - 1]); P = Q; }
+          sweep(WHITE, P, () => softProf(6, 33, 38.6), { smooth: true });
+          sweep(TEAL, P, () => boxProf(3.4, 38.2, 38.75), {});
+          castShadow((c) => { c.lineWidth = 12; c.lineCap = 'round'; c.beginPath(); P.forEach((q, i) => (i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]))); c.stroke(); }, 39, 0.4, null, P[0][1]);
+          const q0 = [X(140), y5 + 738]; bake(M.chrome, new CylinderGeometry(5.5, 5.5, 37, 28), q0[0], q0[1], 18.5); bake(M.chrome, new SphereGeometry(5.5, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.4, 1), q0[0], q0[1], 37); }
+        CAPB.info.slings = { lips: lips.map((q) => q.k), plastics: mats.length };
+        // THE WALL DEFLECTORS as drawn: the padding's moulding, 30 high, the alcove lips' orange leather, run back into the wall.
+        // Its faces are the physics' (the rubber wall 2 round its line): the triangle grown 2, its tip rounded 2 about the post
+        // (the drawing rounds it 8: 2.9 inside the post's reach, a ball would turn there short of it)
+        for (const D of SIM.DEFLECT.filter((q) => q.room === 5)) { const [a, b, c] = D.pts, ext = (p, q) => { const dx = p[0] - q[0], dy = p[1] - q[1], l = Math.hypot(dx, dy); return [p[0] + dx / l * 14, p[1] + dy / l * 14]; };
+          let T = [ext(a, b), b, ext(c, b)]; if ((T[1][0] - T[0][0]) * (T[2][1] - T[0][1]) - (T[1][1] - T[0][1]) * (T[2][0] - T[0][0]) < 0) T = T.reverse();
+          // (a true offset, each corner where its two faces' offset lines meet: grow() moves a corner only 2 along one normal)
+          const ccw = (T[1][0] - T[0][0]) * (T[2][1] - T[0][1]) - (T[1][1] - T[0][1]) * (T[2][0] - T[0][0]) > 0 ? 1 : -1, N = T.map((p, i) => { const q = T[(i + 1) % 3], dx = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dx, dy); return [ccw * dy / l, -ccw * dx / l]; });
+          const G = T.map((p, i) => { const n1 = N[(i + 2) % 3], n2 = N[i], bx = n1[0] + n2[0], by = n1[1] + n2[1], k = 2 / (1 + n1[0] * n2[0] + n1[1] * n2[1]); return [p[0] + bx * k, p[1] + by * k]; });
+          const Q = cleanPoly(roundPoly(G, 2, 8));
+          fpr2(MT.leather, MT.quilt, Q, 0, 30, 2.2, { uvBox: [0, y5, 116, 116] });      // (the alcove lips' moulding: the drawing makes both with one)
+          castShadow((cg) => { cg.beginPath(); Q.forEach((p, i) => (i ? cg.lineTo(p[0], p[1]) : cg.moveTo(p[0], p[1]))); cg.closePath(); cg.fill(); }, 30, 0.45, null, b[1]);
+          inv('guide', b[0], b[1], 'wall deflector'); CAPB.info.defl = (CAPB.info.defl || []).concat([G.map((p) => p.map((v) => +v.toFixed(1)))]); }
+      }
       // THE D O C K LANES: five soft teal fins, their domed chrome tips; a satin rollover in each lane; its letter below it
       // (trio-div, the capsule's model: the lanes over the thrusters, each fin its own ends (CP.dock y0 and y1 per fin), each
       // lane's rollover where CP.dock.rolls puts it, the fourth lane between the last fin and the padding; each letter under
