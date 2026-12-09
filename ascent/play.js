@@ -182,6 +182,15 @@ const SIM = (function () {
     // ball rolled back out of the track crossed the hole at 580 to 660 and on down the face into the drain: 99 of the robots'
     // 102 gym drains in 36 games came down the middle, 34 of them off the face's side, 13 over the hole)
     LOCKER_SINK: 700,
+    // (2026-12-09, the climb's play pass, the stuck balls) WEIGHT_TRIM: the weight rack's three drop targets are this much
+    // shorter at each end in the physics than drawn (14 + their round ends' 5). A ball come down behind the rack from the
+    // bumpers sat in the notch a dropped middle target leaves between its neighbours' ends, 28 clear for a ball of 30: 52 of
+    // the robots' 102 nudges in 36 games. At 1.5, 31 clear, and two standing targets still meet (no way through between them).
+    // LIP_CAP: the climbing ramp's two lips, where they come down off its bridge onto the floor, are capped across their tops
+    // in the physics by one line falling 6 to the left, as a ball under the bridge sees the ramp's underside: each lip's top
+    // was an open U 20 wide (the bridge's stretch of the lip is no wall), and between the lips the ramp's own underside
+    // closed a dead end; 50 nudges sat there. Neither is drawn: the parts are as the drawing has them
+    WEIGHT_TRIM: 1.5, LIP_CAP: true,
     // the kickbacks behind their gates (Space Cadet's out-lane kickers): 'gate', armed with each ball and by clearing a bank on
     // its side (the pennants the left, the weight rack the right), used up when it fires, and not armed the outlane loses the
     // ball; 'always', the gym's kickbacks as they were (always ready)
@@ -2000,7 +2009,8 @@ const SIM = (function () {
   });
   const CANS = SAUCERS.filter((s) => s.kind === 'can');
 
-  DROPS.forEach(([x, y, dx, dy, h], i) => SEG.push([x - dx * h, y - dy * h, x + dx * h, y + dy * h, DROP, i, 5, BACKSTROKE.includes(DROPS[i]) ? 1 : -1]));
+  DROPS.forEach(([x, y, dx, dy, h0], i) => { const h = GP.v31 && K.WEIGHT_TRIM && WEIGHTS.includes(DROPS[i]) ? h0 - K.WEIGHT_TRIM : h0;      // (K.WEIGHT_TRIM: the rack's notch)
+    SEG.push([x - dx * h, y - dy * h, x + dx * h, y + dy * h, DROP, i, 5, BACKSTROKE.includes(DROPS[i]) ? 1 : -1]); });
   // (the engines' gauges are drums, not bars: their standups keep their ids and kinds, and the drum is the target, GAUGEC)
   STANDS.forEach(([x, y, dx, dy, h, , , kind, rad, fl], i) => { if (kind === 'gauge' && EP.gaugeR) { CIRC.push([x, y, EP.gaugeR, GAUGEC, i, -1]); return; }
     if (kind === 'star') { CIRC.push([x, y, CP.starR, GAUGEC, i, 0]); return; }
@@ -2531,6 +2541,8 @@ const SIM = (function () {
         if (!run.length) run.push(a); run.push(b); }
       flush();
     }
+    // (K.LIP_CAP: the climbing ramp's lips capped across their tops, from the right lip's outer side to the left lip's)
+    if (K.LIP_CAP && GYM.lines.L1 && GYM.lines.L2) wall([GYM.lines.L1[288], GYM.lines.L2[14]], { draw: false, kind: 'frame', rad: 2 });
     // THE OUTLANES' KICKBACKS under the drawing's feet. Its wing on the left closes over the outlane round the house's post at a
     // ball's width (its mouth, 30.9): the kicked ball, straight up, must come up that curve, and does from x 62 to 68 (from
     // the wall's 60 it struck the wing's toe and the post, and fell back: 0 of 60); it is kicked from 65. On the right the
