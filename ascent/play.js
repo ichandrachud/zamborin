@@ -221,6 +221,19 @@ const SIM = (function () {
     // get it on their own parts later): drills that are chains, not counts, and things that can be done at any time,
     // each shown at its own shot. A kit room's kickbacks and centre post are EARNED, and used up when they save you.
     BALL_SAVE: 8,         // seconds of ball save from the first flip of each new ball (once a ball)
+    // (2026-12-09, the climb's play pass, the coordinator's decision: the gym is the easiest room) THE GYM's SAVE: a ball lost
+    // between the gym's flippers within GYM_SAVE s of entering play (the plunger's launch) or of its last save comes back, held
+    // on the left flipper, its window starting again at the first flip. The outlanes keep their kickbacks; no other room's
+    // save changes (the rocket's kit rooms keep BALL_SAVE, once a ball). The gym's foot lamp, where the kit rooms' SAVE lamp
+    // stands, is lit while it holds. 0: none. 75: the shortest that meets the climb's targets with CLIMB_SAVE 30 (60 left the
+    // pool reached in 64% of 36 robot games, against 65; 75, 69%)
+    GYM_SAVE: 75,
+    // (the same pass) THE CLIMB's SAVE, the pool and the hall only: a ball that falls between a room's flippers within
+    // CLIMB_SAVE s of entering that room from below (or of its last save there) is held on that room's left flipper instead
+    // of falling into the room below, its window starting again at the first flip. The hall's FALL lamp is lit while it
+    // holds (the rebuilt pool has no lamp there: its save shows the note). 0: none. 30: the shortest that meets the targets
+    // (15 left the hall reached in 44% and graduated 22%; 30, 53% and 33%)
+    CLIMB_SAVE: 30,
     // Each new ball comes with both kickbacks armed and the centre post up (Space Cadet arms its kickbacks every ball);
     // the room's rules earn them again once used. Measured with the strong bot (aimer s15, 30-40 games from the pad): with
     // all three earned only, a ball lasted ~45 s and 3% of games lifted off; kickbacks each ball, 23%; and the post, 47%;
@@ -3156,7 +3169,7 @@ const SIM = (function () {
       // THE RULES KIT (R3: the engines first). Protections are earned and come up with the ball: a kit room's kickbacks
       // (left, right; used up when one fires), the centre post (up, and whether it has touched the ball: it drops once the
       // ball is back up the room), a new ball's ball save (armed until the ball's first flip, then BALL_SAVE s, once a ball)
-      kick: [0, 0], post: false, postHit: false, saveArm: true, saveUntil: -1,
+      kick: [0, 0], post: false, postHit: false, saveArm: true, saveUntil: -1, gymSaveUntil: -1, gymSaveArm: false, climbSaveUntil: -1, climbSaveArm: false, climbSaveRoom: -1,
       tkick: [1, 1],              // (pool-div) the tank's kickbacks: ready as the game starts and each time the ball comes up into the tank
       // the engines' own: the gauges lit (AMBER), the first umbilical arm and when (BLUE), rides while a pump spun (RED),
       // when each pump stops, the I G N lanes and the bumpers' level, the fuel line's ladder, the multiplier, the extra
@@ -3858,6 +3871,8 @@ const SIM = (function () {
     if (w.phase === 'held' && (L || R)) {
       w.phase = 'play'; w.g.inPlay = true; w.ax = w.x; w.ay = w.y; w.at = w.t; ev(w, 'launch');
       // in a kit room a new ball's first flip starts its ball save and its skill shot (a saved ball gets neither again)
+      if (w.g.climbSaveArm && w.room === w.g.climbSaveRoom) { w.g.climbSaveArm = false; w.g.climbSaveUntil = w.t + K.CLIMB_SAVE; }      // (THE CLIMB's SAVE: again from a saved ball's first flip)
+      if (w.room === 0 && w.g.gymSaveArm) { w.g.gymSaveArm = false; w.g.gymSaveUntil = w.t + K.GYM_SAVE; }      // (THE GYM's SAVE: again from a saved ball's first flip)
       const g = w.g; if (KIT[w.room]) { if (g.saveArm) { g.saveArm = false; g.saveUntil = w.t + K.BALL_SAVE; if (K.KICK_NEW) kbArm(w, 3, -1); if (K.POST_NEW && !g.post) { g.post = true; g.postHit = false; } } if (g.E.skillArm) { g.E.skillArm = false; g.E.skillUntil = w.t + K.SKILL_T; } }
     }
     // a flip in the gym moves the lit top lanes, left or right (climb's lane change); in the gym it works
@@ -3878,6 +3893,7 @@ const SIM = (function () {
     if (w.keyP && !on && w.pull > 0.02) {
       w.phase = 'play'; w.rail = TUBE.id; w.rs_ = 0; w.rv = K.PLUNGE_V * w.pull; w.railT = 0;
       w.stats.launches++; w.lastPull = w.pull; ev(w, 'plunge'); w.pull = 0;
+      if (K.GYM_SAVE) w.g.gymSaveUntil = w.t + K.GYM_SAVE;      // (THE GYM's SAVE: from the launch)
     }
     w.keyP = !!on;
   }
@@ -4838,6 +4854,10 @@ const SIM = (function () {
     // a ball stays in its own machine's rooms (the rocket's drain takes a ball before it could reach the hall)
     const r = ROOMS[w.room].stage === 1 ? Math.max(3, roomOf(w.y)) : Math.max(0, Math.min(2, roomOf(w.y)));
     if (r !== w.room) {
+      // (THE CLIMB's SAVE: a fall between the pool's or the hall's flippers inside its window is held on that room's flipper)
+      if (r < w.room && w.rail < 0 && K.CLIMB_SAVE && (w.room === 1 || w.room === 2) && g.climbSaveRoom === w.room && w.t < g.climbSaveUntil && w.x > 110 && w.x < 490) {
+        g.climbSaveUntil = -1; g.climbSaveArm = true; w.stats.climbSaves = (w.stats.climbSaves || 0) + 1; holdBall(w, w.room); note(w, 'Ball saved', 'big'); ev(w, 'feed'); ev(w, 'climbSave'); return; }
+      if (r > w.room && K.CLIMB_SAVE && (r === 1 || r === 2)) { g.climbSaveRoom = r; g.climbSaveUntil = w.t + K.CLIMB_SAVE; g.climbSaveArm = false; }
       if (r < w.room && w.rail < 0) {
         // a fall: out of the chute and into the room below (it can cascade)
         w.stats.falls++; w.stats.roomsLost += w.room - r; ev(w, 'fall'); shot(w, 'fall');
@@ -4916,6 +4936,9 @@ const SIM = (function () {
   }
   function footDrain(w) {
     w.stats.footDrains++; shot(w, 'foot');
+    const g = w.g;
+    if (K.GYM_SAVE && w.t < g.gymSaveUntil && w.x > 110 && w.x < 490) {      // (between the flippers: the outlanes have their kickbacks)
+      g.gymSaveUntil = -1; g.gymSaveArm = true; w.stats.gymSaves = (w.stats.gymSaves || 0) + 1; holdBall(w, 0); note(w, 'Ball saved', 'big'); ev(w, 'feed'); ev(w, 'gymSave'); return; }
     loseBall(w, 'drain');
   }
   // A ball lost, past the gym's flippers or out of air (it stops where its air ran out). The last one ends the game;
@@ -4935,7 +4958,7 @@ const SIM = (function () {
   function newBall(w) {
     const g = w.g;
     if (g.stage === 0) toPlunger(w); else holdBall(w, w.room);
-    g.o2 = K.O2_MAX; g.lowWarned = false; g.saveArm = true; g.E.skillArm = true;
+    g.o2 = K.O2_MAX; g.lowWarned = false; g.saveArm = true; g.E.skillArm = true; g.gymSaveUntil = -1; g.gymSaveArm = false; g.climbSaveUntil = -1; g.climbSaveArm = false;
     kbArm(w, 0, -1);      // (gym-div: Space Cadet arms its kickbacks with every ball)
   }
   // The stages, one machine each (the owner's long game, 2026-11-28). A stage finished is a rank earned for good: a new

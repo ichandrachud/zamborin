@@ -9761,13 +9761,18 @@ function* createGen(o, CS) {
   const GYM_ROUTES_DIV = { track: [[415, 685], [399, 708], [383, 733], [367, 759], [351, 784], [335, 809]], plate: [[364, 486], [359, 513], [355, 542], [346, 570], [337, 599], [328, 628], [319, 656]],
     vault: [[370, 526], [362, 554], [353, 583], [344, 611], [335, 640], [326, 669], [317, 697]], pennant: [[153, 544], [166, 571], [180, 597], [193, 623], [207, 650], [221, 677]],
     rep: [[281, 306], [267, 331], [252, 357], [238, 383], [224, 410], [209, 436]], can: [[315, 512], [329, 538], [336, 567], [342, 596], [348, 624], [354, 653], [360, 682], [366, 711]] };
+  // (2026-12-09, the climb's play pass) a save lamp's level: full while a save holds in that room (blinking its last 2 s;
+  // steady under REDUCED motion), full for a saved ball waiting on the flipper, else -1 (the lamp does what it did before)
+  const saveLamp = (until, armed, live, held, t) => live && t < until ? (until - t < 2 && !REDUCED ? 0.5 + 0.5 * Math.sin(t * 12) : 1) : held && armed ? 1 : -1;
   function buildGym({ add, label, G, CRM }) {
     // (pass 3.1: the rebuilt gym's inserts are the drawing's, painted in its floor and lit by its lamps: GYMB)
     if (GPm && GPm.v31) { G.mouth = [SIM.RAMP_G.X[0], SIM.RAMP_G.Y[0]];
       // (all but the foot's: the drawing shows the outlanes' KICK shields and the drain's -36 S, the division's own, as they were)
       G.kick = SIM.OUTLANES.filter((p) => p.room === 0).map((p) => { const o = add({ shape: 'shield', x: p.x, y: 2852, r: 8, col: CRM, light: 30, key: 'kickback' }); label('KICK', p.x, 2873, 5.6, 'center'); return o; });
       G.foot = add({ shape: 'pill', x: 300, y: 2906, w: 34, h: 11, col: C.red, light: 30, key: 'foot' }); label('-36 S', 300, 2930, PRINT, 'center');
-      return () => {}; }
+      // (2026-12-09, the climb's play pass: the foot's lamp is the gym's save lamp, where the kit rooms' SAVE lamp stands: lit
+      // while the gym's save holds (play.js K.GYM_SAVE), blinking its last 2 s, and lit for a saved ball held on the flipper)
+      return (w, set, t, g) => { const v = saveLamp(g.gymSaveUntil, g.gymSaveArm, w.room === 0, w.room === 0 && w.phase === 'held', t); set(G.foot, Math.max(0, v)); }; }
     const DIV = !!(GPm && GPm.div), y0 = SIM.ROOMS[0].y0, Y = (ly) => y0 + ly, GR = DIV ? GYM_ROUTES_DIV : GYM_ROUTES;
     // (gym-div: footprints, as the other rooms place theirs: what stands on the floor first, then every insert and label as it
     // is placed, and each route's chevrons slid along it clear of all of it)
@@ -10085,7 +10090,7 @@ function* createGen(o, CS) {
       G.kick.forEach((o, s) => set(o, w.g.tkick && w.g.tkick[s] ? 1 : t - w.kickT[G.kickIdx[s]] < 0.5 ? 1 : 0.12));
       G.stars.forEach((o, k2) => set(o, t - w.rollT[10 + k2] < 1.0 ? 1 : 0));
       for (const o of G.sling) set(o, t - w.slingT[o.si] < 0.3 ? 1 : 0);
-      if (G.foot) set(G.foot, w.room === 1 && w.phase === 'play' ? 0.5 : 0);
+      if (G.foot) { const v = saveLamp(g.climbSaveUntil, g.climbSaveArm, w.room === 1 && g.climbSaveRoom === 1, w.room === 1 && w.phase === 'held', t); set(G.foot, v >= 0 ? v : w.room === 1 && w.phase === 'play' ? 0.5 : 0); }
     };
   }
   // THE HALL (2026-11-28): the gym's treatment. The way up is the loading ramp into the centrifuge's cup, under a shutter
@@ -10175,7 +10180,7 @@ function* createGen(o, CS) {
       for (let i = 0; i < 3; i++) set(G.flags[i], w.drops[9 + i] ? (part === 'flag' ? 0.3 * br : 0) : 1);
       misBoardSet(G.board, set, w, 2, br);
       for (let k2 = 0; k2 < 2; k2++) { set(G.stars[k2], t - w.rollT[12 + k2] < 1.0 ? 1 : 0); set(G.kick[k2], t - w.kickT[G.kickIdx[k2]] < 0.5 ? 1 : 0.28); }
-      set(G.foot, w.room === 2 && w.phase === 'play' ? 0.5 : 0);
+      { const v = saveLamp(g.climbSaveUntil, g.climbSaveArm, w.room === 2 && g.climbSaveRoom === 2, w.room === 2 && w.phase === 'held', t); set(G.foot, v >= 0 ? v : w.room === 2 && w.phase === 'play' ? 0.5 : 0); }      // (THE CLIMB's SAVE: the FALL lamp is the hall's save lamp)
     };
   }
   // THE ROCKET (the grey box, 2026-11-29): each room's inserts. The way up: three arrows on the shot into its mouth, UP in
