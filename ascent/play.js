@@ -170,6 +170,12 @@ const SIM = (function () {
     // VAULT_TSLIDE: the vault bank's tip drawn in, its targets slid up its face (the gym's derivation block says why)
     LAP_KICK: [-133, 356], PIT_PTS: 1000, PIT_OUT_V: 260, PIT_RAIL: true, VAULT_TRIM: 18, VAULT_TSLIDE: 9,
     ROPE_HOLD: 0.45, ROPE_KICK: 1, LOCKER_HOLD: 0.4, LOCKER_T: 0.5, LOCKER_V: 340, LADDER_FRIC: 600, ROPE_PTS: 2500, LOCKER_PTS: 2500, CLIMB_PTS: 2500,
+    // (2026-12-09, the climb's play pass: the locker is a hole, as the drawing and the gym's plan have it (its mouth flat in
+    // the physics), so it takes a ball rolling over it slower than LOCKER_SINK from any side, as the fuel tanks' sinkhole does
+    // at SINK_V; it took only a ball moving up into it. The kerb's face runs from it down to the middle of the flippers, and a
+    // ball rolled back out of the track crossed the hole at 580 to 660 and on down the face into the drain: 99 of the robots'
+    // 102 gym drains in 36 games came down the middle, 34 of them off the face's side, 13 over the hole)
+    LOCKER_SINK: 700,
     // the kickbacks behind their gates (Space Cadet's out-lane kickers): 'gate', armed with each ball and by clearing a bank on
     // its side (the pennants the left, the weight rack the right), used up when it fires, and not armed the outlane loses the
     // ball; 'always', the gym's kickbacks as they were (always ready)
@@ -4580,7 +4586,7 @@ const SIM = (function () {
       if (Math.hypot(w.x - s.x, w.y - s.y) >= s.cap) continue;
       // (a cup faces down and takes a ball shot up into it; the tank's dive hole and outlets take a ball from any side)
       if (s.kind === 'clip') continue;                      // (the capsule's checklist: only its ramp puts the ball in it)
-      const sink = s.kind === 'hole' || s.kind === 'outlet' || s.kind === 'watch' || s.kind === 'stack' || s.kind === 'valve' || s.kind === 'vent5' || s.kind === 'rope' || s.kind === 'pit' || s.kind === 'cfcup' || s.kind === 'dport' || (s.kind === 'can' && s.room === 5);      // (the capsule's canister: its alcove is its only way in; the gym's rope kicker: the deck's lowest corner)
+      const sink = (s.kind === 'locker' && K.LOCKER_SINK && Math.hypot(w.vx, w.vy) < K.LOCKER_SINK) || s.kind === 'hole' || s.kind === 'outlet' || s.kind === 'watch' || s.kind === 'stack' || s.kind === 'valve' || s.kind === 'vent5' || s.kind === 'rope' || s.kind === 'pit' || s.kind === 'cfcup' || s.kind === 'dport' || (s.kind === 'can' && s.room === 5);      // (the capsule's canister: its alcove is its only way in; the gym's rope kicker: the deck's lowest corner)
       if (!sink && w.vy > -40) continue;
       if (s.kind === 'pit' && Math.hypot(w.vx, w.vy) > K.PIT_V) continue;      // (the flame pit: a hard shot flies over)
       if (s.kind === 'hatch' && !(w.loxT != null && w.t - w.loxT < K.HATCH_OPEN_T)) continue;      // (the dome hatch: shut but to the LOX line's ball)

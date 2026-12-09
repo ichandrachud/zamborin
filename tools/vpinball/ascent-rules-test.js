@@ -258,6 +258,11 @@ if (DIV) { // THE GYM RE-DIVIDED (2026-12-08): one short climbing ramp up onto t
   { // the locker: shot up into it, the ball is held, passes under the floor and comes up through the deck, moving up it
     const w = at(LK.x, LK.y + 40, 0, -500); let held = false, out = null; run(w, 3, (q) => { if (q.hold === S.LOCKER) held = true; else if (held) { out = { fl: q.fl, x: q.x, v: Math.hypot(q.vx, q.vy), vy: q.vy }; return true; } return false; });
     ok(held && out && out.fl === 1 && out.x < 240 && out.vy < 0 && out.v > 300 && w.stats.lockers === 1, 'the locker: a ball shot up into it is held, and comes up through the deck (floor 1) moving up it' + (out ? ' (at ' + Math.round(out.v) + ')' : '')); }
+  { // (2026-12-09) the locker is a hole: a ball rolling down over it is taken, from any side, slower than LOCKER_SINK; a fast one
+    // rolls over it (as the fuel tanks' sinkhole). Placed just above the hole, rolling down-left along the kerb's face toward it
+    const roll = (v) => { const w = at(LK.x + 8, LK.y - 16, -0.45 * v, 0.89 * v); let held = false; run(w, 0.4, (q) => { if (q.hold === S.LOCKER) held = true; return held; }); return held; };
+    const slow = roll(450), fast = roll(S.K.LOCKER_SINK + 200);
+    ok(slow && !fast, 'the locker is a hole: a ball rolling down over it at 450 is taken (' + slow + '), one at ' + (S.K.LOCKER_SINK + 200) + ' rolls over it (' + !fast + ')'); }
   if (S.GP.v31) { // (pass 3.1) THE PIT: shot up its mouth along every line that reaches it (through the mouth's middle and 15 either side,
     // 30 to 80 degrees up, three speeds), each ball taken is held and kicked back out of the mouth onto the right flipper or its
     // inlane, never into a drain; each visit a lap (1,000), the third four laps and the count starts again
