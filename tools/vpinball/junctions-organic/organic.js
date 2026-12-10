@@ -28,20 +28,34 @@ const ss = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
 export const D = {
   hatch: { x: 49, y: 1992, h: 108, r: 19, R: 25 },          // the rope's hatch: its mouth's centre, the landing's top, mouth, rim
   // the deck's corner, raised as a landing round the hatch (its outline: a smooth closed curve through these)
-  landing: { pts: [[19, 1968], [34, 1948], [70, 1944], [104, 1956], [116, 1984], [108, 2012], [82, 2028], [50, 2032], [26, 2026], [17, 1996]], h: 104 },
-  lockers: { x0: 114, y0: 2004, ang: 16, n: 3, w: 22, d: 24, base: 80, h: 76 },   // front-left corner, angle (deg, front turned down-right)
-  bench: { x0: 214, x1: 257, y0: 1995, y1: 2017, seat: 30 },
+  // (v2: it reaches out over the pool's left wall to the wall's outer face, so the wall's end, where the gym's edge steps in,
+  //  is inside it: the step is hidden behind the landing)
+  landing: { pts: [[-12, 1964], [14, 1945], [46, 1934], [80, 1945], [106, 1960], [116, 1984], [108, 2012], [82, 2030], [46, 2037], [6, 2033], [-26, 2014], [-32, 1986]], h: 104 },
+  // (v2: four, so the row's back reaches the gym deck's rim, x 209: the deck's back edge, straight at y 2000, is behind them)
+  lockers: { x0: 114, y0: 2004, ang: 14, n: 4, w: 23, d: 24, base: 80, h: 76 },   // front-left corner, angle (deg, front turned down-right)
+  bench: { x0: 214, x1: 257, y0: 1995, y1: 2017, seat: 30, ang: 9 },          // (v2: turned 9 deg, so no edge of it runs across)
   foot: { x0: 262, x1: 338, y0: 1988, y1: 2026, kerb: 12, kh: 14 },
   // the pool's deck (36, the flipper house's height): its edge toward the gym, x -> y, a smooth curve through these
-  deckL: [[108, 1993], [140, 1990], [180, 1988], [210, 1990], [236, 1993]],
-  deckLback: [[104, 1984], [140, 1977], [190, 1982], [232, 1978]],
-  deckR: [[343, 2010], [356, 2026], [378, 2032], [400, 2031], [420, 2022], [436, 2008], [456, 2000], [490, 1997], [530, 1997], [578, 1999]],
-  deckRback: [[372, 1978], [404, 1958], [440, 1950], [500, 1956], [540, 1950], [578, 1954]],
+  // (v2: the left deck one closed outline, its right end rounded behind the bench; the right deck ends under the pier)
+  deckLout: [[98, 1988], [106, 1975], [140, 1974], [190, 1979], [224, 1973], [245, 1972], [259, 1980], [257, 1994], [241, 1999], [223, 1995], [190, 1995], [150, 1997], [118, 2002], [102, 2000]],
+  deckR: [[343, 2010], [356, 2026], [378, 2032], [400, 2031], [420, 2022], [432, 2010], [442, 2000], [452, 1994]],
+  deckRback: [[372, 1978], [404, 1958], [436, 1952], [452, 1952]],
+  // (v2) THE PIER: the pool's deck at its right corner risen into a tiled pier, over the pool's right wall's end and the top
+  // of the gym's plunger lane (both steps inside it), the lifeguard's chair up on it. Its front follows the clear tube's curve
+  // out of the plunger lane (its outline 20 from the tube ride's path: the coping and the bullnose stand ~4 proud of it), its front kept above y 2011
+  // where the gym's ball runs under its ceiling (fit-pier.js), in bays and a tongue so no stretch of it runs level; its back two
+  // lobes and a bay (a level back drew a 58 px line in the picture, runs.py)
+  pier: { pts: [[434, 1978], [438, 1956], [452, 1940], [474, 1928], [498, 1914], [524, 1918], [548, 1944], [572, 1916], [600, 1910], [628, 1928], [650, 1960], [648, 2004], [636, 2036], [616, 2052], [600, 2048], [588, 2034], [578, 2020], [566, 2006], [556, 1996], [546, 1990], [534, 1994], [522, 1998], [510, 1996], [498, 2001], [487, 2007], [476, 2005], [465, 1998], [452, 1999], [440, 1996]], h: 62 },
   shower: { x: 398, y: 2011, top: 132, head: [370, 2006, 124] },
-  chair: { x: 488, y: 1962, seat: 98, w: 46, d: 40, turn: 28 },
+  chair: { x: 502, y: 1966, h0: 62, seat: 123, w: 46, d: 40, turn: 8 },
   deckH: 37,
-  floorEdge: [[22, 2004], [70, 2012], [130, 2004], [180, 2014], [230, 2008], [262, 2022], [282, 2034], [300, 2037], [318, 2034], [338, 2022], [380, 2012], [420, 2018], [446, 2008], [520, 2004], [578, 2006]],
-  basin: [[268, 1989], [300, 1987], [332, 1989], [341, 2000], [339, 2016], [322, 2031], [300, 2036], [278, 2031], [261, 2016], [259, 2000]],
+  // (v2) THE POOL'S FLOOR'S END, the whole width (flush wet tiles: the ball rolls over it). floorTop: where it starts over the
+  // pool's painted floor (behind the decks, but for the throat: an arch up round the drain); floorEdge: where the gym's floor
+  // takes over (behind the bench, a tongue down round the footbath, under the decks elsewhere)
+  floorTop: [[-34, 1992], [40, 1986], [120, 1990], [200, 1984], [240, 1990], [256, 1990], [266, 1986], [280, 1972], [300, 1961], [320, 1972], [334, 1986], [344, 1990], [380, 1990], [460, 1982], [560, 1984], [644, 1990]],
+  floorEdge: [[-34, 2012], [60, 2014], [150, 2014], [200, 2012], [214, 2008], [236, 2003], [256, 2008], [265, 2024], [277, 2040], [300, 2048], [323, 2040], [335, 2024], [346, 2012], [380, 2022], [410, 2024], [436, 2018], [460, 2012], [486, 2020], [506, 2010], [530, 2004], [556, 2012], [600, 2024], [644, 2010]],   // (right of the footbath: inside the deck's and the pier's fronts, never in sight)
+  // the footbath's water: round (v1's was flat across its top, a straight edge 60 wide)
+  basin: Array.from({ length: 12 }, (_, k) => [300 + 31 * Math.cos(k * Math.PI / 6), 2014 + 26 * Math.sin(k * Math.PI / 6)]),
 };
 // THE FRONT the gym's ball meets (its ceiling, x -> y of the face), this drawing's proposal: [x0, x1, y(x)] runs
 export function front() {
@@ -53,6 +67,10 @@ export function front() {
     { what: 'the shower\'s tongue of deck', x0: 340, x1: 446, fl: 0 },
   ];
 }
+
+// the right deck's outline (its back, then its front reversed) and a point-in-polygon test (v2: for the carve under the decks)
+function DECKR() { const e = openCurve(D.deckR.map(([x, y]) => [x, y, 0]), 60).map(([x, y]) => [x, y]); const b = openCurve(D.deckRback.map(([x, y]) => [x, y, 0]), 40).map(([x, y]) => [x, y]); return b.concat(e.slice().reverse()); }
+function inPoly(P, x, y) { let w = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) w = !w; } return w; }
 
 // ---------------------------------------------------------------- textures
 const TEX = new Map();
@@ -78,7 +96,7 @@ function mosaic(g, w, h) {
 }
 // the lockers' fronts: gym red enamel, louvres, a cream number disc (u: across the bank, three doors)
 function lockerFront(g, w, h) {
-  const n = 3, dw = w / n;
+  const n = D.lockers.n, dw = w / n;
   for (let k = 0; k < n; k++) {
     const x = k * dw, gr = g.createLinearGradient(x, 0, x + dw, h); gr.addColorStop(0, '#D8463A'); gr.addColorStop(1, '#A92C22');
     g.fillStyle = '#5E1712'; g.fillRect(x, 0, dw, h); g.fillStyle = gr; g.beginPath(); g.roundRect(x + 6, 8, dw - 12, h - 16, 10); g.fill();
@@ -131,7 +149,7 @@ function mats(scene) {
     teal: P('#2E9C8E'), navy: P('#16305C'), blue: P('#2456A6'), gold: P('#D29A2A', { metalness: 0.6, roughness: 0.3 }),
     maple: P('#D9A35E', { roughness: 0.42, metalness: 0.02 }), dark: new T.MeshStandardMaterial({ color: 0x0B0E15, roughness: 0.7 }),
     hemp: new T.MeshStandardMaterial({ color: 0xC99A5A, roughness: 0.82 }),
-    lockers: P('#FFFFFF', { map: tex(lockerFront, 384, 512), roughness: 0.3 }),
+    lockers: P('#FFFFFF', { map: tex(lockerFront, 128 * D.lockers.n, 512), roughness: 0.3 }),
     towelA: P('#FFFFFF', { map: tex(towelA, 128, 64), roughness: 0.9, clearcoat: 0, metalness: 0 }),
     towelB: P('#FFFFFF', { map: tex(towelB, 128, 64), roughness: 0.9, clearcoat: 0, metalness: 0 }),
     towelC: P('#FFFFFF', { map: tex(towelC, 128, 64), roughness: 0.9, clearcoat: 0, metalness: 0 }),
@@ -186,8 +204,19 @@ function rrect(x0, y0, w, d, r, ang, n) {
 }
 // a solid standing on the table: the outline (table terms) raised from h0 to h1, its top edge rounded by b (a quarter round).
 // Materials: one, or [top, sides] (the top's UVs in table units, the sides' along the outline and up)
+// (v2) an inset outline folds where its points stand closer than the inset to a corner (the right deck's square end: one point
+// landed 2 px past the corner's own), and the triangulation then covered 2389 of its 5455: a hole in the deck. The points whose
+// inset edge runs backward against its source edge are left out of the top (tri-check.js: every top now covers its area)
+function unfold(P, top) { const K = P.map((_, i) => i); for (let go = true; go && K.length > 3;) { go = false;
+  for (let j = 0; j < K.length; j++) { const a = K[(j + K.length - 1) % K.length], c = K[j];
+    if ((P[c][0] - P[a][0]) * (top[c][0] - top[a][0]) + (P[c][1] - P[a][1]) * (top[c][1] - top[a][1]) <= 0) { K.splice(j, 1); go = true; break; } } }
+  return K; }
 function slab(pts, h0, h1, b, mat, G) {
   let P = pts.map((p) => [p[0], p[1]]); if (Math.hypot(P[0][0] - P[P.length - 1][0], P[0][1] - P[P.length - 1][1]) < 0.01) P.pop();
+  // (v2) no near-repeated points: an outline joined from two curves repeats its ends, and a zero-length edge has no normal,
+  // which folded the right deck's inset top over itself and left a hole in it (tri-check: 2389 of 5455 covered)
+  P = P.filter((p, i) => i === 0 || Math.hypot(p[0] - P[i - 1][0], p[1] - P[i - 1][1]) > 0.6);
+  while (P.length > 3 && Math.hypot(P[0][0] - P[P.length - 1][0], P[0][1] - P[P.length - 1][1]) < 0.6) P.pop();
   { let A = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; A += p[0] * q[1] - q[0] * p[1]; } if (A < 0) P.reverse(); }
   const n = P.length, bb = Math.max(0, Math.min(b, (h1 - h0) - 0.1));
   // each vertex's outward normal (the mitre, capped)
@@ -207,7 +236,7 @@ function slab(pts, h0, h1, b, mat, G) {
   // the top: the outline inset by the round, at h1
   const base = pos.length / 3, top = P.map((p, i) => [p[0] - N[i][0] * N[i][2] * bb, p[1] - N[i][1] * N[i][2] * bb]);
   top.forEach(([x, y]) => { pos.push(WX(x), h1, WZ(y)); nor.push(0, 1, 0); uv.push(WX(x), -WZ(y)); });
-  for (const [i, j, k] of earcut2(top)) idx.push(base + i, base + k, base + j);
+  { const K = unfold(P, top); for (const [i, j, k] of earcut2(K.map((q) => top[q]))) idx.push(base + K[i], base + K[k], base + K[j]); }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
   // (the winding: each side quad's face normal must point out; checked on one, flipped for all if not)
   { const v = (k) => new T.Vector3(pos[3 * k], pos[3 * k + 1], pos[3 * k + 2]), a = v(idx[0]), b2 = v(idx[1]), c = v(idx[2]);
@@ -244,7 +273,7 @@ export function outlines() {
   // (dense: the curve check resamples every 0.5 by straight lines, so points further apart than that read as corners)
   const flat = (P) => P.map((p) => [Math.round(p[0] * 1000) / 1000, Math.round(p[1] * 1000) / 1000]);
   const L = D.lockers, B = D.bench;
-  return { landing: { closed: true, P: flat(closedCurve(D.landing.pts, 1200)) }, deckL: { closed: false, P: flat(openCurve(D.deckL, 600)) }, deckLback: { closed: false, P: flat(openCurve(D.deckLback, 600)) },
+  return { landing: { closed: true, P: flat(closedCurve(D.landing.pts, 1200)) }, deckL: { closed: true, P: flat(closedCurve(D.deckLout, 1200)) }, pier: { closed: true, P: flat(closedCurve(D.pier.pts, 1400)) }, floorTop: { closed: false, P: flat(openCurve(D.floorTop, 2400)) },
     deckR: { closed: false, P: flat(openCurve(D.deckR, 1200)) }, deckRback: { closed: false, P: flat(openCurve(D.deckRback, 900)) }, floorEdge: { closed: false, P: flat(openCurve(D.floorEdge, 2400)) },
     basin: { closed: true, P: flat(closedCurve(D.basin, 900)) },
     lockers: { closed: true, P: flat(rrect(L.x0, L.y0, L.n * L.w, L.d, 9, L.ang, 48)) },
@@ -269,9 +298,13 @@ export async function build(A, state) {
   // at the deck's corner; today's hemp rope (redrawn by state); the pool's arrival lid (always open: redrawn flush)
   const big = (span) => (o) => { if (mine(o)) return true; const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox.clone().applyMatrix4(o.matrixWorld); return Math.max(b.max.x - b.min.x, b.max.z - b.min.z) > span; };
   // (the drain's one-way gate across the throat, y 2012, stays: the footbath is built round it)
+  const PD = DECKR(), PLd = closedCurve(D.deckLout, 48), PP = closedCurve(D.pier.pts, 64);
   const cut = [carve(scene, (x, y, h) => y > 1983.5 && y < 2016.5 && h > -1.5 && h < 66 && !(x > 266 && x < 334), mine),
     carve(scene, (x, y, h) => x > 14 && x < 100 && y > 1974 && y < 2034 && h > 60 && h < 160, big(150)),
-    carve(scene, (x, y, h) => ((x > 250 && x < 272) || (x > 328 && x < 350)) && y > 1970 && y < 2030 && h > -1.5 && h < 70, big(150))];
+    carve(scene, (x, y, h) => ((x > 250 && x < 272) || (x > 328 && x < 350)) && y > 1970 && y < 2030 && h > -1.5 && h < 70, big(150)),
+    // (v2) what of today's stood up through the decks (the long clear tube's top, the pool's right inlane wall's end): the part
+    // of it inside a deck's or the pier's outline, above that deck's top, goes; it now runs in under the deck
+    carve(scene, (x, y, h) => y > 1930 && y < 2060 && x > 100 && h > D.deckH - 1 && h < 140 && ((inPoly(PD, x, y) || inPoly(PLd, x, y)) || (h > D.pier.h - 1 && inPoly(PP, x, y))), mine)];
   if (st.carveOnly) return { cut: cut.map((c) => c.tris) };
   let hid = 0;
   scene.traverse((o) => { if (!o.isMesh || mine(o)) return; const m = o.material; if (!m || Array.isArray(m) || !m.color) return;
@@ -284,24 +317,25 @@ export async function build(A, state) {
   // 2. THE POOL'S DECK: its tiled top at the flipper house's height, its edge a soft bullnose of blue coping over a mosaic face,
   // in two pieces either side of the footbath; its edge toward the gym the uneven line (D.deckL, D.deckR)
   const dh = D.deckH;
-  { const e = openCurve(D.deckL.map(([x, y]) => [x, y, 0]), 40).map(([x, y]) => [x, y]);
-    const b = openCurve(D.deckLback.map(([x, y]) => [x, y, 0]), 30).map(([x, y]) => [x, y]);
-    const L = b.concat([[244, 1990]], e.slice().reverse().filter((p) => p[0] < 240));
-    parts.deckL = slab(L, 0, dh + 0.4, 5, [M.tile, M.mosaic], G); }
-  { const e = openCurve(D.deckR.map(([x, y]) => [x, y, 0]), 60).map(([x, y]) => [x, y]);
-    const b = openCurve(D.deckRback.map(([x, y]) => [x, y, 0]), 40).map(([x, y]) => [x, y]);
-    const R = b.concat(e.slice().reverse());
+  { const L = closedCurve(D.deckLout, 72);
+    parts.deckL = slab(L, 0, dh + 0.4, 5, [M.tile, M.mosaic], G);
+    rod(L.concat([L[0]]).filter((p) => p[1] > 1986 || p[0] > 240).map(([x, y]) => [x, y, dh + 0.2]), 3.2, M.coping, G, 8); }
+  { const R = DECKR();
     parts.deckR = slab(R, 0, dh + 0.4, 5, [M.tile, M.mosaic], G); }
   // the coping: a blue bullnose rod along each edge, just inside it
-  { const e = openCurve(D.deckL.map(([x, y]) => [x, y - 2.5, dh + 0.2]), 40); rod(e, 3.2, M.coping, G); }
-  { const e = openCurve(D.deckR.map(([x, y]) => [x, y - 2.5, dh + 0.2]), 60).filter((p) => p[0] < 448); rod(e, 3.2, M.coping, G); }
+  { const e = openCurve(D.deckR.map(([x, y]) => [x, y - 2.5, dh + 0.2]), 60).filter((p) => p[0] < 440); rod(e, 3.2, M.coping, G); }
+  // the pier: the deck's right corner risen, round, tiled, its coping round its top
+  { const PR = D.pier, out = closedCurve(PR.pts, 72);
+    parts.pier = slab(out, 0, PR.h, 7, [M.tile, M.mosaic], G);
+    rod(out.concat([out[0]]).map(([x, y]) => [x, y, PR.h - 2.5]), 3.2, M.coping, G, 8); }
 
   // the floor where the bar stood (both rooms' floors are at 0): the pool's wet tiles, ending on the gym's wood along an
   // uneven edge (flush: the ball rolls over it); the wet prints of feet from the footbath out onto the gym's boards
-  { const edge = openCurve(D.floorEdge.map(([x, y]) => [x, y, 0]), 120).map(([x, y]) => [x, y]);
-    const out = [[22, 1980], [578, 1980]].concat(edge.slice().reverse());
+  { const top = openCurve(D.floorTop.map(([x, y]) => [x, y, 0]), 160).map(([x, y]) => [x, y]);
+    const edge = openCurve(D.floorEdge.map(([x, y]) => [x, y, 0]), 160).map(([x, y]) => [x, y]);
+    const out = top.concat(edge.slice().reverse());
     const fl = slab(out, -0.6, 0.12, 0, M.tileFloor, G); fl.castShadow = false;
-    const prints = [[284, 2034, -0.2], [312, 2046, 0.15], [292, 2062, -0.1], [320, 2076, 0.2], [304, 2092, 0.05]];
+    const prints = [[286, 2058, -0.2], [314, 2068, 0.15], [294, 2082, -0.1], [320, 2096, 0.2], [304, 2110, 0.05]];
     prints.forEach(([x, y, a], k) => { const m = new T.Mesh(new T.CircleGeometry(4.2, 20), M.wet); m.scale.set(1, 1.75, 1); m.rotation.x = -Math.PI / 2; m.rotation.z = a; m.position.set(WX(x), 0.18, WZ(y)); m.renderOrder = 4; G.add(m);
       const t = new T.Mesh(new T.CircleGeometry(2.2, 16), M.wet); t.rotation.x = -Math.PI / 2; t.position.set(WX(x + Math.sin(a) * 9), 0.18, WZ(y - 9.5)); t.renderOrder = 4; G.add(t); }); }
   // 3. THE LANDING AND THE ROPE HATCH (the deck's corner, reaching furthest down into the gym, over its blue deck's corner)
@@ -337,8 +371,9 @@ export async function build(A, state) {
     for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; lamp(G, M, Hc.x + Math.cos(a) * (Hc.R + 4.5), Hc.y + Math.sin(a) * (Hc.R + 4.5), LD.h + 0.3, 1.6, st.way > 0 ? '#9FF6FF' : '#FFD9A0', st.way > 0 ? (k % 2 === 0 || st.way >= 1) : false); }
   }
   // the pool's ladder rails: two chrome grab rails arching over the hatch, from the landing's back down to its nose (the
-  // ball rides up between them, 18 clear each side)
-  over(G, () => { for (const x of [Hc.x - 21, Hc.x + 21]) {
+  // ball rides up between them, 18 clear each side; v2: centred on the rope's own line over the deck, x 46, not the mouth's 49:
+  // the ball check, its NaN mended, found the left rail 2 into the riding ball)
+  over(G, () => { for (const x of [Hc.x - 24, Hc.x + 18]) {
     const P = openCurve([[x, 1972, LD.h], [x, 1978, LD.h + 30], [x, 1992, LD.h + 44], [x, 2006, LD.h + 40], [x + 0.5, 2014, LD.h + 22], [x + 1, 2016, LD.h + 2]], 40);
     rod(P, 2.3, M.chrome, G, 12);
     for (const p of [P[0], P[P.length - 1]]) lathe([[0, p[2] - 0.5], [4.2, p[2] - 0.5], [4.2, p[2] + 1.2], [2.6, p[2] + 2.4], [0, p[2] + 2.4]], p[0], p[1], M.chrome, G, 24);
@@ -394,12 +429,14 @@ export async function build(A, state) {
     parts.lockers = body;
   }
   // 6. THE BENCH (the gym's): maple slats on a red plinth; folded towels stacked at its left end, one rolled
-  { const B = D.bench, s = B.seat;
-    slab(rrect(B.x0 + 2, B.y1 - 1, B.x1 - B.x0 - 4, B.y1 - B.y0 - 2, 9, 0, 8), 0, s - 5, 2, M.red, G);
-    for (let k = 0; k < 4; k++) { const y0 = B.y0 + 1 + k * (B.y1 - B.y0 - 1) / 4; slab(rrect(B.x0, y0 + (B.y1 - B.y0 - 1) / 4 - 0.8, B.x1 - B.x0, (B.y1 - B.y0 - 1) / 4 - 1.2, 1.5, 0, 3), s - 5, s, 1.4, M.maple, G); }
+  { const B = D.bench, s = B.seat, bcx = (B.x0 + B.x1) / 2, bcy = (B.y0 + B.y1) / 2;
+    const BV = new T.Group(); BV.position.set(WX(bcx), 0, WZ(bcy)); BV.rotation.y = -(B.ang || 0) * D2R; G.add(BV);
+    const BG = new T.Group(); BG.position.set(-WX(bcx), 0, -WZ(bcy)); BV.add(BG);
+    slab(rrect(B.x0 + 2, B.y1 - 1, B.x1 - B.x0 - 4, B.y1 - B.y0 - 2, 9, 0, 8), 0, s - 5, 2, M.red, BG);
+    for (let k = 0; k < 4; k++) { const y0 = B.y0 + 1 + k * (B.y1 - B.y0 - 1) / 4; slab(rrect(B.x0, y0 + (B.y1 - B.y0 - 1) / 4 - 0.8, B.x1 - B.x0, (B.y1 - B.y0 - 1) / 4 - 1.2, 1.5, 0, 3), s - 5, s, 1.4, M.maple, BG); }
     const stack = [[M.towelB, 6], [M.towelA, 5.5], [M.towelC, 5.5]]; let h = s;
-    stack.forEach(([m, th], k) => { const o = slab(rrect(B.x0 + 4 + k * 0.8, B.y1 - 3 - k * 0.5, 22, 15, 4, 0, 4), h, h + th, 2.4, m, G); h += th; });
-    const roll = new T.Mesh(new T.CylinderGeometry(4.6, 4.6, 20, 20), M.towelB); roll.rotation.z = Math.PI / 2; roll.position.set(WX(B.x1 - 12), s + 4.6, WZ(B.y0 + 11)); roll.castShadow = true; G.add(roll);
+    stack.forEach(([m, th], k) => { const o = slab(rrect(B.x0 + 4 + k * 0.8, B.y1 - 3 - k * 0.5, 22, 15, 4, 0, 4), h, h + th, 2.4, m, BG); h += th; });
+    const roll = new T.Mesh(new T.CylinderGeometry(4.6, 4.6, 20, 20), M.towelB); roll.rotation.z = Math.PI / 2; roll.position.set(WX(B.x1 - 12), s + 4.6, WZ(B.y0 + 11)); roll.castShadow = true; BG.add(roll);
     parts.bench = true;
   }
   // 7. THE FOOTBATH (the drain, kept open: the pool's ball falls through it into the gym): a sunk tiled basin, its water, two
@@ -424,13 +461,13 @@ export async function build(A, state) {
   });
   // 9. THE LIFEGUARD'S CHAIR (the pool's), set back up on the deck's corner: white legs splayed, a red seat and back, a red
   // cross on the back's white panel (toward the gym), a ladder up its far side, its life ring hung on its right
-  over(G, () => { const C = D.chair, h0 = D.deckH, s = C.seat, hw = C.w / 2, hd = C.d / 2;
+  over(G, () => { const C = D.chair, h0 = C.h0, s = C.seat, hw = C.w / 2, hd = C.d / 2;
     // (turned to watch the pool: up the table and toward its middle, so none of its edges runs across the table)
     const PV = new T.Group(); PV.position.set(WX(C.x), 0, WZ(C.y)); PV.rotation.y = C.turn * D2R; G.add(PV);
     const CG = new T.Group(); CG.position.set(-WX(C.x), 0, -WZ(C.y)); PV.add(CG);
     const legs = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
-    for (const [sx, sy] of legs) rod([[C.x + sx * (hw + 6), C.y + sy * (hd + 6), h0], [C.x + sx * (hw - 2), C.y + sy * (hd - 3), s - 2]], 2.6, M.white, CG, 12);
-    for (const [sx, sy] of legs) lathe([[0, h0], [4.6, h0], [4.6, h0 + 2], [0, h0 + 2]], C.x + sx * (hw + 6), C.y + sy * (hd + 6), M.chrome, CG, 16);
+    for (const [sx, sy] of legs) rod([[C.x + sx * (hw + 4), C.y + sy * (hd + 4), h0], [C.x + sx * (hw - 2), C.y + sy * (hd - 3), s - 2]], 2.6, M.white, CG, 12);
+    for (const [sx, sy] of legs) lathe([[0, h0], [4.6, h0], [4.6, h0 + 2], [0, h0 + 2]], C.x + sx * (hw + 4), C.y + sy * (hd + 4), M.chrome, CG, 16);
     // braces
     for (const sy of [-1, 1]) rod([[C.x - hw - 2, C.y + sy * (hd + 2), h0 + 40], [C.x + hw + 2, C.y + sy * (hd + 2), h0 + 40]], 1.6, M.white, CG, 8);
     for (const sx of [-1, 1]) rod([[C.x + sx * (hw + 2), C.y - hd - 2, h0 + 40], [C.x + sx * (hw + 2), C.y + hd + 2, h0 + 40]], 1.6, M.white, CG, 8);
@@ -444,9 +481,9 @@ export async function build(A, state) {
       const cross = new T.Group(); g.add(cross);
       for (const [w, h] of [[22, 7], [7, 22]]) { const m = new T.Mesh(new T.BoxGeometry(w, h, 1.2), M.red); m.position.set(0, 24, 6.6); cross.add(m); }
       rod([[300 - hw - 2, 1503, 0], [300 - hw - 2, 1503, 48], [300 + hw + 2, 1503, 48], [300 + hw + 2, 1503, 0]].map(([x, y, h]) => [x, y, h]), 1.8, M.white, g, 8); }
-    // the life ring, hung on the chair's right legs
-    { const ring = new T.Mesh(new T.TorusGeometry(10, 3.6, 16, 48), M.ring); ring.position.set(WX(C.x + hw + 12), h0 + 50, WZ(C.y + 6)); ring.rotation.y = Math.PI / 2 - 0.3; ring.rotation.x = 0.2; ring.castShadow = true; CG.add(ring);
-      rod([[C.x + hw + 8, C.y + 6, h0 + 62], [C.x + hw + 12, C.y + 6, h0 + 64]], 1, M.brass, CG, 6); }
+    // the life ring, hung on the chair's left legs (toward the table's middle: in sight on the phone)
+    { const ring = new T.Mesh(new T.TorusGeometry(10, 3.6, 16, 48), M.ring); ring.position.set(WX(C.x - hw - 10), h0 + 50, WZ(C.y + 6)); ring.rotation.y = Math.PI / 2 + 0.3; ring.rotation.x = 0.2; ring.castShadow = true; CG.add(ring);
+      rod([[C.x - hw - 6, C.y + 6, h0 + 62], [C.x - hw - 10, C.y + 6, h0 + 64]], 1, M.brass, CG, 6); }
   });
   // 10. THE ARRIVAL (the pool's brass hatch above its left sling, (117, 1711)): a lid that lies FLUSH in its ring (today's stands
   // open for good, a post in the pool's play). arrive 0..1: the ball comes up, the lid springs up and back, bubbles; then the

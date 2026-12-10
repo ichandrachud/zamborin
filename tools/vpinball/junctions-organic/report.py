@@ -2,7 +2,7 @@
 # measures.json (measures.py) and arrival.json (arrival-sim.js), none typed in.   python3 report.py <measures> <arrival> <outdir>
 import json, sys, os
 M = json.load(open(sys.argv[1])); A = json.load(open(sys.argv[2])); OUT = sys.argv[3]
-B = M['ball']; C = M['ceiling']; col = M['colour']; L = M['line']; K = M['line_known']; cur = M['curves']
+B = M['ball']; LR = M['longest_run']; C = M['ceiling']; col = M['colour']; L = M['line']; K = M['line_known']; cur = M['curves']
 td = [r for r in A['today']]; dr = [r for r in A['drawn']]
 tf = [r['flipperZone']['t'] for r in td if r['flipperZone']]; df = [r['flipperZone']['t'] for r in dr if r['flipperZone']]
 closest_post = min(min(abs(p[0] - 88) for p in r['P'] if 1740 < p[1] < 1790) for r in td)
@@ -12,7 +12,11 @@ shiftD = M['strip']['deepest']; deep = round(2027 + shiftD); import math; MV = i
 ln = lambda name: L[name]
 ks = lambda name: K[name]
 curv_ok = [k for k, v in cur.items() if v['kinks'] == 0]; curv_bad = {k: v for k, v in cur.items() if v['kinks']}
-text = f"""# The gym/pool junction, organic (2026-12-10)
+lr = lambda k: LR[k]; bands = lambda k: ', '.join(str(b['run']) for b in LR[k]['bands'])
+PL = LR['places']; plc = lambda k: f"{PL['v1'][k]} to {PL['v2'][k]}" if 'v1' in PL else str(PL['v2'][k])
+v2states = [k for k in LR if k.startswith('v2 ')]
+v1k = 'v1 shut (its flanks must FAIL)'; v1s = f", v1 {LR[v1k]['worst']} {LR[v1k]['verdict']}" if v1k in LR else ''
+text = f"""# The gym/pool junction, organic, v2 (2026-12-10)
 
 ## In plain words
 
@@ -20,13 +24,37 @@ There is no bar any more, and nothing runs from wall to wall. Where the gym's to
 tiled deck comes down into the gym along a wavy edge, and the changing room stands on it: one thing from each room after
 another, each at its own height and depth, nothing lined up with its neighbour.
 
-From the left: **the rope's hatch** on a raised landing of wet tiles in the deck's corner, the pool's chrome **ladder rails**
-arching over it; three red **gym lockers**, turned at an angle on the gym's blue deck, a towel over the third; a **bench**
-with folded towels; the **footbath**, which is the drain (the only gap: the way a ball falls back into the gym, its one-way
-gate kept); the pool's **shower** on a tongue of wet tiles that reaches down into the gym; and the **lifeguard's chair**, up
-on the pool's deck in the right corner, turned to watch the pool, its life ring on its side. Under them the floor is wet
-tile meeting the gym's boards along an uneven edge, with wet footprints walking off the footbath onto the wood. You know you
-have crossed: above the edge everything is aqua tile, chrome and white; below it the gym's wood, blue deck and red enamel.
+From the left: **the rope's hatch** on a raised landing of wet tiles in the deck's corner, reaching over the end of the
+pool's left wall, the pool's chrome **ladder rails** arching over it; four red **gym lockers**, turned at an angle on the
+gym's blue deck and standing over its back edge, a towel over the third; a **bench** with folded towels, turned a little;
+the **footbath**, which is the drain (the only gap: the way a ball falls back into the gym, its one-way gate kept); the
+pool's **shower** on a tongue of wet tiles that reaches down into the gym; and in the right corner a round tiled **pier**,
+the pool's deck risen, with the **lifeguard's chair** up on it, turned to watch the pool, its life ring on the side toward
+the table's middle. Under them the pool's wet-tile floor ends across the WHOLE width in an uneven edge: tongues of tile
+reach down, the gym's boards and blue deck reach up between them and under the objects, and wet footprints walk off the
+footbath onto the wood. Both side walls' steps (the pool's walls end where the gym's begin) are inside the landing on the
+left and the pier on the right. You know you have crossed: above the edge everything is aqua tile, chrome and white; below
+it the gym's wood, blue deck and red enamel.
+
+## v2: the straight seam that was left, and how it went
+
+v1 still met on a straight line wherever no object stood, at the picture's rows 545-560: (a) between the lockers and the
+bench, (b) right of the chair, (c) the side walls stepping at that same row, (d) the pool floor's straight bottom edge
+behind the bench and under the deck. The fix is in the floors and walls: the pool's wet-tile floor now ends in an uneven
+edge across the whole width (it had ended where the old bar's strip ended); the deck's end at (a) is under the fourth
+locker; the steps at (c) are inside the landing and the pier; at (b) the pier and its curved front replace the straight end.
+The longest straight edge in each place, v1 to v2 (px in the picture): (a) {plc('(a) between the lockers and the bench')},
+(b) {plc('(b) right of the chair')}, (c) left {plc('(c) the walls')}, right {plc('(c) the walls, right')}, (d) {plc('(d) behind the bench and the footbath')}.
+(a) read under the limit in v1 too ({PL['v1']['(a) between the lockers and the bench'] if 'v1' in PL else '-'} px: there the two floors' colours step on a soft line the measure does not call an
+edge), so it is fixed by the design, not by the number: the deck's end is now behind a locker. The walls' windows (c)
+are 32 and 35 px wide in the picture, narrower than the limit, so the measure cannot fail them there: they too are fixed by
+the design (each step now inside the landing or the pier), which the pictures show, and the right one's edge is gone (0).
+
+**On the phone** (390 x 844, the ball climbing; the phone's camera cuts the walls off): the hatch reads (its open lid's red
+arrow, the lit well, the chrome rails), so do the four red lockers and the lifeguard's chair (the red seat, the white back's
+red cross, the life ring). In v1 the chair stood low on the deck turned 28 degrees, its arched back nearly edge-on to the
+player; v2 stands it on the pier, turned 8 degrees, so its red seat, the red cross and the ring face down the table, and the
+ring hangs on the side toward the middle, where the phone's right edge cannot cut it.
 
 **The way up, shut:** the hatch's teal lid is down and the climbing rope hangs coiled on a brass hook on the landing, above
 the ball's reach. Two lamps beside the hatch count the gym's missions (one lit in the picture).
@@ -39,8 +67,9 @@ flipper, and the lid drops shut behind it. Nothing of the arrival stands in the 
 
 Why these things and these places: each plainly belongs to one of the two rooms, and each stands where it costs the least play.
 The landing is over the dead end of the pool's left outlane and the gym deck's corner, where today's rope trunk stands; the
-lockers are on the gym's deck; the bench and the shower's tongue use the gym's top strip; the chair stands on the pool's
-right flipper-house corner, which no ball reaches; the footbath keeps the drain exactly where it is.
+lockers are on the gym's deck; the bench and the shower's tongue use the gym's top strip; the chair stands on a pier
+over the pool's right flipper-house corner and the top of the gym's plunger lane, which no ball reaches (its front follows
+the clear tube's curve, 20 clear of the tube ride's path); the footbath keeps the drain exactly where it is.
 
 ## The play changes, in numbers
 
@@ -54,6 +83,7 @@ right flipper-house corner, which no ball reaches; the footbath keeps the drain 
 2. **The rope's ride** is unchanged up the wall: no drawn part touches the ball from the cup to the top of the climb. Its
    last stretch dives into the hatch off its mouth's centre (first touch at s {B['ropeFirstClash'][0]} of 778, at
    ({B['ropeFirstClash'][1]}, {B['ropeFirstClash'][2]}), height {B['ropeFirstClash'][3]}): the rail's dive has to be re-laid to drop straight down the well.
+   (Its first 20 are the ball sitting in the rope's brass cup, as today. The grab rails are centred on the rope's own line.)
 3. **The arrival in the pool** (the game's own physics, arrival-sim.js, 3 s each). Today: let out up and to the right at
    160-360, the ball rattles off the sling's top and back toward the outlane post (to {closest_post} units from it) and
    reaches the left flipper in {min(tf)}-{max(tf)} s; and today's lid stands open for good as a post in the pool's play.
@@ -66,11 +96,13 @@ right flipper-house corner, which no ball reaches; the footbath keeps the drain 
    exam then fails (time out, or the ball lost) with fewer than two missions passed. To keep it open for good: delete that
    line (shutWay then has no caller), or treat the exam's opening as earned.
 5. **The pool's play: none.** {B['shut']['pool']['places']:,} places its ball can be (a flood of its floor from above its flippers to the drain) touch
-   nothing drawn, shut and open; the tube and the running track's rides touch nothing.
+   nothing drawn, shut and open; the tube and the running track's rides touch nothing (v2's pier is fitted to the tube
+   ride's own path: its first shape ran through it, 28 of 61 samples).
 
 ## The space it costs
 
-- The organic border is {round(M['span'][1] - M['span'][0])} deep along the table (y {round(M['span'][0])}-{round(M['span'][1])}, the chair's feet to the floor's edge) where today's bar is 26 (1986-2012).
+- The organic border is {round(M['span'][1] - M['span'][0])} deep along the table (y {round(M['span'][0])}-{round(M['span'][1])}, the pier's back to the floor's edge) where today's bar is 26 (1986-2012).
+  The pier's back reaches into the pool's flipper-house corner, where none of its {B['shut']['pool']['places']:,} ball places is.
 - **As drawn it needs no move (0 added).** It sits in space no ball uses today (the pool's flipper-house corners and the dead
   end of its left outlane, which the pool's ball never reaches, and the bar's own strip) plus the gym's top strip, which its
   ball gives up (item 1 above: {M['strip']['area']:,} square units, about {M['strip']['pct']} % of the gym's floor, mean {M['strip']['mean']} over {M['strip']['width']} units of its width; at x 55-63 today's rope trunk already fills the strip, and the landing gives the deck's ball room back there).
@@ -83,7 +115,9 @@ right flipper-house corner, which no ball reaches; the footbath keeps the drain 
 
 ## The measures
 
-- **Ball check** (ball-check.js; places from a flood of each floor clear of today's solids and 14 from every wall and post;
+- **Ball check** (ball-check.js; v2 mended its 3D test, where one degenerate triangle's NaN hid every other answer: v1
+  re-read with it has 786 gym-floor places inside the drawing where it said 611, so the numbers below compare like for like;
+  places from a flood of each floor clear of today's solids and 14 from every wall and post;
   the drawing's solids as columns, its rails, coil, lid, chair, shower and towel in true 3D). Checks of the check: inside the
   bench must clash ({B['knownFail']}), a clear place must not ({B['knownPass']}), a ball 5 over a known triangle reads 10 ({B['selfTest']}).
   POOL {B['shut']['pool']['places']:,} places: {B['shut']['pool']['clash']} clash shut, {B['open']['pool']['clash']} open. Rides: {', '.join(f"{r[1]} {r[3]} of {r[2]}" for r in B['rails'])}.
@@ -105,9 +139,17 @@ right flipper-house corner, which no ball reaches; the footbath keeps the drain 
   own best): today's bar {ks('today bar (gym/pool)')['band_run']}, option B {ks('option B (hall/pad)')['band_run']}, pass-1's bar {ks('pass-1 bar A (gym/pool)')['band_run']}: all FAIL; a band inside the gym's
   own floor {K['known pass: a band inside the gym floor']['band_run']}: passes. The drawing: {ln('organic shut')['band_run']} shut (the floors' own best {ln('organic shut')['floor_run']}): {ln('organic shut')['edge_verdict']}.
 
+- **The longest straight edge** (runs.py, new in v2: the longest straight horizontal run of an edge, in picture pixels, in
+  each band of 130 columns across the WHOLE width, walls included; FAILS over {LR['limit']}). It must fail where a line is:
+  today's bar {lr('today bar (must FAIL)')['verdict']} (longest {lr('today bar (must FAIL)')['worst']}; bands {bands('today bar (must FAIL)')}){f", v1 {lr('v1 shut (its flanks must FAIL)')['verdict']} (longest {lr('v1 shut (its flanks must FAIL)')['worst']}; bands {bands('v1 shut (its flanks must FAIL)')})" if 'v1 shut (its flanks must FAIL)' in LR else ''}. It must pass the gym's own floor
+  300 rows lower with all its painting counted: {lr('known pass: gym floor, all painting counted')['verdict']} (longest {lr('known pass: gym floor, all painting counted')['worst']}). v2: {'; '.join(f"{k[3:]} {LR[k]['verdict']} (longest {LR[k]['worst']}; bands {bands(k)})" for k in v2states)}.
+  A short run found in both today's picture and the carved one is the floors' own painting (a label's edge): listed, not
+  counted, and only under 70 px.
+
 ## What the owner must decide
 
-1. The design: these objects in this order (landing and hatch left, lockers, bench, footbath, shower, lifeguard's chair right).
+1. The design: these objects in this order (landing and hatch left, lockers, bench, footbath, shower, the pier with the
+   lifeguard's chair right), and the pool's wet floor running into the gym across the whole width.
 2. The space: as drawn (no move; the gym's top strip is given up, deepest {shiftD}) or move the pool and every room above up {MV}.
 3. The arrival: the ball let out straight down the left inlane to the left flipper, the lid flush (today: up and right, a
    post standing open).
@@ -120,15 +162,16 @@ Files: junction-gym-pool-organic.jpg (the sheet), measures.json, arrival.json, r
 ball-check.js, arrival-sim.js, measures.py with seam.py, curvecheck.py, curves.py, sheet.py, report.py; jshot.mjs JMOD=organic).
 """
 open(os.path.join(OUT, 'README.md'), 'w').write(text)
-notes = dict(title='Gym / pool: the poolside (organic junction, drawn for approval)',
-  sub='No bar: the pool\'s wet-tile deck comes down into the gym along a wavy edge, the changing room standing on it. The way up: the rope, coiled and shut, drops when the gym is done.',
+notes = dict(title='Gym / pool: the poolside (organic junction v2, drawn for approval)',
+  sub='No bar and no straight seam: the pool\'s wet tiles end across the whole width in an uneven edge, the gym\'s wood reaching up between, the changing room standing on it; both wall steps hidden. The way up: the rope, coiled and shut, drops when the gym is done.',
   row1=[['j0-today.png', 'Today: the grey bar'], ['j0-organic-shut.png', 'Drawn, shut: lid down, rope coiled, 1 of 2 lamps'], ['j0-organic-opening.png', 'Drawn, opening: lid swings up, rope drops'], ['j0-organic-climb.png', 'Drawn, open: the ball\'s trip up the rope']],
   phoneLabel='Phone 390 x 844, the ball climbing',
   row2=[['j1-today.png', 'Arrival today: lid stands open (a post)'], ['j1-organic-arrive.png', 'Arrival drawn: flush lid, down the inlane']],
   hatchNote='Two lamps count the missions; both turn green as it opens.',
+  last=['lookR.png', 'The right corner: the pier over the wall steps, the chair on it', [0, 330, 780, 1030]],
   cols=[dict(head='Play changes', text=f"Gym ceiling follows the objects: today 2027 everywhere; drawn {c('lockers (deck, 80)')['drawn'][0]}-{deep} (deepest {shiftD}). Pool: 0 of {B['shut']['pool']['places']:,} places touched. Arrival: at the left flipper in {min(df)}-{max(df)} s straight down the inlane, touching nothing (today {min(tf)}-{max(tf)} s after a rattle); the lid's post is gone. Stays open: delete the one shutWay call in failMis."),
         dict(head='Space', text=f"Border {round(M['span'][1] - M['span'][0])} deep (today's bar 26). As drawn: no move; the gym gives up {M['strip']['area']:,} sq units of its top strip ({M['strip']['pct']} %). To give it all back: move the pool and every room above up {MV} (5 room y0s, TOP_Y, ROCKET_TOP; {M['grep']['lit_play']} + {M['grep']['lit_r3d']} literals to read)."),
-        dict(head='Measures', text=f"Line test, seam (over 1 a line): bar {ks('today bar (gym/pool)')['seam']}, B {ks('option B (hall/pad)')['seam']}, pass-1 {ks('pass-1 bar A (gym/pool)')['seam']} all FAIL; drawn {ln('organic shut')['seam']}. Straight edge: bar {ks('today bar (gym/pool)')['band_run']}, B {ks('option B (hall/pad)')['band_run']} FAIL; drawn {ln('organic shut')['band_run']} ({ln('organic shut')['edge_verdict']}). Colour M: drawn {col['ratio_M_to_gym']['drawn_shut']} of the gym's, bar {col['ratio_M_to_gym']['today_bar']}. Curves: no kinks on {len(curv_ok)} of {len(cur)} outlines."),
+        dict(head='Measures', text=f"Longest straight edge (px, fails over {LR['limit']}): today's bar {lr('today bar (must FAIL)')['worst']} FAIL{v1s}, v2 shut {lr('v2 shut')['worst']} {lr('v2 shut')['verdict']} (all 4 states: {', '.join(str(LR[k]['worst']) for k in v2states)}); the gym floor {lr('known pass: gym floor, all painting counted')['worst']} passes. Seam (over 1 a line): bar {ks('today bar (gym/pool)')['seam']}, B {ks('option B (hall/pad)')['seam']}, pass-1 {ks('pass-1 bar A (gym/pool)')['seam']} all FAIL; drawn {ln('organic shut')['seam']}. Straight edge: bar {ks('today bar (gym/pool)')['band_run']}, B {ks('option B (hall/pad)')['band_run']} FAIL; drawn {ln('organic shut')['band_run']} ({ln('organic shut')['edge_verdict']}). Colour M: drawn {col['ratio_M_to_gym']['drawn_shut']} of the gym's, bar {col['ratio_M_to_gym']['today_bar']}. Curves: no kinks on {len(curv_ok)} of {len(cur)} outlines."),
         dict(head='Owner decides', text=f'The objects and their order. No move, or move the rooms above up {MV}. The arrival down the left inlane. A failed exam keeps the way open. The rope re-laid down the well. The opening\'s sound.')])
 json.dump(notes, open(os.path.join(OUT, 'notes.json'), 'w'), indent=1)
 print('README and notes written')

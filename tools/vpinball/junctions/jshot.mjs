@@ -4,6 +4,7 @@
 //
 //   node tools/vpinball/junctions/jshot.mjs <mode>   PORT=5483  OUT=<folder>  J=0,1,2,3,4,5  [STATE=today|shut|open|all]
 //   modes:  cam    each junction through its junction camera (the lower room's game camera, raised to centre the join)
+//                  PICK='[[px, py], ...]' also prints what the camera sees at those pixels (the nearest three parts)
 //           phone  each junction as a phone shows it in play (390 x 844, the score bar on), the ball climbing to the door
 //           look   LOOK=ex,ey,eh,tx,ty,th,fov  a close look from any eye (no ball)
 //           probe  EXPR='...' evaluated at rest in the lower room
@@ -116,6 +117,17 @@ async function cam() {
       const url = await ev(`(() => { ${setJCam(C, yJ)} const r3d = window.__ascent.r3d; r3d.FX.noBall = !window.__jballShow; window.__cmpT.t += 1000 / 60; r3d.render(window.__ascent.world);
         return r3d.measure.three().renderer.domElement.toDataURL('image/png'); })()`); const f = path.join(OUT, `${TAG(j)}-${st}.png`); dataUrlTo(url, f);
       const pr = problems(); console.log('junction', j, st, '->', f, info ? JSON.stringify(info).slice(0, 300) : '', pr.length ? 'PROBLEMS ' + JSON.stringify(pr.slice(0, 3)) : '');
+      // (organic v2) PICK='[[px, py], ...]': what the camera sees at those picture pixels (a drawing aid: the first three hits)
+      if (process.env.PICK) console.log('pick', JSON.stringify(await ev(`(() => { const { scene, camera, renderer } = window.__ascent.r3d.measure.three(), cv = renderer.domElement, V = camera.position.constructor;
+        { const J = window.__jcam; camera.position.fromArray(J.pos); camera.quaternion.fromArray(J.quat); camera.updateMatrixWorld(true); camera.projectionMatrix.fromArray(J.P); camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); }   // (the page puts its own camera back between evaluations)
+        const ms = []; scene.traverse((o) => { if ((o.isMesh) && o.geometry && o.geometry.attributes.position) { let v = true, g = o, org = false; while (g) { if (!g.visible) v = false; if (g.userData && g.userData.organic) org = true; g = g.parent; } if (v) ms.push([o, org]); } });
+        return ${process.env.PICK}.map(([px, py]) => { const o = camera.position.clone(), d = new V(px / cv.width * 2 - 1, 1 - py / cv.height * 2, 0.5).unproject(camera).sub(o).normalize(); const hits = [];
+          for (const [m, org] of ms) { m.updateMatrixWorld(true); const P = m.geometry.attributes.position, I = m.geometry.index, n = I ? I.count : P.count, W = m.matrixWorld;
+            const vt = (k) => new V().fromBufferAttribute(P, I ? I.getX(k) : k).applyMatrix4(W); let best = 1e9;
+            for (let k = 0; k + 2 < n; k += 3) { const a = vt(k), b = vt(k + 1), c = vt(k + 2), e1 = b.clone().sub(a), e2 = c.clone().sub(a), p = d.clone().cross(e2), det = e1.dot(p); if (Math.abs(det) < 1e-9) continue;
+              const t0 = o.clone().sub(a), u = t0.dot(p) / det; if (u < 0 || u > 1) continue; const q = t0.clone().cross(e1), w = d.dot(q) / det; if (w < 0 || u + w > 1) continue; const t = e2.dot(q) / det; if (t > 0 && t < best) best = t; }
+            if (best < 1e9) { const h = o.clone().add(d.clone().multiplyScalar(best)), mt = Array.isArray(m.material) ? m.material[0] : m.material; hits.push([best, m.name || m.geometry.type, org ? 'MINE' : 'today', mt && mt.color ? mt.color.getHexString() : '', mt && mt.map ? 'map' : '', [h.x + 300, h.z + 1500, h.y].map(Math.round).join(',')]); } }
+          return hits.sort((x, y) => x[0] - y[0]).slice(0, 3).map((h) => h.slice(1)); }); })()`)));
     }
   }
 }

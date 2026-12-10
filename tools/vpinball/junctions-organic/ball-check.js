@@ -27,7 +27,7 @@
     const va = d3 * d6 - d5 * d4; if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) return add(B, sub(C, B), (d4 - d3) / ((d4 - d3) + (d5 - d6)));
     const den = 1 / (va + vb + vc), v = vb * den, w = vc * den; return add(add(A, ab, v), ac, w); };
   // how deep the overhanging parts stand into a ball at (x, y, zc): R - the nearest triangle's distance (0: clear)
-  const near3 = (L, x, y, zc) => { const c = [x, y, zc]; let m = 1e9; for (const t of L) { if (t[4] < x - R || t[3] > x + R || t[6] < y - R || t[5] > y + R) continue; const q = cpt(c, t[0], t[1], t[2]); m = Math.min(m, Math.hypot(q[0] - c[0], q[1] - c[1], q[2] - c[2])); } return Math.max(0, R - m); };
+  const near3 = (L, x, y, zc) => { const c = [x, y, zc]; let m = 1e9; for (const t of L) { if (t[4] < x - R || t[3] > x + R || t[6] < y - R || t[5] > y + R) continue; const q = cpt(c, t[0], t[1], t[2]); const dd = Math.hypot(q[0] - c[0], q[1] - c[1], q[2] - c[2]); if (dd < m) m = dd; } return Math.max(0, R - m); };   // (v2: a degenerate triangle gives NaN; Math.min let it hide every other triangle's answer)
   const selfTest = +near3([[[0, 0, 0], [10, 0, 0], [0, 10, 0], 0, 10, 0, 10]], 2, 2, 5).toFixed(2);       // a ball 5 over a triangle: 10 deep
   // the physics' walls and posts on the floor near the join (fl -1 all floors, 0 the floor)
   const segs = S.SEG.filter((s) => (s[7] === -1 || s[7] === 0 || s[7] == null) && Math.max(s[1], s[3]) > 1680 && Math.min(s[1], s[3]) < 2150);
@@ -40,12 +40,12 @@
       for (const [dx, dy] of [[st, 0], [-st, 0], [0, st], [0, -st]]) { const nx = x + dx, ny = y + dy; if (nx < 20 || nx > 580 || ny < y0 || ny > y1 || seen.has(key(nx, ny))) continue; seen.add(key(nx, ny)); q.push([nx, ny]); } }
     return out; };
   // (seeds: open floor in each room, the pool's above its flippers, the gym's in its top strip and below its island)
-  const pool = flood([[300, 1800], [300, 1900], [250, 1720], [350, 1720]], 1700, 2000), gym = flood([[300, 2050], [400, 2045], [240, 2045]], 1985, 2130);
+  const pool = flood([[300, 1800], [300, 1900], [250, 1720], [350, 1720]], 1700, 2000), gym = flood([[300, 2050], [400, 2045], [240, 2045], [500, 2030], [530, 2040], [552, 2060], [470, 2050]], 1985, 2130);   // (v2: and the running track's top, under the pier)
   const deck = []; for (let x = 55; x <= 167; x += 2) for (let y = 2027; y <= 2110; y += 2) if (clash(HT, x, y, 95) <= 0.25) deck.push([x, y]);
-  const obj = (x) => (x < 112 ? 'landing' : x < 186 ? 'lockers' : x < 262 ? 'bench' : x <= 338 ? 'footbath (the throat)' : x < 446 ? 'shower tongue' : 'right deck / chair');
+  const obj = (x) => (x < 112 ? 'landing' : x < 210 ? 'lockers' : x < 262 ? 'bench' : x <= 338 ? 'footbath (the throat)' : x < 474 ? 'shower tongue' : 'pier (chair)');
   const check = (state) => {
     const HD = map((o) => inG(o) && !isOver(o)), L3 = tris((o) => inG(o) && isOver(o));
-    const run = (P, zc, thr) => { const hit = {}; let n = 0, worst = 0, at = null; for (const [x, y] of P) { const d = Math.max(clash(HD, x, y, zc), near3(L3, x, y, zc)); if (d > thr) { n++; const k = obj(x); hit[k] = Math.max(hit[k] || 0, +d.toFixed(1)); if (d > worst) { worst = d; at = [x, y]; } } } return { places: P.length, clash: n, worstDepth: +worst.toFixed(1), at, byObject: hit }; };
+    const run = (P, zc, thr) => { const hit = {}, cnt = {}; let n = 0, worst = 0, at = null; for (const [x, y] of P) { const d = Math.max(clash(HD, x, y, zc), near3(L3, x, y, zc)); if (d > thr) { n++; const k = obj(x); hit[k] = Math.max(hit[k] || 0, +d.toFixed(1)); cnt[k] = (cnt[k] || 0) + 1; if (window.__bcDump) window.__bcDump.push([x, y, +d.toFixed(1)]); if (d > worst) { worst = d; at = [x, y]; } } } return { places: P.length, clash: n, worstDepth: +worst.toFixed(1), at, byObject: hit, countByObject: cnt }; };
     const r = { state, pool: run(pool, R, 0.8), gymFloor: run(gym, R, 0.8), gymDeck: run(deck, 95, 0.8) };
     // the gym's new ceiling: x by x, the highest place up the table its ball reaches before it first meets anything (today's
     // scene less the bar, and the drawing); against the same scan on today's scene
@@ -54,12 +54,16 @@
     const front = (H, L, x, h) => { const zc = h + R, y0 = [2045, 2050, 2055, 2060, 2040, 2035, 2030].find((y) => clash(H, x, y, zc) <= 0.25 && !(L && near3(L, x, y, zc) > 0.25)); if (y0 == null) return null; let y = y0; while (y > 1985) { const d = Math.max(clash(H, x, y - 0.5, zc), L ? near3(L, x, y - 0.5, zc) : 0); if (d > 0.25) break; y -= 0.5; } return y; };
     r.front = []; for (let x = 55; x <= 545; x += 2) { const h = x <= 167 ? 80 : 0; if (x > 167 && x < 225) continue; r.front.push([x, front(HA, L3, x, h)]); }
     // the rope's ride, the whole way the ball is in the open (from the cup to the hatch's mouth), then its dive
-    if (state === 'open') { const Rp = S.ROPE; const ride = []; let dive = null;
-      for (let s = 0; s <= Rp.L; s += 2) { const p = S.railPos(Rp, s); if (p[1] < 1940) break; const d = Math.max(clash(HD, p[0], p[1], p[2] + R), near3(L3, p[0], p[1], p[2] + R)); ride.push([s, Math.round(p[0]), Math.round(p[1]), Math.round(p[2]), +d.toFixed(1)]); if (d > 0.8 && !dive) dive = [s, Math.round(p[0]), Math.round(p[1]), Math.round(p[2])]; }
+    // (v2: the ride's first 20 are the ball sitting in the rope's brass cup in the gym, depth 2: by design, not counted)
+    // (v2: the rope the ball rides is not in its way: with near3's NaN mended, the ride's ball 'touched' its own rope at the cup
+    // and along the deck: the hemp is left out of the ride's test)
+    if (state === 'open') { const Rp = S.ROPE; const ride = []; let dive = null; const hemp = (o) => { const m = Array.isArray(o.material) ? o.material[0] : o.material; return !!(m && m.color && m.color.getHexString() === 'c99a5a'); }, L3r = tris((o) => inG(o) && isOver(o) && !hemp(o));
+      for (let s = 0; s <= Rp.L; s += 2) { const p = S.railPos(Rp, s); if (p[1] < 1940) break; const d = Math.max(clash(HD, p[0], p[1], p[2] + R), near3(L3r, p[0], p[1], p[2] + R)); ride.push([s, Math.round(p[0]), Math.round(p[1]), Math.round(p[2]), +d.toFixed(1)]); if (d > 0.8 && !dive && s > 20) dive = [s, Math.round(p[0]), Math.round(p[1]), Math.round(p[2])]; }
       r.rope = { firstClash: dive, ride: ride.filter((q, i) => i % 6 === 0 || q[4] > 0.8) };
       // every other ride that passes the join (the running track's top bend, the ladder...): the drawing must not touch it
-      r.rails = S.RAILS.filter((q) => q !== Rp).map((q) => { let n = 0, m = 0, k = 0; for (let s = 0; s <= q.L; s += 2) { const p = S.railPos(q, s); if (p[1] < 1940 || p[1] > 2070) continue; k++;
-        const d = Math.max(clash(HD, p[0], p[1], p[2] + R), near3(L3, p[0], p[1], p[2] + R)); if (d > 0.8) n++; m = Math.max(m, d); } return k ? [q.id, q.name || '', k, n, +m.toFixed(1)] : null; }).filter(Boolean); }
+      r.rails = S.RAILS.filter((q) => q !== Rp).map((q) => { let n = 0, m = 0, k = 0, nan = 0; const hits = []; for (let s = 0; s <= q.L; s += 2) { const p = S.railPos(q, s); if (p[1] < 1940 || p[1] > 2070) continue; k++;
+        const dc = clash(HD, p[0], p[1], p[2] + R), d3 = near3(L3, p[0], p[1], p[2] + R), d = Math.max(dc, d3); if (Number.isNaN(dc) || Number.isNaN(d3)) nan++;
+        if (d > 0.8) { n++; if (hits.length < 8) hits.push([s, +p[0].toFixed(1), +p[1].toFixed(1), +p[2].toFixed(1), +dc.toFixed(1), +d3.toFixed(1)]); } if (d > m) m = d; } return k ? [q.id, q.name || '', k, n, +m.toFixed(1), nan, hits] : null; }).filter(Boolean); }
     return r;
   };
   const out = { selfTest, places: { pool: pool.length, gymFloor: gym.length, gymDeck: deck.length } };

@@ -1,5 +1,5 @@
 # THE MEASURES of the organic gym/pool junction (junction-organic, 2026-12-10), from the pictures and ball-check.js's answer.
-#   python3 measures.py <renders dir> <pass-1/2 renders dir> <ballcheck.json> <out.json>
+#   python3 measures.py <renders dir> <pass-1/2 renders dir> <ballcheck.json> <out.json> [<v1 renders dir>]
 # 1. THE LINE TEST, two ways, each tried first on two known lines that must FAIL: today's grey bar (gym/pool) and option B
 #    (hall/pad, rejected by the owner as "the same design with a different cover"); pass 1's bar (A) at gym/pool as a third.
 #    SEAM (seam.py, pass 2, unchanged): the hardest row-wise line across the playfield in the join's band against the hardest
@@ -9,6 +9,10 @@
 #      every column of one row (the drain's gap aside); objects at different heights spread their edges over many rows.
 #      FAILS when the band's best row is over 0.8 of the width, or more than 0.1 over the best row painted on either floor.
 #      Known pass: a band of the same height inside the gym's own floor, 300 rows lower.
+#    LONGEST STRAIGHT RUN (runs.py, v2, 2026-12-10, after the coordinator saw seams that seam.py passed at 0.90): the longest
+#      straight horizontal edge in pixels, per column band of 130, across the WHOLE width (walls included). FAILS over 40 px.
+#      Must fail: today's bar, and v1's flanks (the walls' steps, right of the chair); the gym's own floor, 300 rows lower,
+#      counting all of its painting, must pass. The coordinator's four places are also read one by one, v1 against v2.
 # 2. COLOUR (colour2.py's method, unchanged): Hasler-Suesstrunk M and saturation S on the join's own pixels against the duller
 #    room; passes at 0.8 of it. Known fail: today's bar. Known pass: a room against itself.
 # 3. CURVES (curvecheck.py, unchanged) on every outline the drawing is built from, and on the gym's new ceiling (the front).
@@ -16,8 +20,9 @@
 import json, sys, os, re, numpy as np
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import seam, curvecheck
+import seam, curvecheck, runs
 R, P, BC, OUT = sys.argv[1:5]
+V1 = sys.argv[5] if len(sys.argv) > 5 else None
 pic = lambda d, n: os.path.join(d, n)
 def coverage(path, band, excl=None):
     LAB = seam.lab(path); n, w = LAB.shape[:2]; E = np.zeros((n, w), bool)
@@ -46,6 +51,28 @@ kp = coverage(pic(R, 'j0-today.png'), fake, tb); kp['edge_verdict'] = 'FAIL' if 
 res['line_known']['known pass: a band inside the gym floor'] = kp; print('known pass (a band inside the gym floor)', kp)
 print('LINE TEST, the drawing:')
 res['line'] = lineTest(pic(R, 'j0-today.png'), pic(R, 'j0-organic-carved.png'), {f'organic {s}': pic(R, f'j0-organic-{s}.png') for s in ['shut', 'opening', 'open', 'climb']})
+# THE LONGEST STRAIGHT RUN (runs.py): one band of rows for every case, the widest the line test found
+band = [min([tb[0]] + [v['band'][0] for v in res['line'].values()]), max([tb[1]] + [v['band'][1] for v in res['line'].values()])]
+TD, CV = pic(R, 'j0-today.png'), pic(R, 'j0-organic-carved.png')
+print('LONGEST STRAIGHT RUN (px, limit', runs.LIMIT, ') rows', band)
+lsr = {'band_rows': band, 'limit': runs.LIMIT}
+cases = {'today bar (must FAIL)': TD}
+if V1: cases['v1 shut (its flanks must FAIL)'] = pic(V1, 'j0-organic-shut.png')
+cases.update({f'v2 {s}': pic(R, f'j0-organic-{s}.png') for s in ['shut', 'opening', 'open', 'climb']})
+for name, path in cases.items():
+    m = runs.measure(path, band, TD, CV); lsr[name] = m
+    print(f"  {name:32s} {m['verdict']:5s} longest {m['worst']:3d} at {m['worst_at']}  bands {[b['run'] for b in m['bands']]}")
+# the known pass: the gym's own floor 300 rows lower, ALL its painting counted (no rule for painted details)
+kpr = runs.measure(TD, (band[0] + 300, band[1] + 300)); lsr['known pass: gym floor, all painting counted'] = kpr
+print(f"  known pass (gym floor, 300 rows lower) {kpr['verdict']} longest {kpr['worst']} bands {[b['run'] for b in kpr['bands']]}")
+# the coordinator's four places (x0, x1, row0, row1 in the picture), the longest run in each, painted or not
+WINS = {'(a) between the lockers and the bench': (225, 290, 540, 610), '(b) right of the chair': (690, 770, 560, 650),
+        '(c) the walls': (0, 32, 560, 650), '(c) the walls, right': (745, 780, 560, 650), '(d) behind the bench and the footbath': (270, 450, 575, 625)}
+lsr['places'] = {}
+for name, path in [('v1', pic(V1, 'j0-organic-shut.png') if V1 else None), ('v2', pic(R, 'j0-organic-shut.png'))]:
+    if path: lsr['places'][name] = runs.windows(path, WINS)
+print('  the four places (longest run, px):', json.dumps(lsr['places']))
+res['longest_run'] = lsr
 # COLOUR
 def stats(px):
     a = px.astype(float).reshape(-1, 3); Rr, G, B = a[:, 0], a[:, 1], a[:, 2]; rg = Rr - G; yb = 0.5 * (Rr + G) - B
@@ -99,9 +126,9 @@ area = sum(max(0, fr[x] - base(x)) * 2 for x in xs2); deep = max((fr[x] - base(x
 res['strip'] = dict(area=int(area), width=2 * len(xs2), pct=round(100 * area / (520 * 1000), 2), mean=round(area / (2 * len(xs2)), 1), deepest=round(deep[0], 1), deepest_x=deep[1])
 # the border's depth along the table: the outlines, and the lifeguard's chair's turned footprint (its numbers from organic.js)
 oy = [p[1] for ol in B['outlines'].values() for p in ol['P']]
-mch = re.search(r"chair: \{ x: ([0-9.]+), y: ([0-9.]+), seat: [0-9.]+, w: ([0-9.]+), d: ([0-9.]+), turn: (-?[0-9.]+)", open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'organic.js')).read())
+mch = re.search(r"chair: \{ x: ([0-9.]+), y: ([0-9.]+), h0: [0-9.]+, seat: [0-9.]+, w: ([0-9.]+), d: ([0-9.]+), turn: (-?[0-9.]+)", open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'organic.js')).read())
 cx, cy, cw, cd, ct = [float(v) for v in mch.groups()]; import math
-ext = (cw / 2 + 6) * abs(math.sin(math.radians(ct))) + (cd / 2 + 6) * abs(math.cos(math.radians(ct)))
+ext = (cw / 2 + 4 + 4.6) * abs(math.sin(math.radians(ct))) + (cd / 2 + 4 + 4.6) * abs(math.cos(math.radians(ct)))   # (its feet: splayed 4, 4.6 round)
 res['span'] = [round(min(min(oy), cy - ext), 1), round(max(max(oy), cy + ext), 1)]
 import subprocess
 AS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../ascent')

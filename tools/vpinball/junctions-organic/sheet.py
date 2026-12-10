@@ -48,7 +48,8 @@ for k, s in enumerate(['shut', 'opening', 'open']):
     dd = ImageDraw.Draw(tri); dd.text((k * 262 + 8, 545), s, font=fb(30), fill=ACC)
 dd.text((8, 600), N['hatchNote'], font=fr(24), fill=SOFT)
 panel(tri, x, y2, 'Close: the rope\'s hatch, shut, opening, open', None, (CW, CH)); x += CW + G
-panel(f'{R}/lookM.png', x, y2, 'Close: the footbath, the bench, the shower', (0, 330, 780, 1030))
+LF, LL, LB = N.get('last', ['lookM.png', 'Close: the footbath, the bench, the shower', [0, 330, 780, 1030]])
+panel(f'{R}/{LF}', x, y2, LL, tuple(LB))
 y3 = y2 + CH + LH + G; x = G
 for c in N['cols']:
     d.text((x, y3), c['head'], font=fb(30), fill=ACC); yy = y3 + 44
