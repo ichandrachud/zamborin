@@ -5112,6 +5112,8 @@ const START_ROOM = (() => { const m = /[?&]start=(gym|tank|hall|pad|tanks|capsul
 // A zero-wide first frame must not read as a phone (DESIGN-SYSTEM 2).
 const MODE = (matchMedia('(pointer: coarse)').matches ||
               (window.innerWidth > 0 && window.innerWidth < 768)) ? 'mobile' : 'desktop';
+// (the page decided first, for its cover, with the same test: index.html. This is the one that counts)
+document.body.classList.remove('mode-mobile', 'mode-desktop');
 document.body.classList.add('mode-' + MODE);
 const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -5553,8 +5555,9 @@ let menuUsed = null;
 function drawAwards(w) {
   // (2026-12-07, the owner: "the game does not load on 'Press any key to start' only the graphic on the side loads": since
   // load item 4 the page is alive while the table is built, and it asked for a press the table could not answer yet. Until the
-  // table is up it says so; see loading3D)
-  if (loading3D() && !card) { drawNote({ text: 'Loading\u2026', kind: 'big' }); return; }
+  // table is up it says so; see loading3D. 2026-12-09, the owner: "a full splash image ... with a progress bar": the page's cover
+  // (index.html, play.css) now stands over the whole frame until the table is up, with its loading bar, so nothing is said here)
+  if (loading3D() && !card) return;
   if (intro && intro.wait && !card) { drawNote({ text: MODE === 'mobile' ? 'Tap to start' : 'Press any key to start', kind: 'big' }); return; }
   if (drawMenu(w)) return;
   const nt = w.notes[w.notes.length - 1];
@@ -6639,7 +6642,7 @@ if (HARNESS) {
 // (2026-12-05: until the 3D has the room on screen with its painting, the world is the plain wash, never the flat table: the
 // owner saw the flat drawing come up first on every load. The 3D then fades in over the wash, 0.3 s (at once, reduced motion).
 // The flat table draws only when the 3D cannot run: its module (or three.js) fails to load, it fails to start or loses its
-// context, or 30 s pass without it)
+// context, or its load stops; see STALL_MS)
 function coverAlpha() {
   if (!cover3D) return 0;
   const now = performance.now();
@@ -6658,21 +6661,48 @@ function gameReady() { if (toldReady) return; toldReady = true; root.dispatchEve
 // get ready (cover3D not yet shown). Not on the flat table (?flat=1, no WebGL, or the 3D given up). The start prompt and the
 // machine's controls wait for it (drawCard, the key and touch handlers, firstPress)
 function loading3D() { return !!(await3D && (!r3d || (cover3D && cover3D.shown < 0))); }
-const no3D = () => { if (!r3d && await3D) { await3D = false; gameReady(); render(); } };
-setTimeout(no3D, 30000);
+// (2026-12-10, the cover's item 6a) THE 3D GIVEN UP ONLY WHEN IT CANNOT COME, never at a set time. It was given up 30 s after
+// this file ran: on the throttled phone (6x CPU, 1.6 Mbps), with the Mac busy, 3 loads of 16 were still building then, so the
+// cover lifted onto the flat table, and the build, ending soon after, put the 3D's plain wash over it with no table until
+// its shaders were in. Now it is given up when its module or three.js fails to load or to run (the two listeners below), when
+// it cannot start (no WebGL 2: start3D's fail), or when the load has STOPPED: nothing new for STALL_MS. New is a file arrived
+// (until the module is here), the module arrived, or a step of the build ('ascent-load'). The longest gaps between those in
+// 150 measured loads (the phone at 6x CPU and the desktop, first and second visits, the Mac idle to very busy): 5.6 s while
+// render3d.js came down, and 4.3 s in the build (the pool tank's step), both with the Mac very busy; 20 s is three and a half
+// times the longest. Time with the page hidden does not count (its timers are slowed and it may not draw). Once given up,
+// the 3D never comes: a module that arrives later is not started, a build that ends later is thrown away (start3D). Once
+// built (r3d) it is not given up here: render3d draws without all its shaders after 25 s (its BOOT), and a lost context is
+// drop3D.
+const STALL_MS = 20000;
+let moved = performance.now();
+const move = () => { moved = performance.now(); };
+const no3D = (why) => { if (!r3d && await3D) { await3D = false; if (why && root.console) console.warn('ascent: 3D world off,', why); gameReady(); render(); } };
+root.addEventListener('ascent-r3d', move);
+root.addEventListener('ascent-load', move);
+document.addEventListener('visibilitychange', move);
+try { new PerformanceObserver(() => { if (!root.AscentR3D) move(); }).observe({ type: 'resource' }); } catch (_) {}
+(function stalled() {
+  if (r3d || !await3D) return;
+  if (document.hidden) move();
+  else if (performance.now() - moved > STALL_MS) { no3D('its load stopped for ' + STALL_MS / 1000 + ' s'); return; }
+  setTimeout(stalled, 1000);
+})();
 root.addEventListener('error', (e) => { const el = e && e.target; if (el && el.tagName === 'SCRIPT' && /render3d\.js|three-r\d+/.test(el.src || '')) no3D(); }, true);
+// (its module arrived but failed as it ran: the error is the window's, from its file or three.js, and AscentR3D was never set)
+root.addEventListener('error', (e) => { if (e && !root.AscentR3D && /render3d\.js|three-r\d+/.test(String(e.filename || ''))) no3D(); });
 // (2026-12-07, load item 4: the 3D is built a slice at a time, createAsync, the page drawing its cover and taking touches between
 // the slices. r3d stays null until the whole table is built, so nothing here ever sees half of it. ?slice=0: built in one go, as
 // before; a render3d without createAsync too)
 let building3D = false;
 function start3D() {
-  if (FLAT || r3d || building3D || !glCanvas || !root.AscentR3D) return;
+  if (FLAT || !await3D || r3d || building3D || !glCanvas || !root.AscentR3D) return;
   const o = { canvas: glCanvas, SIM, mode: MODE, stage: world.g.stage, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches };
   const fail = () => { building3D = false; r3d = null; await3D = false; glCanvas.style.display = 'none'; gameReady(); };
   if (root.AscentR3D.createAsync && !/[?&]slice=0(&|$)/.test(location.search)) {
     // (its canvas's size, measured hidden, so render3d can size it before the build: see its o.size)
     glCanvas.style.visibility = 'hidden'; glCanvas.style.display = 'block'; o.size = [glCanvas.clientWidth, glCanvas.clientHeight, DPR]; glCanvas.style.display = ''; glCanvas.style.visibility = '';
-    building3D = true; root.AscentR3D.createAsync(o).then((r) => { building3D = false; shown3D(r); }, fail); return; }
+    // (a build that ends after the 3D was given up, no3D, is thrown away: the flat table stays, see STALL_MS)
+    building3D = true; root.AscentR3D.createAsync(o).then((r) => { building3D = false; if (!await3D) { try { r.renderer.dispose(); r.renderer.forceContextLoss(); } catch (_) {} return; } shown3D(r); }, fail); return; }
   let r; try { r = root.AscentR3D.create(o); } catch (e) { fail(); return; }
   shown3D(r);
 }
