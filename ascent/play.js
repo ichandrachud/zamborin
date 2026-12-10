@@ -52,6 +52,14 @@ const SIM = (function () {
     // old sharp corner 150 and 87, at about 205); at 8, 140 and 132, at 143 and 118, and a slow ball still rolls off the mat
     // onto the flipper (150 of 150, at 52). 6 caught 102 and 120; 15 and up the ball crawls (28) and 25 holds it on the mat.)
     PAD_GYM: 8,
+    // (the hall's flipper house, 2026-12-09: the hall's padded inlane drags this hard. Bare, the house's curve keeps the falling
+    // ball's speed and it flies past the resting flipper: a flipper pressed as an inlane ball comes down sends it back up for
+    // 190 ms of presses (median, 60 balls each side; flipwin.js), 290 on the thin guides, and a held flipper catches 0 of 60
+    // (32). At 4.5, the feed's last walls left bare (HP.padBare): 290 ms each side (mean 285 and 282 against 285 and 284),
+    // the flipped balls go where they went (x at the top of the lower table, quartiles 270-371 against 264-376), and a held
+    // flipper catches 36 and 34 (32). About 2.8 (the capsule's): 240 ms, 20 caught; 8 (the gym's): balls crawl onto the
+    // flipper's pivot, 9 of 60 never flippable)
+    PAD_HALL: 4.5,
     AIR: 0.04,            // drag in the air, per second
     VMAX: 3000,
     SWING: 54 * Math.PI / 180,
@@ -775,6 +783,15 @@ const SIM = (function () {
     canAt: [340, 660],
     warn: { face: [[152, 198], [122, 220], [88, 238]], at: [13, 38, 63], proud: 9, half: 11 },
     kbGateY: 772,
+    // (the hall's flipper house, 2026-12-09, the owner's note 4: the hall takes the house (HOUSE_ROOMS). Its feed would end on the
+    // pivot's circle, (193.6, 880.6), and a ball on a raised flipper would rest 5.7 nearer the pivot, as the pool's did (its suit
+    // bank's middle target fell from 12 ms to 4). So, as the pool's: the feed's end lifted this far (room-local, left side; the
+    // right mirrored), to (193.0, 873.3), and the ball rests at (205.5, 864.9), where it rested on the thin guide (205.6, 864.9))
+    cradleStop: [-0.6, -7.3],
+    // (the feed's last walls left bare, not padded (HOUSE_PAD): a ball cradled on a raised flipper rests against the feed's end,
+    // and the pad's drag held it there when the flipper dropped: it rolled off 50 ms late and every shot window from the cradle
+    // moved. Bare, a dropped ball rolls off as it did from the thin guide)
+    padBare: 3,
   };
   // THE GYM as a BUILDING (2026-12-01; the brief's Updates 53-55, the owner's 3D plan with his curves and his loop). Two
   // floors: the gym floor (the flippers) and THE BALCONY (floor 1), a cream wall up the right side under the running track
@@ -1448,7 +1465,7 @@ const SIM = (function () {
   // body's faces, 0.5 in front of them, so a ball never sinks into it: render3d builds the body from these very walls
   // (HOUSE). Measured: the narrowest gap a ball passes, the curve to the sling's corner, 39.5 -> 34.3 (the ball 30 and
   // the sling's rubber 2: 2.3 to spare); the outlane 48 -> 45 wide. The other rooms keep the thin guide for now.
-  const HOUSE_ROOMS = typeof process !== 'undefined' && process.env && process.env.ASCENT_HOUSE ? JSON.parse(process.env.ASCENT_HOUSE) : [0, 1, 3, 4, 5];      // (gym-1 model, 2026-12-07: the gym gets the house too; gym-div: ASCENT_HOUSE='[4,5]' in node, the tools' copy without it; engines-1 model, 2026-12-07: the engines get the house too; the pool's rebuild, 2026-12-09: the pool too, as its approved drawing has it)
+  const HOUSE_ROOMS = typeof process !== 'undefined' && process.env && process.env.ASCENT_HOUSE ? JSON.parse(process.env.ASCENT_HOUSE) : [0, 1, 2, 3, 4, 5];      // (gym-1 model, 2026-12-07: the gym gets the house too; gym-div: ASCENT_HOUSE='[4,5]' in node, the tools' copy without it; engines-1 model, 2026-12-07: the engines get the house too; the pool's rebuild, 2026-12-09: the pool too, as its approved drawing has it; the hall's flipper house, 2026-12-09, the owner's note 4: the hall too, the last room on the thin guides)
   // THE PADDED INLANE (2026-12-05, the capsule): in the fuel tanks the owner's smooth curve keeps a falling ball's speed, so a
   // flipper held up to catch an inlane ball almost never does (3 of 150; the old sharp corner threw the speed away and 96
   // were caught). The capsule's house has the curve too, and its inlane face is padded, as the couch is: a ball rolling along
@@ -1460,7 +1477,9 @@ const SIM = (function () {
   // 112). Padded as the capsule is, 149 and 146 of those gentle balls, but a ball at the game's own speed (let go at y 650 at
   // 300-600) 0 and 53 (today 150 and 87), and the robots lost balls 3.6 times as fast. At PAD_GYM 140 and 132. tools
   // inlane-gym.js in the gym-1 model.)
-  const HOUSE_PAD = [0, 5], PAD = -7;      // (PAD: the id a padded face's walls carry)
+  // (the hall's flipper house, 2026-12-09: the hall's padded too, K.PAD_HALL: with its cradle stop (HP.cradleStop) the feed ends
+  // 7.3 above the resting flipper's top, and bare a fast inlane ball left it and flew past the flipper untouched)
+  const HOUSE_PAD = [0, 2, 5], PAD = -7;      // (PAD: the id a padded face's walls carry)
   const FUNNEL_SEG = [];      // (the funnels' walls, by their place in SEG: collide holds the ball out of them after the flippers)
   // THE FEED IS ONE CURVE (2026-12-08, house-drain). The house's feed (the guide's last stretch, bent down onto the resting
   // flipper) is drawn as one smooth curve but built of 24 short walls (2.3 long), and a fast ball sinks up to a unit or so into
@@ -1504,6 +1523,8 @@ const SIM = (function () {
   // boil-off vent's window from there (8 ms to 4): the vent and two bolts were re-aimed for it (FP.vent), and holdBall and the
   // page's cradle now hold the ball there (heldAt; they put it at 205.6, 864.9 and it rolled in).
   const HOUSE_FL = [192, 900, 261.6, 947, 16, 7];      // the left flipper, room-local (FLIPPERS, below): pivot, tip, radii
+  // (each house room's cradle stop, or null: the pool's TP.cradleStop, the hall's HP.cradleStop; their feed's end lifted that far)
+  const cradleStop = (r) => (r === 1 ? TP.cradleStop : r === 2 ? HP.cradleStop : null) || null;
   function houseFeedL(E, G, r) {
     const [px, py, tx, ty, r1, r2] = HOUSE_FL, a = Math.atan2(ty - py, tx - px), n = [Math.sin(a), -Math.cos(a)];
     // the flipper's top surface at rest, from over its pivot to over its tip, and its direction T
@@ -1516,7 +1537,8 @@ const SIM = (function () {
     // (199.9, 866.3), and the suit bank's middle target, set from the old rest, went from 12 ms off the left flipper to 4.
     // TP.cradleStop lifts the pool's feed end that far (room-local, left side), its last stretch with it, to the thin guide's old
     // end (193, 873): the rest is back where the bank was set. The drawn house follows its walls, as everywhere)
-    if (r === 1 && TP.cradleStop) P = [P[0] + TP.cradleStop[0], P[1] + TP.cradleStop[1]];
+    // (the hall's flipper house, 2026-12-09: the hall's the same, HP.cradleStop: cradleStop(r))
+    const cs = cradleStop(r); if (cs) P = [P[0] + cs[0], P[1] + cs[1]];
     const k = Math.hypot(P[0] - E[0], P[1] - E[1]) / 3;
     const C = [E, [E[0] + G[0] * k, E[1] + G[1] * k], [P[0] - T[0] * k, P[1] - T[1] * k], P];
     const bz = (t) => { const u = 1 - t; return [0, 1].map((m) => u * u * u * C[0][m] + 3 * u * u * t * C[1][m] + 3 * u * t * t * C[2][m] + t * t * t * C[3][m]); };
@@ -1555,6 +1577,7 @@ const SIM = (function () {
       }
       const guide = house ? houseGuideL(r).map(([x, ly]) => S(x, ly)) : [S(88, 766), S(88, 826), S(193, 873)];
       wall(guide, { kind: 'guide', id: house && HOUSE_PAD.includes(r) ? PAD : -1 }); GUIDES.push(guide);
+      if (house && r === 2 && HP.padBare) for (let k = SEG.length - HP.padBare; k < SEG.length; k++) SEG[k][5] = -1;
       if (house) FEEDS.push([SEG.length - 24, 24]);      // (the guide ends in the feed's 24 walls: houseFeedL)
       const sl = [S(140, 738), S(140, 806), S(184, 826)];
       const [a, b, c] = sl;
@@ -3903,7 +3926,8 @@ const SIM = (function () {
   // flipper house's room (the fuel tanks) (199.9, 866.3), since the feed's bend (2026-12-04) moved the cradle 5.7 left.
   // holdBall and the page's cradle put the ball here, so a held ball does not roll in on the first flip
   // (the pool's, 2026-12-09: its feed's end lifted by TP.cradleStop, (205.5, 864.9))
-  function heldAt(room, side) { const [x, ly] = room === 1 && TP.cradleStop ? [205.5, 864.9] : HOUSE_ROOMS.includes(room) ? [199.9, 866.3] : [205.6, 864.9]; return [side === 'R' ? 600 - x : x, ROOMS[room].y0 + ly]; }
+  // (the hall's flipper house, 2026-12-09: the hall's feed lifted the same, HP.cradleStop: the same rest)
+  function heldAt(room, side) { const [x, ly] = (room === 1 || room === 2) && cradleStop(room) ? [205.5, 864.9] : HOUSE_ROOMS.includes(room) ? [199.9, 866.3] : [205.6, 864.9]; return [side === 'R' ? 600 - x : x, ROOMS[room].y0 + ly]; }
   // A ball held on a room's left flipper, raised, until the player's first flip (the rocket's every ball, and a game
   // begun at a later stage): its tank stays full and the world waits for it.
   function holdBall(w, room) {
@@ -4161,7 +4185,7 @@ const SIM = (function () {
       }
       touched = true;
     }
-    if (touched) { const k = 1 - (padded ? (w.room === 0 ? K.PAD_GYM : K.PAD_ROLL) : K.ROLL) * DT; w.vx *= k; w.vy *= k; }
+    if (touched) { const k = 1 - (padded ? (w.room === 0 ? K.PAD_GYM : w.room === 2 ? K.PAD_HALL : K.PAD_ROLL) : K.ROLL) * DT; w.vx *= k; w.vy *= k; }
     if (hit > 260) { ev(w, 'hit'); if (hit > (w.hitV || 0)) { w.hitV = hit; w.hitK = hitK; } }   // for the sound: the page reads and clears them
     return touched;
   }

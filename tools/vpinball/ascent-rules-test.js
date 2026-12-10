@@ -276,6 +276,11 @@ if (DIV) { // THE GYM RE-DIVIDED (2026-12-08): one short climbing ramp up onto t
     const rest = (side) => { const x = side === 'L' ? 232 : 368, w = at(x, S.ROOMS[1].y0 + 820, 0, 0); S.setKeys(w, side === 'L', side === 'R'); S.steps(w, S.K.HZ * 2.5); return [w.x, w.y - S.ROOMS[1].y0]; };
     const L = rest('L'), R = rest('R'), H = S.heldAt(1, 'L');
     ok(Math.hypot(L[0] - 205.6, L[1] - 864.9) < 0.6 && Math.hypot(R[0] - 394.4, R[1] - 864.9) < 0.6 && Math.hypot(H[0] - L[0], H[1] - S.ROOMS[1].y0 - L[1]) < 0.3, 'the pool\'s cradle: a ball on a raised flipper rests at (' + L.map((v) => v.toFixed(1)).join(', ') + ') and (' + R.map((v) => v.toFixed(1)).join(', ') + '), as before the house, where holdBall puts it'); }
+  if (S.HOUSE_ROOMS.includes(2)) { // (the hall's flipper house, 2026-12-09) the hall's cradle, as the pool's: its feed's end lifted by
+    // HP.cradleStop, a ball on a raised flipper rests where it did on the thin guides (205.6, 864.9); without the stop, (199.9, 866.3)
+    const rest = (side) => { const x = side === 'L' ? 232 : 368, w = at(x, S.ROOMS[2].y0 + 820, 0, 0); S.setKeys(w, side === 'L', side === 'R'); S.steps(w, S.K.HZ * 2.5); return [w.x, w.y - S.ROOMS[2].y0]; };
+    const L = rest('L'), R = rest('R'), H = S.heldAt(2, 'L');
+    ok(Math.hypot(L[0] - 205.6, L[1] - 864.9) < 0.6 && Math.hypot(R[0] - 394.4, R[1] - 864.9) < 0.6 && Math.hypot(H[0] - L[0], H[1] - S.ROOMS[2].y0 - L[1]) < 0.3, 'the hall\'s cradle: a ball on a raised flipper rests at (' + L.map((v) => v.toFixed(1)).join(', ') + ') and (' + R.map((v) => v.toFixed(1)).join(', ') + '), as on the thin guides, where holdBall puts it'); }
   if (S.GP.v31) { // (pass 3.1) THE PIT: shot up its mouth along every line that reaches it (through the mouth's middle and 15 either side,
     // 30 to 80 degrees up, three speeds), each ball taken is held and kicked back out of the mouth onto the right flipper or its
     // inlane, never into a drain; each visit a lap (1,000), the third four laps and the count starts again

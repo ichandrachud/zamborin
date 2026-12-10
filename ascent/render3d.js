@@ -96,7 +96,7 @@ const CABINET = false;      // (2026-12-01: no cabinet; the backdrop stands behi
 // THE ROOMS WITH SOFT CORNERS (2026-12-04, owner: "Everything needs to have soft graceful corners"). A shared builder (the
 // posts' nuts, the slings' rubber, the flaps, the side walls, the slab between floors) draws its soft form only in these rooms,
 // so every other room stays as it was until it is given its own pass
-const SOFT_ROOMS = [0, 1, 3, 4, 5];      // (gym-1 model, 2026-12-07: the gym is soft too; engines-1 model, 2026-12-07: the engines are soft too; the pool's rebuild, 2026-12-09: the pool too)
+const SOFT_ROOMS = [0, 1, 2, 3, 4, 5];      // (gym-1 model, 2026-12-07: the gym is soft too; engines-1 model, 2026-12-07: the engines are soft too; the pool's rebuild, 2026-12-09: the pool too; the hall's flipper house, 2026-12-09: the hall too, the last)
 const PLIP = new Set([1]);      // (the pool's rebuild, 2026-12-09: a house room whose sling plastic and kickback lip stay the lifted plastic, as its drawing has them)
 const CAB_X0 = -22, CAB_X1 = 622;          // the cabinet's outer faces
 const CAB_TOP = -3150;      // the cabinet's top end, over the rocket's capsule (it was -150, over the hall's roof, before the rocket)
@@ -309,7 +309,31 @@ function* softBodyGen(P, H, bev, o) {
       ex = ov[0] * u; ey = Math.sqrt(1 - u * u); ez = ov[1] * u; }
     const L = Math.hypot(ex, ey, ez); id[k] = g.v(WX(X[k]), Hh[k], WZ(Y[k]), ex / L, ey / L, ez / L, (X[k] - bx[0]) / bx[2], 1 - (Y[k] - bx[1]) / bx[3]);
   }
+  // (o.flat, the hall's flipper house, 2026-12-10: the top's level middle, where every corner of a cell lies a grid step or more
+  // past the round-over (its height H, its normal straight up, its art's place linear in x and y: the same surface however it
+  // is cut), drawn in square blocks of 32 down to 4 cells (the largest that fit first), then rectangles, each a fan from its
+  // middle to every grid point round its edge, so it meets the cells beside it point for point (no T-junction, no crack). The
+  // hall's two house tops were 25,900 triangles, the most of the house's, their small ones the GPU's work; now 13,800, and
+  // the picture the same to the pixel)
+  const FL = o.flat && !o.hAt && !o.relief ? new Uint8Array(nx * ny) : null;
+  if (FL) { const lev = (k) => inside[k] && id[k] >= 0 && D[k] >= bev + step;
+    for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) { const k = j * nx + i;
+      if (lev(k) && lev(k + 1) && lev(k + nx) && lev(k + nx + 1) && !(o.hole && o.hole(x0 + (i + 0.5) * step, y0 + (j + 0.5) * step))) FL[k] = 1; }
+    const fan = (i, j, w, h) => { for (let jj = 0; jj < h; jj++) for (let q = 0; q < w; q++) FL[(j + jj) * nx + i + q] = 2;
+      const ring = []; for (let q = 0; q < w; q++) ring.push(id[j * nx + i + q]); for (let q = 0; q < h; q++) ring.push(id[(j + q) * nx + i + w]);
+      for (let q = w; q > 0; q--) ring.push(id[(j + h) * nx + i + q]); for (let q = h; q > 0; q--) ring.push(id[(j + q) * nx + i]);
+      const cx = x0 + (i + w / 2) * step, cy = y0 + (j + h / 2) * step, c = g.v(WX(cx), H, WZ(cy), 0, 1, 0, (cx - bx[0]) / bx[2], 1 - (cy - bx[1]) / bx[3]);
+      for (let q = 0; q < ring.length; q++) g.tri(c, ring[q], ring[(q + 1) % ring.length]); };
+    const free = (i, j, w, h) => { for (let jj = 0; jj < h; jj++) for (let q = 0; q < w; q++) if (FL[(j + jj) * nx + i + q] !== 1) return false; return true; };
+    for (const sz of [32, 24, 16, 12, 8, 6, 4]) for (let j = 0; j + sz < ny; j++) for (let i = 0; i + sz < nx; i++) if (FL[j * nx + i] === 1 && free(i, j, sz, sz)) fan(i, j, sz, sz);
+    // (then what is left in rectangles, each the one from its corner that saves the most: 2wh triangles drawn as 2(w + h))
+    for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) { if (FL[j * nx + i] !== 1) continue;
+      let w0 = 0; while (i + w0 < nx - 1 && FL[j * nx + i + w0] === 1) w0++;
+      let best = 0, bw = 0, bh = 0; for (let w = w0; w >= 2; w--) { let h = 1; while (j + h < ny - 1 && free(i, j + h, w, 1)) h++; const sv = 2 * w * h - 2 * (w + h); if (sv > best) { best = sv; bw = w; bh = h; } }
+      if (best > 0) fan(i, j, bw, bh); }
+    for (let k = 0; k < FL.length; k++) if (FL[k] === 1) FL[k] = 0; }
   for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    if (FL && FL[j * nx + i]) continue;
     const a = id[j * nx + i], b = id[j * nx + i + 1], c = id[(j + 1) * nx + i + 1], d = id[(j + 1) * nx + i];
     const nIn = (inside[j * nx + i] + inside[j * nx + i + 1] + inside[(j + 1) * nx + i + 1] + inside[(j + 1) * nx + i]);
     if (nIn === 0) continue;
@@ -1620,7 +1644,10 @@ function* createGen(o, CS) {
       const sect = (h) => { const o = [[4, 0], [4, h - 4]]; for (let k = 1; k < 8; k++) { const t = k / 8 * Math.PI; o.push([4 * Math.cos(t), h - 4 + 4 * Math.sin(t)]); } o.push([-4, h - 4], [-4, 0]); return o; };
       const WB = ENGm && wRoom === 3 ? 'engNavy' : 'wallSide';      // (engines-1 model: the engines' walls navy, was slate)
       const wg = new GB(); sweepFaces(wg, ys.map((y) => [xm, y]), (i) => sect(hAt(0, ys[i])), { smooth: true }); put(WB, wg.geo());
-      for (const y of [ya, yb]) { const h = hAt(0, y); put(WB, placed(new CylinderGeometry(4, 4, h - 4, 24, 1, true), xm, y, (h - 4) / 2)); put(WB, placed(new SphereGeometry(4, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2), xm, y, h - 4)); }
+      // (the hall's, 2026-12-10: the end posts 16 round with a dome of 4 rows, as fine as the wall's own round top (8 steps over
+      // its half), not 24 and 8)
+      const PS = wRoom === 2 ? [16, 4] : [24, 8];
+      for (const y of [ya, yb]) { const h = hAt(0, y); put(WB, placed(new CylinderGeometry(4, 4, h - 4, PS[0], 1, true), xm, y, (h - 4) / 2)); put(WB, placed(new SphereGeometry(4, PS[0], PS[1], 0, Math.PI * 2, 0, Math.PI / 2), xm, y, h - 4)); }
       const cg = new GB(); tube3(cg, ys.map((y) => [xm, y, hAt(0, y) + 0.4]), 2.6, 12, { dome: true }); put('chrome', cg.geo());
       castShadow((c) => { c.lineWidth = 10; c.beginPath(); c.moveTo(xs + out * 4, ya); c.lineTo(xs + out * 4, yb); c.stroke(); }, WALL_H, 0.5, null, wly);
     } else if (wl.kind === 'side') {
@@ -1704,13 +1731,22 @@ function* createGen(o, CS) {
   // (in a soft room, 2026-12-04: a round collar with its edges rolled over, not a hex nut, and a finer dome)
   const acorn = (x, y, h, r) => { if (SOFTY(y)) { put('chrome', placed(new LatheGeometry(roundOpen([[0, 0], [r, 0], [r, 2.2], [0, 2.2]], 0.7, 3).map(([q, z]) => new Vector2(Math.max(0, q), z)), 20), x, y, h)); put('chrome', placed(new SphereGeometry(r * 0.84, 20, 6, 0, Math.PI * 2, 0, Math.PI / 2), x, y, h + 2.2)); return; }
     put('chrome', placed(new CylinderGeometry(r, r, 2.2, 6), x, y, h + 1.1)); put('chrome', placed(new SphereGeometry(r * 0.84, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), x, y, h + 2.2)); };
+  // (the hall's flipper house, 2026-12-09: the post at each house's tip is the drawing's brass nose (scene_hall.py: the house nose,
+  // gold), as the G-lane's mouth's noses are brass: a brass post at the physics' radius less 0.2, its top domed, no star and no
+  // rubber ring. Every other post as before)
+  const HALL_NOSES = SIM.HOUSE_ROOMS && SIM.HOUSE_ROOMS.includes(2) ? [] : null, BRASSM = std({ color: 0xE8B04C, roughness: 0.3, metalness: 0.75 });
   for (const [x, y, r] of SIM.DRAW.posts) {
+    if (HALL_NOSES && SIM.roomOf(y) === 2 && Math.abs(y - SIM.ROOMS[2].y0 - 766) < 0.5 && (x === 88 || x === 512)) {
+      const rn = r - 0.2; HALL_NOSES.push(placed(new CylinderGeometry(rn, rn, 28, 20), x, y, 14), placed(new SphereGeometry(rn, 20, 7, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.7, 1), x, y, 28));      // (20 round and a dome of 7 rows, not 28 and 10, 2026-12-10)
+      castShadow((c) => { c.beginPath(); c.arc(x, y, r + 1, 0, Math.PI * 2); c.fill(); }, 28, 0.45, null, y);
+      inv('post', x, y, 'house nose'); continue; }
     { const g = new GB(); if (SOFTY(y)) prism(g, roundPoly(starPoly(x, y, 4.2, 2.8), 0.8, 4), 0, 32, { smooth: true }); else prism(g, starPoly(x, y, 4.2, 2.8), 0, 32, { smooth: false }); put('chrome', g.geo()); }      // (a soft room's: its flutes rounded)
     put('rubberRed', placed(flat(new TorusGeometry(Math.max(1.5, r - 1.2), 2.2, 10, 24)), x, y, 12));
     acorn(x, y, 32, 3.8);
     castShadow((c) => { c.beginPath(); c.arc(x, y, r + 1, 0, Math.PI * 2); c.fill(); }, 28, 0.45, null, y);
     inv('post', x, y, 'star post');
   }
+  if (HALL_NOSES && HALL_NOSES.length) { const m = new Mesh(merge(HALL_NOSES), BRASSM); m.castShadow = true; m.userData.part = 'house nose'; scene.add(m); }
 
   yield 0.067;
   // ---------- slingshots: a plastic triangle in a white rubber band, chrome posts at its corners ----------
@@ -1761,7 +1797,12 @@ function* createGen(o, CS) {
   const SL_LOOK = {
     3: { h: 42, d: 2.1, fair: 3, file: 'fh-art-engines.jpg', art: [[800, 548, 150.97, 789.43, 4.6, 4.6, false], [1245, 548, 449.03, 789.43, 4.6, 4.6, false]], gain: 1.15, rim: '#B3301F', rimW: 2 },
     4: { h: 22, file: 'plastics.jpg', art: [[190, 575, 137.6, 736, 4.847, 2.772, false], [190, 575, 462.4, 736, 4.859, 2.772, true]], sat: 1.35, gain: 1.1, edge: false, lip: QV('tnolip', 0) ? false : undefined },
-    5: { h: 23 } };
+    5: { h: 23 },
+    // (the hall's flipper house, 2026-12-09, as its approved drawing has them (scene_hall.py sling_art): 22 high, the centrifuge
+    // rider laid along the kicking face, 0.44 of its length to the pod, on the rocket's red where the art's night field was
+    // (fh-art-hall.jpg's lower strip, keyed as the drawing keys it); no lip over the outlane: the KICK jewel flush in its floor.
+    // The gate across the outlane's top amber, as the drawing's lit gate bar)
+    2: { h: 22, file: 'fh-art-hall.jpg', rider: { u: 0, v: 816, ax: [0.715, 0.699], pc: [262, 274], len: 0.44, ground: '#BB3226' }, lip: false, gate: 0xF0A93C } };
   const slTop = (r) => (SL_LOOK[r] && SL_LOOK[r].h) || 30;
   // (a closed outline eased along itself: resampled every 0.5, then a gaussian of sigma along it)
   const fairClosed = (P, sigma) => { const R = resampleClosed(P, 0.5), n = R.length, w = Math.ceil(3 * sigma / 0.5);
@@ -1980,7 +2021,12 @@ function* createGen(o, CS) {
       // scale (the 6th number: px of the picture a table unit, so sw follows the plastic's width); the slings the astronaut in
       // bubbles (plastics.jpg's lower left quarter, mirrored on the right), centred at (148, 778), 104 units to its height.
       // fh-art-pool.jpg: the two panels side by side over a strip with the quarter and its mirror)
-      1: { col: 0x10345E, file: 'fh-art-pool.jpg', at: [[169.4, 356.9, 160, 920, 0, 2.485], [1152, 501.3, 168, 935, 0, 3.91]], sling: [[181.4, 1080, 0, 4.154], [698.6, 1080, 0, 4.154]] } };
+      1: { col: 0x10345E, file: 'fh-art-pool.jpg', at: [[169.4, 356.9, 160, 920, 0, 2.485], [1152, 501.3, 168, 935, 0, 3.91]], sling: [[181.4, 1080, 0, 4.154], [698.6, 1080, 0, 4.154]] },
+      // (the hall, its flipper house 2026-12-09: the base in the drawing's navy, its inlanes' (the README: "the inlanes stay navy
+      // with their lamps ... a red version read as fat red tubes"); the art the room's own paintings, each at 3.4 px a unit
+      // (fh-art-hall.jpg, the two panels in the houses' boxes: tools in the hall-house notes): the left the crew at the
+      // simulator's consoles (side-hall.jpg), the right the crew under the centrifuge's hub (panel-hall.jpg))
+      2: { col: 0x162C5C, file: 'fh-art-hall.jpg', at: [[336.6, 608.6, 135, 945, 0, 3.4], [1114.8, 625.6, 160, 950, 0, 3.4]] } };
     // THE PADDED INLANE (the capsule, play.js HOUSE_PAD): a cream cushion over the house's inlane face, from the post's tip down
     // the owner's curve to the flipper, its front 0.3 behind the wall's line (the house's own face 0.5), tufted with buttons;
     // its ends roll down to the floor. The ball rolling along it slows (play.js PAD_ROLL), so a held flipper catches it
@@ -1988,6 +2034,9 @@ function* createGen(o, CS) {
     const PADB = std({ color: 0x9C8A66, roughness: 0.5 });
     // (gym-1 model: the gym's cushion is a gym mat, the mats' blue, its buttons gold)
     const PADM0 = rimShade(new MeshPhysicalMaterial({ color: 0x2A5EB0, roughness: 0.72, sheen: 0.8, sheenRoughness: 0.45, sheenColor: new Color(0xBFD4FF) }), 0.45), PADB0 = std({ color: 0xC98A1E, roughness: 0.4, metalness: 0.2 });
+    // (the hall's flipper house, 2026-12-09: the hall's inlane padded too (play.js K.PAD_HALL), its cushion the drawing's inlane
+    // blue a shade over the house's navy, its buttons brass, as the house's noses)
+    const PADM2 = rimShade(new MeshPhysicalMaterial({ color: 0x24479A, roughness: 0.7, sheen: 0.8, sheenRoughness: 0.45, sheenColor: new Color(0xBFD4FF) }), 0.45), PADB2 = std({ color: 0xE8B04C, roughness: 0.3, metalness: 0.7 });
     const padInlane = (H, P) => {
       const gl = H.guide.slice(13), Lg = laterals(gl, false), mid = Math.floor(gl.length / 2);
       const sd = inPoly(P, gl[mid][0] + Lg[mid][2] * 5, gl[mid][1] + Lg[mid][3] * 5) ? 1 : -1;
@@ -1995,11 +2044,11 @@ function* createGen(o, CS) {
       const top = (i) => 5 + 13 * ss(0, 10, sv[i]) * ss(0, 10, Lc - sv[i]), rr = 3, U = 0.3;      // (its top 18: under the house's rolled edge, which starts at 19)
       const g = new GB(); sweepFaces(g, gl, (i) => { const zt = top(i), out = [[sd * 6, 0], [sd * U, 0], [sd * U, zt - rr]];
         for (let k = 1; k <= 6; k++) { const a = k / 6 * Math.PI / 2; out.push([sd * (U + rr - Math.cos(a) * rr), zt - rr + Math.sin(a) * rr]); } out.push([sd * 6, zt]); return out; }, { smooth: true });
-      const m = new Mesh(g.geo(), H.room === 0 ? PADM0 : PADM); m.userData.part = 'padded inlane'; scene.add(m);
+      const m = new Mesh(g.geo(), H.room === 0 ? PADM0 : H.room === 2 ? PADM2 : PADM); m.userData.part = 'padded inlane'; scene.add(m);
       // (its buttons: every 11 along it, at its middle's height, set in so their fronts stay 0.1 behind the line)
       const bg = []; for (let i = 1, acc = 0; i < gl.length - 1; i++) { acc += sv[i] - sv[i - 1]; if (acc < 11 || sv[i] < 9 || Lc - sv[i] < 9) continue; acc = 0;
         bg.push(placed(new SphereGeometry(1.1, 10, 6), gl[i][0] + Lg[i][2] * sd * (U + 1.2), gl[i][1] + Lg[i][3] * sd * (U + 1.2), top(i) * 0.5)); }
-      if (bg.length) { const bm = new Mesh(merge(bg), H.room === 0 ? PADB0 : PADB); bm.userData.part = 'padded inlane'; scene.add(bm); }
+      if (bg.length) { const bm = new Mesh(merge(bg), H.room === 0 ? PADB0 : H.room === 2 ? PADB2 : PADB); bm.userData.part = 'padded inlane'; scene.add(bm); }
       inv('guide', gl[mid][0], gl[mid][1], 'padded inlane');
       return { from: [+gl[0][0].toFixed(1), +gl[0][1].toFixed(1)], to: [+gl[gl.length - 1][0].toFixed(1), +gl[gl.length - 1][1].toFixed(1)], len: +Lc.toFixed(1), buttons: bg.length };
     };
@@ -2058,9 +2107,21 @@ function* createGen(o, CS) {
     const ART = {};
     // (a sling with its room's own picture, SL_LOOK: the picture's pixels at the table's units as its drawing places them, graded
     // as the drawing grades it; its edge the room's rim, or the dark band, or nothing)
-    const paintArt = (r, T, tex) => { const L = HOUSE_LOOK[r], SK = T.sling && SL_LOOK[r] && SL_LOOK[r].art ? SL_LOOK[r] : null, file = SK ? SK.file : L.file, im = ART[file] || (ART[file] = ARTIMG(file)); const g = T.g, W = T.c.width, Hc = T.c.height;
+    const paintArt = (r, T, tex) => { const L = HOUSE_LOOK[r], SK = T.sling && SL_LOOK[r] && SL_LOOK[r].art ? SL_LOOK[r] : null, SK2 = T.sling && T.slingRef && SL_LOOK[r] && SL_LOOK[r].rider ? SL_LOOK[r] : null, file = SK ? SK.file : SK2 ? SK2.file : L.file, im = ART[file] || (ART[file] = ARTIMG(file)); const g = T.g, W = T.c.width, Hc = T.c.height;
       g.fillStyle = '#0B1230'; g.fillRect(0, 0, W, Hc);
       whenLoaded(im, () => {
+        // (the hall's: the rider tile turned to lie along the sling's kicking face, the drawing's own placing (sling_art): the art's
+        // axis ax along the face from its top post to its bottom one, the art's point pc on the sling's middle, the pod 0.44 of the
+        // face's length; mirrored on the right; the red ground under all of it)
+        if (SK2) { const RD = SK2.rider, S = T.slingRef, V = S.pts, c = [(V[0][0] + V[1][0] + V[2][0]) / 3, (V[0][1] + V[1][1] + V[2][1]) / 3];
+          const top = V.reduce((a, q) => (q[1] < a[1] ? q : a)), low = V.reduce((a, q) => (q[1] > a[1] ? q : a)), fl = Math.hypot(low[0] - top[0], low[1] - top[1]);
+          let df = [(low[0] - top[0]) / fl, (low[1] - top[1]) / fl]; const m = T.side ? -1 : 1; if (T.side) df = [-df[0], df[1]];
+          const th = Math.atan2(RD.ax[1], RD.ax[0]) - Math.atan2(df[1], df[0]), ct = Math.cos(th), st = Math.sin(th), sc = 640 / (RD.len * fl);
+          const kx = W / T.box[2], ky = Hc / T.box[3];
+          g.fillStyle = RD.ground; g.fillRect(0, 0, W, Hc);
+          g.save(); g.setTransform(kx * m * ct / sc, -ky * st / sc, kx * m * st / sc, ky * ct / sc, kx * (c[0] - T.box[0]) - kx * m * (ct * RD.pc[0] + st * RD.pc[1]) / sc, ky * (c[1] - T.box[1]) + ky * (st * RD.pc[0] - ct * RD.pc[1]) / sc);
+          g.drawImage(im, RD.u, RD.v, 512, 512, 0, 0, 512, 512); g.restore();
+          edgeBand(T, 3, 'rgba(60,8,4,0.45)'); tex.needsUpdate = true; return; }
         if (SK) { const [u0, v0, x0, ly0, kx, ky, flip] = SK.art[T.side], bx = T.box, X0 = bx[0], X1 = bx[0] + bx[2], Y0 = bx[1] - T.y0;
           g.save(); g.filter = 'saturate(' + (SK.sat || 1) + ') brightness(' + (SK.gain || 1) + ')';
           if (flip) { g.translate(W, 0); g.scale(-1, 1); g.drawImage(im, u0 - (X1 - x0) * kx, v0 + (Y0 - ly0) * ky, bx[2] * kx, bx[3] * ky, 0, 0, W, Hc); }
@@ -2079,16 +2140,17 @@ function* createGen(o, CS) {
     // a moulded base (soft body) in the room's colour, its top's canvas its own; returns its mesh pair
     const base = function* (r, P, H, bev, W, tag) {
       const T = canvasFor(P, W), tex = ctex(T.c); tex.anisotropy = maxAniso; paintBase(T, HOUSE_LOOK[r].col, tex);
-      const body = yield* softBodyGen(P, H, bev, { uvBox: T.box, step: HS.step });
+      const body = yield* softBodyGen(P, H, bev, { uvBox: T.box, step: HS.step, flat: r === 2 });      // (flat: its level middle in a few triangles, the hall's)
       const top = new Mesh(body.top, new MeshPhysicalMaterial({ map: tex, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08, metalness: 0.2 }));
       const side = new Mesh(body.side, rimShade(std({ color: HOUSE_LOOK[r].col, roughness: 0.32, metalness: 0.25 }), 0.5));
       top.userData.part = side.userData.part = tag; scene.add(top, side); return { top, side };
     };
     // a die-cut art plastic, `plate` thick, its top at h: its plan corners rounded, its cut edge rolled over (a band of light,
     // no square edge), its underside closed
-    const plastic = (r, Q, h, side, y0, W, sling, box) => {
-      const T = canvasFor(Q, W, box ? { side, y0, sling, box } : { side, y0, sling }), tex = ctex(T.c); tex.anisotropy = maxAniso; paintArt(r, T, tex);
-      const top = new GB(), sd = new GB(); softPrism(top, Q, h - HS.plate, h, { bev: 1.0, round: 0, uvBox: T.box, sideGB: sd, unloop: SOFTR(r) });      // (unloop: its cut edge's inset crossed itself once, 4 triangles short)
+    const plastic = (r, Q, h, side, y0, W, sling, box, slingRef) => {
+      const T = canvasFor(Q, W, box ? { side, y0, sling, box, slingRef } : { side, y0, sling, slingRef }), tex = ctex(T.c); tex.anisotropy = maxAniso; paintArt(r, T, tex);
+      // (the hall's, 2026-12-10: its cut edge's roll, 1 across, a pixel or two on a phone, in 2 steps, not 4)
+      const top = new GB(), sd = new GB(); softPrism(top, Q, h - HS.plate, h, { bev: 1.0, round: 0, uvBox: T.box, sideGB: sd, unloop: SOFTR(r), steps: r === 2 ? 2 : 4 });      // (unloop: its cut edge's inset crossed itself once, 4 triangles short)
       const under = new GB(); prism(under, Q, h - HS.plate, h, { top: false, bottom: true, sides: false });
       const mat = printMat(tex), m = new Mesh(top.geo(), mat), e = new Mesh(merge([sd.geo(), under.geo()]), plateEdge);
       m.userData.part = e.userData.part = sling ? 'house sling plastic' : 'house plastic'; scene.add(m, e);
@@ -2105,7 +2167,9 @@ function* createGen(o, CS) {
       { const pm = plastic(r, Q, HS.H + HS.lift, H.side, y0, 1536, false, boxOf(houseWorld(H, 7, true)));
         // (the pool's rebuild, 2026-12-09: its art as saturated as the drawing's: less of the room's sky in its clearcoat, more of
         // its own light; measured on the house, colourfulness 45 to 60 against the drawing's 102)
-        if (r === 1 && SIM.TP && SIM.TP.poolEdge) Object.assign(pm, { envMapIntensity: 0.15, clearcoat: 0.3, emissiveIntensity: 0.8, roughness: 0.5, specularIntensity: 0.25 }); }
+        if (r === 1 && SIM.TP && SIM.TP.poolEdge) Object.assign(pm, { envMapIntensity: 0.15, clearcoat: 0.3, emissiveIntensity: 0.8, roughness: 0.5, specularIntensity: 0.25 });
+        // (the hall's house, 2026-12-09: the same; under the hall's bright sky its right panel read hazy grey)
+        if (r === 2 && HOUSE_LOOK[2]) Object.assign(pm, { envMapIntensity: 0.15, clearcoat: 0.3, emissiveIntensity: 0.8, roughness: 0.5, specularIntensity: 0.25 }); }
       // the plastic's chrome stand-offs (domed nuts on its top), where they fall on it
       for (const [lx, ly] of [[64, 966], [112, 874], [168, 960], [232, 982]]) {
         const ax = H.side ? 600 - lx : lx, ay = y0 + ly; if (!inPoly(Q, ax, ay)) continue;
@@ -2130,7 +2194,7 @@ function* createGen(o, CS) {
       const y0 = SIM.ROOMS[S.room].y0, P = SOFT ? cleanPoly(slingLoop(S, -3.6, 4).pts) : cleanPoly(roundPoly(grow(S.pts, -4), 6, 10));
       const Q = SOFT ? (SK.d != null ? cleanPoly(resampleClosed(fairClosed(slingLoop(S, SK.d, 2).pts, SK.fair || 0.5), 1.5)) : cleanPoly(slingLoop(S, -2.5, 4).pts)) : cleanPoly(roundPoly(grow(S.pts, -2.5), 6, 10));
       yield* base(S.room, P, HS.slH, HS.slBev, 256, 'house sling');
-      const pm = plastic(S.room, Q, slH, S.side, y0, 512, true), base0 = pm.emissiveIntensity;
+      const pm = plastic(S.room, Q, slH, S.side, y0, 512, true, null, S), base0 = pm.emissiveIntensity;
       slingFaces[si] = { material: { set emissiveIntensity(v) { pm.emissiveIntensity = base0 + v * 2.0; }, get emissiveIntensity() { return pm.emissiveIntensity; } } };
       HOUSEB.info.slings.push({ room: S.room, side: S.side, P, Q });
       // THE KICKBACK LIP (KLIP): this sling's moulding drawn on over its outlane's top to the wall, in the base's own paint with
@@ -2889,7 +2953,9 @@ function* createGen(o, CS) {
     if (look === 'flap') {
       const G = SIM.GATES.find((q) => q.kick === k), ex = G.inset ? 2.9 : 0, eL = Math.hypot(G.b[0] - G.a[0], G.b[1] - G.a[1]), eu = [(G.b[0] - G.a[0]) / eL, (G.b[1] - G.a[1]) / eL];
       const LP = KLIP && KLIP.find((q) => q.k === k && !q.off);
-      const g = hinged(G.a[0] - eu[0] * ex, G.a[1] - eu[1] * ex, G.b[0] + eu[0] * ex, G.b[1] + eu[1] * ex, 32, 26, std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 }), 0, 1.9, LP ? { z0: LP.z0, xw: LP.xw, poly: LP.poly } : null); g.G = G; return g;
+      // (the hall's flipper house, 2026-12-09: SL_LOOK's gate, the drawing's lit amber gate bar: the flap amber and lit)
+      const GC = SL_LOOK[Q.room] && SL_LOOK[Q.room].gate, gm = GC ? std({ color: GC, emissive: GC, emissiveIntensity: 0.55, metalness: 0.3, roughness: 0.3 }) : std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 });
+      const g = hinged(G.a[0] - eu[0] * ex, G.a[1] - eu[1] * ex, G.b[0] + eu[0] * ex, G.b[1] + eu[1] * ex, 32, 26, gm, 0, 1.9, LP ? { z0: LP.z0, xw: LP.xw, poly: LP.poly } : null); g.G = G; return g;
     }
     if (look === 'boom') {
       // (the finishing kit, item 8: the boom hangs beside the sling's arm over the outlane's top (KARM), 12 below its line, its post
@@ -2944,7 +3010,9 @@ function* createGen(o, CS) {
     // (2026-12-08, at the coordinator's review: the arm is gone; the lamp is an inset jewel in the sling's own lip, KLIP, its
     // seat a soft dark well painted in the lip's top, the jewel sunk 1 into it)
     // (where the room's drawing has no lip, SL_LOOK lip false, the jewel is set flush in the outlane's floor, 12 below the gate)
-    const lamps = KLIP.map((L) => ({ k: L.k, x: L.jewel[0], y: L.jewel[1] + (L.off ? 12 : 0), h: L.off ? 0.4 : L.z1 - 1.0, fy: L.off ? 0.35 : 1, on: -1 }));
+    // (the hall's flipper house, 2026-12-10: flush, its glass 0.58 proud of the floor, not 0.9: the free ball rolls over it, and at
+    // 0.9 the ball's underside stood 0.89 into it (bt-bots.js); a printed coat is under 0.7)
+    const lamps = KLIP.map((L) => ({ k: L.k, x: L.jewel[0], y: L.jewel[1] + (L.off ? 12 : 0), h: L.off ? 0.15 : L.z1 - 1.0, fy: L.off ? 0.3 : 1, on: -1 }));
     const n = lamps.length, mm = new Matrix4(), c0 = new Color(0, 0, 0);
     const lens = new InstancedMesh(new SphereGeometry(3.4, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.42, 1), new MeshBasicMaterial({ color: 0xFFFFFF, toneMapped: false }), n);
     const halo = new InstancedMesh(flat(new PlaneGeometry(30, 30)), new MeshBasicMaterial({ map: GLOW, color: 0xFFFFFF, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false }), n);
@@ -10383,9 +10451,17 @@ function* createGen(o, CS) {
     const SCR_ROUTES = [[[433, 278], [419, 305], [406, 336], [394, 355], [380, 381], [363, 412]], [[402, 236], [394, 267], [386, 298], [378, 329], [370, 360], [362, 391]],
       [[305, 197], [282, 220], [260, 243], [240, 266], [220, 287], [200, 309]], [[254, 208], [242, 236], [225, 264], [208, 293], [194, 292], [191, 324]]];
     G.screenR = CUE1 ? SCR_ROUTES.map((R) => fitRoute(add0, R, hy0, [40], DRILL.red, 'screen shot', true, hOcc, [-10, 40])) : [];
-    G.stars = SIM.INLANES.filter((p) => p.room === 2).map((p) => add({ shape: 'star', x: p.x, y: p.y - 12, r: 9, col: CRM, light: 30, key: 'inlane' }));
+    // (the hall's flipper house, 2026-12-09: the inlanes' lamp lanes as the approved drawing has them (scene_hall.py: warm lamps
+    // along each navy lane, every 26 from 16 along it, none within 16 of a post; their places from gym.py's inlane_L / inlane_R,
+    // the lane the hall's drawn floor prints) in place of the star: lit low, as drawn, and run down toward the flipper as the
+    // ball rolls the inlane, where the star lit for a second. And the KICK shields in the drawing's red (its KICK lamps))
+    const HH = SIM.HOUSE_ROOMS && SIM.HOUSE_ROOMS.includes(2) && FLOOR_ART[2];
+    const INL_LAMPS = [[[106.2, 761.4], [110.4, 787.0], [122.8, 809.8], [141.5, 827.8], [164.0, 840.0], [186.7, 852.7], [204.9, 870.8]],
+      [[494.7, 778.9], [482.4, 801.9], [466.0, 822.0], [444.6, 835.8], [421.4, 847.8], [400.3, 862.9]]];
+    G.inlLamps = HH ? INL_LAMPS.map((L) => L.map(([x, y]) => add({ shape: 'dot', x, y: SIM.ROOMS[2].y0 + y, r: 3, col: '#FFC46B', light: 12, key: 'inlane' }))) : null;
+    G.stars = HH ? null : SIM.INLANES.filter((p) => p.room === 2).map((p) => add({ shape: 'star', x: p.x, y: p.y - 12, r: 9, col: CRM, light: 30, key: 'inlane' }));
     G.kickIdx = SIM.KICKS.map((Q, i) => (Q.room === 2 ? i : -1)).filter((i) => i >= 0);      // (lacerta-div: not 2, 3: the tank has kickbacks now)
-    G.kick = SIM.OUTLANES.filter((p) => p.room === 2).map((p) => { const o = add({ shape: 'shield', x: p.x, y: 852, r: 8, col: CRM, light: 30, key: 'kickback' }); label('KICK', p.x, 873, 5.6, 'center'); return o; });
+    G.kick = SIM.OUTLANES.filter((p) => p.room === 2).map((p) => { const o = add({ shape: 'shield', x: p.x, y: 852, r: 8, col: HH ? '#FF5A48' : CRM, light: 30, key: 'kickback' }); label('KICK', p.x, 873, 5.6, 'center'); return o; });
     // ---- the mission board, low on the console ----
     // (2026-12-02: two either side of the way up's arrows, which ran through the middle of it, over the clock and two names;
     // the clock over the left pair)
@@ -10417,7 +10493,9 @@ function* createGen(o, CS) {
       canSet(G.can, set, w, t); if (G.o2) o2Set(G.o2, set, w);
       for (let i = 0; i < 3; i++) set(G.flags[i], w.drops[9 + i] ? (part === 'flag' ? 0.3 * br : 0) : 1);
       misBoardSet(G.board, set, w, 2, br);
-      for (let k2 = 0; k2 < 2; k2++) { set(G.stars[k2], t - w.rollT[12 + k2] < 1.0 ? 1 : 0); set(G.kick[k2], t - w.kickT[G.kickIdx[k2]] < 0.5 ? 1 : 0.28); }
+      for (let k2 = 0; k2 < 2; k2++) { if (G.stars) set(G.stars[k2], t - w.rollT[12 + k2] < 1.0 ? 1 : 0); set(G.kick[k2], t - w.kickT[G.kickIdx[k2]] < 0.5 ? 1 : 0.28);
+        // (the lamp lane: low at rest; for a second after the inlane's rollover a head runs down it to the flipper, 0.12 s a lamp)
+        if (G.inlLamps) { const L = G.inlLamps[k2], a = t - w.rollT[12 + k2]; L.forEach((o, j) => set(o, a < 1.0 ? (REDUCED ? 1 : Math.max(0.3, 1 - Math.abs(a / 0.12 - j) / 1.5)) : 0.3)); } }
       { const v = saveLamp(g.climbSaveUntil, g.climbSaveArm, w.room === 2 && g.climbSaveRoom === 2, w.room === 2 && w.phase === 'held', t); set(G.foot, v >= 0 ? v : w.room === 2 && w.phase === 'play' ? 0.5 : 0); }      // (THE CLIMB's SAVE: the FALL lamp is the hall's save lamp)
     };
   }
