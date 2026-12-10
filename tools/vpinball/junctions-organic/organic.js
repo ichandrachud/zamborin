@@ -12,9 +12,17 @@
 // Every piece the gym's ball can reach is a solid it meets: their fronts ARE the gym's new ceiling (FRONT below, the
 // physics this drawing proposes). Nothing stands where the pool's ball goes.
 //
-// THE WAY UP (state.way 0..1, state.rope 0..1): shut, the hatch's lid is down, one of its two mission lamps lit, and the
-// climbing rope is hooked up out of reach in a coil on the deck's nose; opening, the lid swings up and back, the hatch fills
-// with the pool's light, both lamps turn green, and the rope drops down the wall to the cup; open, it hangs there for good.
+// THE WAY UP (v3, 2026-12-11; state.way 0..1, state.carry 0..1). The owner approved the border and not v1/v2's way up (a rope
+// coiled out of sight until the gym was done): "the path should be visible from the start, not something that appears at the
+// end". So the WHOLE route is on the table from the first second, shut or open: 1 the ROPE cup on the gym's deck, where you
+// shoot; 2 THE CRADLE sitting in it (a red-and-white basket, the pool's lifebuoy colours) on the end of THE ROPE, which runs
+// its full length in a groove along the deck, up the left wall and over the landing's nose into the hatch; 3 THE HATCH in the
+// landing; 4 under the pool's floor, a row of glass BUBBLES to the flush brass lid above the pool's left sling, where the ball
+// comes out. ONE thing blocks it: the hatch's lid, shut under a red locking bar and a brass padlock, its two mission lamps
+// beside it counting the gym's missions. Shut, a ball in the cup is kicked back up the deck (the game's own rule, once a
+// visit; then it rolls by to the ladder). Done: the padlock drops, the bar swings up like a barrier arm, the lid swings up
+// and back (its red arrow), the well and the bubbles light, both lamps go green; from then on the rope hauls the cradle,
+// ball and all, up the game's own ride (SIM.ROPE) and through the hatch. The way stays open.
 import * as T from '/ascent/assets/three-r186.min.js';
 import { carve, tubeGeo } from '/tools/vpinball/junctions/model.js';
 
@@ -26,7 +34,14 @@ const ss = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
 // ---------------------------------------------------------------- the design's numbers (table terms: x across, y down the
 // table, h the height off the floor; the join at y 2000; the gym's ball today stops at y 2027, its ceiling wall at 2012)
 export const D = {
-  hatch: { x: 49, y: 1992, h: 108, r: 19, R: 25 },          // the rope's hatch: its mouth's centre, the landing's top, mouth, rim
+  hatch: { x: 49, y: 1992, h: 108, r: 19, R: 25 },
+  // (v3) the ball kicked back out of the ROPE cup while the way is shut: the game's own path (play.js scene 'ropeKick', stepped
+  // at 60 Hz, every 0.05 s from the kick; kick.json in the organic folder): out up the deck off the medicine ball, then back
+  // down past the cup (it lets it by the second time) to the ladder at (56, 2371)
+  kickPath: [[124, 2292], [134.8, 2274.8], [145.7, 2259.7], [156.6, 2257.7], [167.7, 2266.2], [178.8, 2277], [189.9, 2290]],
+  cradle: { r: 16.5, cap: 86, ring: 17.5, tube: 2 },   // the cradle: a spherical basket (radius), its lip this many degrees up
+  // from its bottom; its rim a lifebuoy ring inside today's gold cup ring (render3d: cap + 2 = 20, tube 2.2, at the deck + 1),
+  // as close round the ball (15) as it can be: the ride's first 100 already pass through the lowest medicine ball's dome          // the rope's hatch: its mouth's centre, the landing's top, mouth, rim
   // the deck's corner, raised as a landing round the hatch (its outline: a smooth closed curve through these)
   // (v2: it reaches out over the pool's left wall to the wall's outer face, so the wall's end, where the gym's edge steps in,
   //  is inside it: the step is hidden behind the landing)
@@ -110,6 +125,14 @@ function lockerFront(g, w, h) {
 function towelA(g, w, h) { g.fillStyle = '#F6F1E6'; g.fillRect(0, 0, w, h); g.fillStyle = '#1F9A90'; for (const v of [0.12, 0.2, 0.8, 0.88]) g.fillRect(v * w, 0, w * 0.05, h); }
 function towelB(g, w, h) { g.fillStyle = '#D23C2E'; g.fillRect(0, 0, w, h); g.fillStyle = '#F6F1E6'; for (const v of [0.1, 0.18, 0.82, 0.9]) g.fillRect(v * w, 0, w * 0.045, h); }
 function towelC(g, w, h) { g.fillStyle = '#F2C14E'; g.fillRect(0, 0, w, h); g.fillStyle = '#2456A6'; for (const v of [0.15, 0.85]) g.fillRect(v * w, 0, w * 0.06, h); }
+// (v3) the rope where it lies flush in the deck's slot: a twisted hemp cord between two dark edges (u along it, every 10 of its
+// length one twist)
+function ropeInlay(g, w, h) {
+  g.fillStyle = '#20160A'; g.fillRect(0, 0, w, h); g.fillStyle = '#E6C68C'; g.fillRect(0, h * 0.2, w, h * 0.6);
+  g.save(); g.beginPath(); g.rect(0, h * 0.2, w, h * 0.6); g.clip(); g.fillStyle = '#A97F45';
+  for (let k = -2; k < 4; k++) { g.beginPath(); g.moveTo(k * w / 2, h); g.lineTo(k * w / 2 + w * 0.18, h); g.lineTo(k * w / 2 + w * 0.18 + h * 0.8, 0); g.lineTo(k * w / 2 + h * 0.8, 0); g.fill(); }
+  g.fillStyle = 'rgba(255,240,205,0.55)'; g.fillRect(0, h * 0.36, w, h * 0.07); g.restore();
+}
 function lifeRing(g, w, h) { for (let k = 0; k < 8; k++) { g.fillStyle = k % 2 ? '#F7F3EA' : '#D7352A'; g.fillRect(k * w / 8, 0, w / 8 + 1, h); } g.fillStyle = 'rgba(0,0,0,0.12)'; g.fillRect(0, h * 0.45, w, h * 0.1); }
 // the lid: its top, shut (the pool's hatch: teal enamel, a cream roundel, a brass ring), and its underside, open (the way up:
 // the pool's aqua, a cream roundel with the red arrow pointing up the table)
@@ -149,6 +172,13 @@ function mats(scene) {
     teal: P('#2E9C8E'), navy: P('#16305C'), blue: P('#2456A6'), gold: P('#D29A2A', { metalness: 0.6, roughness: 0.3 }),
     maple: P('#D9A35E', { roughness: 0.42, metalness: 0.02 }), dark: new T.MeshStandardMaterial({ color: 0x0B0E15, roughness: 0.7 }),
     hemp: new T.MeshStandardMaterial({ color: 0xC99A5A, roughness: 0.82 }),
+    // (v3) the climbing rope, light enough to read at phone size against the blue deck (v2's hemp, unlit by the room's
+    // environment, read nearly black); its knots; the cradle in the pool's lifebuoy red and white; the deck's groove
+    rope: new T.MeshStandardMaterial({ color: 0xE6C68C, roughness: 0.7, envMap: env, envMapIntensity: 0.9, emissive: col('#5A3E16'), emissiveIntensity: 0.35 }),
+    cradle: P('#FFFFFF', { map: (() => { const t = tex(lifeRing, 256, 32); return t; })(), roughness: 0.3, side: T.DoubleSide }),
+    groove: new T.MeshStandardMaterial({ color: 0x0B1630, roughness: 0.9, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
+    ropeInlay: new T.MeshStandardMaterial({ map: canvas(64, 32, ropeInlay, true), roughness: 0.75, emissive: col('#FFFFFF'), emissiveMap: canvas(64, 32, ropeInlay, true), emissiveIntensity: 0.18, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
+    lockRed: P('#D7352A', { clearcoat: 0.9 }),
     lockers: P('#FFFFFF', { map: tex(lockerFront, 128 * D.lockers.n, 512), roughness: 0.3 }),
     towelA: P('#FFFFFF', { map: tex(towelA, 128, 64), roughness: 0.9, clearcoat: 0, metalness: 0 }),
     towelB: P('#FFFFFF', { map: tex(towelB, 128, 64), roughness: 0.9, clearcoat: 0, metalness: 0 }),
@@ -265,7 +295,7 @@ function lamp(G, M, x, y, h, r, hex, on) {
   if (on) { const gl = new T.Mesh(new T.PlaneGeometry(r * 5, r * 5), M.glow(hex, 0.55)); gl.rotation.x = -Math.PI / 2; gl.position.y = r * 0.7; gl.renderOrder = 6; g.add(gl); }
   return g;
 }
-// parts that stand over the floor with air under them (rails, the coil, the lid, the chair, the shower, the towel): the ball
+// parts that stand over the floor with air under them (rails, the rope, the cradle, the lid, the chair, the shower, the towel): the ball
 // check tests them in true 3D; everything else is a solid from the floor up
 function over(G, fn) { const n0 = G.children.length; const r = fn(); for (let i = n0; i < G.children.length; i++) G.children[i].traverse((o) => { o.userData.overhang = true; }); return r; }
 // the drawing's outlines in table terms (for the curve check)
@@ -284,12 +314,12 @@ const ropeAt = (A, s) => A.SIM.railPos(A.SIM.ROPE, s);
 
 // ---------------------------------------------------------------- the build
 export const STATES = {
-  carved: { carveOnly: true }, shut: { way: 0, rope: 0, lit: 1 }, ready: { way: 0, rope: 0, lit: 2 },
-  opening: { way: 0.5, rope: 0.45 }, open: { way: 1, rope: 1 }, climb: { way: 1, rope: 1, strobe: true },
-  phone: { way: 1, rope: 1, phoneClimb: 0.8 }, phoneshut: { way: 0, rope: 0, lit: 1 },
+  carved: { carveOnly: true }, shut: { way: 0, lit: 1, kick: true }, ready: { way: 0, lit: 2 },
+  opening: { way: 0.5 }, open: { way: 1 }, climb: { way: 1, carry: 0.55, strobe: true },
+  phone: { way: 1, phoneClimb: 0.8 }, phoneshut: { way: 0, lit: 1, kick: true, phoneRail: 2 },
 };
 export async function build(A, state) {
-  const st = Object.assign({ way: 0, rope: 0, lit: 1, strobe: false, arrive: -1, ballAt: null }, typeof state === 'string' ? STATES[state] : state || {});
+  const st = Object.assign({ way: 0, lit: 1, strobe: false, arrive: -1, ballAt: null, carry: 0 }, typeof state === 'string' ? STATES[state] : state || {});
   const { scene } = A.r3d.measure.three(), M = mats(scene);
   if (document.fonts) { try { await document.fonts.load('800 40px AscentInter'); } catch (_) {} }
   const mine = (o) => { let p = o; while (p) { if (p.userData && p.userData.organic) return true; p = p.parent; } return false; };
@@ -310,6 +340,13 @@ export async function build(A, state) {
   scene.traverse((o) => { if (!o.isMesh || mine(o)) return; const m = o.material; if (!m || Array.isArray(m) || !m.color) return;
     const hx = m.color.getHexString(); if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);
     if (hx === 'c99a5a' && b.min.x + 300 < 60 && b.max.z + 1500 > 2100) { o.visible = false; hid++; } });      // (today's hemp rope, cup to hatch)
+  // (v3) the ROPE cup's dark hole decal (it lies over the hole at the deck's height and would hide the cradle sitting in it)
+  // and the kicker's red plate under the deck there (the cradle stands in for it: its spring kicks the ball back while shut)
+  { const k = A.SIM.SAUCERS[A.SIM.ROPE_K]; scene.traverse((o) => { if (!o.isMesh || mine(o) || !o.visible) return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);
+      const cx = (b.min.x + b.max.x) / 2 + 300, cy = (b.min.z + b.max.z) / 2 + 1500;
+      if (Math.hypot(cx - k.x, cy - k.y) < 3 && b.max.y - b.min.y < 0.6 && b.max.x - b.min.x > 30 && b.max.x - b.min.x < 42 && b.min.y > 76 && b.max.y < 84 && !(o.material && o.material.blending === T.AdditiveBlending)) { o.visible = false; hid++; }
+      if (Math.hypot(cx - k.x, cy - k.y) < 3 && o.geometry.type === 'TorusGeometry' && o.material && o.material.color && o.material.color.getHexString() === '8a5a14') { o.visible = false; hid++; }   // (its gold ring: the cradle's rim takes its place)
+      if (Math.hypot(cx - k.x, cy - k.y) < 14 && b.max.y < 82 && b.min.y > 55 && b.max.x - b.min.x < 22 && o.material && !Array.isArray(o.material) && o.material.color && o.material.color.getHexString() === 'c0352a') { o.visible = false; hid++; } }); }
   // the pool's arrival hatch's lid (render3d FND.hatch, 'rope hatch' at (117, 1711)): its hinge group, hidden; ours is drawn
   scene.traverse((o) => { if (o.isGroup && !mine(o) && Math.abs(o.position.x - WX(117 - 20)) < 1.5 && Math.abs(o.position.z - WZ(1711)) < 1.5 && o.position.y < 8) { o.visible = false; hid++; } });
   const G = new T.Group(); G.userData.organic = true; scene.add(G);
@@ -365,9 +402,30 @@ export async function build(A, state) {
     const hub = new T.Mesh(new T.SphereGeometry(2.4, 16, 10), M.chrome); hub.position.y = 3.8; hub.scale.y = 0.6; lid.add(hub);
     const pin = new T.Mesh(new T.CylinderGeometry(1.7, 1.7, Hc.r * 1.2, 14), M.brass); pin.rotation.z = Math.PI / 2; hinge.add(pin);
     hinge.rotation.x = -st.way * 112 * D2R;
+    // (v3) THE ONE BLOCK: a red locking bar across the shut lid, staples on the rim either side, a brass padlock on the right
+    // staple (beside the mission lamps). Done, the padlock drops open and the bar swings up on its left staple like a barrier
+    // arm (st.way 0.5: 60 deg; open: standing up), then the lid swings up and back.
+    over(G, () => { const by = Hc.y + 1, bz = H + 6.6, x0 = Hc.x - Hc.R - 1, x1 = Hc.x + Hc.R + 1, L = x1 - x0;
+      for (const sx of [x0, x1]) { const st_ = new T.Mesh(new T.TorusGeometry(2.6, 0.9, 8, 20, Math.PI), M.chrome); st_.position.set(WX(sx), H + 2.6, WZ(by)); st_.rotation.y = Math.PI / 2; G.add(st_); }
+      const arm = new T.Group(); arm.position.set(WX(x0), bz, WZ(by)); arm.rotation.z = Math.min(1, st.way * 1.4) * 88 * D2R; G.add(arm);
+      const bar = new T.Mesh(new T.BoxGeometry(L, 2.2, 6.4), M.lockRed); bar.position.set(L / 2, 0, 0); bar.castShadow = true; arm.add(bar);
+      for (const u of [0.2, 0.5, 0.8]) { const w_ = new T.Mesh(new T.BoxGeometry(3.2, 2.4, 6.6), M.white); w_.position.set(L * u, 0, 0); arm.add(w_); }
+      for (const ex of [0, L]) { const k = new T.Mesh(new T.BoxGeometry(2.2, 6.6, 6.4), M.lockRed); k.position.set(ex, -3.3, 0); arm.add(k); }
+      // the padlock: shut, through the right staple; open, dropped on the tiles beside it, its shackle up
+      const lk = new T.Group(); G.add(lk);
+      const body = new T.Mesh(new T.RoundedBoxGeometry ? new T.RoundedBoxGeometry(11, 11, 5, 2, 1.5) : new T.BoxGeometry(11, 11, 5), M.brass); body.position.y = -5.5; body.castShadow = true; lk.add(body);
+      const key = new T.Mesh(new T.CylinderGeometry(1, 1, 0.6, 12), new T.MeshStandardMaterial({ color: 0x2A1E0C })); key.rotation.x = Math.PI / 2; key.position.set(0, -7, 2.8); lk.add(key);
+      const sh = new T.Mesh(new T.TorusGeometry(3.8, 1.2, 8, 20, Math.PI), M.chrome); sh.position.y = st.way > 0 ? 3.2 : 0; lk.add(sh);
+      if (st.way > 0) { lk.position.set(WX(x1 + 8), LD.h + 4.8, WZ(by + 6)); lk.rotation.x = -Math.PI / 2; }
+      else lk.position.set(WX(x1 + 1.5), H + 1.5, WZ(by)); });
+    // the fairlead: a brass roller let into a notch in the rim's front (the gym side), the rope running over it into the hatch;
+    // its top 3 under the riding ball's (the game's ride crosses the rim here at 114: a raised eye stood in its way, 2.4 deep)
+    { const fy = Hc.y + Hc.R - 1, rl = new T.Mesh(new T.CylinderGeometry(2.6, 2.6, 11, 16), M.brass); rl.rotation.z = Math.PI / 2; rl.position.set(WX(Hc.x - 1.5), H - 0.3, WZ(fy)); rl.castShadow = true; G.add(rl);
+      const notch = new T.Mesh(new T.BoxGeometry(12, 1, 7), new T.MeshStandardMaterial({ color: 0x0A1418, roughness: 0.9 })); notch.position.set(WX(Hc.x - 1.5), H - 0.2, WZ(fy)); G.add(notch);
+      for (const sx of [-7, 7]) { const ck = new T.Mesh(new T.CylinderGeometry(1.6, 1.6, 4, 12), M.brass); ck.position.set(WX(Hc.x - 1.5 + sx), H + 1.6, WZ(fy)); G.add(ck); } }
     // the two mission lamps beside it on the landing (amber: passed; both green: open), and a ring of bulbs round the rim
     const nOn = st.way > 0 ? 2 : st.lit;
-    [[82, 1993], [90, 2008]].forEach(([x, y], k) => lamp(G, M, x, y, LD.h + 0.4, 5.2, st.way > 0 ? '#5FE39A' : '#FFB43C', k < nOn));
+    [[90, 1986], [97, 2003]].forEach(([x, y], k) => lamp(G, M, x, y, LD.h + 0.4, 5.2, st.way > 0 ? '#5FE39A' : '#FFB43C', k < nOn));
     for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; lamp(G, M, Hc.x + Math.cos(a) * (Hc.R + 4.5), Hc.y + Math.sin(a) * (Hc.R + 4.5), LD.h + 0.3, 1.6, st.way > 0 ? '#9FF6FF' : '#FFD9A0', st.way > 0 ? (k % 2 === 0 || st.way >= 1) : false); }
   }
   // the pool's ladder rails: two chrome grab rails arching over the hatch, from the landing's back down to its nose (the
@@ -378,35 +436,80 @@ export async function build(A, state) {
     rod(P, 2.3, M.chrome, G, 12);
     for (const p of [P[0], P[P.length - 1]]) lathe([[0, p[2] - 0.5], [4.2, p[2] - 0.5], [4.2, p[2] + 1.2], [2.6, p[2] + 2.4], [0, p[2] + 2.4]], p[0], p[1], M.chrome, G, 24);
   } });
-  // 4. THE ROPE: shut, a coil hooked up high on the landing's nose (out of reach of the deck's ball: its top is 110, the coil
-  // hangs from 146 to 114); dropping, the rope falls from the hatch down the wall; open, it hangs from the hatch to the cup
-  over(G, () => { const R = A.SIM.ROPE, L = R.L;
-    // the rope's top: from inside the hatch, over its front lip
-    const top = [[Hc.x, Hc.y - 2, Hc.h - 8], [Hc.x - 0.5, Hc.y + 10, Hc.h + 4], [46, 2016, 116]];
-    // the hook: a brass bracket on the landing's nose
-    const hook = [47, 2019, 158];
-    let sTop = 0; for (let s = 0; s < L; s += 2) { if (ropeAt(A, s)[1] < Hc.y + 22) { sTop = s; break; } }
-    if (st.rope <= 0) {
-      lathe([[0, LD.h], [3.4, LD.h], [3.4, LD.h + 1.5], [1.8, LD.h + 3], [1.6, hook[2] + 3], [0, hook[2] + 4]], hook[0], hook[1] - 4, M.brass, G, 16);
-      rod([[hook[0], hook[1] - 4, hook[2] + 2], [hook[0], hook[1] + 1, hook[2] + 2], [hook[0], hook[1] + 3, hook[2] - 4]], 1.4, M.brass, G);
-      // the coil: five loops hanging off the hook, the tail tied round them
-      for (let k = 0; k < 5; k++) { const rr = 9 - k * 0.5, P = []; for (let i = 0; i <= 40; i++) { const a = i / 40 * Math.PI * 2; P.push([hook[0] + Math.sin(a) * rr * 0.92 + (k - 2) * 1.3, hook[1] + 2 + 0.5 * k, hook[2] - 4 - rr + Math.cos(a) * rr * 0.98 - k * 0.6]); } rod(P, 2.0, M.hemp, G, 8); }
-      rod([[hook[0] - 9, hook[1] + 3, hook[2] - 14], [hook[0], hook[1] + 4.5, hook[2] - 13], [hook[0] + 9, hook[1] + 3, hook[2] - 14]], 2.2, M.hemp, G, 8);
-      rod([[Hc.x, Hc.y - 2, Hc.h - 8], [Hc.x, Hc.y + 9, Hc.h + 4], [hook[0], hook[1] - 1, hook[2] + 1]], 2.3, M.hemp, G, 8);
-    } else {
-      // dropped as far as st.rope of its length (from the top down to the cup); the free end swings out a little while falling
-      const sBot = 6, sEnd = lerp(sTop, sBot, Math.min(1, st.rope)), P = [];
-      for (let s = sTop; s >= sEnd; s -= 6) { const p = ropeAt(A, s); P.push([p[0], p[1], p[2] - 3.4]); }
-      if (st.rope < 1) { const n = P.length, k0 = Math.max(0, n - 14); for (let i = k0; i < n; i++) { const u = (i - k0) / Math.max(1, n - 1 - k0); P[i][0] += 16 * u * u; P[i][2] += 10 * u * u; } }
-      rod(top.concat(P.slice(1)), 2.6, M.hemp, G, 8);
-      if (st.rope >= 1) { const c = ropeAt(A, 3); lathe([[0, c[2] + 2], [3, c[2] + 2], [3, c[2] - 6], [0, c[2] - 6]], c[0], c[1], M.brass, G, 16); }
-    }
+  // 4. THE ROPE AND THE CRADLE (v3): the rope hangs its full length in every state, from inside the hatch through the fairlead,
+  // over the landing's nose, down the left wall and along a groove in the deck (where it lies flush: a deck ball rolls over
+  // it) to the cradle in the ROPE cup. The rope IS the game's ride (SIM.ROPE, 3.4 under the riding ball's bottom), so the
+  // cradle hauled up it carries the ball exactly where the game carries it. Carried (st.carry, or the phone's ball), the rope
+  // runs from the hatch down to the cradle only: the rest is wound up.
+  // (sTop: where the ride reaches the fairlead; cStop: where the cradle stops, at the landing's nose, and tips the ball forward
+  // over it into the hatch; the ball goes on down the game's ride alone, and the cradle is let back down to the cup)
+  let sTop = 0, cStop = 0; for (let s = 0; s < A.SIM.ROPE.L; s += 2) { const y = ropeAt(A, s)[1]; if (!cStop && y < 2046) cStop = s; if (y < Hc.y + 22) { sTop = s; break; } }
+  const carryS = st.phoneClimb ? st.phoneClimb * cStop : st.carry * cStop;
+  // (the rope lies flush in its slot (THE DECK'S SLOT, below) the whole way across the deck where a deck ball can roll (below y 2262:
+  // the ball check's flood finds no deck place left of x 70 between y 2060 and 2270, behind the lowest medicine ball), then
+  // rises with the ride, its knots only where it hangs)
+  const ropeZ = (p) => p[1] > 2262 ? 79.6 : lerp(79.6, Math.max(79.6, p[2] - 3.4), ss(2262, 2244, p[1]));   // (in the slot: its inlay, flush)
+  const CR = D.cradle;
+  // the cradle: a spherical basket round the ball's lower half (its centre 0.5 under the riding ball's), a brass rim and an
+  // eye on the rim's uphill side where the rope is tied; at rest it sits in the cup, its rim level with the deck
+  const cradle = (x, y, zc, ux, uy) => over(G, () => { const g = new T.Group(); g.position.set(WX(x), zc, WZ(y)); G.add(g);
+    const th = CR.cap * D2R, n = 14, prof = [];
+    for (let i = 0; i <= n; i++) { const a = th * i / n; prof.push(new T.Vector2(CR.r * Math.sin(a), -CR.r * Math.cos(a))); }
+    for (let i = n; i >= 0; i--) { const a = th * i / n; prof.push(new T.Vector2((CR.r - 1.6) * Math.sin(a), -(CR.r - 1.6) * Math.cos(a))); }
+    const bowl = new T.Mesh(new T.LatheGeometry(prof, 40), M.cradle); bowl.castShadow = true; bowl.receiveShadow = true; g.add(bowl);
+    const rz = -CR.r * Math.cos(th), rr = CR.r * Math.sin(th);
+    // its rim a little lifebuoy (red and white, the pool's) round the basket's lip: at rest it IS the cup's ring (today's gold
+    // ring, the same size at the same height: a ball rolling past meets what it meets today), a red-and-white ring in the cup
+    // that says 'this carries the ball'; carried, it rings the ball's middle
+    const rim = new T.Mesh(new T.TorusGeometry(CR.ring, CR.tube, 12, 48), M.ring); rim.rotation.x = Math.PI / 2; rim.position.y = rz; rim.castShadow = true; g.add(rim);
+    const eye = new T.Mesh(new T.TorusGeometry(2.4, 0.9, 8, 20), M.brass); eye.position.set(ux * (CR.ring + CR.tube + 1.8), rz - 0.6, uy * (CR.ring + CR.tube + 1.8)); eye.rotation.x = Math.PI / 2;   // (lying flat: at rest it stands 1 proud of the deck at most; stood up it was 3.3 and touched 5 deck places) eye.rotation.y = -Math.atan2(uy, ux); g.add(eye);
+    g.traverse((o) => { o.userData.cradle = true; });
+    return [x + ux * (CR.ring + CR.tube + 3.6), y + uy * (CR.ring + CR.tube + 3.6), zc + rz - 0.6]; });
+  // where the cradle is and which way the rope leaves it
+  const cAt = (s) => { const p = ropeAt(A, s), q = ropeAt(A, Math.min(sTop, s + 8)); const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [p, (q[0] - p[0]) / l, (q[1] - p[1]) / l]; };
+  let eyeP;
+  if (carryS > 0.5) { const [p, ux, uy] = cAt(carryS); eyeP = cradle(p[0], p[1], p[2] + 14.5, ux, uy); ball(G, M, p[0], p[1], p[2], 1); }
+  else { const k = A.SIM.SAUCERS[A.SIM.ROPE_K], [, ux, uy] = cAt(6); eyeP = cradle(k.x, k.y, 81 + CR.r * Math.cos(CR.cap * D2R), ux, uy); }
+  over(G, () => {
+    const P = [[Hc.x - 0.5, Hc.y + 8, Hc.h - 12], [Hc.x - 1.5, Hc.y + Hc.R - 4, Hc.h + 1.6], [Hc.x - 1.5, Hc.y + Hc.R - 1, Hc.h + 2.6], [46.5, 2019, 110.6]];
+    const resting = carryS <= 0.5;
+    for (let s = sTop - 6; s > carryS + 10; s -= 5) { const p = ropeAt(A, s); if (p[1] <= 2017) continue; const z = ropeZ(p); P.push([p[0], p[1], z]); if (resting && z <= 79.7) break; }
+    if (!resting) P.push(eyeP);
+    const rm = rod(P, 2.9, M.rope, G, 10); rm.userData.rope = true;
+    // its knots, every 18 (a gym's climbing rope), clear of the fairlead and the cradle
+    const NK = []; let acc = 0; for (let i = 3; i < P.length - 1; i++) { acc += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1], P[i][2] - P[i - 1][2]); if (acc >= 18) { acc = 0; NK.push(P[i]); } }
+    for (const q of NK) { if (q[2] < 81) continue; const m = new T.Mesh(new T.SphereGeometry(4.4, 14, 10), M.rope);   // (no knots where it lies in the deck's slot)
+      m.scale.set(1, 0.85, 1); m.position.set(WX(q[0]), q[2], WZ(q[1])); m.castShadow = true; m.userData.rope = true; G.add(m); }
   });
+  // THE DECK'S SLOT, from the cup's ring to where the rope lifts off the deck behind the lowest medicine ball (where no deck ball
+  // reaches): at rest the rope lies in it flush, drawn as the game draws its deck inserts (a twisted cord between two dark
+  // edges, pulled toward the eye: a 3D rope sunk to the deck's level vanished under the deck's own offset art); carried, the
+  // rope is wound up out of it and the slot is empty and dark
+  { const Q = [], k0 = A.SIM.SAUCERS[A.SIM.ROPE_K]; for (let s = 4; s < sTop; s += 3) { const p = ropeAt(A, s); if (ropeZ(p) > 80.2) break; if (Math.hypot(p[0] - k0.x, p[1] - k0.y) > CR.ring + CR.tube) Q.push([p[0], p[1]]); }
+    if (Q.length > 2) { const pos = [], uv = [], idx = []; let L = 0; Q.forEach((q, i) => { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(Q.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l;
+        if (i) L += Math.hypot(q[0] - Q[i - 1][0], q[1] - Q[i - 1][1]);
+        for (const sd of [-1, 1]) { pos.push(WX(q[0] + nx * 4.4 * sd), 80.12, WZ(q[1] + ny * 4.4 * sd)); uv.push(L / 10, sd < 0 ? 0 : 1); } if (i) { const k = 2 * i; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); } });
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+      const m = new T.Mesh(g, carryS <= 0.5 ? M.ropeInlay : M.groove); m.receiveShadow = true; m.renderOrder = 3; m.userData.groove = true; G.add(m); } }
+  // 4b. THE ROUTE UNDER THE POOL'S FLOOR (v3): a row of round glass bubbles set flush in the pool's floor over the rope's run
+  // from the hatch to the arrival lid (dim glass shut; lit aqua, open)
+  // (each set into whatever top it passes under: the pool's floor, the left flipper house's art top at 36, the KICK sling's)
+  { const HM = await import('/tools/vpinball/junctions/measure2.js'), HB = HM.hmap(scene, 40, 200, 1690, 1960, 1, (o) => !mine(o)), PL = closedCurve(D.landing.pts, 48);
+    let last = -1e9; for (let s = sTop + 40; s < A.SIM.ROPE.L - 20; s += 2) { const p = ropeAt(A, s); if (inPoly(PL, p[0], p[1]) || Math.hypot(p[0] - 117, p[1] - 1711) < 24 || s - last < 26) continue; last = s;
+      const zt = HB.at(p[0], p[1]); if (zt > 40) continue; const z = zt + 0.35, on = st.way > 0;
+      const m = new T.Mesh(new T.CircleGeometry(3.8, 28), on ? new T.MeshBasicMaterial({ color: col('#B8FBFF'), toneMapped: false }) : new T.MeshStandardMaterial({ color: 0x245A68, roughness: 0.1, envMap: M.env, envMapIntensity: 1.4 }));
+      m.rotation.x = -Math.PI / 2; m.position.set(WX(p[0]), z, WZ(p[1])); m.renderOrder = 5; G.add(m);
+      const rg = new T.Mesh(new T.TorusGeometry(4.3, 0.6, 6, 28), M.brass); rg.rotation.x = Math.PI / 2; rg.position.set(WX(p[0]), zt + 0.05, WZ(p[1])); G.add(rg);   // (flush: 0.65 proud at most)
+      if (on) { const gl = new T.Mesh(new T.PlaneGeometry(20, 20), M.glow('#7FE8F0', 0.45)); gl.rotation.x = -Math.PI / 2; gl.position.set(WX(p[0]), z + 0.6, WZ(p[1])); gl.renderOrder = 6; G.add(gl); } } }
   // the ball's whole trip up (open): from the cup up the wall to the hatch, a strobe, the newest the brightest
-  if (st.strobe) { let sT = 0; for (let s = 0; s < A.SIM.ROPE.L; s += 2) { if (ropeAt(A, s)[1] < Hc.y + 22) { sT = s; break; } } const ss_ = [0.04, 0.17, 0.3, 0.43, 0.56, 0.69, 0.82, 0.95].map((f) => f * sT); ss_.forEach((s, i) => { const p = ropeAt(A, s); ball(G, M, p[0], p[1], p[2], i === ss_.length - 1 ? 1 : 0.35 + 0.5 * i / ss_.length); }); }
-  if (st.phoneClimb) { let sT = 0; for (let s = 0; s < A.SIM.ROPE.L; s += 2) { if (ropeAt(A, s)[1] < Hc.y + 22) { sT = s; break; } }
-    st.ballAt = st.phoneClimb * sT; window.__junction = { S: { camRail: [A.SIM.RAILS.indexOf(A.SIM.ROPE), st.ballAt] } }; }
-  if (st.ballAt) { const p = ropeAt(A, st.ballAt); ball(G, M, p[0], p[1], p[2], 1); }
+  // (and the last: tipped over the landing's nose into the hatch)
+  if (st.strobe) { const ss_ = [0.04, 0.17, 0.3, 0.43, 0.69, 0.82, 0.95].map((f) => f * cStop).concat([cStop + 50]); ss_.forEach((s, i) => { const p = ropeAt(A, s); ball(G, M, p[0], p[1], p[2], 0.14 + 0.36 * i / ss_.length); }); }
+  // shut: the ball kicked back out of the cup up the deck (the game's own path, D.kickPath), a strobe fading out
+  if (st.kick) D.kickPath.forEach(([x, y], i) => { if (i % 2 === 0) ball(G, M, x, y, 80, 0.62 - 0.1 * i); });
+  if (st.phoneClimb) window.__junction = { S: { camRail: [A.SIM.RAILS.indexOf(A.SIM.ROPE), carryS] } };
+  // (the phone, shut: its camera led by a ball at the ROPE cup, as play does when the ball is up there (play.js target = w.y);
+  // the ball itself is not drawn: the kick-back strobe is)
+  if (st.phoneRail != null) window.__junction = { S: { camRail: [A.SIM.RAILS.indexOf(A.SIM.ROPE), st.phoneRail] } };
 
   // 5. THE LOCKERS (the gym's), three, at an angle on the blue deck: red enamel, louvres, numbers, a chrome handle each,
   // a towel over the third

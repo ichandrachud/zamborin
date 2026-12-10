@@ -5,6 +5,7 @@
 //   node tools/vpinball/junctions/jshot.mjs <mode>   PORT=5483  OUT=<folder>  J=0,1,2,3,4,5  [STATE=today|shut|open|all]
 //   modes:  cam    each junction through its junction camera (the lower room's game camera, raised to centre the join)
 //                  PICK='[[px, py], ...]' also prints what the camera sees at those pixels (the nearest three parts)
+//                  PROJ='[[x, y, h], ...]' also prints where those table points land in the picture (pixels)
 //           phone  each junction as a phone shows it in play (390 x 844, the score bar on), the ball climbing to the door
 //           look   LOOK=ex,ey,eh,tx,ty,th,fov  a close look from any eye (no ball)
 //           probe  EXPR='...' evaluated at rest in the lower room
@@ -117,6 +118,10 @@ async function cam() {
       const url = await ev(`(() => { ${setJCam(C, yJ)} const r3d = window.__ascent.r3d; r3d.FX.noBall = !window.__jballShow; window.__cmpT.t += 1000 / 60; r3d.render(window.__ascent.world);
         return r3d.measure.three().renderer.domElement.toDataURL('image/png'); })()`); const f = path.join(OUT, `${TAG(j)}-${st}.png`); dataUrlTo(url, f);
       const pr = problems(); console.log('junction', j, st, '->', f, info ? JSON.stringify(info).slice(0, 300) : '', pr.length ? 'PROBLEMS ' + JSON.stringify(pr.slice(0, 3)) : '');
+      // (organic v3) PROJ='[[x, y, h], ...]': where those table points land in the picture (pixels), for the sheet's labels
+      if (process.env.PROJ) console.log('proj', JSON.stringify(await ev(`(() => { const { camera, renderer } = window.__ascent.r3d.measure.three(), cv = renderer.domElement, V = camera.position.constructor;
+        { const J = window.__jcam; camera.position.fromArray(J.pos); camera.quaternion.fromArray(J.quat); camera.updateMatrixWorld(true); camera.projectionMatrix.fromArray(J.P); camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); }
+        return ${process.env.PROJ}.map(([x, y, h]) => { const q = new V(x - 300, h, y - 1500).project(camera); return [Math.round((q.x + 1) / 2 * cv.width), Math.round((1 - q.y) / 2 * cv.height)]; }); })()`)));
       // (organic v2) PICK='[[px, py], ...]': what the camera sees at those picture pixels (a drawing aid: the first three hits)
       if (process.env.PICK) console.log('pick', JSON.stringify(await ev(`(() => { const { scene, camera, renderer } = window.__ascent.r3d.measure.three(), cv = renderer.domElement, V = camera.position.constructor;
         { const J = window.__jcam; camera.position.fromArray(J.pos); camera.quaternion.fromArray(J.quat); camera.updateMatrixWorld(true); camera.projectionMatrix.fromArray(J.P); camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); }   // (the page puts its own camera back between evaluations)

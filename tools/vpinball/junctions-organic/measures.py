@@ -23,6 +23,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import seam, curvecheck, runs
 R, P, BC, OUT = sys.argv[1:5]
 V1 = sys.argv[5] if len(sys.argv) > 5 else None
+V2 = sys.argv[6] if len(sys.argv) > 6 else None   # (v3: v2's renders, to compare; the drawing's own states then read 'v3 ...')
+TAG = 'v3' if V2 else 'v2'
 pic = lambda d, n: os.path.join(d, n)
 def coverage(path, band, excl=None):
     LAB = seam.lab(path); n, w = LAB.shape[:2]; E = np.zeros((n, w), bool)
@@ -39,7 +41,12 @@ def lineTest(today, carved, cases):
         m = seam.measure(p, carved, band); m.pop('profile'); c = coverage(p, band)
         m.update(c); m['seam_verdict'] = 'FAIL (a line)' if m['seam'] > 1 else 'pass'
         m['edge_verdict'] = 'FAIL (a straight edge)' if (c['band_run'] > 0.8 or c['band_run'] > c['floor_run'] + 0.1) else 'pass'
-        out[name] = m; print(f"{name:28s} seam {m['seam']:5.2f} {m['seam_verdict']:14s} straight run {c['band_run']:.2f} (floors {c['floor_run']:.2f}) {m['edge_verdict']}")
+        # (v3) the yardstick taken from TODAY's picture, on the same floor rows: the drawing's own picture moves it when it
+        # changes something on a floor far from the join (v3's cup: today's gold ring at row 1018 was the gym floor's hardest
+        # line, 24.0; v3 replaces it, and the ratio rose from 0.98 to 1.04 with the join's own line unchanged, 23.4 at row 524)
+        mt = seam.measure(today, carved, band); m['floor_max_today'] = mt['floor_max']; m['seam_today_floor'] = round(m['line_max'] / mt['floor_max'], 2)
+        m['seam_today_verdict'] = 'FAIL (a line)' if m['seam_today_floor'] > 1 else 'pass'
+        out[name] = m; print(f"{name:28s} seam {m['seam']:5.2f} {m['seam_verdict']:14s} (against today's floors {m['seam_today_floor']:.2f} {m['seam_today_verdict']}) straight run {c['band_run']:.2f} (floors {c['floor_run']:.2f}) {m['edge_verdict']}")
     return out
 res = {}
 print('LINE TEST, checks of the check first (must FAIL):')
@@ -58,7 +65,8 @@ print('LONGEST STRAIGHT RUN (px, limit', runs.LIMIT, ') rows', band)
 lsr = {'band_rows': band, 'limit': runs.LIMIT}
 cases = {'today bar (must FAIL)': TD}
 if V1: cases['v1 shut (its flanks must FAIL)'] = pic(V1, 'j0-organic-shut.png')
-cases.update({f'v2 {s}': pic(R, f'j0-organic-{s}.png') for s in ['shut', 'opening', 'open', 'climb']})
+if V2: cases['v2 shut'] = pic(V2, 'j0-organic-shut.png')
+cases.update({f'{TAG} {s}': pic(R, f'j0-organic-{s}.png') for s in ['shut', 'opening', 'open', 'climb']})
 for name, path in cases.items():
     m = runs.measure(path, band, TD, CV); lsr[name] = m
     print(f"  {name:32s} {m['verdict']:5s} longest {m['worst']:3d} at {m['worst_at']}  bands {[b['run'] for b in m['bands']]}")
@@ -69,7 +77,7 @@ print(f"  known pass (gym floor, 300 rows lower) {kpr['verdict']} longest {kpr['
 WINS = {'(a) between the lockers and the bench': (225, 290, 540, 610), '(b) right of the chair': (690, 770, 560, 650),
         '(c) the walls': (0, 32, 560, 650), '(c) the walls, right': (745, 780, 560, 650), '(d) behind the bench and the footbath': (270, 450, 575, 625)}
 lsr['places'] = {}
-for name, path in [('v1', pic(V1, 'j0-organic-shut.png') if V1 else None), ('v2', pic(R, 'j0-organic-shut.png'))]:
+for name, path in [('v1', pic(V1, 'j0-organic-shut.png') if V1 else None), ('v2', pic(V2, 'j0-organic-shut.png') if V2 else pic(R, 'j0-organic-shut.png'))] + ([('v3', pic(R, 'j0-organic-shut.png'))] if V2 else []):
     if path: lsr['places'][name] = runs.windows(path, WINS)
 print('  the four places (longest run, px):', json.dumps(lsr['places']))
 res['longest_run'] = lsr
@@ -115,6 +123,7 @@ for name, a, b in [('landing (deck, 80)', 55, 107), ('lockers (deck, 80)', 111, 
                       mean_shift=round(float(np.mean([q[2] - (q[1] if q[1] is not None and q[1] > 2000 else 2027) for q in S])), 1))
 res['ceiling'] = ceil; res['ball'] = {k: B[k] for k in ['selfTest', 'places', 'knownFail', 'knownPass']}
 for st in ['shut', 'open']: res['ball'][st] = {k: B[st][k] for k in ['pool', 'gymFloor', 'gymDeck']}
+res['ball']['v3'] = {k: ({kk: vv for kk, vv in v.items() if kk != 'cells'} if isinstance(v, dict) else v) for k, v in B.get('v3', {}).items() if k != 'placesAt'} if 'v3' in B else None
 res['ball']['rails'] = B['open']['rails']; res['ball']['ropeFirstClash'] = B['open']['rope']['firstClash']; res['ball']['ropeRide'] = B['open']['rope']['ride']
 for k, v in ceil.items(): print('CEILING', k, v)
 # the strip of the gym's floor its ball gives up (the drawn ceiling below today's line, 2027), x step 2, the throat aside
