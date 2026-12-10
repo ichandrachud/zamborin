@@ -98,7 +98,9 @@ function outcome(w0, side, flipAt, holdMs) {
     // (the gym re-divided, 2026-12-08: the way up is the climbing ramp onto the climbing frame's deck, or the locker up into
     // it, with the rope lit: every ball on the deck comes to the rope's kicker in its lowest corner, and the climb from the
     // deck takes longer than this map's 4 s. The shot is the ball onto the deck; the ramp rolled back is neckFail)
-    if (room === 0 && SIM.GP.div) for (const e of w.events) {
+    // (junction-organic, 2026-12-11: the way up is THE LEFT RAMP, SIM.CHAN; the shot is the ball into its mouth, open)
+    if (room === 0 && SIM.CHAN) for (const e of w.events) if (e === 'S:chanIn' && SIM.gateOpen(w)) return { shot: 'neck', t: tms - flipAt };
+    if (room === 0 && SIM.GP.div && !SIM.CHAN) for (const e of w.events) {
       if ((e === 'S:climb' || e === 'S:locker') && SIM.gateOpen(w)) return { shot: 'neck', t: tms - flipAt };
       if (e === 'S:climbFail') return { shot: 'neckFail', t: tms - flipAt };
     }
@@ -895,7 +897,8 @@ function play(policy, seed, maxT, aim, opts) {
       // (2026-12-09, the climb's play pass: the gym's way up is the ball onto the deck, as the shot map scores it (outcome); its
       // S:neck comes when the rope has carried it into the pool, 4 to 7 s after the flip, and the 5 s limit below counted a way up
       // made as 'none': the gym's aimed neck read 0% of 8 when it was made)
-      if (tr.room === 0 && SIM.GP.div) for (const e of w.events) if ((e === 'S:climb' || e === 'S:locker') && SIM.gateOpen(w)) { res = 'neck'; break; }
+      if (tr.room === 0 && SIM.GP.div && !SIM.CHAN) for (const e of w.events) if ((e === 'S:climb' || e === 'S:locker') && SIM.gateOpen(w)) { res = 'neck'; break; }
+      if (tr.room === 0 && SIM.CHAN) for (const e of w.events) if (e === 'S:chanIn' && SIM.gateOpen(w)) { res = 'neck'; break; }
       if (!res) for (const e of w.events) if (e.startsWith('S:') && (NAMED.has(e.slice(2)) || (tr.pick === 'drill' && e === 'S:pennants')) && !glance.includes(e.slice(2))) { res = e.slice(2); break; }
       if (!res && (w.t - tr.t0) > 5) res = 'none';
       if (!res && w.phase !== 'play') res = w.phase;

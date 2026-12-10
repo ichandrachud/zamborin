@@ -879,6 +879,22 @@ const SIM = (function () {
     // THE ROPE's kicker, in the deck's lowest corner (every ball on the deck comes to it): lit, the climber hauls the ball up
     // the rope into the tank; dark, it pays and kicks the ball back up the deck once, and the next time lets it by to the ladder
     kicker: [60, 394, 18],
+    // THE LEFT RAMP (junction-organic, 2026-12-11: the owner's way up, option B of the gym/pool junction, built as drawn). The
+    // rope, its cup and its ride are gone: the owner, 12-11, "a ball does not travel over a rope". The way up is a CHANNEL the
+    // ball rolls along: its mouth on the gym floor in the bay between the ladder and the climbing ramp (the right flipper's
+    // dead end before), up over the deck's corner and along its left wall to the hatch in the pool's tiled landing. A striped
+    // barrier stands across its mouth until the way is earned (the gym's gate, DOOR id 0); then the ball rides it into the
+    // hatch, and the old rope's run under the pool's floor carries it to the brass lid above the pool's left sling (ropeS).
+    // pts: its line (x, the gym's y, the floor's height; a solid ramp's: K.RAMP_CLEAR within RAMP_RISE of the mouth); hw0 its
+    // mouth's half width (the gate), tapering to hw1 over taper; wall its body's walls' thickness past that (the drawing's).
+    // Its height over the deck is 116 and more where a deck ball (its top at 110) passes under it (the T O P lanes' top)
+    chan: { pts: [[150, 585, 0], [136, 540, 26], [122, 490, 58], [110, 440, 90], [98, 390, 118], [84, 335, 132], [66, 270, 136], [53, 190, 136], [49, 110, 132], [49, 64, 124], [49, 40, 119], [49, 20, 113], [49, 6, 105], [49, -4, 94]],
+      hw0: 36, hw1: 19, taper: 120, wall: 7 },
+    // and the gym's ceiling where the junction's objects stand (the landing, the lockers, the bench, the footbath's kerbs, the
+    // pool's deck's tongue): their fronts, the max of their outlines down the table, x every 2 thinned (the drawing's outlines,
+    // organic.js D; never above today's line, 12). Left of the throat and right of it; past x 446 today's line
+    border: { L: [[40, 35.3], [62, 33.4], [78, 29.1], [90, 23.4], [98, 17.8], [104, 12], [116, 12], [118, 12], [122, 12], [188, 22.5], [196, 24.3], [200, 23.7], [204, 20.6], [206, 15.3], [208, 12], [214, 12], [216, 12], [222, 13.8], [244, 17.5], [248, 17.3], [250, 20.2], [252, 24.6], [256, 26], [260, 24.6], [262, 20.2]],
+      R: [[338, 20.2], [340, 24.6], [344, 26], [348, 24.6], [350, 20.2], [352, 20.1], [360, 25.8], [372, 29.9], [386, 31.3], [400, 29.6], [412, 25.3], [422, 19.1], [432, 12], [446, 12]] },
     // the rope: from the kicker up the left wall over the deck (high: a ball on the deck passes under it), out through the
     // ceiling and up the tank's left edge to where the way up always came in
     // (it lifts the ball straight up out of the cup to the pulley first, then along the wall: up the wall from the cup at once
@@ -1626,7 +1642,9 @@ const SIM = (function () {
     }
     FOOTS.push({ room: r, y: y0 + 1000 });
     // the ceiling: the slab under the room above, open where the chute comes through; the hall's roof and the rocket's are whole
-    if (r < 2) { wall([L(xl, 12), L(262, 12)], { kind: 'ceiling', w: 7 }); wall([L(338, 12), L(xr, 12)], { kind: 'ceiling', w: 7 }); }
+    // (junction-organic: the gym's ceiling is the border's objects' fronts, GP.border; no bar is drawn over it)
+    if (r === 0 && GP.div && GP.border) { wall(GP.border.L.map(([x, ly]) => L(x, ly)), { draw: false, rad: 1 }); wall(GP.border.R.map(([x, ly]) => L(x, ly)).concat([L(xr, 12)]), { draw: false, rad: 1 }); }
+    else if (r < 2) { wall([L(xl, 12), L(262, 12)], { kind: 'ceiling', w: 7 }); wall([L(338, 12), L(xr, 12)], { kind: 'ceiling', w: 7 }); }
     else wall([L(xl, 12), L(xr, 12)], { kind: 'ceiling', w: 7 });
   }
 
@@ -1732,7 +1750,13 @@ const SIM = (function () {
     const a = BAYF[i - 1], b = BAYF[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / L, ty = (b[1] - a[1]) / L;
     return { x: BAYF[i][0], y: BAYF[i][1], tx, ty, nx: ty, ny: -tx }; };
   // (pass 3.1: on the wall bars' lip's bay side, square to it (x ~90), struck from the bay; 3 proud of its face)
-  const PENNANTS = GP.v31 && GP.div ? GP.v31.pennants.map(([fx, ly]) => [fx + 3, ROOMS[0].y0 + ly, 0, 1, 11, 1, 0])
+  // (junction-organic, 2026-12-11: the bay's upper part is the LEFT RAMP's body now, its mouth across the bay at 585; the pennants
+  // come down the same face into the pocket in front of the mouth, 3 proud of it, along it: struck from the flippers as before.
+  // Left in the bay's top they were under the ramp: the robots' Circuit and Fitness test could not be passed)
+  // (the face's points and its direction there: GYM.faceBay, measured off the v31 lines, which are built further down)
+  const PENNANTS = GP.v31 && GP.div && GP.chan ? [[95.6, 616, 3, 20], [100, 640, 5, 20], [107.6, 664, 8, 20]].map(([x, ly, dx, dy]) => { const l = Math.hypot(dx, dy), tx = dx / l, ty = dy / l;
+      return [x + ty * 3, ROOMS[0].y0 + ly - tx * 3, tx, ty, 10, ty, -tx]; })
+    : GP.v31 && GP.div ? GP.v31.pennants.map(([fx, ly]) => [fx + 3, ROOMS[0].y0 + ly, 0, 1, 11, 1, 0])
     : GP.pennants.map((ly) => { const F = bayAt(ly); return [F.x + F.nx * 5, F.y + F.ny * 5, F.tx, F.ty, 11, F.nx, F.ny]; });
   // the pool's backstroke flags on its left wall, over the control booth; the hall's flags on its right wall, by the capsule
   // (the tank's TOOL BANK since 2026-11-30, Spacewalk repair's second part: its place is TP.bank)
@@ -2011,7 +2035,8 @@ const SIM = (function () {
   let LOCKER = -1, ROPE_K = -1, LAP_K = -1;
   if (GP.div) {
     SAUCERS.push({ x: GP.locker[0], y: ROOMS[0].y0 + GP.locker[1], cap: GP.locker[2], kick: [0, 0], kind: 'locker', room: 0, noTank: true, noHood: true, fl: 0 }); LOCKER = SAUCERS.length - 1;
-    SAUCERS.push({ x: GP.kicker[0], y: ROOMS[0].y0 + GP.kicker[1], cap: GP.kicker[2], kick: [230, -430], kind: 'rope', room: 0, noTank: true, noHood: true, fl: 1 }); ROPE_K = SAUCERS.length - 1;
+    // (junction-organic: no rope kicker; the deck empties straight down the ladder. The left ramp is the way up: CHAN)
+    if (!GP.chan) { SAUCERS.push({ x: GP.kicker[0], y: ROOMS[0].y0 + GP.kicker[1], cap: GP.kicker[2], kick: [230, -430], kind: 'rope', room: 0, noTank: true, noHood: true, fl: 1 }); ROPE_K = SAUCERS.length - 1; }
     // (pass 3.1) THE PIT: a kickout pocket in the bank at the track's foot, its mouth (44 clear) toward the court; it holds the ball
     // a moment and kicks it back out through its mouth, down onto the right inlane. Each visit runs a lap (LAP 1, 2, 3; the third
     // pays the lap bonus and starts again)
@@ -2171,6 +2196,25 @@ const SIM = (function () {
   // into the tank; THE LADDER LANE: down the left wall off the deck into the left inlane (it rolls; its rungs slow it, LADDER_FRIC)
   const ROPE = GP.div ? rail({ name: 'rope', flat: true, lift: K.CLIMB_LIFT, fl0: 1, fl1: 0, noSkirt: true, pts: G0(GP.ropeW) }) : null;
   const LADDER = GP.div ? rail({ name: 'ladder', fl0: 1, fl1: 0, noSkirt: true, pts: G0(GP.ladder) }) : null;
+  // THE LEFT RAMP (junction-organic): a solid ramp from its mouth on the gym floor to the hatch in the pool's landing; it hands
+  // the ball to the rope's old run under the pool's floor at ropeS (the hatch's well), which lifts it at CLIMB_LIFT to the lid
+  const CHAN = GP.div && GP.chan ? rail({ name: 'chan', mouth: GP.chan.hw0, skirtW: GP.chan.hw1 + GP.chan.wall, fl0: 0, fl1: 0, endHigh: true, noOut: true, pts: G0(GP.chan.pts) }) : null;
+  if (CHAN) {
+    CHAN.rk = -1; CHAN.ropeS = railNear(ROPE, CHAN.X[CHAN.n - 1], CHAN.Y[CHAN.n - 1]);
+    // its body's half width at s (the drawing's: the mouth's hw0 eased to hw1), its walls' outer faces wall past it
+    CHAN.hwAt = (s) => { const t = Math.max(0, Math.min(1, s / GP.chan.taper)); return GP.chan.hw0 + (GP.chan.hw1 - GP.chan.hw0) * t * t * (3 - 2 * t); };
+    // the bay above the mouth is the channel's now: its padded body fills it from the wall bars' face to the climbing ramp's left
+    // lip, so the mouth's line closes the bay, on from each end of the gate to the face and to the lip (26 each). (Walls along its flared
+    // sides left pockets between them and the bay's faces where balls came to rest: rules test, 11 nudges)
+    { const [a, b] = CHAN.gate, ux = (b[0] - a[0]) / Math.hypot(b[0] - a[0], b[1] - a[1]), uy = (b[1] - a[1]) / Math.hypot(b[0] - a[0], b[1] - a[1]);
+      wall([[a[0] - ux * 26, a[1] - uy * 26], a], { draw: false, rad: 2, fl: 0 }); wall([b, [b[0] + ux * 26, b[1] + uy * 26]], { draw: false, rad: 2, fl: 0 });
+      post(a[0], a[1], 3, false, 0); post(b[0], b[1], 3, false, 0); }
+    // its chrome posts (drawn only: the floor under it, past the mouth, is out of a ball's reach), each side every 55 from 30
+    CHAN.posts = [];
+    for (let sv = 30; sv < CHAN.L - 20; sv += 55) { const p = railPos(CHAN, sv), i = p[3], tx = CHAN.X[i + 1] - CHAN.X[i], ty = CHAN.Y[i + 1] - CHAN.Y[i], l = Math.hypot(tx, ty) || 1;
+      if (sv <= CHAN.lowIn || p[1] < ROOMS[0].y0 + 440) continue;
+      for (const sd of [1, -1]) { const o = sd * (CHAN.hwAt(sv) + 3.5); CHAN.posts.push([p[0] + (ty / l) * o, p[1] - (tx / l) * o, p[2]]); } }
+  }
   if (GP.div) { ROPE.rk = -1; LADDER.rk = -1; }
   // THE RUNNING TRACK (the gym's start shot): off the left flipper up onto the balcony, to the stopwatch on the pier
   // (gym-div: a chute on the floor, flat (no climb over the table) and walled (GYM below), up the right wall to the stopwatch)
@@ -2486,7 +2530,7 @@ const SIM = (function () {
   // into the right inlane (a free kick out of the 11-wide mouth met the sling's top and went anywhere: swept, no angle and speed
   // came down on a flipper more than 6 times in 10)
   const PIT_OUT = GP.v31 ? rail({ name: 'pitOut', fl0: 0, fl1: 0, noSkirt: true, pts: G0([[GP.v31.pit.saucer[0], GP.v31.pit.saucer[1], 0], [520, 636, 0], [505, 662, 0], [491, 686, 0], [481.5, 706, 0], [478.5, 722, 0], [478, 738, 0]]) }) : null;
-  const RAMPS_SENSE = [RAMP_G, LOAD, RAMP_E, RAMP_T, RAMP_O, RAMP_F, LOOP, SIMR, PUMP, LIFE].concat(DOCKR ? [DOCKR] : []).concat(NOMOUTH ? [] : [HOIST, TUBES[0], TUBES[1], TRACK]);
+  const RAMPS_SENSE = (CHAN ? [CHAN] : []).concat([RAMP_G, LOAD, RAMP_E, RAMP_T, RAMP_O, RAMP_F, LOOP, SIMR, PUMP, LIFE].concat(DOCKR ? [DOCKR] : []).concat(NOMOUTH ? [] : [HOIST, TUBES[0], TUBES[1], TRACK]));
   if (ORBL) RAMPS_SENSE.push(ORBL);      // (the capsule rebuild's raised channel)
   // one-way gates: a hinged flap the ball pushes through one way and bounces off the other.
   // The plunger lane's exit: out of the tube into the gym, never back up into its mouth.
@@ -2577,7 +2621,13 @@ const SIM = (function () {
       flush();
     }
     // (K.LIP_CAP: the climbing ramp's lips capped across their tops, from the right lip's outer side to the left lip's)
-    if (K.LIP_CAP && GYM.lines.L1 && GYM.lines.L2) wall([GYM.lines.L1[288], GYM.lines.L2[14]], { draw: false, kind: 'frame', rad: 2 });
+    // (junction-organic: the bay left of the climbing ramp is the LEFT RAMP's body now, so it is closed to the floor: the ramp's
+    // left lip is a wall under its bridge too (L2's points 10 to 56), and the cap falls 8 to the RIGHT and runs on 10 past the right
+    // lip's foot (over it), so a ball come down under the bridge rolls back out over that foot, as it rolled into the bay before. Left open, the bay held balls against the
+    // left ramp's back: the rules test's drops, 6 nudges)
+    if (K.LIP_CAP && GYM.lines.L1 && GYM.lines.L2 && CHAN) { wall(GYM.lines.L2.slice(10, 57), { draw: false, kind: 'frame', rad: 2, fl: 0 }); wall([[GYM.lines.L2[19][0] - 1, GYM.lines.L2[19][1]], [GYM.lines.L1[288][0] + 10, GYM.lines.L2[19][1] + 8]], { draw: false, kind: 'frame', rad: 2 });
+      CHAN.inBay = (x, y) => { const [a, b] = CHAN.gate; return x > 70 && x < 214 && y > G1(370) && (y - a[1]) * (b[0] - a[0]) - (x - a[0]) * (b[1] - a[1]) < 0; }; }
+    else if (K.LIP_CAP && GYM.lines.L1 && GYM.lines.L2) wall([GYM.lines.L1[288], GYM.lines.L2[14]], { draw: false, kind: 'frame', rad: 2 });
     // THE OUTLANES' KICKBACKS under the drawing's feet. Its wing on the left closes over the outlane round the house's post at a
     // ball's width (its mouth, 30.9): the kicked ball, straight up, must come up that curve, and does from x 62 to 68 (from
     // the wall's 60 it struck the wing's toe and the post, and fell back: 0 of 60); it is kicked from 65. On the right the
@@ -2779,7 +2829,8 @@ const SIM = (function () {
       // leans out over x 83-97; at a ball's centre height (K.R) its plate stands at x 89 across its chord there. With the lid
       // 13 round (it was 15) the gap is 35.9 and every kicked ball gets out: fixes/kb/kbmeasure.js, 120 of 120 at kicks
       // of 640 to 700, and at 15 round it was 105 of 120 at 700)
-      if (TP.ropeHatch) { const [hx, hy, , ro] = TP.ropeHatch, Ld = TP.ropeLid, a = (180 - Ld.open) * Math.PI / 180, zc = Ld.r * Math.sin(a);
+      // (junction-organic: the lid lies flush in its ring now, opening only as a ball comes up: no post)
+      if (TP.ropeHatch && !GP.chan) { const [hx, hy, , ro] = TP.ropeHatch, Ld = TP.ropeLid, a = (180 - Ld.open) * Math.PI / 180, zc = Ld.r * Math.sin(a);
         const lx = hx - ro + 2 - K.R / Math.tan(a), hc = Math.sqrt(Math.max(0, Ld.r * Ld.r - ((K.R - zc) / Math.sin(a)) ** 2));
         wall([P(lx, hy - hc), P(lx, hy + hc)], { fl: 0, draw: false, rad: 1.1 }); }
     } else {
@@ -3092,9 +3143,11 @@ const SIM = (function () {
   // colour and its own kind of part: knock down the weight rack (red), knock down the pennants (blue),
   // twenty dumbbell reps (amber). Each lights its lamp on the gate; the third drops the gate.
   // Drills and the open gate last the whole run; a fall back into the gym keeps them.
-  const DOOR_SEG = { a: RAMP_G.gate[0].slice(), b: RAMP_G.gate[1].slice() };
+  // (junction-organic: the gym's gate stands across the LEFT RAMP's mouth, a striped barrier: DOOR_R)
+  const DOOR_R = CHAN || RAMP_G;
+  const DOOR_SEG = { a: DOOR_R.gate[0].slice(), b: DOOR_R.gate[1].slice() };
   DOOR_SEG.m = [(DOOR_SEG.a[0] + DOOR_SEG.b[0]) / 2, (DOOR_SEG.a[1] + DOOR_SEG.b[1]) / 2];
-  if (!GP.div) SEG.push([DOOR_SEG.a[0], DOOR_SEG.a[1], DOOR_SEG.b[0], DOOR_SEG.b[1], DOOR, 0, 3]);      // (gym-div: no gate across the ramp)
+  if (!GP.div || CHAN) SEG.push([DOOR_SEG.a[0], DOOR_SEG.a[1], DOOR_SEG.b[0], DOOR_SEG.b[1], DOOR, 0, 3]);      // (gym-div: no gate across the ramp; junction-organic: across the left ramp)
   const DRILLS = [
     { key: 'rack', name: 'Weight rack', bank: 0 },
     { key: 'pennants', name: 'Pennants', bank: 1 },
@@ -3457,7 +3510,8 @@ const SIM = (function () {
   function failMis(w, r, why) {
     const M = w.g.M[r]; if (M.run < 0) return;
     const m = MISSIONS[r][M.run]; M.run = -1; M.menu = false;
-    if (M.opened && !wayEarned(M)) shutWay(w, r);
+    // (junction-organic, the owner 12-10: "the path, once opened stays open". The exam's last step opens the way, and an exam
+    // lost after that no longer shuts it again: shutWay is no longer called from here)
     M.opened = false; note(w, m.name + ': ' + why, 'warn'); ev(w, 'misFail');
     const f = w.stats.misFail[r][k0(M, m, r)]; f[M.step] = (f[M.step] || 0) + 1;
   }
@@ -4016,7 +4070,7 @@ const SIM = (function () {
         // the gym's gate: steel while it stands, nothing once it has dropped
         let steel = false;
         // (it stops a ball going UP into the mouth; a ball falling down the mouth from above passes, as before the gate)
-        if (kind === DOOR && SID[i] === 0) { if (gateOpen(w) || (w.x - DOOR_SEG.m[0]) * RAMP_G.t0[0] + (w.y - DOOR_SEG.m[1]) * RAMP_G.t0[1] > 0) continue; kind = W_; steel = true; }
+        if (kind === DOOR && SID[i] === 0) { if (gateOpen(w) || (w.x - DOOR_SEG.m[0]) * DOOR_R.t0[0] + (w.y - DOOR_SEG.m[1]) * DOOR_R.t0[1] > 0) continue; kind = W_; steel = true; }
         // the hall's gate: as the gym's, across the loading ramp's mouth
         else if (kind === DOOR && SID[i] === 2) { if (hallOpen(w) || (w.x - GATE_H.m[0]) * LOAD.t0[0] + (w.y - GATE_H.m[1]) * LOAD.t0[1] > 0) continue; kind = W_; steel = true; }
         // the rocket's: as the gym's, across each way up's mouth
@@ -4368,6 +4422,10 @@ const SIM = (function () {
       // line it runs up beside that side into the P lane)
       const ca = Math.cos(K.CLIMB_TURN || 0), sa = Math.sin(K.CLIMB_TURN || 0), tx = ca * r.t1[0] + sa * r.t1[1], ty = -sa * r.t1[0] + ca * r.t1[1];
       release(w, r.X[r.n - 1], r.Y[r.n - 1], tx * v, ty * v, 1);
+    } else if (CHAN && r === CHAN) {
+      // (junction-organic) the left ramp's top: down into the hatch in the pool's landing, and the old rope's run under the
+      // pool's floor lifts it to the brass lid (its end: the neck, as the rope's was)
+      shot(w, 'chanTop'); w.stats.ropes++; enterRail(w, ROPE, K.CLIMB_LIFT); w.rs_ = CHAN.ropeS; void sp;
     } else if (GP.div && r === LADDER) {
       // (gym-div) off the ladder's foot, into the left inlane
       const v = Math.max(120, Math.min(700, sp));
@@ -4381,7 +4439,10 @@ const SIM = (function () {
       note(w, k === 0 ? 'Up into the tank' : 'Up into the simulator hall', 'big'); ev(w, 'neck'); shot(w, 'neck');
       if (k === 1) mis(w, 1, 'up'); else { mis(w, 0, 'up'); kbArm(w, 1, -1); }      // (pool-div: into the tank, its kickbacks ready)
       // the gym's jackpot, lit by its two standups: the neck scores double, once
-      if (k === 0 && g.jack) { g.jack = false; g.marks = [0, 0]; g.jackSets++; score(w, 5000); note(w, GP.div ? 'Rope jackpot  10,000' : 'Neck jackpot  10,000', 'big'); }
+      if (k === 0 && g.jack) { g.jack = false; g.marks = [0, 0]; g.jackSets++; score(w, 5000); note(w, CHAN ? 'Jackpot  10,000' : GP.div ? 'Rope jackpot  10,000' : 'Neck jackpot  10,000', 'big'); }
+      // (junction-organic: up through the flush brass lid and let go straight down the left inlane to the left flipper, as drawn:
+      // tools/vpinball/junctions-organic/arrival-sim.js, x 117 to the flipper touching nothing, at 40 to 130 down)
+      if (CHAN && r === ROPE) { release(w, r.X[r.n - 1], r.Y[r.n - 1], 0, 50 + 70 * rng(w), r.fl1); w.arriveT = w.t; return; }
       const v = Math.max(160, Math.min(360, sp)) * jit(w, 0.1);
       release(w, r.X[r.n - 1], r.Y[r.n - 1], r.t1[0] * v, Math.max(40, r.t1[1] * v), r.fl1);
     } else if (r === RAMP_E) {
@@ -4631,6 +4692,7 @@ const SIM = (function () {
       if (Math.abs(w.y - r.Y[0]) > 60) continue;
       if ((r.fl0 || 0) !== w.fl) continue;                  // (a mouth on the other floor)
       if (r === RAMP_G && !GP.div && !gateOpen(w)) continue;          // the gym's gate stands across this mouth (gym-div: none)
+      if (r === CHAN && !gateOpen(w)) continue;                       // (junction-organic: and across the left ramp's)
       if (r === RAMP_P && !hatchOpen(w)) continue;         // and the tank's hatch under this one
       if (r === LOAD && !hallOpen(w)) continue;            // and the hall's gate across the loading ramp
       if (r.rk >= 0 && !rocketOpen(w, r.rk)) continue;      // and the rocket's across theirs
@@ -4650,6 +4712,7 @@ const SIM = (function () {
         if (r === HOIST) { score(w, 1000); shot(w, 'hoistIn'); openMenu(w, 1); w.hoistHold = -1; w.hoistDone = false; w.hoistIn = w.t; }
         if (r === TRACK) { w.lapFull = true; score(w, 1000); shot(w, 'trackIn'); }
         if (r === RAMP_G && GP.div) shot(w, 'climbIn');
+        if (r === CHAN) { shot(w, 'chanIn'); ev(w, 'rope'); }
         if (r === SIMR) { w.simHold = -1; w.simDone = false; shot(w, 'simIn'); }
         if (r === PUMP) { w.pumpHold = -1; w.pumpDone = false; shot(w, 'pumpIn'); }
         if (r === RAMP_O) { w.kickHold = -1; w.kickDone = false; shot(w, 'orbitIn'); }
@@ -5077,7 +5140,7 @@ const SIM = (function () {
     const M = w.g.M[w.room];
     if (M && M.menu) return 'Choose: ' + MISSIONS[w.room][M.sel].name;
     if (M && M.run >= 0) return MISSIONS[w.room][M.run].steps[M.step].say;     // (the mission's name is on the line under it)
-    if (w.room === 0) return gateOpen(w) ? (GP.div ? 'Climbing ramp: up the rope' : 'Up the climbing ramp') : 'Shoot the running track';
+    if (w.room === 0) return gateOpen(w) ? (CHAN ? 'The left ramp: up into the tank' : GP.div ? 'Climbing ramp: up the rope' : 'Up the climbing ramp') : 'Shoot the running track';
     if (w.room === 1) return hatchOpen(w) ? 'Up the escape chute' : 'Shoot the hoist';
     return hallOpen(w) ? 'Ride the centrifuge' : 'Shoot the simulator';
   }
@@ -5108,7 +5171,7 @@ const SIM = (function () {
     DRILLS_T, HATCH_SEG, HATCH_Y, hatchOpen, drillsDoneT, HUNG_BUOY, extraLit, STAGES,
     DRILLS_H, GATE_H, BEACONS, hallOpen, drillsDoneH,
     ROCKET_TOP, ROCKET_DRAIN, RAMP_E, RAMP_T, RAMP_O, RAMPS_R, GATES_R, RCHECKS, R_DRILLS, rocketOpen, drillsDoneR, weight, nextStage, holdBall, heldAt, skipTo,
-    HALL, SIMR, GP, GYM, TRACK, WATCH, VAULT_ID, BAYF, ROPE, LADDER, LOCKER, ROPE_K, LAP_K, MEDBALLS, VAULT_IDS, VAULTB, TP, HP, HOIST, FEED, AIRLIFT, DIVE, PIPES, TUBES, TANK, LOOP, GANTRY, SUITB, TANK_FACE, chuteOff, wingDrop, wingFell, E6, POOL_EDGE, sy, MISSIONS, EXAM, RANKS, RANK_PER, misPassed, wayEarned, misStep,
+    HALL, SIMR, GP, GYM, TRACK, WATCH, VAULT_ID, BAYF, ROPE, CHAN, LADDER, LOCKER, ROPE_K, LAP_K, MEDBALLS, VAULT_IDS, VAULTB, TP, HP, HOIST, FEED, AIRLIFT, DIVE, PIPES, TUBES, TANK, LOOP, GANTRY, SUITB, TANK_FACE, chuteOff, wingDrop, wingFell, E6, POOL_EDGE, sy, MISSIONS, EXAM, RANKS, RANK_PER, misPassed, wayEarned, misStep,
     EP, KIT, MULTS, LVL_PTS, SKILL_GAUGE, VALVES, PUMPS, UMB, THROTTLE, FREE_DROP, GAUGES, VENTS_E, RAMP_F, POSTS, pumpOn, stripLit, ventLit, ventTurn,
     ENG, RAMP_E2, CHUTE_E, STACK_HOLE, loxUp, STACK_UP, PIT_PIPE, HATCH_E, PIT_E,
     FP, TNK, CHUTE_ID, FEED_DOWN, PUMP, SPILLW, DRAINL, VALVE, BOLTS, VENT4, BOTTLES, FRAMES, boltLit, TGAUGES, LEAKS,
@@ -5945,8 +6008,8 @@ function rulesCopy() {
     MODE === 'mobile'
       ? 'Hold the round button at the bottom right to pull the plunger, and let go to launch. Tap the left or right half of the screen to flip.'
       : 'Hold Space to pull the plunger and let go to launch. Z flips left, / flips right. Only the flippers near the ball move.',
-    SIM.GP.div ? 'Climb. Each room has a way up into the room above. In the gym it is the rope, and it stays dark until you earn it.' : 'Climb. Each room has a way up into the room above. In the gym it is the climbing ramp, and a gate shuts it.',
-    SIM.GP.div ? 'The running track, off the left flipper, is a chute up the right wall to the stopwatch. While the stopwatch holds the ball, the flipper buttons choose a mission: Warm-up, Weights, Circuit, or the Fitness test, the exam. Then it sends the ball over the top through the F I T lanes onto the dumbbells. The climbing ramp, off the right flipper, puts the ball on the climbing frame\'s deck, among the medicine balls and the T O P lanes; the deck empties into the rope, then down the ladder. Pass any two missions, or the test on its own, to light the rope, and the climber hauls the ball up into the tank. The locker sends the ball up to the deck too.'
+    SIM.CHAN ? 'Climb. Each room has a way up into the room above. In the gym it is the left ramp, and a striped barrier with a padlock stands across its mouth until you earn it. Once it opens it stays open.' : SIM.GP.div ? 'Climb. Each room has a way up into the room above. In the gym it is the rope, and it stays dark until you earn it.' : 'Climb. Each room has a way up into the room above. In the gym it is the climbing ramp, and a gate shuts it.',
+    SIM.GP.div ? 'The running track, off the left flipper, is a chute up the right wall to the stopwatch. While the stopwatch holds the ball, the flipper buttons choose a mission: Warm-up, Weights, Circuit, or the Fitness test, the exam. Then it sends the ball over the top through the F I T lanes onto the dumbbells. The climbing ramp, off the right flipper, puts the ball on the climbing frame\'s deck, among the medicine balls and the T O P lanes; the deck empties ' + (SIM.CHAN ? 'down the ladder. Pass any two missions, or the test on its own, to open the left ramp: its barrier falls, and the ramp, off the right flipper, carries the ball up the left wall and through the hatch into the tank. The locker sends the ball up to the deck too.' : 'into the rope, then down the ladder. Pass any two missions, or the test on its own, to light the rope, and the climber hauls the ball up into the tank. The locker sends the ball up to the deck too.')
       : 'The gym has two floors. The running track, off the left flipper, climbs onto the balcony, runs up the right side and round to the stopwatch on the finish pier. While the stopwatch holds the ball, the flipper buttons choose a mission: Warm-up, Weights, Circuit, or the Fitness test, the exam. Then it drops the ball off the pier through the F I T lanes onto the dumbbells. Pass any two missions, or the test on its own, to drop the gate. The climbing ramp, off the right flipper, goes once round the loop over the vaulting box and up into the tank.',
     'Each ball has its own oxygen, and it runs down all the time. Green oxygen canisters refill it, but they are off the way up, and each one rests after use. In the gym, rolling through all three F I T lanes lights its canister again.',
     'You have ' + K.BALLS + ' balls. Miss, and the ball can drop between the flippers into the room below. ' + (SIM.GP.div && K.GYM_KICK === 'gate' ? 'Each ball comes with both of the gym\'s kickbacks; one that saves you shuts its gate until you knock down the pennants (left) or the weight rack (right). ' : '') + 'Past the gym\'s flippers, ' + (SIM.GP.div && K.GYM_KICK === 'gate' ? 'down an outlane whose gate is shut, ' : '') + 'or when its oxygen runs out, the ball is lost: the next one starts at the plunger, and every drill and mission you have passed stays done. A mission still running ends with the ball. Lose them all and the game is over.',
