@@ -4707,6 +4707,18 @@ function* createGen(o, CS) {
     cup.add(atPos(new Mesh(flat(new TorusGeometry(CFH.cupR + 3.4, 2.6, 10, 48)), M.chrome), 0, Math.min(bmid, CFH.rim - 2), 0));
     CFB.cupGlow = new Mesh(flat(new PlaneGeometry(76, 76)), glowMat('#FFC25A', 0.2)); CFB.cupGlow.position.set(0, CFH.rim + 1.5, 0); CFB.cupGlow.renderOrder = 6; cup.add(CFB.cupGlow);
     mergeGroup(arm); mergeGroup(cup);
+    // (2026-12-10, the owner's note 3) THE LET-GO CUE: chevrons down the arm's top, pointing out to the cup, a chase out along
+    // them while a press of either flipper button lets the ball go (play.js letGo, from SIM.K.CF_PRESS on, either ride);
+    // not there otherwise. The hall's own chevrons (the simulator ramp's), in the cup's amber
+    { const at = []; for (let x = 30; x < x1 - 12; x += 26) at.push(x);
+      const im = new InstancedMesh(flat(new PlaneGeometry(17, 17)), new MeshBasicMaterial({ map: CHEV, transparent: true, depthWrite: false, alphaTest: 0.05, toneMapped: false }), at.length);
+      at.forEach((x, k) => { im.setMatrixAt(k, new Matrix4().makeTranslation(x, b1 + 1.1, 0)); im.setColorAt(k, new Color(0, 0, 0)); });
+      im.renderOrder = 7; im.frustumCulled = false; arm.add(im); CFB.chev = { im, n: at.length }; }
+    // and on the lit ride the hatch's window: an arc on the floor under the cup's way, in the hatch's sky blue, over the angles
+    // a press at full speed lets the ball go at that the roof hatch catches (play.js CF.window); dark until then
+    { const [d0, d1] = SIM.CF.window ? SIM.CF.window() : [null, null];
+      if (d0 != null) { const m = new Mesh(flat(new RingGeometry(CF.A - 14, CF.A + 14, 48, 1, d0 * Math.PI / 180, (d1 - d0) * Math.PI / 180)), new MeshBasicMaterial({ color: new Color('#BFE6FF').multiplyScalar(1.3), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
+        m.position.set(WX(CF.hx), 0.8, WZ(CF.hy)); m.renderOrder = 6; scene.add(m); CFB.win = { m, d0, d1 }; } }
     // its shadow on the floor, moving with it (the light comes from up the wall and the left: LX, LY a unit of height)
     // (SHADOWS: the cup rides high; the shadow map casts it, nothing painted)
     if (!SHD.on) { CFB.shadow = new Mesh(flat(new PlaneGeometry(56, 56)), M.blob.clone()); CFB.shadow.material.opacity = 0.42; scene.add(CFB.shadow); }
@@ -5490,19 +5502,23 @@ function* createGen(o, CS) {
       // (a light band along its top, an edge made of value: without it the red wall read as a hose from the flippers. Amber,
       // the hall's lamp colour: cream, as first, was 1.7% of the room's parts and all of it beige)
       { const g = new GB(); sweepFaces(g, Ur, () => boxProf(2.2, ZT - 0.4, ZT + 0.5)); lput(std({ color: 0xF0B04A, roughness: 0.32, metalness: 0.15 }), g.geo()); }
-      for (const e of [Ur[0], Ur[Ur.length - 1]]) { lput(BRASS, placed(new CylinderGeometry(HW + 0.4, HW + 0.4, ZT - 2.5, 20), e[0], e[1], (ZT - 2.5) / 2)); lput(BRASS, placed(new SphereGeometry(HW + 0.4, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 2.5 / (HW + 0.4), 1), e[0], e[1], ZT - 2.5)); }
-      // THE FOOT: from the flare's outer wall down its drawn face to the cabinet wall, up the wall to where the outer wall meets
-      // it, and back down the outer wall's outer face; red, an amber band along the face's top, G-FORCE along it
+      // (2026-12-10: the outer wall's line now begins in the cabinet wall, at the foot (play.js footRound): no nose there, the
+      // moulding runs into the wall; the inner wall's end at the mouth keeps its brass nose)
+      for (const e of [Ur[0], Ur[Ur.length - 1]]) { if (e[0] < SIM.ROOMS[2].xl + HW + 1) continue; lput(BRASS, placed(new CylinderGeometry(HW + 0.4, HW + 0.4, ZT - 2.5, 20), e[0], e[1], (ZT - 2.5) / 2)); lput(BRASS, placed(new SphereGeometry(HW + 0.4, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 2.5 / (HW + 0.4), 1), e[0], e[1], ZT - 2.5)); }
+      // THE FOOT: the slot it shuts, between the outer wall and the cabinet wall, filled; red, G-FORCE along it.
+      // (2026-12-10, the owner's "one continuous curve": the face was its own edge, with an amber band, meeting the outer wall's
+      // nose in a hook. The outer wall's moulding runs down the face now, one line (play.js footRound), its own amber band the
+      // face's; the foot fills behind it, from the moulding's back face to the cabinet wall)
       if (HPm.glane.foot) {
-        const FT = HPm.glane.foot.map(([x, ly]) => [x, H2(ly)]), xl = SIM.ROOMS[2].xl, OW = GLANE.L, top = FT[FT.length - 1][1];
+        const xl = SIM.ROOMS[2].xl, OW = GLANE.L;
         const offOut = (i) => { const a = OW[Math.max(0, i - 1)], b = OW[Math.min(OW.length - 1, i + 1)], tl = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; let nx = (b[1] - a[1]) / tl, ny = -(b[0] - a[0]) / tl; if (nx > 0) { nx = -nx; ny = -ny; } return [OW[i][0] + nx * HW, OW[i][1] + ny * HW]; };
-        const up = []; for (let i = 0; i < OW.length; i++) { const q = offOut(i); if (q[1] > FT[0][1] - 0.5) continue; if (q[0] < xl + 0.5) { up.push([xl, q[1]]); break; } up.push(q); }
-        // (down the face to the wall, up the wall to where the outer wall's outer face meets it, back down that face)
-        const P2 = FT.concat(up.slice().reverse());
+        // (along the moulding's back face from where it leaves the cabinet wall, round the end and up, to where it meets the wall
+        // again; then down the wall)
+        const back = []; let inside = false;
+        for (let i = 0; i < OW.length; i++) { const q = offOut(i); if (!inside) { if (q[0] > xl + 0.5) { inside = true; back.push([xl, q[1]]); back.push(q); } continue; } if (q[0] < xl + 0.5) { back.push([xl, q[1]]); break; } back.push(q); }
+        const P2 = back;
         fp(HALLB.footMat = rimShade(std({ color: 0xB8352A, roughness: 0.62, metalness: 0.12 }), 0.45), P2, 0, ZT, 2.5);
-        HALLB.info.foot = { pts: P2.length, top: +top.toFixed(1), upTo: up.length ? +up[up.length - 1][1].toFixed(1) : null };
-        // the amber band along the face's top, 1.5-4.5 in from its edge (the drawing's)
-        { const g = new GB(), Lf = laterals(FT, false), band = FT.map((q, i) => { let nx = Lf[i][2], ny = Lf[i][3]; if (ny > 0) { nx = -nx; ny = -ny; } return [q[0] + nx * 3, q[1] + ny * 3]; }); sweepFaces(g, band, () => boxProf(1.5, ZT - 0.4, ZT + 0.35)); lput(std({ color: 0xF0B04A, roughness: 0.32, metalness: 0.15 }), g.geo()); }
+        HALLB.info.foot = { pts: P2.length, from: +P2[0][1].toFixed(1), upTo: +P2[P2.length - 1][1].toFixed(1) };
         // G-FORCE, cream, along the foot's top (the drawing's: at (55, 560), 72 degrees)
         { const c = cv(512, 96), g2 = c.getContext('2d'); g2.font = '800 70px AscentInter, Inter, sans-serif'; g2.fillStyle = '#F3E7C9'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText('G-FORCE', 256, 50);
           const t = ctex(c); t.anisotropy = maxAniso; const m = new Mesh(flat(new PlaneGeometry(54, 54 * 96 / 512)), new MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false, color: new Color(0.9, 0.9, 0.9), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
@@ -5526,6 +5542,11 @@ function* createGen(o, CS) {
         HALLB.kickLamps.push(lamp3(p[0], p[1], hz + 0.2, 2.1, '#FFB43C')); }
       inv('guide', r.X[r.n >> 3], r.Y[r.n >> 3], 'G-lane');
       HALLB.info.glane = { kickS: +r.kickS.toFixed(1), wallPts: Ur.length };
+      // (2026-12-10) the drawn floor has the mouth's old nose painted on it, a pale spot where the outer wall ended (the brass
+      // nose stood over it); the wall turns round inside that corner now and leaves it bare. The floor is laid over it from 16
+      // further along the mouth's painted edge, feathered: applyBase (HALLB.floorPatch, room-local)
+      if (HPm.glane.flare && HPm.glane.flare.round && r.gate) { const g0 = r.gate[0], g1 = r.gate[1], dl = Math.hypot(g1[0] - g0[0], g1[1] - g0[1]);
+        HALLB.floorPatch = [{ x: g0[0], y: g0[1] - SIM.ROOMS[2].y0, dx: (g1[0] - g0[0]) / dl * 16, dy: (g1[1] - g0[1]) / dl * 16, r: 10 }]; }
     }
     // ======== THE CENTRIFUGE's FLOOR CUP (trio-div): the hole the cup comes round over, flush in the floor, a chrome lip, a
     // hazard ring, an amber ring in it lit as the way up (breathing while it is the next shot, steady while it holds the ball) ====
@@ -5562,6 +5583,8 @@ function* createGen(o, CS) {
         const wh = new Mesh(new TorusGeometry(5.5, 0.9, 8, 28), std({ color: 0xD0372A, roughness: 0.4 })); wh.rotation.x = Math.PI / 2; wh.position.set(LR, 1.8, 0); lid.add(wh);
         for (const r2 of [0, Math.PI / 2]) { const sp = new Mesh(new BoxGeometry(11, 0.8, 1.4), std({ color: 0xD0372A, roughness: 0.4 })); sp.rotation.y = r2; sp.position.set(LR, 1.8, 0); lid.add(sp); }
         put('chrome', placed(new CylinderGeometry(1.6, 1.6, 20, 10).rotateX(Math.PI / 2), hxr - rad + 1, cy0, top + 1)); }
+      // (2026-12-10, the owner's choice B) the clean launch named on the table, beside the hatch it goes up through
+      word3('CLEAN LAUNCH 50,000', hxr + 96, cy0, top + 0.4, 7);
       HALLB.roofGlow = new Mesh(flat(new PlaneGeometry(80, 80)), glowMat('#BFE6FF', 0.18)); HALLB.roofGlow.position.set(WX(hxr), top + 2, WZ(cy0)); HALLB.roofGlow.renderOrder = 6; scene.add(HALLB.roofGlow);
       castShadow((c) => { c.beginPath(); c.arc(hxr, cy0, rad, 0, Math.PI * 2); c.fill(); }, top, 0.5, null, -20);
       deckSh.push([(c) => { c.beginPath(); c.arc(hxr, cy0, rad, 0, Math.PI * 2); c.fill(); c.fillRect(40, -20, 520, 32); }, top - DK, 0.4]);
@@ -5799,11 +5822,24 @@ function* createGen(o, CS) {
       C2.im.instanceColor.needsUpdate = true; }
     // the face's lamps and the roof hatch's: steady amber, brighter while the centrifuge spins
     if (HALLB.faceLampMat) HALLB.faceLampMat.emissiveIntensity = 0.55 + 1.1 * beat;
-    if (HALLB.roofLampMat) { HALLB.roofLampMat.emissiveIntensity = 0.6 + 1.6 * beat; HALLB.roofGlow.material.opacity = 0.16 + 0.4 * beat; }
+    // (2026-12-10: on the lit ride, while a press lets the ball go, the hatch is the target: its lamps and glow in its sky's
+    // blue, beating with the window's arc)
+    if (HALLB.roofLampMat) { const tgt = w.phase === 'spin' && !w.cfLow && (w.spinT || 0) >= SIM.K.CF_PRESS, pz = REDUCED ? 0.5 : 0.5 + 0.5 * Math.sin(clock * 18);
+      HALLB.roofLampMat.emissive.set(tgt ? '#9FD8FF' : '#FFB43C'); HALLB.roofLampMat.emissiveIntensity = tgt ? 1.4 + 1.2 * pz : 0.6 + 1.6 * beat;
+      HALLB.roofGlow.material.opacity = tgt ? 0.4 + 0.4 * pz : 0.16 + 0.4 * beat; }
     // the oxygen locker's strip: lit with its canister
     if (HALLB.locker) { const c = cans[HALLB.locker.i]; if (c && c.lit != null) HALLB.lockerMat.color.set('#57D38C').multiplyScalar(0.18 + 1.0 * Math.max(0, c.lit)); }
     // the cup: lit inside as it spins; its shadow on whatever is under it, the floor or the deck
-    if (CFB.cupGlow) CFB.cupGlow.material.opacity = 0.18 + 0.5 * beat;
+    // the let-go cue (the arm's chevrons chasing out to the cup, the cup's glow beating) while a press lets the ball go; on the
+    // lit ride the window's arc lit too, brightest while the cup is over it (play.js letGo)
+    const cue = w.phase === 'spin' && (w.spinT || 0) >= SIM.K.CF_PRESS, pulse = REDUCED ? 0.5 : 0.5 + 0.5 * Math.sin(clock * 18);
+    if (CFB.chev) { const C = CFB.chev, head = REDUCED ? -1 : (clock * 3) % 1 * (C.n + 2);
+      for (let k = 0; k < C.n; k++) { const v = cue ? (head < 0 ? 1.2 : 0.8 + 1.2 * Math.max(0, 1 - Math.abs(k - head) / 1.4)) : 0; ladC.set('#FFB43C').multiplyScalar(v); C.im.setColorAt(k, ladC); }
+      C.im.instanceColor.needsUpdate = true; C.im.visible = cue; }
+    if (CFB.cupGlow) CFB.cupGlow.material.opacity = 0.18 + 0.5 * beat + (cue ? 0.3 * pulse : 0);
+    if (CFB.win) { const ad = ((w.cfA * 180 / Math.PI) % 360 + 360) % 360, over = ad >= CFB.win.d0 && ad <= CFB.win.d1;
+      // (lit once the arm is at full speed, SIM.K.CF_SPIN: the angles are full speed's)
+      CFB.win.m.material.opacity = cue && !w.cfLow && (w.spinT || 0) >= SIM.K.CF_SPIN ? (over ? 1 : 0.45 + 0.3 * pulse) : 0; }
     if (CFB.shadow) { const cp = SIM.cupPos(w.cfA), on = inPoly(HALLB.DP, cp[0] + LX * (CFH.cupB - HPm.deck), cp[1] + LY * (CFH.cupB - HPm.deck)), base = on ? HPm.deck : 0, up = CFH.cupB - base;
       CFB.shadow.position.set(WX(cp[0] + LX * up), base + 0.55, WZ(cp[1] + LY * up)); const sz = 1 + up * 0.004; CFB.shadow.scale.set(sz, 1, sz * 1.08); }
     if (CFB.pedMat) CFB.pedMat.emissiveIntensity = 0.5 + 1.2 * beat;
@@ -11292,6 +11328,12 @@ function* createGen(o, CS) {
     if (isP && drawn) toneStat[room] = { drawn: true };
     if (isP && room === 0 && GS && !drawn) gymFloorArt(g, W, H);
     if (isP && room === 5 && CAPB.paintFloor && !drawn) CAPB.paintFloor(g, W, H);
+    // (the hall's drawn floor: a spot laid over from beside it where the painting shows a part that has moved, HALLB.floorPatch)
+    if (isP && room === 2 && HALLB.floorPatch) for (const P of HALLB.floorPatch) {
+      const sx = W / 600, sy = H / 1000, rr = P.r * sx, c3 = cv(Math.ceil(rr * 2), Math.ceil(rr * 2)), x3 = c3.getContext('2d');
+      x3.drawImage(c, (P.x + P.dx) * sx - rr, (P.y + P.dy) * sy - rr, rr * 2, rr * 2, 0, 0, rr * 2, rr * 2);
+      x3.globalCompositeOperation = 'destination-in'; const gr = x3.createRadialGradient(rr, rr, rr * 0.6, rr, rr, rr); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x3.fillStyle = gr; x3.fillRect(0, 0, rr * 2, rr * 2);
+      g.drawImage(c3, P.x * sx - rr, P.y * sy - rr); }
     if (isP) { baseCanvas[room] = cv(W, H); baseCanvas[room].getContext('2d').drawImage(c, 0, 0); }
     if (isP && room === 1 && TANKB.base) TANKB.base(baseCanvas[room]);      // (rebuild-pool: the basin under the glass wears the floor's picture of it)
     if (isP) STEEL.palette(room, c);      // (the steel ball's room to mirror: this painting's colours)
@@ -11968,7 +12010,7 @@ function* createGen(o, CS) {
       else if (TNKm && w.room === 4 && w.rail >= 0 && (w.z || 0) < 2.2) { if (!RIDE4) RIDE4 = rideField4(); h = Math.max(h, R + RIDE4.lift(w.x, w.y, false)); }      // (a ride's foot on the floor: the feed line's lip)
       else if (w.rail < 0 && w.hold >= 0) h = floorH + R - (CAPm && (w.hold === SIM.CLIP || w.hold === SIM.VENT5) ? 0 : Math.min(1, w.holdT / 0.12) * 10);      // (the checklist's clip holds it on the deck; the vent's wire starts at the deck)
       // (the hall as a building: the centrifuge's cup rides high over the floor; the ball in it, and thrown from it)
-      if (HPm && (w.phase === 'spin' || w.phase === 'thrown')) h = w.phase === 'thrown' && w.cfLow ? (w.cfZ || 0) + R : CFH.ball;      // (the unlit ride: its flight's own height, play.js cfZ)
+      if (HPm && (w.phase === 'spin' || w.phase === 'thrown')) h = w.phase === 'thrown' && (w.cfLow || (w.cfFly && w.cfFly.kind === 'free')) ? (w.cfZ || 0) + R : CFH.ball;      // (the unlit ride, and a ball the player let go that the hatch did not take: its flight's own height, play.js cfZ)
       // (trio-div: caught from the floor cup, the kicker under it lifts it up into the centrifuge's cup as the cup passes over)
       // (trio-div: the docking port takes the ball under the floor to its kicker: it sinks out of sight in the hole)
       if (CAPm && SIM.DPORT >= 0 && w.rail < 0 && w.hold === SIM.DPORT) h = R - Math.min(1, (w.holdT || 0) / 0.3) * 34;

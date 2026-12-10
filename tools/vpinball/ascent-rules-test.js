@@ -760,6 +760,40 @@ if (!CFC) { const w = at(255, 640); w.cfA = S.CF.loadAng + Math.PI; R.enterRail(
   ok(w.g.balls === K.BALLS + K.STAGE_BALL && K.STAGE_BALL > 0, 'finishing the stage gives a ball for the next machine (' + w.g.balls + ')');
   ok(S.heightM(w.g.minY) === 30, 'height at graduation: 30 m'); ok(maxW <= 2 * Math.PI * K.CF_TURNS + 1e-6, 'top spin ' + (maxW / 2 / Math.PI).toFixed(2) + ' turns a second'); }
 
+console.log('the centrifuge let go by the player');
+// (2026-12-10, the owner's note 3 and choice B) either flipper button during a ride lets the ball go off the cup, along the
+// cup's motion; on the lit ride the roof hatch catches a release near it (K.CF_CATCH): a clean launch, K.CF_CLEAN. A miss
+// falls back into the hall with the way up still open; no press, the arm throws itself no sooner than K.CF_AUTO.
+// (Nulled in the hall's write-up: K.CF_PRESS 99, K.CF_CATCH 0, K.CF_AUTO 0 each fail their checks)
+{ const ride = (lit, deg) => { const w = lit ? openedH(at(255, 640)) : at(255, 640); w.cfA = S.CF.loadAng; if (lit) R.catchBall(w); else R.catchLow(w);
+    w.events.length = 0; w.spinT = lit ? K.CF_SPIN : K.CF_LOW_SPIN; w.cfW = 2 * Math.PI * (lit ? K.CF_TURNS : K.CF_LOW_TURNS); w.cfA = S.wrapA(deg * Math.PI / 180); return w; };
+  const down = (w) => { for (let i = 0; i < HZ * 5 && w.phase === 'thrown'; i++) S.stepOnce(w); return w; };
+  { // a press lets go at once, off the cup, along its motion; no flipper moves
+    const w = ride(false, 40), fa = w.fa.slice(), p = S.cupPos(w.cfA), v = S.cupVel(w.cfA, w.cfW); S.setKeys(w, true, false);
+    const at0 = w.phase === 'thrown' && Math.hypot(w.x - p[0], w.y - p[1]) < 0.01 && Math.hypot(w.vx - v[0], w.vy - v[1]) < 0.01;
+    for (let i = 0; i < HZ * 0.2; i++) { S.setKeys(w, true, false); S.stepOnce(w); }
+    ok(at0 && w.fa.every((a, i) => a === fa[i]) && !w.events.includes('flip'), 'unlit ride: a press lets the ball go that step, off the cup along its motion (' + v.map((q) => q.toFixed(0)).join(', ') + '), and no flipper moves');
+    down(w); ok(w.phase === 'play' && w.room === 2 && !S.hallOpen(w) && (w.stats.cfPress || 0) === 1, 'and it comes down in the hall and plays on (at ' + w.x.toFixed(0) + ', ' + w.y.toFixed(0) + ')'); }
+  { const w = ride(false, 40); w.spinT = K.CF_PRESS - 0.05; S.setKeys(w, false, true); ok(w.phase === 'spin', 'a press in the spin\'s first ' + K.CF_PRESS + ' s does nothing'); }
+  { // inside the hatch's window: up, the clean launch paid
+    const [d0, d1] = S.CF.window(), w = ride(true, (d0 + d1) / 2), sc = w.g.points; S.setKeys(w, false, true);
+    for (let i = 0; i < HZ * 2 && w.phase === 'thrown'; i++) S.stepOnce(w);
+    ok(w.phase === 'won' && w.stats.cfClean === 1 && w.g.points - sc >= K.CF_CLEAN && w.notes.some((n) => /Clean launch/.test(n.text)), 'lit ride: a press in the hatch\'s window (' + d0 + '-' + d1 + ' degrees at full spin) goes up through the hatch, a clean launch, ' + K.CF_CLEAN); }
+  { // outside it: back into the hall, the way up still open, and the next cup shot rides again
+    const w = ride(true, 60); S.setKeys(w, true, false); down(w);
+    ok(w.phase === 'play' && w.room === 2 && S.hallOpen(w) && !w.stats.graduated && !w.stats.cfClean && w.stats.cfMissed === 1, 'a press outside it misses: the ball falls back into the hall (at ' + w.x.toFixed(0) + ', ' + w.y.toFixed(0) + '), the way up still open');
+    if (CFC) { w.x = CFC.x + 50; w.y = CFC.y; w.vx = -300; w.vy = 0; w.fl = 0; w.cfA = S.CF.loadAng; let lit = null; for (let i = 0; i < HZ * 6 && w.phase === 'play'; i++) { S.stepOnce(w); } lit = w.phase === 'spin' && !w.cfLow;
+      ok(lit, 'and the next shot into the cup gives the ride up again'); } }
+  { // no press: it throws itself through the hatch, no sooner than CF_AUTO, and pays no clean launch
+    const w = openedH(at(255, 640)); w.cfA = S.CF.loadAng; R.catchBall(w); let tAt = -1;
+    for (let i = 0; i < HZ * 8 && w.phase !== 'won'; i++) { const ph = w.phase; S.stepOnce(w); if (ph === 'spin' && w.phase === 'thrown') tAt = w.spinT; }
+    ok(w.phase === 'won' && tAt >= K.CF_AUTO && tAt < K.CF_AUTO + 1 / K.CF_TURNS + 0.01 && !w.stats.cfClean, 'no press: it throws itself through the hatch at ' + tAt.toFixed(2) + ' s (no sooner than ' + K.CF_AUTO + ' s), no clean launch'); }
+  { // never set down inside a part, both rides, a release every 10 degrees
+    let n = 0, worst = 1e9;
+    for (const lit of [false, true]) for (let d = 0; d < 360; d += 10) { const w = ride(lit, d); S.setKeys(w, true, false); down(w); if (w.phase === 'play') { n++; worst = Math.min(worst, R.cfClr(w.x, w.y, w.fl).m); } }
+    ok(n >= 60 && worst >= -0.5, 'a ball let go comes down clear of every part (' + n + ' releases, the least clearance ' + worst.toFixed(2) + ')'); }
+}
+
 console.log('the hall\'s gate');
 if (!CFC) { const L = S.LOAD, mk = () => at(L.X[0] - L.t0[0] * 50, L.Y[0] - L.t0[1] * 50, L.t0[0] * 900, L.t0[1] * 900);
   const w = mk(); run(w, 0.4, (q) => q.rail >= 0); ok(w.rail < 0 && (w.stats.hallHits || 0) >= 1 && !S.hallOpen(w), 'the shut gate turns a ball away from the loading ramp');

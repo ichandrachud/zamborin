@@ -139,6 +139,18 @@ const SIM = (function () {
     // second: from the cup at 148.8 degrees, (150.3, 261.3), the ball leaves at (371.6, -613.9) and peaks 0.682 s later at
     // (403.8, 51.9)
     CF_LOW_TURNS: 0.6525, CF_LOW_SPIN: 1.2, CF_LOW_ANG: 148.8,
+    // (2026-12-10, the owner's note 3, "clicking either left or right button would release the ball, so where the ball lands
+    // has infinite possibilities", and their choice for the way up, "B, forgiving") THE PLAYER LETS GO. From CF_PRESS seconds
+    // into a ride, a press of either flipper button lets the ball go off the cup, along the arm's motion at that moment (no
+    // flipper moves: none has the ball by it). It falls back into the hall where its flight takes it (letGo, cfPlan, cfFlight). Unlit,
+    // no press still lets go at CF_LOW_ANG as before. Lit, THE ROOF HATCH CATCHES a release whose flight comes within CF_CATCH
+    // of its middle and draws it in (hatchCatch): at full spin the releases from 140 to 176 degrees (CF.window), 36 degrees, 80 ms, wider
+    // than any flipper shot in the hall (the can's 59 ms is the widest), as a choice that costs nothing if it is let pass should
+    // be. Caught, it pays THE CLEAN LAUNCH, CF_CLEAN. Missed, the ball falls back into the hall, the way up still open, and the
+    // next shot into the cup rides again. No press: it throws itself through the hatch at the first pass of 160 degrees after
+    // CF_AUTO seconds (4.2 to 5.0 s; at full spin from 2.6 s, so the cup passes the hatch's window twice first), and pays no
+    // clean launch
+    CF_PRESS: 0.25, CF_AUTO: 4.2, CF_CATCH: 105, CF_CLEAN: 50000,
     DRAIN_WAIT: 0.9, SCOOP_HOLD: 1.3,
     // the gym's outlanes: a kickback at the foot of each, always ready, so an outlane is never a drain
     // (2026-12-09, the owner's note 3: THE OUTLANE KICKBACKS' OWN SPEED, KB_V. They read K.KICK_V, set here at 1020; but the
@@ -764,10 +776,17 @@ const SIM = (function () {
     // (50, 563), until nudged out (up to 31 s; tools sim-tools/pocket.js). The face shuts it: those shots glance off it.
     // Its line an eased spline through the drawn face, a point every 2.5: the curve check reads no kink and no jump)
     cfPark: true,      // (the hall's rebuild: the arm rests over the hole between rides, as drawn: stepArm)
-    glane: { mouth: 34, flare: { s0: 0, len: 95, half: 34 }, cup: [63, 284],
+    glane: { mouth: 34, flare: { s0: 0, len: 95, half: 34, round: { s: 110, t: 110, u: 45 } }, cup: [63, 284],
       foot: [[88.30, 616.30], [87.10, 618.50], [85.90, 620.70], [84.69, 622.89], [83.41, 625.04], [82.06, 627.15], [80.61, 629.19], [79.08, 631.17], [77.48, 633.10], [75.81, 634.97], [74.09, 636.79], [72.33, 638.57], [70.52, 640.30], [68.68, 641.99], [66.80, 643.65], [64.89, 645.27], [62.96, 646.86], [61.00, 648.42], [59.02, 649.95], [57.00, 651.44], [54.96, 652.88], [52.89, 654.29], [50.80, 655.68], [48.69, 657.03], [46.56, 658.34], [44.39, 659.59], [42.20, 660.81], [40.00, 662.00]], rolls: [530, 452, 345], spinY: 400,
-      lane: [[120, 600, 0], [111.5, 585.6, 0], [102.5, 570.5, 0], [93.5, 554.5, 0], [85, 537, 0], [77.5, 518.5, 0], [71, 498.5, 0], [65.5, 477, 0], [62.5, 455, 0], [60.8, 432, 0], [60.2, 408, 0],
-        [60, 384, 0], [60, 360, 0], [60.2, 336, 0], [60.8, 314, 0], [61.5, 298, 0], [63, 284, 0]],
+      lane: [[120, 600, 0], [116.96, 594.86, 0], [113.9, 589.72, 0], [110.84, 584.59, 0], [107.8, 579.44, 0], [104.78, 574.29, 0],
+        [101.79, 569.11, 0], [98.84, 563.91, 0], [95.95, 558.68, 0], [93.13, 553.41, 0], [90.39, 548.1, 0], [87.75, 542.74, 0], [85.2, 537.34, 0],
+        [82.77, 531.88, 0], [80.45, 526.37, 0], [78.24, 520.82, 0], [76.15, 515.22, 0], [74.19, 509.57, 0], [72.36, 503.89, 0], [70.66, 498.16, 0],
+        [69.1, 492.39, 0], [67.69, 486.58, 0], [66.42, 480.74, 0], [65.3, 474.87, 0], [64.34, 468.97, 0], [63.5, 463.06, 0], [62.79, 457.12, 0],
+        [62.19, 451.18, 0], [61.69, 445.22, 0], [61.27, 439.26, 0], [60.94, 433.29, 0], [60.67, 427.32, 0], [60.46, 421.35, 0], [60.29, 415.38, 0],
+        [60.16, 409.4, 0], [60.06, 403.43, 0], [59.98, 397.45, 0], [59.93, 391.48, 0], [59.91, 385.5, 0], [59.9, 379.52, 0], [59.91, 373.55, 0],
+        [59.94, 367.57, 0], [59.98, 361.6, 0], [60.03, 355.62, 0], [60.1, 349.64, 0], [60.16, 343.67, 0], [60.25, 337.69, 0], [60.35, 331.72, 0],
+        [60.48, 325.74, 0], [60.65, 319.77, 0], [60.86, 313.8, 0], [61.13, 307.83, 0], [61.47, 301.86, 0], [61.88, 295.9, 0], [62.39, 289.94, 0],
+        [63, 284, 0]],
       arc: [[65.5, 270.5, 54], [71, 255, 70], [80, 238, 84], [93, 220, 96], [110, 200, 106], [132, 180, 114], [158, 158, 119], [188, 136, 122], [222, 114, 122], [258, 95, 120], [294, 79, 116],
         [330, 65, 109], [370, 47, 95], [392, 50, 94], [404, 52, 56]] },
     // the centrifuge's cup, down at the floor (trio-div): a kickout hole at the arm's reach, `a` degrees round from the hub's
@@ -2505,18 +2524,72 @@ const SIM = (function () {
   // (K.R + 7), radius 5: faces 17 and 27 off the path. Returns { L, R, cap }
   // (fl, the G-lane's: its walls flare from fl.half at its mouth to the lane's width over fl.len, a funnel, in place of a ramp's
   // side rails and posts)
-  function chuteWalls(r, C, id, fl) {
-    const W = K.R + 7, sst = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+  // (the hall's G-lane end, 2026-12-10, the owner's note 1: "one continuous curve". The flare eases by smootherstep, not
+  // smoothstep: smoothstep's bend snaps where the flare begins and ends, the curve check's jumps. And `foot`, the face from
+  // the flare's outer wall down to the cabinet wall: the outer wall no longer ends in a nose with the face turning back from
+  // it, a hook; it turns round the end and runs on down the face to the wall, one line: footRound)
+  function chuteWalls(r, C, id, fl, foot) {
+    const W = K.R + 7, sst = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * t * (t * (6 * t - 15) + 10); };
     const side = (sd) => { if (!fl) return railSide(r, SKIRT_S0, r.kickS, sd * W); const o = [];
       for (let i = 0; i < r.n; i++) if (r.S[i] >= fl.s0 && r.S[i] <= r.kickS + 1e-6) o.push(railSide(r, r.S[i], r.S[i], sd * (W + (fl.half - W) * (1 - sst((r.S[i] - fl.s0) / fl.len))))[0]);
       return o; };
-    const L = side(1), Rt = side(-1);
+    const L0 = side(1), Rt = fl && fl.round ? flareSweep(side(-1), fl.round.s) : side(-1), L = foot ? footRound(L0, foot, fl.round, r, W) : L0;
     const a0 = Math.atan2(L[L.length - 1][1] - C[1], L[L.length - 1][0] - C[0]), a1 = Math.atan2(Rt[Rt.length - 1][1] - C[1], Rt[Rt.length - 1][0] - C[0]);
     let da = a1 - a0; while (da > Math.PI) da -= 2 * Math.PI; while (da <= -Math.PI) da += 2 * Math.PI;
     if (Math.sin(a0 + da / 2) > 0) da -= Math.sign(da) * 2 * Math.PI;      // (round the cup's far side: up the screen)
     const cap = []; for (let k = 0; k <= 12; k++) { const a = a0 + da * k / 12; cap.push([C[0] + Math.cos(a) * W, C[1] + Math.sin(a) * W]); }
     wall(L.concat(cap.slice(1, -1)).concat(Rt.slice().reverse()), { fl: 0, draw: false, rad: 5, kind: 'chute', id });
-    return { L, R: Rt, cap };
+    return { L, R: Rt, cap, L0, roundN: L.length - L0.length + (foot ? footRound.cut : 0) };
+  }
+  // THE G-LANE's END AS ONE LINE (2026-12-10). The outer wall's line (radius 5) came down to the mouth, and the foot's face ran
+  // from there back down to the cabinet wall: a hook. The face is the wall's own now: its line 5 in from the face (so the wall's
+  // side is the face, as before), joined to the outer wall's line past the flare by a quintic whose ends match both lines'
+  // place, heading and bend (G2: no kink, and no jump in the bend), its length the fairest of a sweep (the least change of bend
+  // along it), and never nearer the lane's path than the lane's own wall line (W: a riding ball keeps its 2 of room). The join
+  // runs from u back along the face (from its top) to t up the outer wall, past the flare: the flare pulled the wall in over 95
+  // by an eased offset from a lane that bends too, an S whose bend snapped (the curve check's jumps), and the join takes it in
+  // the same sweep. Returns the outer wall's line from the cabinet wall up the face, round the end and on up the lane, the
+  // wall's and the drawing's moulding's both. rd: { s, t, u }. The inner wall's flare likewise (flareSweep): from its nose at
+  // the mouth to s up the lane, one quintic between the same ends, G2 at both
+  const lineLen = (P) => { const o = [0]; for (let i = 1; i < P.length; i++) o.push(o[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); return o; };
+  const lineAt = (P, S, sv) => { let i = 1; while (i < P.length - 1 && S[i] < sv) i++; const u = (sv - S[i - 1]) / (S[i] - S[i - 1] || 1); return [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * u, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * u]; };
+  // (heading and signed bend at sv, from a circle through points h before and after it; the sign as cross(P', P''))
+  const lineFrame = (P, S, sv, h) => { const a = lineAt(P, S, sv - h), b = lineAt(P, S, sv), c = lineAt(P, S, sv + h), tx = c[0] - a[0], ty = c[1] - a[1], tl = Math.hypot(tx, ty);
+    const cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]); return { p: b, t: [tx / tl, ty / tl], k: 2 * cr / (Math.hypot(b[0] - a[0], b[1] - a[1]) * Math.hypot(c[0] - b[0], c[1] - b[1]) * tl) }; };
+  // the G2 quintic from frame A to frame B, its inner points about one unit apart (the fairest of lengths 0.6 to 2 chords)
+  function g2Join(A, B, keep) {
+    const N = (t) => [-t[1], t[0]], h = (t) => [1 - 10 * t ** 3 + 15 * t ** 4 - 6 * t ** 5, t - 6 * t ** 3 + 8 * t ** 4 - 3 * t ** 5, 0.5 * t * t - 1.5 * t ** 3 + 1.5 * t ** 4 - 0.5 * t ** 5,
+      0.5 * t ** 3 - t ** 4 + 0.5 * t ** 5, -4 * t ** 3 + 7 * t ** 4 - 3 * t ** 5, 10 * t ** 3 - 15 * t ** 4 + 6 * t ** 5];
+    const chord = Math.hypot(B.p[0] - A.p[0], B.p[1] - A.p[1]), NA = N(A.t), NB = N(B.t);
+    const curve = (m, n) => { const o = []; for (let k = 1; k < n; k++) { const H = h(k / n), q = [0, 0];
+      for (const j of [0, 1]) q[j] = H[0] * A.p[j] + H[1] * m * A.t[j] + H[2] * A.k * m * m * NA[j] + H[3] * B.k * m * m * NB[j] + H[4] * m * B.t[j] + H[5] * B.p[j]; o.push(q); } return o; };
+    let best = null;
+    for (let f = 0.3; f <= 2.5001; f += 0.02) { const Q = [A.p].concat(curve(chord * f, 200), [B.p]); let E = 0, kp = null; if (keep && !keep(Q)) continue;
+      for (let i = 1; i < Q.length - 1; i++) { const a = Q[i - 1], b = Q[i], c = Q[i + 1], cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), k = 2 * cr / (Math.hypot(b[0] - a[0], b[1] - a[1]) * Math.hypot(c[0] - b[0], c[1] - b[1]) * Math.hypot(c[0] - a[0], c[1] - a[1])), ds = Math.hypot(c[0] - a[0], c[1] - a[1]) / 2;
+        if (kp != null) E += (k - kp) * (k - kp) / ds; kp = k; }
+      if (!best || E < best.E) best = { E, m: chord * f }; }
+    if (!best) return null;
+    return curve(best.m, Math.max(4, Math.round(chord * 1.4)));
+  }
+  function footRound(L, F, rd, r, W) {
+    const HW = 5;
+    // the face, dense (its own spline), then its line 5 in from it, toward the slot it shuts; walked from the cabinet wall up
+    const Fd = cat(F, 6), Fo = [];
+    for (let i = 0; i < Fd.length; i++) { const a = Fd[Math.max(0, i - 1)], b = Fd[Math.min(Fd.length - 1, i + 1)], tl = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; Fo.push([Fd[i][0] - (b[1] - a[1]) / tl * HW, Fd[i][1] + (b[0] - a[0]) / tl * HW]); }
+    Fo.reverse();
+    const SF = lineLen(Fo), SL = lineLen(L), uF = SF[SF.length - 1] - rd.u, A = lineFrame(Fo, SF, uF, 3), B = lineFrame(L, SL, rd.t, 3);
+    const out = []; for (let i = 0; i < Fo.length && SF[i] < uF - 0.25; i++) out.push(Fo[i]);
+    const keep = (Q) => Q.every((q) => { for (let i = 0; i < r.n && r.S[i] <= rd.t + 40; i++) if (Math.hypot(q[0] - r.X[i], q[1] - r.Y[i]) < W - 0.05) return false; return true; });
+    out.push(A.p); for (const q of g2Join(A, B, keep) || g2Join(A, B)) out.push(q); out.push(B.p);
+    for (let i = 0; i < L.length; i++) if (SL[i] > rd.t + 0.25) out.push(L[i]);
+    footRound.cut = L.filter((q, i) => SL[i] <= rd.t + 0.25).length;
+    return out;
+  }
+  function flareSweep(R, sv) {
+    const SR = lineLen(R), e = lineFrame(R, SR, 3, 3), A = { p: R[0], t: e.t, k: e.k }, B = lineFrame(R, SR, sv, 3);
+    const out = [R[0]]; for (const q of g2Join(A, B)) out.push(q); out.push(B.p);
+    for (let i = 0; i < R.length; i++) if (SR[i] > sv + 0.25) out.push(R[i]);
+    return out;
   }
   // (lacerta-div: the launch pad's gates are built here too, as its model had them: from the wall's line to 88, inset 0, inner 88;
   // G.inset is kept for the drawing, which carries the posts into the walls only where the physics' ends stand off them)
@@ -2884,6 +2957,10 @@ const SIM = (function () {
     wall([arc(HP.face[0], HP.face[0], 1)[0], P(2, 170, 168), P(2, 170, 110), P(2, 165, 12)], { fl: 1, draw: false, kind: 'gallery' });
     // the drop's line, and the ball past it falls: y on it at x
     const [da, db] = HALL.drop; HALL.dropY = (x) => da[1] + (x - da[0]) * (db[1] - da[1]) / (db[0] - da[0]);
+    // (2026-12-10) the deck's outline, the drawing's (render3d HALLB.DP): the roof's edge, the right wall, the drop to the
+    // doorway, the railing's last stretch, the face round to its left end, the gallery's end against the pump room. A ball the
+    // centrifuge lets go comes down on it inside this (cfGround)
+    HALL.deckPoly = [P(2, 165, 12), P(2, 560, 12), HALL.drop[1], HALL.drop[0], door[0]].concat(arc(29, HP.face[0], 1.5), [HALL.pump[3], HALL.pump[2]]);
     // the loop's posts where its wire runs over the gallery: one every 48 of its length, a ball on the deck strikes them
     // (the renderer stands its posts here; a ball rolling along the top of the deck went through them, 2026-12-02)
     HALL.loopPosts = [];
@@ -2894,9 +2971,10 @@ const SIM = (function () {
         HALL.loopPosts.push([LOOP.X[i], LOOP.Y[i]]); post(LOOP.X[i], LOOP.Y[i], 4, false, 1); } }
     // (trio-div, 2026-12-08) THE G-LANE's walls up the left wall, round the pump-room kicker's cup at its top; the kickbacks'
     // gates across the outlanes (as the fuel tanks')
-    if (HP.glane) { HALL.glane = chuteWalls(LOOP, [HP.glane.cup[0], H1(HP.glane.cup[1])], CHUTE_ID, HP.glane.flare); HALL.kbGates = kbGates(2, HP.kbGateY); }
+    if (HP.glane) { HALL.glane = chuteWalls(LOOP, [HP.glane.cup[0], H1(HP.glane.cup[1])], CHUTE_ID, HP.glane.flare, HP.glane.foot && HP.glane.flare.round ? HP.glane.foot.map(([x, y]) => [x, H1(y)]) : null); HALL.kbGates = kbGates(2, HP.kbGateY); }
     // (the hall's rebuild) the G-lane's foot: its face shuts the slot between the flare and the cabinet wall (HP.glane.foot)
-    if (HP.glane && HP.glane.foot) wall(HP.glane.foot.map(([x, y]) => [x, H1(y)]), { fl: 0, draw: false, kind: 'glaneFoot' });
+    // (2026-12-10: the face is the outer wall's own now, the line 5 in from it: footRound. Without the round, its own wall)
+    if (HP.glane && HP.glane.foot && !HP.glane.flare.round) wall(HP.glane.foot.map(([x, y]) => [x, H1(y)]), { fl: 0, draw: false, kind: 'glaneFoot' });
   }
 
   // ---------- THE ENGINES as a building: its walls, floor by floor (2026-12-02) ----------
@@ -3258,6 +3336,7 @@ const SIM = (function () {
     c.standT = new Float64Array(w.standT); c.canT = new Float64Array(w.canT); c.bankT = new Float64Array(w.bankT);
     c.roll = new Uint8Array(w.roll); c.gateT = new Float64Array(w.gateT); c.kickT = new Float64Array(w.kickT); c.rollT = new Float64Array(w.rollT);
     c.events = []; c.notes = []; c.rideB = w.rideB.slice();
+    if (w.cfFly) c.cfFly = Object.assign({}, w.cfFly);      // (2026-12-10: a let-go ball's flight moves on in its own record)
     c.g = JSON.parse(JSON.stringify(w.g));
     c.stats = Object.assign({}, w.stats, { pockets: w.stats.pockets.slice(), necks: w.stats.necks.slice(), neckFails: w.stats.neckFails.slice(), drillT: w.stats.drillT.slice(), drillTT: w.stats.drillTT.slice(), rides: w.stats.rides.slice(), drillHT: w.stats.drillHT.slice(),
       necksR: w.stats.necksR.slice(), drainsR: w.stats.drainsR.slice(), drillRT: w.stats.drillRT.map((a) => a.slice()), E: Object.assign({}, w.stats.E),
@@ -3945,6 +4024,12 @@ const SIM = (function () {
       if (w.room === 0 && w.g.gymSaveArm) { w.g.gymSaveArm = false; w.g.gymSaveUntil = w.t + K.GYM_SAVE; }      // (THE GYM's SAVE: again from a saved ball's first flip)
       const g = w.g; if (KIT[w.room]) { if (g.saveArm) { g.saveArm = false; g.saveUntil = w.t + K.BALL_SAVE; if (K.KICK_NEW) kbArm(w, 3, -1); if (K.POST_NEW && !g.post) { g.post = true; g.postHit = false; } } if (g.E.skillArm) { g.E.skillArm = false; g.E.skillUntil = w.t + K.SKILL_T; } }
     }
+    // THE CENTRIFUGE LET GO (2026-12-10, K.CF_PRESS): while the arm carries the ball, either button's press lets it go (letGo).
+    // It is no flip: no flipper moves (none has the ball by it), no lane turns, and its sound is the release's
+    if (w.phase === 'spin' || w.phase === 'thrown') {
+      if (w.phase === 'spin' && w.spinT >= K.CF_PRESS && ((L && !w.keyL) || (R && !w.keyR))) letGo(w);
+      w.keyL = !!L; w.keyR = !!R; return;
+    }
     // a flip in the gym moves the lit top lanes, left or right (climb's lane change); in the gym it works
     // while the ball waits at the plunger and while it rides up the tube too, so a launch can be steered
     // into an unlit lane (the tube lets the ball out over the lanes)
@@ -4579,7 +4664,9 @@ const SIM = (function () {
     const before = w.cfA;
     w.cfA = wrapA(w.cfA - w.cfW * DT);
     const p = cupPos(w.cfA), v = cupVel(w.cfA, w.cfW); w.x = p[0]; w.y = p[1]; w.vx = v[0]; w.vy = v[1];
-    if (u >= 1 && wrapA(before - CF.throwAng) >= 0 && wrapA(w.cfA - CF.throwAng) < 0) {
+    // (2026-12-10: at the first pass of 160 degrees after K.CF_AUTO, no longer the first at full spin: the player has the
+    // hatch's window twice at full spin to let go in, letGo)
+    if (u >= 1 && w.spinT >= K.CF_AUTO && wrapA(before - CF.throwAng) >= 0 && wrapA(w.cfA - CF.throwAng) < 0) {
       // the throw: straight off the cup, up through the roof hatch
       w.phase = 'thrown'; w.throwT = 0; ev(w, 'throw');
     }
@@ -4590,6 +4677,9 @@ const SIM = (function () {
   function stepThrown(w) {
     w.throwT += DT;
     w.cfW = Math.max(2 * Math.PI / K.CF_PERIOD, w.cfW - DT * 3); w.cfA = wrapA(w.cfA - w.cfW * DT);
+    // (2026-12-10) let go by the player: back into the hall, or drawn up through the roof hatch
+    if (w.cfFly && w.cfFly.kind === 'free') { cfFlight(w, w.cfFly); return; }
+    if (w.cfFly && w.cfFly.kind === 'hatch') { hatchFlight(w, w.cfFly); return; }
     if (w.cfLow) {
       const F = w.cfFly, t = Math.min(w.throwT, F.T), u = t / F.T;
       w.x = F.x + F.vx * t; w.y = F.y + F.vy * t + 0.5 * K.G * t * t; w.vx = F.vx; w.vy = F.vy + K.G * t;
@@ -4615,6 +4705,283 @@ const SIM = (function () {
     g.balls += K.STAGE_BALL;
     score(w, 100000); note(w, 'Training complete', 'big'); ev(w, 'win');
   }
+
+  // ---------- THE CENTRIFUGE LET GO BY THE PLAYER (2026-12-10, the owner's note 3 and their choice B; K.CF_PRESS) ----------
+  // A press of either flipper button while the arm carries the ball (setKeys) lets it go off the cup, along the cup's motion at
+  // that moment. On the lit ride the roof hatch looks at its flight first and, near enough, draws it in (hatchCatch,
+  // hatchFlight). Otherwise it flies back into the hall (cfStep): level off the cup, at the cup's height (CF_LOW_Z0 under the
+  // ball), falling at CF_GZ, the unlit throw's own fall (that throw leaves the cup at 148.8 degrees and is on the deck, 65.5
+  // lower, at the top of its arc 0.682 s later: it is one of these flights), and in the plane the table's slope, K.G, as every
+  // ball. Off the cabinet's walls, the room's top and the apron (but down the drain's mouth); lower than the gallery's deck, the
+  // pump room's roof or the centrifuge's column and pedestal, off their sides; on the pump room's roof or the pedestal, it
+  // bounces. It comes down on the deck or the floor. Its whole way is known when it is let go (cfPlan): if a ball could not be
+  // where it would come down (cfMap: on a flipper, a sling, a lane's guide), the last stretch of its way, from its last
+  // bounce, bends smoothly onto the nearest spot a ball can be, and it is set down there and plays on, its speed kept. Never
+  // inside a part.
+  const CF_GZ = (() => { const T = -cupVel(CF.lowAng, 2 * Math.PI * K.CF_LOW_TURNS)[1] / K.G; return 2 * (CF_LOW_Z0 - HP.deck) / (T * T); })();
+  const CF_PUMP_H = 26;          // the pump room's roof (render3d HALL_PUMP_H)
+  const CF_HATCH = [258, ROOMS[2].y0 - 14];      // the roof hatch's middle (render3d THE ROOF HATCH: on the lit throw's line)
+  function letGo(w) {
+    const p = cupPos(w.cfA), v = cupVel(w.cfA, w.cfW), S = w.stats;
+    S.cfPress = (S.cfPress || 0) + 1; ev(w, 'letgo'); shot(w, 'cfLetGo');
+    w.x = p[0]; w.y = p[1]; w.vx = v[0]; w.vy = v[1]; w.phase = 'thrown'; w.throwT = 0; w.cfZ = CF_LOW_Z0;
+    if (!w.cfLow) {
+      const c = hatchCatch(p[0], p[1], v[0], v[1]);
+      if (c) { S.cfCaught = (S.cfCaught || 0) + 1; w.cfFly = { kind: 'hatch', x: p[0], y: p[1], vx: v[0], vy: v[1], i: 0, nc: c.nc, dx: c.dx, dy: c.dy, paid: false }; return; }
+      S.cfMissed = (S.cfMissed || 0) + 1; shot(w, 'cfMiss');
+    }
+    w.cfLow = false;
+    w.cfFly = cfPlan({ kind: 'free', x: p[0], y: p[1], vx: v[0], vy: v[1], z: CF_LOW_Z0, vz: 0, nb: 0, i: 0 });
+  }
+  // the roof hatch's catch: the release's flight as the lit throw's (level, the table's slope pulling it, no walls), its nearest
+  // pass to the hatch's middle. Within K.CF_CATCH, its line is bent onto the hatch's middle (hatchFlight)
+  function hatchCatch(x, y, vx, vy) {
+    let best = 1e9, nc = 0, bx = 0, by = 0;
+    for (let i = 1; i <= Math.round(0.8 / DT); i++) {
+      vy += K.G * DT; x += vx * DT; y += vy * DT;
+      const d = Math.hypot(x - CF_HATCH[0], y - CF_HATCH[1]);
+      if (d < best) { best = d; nc = i; bx = x; by = y; } else if (d > best + 40) break;
+    }
+    return best <= K.CF_CATCH ? { nc, dx: CF_HATCH[0] - bx, dy: CF_HATCH[1] - by, miss: best } : null;
+  }
+  // the arm's angles, in degrees, a press at full spin lets the ball go at that the hatch catches (render3d lights them on the
+  // floor under the cup's way: the window's arc). Worked out once, when first asked for
+  let cfWin = null;
+  CF.window = () => cfWin || (cfWin = (() => { let a0 = null, a1 = null; const om = 2 * Math.PI * K.CF_TURNS;
+    for (let d = 90; d <= 230; d += 0.5) { const a = d * Math.PI / 180, p = cupPos(a), v = cupVel(a, om); if (hatchCatch(p[0], ROOMS[2].y0 + p[1], v[0], v[1])) { if (a0 == null) a0 = d; a1 = d; } }
+    return [a0, a1]; })());
+  // drawn in: the flight's own line plus the bend, which grows smoothly from nothing at the cup (it leaves along the arm's motion)
+  // to all of it at the nearest pass, there in the hatch's middle; through it, THE CLEAN LAUNCH; on up, as the lit throw
+  function hatchFlight(w, F) {
+    F.vy += K.G * DT; F.x += F.vx * DT; F.y += F.vy * DT; F.i++;
+    const u = Math.min(1, F.i / F.nc), s = u * u * (3 - 2 * u), ds = u < 1 ? 6 * u * (1 - u) / (F.nc * DT) : 0;
+    w.x = F.x + F.dx * s; w.y = F.y + F.dy * s; w.vx = F.vx + F.dx * ds; w.vy = F.vy + F.dy * ds; w.cfZ = CF_LOW_Z0;
+    if (w.y < w.g.minY) w.g.minY = w.y;
+    if (F.i >= F.nc && !F.paid) {
+      F.paid = true; w.stats.cfClean = (w.stats.cfClean || 0) + 1;
+      score(w, K.CF_CLEAN); note(w, 'Clean launch  ' + fmt(K.CF_CLEAN), 'big'); ev(w, 'clean'); shot(w, 'cfClean');
+    }
+    if (w.y < -140) graduate(w);
+  }
+  // one step of a let-go ball's flight, the floor's parts not in its way: 1 when it has come down (on F.fl: 0 the floor, 1 the
+  // deck, -1 a roof it has bounced on three times), 2 when something turned it, else 0
+  function cfStep(F) {
+    const R = K.R, Rm = ROOMS[2], xl = Rm.xl + R, xr = Rm.xr - R, yt = Rm.y0 + 12 + R, fy = Rm.y0 + 999 - R;
+    F.vy += K.G * DT; F.vz -= CF_GZ * DT;
+    let nx = F.x + F.vx * DT, ny = F.y + F.vy * DT, turned = 0; const nz = F.z + F.vz * DT;
+    if (nx < xl) { nx = xl; F.vx = Math.abs(F.vx) * 0.55; turned = 2; } else if (nx > xr) { nx = xr; F.vx = -Math.abs(F.vx) * 0.55; turned = 2; }
+    if (ny < yt) { ny = yt; F.vy = Math.abs(F.vy) * 0.55; turned = 2; }
+    // the room's foot: over the drain's mouth it goes on down it; elsewhere off the apron
+    if (ny > fy) { const M = cfMap(), c = M.cell(nx, fy - 2); if (c >= 0 && M.ok[0][c] === 1) { F.x = nx; F.y = fy - 2; F.z = 0; F.fl = 0; return 1; } ny = fy; F.vy = -Math.abs(F.vy) * 0.55; turned = 2; }
+    const here = cfGround(F.x, F.y), there = cfGround(nx, ny);
+    if (nz < there.top && there.top > here.top + 0.5) {
+      // lower than the top of what it flies at (the gallery's side, the pump room's, the centrifuge's column or pedestal): off it
+      const n = there.hub ? (() => { const dx = F.x - CF.hx, dy = F.y - CF.hy, d = Math.hypot(dx, dy) || 1; return [dx / d, dy / d]; })() : polyOut(there.poly, F.x, F.y);
+      if (n) { const vn = F.vx * n[0] + F.vy * n[1]; if (vn < 0) { F.vx -= 1.5 * vn * n[0]; F.vy -= 1.5 * vn * n[1]; } }
+      // (down beside it while it was turned off it: on the floor where it is)
+      if (nz <= here.top && here.fl >= 0) { F.z = here.top; F.fl = here.fl; return 1; }
+      F.z = nz; return 2;
+    }
+    F.x = nx; F.y = ny;
+    // over what is shut off from the table (a flipper house: its plastic CF_ROOF high), it bounces on it as on the pump room's
+    // roof (the third time it is down there: cfPlan rolls it off)
+    if (there.fl === 0 && nz < CF_ROOF && !cfMap().near(nx, ny, 0)) {
+      F.z = CF_ROOF; F.vz = Math.abs(F.vz) * 0.3; F.vx *= 0.8; F.vy *= 0.8; F.nb++;
+      if (F.nb >= 3 || F.vz < 20) { F.fl = -1; return 1; }
+      return 2;
+    }
+    // lower than the parts of the floor under it (CF_LOWH: a guide's height), it meets them: coming down onto one, it is down
+    // on its top (3: cfPlan takes it off, onto the nearest spot a ball can be); beside one, off its side
+    if (there.fl >= 0 && nz - there.top < CF_LOWH) {
+      if (F.z - there.top >= CF_LOWH && cfClr(nx, ny, there.fl).m < 0) { F.z = nz; F.fl = there.fl; return 3; }
+      if (cfHit(F, there.fl)) turned = 2;
+    }
+    if (nz <= there.top) {
+      F.z = there.top;
+      if (there.fl >= 0) { F.fl = there.fl; return 1; }
+      // the pump room's roof or the pedestal: it bounces on it (the third time, it is down there: cfPlan moves it off)
+      F.vz = Math.abs(F.vz) * 0.3; F.vx *= 0.8; F.vy *= 0.8; F.nb++;
+      if (F.nb >= 3 || F.vz < 20) { F.fl = -1; return 1; }
+      return 2;
+    }
+    F.z = nz; return turned;
+  }
+  // how clear a ball at (x, y) is of the parts of floor fl (the game's own walls, posts and flippers at rest, as collide() has
+  // them; flaps, one-way gates and doors let it by): the least gap, and the way out of the nearest part
+  const CF_LOWH = 24, CF_ROOF = 36;          // (render3d GUIDE_H: a let-go ball whose bottom is lower than this meets the parts; a flipper house's plastic, render3d HS.H + HS.lift)
+  function cfClr(x, y, fl) {
+    const R = K.R; let m = 1e9, ox = 0, oy = 0;
+    const gx0 = Math.max(0, Math.floor((x - R - 8) / CELL)), gx1 = Math.min(GX - 1, Math.floor((x + R + 8) / CELL)), gy0 = Math.max(0, Math.floor((y - R - 8 - GY0) / CELL)), gy1 = Math.min(GY - 1, Math.floor((y + R + 8 - GY0) / CELL));
+    for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) { const cl = GRID[gy * GX + gx];
+      for (let k = 0; k < cl.length; k++) { const i = cl[k];
+        if ((SFL[i] >= 0 && SFL[i] !== fl) || SKIND[i] === GATE || SKIND[i] === ONEWAY || SKIND[i] === DOOR || (SID[i] === SKIRT && !K.SOLID_RAMPS)) continue;
+        let t = ((x - SAX[i]) * SDX[i] + (y - SAY[i]) * SDY[i]) / SL2[i]; t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const ex = x - SAX[i] - t * SDX[i], ey = y - SAY[i] - t * SDY[i], d = Math.hypot(ex, ey) || 1e-6, c = d - R - SRAD[i];
+        if (c < m) { m = c; ox = ex / d; oy = ey / d; } } }
+    for (const c of CIRC) { if (c[3] === POSTUP || (c[5] >= 0 && c[5] !== fl) || (c[0] === CF.hx && c[1] === CF.hy) || Math.abs(c[1] - y) > 80) continue;
+      const ex = x - c[0], ey = y - c[1], d = Math.hypot(ex, ey) || 1e-6, cc = d - R - c[2]; if (cc < m) { m = cc; ox = ex / d; oy = ey / d; } }
+    if (fl === 0) for (const f of FL) { if (f.room !== 2) continue; const ca = Math.cos(f.rest), sa = Math.sin(f.rest);
+      let t = ((x - f.px) * ca + (y - f.py) * sa) / f.len; t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const ex = x - f.px - ca * f.len * t, ey = y - f.py - sa * f.len * t, d = Math.hypot(ex, ey) || 1e-6, cc = d - R - f.r1 - (f.r2 - f.r1) * t;
+      if (cc < m) { m = cc; ox = ex / d; oy = ey / d; } }
+    return { m, ox, oy };
+  }
+  // a let-go ball low among the parts: out of any it is in, its speed into it turned back at half; true if it met one
+  function cfHit(F, fl) {
+    let hit = false;
+    for (let it = 0; it < 4; it++) { const c = cfClr(F.x, F.y, fl); if (c.m >= 0) break;
+      F.x -= c.ox * c.m; F.y -= c.oy * c.m; const vn = F.vx * c.ox + F.vy * c.oy; if (vn < 0) { F.vx -= 1.5 * vn * c.ox; F.vy -= 1.5 * vn * c.oy; } hit = true; }
+    return hit;
+  }
+  // the whole way, flown ahead: where it comes down (F.P), from which step its last stretch runs (F.iB, after its last bounce)
+  // to which (F.iT), and where it is set down (F.q: the nearest spot a ball can be, the deck's if it came down on the deck;
+  // the bend onto it, F.o, is spread over the last stretch)
+  function cfPlan(F) {
+    const G = Object.assign({}, F), path = [[G.x, G.y, G.z]]; let iB = 0, iT = 0;
+    for (let i = 1; i <= Math.round(4 / DT); i++) { const r = cfStep(G); path.push([G.x, G.y, G.z]); if (r === 2) iB = i; if (r === 1 || r === 3) { iT = i; break; } }
+    if (!iT) { iT = path.length - 1; G.fl = 0; }
+    // (it can be set down where it came down if it is clear of every part there, and in the hall's open floor: a square of the
+    // map beside it is one a ball can be set down on)
+    const M = cfMap(), ok = G.fl >= 0 && cfClr(G.x, G.y, G.fl).m >= -0.5 && M.near(G.x, G.y, G.fl, true);
+    // (else the nearest spot whose bend onto it is never lower than a part while in it, as drawn; failing that, the nearest
+    // with no wall between; failing that, the nearest)
+    const plan = (q) => { const o = [q[0] - G.x, q[1] - G.y, (q[2] === 1 ? HP.deck : 0) - G.z];
+      // (the bend never quicker than 300 a second, nor over less than 0.12 s: it starts earlier if its last stretch is short)
+      return { iB: Math.max(0, Math.min(iB, iT - Math.ceil(Math.max(0.12, Math.hypot(o[0], o[1]) / 300) / DT))), iT, o, q }; };
+    const fits = (x, y, fl) => { const B = plan([x, y, fl]);
+      for (let i = B.iB; i < iT; i++) { const d = cfBend(B, path[i], i), g = cfGround(d[0], d[1]); if (g.fl >= 0 && d[2] - g.top < CF_LOWH && cfClr(d[0], d[1], g.fl).m < -1) return false; }
+      return true; };
+    const fq = G.fl === 1 ? 1 : 0, q = ok ? [G.x, G.y, G.fl] : cfNearest(G.x, G.y, fq, fits) || cfNearest(G.x, G.y, fq, true) || cfNearest(G.x, G.y, fq) || cfNearest(G.x, G.y);
+    return Object.assign(F, plan(q), { P: [G.x, G.y] });
+  }
+  // where the ball is drawn at step i of its way, the way's own spot there being p: across onto its spot first, down after (the
+  // bend's sideways part done by 3/4 of its stretch, its height in the last 2/5 of it, so a ball that came down on a part's top
+  // is beside it before it is lower than it)
+  function cfBend(B, p, i) {
+    const u = i <= B.iB ? 0 : (i - B.iB) / Math.max(1, B.iT - B.iB), u1 = Math.min(1, u / 0.75), s = u1 * u1 * (3 - 2 * u1), u2 = Math.max(0, (u - 0.6) / 0.4);
+    return [p[0] + B.o[0] * s, p[1] + B.o[1] * s, Math.max(0, p[2] + B.o[2] * u2 * u2 * (3 - 2 * u2))];
+  }
+  function cfFlight(w, F) {
+    const r = cfStep(F); F.i++;
+    if (r === 2) ev(w, 'clank');
+    if (F.i >= F.iT) { cfSetDown(w, F, F.q[0], F.q[1], F.q[2], 0.85); return; }
+    const d = cfBend(F, [F.x, F.y, F.z], F.i);
+    w.x = d[0]; w.y = d[1]; w.vx = F.vx; w.vy = F.vy; w.cfZ = d[2];
+    if (w.y < w.g.minY) w.g.minY = w.y;
+  }
+  function cfSetDown(w, F, x, y, fl, k) {
+    [x, y] = cfClear(x, y, fl);
+    w.phase = 'play'; w.cfLow = false; w.cfFly = null; w.cfZ = 0; w.room = 2;
+    w.cfLast = { at: [x, y], fl, bend: F.o ? Math.hypot(F.o[0], F.o[1]) : 0, stretch: F.iT - F.iB, P: F.P };      // (for the tools: the last let-go ball's way down)
+    w.stats.cfDowns = (w.stats.cfDowns || 0) + 1; shot(w, 'cfDown'); ev(w, 'clank');
+    release(w, x, y, F.vx * k, F.vy * k, fl);
+  }
+  // what is under a ball in the air at (x, y): the deck (floor 1), the pump room's roof, or the floor; how high its top is
+  // there; whether a ball can be set down on it there
+  function cfGround(x, y) {
+    const M = cfMap(), c = M.cell(x, y), dh = Math.hypot(x - CF.hx, y - CF.hy);
+    // the centrifuge's column, up to its arm, and its pedestal (render3d CFH: the column to beam0 - 4, the pedestal ped)
+    if (dh < 17 + K.R) return { fl: -1, top: 124, land: false, block: true, hub: true };
+    if (dh < CF.hubR + K.R) return { fl: -1, top: 36, land: false, block: true, hub: true };
+    if (inPoly(x, y, HALL.deckPoly)) return { fl: 1, top: HP.deck, land: c >= 0 && M.ok[1][c] === 1, block: true, poly: HALL.deckPoly };
+    if (inPoly(x, y, HALL.pump)) return { fl: -1, top: CF_PUMP_H, land: false, block: true, poly: HALL.pump };
+    return { fl: 0, top: 0, land: c >= 0 && M.ok[0][c] === 1, block: false };
+  }
+  // the spot, moved out from any wall or post of its floor it is within 0.5 of (a few units at most: the map's square is 4)
+  function cfClear(x, y, fl) {
+    for (let it = 0; it < 6; it++) {
+      let m = 0.5, nx = 0, ny = 0;
+      const gx = Math.floor(x / CELL), gy = Math.floor((y - GY0) / CELL);
+      const cl = gx >= 0 && gx < GX && gy >= 0 && gy < GY ? GRID[gy * GX + gx] : [];
+      for (let k = 0; k < cl.length; k++) { const s = cl[k]; if (SFL[s] >= 0 && SFL[s] !== fl) continue;
+        let t = ((x - SAX[s]) * SDX[s] + (y - SAY[s]) * SDY[s]) / SL2[s]; t = t < 0 ? 0 : t > 1 ? 1 : t; const dx = x - SAX[s] - t * SDX[s], dy = y - SAY[s] - t * SDY[s], l = Math.hypot(dx, dy) || 1e-6, c = l - K.R - SRAD[s];
+        if (c < m) { m = c; nx = dx / l; ny = dy / l; } }
+      for (const c of CIRC) { if (c[3] === POSTUP || (c[5] >= 0 && c[5] !== fl) || Math.abs(c[1] - y) > 60) continue; const dx = x - c[0], dy = y - c[1], l = Math.hypot(dx, dy) || 1e-6, cc = l - K.R - c[2]; if (cc < m) { m = cc; nx = dx / l; ny = dy / l; } }
+      if (m >= 0.5) break;
+      x += nx * (0.5 - m + 0.05); y += ny * (0.5 - m + 0.05);
+    }
+    return [x, y];
+  }
+  // the outline's nearest side to (x, y), the way out to (x, y)
+  const polyOut = (P, x, y) => { let bd = 1e9, n = null;
+    for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[j], b = P[i], ex = b[0] - a[0], ey = b[1] - a[1], l2 = ex * ex + ey * ey || 1e-9;
+      let t = ((x - a[0]) * ex + (y - a[1]) * ey) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t; const dx = x - a[0] - ex * t, dy = y - a[1] - ey * t, d = Math.hypot(dx, dy);
+      if (d < bd) { bd = d; n = d > 1e-6 ? [dx / d, dy / d] : null; } }
+    return n; };
+  // WHERE A BALL CAN BE SET DOWN: a 4-unit grid over the hall, per floor: the squares whose middle a ball fits on (clear by 1 of
+  // every wall and post of that floor and, on the floor, of the flippers at rest, as they are while the ball flies; and not in
+  // the low ends of the G-lane and the simulator's ramp, as a ball set down there would be in a ramp) and joined to the open
+  // table: filled from the floor's middle (on the deck, from the G-lane's landing) through every square a ball fits through,
+  // past a flap or a one-way gate, or squeezed by 3 where an inlane meets its flipper. Made once, when it is first needed
+  const CF_MAP = { g: 4, ok: null };
+  function cfMap() {
+    const M = CF_MAP; if (M.ok) return M;
+    const g = M.g, Rm = ROOMS[2], X0 = Rm.xl, Y0 = Rm.y0 + 12, nx = Math.floor((Rm.xr - X0) / g), ny = Math.floor(988 / g);
+    Object.assign(M, { X0, Y0, nx, ny });
+    M.cell = (x, y) => { const i = Math.floor((x - X0) / g), j = Math.floor((y - Y0) / g); return i < 0 || j < 0 || i >= nx || j >= ny ? -1 : j * nx + i; };
+    const circs = CIRC.filter((c) => c[1] > Y0 - 80 && c[1] < Y0 + 1080 && c[3] !== POSTUP);      // (the centre post: down, but while earned)
+    const flips = FL.filter((f) => f.room === 2).map((f) => [f.px, f.py, Math.cos(f.rest), Math.sin(f.rest), f.len, f.r1, f.r2]);
+    M.ok = [0, 1].map((fl) => {
+      const a = new Uint8Array(nx * ny);
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+        const x = X0 + (i + 0.5) * g, y = Y0 + (j + 0.5) * g, deck = inPoly(x, y, HALL.deckPoly);
+        if (fl === 1 ? !deck : deck || inPoly(x, y, HALL.pump)) continue;
+        const gx = Math.floor(x / CELL), gy = Math.floor((y - GY0) / CELL);
+        if (gx < 0 || gx >= GX || gy < 0 || gy >= GY) continue;
+        const cl = GRID[gy * GX + gx]; let cm = 1e9, gm = 1e9;
+        for (let k = 0; k < cl.length; k++) { const s = cl[k]; if (SFL[s] >= 0 && SFL[s] !== fl) continue;
+          let t = ((x - SAX[s]) * SDX[s] + (y - SAY[s]) * SDY[s]) / SL2[s]; t = t < 0 ? 0 : t > 1 ? 1 : t;
+          const c = Math.hypot(x - SAX[s] - t * SDX[s], y - SAY[s] - t * SDY[s]) - K.R - SRAD[s];
+          if (SKIND[s] === GATE || SKIND[s] === ONEWAY || SKIND[s] === DOOR) gm = Math.min(gm, c); else cm = Math.min(cm, c); }
+        for (let k = 0; k < circs.length; k++) { const c = circs[k]; if (c[5] >= 0 && c[5] !== fl) continue; cm = Math.min(cm, Math.hypot(x - c[0], y - c[1]) - K.R - c[2]); }
+        if (fl === 0) for (const [px, py, ca, sa, len, r1, r2] of flips) { let t = ((x - px) * ca + (y - py) * sa) / len; t = t < 0 ? 0 : t > 1 ? 1 : t;
+          cm = Math.min(cm, Math.hypot(x - px - ca * len * t, y - py - sa * len * t) - K.R - r1 - (r2 - r1) * t); }
+        // (1: a ball can be set down here; 2: it can only pass; the fill goes through both)
+        a[j * nx + i] = cm >= 1 && gm >= 1 ? 1 : cm >= -3 ? 2 : 0;
+      }
+      if (fl === 0) {
+        const stamp = (x, y, r) => { for (let j = Math.max(0, Math.floor((y - r - Y0) / g)); j <= Math.min(ny - 1, Math.floor((y + r - Y0) / g)); j++)
+          for (let i = Math.max(0, Math.floor((x - r - X0) / g)); i <= Math.min(nx - 1, Math.floor((x + r - X0) / g)); i++) if (Math.hypot(X0 + (i + 0.5) * g - x, Y0 + (j + 0.5) * g - y) < r) a[j * nx + i] = 0; };
+        for (const r of [LOOP, SIMR]) for (let s = 0; s <= r.L; s += 3) { const q = railPos(r, s); if (q[2] < 36) stamp(q[0], q[1], 28); }
+      }
+      const out = new Uint8Array(nx * ny), seed = fl === 0 ? M.cell(250, Rm.y0 + 640) : M.cell(404, Rm.y0 + 52);
+      if (seed < 0 || !a[seed]) return out;
+      const q = [seed]; out[seed] = 1;
+      while (q.length) { const c = q.pop(), i = c % nx, j = (c - i) / nx;
+        if (i > 0 && a[c - 1] && !out[c - 1]) { out[c - 1] = 1; q.push(c - 1); }
+        if (i < nx - 1 && a[c + 1] && !out[c + 1]) { out[c + 1] = 1; q.push(c + 1); }
+        if (j > 0 && a[c - nx] && !out[c - nx]) { out[c - nx] = 1; q.push(c - nx); }
+        if (j < ny - 1 && a[c + nx] && !out[c + nx]) { out[c + nx] = 1; q.push(c + nx); } }
+      // (out: 1 a ball can be set down here, 2 it can only pass; 0: shut off from the table, under a roof or in a part)
+      for (let c = 0; c < nx * ny; c++) if (out[c] && a[c] !== 1) out[c] = 2;
+      return out;
+    });
+    // (a square beside (x, y) is open table on floor fl: set-down ones only if `set`)
+    M.near = (x, y, fl, set) => { for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const c = M.cell(x + di * g, y + dj * g); if (c >= 0 && (set ? M.ok[fl][c] === 1 : M.ok[fl][c])) return true; } return false; };
+    return M;
+  }
+  function cfNearest(x, y, only, seen) {
+    const M = cfMap(), g = M.g, i0 = Math.max(0, Math.min(M.nx - 1, Math.floor((x - M.X0) / g))), j0 = Math.max(0, Math.min(M.ny - 1, Math.floor((y - M.Y0) / g)));
+    let best = null, bd = 1e9;
+    for (let rr = 0; rr <= 40 && !best; rr++) for (let j = j0 - rr; j <= j0 + rr; j++) for (let i = i0 - rr; i <= i0 + rr; i++) {
+      if (Math.max(Math.abs(i - i0), Math.abs(j - j0)) !== rr || i < 0 || j < 0 || i >= M.nx || j >= M.ny) continue;
+      const c = j * M.nx + i, px = M.X0 + (i + 0.5) * g, py = M.Y0 + (j + 0.5) * g, d = Math.hypot(px - x, py - y);
+      for (const fl of [0, 1]) if ((only == null || only < 0 || only === fl) && M.ok[fl][c] === 1 && d < bd && (!seen || (typeof seen === 'function' ? seen(px, py, fl) : cfSees(x, y, px, py, fl)))) { bd = d; best = [px, py, fl]; } }
+    return best;
+  }
+  // no wall of the floor between the two spots (a let-go ball's bend onto its spot passes through none)
+  // (the walls and posts the ball at (ax, ay) is touching or on are not counted: the part it came down on)
+  function cfSees(ax, ay, bx, by, fl) {
+    const x0 = Math.floor((Math.min(ax, bx) - 2) / CELL), x1 = Math.floor((Math.max(ax, bx) + 2) / CELL), y0 = Math.floor((Math.min(ay, by) - 2 - GY0) / CELL), y1 = Math.floor((Math.max(ay, by) + 2 - GY0) / CELL);
+    for (let gy = Math.max(0, y0); gy <= Math.min(GY - 1, y1); gy++) for (let gx = Math.max(0, x0); gx <= Math.min(GX - 1, x1); gx++) { const cl = GRID[gy * GX + gx];
+      for (let k = 0; k < cl.length; k++) { const s = cl[k]; if (SFL[s] >= 0 && SFL[s] !== fl) continue;
+        { let t = ((ax - SAX[s]) * SDX[s] + (ay - SAY[s]) * SDY[s]) / SL2[s]; t = t < 0 ? 0 : t > 1 ? 1 : t; if (Math.hypot(ax - SAX[s] - t * SDX[s], ay - SAY[s] - t * SDY[s]) < K.R + SRAD[s]) continue; }
+        const cx = SAX[s], cy = SAY[s], ex = SDX[s], ey = SDY[s], dx = bx - ax, dy = by - ay, d = dx * ey - dy * ex; if (Math.abs(d) < 1e-9) continue;
+        const t = ((cx - ax) * ey - (cy - ay) * ex) / d, u = ((cx - ax) * dy - (cy - ay) * dx) / d; if (t >= 0 && t <= 1 && u >= 0 && u <= 1) return false; } }
+    for (const c of CIRC) { if (c[3] === POSTUP || (c[5] >= 0 && c[5] !== fl) || Math.abs(c[1] - ay) > 120 || Math.hypot(ax - c[0], ay - c[1]) < K.R + c[2]) continue; const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1e-9; let t = ((c[0] - ax) * dx + (c[1] - ay) * dy) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t; if (Math.hypot(ax + dx * t - c[0], ay + dy * t - c[1]) < c[2]) return false; }
+    return true;
+  }
+
 
   // ---------- sensors ----------
   function crossed(ax, ay, bx, by, x0, y0, x1, y1) {
@@ -5113,7 +5480,7 @@ const SIM = (function () {
     ENG, RAMP_E2, CHUTE_E, STACK_HOLE, loxUp, STACK_UP, PIT_PIPE, HATCH_E, PIT_E,
     FP, TNK, CHUTE_ID, FEED_DOWN, PUMP, SPILLW, DRAINL, VALVE, BOLTS, VENT4, BOTTLES, FRAMES, boltLit, TGAUGES, LEAKS,
     CP, CAP, LIFE, VENTR, CLIP, VENT5, STARS, FANS, RADIO, starLit, ORB, THRUSTERS, DOCKR, dockLit, DIP, DPORT, ORBL,
-    _rules: { refill, hitBumper, hitDrop, hitStand, catchBall, catchLow, graduate, footDrain, railEnd, enterRail, completeDrill, passLane, completeDrillT, ride, loseBall, newBall, completeDrillH,
+    _rules: { refill, hitBumper, hitDrop, hitStand, catchBall, catchLow, graduate, letGo, hatchCatch, cfGround, cfMap, cfNearest, cfPlan, cfClr, footDrain, railEnd, enterRail, completeDrill, passLane, completeDrillT, ride, loseBall, newBall, completeDrillH,
       completeDrillR, staging, orbit, roomDrain, armKick, fuelRide, bankE, gaugeE, ventE, laneSetE, stepKit,
       boltHit, bottleHit, gaugeHitF, leakHit, laneSetF, feedRide, valveIn, stepKitF,
       starHit, fanHit, lifeRide, stepKitC, toClip,
@@ -5207,6 +5574,8 @@ function playEvents(w) {
     else if (snd && e === 'bump') { snd.hit('bumper', 900, w.x); snd.ding('bumper'); n++; }
     else if (snd && e === 'sling') { snd.hit('sling', 900, w.x); n++; }
     else if (snd && e === 'kick') { snd.hit('kick', 900, w.x); n++; }
+    else if (snd && e === 'letgo') { snd.hit('kick', 700, w.x); n++; }      // the centrifuge let go by the player: the cup's catch springs
+    else if (snd && e === 'clean' && snd.ding('bank')) { n++; }             // a clean launch through the hatch
     else if (snd && e === 'hit') { if (!kicked && w.hitK) { snd.hit(w.hitK, w.hitV, w.x); n++; } w.hitV = 0; }
     else if (snd && (e === 'rail')) { snd.hit('rail', 900); n++; }
     else if (snd && (e === 'door' || e === 'clank')) { snd.hit('steel', 1200, w.x); n++; }
@@ -5235,7 +5604,8 @@ function playEvents(w) {
     else if (e === 'bank') { sfx.play('finish'); n++; }
     else if (e === 'plunge') { sfx.tone(200, 0.08, 0.08, 'triangle'); n++; }
     else if (e === 'launch') { sfx.play('start'); n++; }
-    else if (e === 'holeOut') { sfx.play('thump'); n++; }
+    else if (e === 'holeOut' || e === 'letgo') { sfx.play('thump'); n++; }
+    else if (e === 'clean') { sfx.play('success'); n++; }
     else if (e === 'o2') { sfx.play('unlock'); n++; }
     else if (e === 'neck' || e === 'extra') { sfx.play('success'); n++; }
     else if (e === 'rampFail' || e === 'clank' || e === 'door') { sfx.play('land'); n++; }
@@ -6382,6 +6752,8 @@ function camClamp(cy, span, top) {
   }
   return Math.max(tp + span / 2, Math.min(bot - span / 2, cy));
 }
+// (the top camClamp keeps the view under, as it works it out when given none)
+camClamp.top = (span) => { let tp = lim().top; if (world) { const rs = SIM.STAGES[world.g.stage].rooms; tp = Math.min(tp, restCy(rs[rs.length - 1], span) - span / 2); } return tp; };
 // Where the camera rests for a ball in a room: the room's floor (in the gym,
 // the apron) at the foot of the view, a strip of the room above at its top.
 // A phone's rests with PHONE_GAP of wall between the score bar and the room's top edge, its floor over the screen's
@@ -6435,12 +6807,17 @@ function stepCamera(dt) {
     intro = null;
   }
   const cfBeat = w.g.stage === 0;      // the centrifuge's story beat is the training centre's ending
-  // (the unlit ride, w.cfLow, is no story beat: the view goes on as in play)
-  if (w.cfLow && (w.phase === 'spin' || w.phase === 'thrown')) {
+  // (2026-12-10: during the lit ride the view may rise CF_VIEW_UP over the stage's top, so the roof hatch, the let-go's
+  // target, stands below the notes; upX is how far it may, this frame)
+  const CF_VIEW_UP = 90; let upX = 0;
+  // (the unlit ride, w.cfLow, is no story beat: the view goes on as in play; nor is a ball the player let go that the hatch
+  // did not catch, falling back into the hall)
+  if ((w.cfLow && (w.phase === 'spin' || w.phase === 'thrown')) || (w.phase === 'thrown' && w.cfFly && w.cfFly.kind === 'free')) {
     target = MODE === 'mobile' ? restCy(w.room, span) : Math.min(restCy(w.room, span), w.y + span / 2 - span * 0.16);
   } else if (w.phase === 'spin' || (w.phase === 'thrown' && w.y > 120)) {
-    // the story beat: the view settles on the centrifuge and draws in a little
-    span = span0 * 0.86; target = SIM.CF.hy + 40;
+    // the story beat: the view settles on the centrifuge and draws in a little (2026-12-10: and up a little, the roof hatch the
+    // let-go's target in view below the notes, CF_VIEW_UP)
+    span = span0 * 0.86; target = SIM.CF.hy + 40 - (w.cfLow ? 0 : CF_VIEW_UP); if (!w.cfLow) upX = CF_VIEW_UP;
   } else if (w.phase === 'thrown' || (w.phase === 'won' && cfBeat)) {
     span = span0 * 0.86; target = Math.min(SIM.CF.hy, w.y);
   } else if (MODE === 'mobile') {
@@ -6456,7 +6833,7 @@ function stepCamera(dt) {
     const lead = Math.max(-160, Math.min(0, w.vy * 0.12)), by = w.y + lead;
     target = Math.min(base, by + span / 2 - span * 0.16);
   }
-  target = camClamp(target, span);
+  target = camClamp(target, span, upX ? camClamp.top(span) - upX : null);
   // a relaunch is a cut, and so is a new machine
   const cut = !camReady || (w.phase === 'ready' && lastPhase !== 'ready') || lastStage !== w.g.stage;
   lastPhase = w.phase; lastStage = w.g.stage;
@@ -6467,7 +6844,7 @@ function stepCamera(dt) {
     // the ball never leaves the view
     const m = cam.span * 0.42;
     if (w.phase === 'play' && w.y < cam.cy - m) cam.cy = w.y + m; else if (w.phase === 'play' && w.y > cam.cy + m) cam.cy = w.y - m;
-    cam.cy = camClamp(cam.cy, cam.span);
+    cam.cy = camClamp(cam.cy, cam.span, upX ? camClamp.top(cam.span) - upX : null);
   }
   // the ball waiting in the gym's plunger lane, on a phone: the view leans right just enough to show it (leanCx, read
   // off the camera as it now stands)
