@@ -133,7 +133,13 @@ const SIM = (function () {
     CF_LOW_TURNS: 0.6525, CF_LOW_SPIN: 1.2, CF_LOW_ANG: 148.8,
     DRAIN_WAIT: 0.9, SCOOP_HOLD: 1.3,
     // the gym's outlanes: a kickback at the foot of each, always ready, so an outlane is never a drain
-    KICK_V: 1020, KICK_VX: 0,
+    // (2026-12-09, the owner's note 3: THE OUTLANE KICKBACKS' OWN SPEED, KB_V. They read K.KICK_V, set here at 1020; but the
+    // capsule's docking-port kicker (2026-12-06) set K.KICK_V again lower in this same table, at 640, and the later one wins:
+    // every outlane kickback has kicked at 640 since, and every room since was built and measured at it. 1020 back is worse
+    // in every room (fixes/kb/kbmeasure.js: the hall 72 of 120 kicked balls onto a flipper or inlane, the pad 81, the gym 85,
+    // against 108-117 at 640), so KB_V keeps the 640 they have had, and K.KICK_V is the docking port's alone. KB_WEIGHT: a
+    // heavier ball is kicked harder by the square root of its weight (kickbacks, below), so it rises as high as at 1 g)
+    KB_V: 640, KICK_VX: 0, KB_WEIGHT: true,
     KB_GATE_T: 0.5,       // (trio-div, as pad-div's) a kickback's gate lets the ball it kicked back out for this long
     REPS_SET: 20,         // dumbbell hits to a set (a ring lamp every second hit); the first set is the amber drill
     // the gym ramp's mouth, half its width: a ball must cross it within this of its centre. It is the drawn mouth:
@@ -615,6 +621,9 @@ const SIM = (function () {
     // drawing's, 15 up and left of where the rope ended, clear of the sling's post and its lip), leaving it up and to the
     // right along the old exit line. Room-local; the rope's run in the gym is GP.ropeW's (joined below the room blocks)
     ropeHatch: [117, 711, 17, 22],
+    // (2026-12-09: its lid, a disc this round, hinged on the ring's left edge and standing open this many degrees, leaning out to
+    // the left; render3d draws it and the physics' post is it (THE WALLS: the lid). 13, not 15: see there)
+    ropeLid: { r: 13, open: 118 },
     // (deep under the floor until it is inside the hatch's mouth (r 17), then up out of it on the old heading, up and right)
     ropeIn: [[64, 1000, -24], [78, 960, -26], [92, 880, -28], [100, 800, -30], [103.4, 748.6, -30], [111.9, 725.1, -24], [115.3, 715.7, -14], [117, 711, 0]],
     // the two chutes, floor-level lanes up the side walls with lamps (the bubble tubes' places): the AIR LINE up the left wall
@@ -1531,7 +1540,10 @@ const SIM = (function () {
         wall(out, { kind: 'outlane', w: 5 });
         post(S(88, 766)[0], S(88, 766)[1], 5);            // the star post at the top of the inlane guide
         OUTLANES.push({ room: r, side, x: S((xw + 88) / 2, 800)[0], y: S(64, 800)[1] });
-        KICKS.push({ room: r, side, x: S(xw + 20, 0)[0], y: y0 + 906, x0: Math.min(S(xw, 0)[0], S(88, 0)[0]), x1: Math.max(S(xw, 0)[0], S(88, 0)[0]) });
+        // (2026-12-09: the pool's kicker is its drawn chrome plate, across the outlane's middle at x 52 (render3d's kickers); it
+        // fired at the wall's 20 out, x 42, where the ball came off the deflector flat and struck the star post: 61 of 120 balls
+        // came back on the right, 0 on the left with the hatch lid. From the plate's middle, 120 of 120 each side)
+        KICKS.push({ room: r, side, x: S(r === 1 && TP.poolEdge ? 52 : xw + 20, 0)[0], y: y0 + 906, x0: Math.min(S(xw, 0)[0], S(88, 0)[0]), x1: Math.max(S(xw, 0)[0], S(88, 0)[0]) });
         // over each outlane, a rubber deflector on the wall: a kicked ball strikes its underside and
         // is thrown across into the room (straight up, it would only fall back into the same outlane);
         // its top slopes down and in, so a ball from above rolls off its tip
@@ -2549,7 +2561,13 @@ const SIM = (function () {
     // bank's foot (pass 2.1's one arc over the post) threw it down into the post from anywhere in the lane (0 of 60): over
     // the outlane it stands GP.footLift (6) higher than drawn, the least that throws every ball back over the post (4: 30 of
     // 30, 3: 8 of 30), fading to the drawing's line at its nose and off the table at the right
-    KICKS.forEach((Q) => { if (Q.room === 0 && Q.side === 0) Q.x = 65; });
+    // (2026-12-10, the review of fix-notes: the gym is the easiest room, and its left kick, from 65 at the kit's 640, threw a third
+    // of its balls between the flippers: kicked that hard the ball clears the left sling's top and flies across to the gap; a
+    // little softer it strikes the sling's top and drops onto the inlane, as every other room's does. Measured on the rules
+    // test's 27 drops and 783 more (fixes/land/gymsweep.js): from 65 at 640, 67 down and 41 between the flippers of 108; from 67
+    // at 575, 798 on the inlane or a flipper of 810, 12 between, none lost. Softer than 570 it falls back into the outlane, at
+    // 67.5 it begins to; from 66.5 to 67 and 575 to 578 it holds. Its kick its own: Q.kv, read by the kickbacks below)
+    KICKS.forEach((Q) => { if (Q.room === 0 && Q.side === 0) { Q.x = 67; Q.kv = 575; } });
     GP.v31.pitW = GP.v31.pit.poly.map(([x, y]) => [x, ROOMS[0].y0 + y]);      // (THE PIT's pocket in the table's terms: a ball at rest in it is taken)
     // THE SLINGS' TOPS AS DRAWN (pass 3.1): the drawing rounds each sling's top corner at 8, its rubber's tip 26 below the corner;
     // the finishing kit's apex post (K.SLING_APEX) stands nearly at the corner, and there the right one stood across the only line
@@ -2730,7 +2748,17 @@ const SIM = (function () {
       TANK_FACE.push(...run);
       // (mark 8: the brass hatch's lid at the rope's way in stands open, leaning out to the left of the hatch from its hinge at
       // the ring's edge (x 96) to x 82, 30 high; a ball on the floor meets it as a post along its foot)
-      if (TP.ropeHatch) { const [hx, hy, , ro] = TP.ropeHatch; wall([P(hx - ro - 3, hy - 9), P(hx - ro - 3, hy + 17)], { fl: 0, draw: false, rad: 3 }); }
+      // (2026-12-09, the owner's note 3, the kickbacks: the lid's post is now the DRAWN lid where a ball's middle meets it. It stood
+      // at x 92 from y 702 to 728, 3 round: 2.5 right of the drawn plate at a ball's height and 5 lower at its foot, and the
+      // pool's left kickback throws its ball off the deflector between the lid's foot and the inlane's star post (88, 766): that
+      // gap was 30.2 for a 30 ball, and 0 of 120 kicked balls got through (each fell back and went down the drain chute to the
+      // gym). The lid, a disc TP.ropeLid.r round hinged at the ring's edge (x hx - ro + 2) and opened TP.ropeLid.open degrees,
+      // leans out over x 83-97; at a ball's centre height (K.R) its plate stands at x 89 across its chord there. With the lid
+      // 13 round (it was 15) the gap is 35.9 and every kicked ball gets out: fixes/kb/kbmeasure.js, 120 of 120 at kicks
+      // of 640 to 700, and at 15 round it was 105 of 120 at 700)
+      if (TP.ropeHatch) { const [hx, hy, , ro] = TP.ropeHatch, Ld = TP.ropeLid, a = (180 - Ld.open) * Math.PI / 180, zc = Ld.r * Math.sin(a);
+        const lx = hx - ro + 2 - K.R / Math.tan(a), hc = Math.sqrt(Math.max(0, Ld.r * Ld.r - ((K.R - zc) / Math.sin(a)) ** 2));
+        wall([P(lx, hy - hc), P(lx, hy + hc)], { fl: 0, draw: false, rad: 1.1 }); }
     } else {
     wall([P(22, 216), P(WG.x0, 216), P(WG.x0, WG.y0 + 4), P(WG.dx, WG.y1 + 10), P(WG_D, 216), P(578, 216)], { fl: 0, draw: false });
     TANK_FACE.push([WG.x0, 216], [WG.x0, WG.y0 + 4], [WG.dx, WG.y1 + 10], [WG_D, 216]); }
@@ -4737,7 +4765,16 @@ const SIM = (function () {
         const P = kbPair(w, Q.room);
         if (P) { if (!P[Q.side]) { KB[Q.room].miss(w, Q.side); return true; } P[Q.side] = 0; KB[Q.room].fire(w, Q.side); }
         w.kickT[k] = w.t; w.stats.kicks = (w.stats.kicks || 0) + 1;
-        w.x = Q.x; w.y = Q.y; w.vx = (Q.side === 0 ? 1 : -1) * K.KICK_VX * jit(w, 0.3); w.vy = -K.KICK_V * jit(w, 0.05);
+        // (2026-12-09, the owner's note 3: "when the ball enters here, the player loses the ball even when it enters for the
+        // first time". In the fuel tanks the ball weighs 1.3 (the first stage burns), and on the launch pad after liftoff too.
+        // There the kick, 640, lifted it only to y 737-750, short of the rubber deflector over the outlane (its underside is
+        // what throws a kicked ball across into the room): it went straight up, fell straight back into the same outlane, its
+        // kickback now used, and was lost; 11 of 120 balls came back (fixes/kb/kbmeasure.js). Kicked sqrt(weight) harder, a
+        // ball rises as high as at 1 g, strikes the deflector as it does in the hall and on the pad, and comes down on an
+        // inlane or a flipper. Only a heavier ball: the capsule's lighter one (0.6) keeps the kick its room was built with)
+        // (Q.kv: a kicker's own speed where its room needs one, the gym's left; Q.kvx its own sideways speed, none yet)
+        const kv = (Q.kv || K.KB_V) * (K.KB_WEIGHT ? Math.sqrt(Math.max(1, weight(w))) : 1);
+        w.x = Q.x; w.y = Q.y; w.vx = (Q.side === 0 ? 1 : -1) * (Q.kvx != null ? Q.kvx : K.KICK_VX) * jit(w, 0.3); w.vy = -kv * jit(w, 0.05);
         w.ax = w.x; w.ay = w.y; w.at = w.t; score(w, 100); ev(w, 'kick'); shot(w, 'kick');
         return true;
       }
