@@ -236,11 +236,19 @@
             gone = true; clearInterval(tick);
             const ms = 250 + Math.max(0, 2000 - (performance.now() - t0));
             set(1, ms);
-            setTimeout(() => S.classList.add('fading'), ms);
+            // the cover goes when its fade has run, not at a fixed time: on a slow phone the table's first frames hold the page
+            // just after game-ready, and a timer 600 ms on removed the cover before the fade had drawn a frame (no fade at all)
             setTimeout(() => {
-              S.remove(); removeEventListener('resize', fit); if (window.visualViewport) visualViewport.removeEventListener('resize', fit);
-              dispatchEvent(new CustomEvent('splash-done'));
-            }, ms + 600);
+              S.classList.add('fading');
+              let off = false;
+              const end = () => {
+                if (off) return; off = true;
+                S.remove(); removeEventListener('resize', fit); if (window.visualViewport) visualViewport.removeEventListener('resize', fit);
+                dispatchEvent(new CustomEvent('splash-done'));
+              };
+              S.addEventListener('transitionend', (e) => { if (e.target === S && e.propertyName === 'opacity') end(); });
+              setTimeout(end, 2500);                                  // if the fade never runs (a hidden tab)
+            }, ms);
           };
           addEventListener('game-ready', () => { ready = true; finish(); }, { once: true });
           // the label: the longest of its forms that fits the frame (DESIGN-SYSTEM 10.3)
