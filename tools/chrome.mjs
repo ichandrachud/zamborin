@@ -37,4 +37,4 @@ function guard(child) {
 // (SwiftShader), about 1.6x slower than the real Chrome these tools used to
 // drive: a 3D game is still on its loading card at 6 s. These two flags put it
 // on the Mac's GPU through Metal, the same renderer and speed as before.
-export const launch = (args, opts) => guard(spawn(CHROME, ['--enable-gpu', '--use-angle=metal', ...args], opts));
+export const launch = (args, opts) => guard(spawn(CHROME, ['--enable-gpu', '--use-angle=metal', '--mute-audio', ...args], opts));
