@@ -200,14 +200,17 @@
           const model = (t) => {                                      // where the progress is at time t
             if (b1) return END.build + (END.rest - END.build) * Math.max([0, 0.45, 0.7][Math.min(steps, 2)], creep(t - b1, POST));
             if (b0) {                                                 // the build's pace so far (once it has run a second), carried on
-              const rate = fracT - b0 > 1000 ? frac / (fracT - b0) : 0, f = Math.min(0.98, frac + rate * Math.max(0, t - fracT));
+              const rate = fracT - b0 > 1000 ? frac / (fracT - b0) : 0, f = Math.max(frac, Math.min(0.93, frac + rate * Math.max(0, t - fracT)));
               return END.files + (END.build - END.files) * f;
             }
             return END.files * Math.max(0.9 * creep(t, 5000), FILE_AT[got - 1] || 0);
           };
-          // and never slower than a pixel a second (1/184), up to just short of the part's end: a part that takes far longer
-          // than measured (a desktop under load: the shaders took 8 s, not 2.6) left the model's creep at a pixel in 3 s
-          const PACE = 1 / 184 / 1000, CAP = () => (b1 ? END.rest : b0 ? END.build : END.files) - 0.005;
+          // and never slower than 1.5 pixels a second (of 184), up to just short of the part's end: a part that takes far longer
+          // than measured (a desktop under load: the shaders took 8 s, not 2.6) left the model's creep at a pixel in 3 s, and
+          // the build's last steps, slower than its pace so far, stopped the bar at the build's end for 1.7 s (so the pace
+          // carried on stops at 93% of the build, the build's own number still counting past it, and this slow pace covers
+          // the rest: 7 pixels, about 5 s)
+          const PACE = 1.5 / 184 / 1000, CAP = () => (b1 ? END.rest : b0 ? END.build : END.files) - 0.005;
           const push = () => {
             if (gone || ready) return;
             const now = performance.now(), m = model(now + LEAD);
