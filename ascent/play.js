@@ -2561,7 +2561,13 @@ const SIM = (function () {
     // bank's foot (pass 2.1's one arc over the post) threw it down into the post from anywhere in the lane (0 of 60): over
     // the outlane it stands GP.footLift (6) higher than drawn, the least that throws every ball back over the post (4: 30 of
     // 30, 3: 8 of 30), fading to the drawing's line at its nose and off the table at the right
-    KICKS.forEach((Q) => { if (Q.room === 0 && Q.side === 0) Q.x = 65; });
+    // (2026-12-10, the review of fix-notes: the gym is the easiest room, and its left kick, from 65 at the kit's 640, threw a third
+    // of its balls between the flippers: kicked that hard the ball clears the left sling's top and flies across to the gap; a
+    // little softer it strikes the sling's top and drops onto the inlane, as every other room's does. Measured on the rules
+    // test's 27 drops and 783 more (fixes/land/gymsweep.js): from 65 at 640, 67 down and 41 between the flippers of 108; from 67
+    // at 575, 798 on the inlane or a flipper of 810, 12 between, none lost. Softer than 570 it falls back into the outlane, at
+    // 67.5 it begins to; from 66.5 to 67 and 575 to 578 it holds. Its kick its own: Q.kv, read by the kickbacks below)
+    KICKS.forEach((Q) => { if (Q.room === 0 && Q.side === 0) { Q.x = 67; Q.kv = 575; } });
     GP.v31.pitW = GP.v31.pit.poly.map(([x, y]) => [x, ROOMS[0].y0 + y]);      // (THE PIT's pocket in the table's terms: a ball at rest in it is taken)
     // THE SLINGS' TOPS AS DRAWN (pass 3.1): the drawing rounds each sling's top corner at 8, its rubber's tip 26 below the corner;
     // the finishing kit's apex post (K.SLING_APEX) stands nearly at the corner, and there the right one stood across the only line
@@ -4766,8 +4772,9 @@ const SIM = (function () {
         // kickback now used, and was lost; 11 of 120 balls came back (fixes/kb/kbmeasure.js). Kicked sqrt(weight) harder, a
         // ball rises as high as at 1 g, strikes the deflector as it does in the hall and on the pad, and comes down on an
         // inlane or a flipper. Only a heavier ball: the capsule's lighter one (0.6) keeps the kick its room was built with)
-        const kv = K.KB_V * (K.KB_WEIGHT ? Math.sqrt(Math.max(1, weight(w))) : 1);
-        w.x = Q.x; w.y = Q.y; w.vx = (Q.side === 0 ? 1 : -1) * K.KICK_VX * jit(w, 0.3); w.vy = -kv * jit(w, 0.05);
+        // (Q.kv: a kicker's own speed where its room needs one, the gym's left; Q.kvx its own sideways speed, none yet)
+        const kv = (Q.kv || K.KB_V) * (K.KB_WEIGHT ? Math.sqrt(Math.max(1, weight(w))) : 1);
+        w.x = Q.x; w.y = Q.y; w.vx = (Q.side === 0 ? 1 : -1) * (Q.kvx != null ? Q.kvx : K.KICK_VX) * jit(w, 0.3); w.vy = -kv * jit(w, 0.05);
         w.ax = w.x; w.ay = w.y; w.at = w.t; score(w, 100); ev(w, 'kick'); shot(w, 'kick');
         return true;
       }

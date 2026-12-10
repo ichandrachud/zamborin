@@ -1606,6 +1606,9 @@ if (S.DOCKR && S.CP.dramp && S.CP.dramp.land) {
 // float, the ball weighing 0.04 just after it comes up, is not in it: a ball dropped in then comes back about half the time, but
 // 1 in 160 real arrivals reach an outlane in the float; 'arrive' there drops the ball in once the room's own weight is back.
 // fixes/README.md)
+// (2026-12-10, the review of fix-notes: a ball the kick drops between the flippers is NOT saved: it drains unless the player
+// nudges. Each outlane, each case, on its own: none lost, and at least KB_SAVED of its 27 down on a flipper or an inlane or still
+// up in the room; so at most 3 between the flippers. The gym's left kick put 9 there and fails it; aimed, it puts none)
 console.log('every outlane\'s kickback brings its ball back into play');
 {
   const N = ['gym', 'pool', 'hall', 'pad', 'tanks', 'capsule'];
@@ -1640,15 +1643,17 @@ console.log('every outlane\'s kickback brings its ball back into play');
   const D = []; for (const dx of [-6, 0, 6]) for (const vy of [80, 400, 800]) for (const vx of [-60, 0, 60]) D.push([dx, vx, vy]);
   const cases = []; for (let r = 0; r < 6; r++) { cases.push([r, 'at ball start', (s) => start(r, s)]); if (r > 0) cases.push([r, r === 3 ? 'after the hall (the next stage\'s new ball)' : 'after coming up', (s) => arrive(r, s)]); if (r === 3) cases.push([r, 'after liftoff', lifted]); }
   cases.forEach(([room, when, make], ci) => {
-    const T = { back: 0, n: 0, flipper: 0, gap: 0, inPlay: 0, bad: [] }; let made = true;
+    const T = { back: 0, n: 0, flipper: 0, gap: 0, inPlay: 0, bad: [], side: [{ saved: 0, n: 0 }, { saved: 0, n: 0 }] }; let made = true;
     for (const side of [0, 1]) { let w0 = null; try { w0 = make(5 + side); } catch (e) { w0 = null; } if (!w0) { made = false; continue; }
       // (each case its own jitter: the same 27 balls into the same room at ball start and after coming up would otherwise be
       // kicked identically, and two rows of the same numbers say nothing about the second)
       D.forEach((d, i) => { let res; try { res = drop(w0, side, d, ci * 1000 + side * 100 + i); } catch (e) { res = 'threw'; }
         T.n++; if (res === 'flipper' || res === 'gap' || res === 'in play' || res === 'other outlane') T.back++; else T.bad.push(['L', 'R'][side] + ':' + res);
+        T.side[side].n++; if (res === 'flipper' || res === 'in play' || res === 'other outlane') T.side[side].saved++;
         if (res === 'flipper') T.flipper++; else if (res === 'gap') T.gap++; else if (res === 'in play') T.inPlay++; }); }
     const tally = {}; T.bad.forEach((b) => { tally[b] = (tally[b] || 0) + 1; });
-    ok(made && T.n === 2 * D.length && T.back === T.n, N[room] + ', ' + when + ': ' + T.back + ' of ' + T.n + ' balls dropped into the two outlanes are kicked back into play (' + T.flipper + ' come down on a flipper or an inlane, ' + T.gap + ' in the gap between the flippers, ' + T.inPlay + ' still up in the room)' + (T.bad.length ? '; NOT: ' + JSON.stringify(tally) : '') + (made ? '' : '; the room\'s ball could not be made'));
+    const KB_SAVED = 24, sv = T.side.map((q) => q.saved + ' of ' + q.n).join(' left, ') + ' right';
+    ok(made && T.n === 2 * D.length && T.back === T.n && T.side.every((q) => q.saved >= KB_SAVED), N[room] + ', ' + when + ': saved ' + sv + ' (at least ' + KB_SAVED + ' each; ' + T.flipper + ' come down on a flipper or an inlane, ' + T.inPlay + ' still up in the room, ' + T.gap + ' between the flippers, ' + (T.n - T.back) + ' lost)' + (T.bad.length ? '; NOT: ' + JSON.stringify(tally) : '') + (made ? '' : '; the room\'s ball could not be made'));
   });
 }
 
