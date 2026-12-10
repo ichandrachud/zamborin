@@ -98,40 +98,13 @@
   out.outlines = O.outlines();
   // the drawing's whole extent along the table (every part, the floor's strip included)
   { let lo = 1e9, hi = -1e9; sc().updateMatrixWorld(true); sc().traverse((o) => { if (!o.isMesh || !inG(o)) return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld); lo = Math.min(lo, b.min.z + 1500); hi = Math.max(hi, b.max.z + 1500); }); out.span = [+lo.toFixed(1), +hi.toFixed(1)]; }
-  // (v3, 2026-12-11) THE WAY UP DRAWN WHOLE: the rope hangs its full length from the hatch to the ROPE cup in every state, and
-  // a cradle sits in the cup. What that costs the gym's own play: every place on the gym's DECK a ball can be (a flood over the
-  // whole deck, its centre over the deck's top, clear of today's solids and of the deck's walls and posts, 14 off), and how deep
-  // the new parts stand into a ball there: v3 (the rope, its knots, the cradle, the deck's groove), against today's (the
-  // game's own rope on the same line, and the gold ring of the cup the cradle's rim replaces) and v2's (shut: its coil; open:
-  // its rope). (The rope and the ring are drawings in the game: its physics does not know them; this asks whether a ball would
-  // be seen passing through them.)
+  // (v4, 2026-12-11) THE WAY UP IS A CHANNEL: for each option, shut and open, every place on the gym's DECK a ball can be (the
+  // flood above, its centre at 95) against the channel's parts (its body, floor, rails, posts, gate): how many places it
+  // touches and how deep, beside today's rope (the game's own drawing on the old route) for scale
   {
-    const O2 = await import('/tools/vpinball/junctions-organic/organic-v2-ref.js?v=' + Date.now());
-    await O2.build(a, 'shut'); D3.v2shut = cost(tris((o) => inG(o) && hexOf(o) === 'c99a5a'));
-    await O2.build(a, 'open'); D3.v2open = cost(tris((o) => inG(o) && hexOf(o) === 'c99a5a'));
-    const v3parts = (o) => inG(o) && (flag(o, 'rope') || flag(o, 'cradle'));
-    for (const stn of ['shut', 'open', 'climb']) { await O.build(a, stn); D3['v3' + stn] = cost(tris(v3parts), mapD((o) => inG(o) && flag(o, 'groove'))); if (stn === 'shut') { D3.v3Rope = cost(tris((o) => inG(o) && flag(o, 'rope'))); D3.v3Cradle = cost(tris((o) => inG(o) && flag(o, 'cradle'))); } }
-    // the lane: how many of its places the rope touches, today and v3
-    { await O.build(a, 'shut'); const L = tris(v3parts), n3 = lane.filter(([x, y]) => near3(L, x, y, 95) > 0.8).length; D3.laneV3 = n3; }
-    // the kick-back (the game's path, the ball on the deck) against the new parts
-    { const L = tris(v3parts); D3.kick = [[124, 2292], [134.8, 2274.8], [145.7, 2259.7], [156.6, 2257.7], [167.7, 2266.2], [178.8, 2277], [189.9, 2290], [221.3, 2262.9], [200, 2283.7], [158.5, 2293], [134.2, 2306.9], [104.6, 2334.4], [76.2, 2348.7], [56, 2371.1]].map(([x, y]) => [x, y, +near3(L, x, y, 95).toFixed(1)]); }
-    // THE CRADLE'S RIDE: hauled up the game's ride from the cup to where it stops at the landing's nose (the first ride point
-    // with y < 2046) and tips the ball over it into the hatch: its basket (a ball of 16.5 round the riding ball's centre less
-    // 0.5) and its lifebuoy rim (17.5 round, 2 thick, 1.15 under the basket's centre) against today's scene and the drawing, the
-    // rope and the cradle themselves left out; beside it the game's own riding ball (15) against the same, which is what the
-    // game does today. (The first stretch the basket is coming up out of the cup's hole: in the deck there by design.)
-    { await O.build(a, 'open'); const notRC = (o) => !flag(o, 'rope') && !flag(o, 'cradle');
-      const HR = mapD((o) => notRC(o) && !(inG(o) && isOver(o))), LR = tris((o) => inG(o) && isOver(o) && notRC(o));
-      const Rp = S.ROPE; let cStop = 0; for (let s = 0; s < Rp.L; s += 2) if (S.railPos(Rp, s)[1] < 2046) { cStop = s; break; }
-      const rows = []; let deckEnd = null;
-      for (let s = 0; s <= cStop; s += 2) { const p = S.railPos(Rp, s), zc = p[2] + 14.5;
-        const ballD = Math.max(clash(HR, p[0], p[1], p[2] + 15), near3(LR, p[0], p[1], p[2] + 15)), basket = Math.max(clash(HR, p[0], p[1], zc, 16.5), near3(LR, p[0], p[1], zc, 16.5)); let rim = 0;
-        for (let k = 0; k < 24; k++) { const t = k / 24 * 2 * Math.PI, x = p[0] + 17.5 * Math.cos(t), y = p[1] + 17.5 * Math.sin(t), z = zc - 1.15; rim = Math.max(rim, clash(HR, x, y, z, 2), near3(LR, x, y, z, 2)); }
-        if (zc - 16.5 >= 80.5 && deckEnd == null) deckEnd = s;
-        rows.push([s, Math.round(p[0]), Math.round(p[1]), +p[2].toFixed(1), +ballD.toFixed(1), +basket.toFixed(1), +rim.toFixed(1)]); }
-      const after = rows.filter((r) => deckEnd != null && r[0] >= deckEnd), runs = (k) => { const R_ = []; let cur = null; for (const r of after) { if (r[k] > 0.8) { if (!cur) cur = [r[0], r[0], 0]; cur[1] = r[0]; cur[2] = Math.max(cur[2], r[k]); } else if (cur) { R_.push(cur); cur = null; } } if (cur) R_.push(cur); return R_; };
-      D3.cradleRide = { cStop, deckEnd, ballRuns: runs(4), basketRuns: runs(5), rimRuns: runs(6), worstAdded: +Math.max(0, ...after.map((r) => Math.max(r[5], r[6]) - r[4])).toFixed(1), rows: rows.filter((r, i) => i % 6 === 0 || r[5] > 0.8 || r[6] > 0.8) }; }
-    out.v3 = D3;
+    const chParts = (o) => inG(o) && flag(o, 'channel');
+    for (const opt of ['A', 'B']) for (const stn of ['shut', 'open']) { await O.build(a, opt + stn); D3[opt + stn] = cost(tris(chParts)); }
+    out.v4 = D3;
   }
   return out;
 })()

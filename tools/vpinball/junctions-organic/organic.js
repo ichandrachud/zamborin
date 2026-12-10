@@ -34,6 +34,13 @@ const ss = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
 // ---------------------------------------------------------------- the design's numbers (table terms: x across, y down the
 // table, h the height off the floor; the join at y 2000; the gym's ball today stops at y 2027, its ceiling wall at 2012)
 export const D = {
+  // (v4) THE CHANNEL, per option: its line (table x, y, the floor's height h), half-width at the mouth w0 tapering to w1 over
+  // the first `taper`. A: from the climbing ramp's lip on the deck, over the deck to the landing. B: from the pocket left of the
+  // climbing ramp (the right flipper's biggest target today), up over the deck's corner and its left side to the landing.
+  chan: {
+    A: { pts: [[221, 2302, 80.6], [214, 2266, 92], [194, 2226, 118], [158, 2186, 132], [114, 2148, 135], [78, 2108, 131], [56, 2068, 118], [50, 2044, 108], [49, 2033, 105]], w0: 34, w1: 19, taper: 90 },
+    B: { pts: [[168, 2648, 0.6], [150, 2590, 16], [130, 2520, 46], [112, 2450, 80], [98, 2390, 112], [84, 2335, 130], [66, 2270, 134], [53, 2190, 134], [49, 2110, 129], [49, 2064, 117], [49, 2033, 105]], w0: 44, w1: 19, taper: 150 },
+  },
   hatch: { x: 49, y: 1992, h: 108, r: 19, R: 25 },
   // (v3) the ball kicked back out of the ROPE cup while the way is shut: the game's own path (play.js scene 'ropeKick', stepped
   // at 60 Hz, every 0.05 s from the kick; kick.json in the organic folder): out up the deck off the medicine ball, then back
@@ -133,6 +140,10 @@ function ropeInlay(g, w, h) {
   for (let k = -2; k < 4; k++) { g.beginPath(); g.moveTo(k * w / 2, h); g.lineTo(k * w / 2 + w * 0.18, h); g.lineTo(k * w / 2 + w * 0.18 + h * 0.8, 0); g.lineTo(k * w / 2 + h * 0.8, 0); g.fill(); }
   g.fillStyle = 'rgba(255,240,205,0.55)'; g.fillRect(0, h * 0.36, w, h * 0.07); g.restore();
 }
+// (v4) the channel's floor: running-track red, a white lane line near each edge, a faint grain
+function trackLane(g, w, h) { g.fillStyle = '#C8452F'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(0,0,0,0.06)'; for (let k = 0; k < 90; k++) g.fillRect((k * 37) % w, (k * 53) % h, 1, 2);
+  g.fillStyle = '#F4EEE2'; g.fillRect(w * 0.06, 0, w * 0.07, h); g.fillRect(w * 0.87, 0, w * 0.07, h); }
+function hazardStripes(g, w, h) { g.fillStyle = '#F7F3EA'; g.fillRect(0, 0, w, h); g.fillStyle = '#D7261A'; for (let x = -h; x < w + h; x += 24) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + 12, h); g.lineTo(x + 12 + h, 0); g.lineTo(x + h, 0); g.closePath(); g.fill(); } }
 function lifeRing(g, w, h) { for (let k = 0; k < 8; k++) { g.fillStyle = k % 2 ? '#F7F3EA' : '#D7352A'; g.fillRect(k * w / 8, 0, w / 8 + 1, h); } g.fillStyle = 'rgba(0,0,0,0.12)'; g.fillRect(0, h * 0.45, w, h * 0.1); }
 // the lid: its top, shut (the pool's hatch: teal enamel, a cream roundel, a brass ring), and its underside, open (the way up:
 // the pool's aqua, a cream roundel with the red arrow pointing up the table)
@@ -179,6 +190,9 @@ function mats(scene) {
     groove: new T.MeshStandardMaterial({ color: 0x0B1630, roughness: 0.9, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
     ropeInlay: new T.MeshStandardMaterial({ map: canvas(64, 32, ropeInlay, true), roughness: 0.75, emissive: col('#FFFFFF'), emissiveMap: canvas(64, 32, ropeInlay, true), emissiveIntensity: 0.18, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
     lockRed: P('#D7352A', { clearcoat: 0.9 }),
+    hazard: P('#FFFFFF', { map: canvas(128, 32, hazardStripes, true), roughness: 0.35 }),
+    leather: P('#2456A6', { roughness: 0.48, clearcoat: 0.35, clearcoatRoughness: 0.3, metalness: 0.02 }),
+    track: P('#FFFFFF', { map: canvas(64, 256, trackLane, true), roughness: 0.62, clearcoat: 0.15, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
     lockers: P('#FFFFFF', { map: tex(lockerFront, 128 * D.lockers.n, 512), roughness: 0.3 }),
     towelA: P('#FFFFFF', { map: tex(towelA, 128, 64), roughness: 0.9, clearcoat: 0, metalness: 0 }),
     towelB: P('#FFFFFF', { map: tex(towelB, 128, 64), roughness: 0.9, clearcoat: 0, metalness: 0 }),
@@ -313,11 +327,10 @@ export function outlines() {
 const ropeAt = (A, s) => A.SIM.railPos(A.SIM.ROPE, s);
 
 // ---------------------------------------------------------------- the build
-export const STATES = {
-  carved: { carveOnly: true }, shut: { way: 0, lit: 1, kick: true }, ready: { way: 0, lit: 2 },
-  opening: { way: 0.5 }, open: { way: 1 }, climb: { way: 1, carry: 0.55, strobe: true },
-  phone: { way: 1, phoneClimb: 0.8 }, phoneshut: { way: 0, lit: 1, kick: true, phoneRail: 2 },
-};
+export const STATES = { carved: { carveOnly: true } };
+for (const o of ['A', 'B']) Object.assign(STATES, { [o + 'shut']: { opt: o, way: 0, lit: 1 }, [o + 'opening']: { opt: o, way: 0.5 }, [o + 'open']: { opt: o, way: 1 },
+  [o + 'run']: { opt: o, way: 1, strobe: true }, [o + 'phoneshut']: { opt: o, way: 0, lit: 1, phoneRail: 2 }, [o + 'phone']: { opt: o, way: 1, phoneRail: 2 } });
+Object.assign(STATES, { shut: STATES.Ashut, open: STATES.Aopen });
 export async function build(A, state) {
   const st = Object.assign({ way: 0, lit: 1, strobe: false, arrive: -1, ballAt: null, carry: 0 }, typeof state === 'string' ? STATES[state] : state || {});
   const { scene } = A.r3d.measure.three(), M = mats(scene);
@@ -402,30 +415,7 @@ export async function build(A, state) {
     const hub = new T.Mesh(new T.SphereGeometry(2.4, 16, 10), M.chrome); hub.position.y = 3.8; hub.scale.y = 0.6; lid.add(hub);
     const pin = new T.Mesh(new T.CylinderGeometry(1.7, 1.7, Hc.r * 1.2, 14), M.brass); pin.rotation.z = Math.PI / 2; hinge.add(pin);
     hinge.rotation.x = -st.way * 112 * D2R;
-    // (v3) THE ONE BLOCK: a red locking bar across the shut lid, staples on the rim either side, a brass padlock on the right
-    // staple (beside the mission lamps). Done, the padlock drops open and the bar swings up on its left staple like a barrier
-    // arm (st.way 0.5: 60 deg; open: standing up), then the lid swings up and back.
-    over(G, () => { const by = Hc.y + 1, bz = H + 6.6, x0 = Hc.x - Hc.R - 1, x1 = Hc.x + Hc.R + 1, L = x1 - x0;
-      for (const sx of [x0, x1]) { const st_ = new T.Mesh(new T.TorusGeometry(2.6, 0.9, 8, 20, Math.PI), M.chrome); st_.position.set(WX(sx), H + 2.6, WZ(by)); st_.rotation.y = Math.PI / 2; G.add(st_); }
-      const arm = new T.Group(); arm.position.set(WX(x0), bz, WZ(by)); arm.rotation.z = Math.min(1, st.way * 1.4) * 88 * D2R; G.add(arm);
-      const bar = new T.Mesh(new T.BoxGeometry(L, 2.2, 6.4), M.lockRed); bar.position.set(L / 2, 0, 0); bar.castShadow = true; arm.add(bar);
-      for (const u of [0.2, 0.5, 0.8]) { const w_ = new T.Mesh(new T.BoxGeometry(3.2, 2.4, 6.6), M.white); w_.position.set(L * u, 0, 0); arm.add(w_); }
-      for (const ex of [0, L]) { const k = new T.Mesh(new T.BoxGeometry(2.2, 6.6, 6.4), M.lockRed); k.position.set(ex, -3.3, 0); arm.add(k); }
-      // the padlock: shut, through the right staple; open, dropped on the tiles beside it, its shackle up
-      const lk = new T.Group(); G.add(lk);
-      const body = new T.Mesh(new T.RoundedBoxGeometry ? new T.RoundedBoxGeometry(11, 11, 5, 2, 1.5) : new T.BoxGeometry(11, 11, 5), M.brass); body.position.y = -5.5; body.castShadow = true; lk.add(body);
-      const key = new T.Mesh(new T.CylinderGeometry(1, 1, 0.6, 12), new T.MeshStandardMaterial({ color: 0x2A1E0C })); key.rotation.x = Math.PI / 2; key.position.set(0, -7, 2.8); lk.add(key);
-      const sh = new T.Mesh(new T.TorusGeometry(3.8, 1.2, 8, 20, Math.PI), M.chrome); sh.position.y = st.way > 0 ? 3.2 : 0; lk.add(sh);
-      if (st.way > 0) { lk.position.set(WX(x1 + 8), LD.h + 4.8, WZ(by + 6)); lk.rotation.x = -Math.PI / 2; }
-      else lk.position.set(WX(x1 + 1.5), H + 1.5, WZ(by)); });
-    // the fairlead: a brass roller let into a notch in the rim's front (the gym side), the rope running over it into the hatch;
-    // its top 3 under the riding ball's (the game's ride crosses the rim here at 114: a raised eye stood in its way, 2.4 deep)
-    { const fy = Hc.y + Hc.R - 1, rl = new T.Mesh(new T.CylinderGeometry(2.6, 2.6, 11, 16), M.brass); rl.rotation.z = Math.PI / 2; rl.position.set(WX(Hc.x - 1.5), H - 0.3, WZ(fy)); rl.castShadow = true; G.add(rl);
-      const notch = new T.Mesh(new T.BoxGeometry(12, 1, 7), new T.MeshStandardMaterial({ color: 0x0A1418, roughness: 0.9 })); notch.position.set(WX(Hc.x - 1.5), H - 0.2, WZ(fy)); G.add(notch);
-      for (const sx of [-7, 7]) { const ck = new T.Mesh(new T.CylinderGeometry(1.6, 1.6, 4, 12), M.brass); ck.position.set(WX(Hc.x - 1.5 + sx), H + 1.6, WZ(fy)); G.add(ck); } }
-    // the two mission lamps beside it on the landing (amber: passed; both green: open), and a ring of bulbs round the rim
-    const nOn = st.way > 0 ? 2 : st.lit;
-    [[90, 1986], [97, 2003]].forEach(([x, y], k) => lamp(G, M, x, y, LD.h + 0.4, 5.2, st.way > 0 ? '#5FE39A' : '#FFB43C', k < nOn));
+    // (v4: the mission lamps moved to the channel's mouth) a ring of bulbs round the rim, lit when the way is open
     for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; lamp(G, M, Hc.x + Math.cos(a) * (Hc.R + 4.5), Hc.y + Math.sin(a) * (Hc.R + 4.5), LD.h + 0.3, 1.6, st.way > 0 ? '#9FF6FF' : '#FFD9A0', st.way > 0 ? (k % 2 === 0 || st.way >= 1) : false); }
   }
   // the pool's ladder rails: two chrome grab rails arching over the hatch, from the landing's back down to its nose (the
@@ -436,79 +426,94 @@ export async function build(A, state) {
     rod(P, 2.3, M.chrome, G, 12);
     for (const p of [P[0], P[P.length - 1]]) lathe([[0, p[2] - 0.5], [4.2, p[2] - 0.5], [4.2, p[2] + 1.2], [2.6, p[2] + 2.4], [0, p[2] + 2.4]], p[0], p[1], M.chrome, G, 24);
   } });
-  // 4. THE ROPE AND THE CRADLE (v3): the rope hangs its full length in every state, from inside the hatch through the fairlead,
-  // over the landing's nose, down the left wall and along a groove in the deck (where it lies flush: a deck ball rolls over
-  // it) to the cradle in the ROPE cup. The rope IS the game's ride (SIM.ROPE, 3.4 under the riding ball's bottom), so the
-  // cradle hauled up it carries the ball exactly where the game carries it. Carried (st.carry, or the phone's ball), the rope
-  // runs from the hatch down to the cradle only: the rest is wound up.
-  // (sTop: where the ride reaches the fairlead; cStop: where the cradle stops, at the landing's nose, and tips the ball forward
-  // over it into the hatch; the ball goes on down the game's ride alone, and the cradle is let back down to the cup)
-  let sTop = 0, cStop = 0; for (let s = 0; s < A.SIM.ROPE.L; s += 2) { const y = ropeAt(A, s)[1]; if (!cStop && y < 2046) cStop = s; if (y < Hc.y + 22) { sTop = s; break; } }
-  const carryS = st.phoneClimb ? st.phoneClimb * cStop : st.carry * cStop;
-  // (the rope lies flush in its slot (THE DECK'S SLOT, below) the whole way across the deck where a deck ball can roll (below y 2262:
-  // the ball check's flood finds no deck place left of x 70 between y 2060 and 2270, behind the lowest medicine ball), then
-  // rises with the ride, its knots only where it hangs)
-  const ropeZ = (p) => p[1] > 2262 ? 79.6 : lerp(79.6, Math.max(79.6, p[2] - 3.4), ss(2262, 2244, p[1]));   // (in the slot: its inlay, flush)
-  const CR = D.cradle;
-  // the cradle: a spherical basket round the ball's lower half (its centre 0.5 under the riding ball's), a brass rim and an
-  // eye on the rim's uphill side where the rope is tied; at rest it sits in the cup, its rim level with the deck
-  const cradle = (x, y, zc, ux, uy) => over(G, () => { const g = new T.Group(); g.position.set(WX(x), zc, WZ(y)); G.add(g);
-    const th = CR.cap * D2R, n = 14, prof = [];
-    for (let i = 0; i <= n; i++) { const a = th * i / n; prof.push(new T.Vector2(CR.r * Math.sin(a), -CR.r * Math.cos(a))); }
-    for (let i = n; i >= 0; i--) { const a = th * i / n; prof.push(new T.Vector2((CR.r - 1.6) * Math.sin(a), -(CR.r - 1.6) * Math.cos(a))); }
-    const bowl = new T.Mesh(new T.LatheGeometry(prof, 40), M.cradle); bowl.castShadow = true; bowl.receiveShadow = true; g.add(bowl);
-    const rz = -CR.r * Math.cos(th), rr = CR.r * Math.sin(th);
-    // its rim a little lifebuoy (red and white, the pool's) round the basket's lip: at rest it IS the cup's ring (today's gold
-    // ring, the same size at the same height: a ball rolling past meets what it meets today), a red-and-white ring in the cup
-    // that says 'this carries the ball'; carried, it rings the ball's middle
-    const rim = new T.Mesh(new T.TorusGeometry(CR.ring, CR.tube, 12, 48), M.ring); rim.rotation.x = Math.PI / 2; rim.position.y = rz; rim.castShadow = true; g.add(rim);
-    const eye = new T.Mesh(new T.TorusGeometry(2.4, 0.9, 8, 20), M.brass); eye.position.set(ux * (CR.ring + CR.tube + 1.8), rz - 0.6, uy * (CR.ring + CR.tube + 1.8)); eye.rotation.x = Math.PI / 2;   // (lying flat: at rest it stands 1 proud of the deck at most; stood up it was 3.3 and touched 5 deck places) eye.rotation.y = -Math.atan2(uy, ux); g.add(eye);
-    g.traverse((o) => { o.userData.cradle = true; });
-    return [x + ux * (CR.ring + CR.tube + 3.6), y + uy * (CR.ring + CR.tube + 3.6), zc + rz - 0.6]; });
-  // where the cradle is and which way the rope leaves it
-  const cAt = (s) => { const p = ropeAt(A, s), q = ropeAt(A, Math.min(sTop, s + 8)); const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [p, (q[0] - p[0]) / l, (q[1] - p[1]) / l]; };
-  let eyeP;
-  if (carryS > 0.5) { const [p, ux, uy] = cAt(carryS); eyeP = cradle(p[0], p[1], p[2] + 14.5, ux, uy); ball(G, M, p[0], p[1], p[2], 1); }
-  else { const k = A.SIM.SAUCERS[A.SIM.ROPE_K], [, ux, uy] = cAt(6); eyeP = cradle(k.x, k.y, 81 + CR.r * Math.cos(CR.cap * D2R), ux, uy); }
-  over(G, () => {
-    const P = [[Hc.x - 0.5, Hc.y + 8, Hc.h - 12], [Hc.x - 1.5, Hc.y + Hc.R - 4, Hc.h + 1.6], [Hc.x - 1.5, Hc.y + Hc.R - 1, Hc.h + 2.6], [46.5, 2019, 110.6]];
-    const resting = carryS <= 0.5;
-    for (let s = sTop - 6; s > carryS + 10; s -= 5) { const p = ropeAt(A, s); if (p[1] <= 2017) continue; const z = ropeZ(p); P.push([p[0], p[1], z]); if (resting && z <= 79.7) break; }
-    if (!resting) P.push(eyeP);
-    const rm = rod(P, 2.9, M.rope, G, 10); rm.userData.rope = true;
-    // its knots, every 18 (a gym's climbing rope), clear of the fairlead and the cradle
-    const NK = []; let acc = 0; for (let i = 3; i < P.length - 1; i++) { acc += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1], P[i][2] - P[i - 1][2]); if (acc >= 18) { acc = 0; NK.push(P[i]); } }
-    for (const q of NK) { if (q[2] < 81) continue; const m = new T.Mesh(new T.SphereGeometry(4.4, 14, 10), M.rope);   // (no knots where it lies in the deck's slot)
-      m.scale.set(1, 0.85, 1); m.position.set(WX(q[0]), q[2], WZ(q[1])); m.castShadow = true; m.userData.rope = true; G.add(m); }
+  // 4. THE WAY UP (v4, 2026-12-11): A CHANNEL the ball rolls along, seen whole from the first second, from its mouth to the
+  // hatch; then (4b) the bubbles over its run under the pool's floor to the arrival lid. ONE piece: a running-track-red floor
+  // with its white lane lines, padded blue leather walls (the gym's mats), a chrome rail along each wall's top; wide at the
+  // mouth, tapering; where it runs over the deck, high enough that a deck ball passes under it (the deck's own ramp rule,
+  // RAMP_CLEAR 38), on chrome posts. LOCKED AT ITS MOUTH: a barrier gate across it (chrome bars under a red-and-white padded
+  // rail), a red lamp on its post, the room's two mission lamps beside it. Done: the gate falls flat, the lamp and the mission
+  // lamps go green, the chevrons down the channel's floor light, the hatch's lid swings open. The way stays open.
+  const CH = D.chan[st.opt || 'A'];
+  const HMg = await import('/tools/vpinball/junctions/measure2.js'), HG = HMg.hmap(scene, 0, 330, 1990, 2700, 2, (o) => !mine(o));
+  const cpts = openCurve(CH.pts, 240);
+  const cs = [0]; for (let i = 1; i < cpts.length; i++) cs.push(cs[i - 1] + Math.hypot(cpts[i][0] - cpts[i - 1][0], cpts[i][1] - cpts[i - 1][1]));
+  const cL = cs[cs.length - 1], hwAt = (s) => lerp(CH.w0, CH.w1, ss(0, CH.taper, s));
+  const tan = (i) => { const a = cpts[Math.max(0, i - 1)], b = cpts[Math.min(cpts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+  const WH = 13;   // the walls stand this far over the channel's floor
+  { // the body: one closed profile swept along the line (outer foot, wall, rounded top, inner face, floor, and back)
+    const prof = (hw) => [[-(hw + 7), -6], [-(hw + 7), WH - 2], [-(hw + 5.5), WH + 1.5], [-(hw + 2), WH + 2.5], [-hw, WH], [-hw, 0], [hw, 0], [hw, WH], [hw + 2, WH + 2.5], [hw + 5.5, WH + 1.5], [hw + 7, WH - 2], [hw + 7, -6]];
+    const np = prof(10).length, pos = [], idx = [], fpos = [], fuv = [], fidx = [];
+    cpts.forEach((p, i) => { const [tx, ty] = tan(i), nx = -ty, ny = tx, hw = hwAt(cs[i]);
+      for (const [u, h] of prof(hw)) pos.push(WX(p[0] + nx * u), p[2] + h, WZ(p[1] + ny * u));
+      for (const u of [-hw, hw]) { fpos.push(WX(p[0] + nx * u), p[2] + 0.25, WZ(p[1] + ny * u)); fuv.push(u < 0 ? 0 : 1, cs[i] / 24); } });
+    for (let i = 1; i < cpts.length; i++) { for (let k = 0; k < np; k++) { const a = (i - 1) * np + k, b = (i - 1) * np + (k + 1) % np, c = i * np + k, d = i * np + (k + 1) % np; idx.push(a, c, b, b, c, d); }
+      const f = (i - 1) * 2; fidx.push(f, f + 2, f + 1, f + 1, f + 2, f + 3); }
+    // the end caps (the mouth's and the top's), so no edge is open
+    for (const i of [0, cpts.length - 1]) { const o = pos.length / 3, [tx, ty] = tan(i), p = cpts[i]; pos.push(WX(p[0]), p[2] + 2, WZ(p[1])); for (let k = 0; k < np; k++) idx.push(o, i * np + k, i * np + (k + 1) % np); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const body = new T.Mesh(g, M.leather); body.material.side = T.DoubleSide; body.castShadow = true; body.receiveShadow = true; body.userData.channel = true; G.add(body);
+    const fg = new T.BufferGeometry(); fg.setAttribute('position', new T.Float32BufferAttribute(fpos, 3)); fg.setAttribute('uv', new T.Float32BufferAttribute(fuv, 2)); fg.setIndex(fidx); fg.computeVertexNormals();
+    const fl = new T.Mesh(fg, M.track); fl.material.side = T.DoubleSide; fl.receiveShadow = true; fl.userData.channel = true; G.add(fl);
+    // a chrome rail along each wall's top
+    for (const sd of [-1, 1]) rod(cpts.map((p, i) => { const [tx, ty] = tan(i), hw = hwAt(cs[i]) + 3.6; return [p[0] - ty * hw * sd, p[1] + tx * hw * sd, p[2] + WH + 3]; }), 1.4, M.chrome, G, 8).userData.channel = true;
+    // its posts, every ~55, where it stands clear of what is under it
+    for (let s = 30; s < cL - 20; s += 55) { const i = cs.findIndex((v) => v >= s), p = cpts[i], gz = HG.at(p[0], p[1]); if (p[2] - 6 - gz < 8 || gz > 60) continue;   // (over the deck it is carried from the left wall: no post where a deck ball rolls)
+      const [tx, ty] = tan(i), hw = hwAt(s);
+      for (const sd of [-1, 1]) { const x = p[0] - ty * (hw + 3.5) * sd, y = p[1] + tx * (hw + 3.5) * sd, g0 = HG.at(x, y);
+        if (p[2] - 6 - g0 < 8) continue; const m = new T.Mesh(new T.CylinderGeometry(1.9, 2.3, p[2] - 6 - g0, 12), M.chrome); m.position.set(WX(x), (p[2] - 6 + g0) / 2, WZ(y)); m.castShadow = true; m.userData.channel = true; G.add(m);
+        lathe([[0, g0], [3.6, g0], [3.6, g0 + 1.2], [2.4, g0 + 2.2], [0, g0 + 2.2]], x, y, M.chrome, G, 16); } }
+    // the chevrons down its floor, pointing up the channel: painted (shut), lit (open)
+    const on = st.way >= 1;
+    for (let s = 34; s < cL - 18; s += 30) { const i = cs.findIndex((v) => v >= s), p = cpts[i], [tx, ty] = tan(i), a = Math.atan2(ty, tx);
+      const cg = new T.BufferGeometry(); cg.setAttribute('position', new T.Float32BufferAttribute([-5, -7, 0, -1, -7, 0, 6, 0, 0, 2, 0, 0, -1, 7, 0, -5, 7, 0], 3)); cg.setIndex([0, 1, 2, 0, 2, 3, 3, 2, 4, 3, 4, 5]); cg.computeVertexNormals();
+      const m = new T.Mesh(cg, on ? new T.MeshBasicMaterial({ color: col('#FFE9A6'), toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }) : new T.MeshStandardMaterial({ color: 0xE9D9C4, roughness: 0.6, transparent: true, opacity: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+      m.rotation.x = -Math.PI / 2; m.rotation.z = -a; m.position.set(WX(p[0]), p[2] + 0.6, WZ(p[1])); m.renderOrder = 4; G.add(m);
+      if (on) { const gl = new T.Mesh(new T.PlaneGeometry(26, 26), M.glow('#FFD27A', 0.5)); gl.rotation.x = -Math.PI / 2; gl.position.set(WX(p[0]), p[2] + 1.2, WZ(p[1])); gl.renderOrder = 6; G.add(gl); } }
+  }
+  // THE LOCK at the mouth: a barrier gate, hinged at the floor along the mouth; shut it stands across the channel, done it
+  // falls flat (st.way 0.5: half down) outward toward the player
+  over(G, () => { const p = cpts[2], [tx, ty] = tan(2), hw = hwAt(cs[2]), a = Math.atan2(ty, tx), H = 38, on = st.way > 0;
+    const base = new T.Group(); base.position.set(WX(p[0]), p[2], WZ(p[1])); base.rotation.y = -a - Math.PI / 2; G.add(base);   // (local x across the mouth, local z down toward the player)
+    const gate = new T.Group(); base.add(gate); gate.scale.setScalar(1.25); gate.rotation.x = lerp(-48, 88, Math.min(1, st.way)) * D2R;   // (shut it leans back up the channel, its face to the player's eye; done it falls flat toward the player)
+    const span = 2 * hw - 1;
+    const bar = new T.Mesh(new T.CylinderGeometry(4, 4, span, 18), M.lockRed); bar.rotation.z = Math.PI / 2; bar.position.y = H; bar.castShadow = true; gate.add(bar);
+    for (const u of [-0.33, 0, 0.33]) { const wb = new T.Mesh(new T.CylinderGeometry(4.15, 4.15, span * 0.12, 18), M.white); wb.rotation.z = Math.PI / 2; wb.position.set(u * span, H, 0); gate.add(wb); }
+    const nb = Math.max(4, Math.round(span / 9));
+    for (let k = 0; k < nb; k++) { const x = -span / 2 + span * (k + 0.5) / nb, b = new T.Mesh(new T.CylinderGeometry(1.8, 1.8, H, 10), M.chrome); b.position.set(x, H / 2, 0); b.castShadow = true; gate.add(b); }
+    { const bd = new T.Mesh(new T.BoxGeometry(span, 15, 2.4), [M.chrome, M.chrome, M.chrome, M.chrome, M.hazard, M.hazard]); bd.position.set(0, H - 12, 0.5); bd.castShadow = true; gate.add(bd); }
+    const foot = new T.Mesh(new T.CylinderGeometry(1.6, 1.6, span, 12), M.chrome); foot.rotation.z = Math.PI / 2; foot.position.y = 1.2; gate.add(foot);
+    // its two posts, on the walls' tops, and the lamp on the left one: red shut, green open
+    for (const sd of [-1, 1]) { const po = new T.Mesh(new T.CylinderGeometry(2.4, 2.8, H + 8, 14), M.chrome); po.position.set(sd * (hw + 3.6), (H + 8) / 2, 0); po.castShadow = true; base.add(po); }
+    const lc = on ? '#3EE07A' : '#FF2A1A';
+    const lampM = new T.Mesh(new T.SphereGeometry(9, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), new T.MeshBasicMaterial({ color: col(lc), toneMapped: false })); lampM.position.set(-(hw + 3.6), H + 8, 0); base.add(lampM);
+    const gl = new T.Mesh(new T.PlaneGeometry(130, 130), M.glow(lc, 1)); gl.position.set(-(hw + 3.6), H + 12, 2); gl.lookAt(new T.Vector3(-(hw + 3.6), H + 112, 60)); gl.renderOrder = 7; base.add(gl);
+    // the padlock, the plainest lock there is: hung on the gate's middle shut; done, it lies open on the floor beside the mouth
+    { const lk = new T.Group(); const body = new T.Mesh(T.RoundedBoxGeometry ? new T.RoundedBoxGeometry(22, 20, 7, 2, 2.5) : new T.BoxGeometry(22, 20, 7), M.brass); body.castShadow = true; lk.add(body);
+      const kh = new T.Mesh(new T.CylinderGeometry(1.4, 1.4, 0.8, 12), new T.MeshStandardMaterial({ color: 0x2A1E0C })); kh.rotation.x = Math.PI / 2; kh.position.set(0, -1.5, 3.2); lk.add(kh);
+      const sh = new T.Mesh(new T.TorusGeometry(7, 2.2, 10, 24, Math.PI), M.chrome); sh.position.y = on ? 15 : 10; lk.add(sh);
+      if (!on) { lk.position.set(0, H - 14, 6); gate.add(lk); } else { lk.position.set(hw + 16, 3.5, -10); lk.rotation.x = -Math.PI / 2; base.add(lk); } }
+    const cap = new T.Mesh(new T.CylinderGeometry(9.4, 9.4, 1.6, 20), M.chrome); cap.position.set(-(hw + 3.6), H + 8, 0); base.add(cap);
+    // the shot's arrow, an insert in the floor in front of the mouth pointing into it (red shut, green open, glowing)
+    { const ag = new T.BufferGeometry(); ag.setAttribute('position', new T.Float32BufferAttribute([0, 0, -16, -13, 0, 12, 13, 0, 12], 3)); ag.setIndex([0, 1, 2]); ag.computeVertexNormals();
+      const am = new T.Mesh(ag, new T.MeshBasicMaterial({ color: col(on ? '#3EE07A' : '#FF3B22'), toneMapped: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+      const ax = p[0] - tx * 34, ay = p[1] - ty * 34; am.position.set(WX(ax), HG.at(ax, ay) + 0.4, WZ(ay)); am.rotation.y = -a - Math.PI / 2; am.renderOrder = 4; G.add(am);
+      const ag2 = new T.Mesh(new T.PlaneGeometry(70, 70), M.glow(on ? '#3EE07A' : '#FF3B22', 0.55)); ag2.rotation.x = -Math.PI / 2; ag2.position.set(WX(ax), HG.at(ax, ay) + 1, WZ(ay)); ag2.renderOrder = 6; G.add(ag2); }
+    // the room's two mission lamps beside the mouth (amber: passed; green: open)
+    const nOn = on ? 2 : st.lit;
+    for (let k = 0; k < 2; k++) { const lx = p[0] + (-ty) * (hw + 17 + k * 15) + tx * -6, ly = p[1] + tx * (hw + 17 + k * 15) + ty * -6; lamp(G, M, lx, ly, HG.at(lx, ly) + 0.5, 6.5, on ? '#5FE39A' : '#FFB43C', k < nOn); }
   });
-  // THE DECK'S SLOT, from the cup's ring to where the rope lifts off the deck behind the lowest medicine ball (where no deck ball
-  // reaches): at rest the rope lies in it flush, drawn as the game draws its deck inserts (a twisted cord between two dark
-  // edges, pulled toward the eye: a 3D rope sunk to the deck's level vanished under the deck's own offset art); carried, the
-  // rope is wound up out of it and the slot is empty and dark
-  { const Q = [], k0 = A.SIM.SAUCERS[A.SIM.ROPE_K]; for (let s = 4; s < sTop; s += 3) { const p = ropeAt(A, s); if (ropeZ(p) > 80.2) break; if (Math.hypot(p[0] - k0.x, p[1] - k0.y) > CR.ring + CR.tube) Q.push([p[0], p[1]]); }
-    if (Q.length > 2) { const pos = [], uv = [], idx = []; let L = 0; Q.forEach((q, i) => { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(Q.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l;
-        if (i) L += Math.hypot(q[0] - Q[i - 1][0], q[1] - Q[i - 1][1]);
-        for (const sd of [-1, 1]) { pos.push(WX(q[0] + nx * 4.4 * sd), 80.12, WZ(q[1] + ny * 4.4 * sd)); uv.push(L / 10, sd < 0 ? 0 : 1); } if (i) { const k = 2 * i; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); } });
-      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-      const m = new T.Mesh(g, carryS <= 0.5 ? M.ropeInlay : M.groove); m.receiveShadow = true; m.renderOrder = 3; m.userData.groove = true; G.add(m); } }
+  if (st.strobe) { [0.08, 0.22, 0.36, 0.5, 0.64, 0.78, 0.92].forEach((f, i) => { const s = f * cL, i_ = cs.findIndex((v) => v >= s), p = cpts[i_]; ball(G, M, p[0], p[1], p[2], 0.16 + 0.5 * i / 7); }); }
+  const sTop = (() => { for (let s = 0; s < A.SIM.ROPE.L; s += 2) if (ropeAt(A, s)[1] < Hc.y + 22) return s; return 0; })();
   // 4b. THE ROUTE UNDER THE POOL'S FLOOR (v3): a row of round glass bubbles set flush in the pool's floor over the rope's run
   // from the hatch to the arrival lid (dim glass shut; lit aqua, open)
   // (each set into whatever top it passes under: the pool's floor, the left flipper house's art top at 36, the KICK sling's)
   { const HM = await import('/tools/vpinball/junctions/measure2.js'), HB = HM.hmap(scene, 40, 200, 1690, 1960, 1, (o) => !mine(o)), PL = closedCurve(D.landing.pts, 48);
-    let last = -1e9; for (let s = sTop + 40; s < A.SIM.ROPE.L - 20; s += 2) { const p = ropeAt(A, s); if (inPoly(PL, p[0], p[1]) || Math.hypot(p[0] - 117, p[1] - 1711) < 24 || s - last < 26) continue; last = s;
+    let last = -1e9; for (let s = sTop + 40; s < A.SIM.ROPE.L - 20; s += 2) { const p = ropeAt(A, s); if (inPoly(PL, p[0], p[1]) || Math.hypot(p[0] - 117, p[1] - 1711) < 24 || s - last < 15) continue; last = s;
       const zt = HB.at(p[0], p[1]); if (zt > 40) continue; const z = zt + 0.35, on = st.way > 0;
-      const m = new T.Mesh(new T.CircleGeometry(3.8, 28), on ? new T.MeshBasicMaterial({ color: col('#B8FBFF'), toneMapped: false }) : new T.MeshStandardMaterial({ color: 0x245A68, roughness: 0.1, envMap: M.env, envMapIntensity: 1.4 }));
+      const m = new T.Mesh(new T.CircleGeometry(5.6, 28), on ? new T.MeshBasicMaterial({ color: col('#B8FBFF'), toneMapped: false }) : new T.MeshStandardMaterial({ color: 0x2E8FA4, emissive: col('#1E6E80'), emissiveIntensity: 0.5, roughness: 0.1, envMap: M.env, envMapIntensity: 1.4 }));
       m.rotation.x = -Math.PI / 2; m.position.set(WX(p[0]), z, WZ(p[1])); m.renderOrder = 5; G.add(m);
-      const rg = new T.Mesh(new T.TorusGeometry(4.3, 0.6, 6, 28), M.brass); rg.rotation.x = Math.PI / 2; rg.position.set(WX(p[0]), zt + 0.05, WZ(p[1])); G.add(rg);   // (flush: 0.65 proud at most)
+      const rg = new T.Mesh(new T.TorusGeometry(6.1, 0.7, 6, 28), M.brass); rg.rotation.x = Math.PI / 2; rg.position.set(WX(p[0]), zt + 0.05, WZ(p[1])); G.add(rg);   // (flush: 0.65 proud at most)
       if (on) { const gl = new T.Mesh(new T.PlaneGeometry(20, 20), M.glow('#7FE8F0', 0.45)); gl.rotation.x = -Math.PI / 2; gl.position.set(WX(p[0]), z + 0.6, WZ(p[1])); gl.renderOrder = 6; G.add(gl); } } }
-  // the ball's whole trip up (open): from the cup up the wall to the hatch, a strobe, the newest the brightest
-  // (and the last: tipped over the landing's nose into the hatch)
-  if (st.strobe) { const ss_ = [0.04, 0.17, 0.3, 0.43, 0.69, 0.82, 0.95].map((f) => f * cStop).concat([cStop + 50]); ss_.forEach((s, i) => { const p = ropeAt(A, s); ball(G, M, p[0], p[1], p[2], 0.14 + 0.36 * i / ss_.length); }); }
-  // shut: the ball kicked back out of the cup up the deck (the game's own path, D.kickPath), a strobe fading out
-  if (st.kick) D.kickPath.forEach(([x, y], i) => { if (i % 2 === 0) ball(G, M, x, y, 80, 0.62 - 0.1 * i); });
-  if (st.phoneClimb) window.__junction = { S: { camRail: [A.SIM.RAILS.indexOf(A.SIM.ROPE), carryS] } };
-  // (the phone, shut: its camera led by a ball at the ROPE cup, as play does when the ball is up there (play.js target = w.y);
-  // the ball itself is not drawn: the kick-back strobe is)
   if (st.phoneRail != null) window.__junction = { S: { camRail: [A.SIM.RAILS.indexOf(A.SIM.ROPE), st.phoneRail] } };
 
   // 5. THE LOCKERS (the gym's), three, at an angle on the blue deck: red enamel, louvres, numbers, a chrome handle each,
