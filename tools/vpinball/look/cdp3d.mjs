@@ -10,7 +10,7 @@ const PORT = 9400 + Math.floor(Math.random() * 400);
 const SP = path.dirname(new URL(import.meta.url).pathname);
 const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'ascent-cdp-'));   // (the browser profile in the system temp folder: nothing lands in the repo)
 const gpu = process.argv.includes('--nogpu') ? ['--disable-gpu'] : ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'];
-const proc = spawn(CH, ['--headless', ...gpu, `--remote-debugging-port=${PORT}`, `--user-data-dir=${prof}`, '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required', 'about:blank'], { stdio: 'ignore' });
+const proc = spawn(CH, ['--headless', '--mute-audio', ...gpu, `--remote-debugging-port=${PORT}`, `--user-data-dir=${prof}`, '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required', 'about:blank'], { stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let wsUrl = null;
 for (let i = 0; i < 60 && !wsUrl; i++) {
