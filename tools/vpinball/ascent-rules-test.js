@@ -44,6 +44,8 @@ if (BREAK && process.env.RULES_BREAK !== 'div') {
   K.FEED_CURVE = false;
   // (2026-12-06, capsule pass 7) the docking chute's last drop straight down to its end again, as before its run-out
   if (S.DOCKR) { const r = S.DOCKR; for (let i = 0; i < r.n; i++) if (r.L - r.S[i] < 40) r.Z[i] = Math.max(r.Z[i], 38 * (r.L - r.S[i]) / 40); }
+  // (2026-12-10) no trapdoors: a second outlane ball is lost at the kicker, unseen, as before
+  K.TRAPDOOR = false;
   K.ROCKET_DOOR = false; K.G_BURN = 1; K.G_FLOAT = 1; K.G_UPPER = 1; K.R_HITS = 0; S.STANDS[S.STARS[0]][7] = 'gone';
   // the engines' rules kit: no ball save, pumps that never spin, no window for the second arm, a fuel line that never
   // counts, a ladder and a multiplier and levels that fall at once, no combo, no skill shot, vents never lit, the gauges
@@ -1694,6 +1696,76 @@ console.log('every outlane\'s kickback brings its ball back into play');
     const KB_SAVED = 24, sv = T.side.map((q) => q.saved + ' of ' + q.n).join(' left, ') + ' right';
     ok(made && T.n === 2 * D.length && T.back === T.n && T.side.every((q) => q.saved >= KB_SAVED), N[room] + ', ' + when + ': saved ' + sv + ' (at least ' + KB_SAVED + ' each; ' + T.flipper + ' come down on a flipper or an inlane, ' + T.inPlay + ' still up in the room, ' + T.gap + ' between the flippers, ' + (T.n - T.back) + ' lost)' + (T.bad.length ? '; NOT: ' + JSON.stringify(tally) : '') + (made ? '' : '; the room\'s ball could not be made'));
   });
+}
+
+console.log('trapdoors');
+{ // THE TRAPDOORS (2026-12-10, the owner's note 2: a second outlane ball "disappears ... nothing is physically different there").
+  // In every room, each side, eight balls down the outlane (sideways -15 to +20): with its kickback lit, each rolls over the shut
+  // trapdoor and is kicked; with it used, each drops through the open trapdoor, SEEN: taken with its middle over the hole, and
+  // all the way under the floor (its top under it) before it is gone, never through the floor round the hole on the way (where
+  // its body crosses the floor, that circle lies inside the hole); then it goes where that room's drain sends a ball: the tank's
+  // falls into the gym, the gym's and the rocket's are lost. The trapdoor stands open while its kickback is used, and a kickback
+  // lit again shuts it. The hall's kickbacks are always lit: its trapdoors never open, and two balls in a row are both kicked.
+  const TR = S.TRAPS || [], KEY = ['kickG', 'tkick', null, 'kick', 'kick', 'kick'], OFF = !K.TRAPDOOR || !S.trapOpen;
+  let n = 0, over = 0, through = 0, seen = 0, where = 0, shut = 0, hall = 0, nh = 0; const bad = [];
+  S.KICKS.forEach((Q, k) => {
+    const room = Q.room, y0 = S.ROOMS[room].y0, T = TR[k], key = KEY[room], x = (Q.x0 + Q.x1) / 2, nm = ['gym', 'tank', 'hall', 'pad', 'tanks', 'capsule'][room] + (Q.side ? ' R' : ' L');
+    for (let seed = 1; seed <= 8; seed++) {
+      const vx = (seed % 8 - 3) * 5;
+      if (!key) { // the hall: two balls in a row down its outlane, both kicked, the trapdoor never open
+        nh++; let kicked = 0, opened = false;
+        for (let b = 0; b < 2; b++) { const w = at(x, y0 + 780, vx, 120, seed + 10 * b); if (b) w.kickT = w.kickT && w.kickT.map(() => -9); run(w, 3, (q) => { if (!OFF && S.trapOpen(q, k)) opened = true; return q.stats.kicks > 0 || q.phase !== 'play'; }); if (w.stats.kicks && !w.stats.trapDrops) kicked++; }
+        if (kicked === 2 && !opened && T) hall++; else bad.push(nm + ' kicked ' + kicked + (opened ? ' opened' : ''));
+        continue;
+      }
+      n++;
+      { const w = at(x, y0 + 780, vx, 120, seed); w.g[key] = [1, 1]; run(w, 3, (q) => q.stats.kicks > 0 || q.phase !== 'play'); if (w.stats.kicks && !w.stats.trapDrops) over++; else bad.push(nm + ' lit: not kicked'); }
+      const w = at(x, y0 + 780, vx, 120, seed); w.g[key] = [1, 1]; w.g[key][Q.side] = 0;
+      let taken = false, inHole = true, minZ = 0, openAt = false;
+      run(w, 5, (q) => {
+        if (T && q.trap === k) {
+          if (!taken) { taken = true; openAt = !OFF && S.trapOpen(q, k); if (q.x < T.x0 || q.x > T.x1 || q.y < T.y0 || q.y > T.y1) inHole = false; }
+          const zc = (q.z || 0) + K.R, rf = zc < K.R ? Math.sqrt(Math.max(0, K.R * K.R - zc * zc)) : 0;      // (its body's circle where it crosses the floor)
+          if (zc < K.R && (q.x - rf < T.x0 - 0.5 || q.x + rf > T.x1 + 0.5 || q.y - rf < T.y0 - 0.5 || q.y + rf > T.y1 + 0.5)) inHole = false;
+          minZ = Math.min(minZ, q.z || 0);
+        }
+        return q.phase !== 'play' || (T && T.below >= 0 && q.room === T.below && q.rail < 0 && q.trap < 0);      // (out of the pipe under the floor)
+      });
+      if (taken && w.stats.trapDrops === 1 && !w.stats.kicks) through++; else bad.push(nm + ' used: ' + (taken ? 'taken' : 'not taken') + ', kicks ' + (w.stats.kicks || 0));
+      if (taken && inHole && minZ <= -2 * K.R) seen++; else if (taken) bad.push(nm + ' unseen (in hole ' + inHole + ', down to ' + minZ.toFixed(1) + ')');
+      const fell = T && T.below >= 0 ? w.phase === 'play' && w.room === T.below && w.stats.trapFalls === 1 : w.phase === 'drain' && w.g.balls === K.BALLS - 1;
+      if (taken && fell) where++; else if (taken) bad.push(nm + ' went to room ' + w.room + ' ' + w.phase);
+      w.g[key][Q.side] = 1; if (openAt && !S.trapOpen(w, k)) shut++;
+    }
+  });
+  ok(n === 80 && over === n && through === n && seen === n && where === n && shut === n && nh === 16 && hall === nh,
+    'the trapdoors: lit, every outlane ball rolls over the shut trapdoor and is kicked (' + over + ' of ' + n + '); used, every one drops through the open trapdoor (' + through + '), seen over the hole and all the way under the floor (' + seen + '), and goes where its room\'s drain sends a ball (' + where + '); relit, it shuts (' + shut + '); the hall\'s never open, two balls in a row kicked (' + hall + ' of ' + nh + ')' + (bad.length ? ': ' + bad.slice(0, 4).join('; ') : ''));
+}
+
+{ // ROUND THE TRAPDOORS, nothing stuck: balls dropped all round each trapdoor (in its outlane from 80 above the hole to 40 below,
+  // wherever a ball stands clear of every wall and post on the floor; seeded, any way at up to 500), half with its kickback lit
+  // (the trapdoor shut), half used (open): every one leaves within 8 s (taken through the trapdoor, kicked back into the room,
+  // or out of the lane), none nudged as stuck, and none taken through a SHUT trapdoor
+  const TR = S.TRAPS || [], KEY = ['kickG', 'tkick', null, 'kick', 'kick', 'kick'];
+  const clear = (x, y) => S.SEG.every((g) => { if (g[7] === 1) return true; const dx = g[2] - g[0], dy = g[3] - g[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - g[0]) * dx + (y - g[1]) * dy) / l2)); return Math.hypot(x - g[0] - t * dx, y - g[1] - t * dy) > K.R + (g[6] || 0) + 1; })
+    && S.CIRC.every((c) => c[5] === 1 || Math.hypot(x - c[0], y - c[1]) > K.R + c[2] + 1);
+  let seed = 11; const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
+  let n = 0, left = 0, nudge = 0, shutTaken = 0, taken = 0, nOpen = 0; const bad = [];
+  S.KICKS.forEach((Q, k) => {
+    const T = TR[k], key = KEY[Q.room], nm = ['gym', 'tank', 'hall', 'pad', 'tanks', 'capsule'][Q.room] + (Q.side ? ' R' : ' L');
+    if (!T) { bad.push(nm + ': no trapdoor'); return; }
+    for (let i = 0, m = 0; i < 2000 && m < 24; i++) {
+      const x = Q.x0 + rnd() * (Q.x1 - Q.x0), y = T.y0 - 80 + rnd() * (T.y1 - T.y0 + 120); if (!clear(x, y)) continue;
+      const a = rnd() * 2 * Math.PI, v = rnd() * 500, open = key && (m & 1); m++; n++;
+      const w = at(x, y, Math.cos(a) * v, Math.sin(a) * v, 100 + i); if (key) { w.g[key] = [1, 1]; if (open) { w.g[key][Q.side] = 0; nOpen++; } }
+      let gone = false, inTrap = false;
+      // (taken through the trapdoor, it has left once it is out of the hole and the pipe under the floor: lost, or let out below)
+      run(w, 8, (q) => { if (q.trap >= 0) inTrap = true; gone = q.trap < 0 && q.rail < 0 && (inTrap || q.stats.kicks > 0 || q.room !== Q.room || Math.abs(q.y - T.cy) > 160 || Math.abs(q.x - T.cx) > 90); return gone; });
+      if (gone || w.phase !== 'play') left++; else bad.push(nm + ' at ' + Math.round(x) + ',' + Math.round(y) + (open ? ' open' : ' shut') + ': still there');
+      nudge += w.stats.nudges || 0; if (inTrap && !open) { shutTaken++; bad.push(nm + ' taken while shut'); } if (inTrap) taken++;
+    }
+  });
+  ok(n === 12 * 24 && left === n && nudge === 0 && shutTaken === 0 && taken > 0, 'round the trapdoors: ' + n + ' balls dropped round them, any way, all ' + left + ' leave (' + taken + ' of the ' + nOpen + ' with it open through it), none stuck (nudges ' + nudge + '), none through a shut one (' + shutTaken + ')' + (bad.length ? ': ' + bad.slice(0, 4).join('; ') : ''));
 }
 
 console.log('height');

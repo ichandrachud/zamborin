@@ -161,6 +161,14 @@ const SIM = (function () {
     // heavier ball is kicked harder by the square root of its weight (kickbacks, below), so it rises as high as at 1 g)
     KB_V: 640, KICK_VX: 0, KB_WEIGHT: true,
     KB_GATE_T: 0.5,       // (trio-div, as pad-div's) a kickback's gate lets the ball it kicked back out for this long
+    // THE TRAPDOORS (2026-12-10, the owner's note 2: "when it goes the second time the ball disappears. that is odd, because
+    // nothing is physically different there ... Perhaps we can have a trapdoor to the previous room that opens after the first
+    // save"). In each outlane's floor, just above the kicker, a trapdoor: shut while that kickback is ready (the ball rolls over
+    // it to the kicker), open once it is used. A ball that then comes down the outlane drops through it (TRAP_SINK s, seen),
+    // and goes where that room's centre drain sends a ball: the tank's under the floor (TRAP_V) to its drain's chute and into
+    // the gym; the gym's and the rocket's, the drain. TRAP_Y: the hole's top and foot, down the room. ?trapdoor=0 (and
+    // TRAPDOOR false): as before
+    TRAPDOOR: true, TRAP_Y: [866, 906], TRAP_SINK: 0.32, TRAP_V: 420,
     REPS_SET: 20,         // dumbbell hits to a set (a ring lamp every second hit); the first set is the amber drill
     // the gym ramp's mouth, half its width: a ball must cross it within this of its centre. It is the drawn mouth:
     // at 20 its posts stood 14 inside the walls the player sees, and the shot from a cradle had a 12 ms window (61%
@@ -1412,6 +1420,7 @@ const SIM = (function () {
     GP.ropeW = gym.concat([[e[0], e[1] - 2, TP.ropeIn[0][2]]], TP.ropeIn.map(([x, ly, z]) => [x, ly - 1000, z])); }
   if (typeof process !== 'undefined' && process.env && process.env.ASCENT_HP) Object.assign(HP, JSON.parse(process.env.ASCENT_HP));
   if (typeof process !== 'undefined' && process.env && process.env.ASCENT_K) Object.assign(K, JSON.parse(process.env.ASCENT_K));
+  if (typeof location !== 'undefined' && location.search && /[?&]trapdoor=0(&|$)/.test(location.search)) K.TRAPDOOR = false;      // (the trapdoors off: K.TRAPDOOR)
   // THE GYM REBUILT (pass 3.1): the division's parts where the drawing put them. The ramp, the ladder, the rope and the track
   // are the drawing's rails; the rope runs from the cup up the wall to the hatch, then on as before into the tank (its last
   // stretch, from (70, -22) on, unchanged: the tank's own). The vault bank's back is the drawing's cushion; the T O P lanes 24
@@ -2505,6 +2514,30 @@ const SIM = (function () {
   // into the right inlane (a free kick out of the 11-wide mouth met the sling's top and went anywhere: swept, no angle and speed
   // came down on a flipper more than 6 times in 10)
   const PIT_OUT = GP.v31 ? rail({ name: 'pitOut', fl0: 0, fl1: 0, noSkirt: true, pts: G0([[GP.v31.pit.saucer[0], GP.v31.pit.saucer[1], 0], [520, 636, 0], [505, 662, 0], [491, 686, 0], [481.5, 706, 0], [478.5, 722, 0], [478, 738, 0]]) }) : null;
+  // THE TRAPDOORS (2026-12-10, the owner's note 2; K.TRAPDOOR): one in each outlane's floor, just above its kicker, the width of
+  // the drawn lane less 5 (34, the pool's 40; the ball is 30) and TRAP_Y long. A trapdoor takes the ball where the drain
+  // between that room's flippers takes it: in the tank and the hall, a fall to the room below; in the gym (the machine's foot)
+  // and in the rocket's three rooms (where nothing falls to a lower room: ROCKET_DRAIN) the drain itself. Where there is a room
+  // below, a pipe under the floor (TRAP_V) runs from under the hole, beneath the apron, to the drain's chute, and lets the ball
+  // out down it, just into the room below (railEnd): it falls into that room as every ball between the flippers does
+  const TRAP_BELOW = [-1, 0, 1, -1, -1, -1];
+  const TRAPS = KICKS.map((Q, k) => {
+    const r = Q.room, R0 = ROOMS[r], y0 = R0.y0, house = HOUSE_ROOMS.includes(r);
+    const xw = Q.side === 0 ? R0.xl : 600 - R0.xr, inner = house ? housePost(r) : 88;      // (the side wall and the outlane's inner wall, left side's terms)
+    const a = xw + 3.5, b = inner - 2.5, hw = Math.min(40, b - a - 5) / 2, cL = (a + b) / 2;      // (the drawn lane: the walls' faces, 7 and 5 wide)
+    // (the tank's kicker is its drawing's chrome plate across the outlane, 902 to 910: its trapdoor stands 8 higher, clear of it)
+    const TY = r === 1 && TP.poolEdge ? [K.TRAP_Y[0] - 8, K.TRAP_Y[1] - 8] : K.TRAP_Y;
+    const cx = Q.side === 0 ? cL : 600 - cL, cy = y0 + (TY[0] + TY[1]) / 2;
+    const T = { k, room: r, side: Q.side, cx, cy, x0: cx - hw, x1: cx + hw, y0: y0 + TY[0], y1: y0 + TY[1], w: 2 * hw, below: TRAP_BELOW[r], rail: null };
+    if (T.below >= 0) {
+      const sg = Q.side === 0 ? 1 : -1, X = (x) => (Q.side === 0 ? x : 600 - x), d = -(2 * K.R + 4);
+      T.rail = rail({ name: 'trap' + k, flat: true, lift: K.TRAP_V, fl0: 0, fl1: 0, trapK: k,
+        pts: [[cx, cy, d], [cx, y0 + 930, d], [cx + sg * 30, y0 + 962, d], [X(170), y0 + 984, d], [X(250), y0 + 994, d], [X(290), y0 + 998, -16], [300, y0 + 1002, 0]] });
+      T.rail.rk = -1;
+    }
+    return T;
+  });
+  const trapOpen = (w, k) => !!K.TRAPDOOR && !kbReady(w, k);
   const RAMPS_SENSE = [RAMP_G, LOAD, RAMP_E, RAMP_T, RAMP_O, RAMP_F, LOOP, SIMR, PUMP, LIFE].concat(DOCKR ? [DOCKR] : []).concat(NOMOUTH ? [] : [HOIST, TUBES[0], TUBES[1], TRACK]);
   if (ORBL) RAMPS_SENSE.push(ORBL);      // (the capsule rebuild's raised channel)
   // one-way gates: a hinged flap the ball pushes through one way and bounces off the other.
@@ -3258,6 +3291,7 @@ const SIM = (function () {
       x: TUBE.X[0], y: TUBE.Y[0], vx: 0, vy: 0, z: 0, fl: 0,
       rail: -1, rs_: 0, rv: 0, railT: 0, rlat: 0, rlm: 0,
       hold: -1, holdT: 0,
+      trap: -1, trapT: 0, trapX: 0, trapY: 0,                   // (the trapdoors: the one the ball is dropping through, K.TRAPDOOR)
       keyL: false, keyR: false, keyP: false, pull: 0,
       fa: new Float64Array(NF), fw: new Float64Array(NF), fn: new Uint8Array(NF),
       ax: 0, ay: 0, at: 0, px: 0, py: 0, room: 0, onFlip: false,
@@ -3997,7 +4031,7 @@ const SIM = (function () {
 
   // ---------- ball handling ----------
   function toPlunger(w) {
-    w.phase = 'ready'; w.rail = -1; w.rs_ = 0; w.rv = 0; w.hold = -1; w.pull = 0; w.fl = 0; w.simHold = -1;
+    w.phase = 'ready'; w.rail = -1; w.rs_ = 0; w.rv = 0; w.hold = -1; w.trap = -1; w.z = 0; w.pull = 0; w.fl = 0; w.simHold = -1;
     w.x = TUBE.X[0]; w.y = TUBE.Y[0]; w.vx = 0; w.vy = 0; w.g.inPlay = false; w.room = 0;
   }
   // Where a ball held on a raised flipper rests: the physics' own resting spot, measured (a ball let go there, or dropped on
@@ -4011,7 +4045,7 @@ const SIM = (function () {
   // begun at a later stage): its tank stays full and the world waits for it.
   function holdBall(w, room) {
     const i = room * 2, [hx, hy] = heldAt(room, 'L');
-    w.phase = 'held'; w.rail = -1; w.hold = -1; w.room = room; w.fl = 0; w.g.inPlay = false; w.keyL = w.keyR = w.keyP = false; w.pull = 0; w.simHold = -1;
+    w.phase = 'held'; w.rail = -1; w.hold = -1; w.trap = -1; w.z = 0; w.room = room; w.fl = 0; w.g.inPlay = false; w.keyL = w.keyR = w.keyP = false; w.pull = 0; w.simHold = -1;
     w.x = w.px = w.ax = hx; w.y = w.py = w.ay = hy; w.vx = w.vy = 0; w.at = w.t; w.box = null;
     w.fa[i] = FL[i].up; w.fw[i] = 0; w.fn[i] = 1;
   }
@@ -4319,7 +4353,7 @@ const SIM = (function () {
   function enterRail(w, r, v) { w.rail = r.id; w.rs_ = 0.5; w.rv = v; w.railT = 0; w.rlat = 0; w.rlm = 0; w.loxBack = false; ev(w, 'rail'); }
   // (fl: the floor it lands on; a rail lets the ball out on its end's floor (fl1) or, rolled back, its mouth's (fl0))
   function release(w, x, y, vx, vy, fl) {
-    w.fromRail = w.rail; w.relT = w.t; w.rail = -1; w.x = x; w.y = y; w.vx = vx; w.vy = vy; w.px = x; w.py = y; w.z = 0; w.fl = fl || 0; w.wet = false; w.stackJoin = false;
+    w.fromRail = w.rail; w.relT = w.t; w.rail = -1; w.trap = -1; w.x = x; w.y = y; w.vx = vx; w.vy = vy; w.px = x; w.py = y; w.z = 0; w.fl = fl || 0; w.wet = false; w.stackJoin = false;
     w.ax = x; w.ay = y; w.at = w.t;
   }
   function stepRail(w) {
@@ -4435,6 +4469,11 @@ const SIM = (function () {
     // that). Released at the lip itself, a ball that crawled to the end was put on the floor under the bed's end, and drawn
     // falling through it, 12.9 deep: 644 frames in 12 masher games, tools bt-bots6)
     // (the rebuild's raised channel: out of its top end onto the nose's floor, on as it came, toward the D O C K lanes)
+    // THE TRAPDOORS' pipes: out down the drain's chute, just into the room below, as the tank's outlane drain let a ball go
+    // before the trapdoors (tankOut): at x 300, 20 toward the middle, 260 down, no draw on the game's dice. It is let out as one
+    // still in the room above, so that this step's trackRoom takes it as every fall between the flippers (its note, its count,
+    // a fall from the hall onto the tank's gantry, a new arrival's climb save)
+    if (r.trapK != null) { const T = TRAPS[r.trapK]; w.room = T.room; w.stats.trapFalls = (w.stats.trapFalls || 0) + 1; release(w, 300, ROOMS[T.room].y0 + 1004, (T.side ? -1 : 1) * 20, 260, 0); return; }
     if (ORBL && r === ORBL) { const v = Math.max(60, sp); shot(w, 'orbitL'); release(w, r.X[r.n - 1] + r.t1[0] * 2, r.Y[r.n - 1] + r.t1[1] * 2, r.t1[0] * v, r.t1[1] * v, 0); return; }
     if (DOCKR && r === DOCKR) { drampRide(w); const so = Math.max(sp, Math.sqrt(2 / 3 * 1800 * K.R)), e = K.R + 1; release(w, r.X[r.n - 1] + r.t1[0] * e, r.Y[r.n - 1] + r.t1[1] * e, r.t1[0] * so, r.t1[1] * so, 0); return; }
     if (r === TUBE) {
@@ -5146,6 +5185,13 @@ const SIM = (function () {
     for (let q = 0; q < LANES.length; q++) { const Ln = LANES[q]; if (Ln.room !== w.room || (Ln.fl || 0) !== w.fl || Ln.gaps) continue; for (let i = 0; i < Ln.x.length; i++) if (rollover(w, Ln.k0 + i, Ln.x[i], Array.isArray(Ln.y) ? Ln.y[i] : Ln.y, 14)) { if (Ln.deck) passLaneD(w, i); else passLane(w, i, Ln.room, Ln.key); } }
     for (let k = 0; k < INLANES.length; k++) { const I = INLANES[k]; if (I.room === w.room && w.fl === 0 && rollover(w, 8 + k, I.x, I.y, 16)) { score(w, 1000); ev(w, 'lane'); shot(w, 'inlane'); } }
     for (let k = 0; k < OUTLANES.length; k++) { const O = OUTLANES[k]; if (O.room === w.room && rollover(w, 24 + k, O.x, O.y, 18)) { score(w, 500); ev(w, 'lane'); shot(w, 'outlane'); } }
+    // THE TRAPDOORS (K.TRAPDOOR): a used kickback's trapdoor stands open, and a ball coming down its outlane (not one going up
+    // it) drops through it as its middle passes over the hole's top edge (8 in). Below the hole, at the kicker, a ball there is
+    // taken by it as well (the hole's foot is the kicker's line, K.TRAP_Y)
+    if (K.TRAPDOOR && w.fl === 0 && w.vy > -50) for (let k = 0; k < TRAPS.length; k++) {
+      const T = TRAPS[k];
+      if (T.room === w.room && w.y > T.y0 + 8 && w.y < T.y1 + 45 && w.x > T.x0 - 6 && w.x < T.x1 + 6 && !kbReady(w, k)) { trapIn(w, k); return true; }
+    }
     // the kickbacks at the outlanes' feet: always ready in the training centre, they throw the ball back up the outlane
     // and in. In a kit room a kickback is earned: armed, it fires once and is used up; not armed, the outlane loses the ball.
     for (let k = 0; k < KICKS.length; k++) {
@@ -5176,6 +5222,22 @@ const SIM = (function () {
   function tankOut(w, side) {
     w.stats.tkOuts = (w.stats.tkOuts || 0) + 1; shot(w, 'outDrain'); ev(w, 'drain');
     w.x = 300; w.y = ROOMS[1].y0 + 1004; w.vx = (side ? -1 : 1) * 20; w.vy = 260; w.fl = 0; w.ax = w.x; w.ay = w.y; w.at = w.t;
+  }
+  // THE TRAPDOORS: the ball drops into trapdoor k's hole. It is drawn sinking (TRAP_SINK s, eased to the hole's middle), then
+  // goes on under the floor to the room below (TRAPS[k].rail) or, where there is none, is the drain (its room's KB miss: the
+  // gym loses it; the rocket's rooms drain it, a new ball's ball save still holding it there)
+  function trapIn(w, k) {
+    const T = TRAPS[k]; w.trap = k; w.trapT = 0; w.trapX = w.x; w.trapY = w.y; w.vx = w.vy = 0; w.z = 0;
+    w.stats.trapDrops = (w.stats.trapDrops || 0) + 1; ev(w, 'trap'); shot(w, 'trapdoor');
+    if (T.room === 1) w.stats.tkOuts = (w.stats.tkOuts || 0) + 1;      // (the tank's outlane, as tankOut counted it)
+  }
+  function stepTrap(w) {
+    const T = TRAPS[w.trap], q = Math.min(1, (w.trapT += DT) / K.TRAP_SINK), m = Math.min(1, q * 1.8), e = m * m * (3 - 2 * m);
+    w.x = w.px = w.trapX + (T.cx - w.trapX) * e; w.y = w.py = w.trapY + (T.cy - w.trapY) * e; w.z = -(2 * K.R + 4) * q * q;
+    if (q < 1) return;
+    w.trap = -1; w.ax = w.x; w.ay = w.y; w.at = w.t;
+    if (T.rail) { enterRail(w, T.rail, K.TRAP_V); w.rs_ = 0; w.x = T.rail.X[0]; w.y = T.rail.Y[0]; w.z = T.rail.Z[0]; return; }
+    w.z = 0; KB[T.room].miss(w, T.side);
   }
   // A rollover fires once as the ball's centre comes within `cap` of it, and re-arms once it has moved away (climb's).
   function rollover(w, k, x, y, cap) {
@@ -5225,6 +5287,7 @@ const SIM = (function () {
     for (let b = 0; b < BANKS.length; b++) if (w.bankT[b] > 0 && w.t >= w.bankT[b]) { w.bankT[b] = -1; for (const k of BANKS[b].ids) w.drops[k] = 1; }
     stepKit(w); stepKitF(w); stepKitC(w);
     stepMis(w);
+    if (w.trap >= 0) return stepTrap(w);
     if (w.hold >= 0) return stepHold(w);
     if (w.rail >= 0) { stepRail(w); trackRoom(w); return; }
     w.px = w.x; w.py = w.y;
@@ -5391,7 +5454,7 @@ const SIM = (function () {
   // otherwise the next is fed after DRAIN_WAIT (newBall).
   function loseBall(w, why) {
     const g = w.g;
-    w.rail = -1; w.hold = -1; w.simHold = -1; w.vx = 0; w.vy = 0; g.balls = Math.max(0, g.balls - 1);
+    w.rail = -1; w.hold = -1; w.trap = -1; w.z = 0; w.simHold = -1; w.vx = 0; w.vy = 0; g.balls = Math.max(0, g.balls - 1);
     for (const r of MIS_ROOMS) { failMis(w, r, 'lost with the ball'); g.M[r].menu = false; }
     w.stats.ballsLost++; if (why === 'oxygen') w.stats.lostAir++;
     ev(w, 'drain');
@@ -5469,7 +5532,7 @@ const SIM = (function () {
 
   return { K, DT, FL, SEG, CIRC, RAILS, TUBE, RAMP_G, RAMP_P, LOAD, RAMPS, DRAW, ROOMS, NECKS, BELTS, BUMPERS, WEIGHTS, PENNANTS, DROPS, BANKS, STANDS, MARKS,
     WATER, VENTS, CF, HATCH, SAUCERS, CANS, SLINGS, GUIDES, FOOTS, TOP_Y, FOOT_Y,
-    PIN_FOOT, HOUSE, HOUSE_ROOMS, HOUSE_PAD, INLANES, OUTLANES, KICKS, KB_LOOK, kbReady, DEFLECT, GATES, LANE_X, LANE_Y, LANES, BACKSTROKE, FLAGS,
+    PIN_FOOT, HOUSE, HOUSE_ROOMS, HOUSE_PAD, INLANES, OUTLANES, KICKS, KB_LOOK, kbReady, TRAPS, trapOpen, DEFLECT, GATES, LANE_X, LANE_Y, LANES, BACKSTROKE, FLAGS,
     create, clone, setKeys, setPlunger, launch, tick, steps, stepOnce, railPos, roomOf, heightM, fmt, beatText, roomText, engTask, nextDrillR,
     canLit, ventOn, cupPos, cupVel, cupNear, wrapA, toPlunger, DRILLS, DOOR_SEG, gateOpen, drillsDone,
     DRILLS_T, HATCH_SEG, HATCH_Y, hatchOpen, drillsDoneT, HUNG_BUOY, extraLit, STAGES,

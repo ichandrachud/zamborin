@@ -906,6 +906,7 @@ function* createGen(o, CS) {
   // below), shsatin (how much the satin metals mirror, 1)
   const SHADOWS = !(typeof location !== 'undefined' && /[?&]shadows=0(&|$)/.test(location.search));
   const QV = (k, d) => { const m = typeof location !== 'undefined' && new RegExp('[?&]' + k + '=([0-9.]+)').exec(location.search); return m ? +m[1] : d; };      // (harness: a number from the address)
+  const TRAPS_ON = !!(SIM.TRAPS && SIM.K.TRAPDOOR) && QV('trapdoor', 1) !== 0;      // (the trapdoors, TRAPD3: the outlanes' KICK printed on their flaps, not the floor)
   const SUNK = QV('shsun', 1.3), SHEK = QV('shek', 0.55);
   const RLT = { done: false, mats: 0 };      // (THE ROOM'S OWN LIGHT: roomLightSetup, ROOM_LIGHT)
   const SHD = { on: SHADOWS, every: QV('shevery', 1), ballChrome: /[?&]ballchrome=1/.test(typeof location !== 'undefined' ? location.search : ''), dir: new Vector3(-LX * SUNK, 1, -LY * SUNK).normalize(), env: null, done: false, n: 0,
@@ -3026,6 +3027,78 @@ function* createGen(o, CS) {
         const col = st === 2 ? WHT : st === 3 ? c0 : GRN, v = st === 0 ? 0.13 : 1;      // (used: its green glass unlit, dark)
         lens.setColorAt(i, cc.copy(col).multiplyScalar(v)); halo.setColorAt(i, cc.copy(col).multiplyScalar(st === 0 ? 0 : 0.55)); });
       if (ch) { lens.instanceColor.needsUpdate = true; halo.instanceColor.needsUpdate = true; } } };
+  })();
+  // THE TRAPDOORS (2026-12-10, the owner's note 2: a second ball in an outlane "disappears ... nothing is physically different
+  // there"; play.js K.TRAPDOOR, SIM.TRAPS). In each outlane's floor, just above its kicker: a moulded flap in the room's own
+  // bold colour (TRAP_COL), its KICK printed on it (not the tank's: the drawing prints its KICK on the plastic over the lane,
+  // with its jewel; nor the launch pad's: a hazard band) and a green lamp set in it, flush in a rolled chrome frame, hinged on its
+  // upper edge under the floor. While that kickback is ready it lies shut and lit (the ball rolls over it to the kicker); the
+  // moment the kickback fires (0.15 s on, once the kicked ball is off it) it drops open, swinging down into its well, and the
+  // well's floor lights red and breathes: the next ball down that outlane drops through it, seen (play.js stepTrap; drawn
+  // below, with the ball). When the kickback is armed again it swings back up, shut and green. The floor is cut for the hole
+  // (FND.floorCut); the well's walls are dark, DEPTH deep, the flap hangs down its upper wall, clear of a ball dropping
+  // through its middle (the hinge 19.2 from the ball's middle; the hanging flap's face 2.1 into the hole, the ball's edge 5:
+  // about 3 to spare; play.js keeps the ball's body inside the hole, the rules test 'the trapdoors'). Flush, it casts no
+  // shadow: the ball does, and the well is dark. ?trapdoor=0: none (and play.js's off with it)
+  const TRAPD3 = (() => {
+    if (!TRAPS_ON) return null;
+    // the rooms' own: the gym's boom red, the tank's suit orange, the hall's amber gate, the launch pad's hazard yellow, the fuel
+    // tanks' red, the capsule's suit orange
+    const TRAP_COL = ['#C8302A', '#E8772E', '#F0A93C', '#F2B51F', '#D6341F', '#E8772E'], DEPTH = 46, FT = 2.6, HZ0 = -1.1;
+    const GRN = new Color('#57D38C'), RED = new Color('#FF5A3C');
+    const redTex = (() => { const c = cv(64, 64), g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 2, 32, 32, 34); gr.addColorStop(0, '#FFFFFF'); gr.addColorStop(0.45, '#B8B8B8'); gr.addColorStop(1, '#141414'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return ctex(c); })();
+    const rrect = (x0, y0, x1, y1, r) => cleanPoly(roundPoly([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], r, 6));
+    const list = SIM.TRAPS.map((T) => {
+      const room = T.room, col = TRAP_COL[room], hole = rrect(T.x0, T.y0, T.x1, T.y1, 8), hy = T.y0 + 0.8;
+      FND.floorCut(room, (g) => hole.forEach(([px, py], i) => (i ? g.lineTo(px, py) : g.moveTo(px, py))));
+      // the well: its dark walls, and its floor a lamp (red, lit while it stands open)
+      { const wl = new GB(); prism(wl, hole, -DEPTH, 0, { top: false, smooth: true }); put('fndWell', wl.geo()); }
+      const fg = new GB(); prism(fg, hole, -DEPTH, -DEPTH, { sides: false, uvBox: [T.x0, T.y0, T.x1 - T.x0, T.y1 - T.y0] });
+      const floorM = new MeshBasicMaterial({ map: redTex, color: RED.clone().multiplyScalar(0), toneMapped: false }), floor = new Mesh(fg.geo(), floorM); floor.visible = false; scene.add(floor);
+      const glow = new Mesh(flat(new PlaneGeometry((T.x1 - T.x0) * 2.2, (T.y1 - T.y0) * 2.0)).translate(WX(T.cx), 0.7, WZ(T.cy)), glowMat(RED.getHex(), 0)); glow.renderOrder = 6; scene.add(glow);
+      // the rolled chrome frame round the hole (its top 0.3 over the floor: the ball rolls over it) and the hinge's barrel, sunk
+      { const fr = grow(hole, 1.3), lp = fr.map(([px, py]) => [px, py, -1.0]); lp.push(lp[0].slice()); const gb = new GB(); tube3(gb, lp, 1.3, 8); put('chrome', gb.geo()); }
+      put('chrome', placed(new CylinderGeometry(1.25, 1.25, T.x1 - T.x0 - 5, 12).rotateZ(Math.PI / 2), T.cx, hy, HZ0));
+      // the flap: a moulded plate (its top edge rolled over at 1), 0.8 inside the hole, its top 0.2 over the floor; printed
+      const fp = rrect(T.x0 + 0.8, T.y0 + 0.8, T.x1 - 0.8, T.y1 - 0.8, 7.2), fw = T.x1 - T.x0 - 1.6, fd = T.y1 - T.y0 - 1.6, kpx = 6;
+      const c = cv(Math.round(fw * kpx), Math.round(fd * kpx)), g = c.getContext('2d'), base = new Color(col);
+      { const lt = '#' + base.clone().multiplyScalar(1.25).getHexString(), dk = '#' + base.clone().multiplyScalar(0.62).getHexString(), gr = g.createLinearGradient(0, 0, 0, c.height);
+        gr.addColorStop(0, lt); gr.addColorStop(0.55, col); gr.addColorStop(1, dk); g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
+        // (its edge a soft darker band, value not a line)
+        const eg = g.createRadialGradient(c.width / 2, c.height * 0.45, c.width * 0.3, c.width / 2, c.height * 0.45, c.height * 0.75); eg.addColorStop(0, 'rgba(0,0,0,0)'); eg.addColorStop(1, 'rgba(0,0,0,0.28)'); g.fillStyle = eg; g.fillRect(0, 0, c.width, c.height);
+        // the lamp's seat: a soft dark well in the paint, the lens set in it (below)
+        const sx = c.width / 2, sy = 11 * kpx, sg = g.createRadialGradient(sx, sy, 2, sx, sy, 7.4 * kpx); sg.addColorStop(0, 'rgba(0,0,0,0.75)'); sg.addColorStop(0.7, 'rgba(0,0,0,0.45)'); sg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sg; g.fillRect(0, 0, c.width, c.height);
+        if (room === 3) { // (the launch pad prints no KICK: its flap's foot a hazard band, as its dome door's ring)
+          g.save(); g.beginPath(); g.rect(0, c.height - 9 * kpx, c.width, 9 * kpx); g.clip(); g.fillStyle = '#17181B'; for (let x = -c.height; x < c.width + c.height; x += 6 * kpx) { g.beginPath(); g.moveTo(x, c.height); g.lineTo(x + 3 * kpx, c.height); g.lineTo(x + 3 * kpx + 9 * kpx, c.height - 9 * kpx); g.lineTo(x + 9 * kpx, c.height - 9 * kpx); g.fill(); } g.restore();
+        } else if (room !== 1) { const ink = FND.contrast('#FFF3DC', col) >= FND.contrast('#0B2340', col) ? '#FFF3DC' : '#0B2340'; g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '800 ' + (6.6 * kpx) + 'px AscentInter, Inter, sans-serif'; g.fillText('KICK', c.width / 2, c.height - 9.5 * kpx); } }
+      const fgeo = new GB(); filletPrism(fgeo, fp, 0.2 - FT, 0.2, 1.0, { uvBox: [T.x0 + 0.8, T.y0 + 0.8, fw, fd], dome: 0.12 });
+      const flapM = std({ map: ctex(c), roughness: 0.34, metalness: 0.18 });
+      const piv = new Group(); piv.position.set(WX(T.cx), HZ0, WZ(hy)); scene.add(piv);
+      const flap = new Mesh(fgeo.geo().translate(-WX(T.cx), -HZ0, -WZ(hy)), flapM); flap.castShadow = false; flap.userData.part = 'trapdoor'; piv.add(flap);
+      // the lamp: a green lens flush in the flap (0.05 proud of its top), and its glow, both on the flap
+      const lensM = new MeshBasicMaterial({ color: GRN.clone(), toneMapped: false });
+      const lens = new Mesh(flat(new CircleGeometry(4.4, 24)), lensM); lens.position.set(0, 0.25 - HZ0, T.y0 + 11 - hy); piv.add(lens);
+      const halo = new Mesh(flat(new PlaneGeometry(26, 26)), glowMat(GRN.getHex(), 0)); halo.position.set(0, 1.4 - HZ0, T.y0 + 11 - hy); halo.renderOrder = 6; piv.add(halo);
+      inv('hole', T.cx, T.cy, 'trapdoor');
+      glow.visible = false; return { T, piv, floor, floorM, glow, lensM, halo, a: 0, v: 0, lit: -1 };
+    });
+    const OPEN = 92 * Math.PI / 180;
+    return { list, rails: new Set(SIM.TRAPS.filter((T) => T.rail).map((T) => T.rail.id)),
+      update(w, t, rdt) {
+        const dt = Math.min(0.05, Math.max(0, rdt || 0)), br = REDUCED ? 1 : 0.8 + 0.2 * Math.cos(t * Math.PI * 2 * 0.9);
+        for (const D of list) {
+          const k = D.T.k, fired = w.kickT && w.t - w.kickT[k] < 0.15 && w.t >= w.kickT[k], open = SIM.trapOpen(w, k) && !fired, tgt = open ? OPEN : 0;
+          // (opening, it falls: gravity's swing, a little past and back; shutting, a motor brings it up, no bounce)
+          if (REDUCED) { D.a = tgt; D.v = 0; }
+          else { const kS = open ? 260 : 170, kD = open ? 15 : 27; D.v += (kS * (tgt - D.a) - kD * D.v) * dt; D.a += D.v * dt; if (D.a < 0) { D.a = 0; D.v = 0; } }
+          D.piv.rotation.x = D.a;
+          const op = clamp(D.a / OPEN, 0, 1.1), lit = !open && D.a < 0.25;
+          // (the well's lamp and its glow drawn only while the flap is off the hole; the green halo only while lit: nothing drawn
+          // that shows nothing)
+          D.floor.visible = D.glow.visible = op > 0.004; D.floorM.color.copy(RED).multiplyScalar(op * br * 1.25); D.glow.material.opacity = 0.55 * Math.min(1, op) * br;
+          if (lit !== D.lit) { D.lit = lit; D.lensM.color.copy(GRN).multiplyScalar(lit ? 1.15 : 0.12); D.halo.material.opacity = lit ? 0.5 : 0; D.halo.visible = lit; }
+        }
+      } };
   })();
   // across the neck's ramp, over the flap: the ball pushes it up the ramp (and back, if it rolls back)
   let neckGate = null;
@@ -10069,7 +10142,7 @@ function* createGen(o, CS) {
     // (pass 3.1: the rebuilt gym's inserts are the drawing's, painted in its floor and lit by its lamps: GYMB)
     if (GPm && GPm.v31) { G.mouth = [SIM.RAMP_G.X[0], SIM.RAMP_G.Y[0]];
       // (all but the foot's: the drawing shows the outlanes' KICK shields and the drain's -36 S, the division's own, as they were)
-      G.kick = SIM.OUTLANES.filter((p) => p.room === 0).map((p) => { const o = add({ shape: 'shield', x: p.x, y: 2852, r: 8, col: CRM, light: 30, key: 'kickback' }); label('KICK', p.x, 2873, 5.6, 'center'); return o; });
+      G.kick = SIM.OUTLANES.filter((p) => p.room === 0).map((p) => { const o = add({ shape: 'shield', x: p.x, y: 2852, r: 8, col: CRM, light: 30, key: 'kickback' }); TRAPS_ON || label('KICK', p.x, 2873, 5.6, 'center'); return o; });
       G.foot = add({ shape: 'pill', x: 300, y: 2906, w: 34, h: 11, col: C.red, light: 30, key: 'foot' }); label('-36 S', 300, 2930, PRINT, 'center');
       // THE NEXT-SHOT ARROWS (2026-12-09, the owner's note 2, "not all tasks are evident"; the cue audit, fixes/README.md): the drawing
       // lights the plates, the pennants and the vault bank on their own parts, but the running track, the dumbbells, the canister
@@ -10146,7 +10219,7 @@ function* createGen(o, CS) {
     if (DIV) { const L0 = SIM.SAUCERS[SIM.LOCKER]; G.locker = add({ shape: 'ring', x: L0.x, y: L0.y, r: 25, r0: 21.5, col: DRILL.violet, light: 40, key: 'locker' }); label('LOCKER', L0.x - 52, L0.y - 2, 5.6, 'center'); }
     // ---- the foot: inlane stars, the outlanes' kickback shields (always ready), the drain between the flippers ----
     G.stars = SIM.INLANES.filter((p) => p.room === 0).map((p) => add({ shape: 'star', x: p.x, y: p.y - 12, r: 9, col: CRM, light: 30, key: 'inlane' }));
-    G.kick = SIM.OUTLANES.filter((p) => p.room === 0).map((p) => { const o = add({ shape: 'shield', x: p.x, y: 2852, r: 8, col: CRM, light: 30, key: 'kickback' }); label('KICK', p.x, 2873, 5.6, 'center'); return o; });
+    G.kick = SIM.OUTLANES.filter((p) => p.room === 0).map((p) => { const o = add({ shape: 'shield', x: p.x, y: 2852, r: 8, col: CRM, light: 30, key: 'kickback' }); TRAPS_ON || label('KICK', p.x, 2873, 5.6, 'center'); return o; });
     G.foot = add({ shape: 'pill', x: 300, y: 2906, w: 34, h: 11, col: C.red, light: 30, key: 'foot' }); label('-36 S', 300, 2930, PRINT, 'center');
     // ---- the slingshots: a lamp along each one's face, lit as it fires ----
     G.sling = SIM.SLINGS.map((S2, i) => ({ S2, i })).filter((q) => q.S2.room === 0).map(({ S2, i }) => { const a = S2.pts[0], c = S2.pts[2], n = S2.n;
@@ -10381,7 +10454,7 @@ function* createGen(o, CS) {
     G.board = RB ? misBoard(add, () => {}, 1, [219, 273, 327, 381], T(770), ['', '', '', '']) : misBoard(add, label, 1, [228, 276, 324, 372], T(800), ['SUIT', 'AIRLOCK', 'REPAIR', 'RESCUE']);
     // ---- the foot: the kickbacks (lit while ready), the inlane stars, the slings, the drain ----
     G.kickIdx = SIM.KICKS.map((Q, i) => (Q.room === 1 ? i : -1)).filter((i) => i >= 0);
-    G.kick = RB ? [] : SIM.OUTLANES.filter((p) => p.room === 1).map((p) => { const o = add({ shape: 'shield', x: p.x, y: T(852), r: 8, col: CRM, light: 30, key: 'kickback' }); label('KICK', p.x, T(873), 5.6, 'center'); return o; });
+    G.kick = RB ? [] : SIM.OUTLANES.filter((p) => p.room === 1).map((p) => { const o = add({ shape: 'shield', x: p.x, y: T(852), r: 8, col: CRM, light: 30, key: 'kickback' }); TRAPS_ON || label('KICK', p.x, T(873), 5.6, 'center'); return o; });
     G.stars = RB ? [] : SIM.INLANES.filter((p) => p.room === 1).map((p) => add({ shape: 'star', x: p.x, y: p.y - 12, r: 9, col: CRM, light: 30, key: 'inlane' }));
     G.sling = SIM.SLINGS.map((S2, i) => ({ S2, i })).filter((q) => !RB && q.S2.room === 1).map(({ S2, i }) => { const a = S2.pts[0], c = S2.pts[2], n = S2.n;
       const o = add({ shape: 'pill', x: (a[0] + c[0]) / 2 + n[0] * 20, y: (a[1] + c[1]) / 2 + n[1] * 20, ang: Math.atan2(c[1] - a[1], c[0] - a[0]), w: 22, h: 8, col: CRM, light: 26, key: 'sling' }); o.si = i; return o; });
@@ -10497,7 +10570,7 @@ function* createGen(o, CS) {
     G.inlLamps = HH ? INL_LAMPS.map((L) => L.map(([x, y]) => add({ shape: 'dot', x, y: SIM.ROOMS[2].y0 + y, r: 3, col: '#FFC46B', light: 12, key: 'inlane' }))) : null;
     G.stars = HH ? null : SIM.INLANES.filter((p) => p.room === 2).map((p) => add({ shape: 'star', x: p.x, y: p.y - 12, r: 9, col: CRM, light: 30, key: 'inlane' }));
     G.kickIdx = SIM.KICKS.map((Q, i) => (Q.room === 2 ? i : -1)).filter((i) => i >= 0);      // (lacerta-div: not 2, 3: the tank has kickbacks now)
-    G.kick = SIM.OUTLANES.filter((p) => p.room === 2).map((p) => { const o = add({ shape: 'shield', x: p.x, y: 852, r: 8, col: HH ? '#FF5A48' : CRM, light: 30, key: 'kickback' }); label('KICK', p.x, 873, 5.6, 'center'); return o; });
+    G.kick = SIM.OUTLANES.filter((p) => p.room === 2).map((p) => { const o = add({ shape: 'shield', x: p.x, y: 852, r: 8, col: HH ? '#FF5A48' : CRM, light: 30, key: 'kickback' }); TRAPS_ON || label('KICK', p.x, 873, 5.6, 'center'); return o; });
     // ---- the mission board, low on the console ----
     // (2026-12-02: two either side of the way up's arrows, which ran through the middle of it, over the clock and two names;
     // the clock over the left pair)
@@ -10964,7 +11037,7 @@ function* createGen(o, CS) {
     // (REBUILD 2026-12-09: OXYGEN dropped, as drawn (the LOX floor and its tank say it); PUMP is printed in the drawn floor)
     // ---- the foot: kickbacks at the outlanes (lit while armed), ball save between the flippers, the inlane stars ----
     G.kickIdx = SIM.KICKS.map((Q, i) => (Q.room === room ? i : -1)).filter((i) => i >= 0);
-    G.kick = SIM.OUTLANES.filter((p) => p.room === room).map((p) => { const o = add({ shape: 'shield', x: p.x, y: Y(852), r: 8, col: CRM, light: 30, key: 'kickback' }); label('KICK', p.x, Y(873), 5.6, 'center'); return o; });
+    G.kick = SIM.OUTLANES.filter((p) => p.room === room).map((p) => { const o = add({ shape: 'shield', x: p.x, y: Y(852), r: 8, col: CRM, light: 30, key: 'kickback' }); TRAPS_ON || label('KICK', p.x, Y(873), 5.6, 'center'); return o; });
     G.save = add({ shape: 'pill', x: 300, y: Y(906), w: 34, h: 11, col: CRM, light: 30, key: 'ball save' }); label('SAVE', 300, Y(924), 5.6, 'center');
     G.stars = SIM.INLANES.filter((p) => p.room === room).map((p) => add({ shape: 'star', x: p.x, y: p.y - 12, r: 9, col: CRM, light: 30, key: 'inlane' }));
     // ---- the routes last, fitted round everything above and each other: the sinkhole's, the start shot's, the vent's, each
@@ -11085,7 +11158,7 @@ function* createGen(o, CS) {
     if (!RBk) label('GO', 218, Y(598), 5.6, 'center');
     // ---- the foot: kickbacks at the outlanes (lit while armed), ball save between the flippers, the inlane stars ----
     G.kickIdx = SIM.KICKS.map((Q, i) => (Q.room === room ? i : -1)).filter((i) => i >= 0);
-    G.kick = SIM.OUTLANES.filter((p) => p.room === room).map((p) => { const o = add({ shape: 'shield', x: p.x, y: Y(852), r: 8, col: CRM, light: 30, key: 'kickback' }); label('KICK', p.x, Y(873), 5.6, 'center'); return o; });
+    G.kick = SIM.OUTLANES.filter((p) => p.room === room).map((p) => { const o = add({ shape: 'shield', x: p.x, y: Y(852), r: 8, col: CRM, light: 30, key: 'kickback' }); TRAPS_ON || label('KICK', p.x, Y(873), 5.6, 'center'); return o; });
     G.save = add({ shape: 'pill', x: 300, y: Y(906), w: 34, h: 11, col: CRM, light: 30, key: 'ball save' }); label('SAVE', 300, Y(924), 5.6, 'center');
     G.stars = SIM.INLANES.filter((p) => p.room === room).map((p) => add({ shape: 'star', x: p.x, y: p.y - 12, r: 9, col: CRM, light: 30, key: 'inlane' }));
     // ---- the routes last, fitted round everything above and each other ----
@@ -12061,6 +12134,9 @@ function* createGen(o, CS) {
       if (orbiting && CAPB.wonBall) { const q = CAPB.wonBall(REDUCED ? 3 : clock - CAPB.wonAt); bx = q[0]; by = q[1]; h = q[2]; ballFall.h = h; under = true; }
       // (the capsule rebuild: the docking port's trip under its glass strip while the port holds the ball, CAPB.portRide)
       if (CAPm && CAPB.portRide && w.hold >= 0 && SIM.SAUCERS[w.hold].kind === 'dport') { const q = CAPB.portRide(w.holdT / SIM.K.KICK_HOLD); bx = q[0]; by = q[1]; h = q[2]; under = h < R - 1; ballFall.h = h; }
+      // (THE TRAPDOORS: a ball dropping through one is drawn at play.js stepTrap's depth, w.z, eased to the hole's middle, its
+      // contact shadow gone once it is in the hole; on the pipe under the floor to the room below it is out of sight, below)
+      if (TRAPD3 && w.trap >= 0) { h = (w.z || 0) + R; ballFall.h = h; under = h < R - 0.5; }
       ball.position.set(WX(bx), h, WZ(by));
       const blobH = ENGm && w.room === 3 && floorH > 0 && floorH < deckOf(3) ? 0 : floorH;
       const up = Math.max(0, h - R - blobH), sz = 30 + up * 0.35;
@@ -12071,6 +12147,7 @@ function* createGen(o, CS) {
       // middle it went on sliding sideways into the floor, 12 deep). The stack's kicker's lift rises inside the tower: the ball
       // is seen from where it reaches the door's well's floor, the deck's height, and rolls out of the door)
       if (ENGm && SIM.PIT_PIPE && w.rail === SIM.PIT_PIPE.id && w.rs_ > 3) ball.visible = ballBlob.visible = false;
+      if (TRAPD3 && w.rail >= 0 && TRAPD3.rails.has(w.rail)) ball.visible = ballBlob.visible = false;
       if (ENGm && SIM.STACK_UP && w.rail === SIM.STACK_UP.id && (w.z || 0) < ENGm.deck - 0.3) ball.visible = ballBlob.visible = false;
       // (the fuel tanks' drop shaft, REBUILD 2026-12-09: the ball is seen through the glass all the way down; its shadow is on the
       // shaft's floor (floorH, above). The tower door and its rule here are gone)
@@ -12126,6 +12203,7 @@ function* createGen(o, CS) {
     // ---- dumbbells: their bodies lit, a 150 ms flash when hit, and their light on the paint ----
     if (CHASE) CHASE.update(w, t);
     if (KARM) KARM.update(w);
+    if (TRAPD3) TRAPD3.update(w, t, rdt);
     const hallLights = [];          // the hall's lamps' light on its paint: its beacons, its screens, its shutter's lamps
     for (let i = 0; i < bumps.length; i++) {
       const b = bumps[i], fl = REDUCED ? 0 : Math.max(0, 1 - (t - w.bumpT[i]) / 0.15);
