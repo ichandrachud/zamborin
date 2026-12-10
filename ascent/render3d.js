@@ -2971,7 +2971,9 @@ function* createGen(o, CS) {
     // (2026-12-08, at the coordinator's review: the arm is gone; the lamp is an inset jewel in the sling's own lip, KLIP, its
     // seat a soft dark well painted in the lip's top, the jewel sunk 1 into it)
     // (where the room's drawing has no lip, SL_LOOK lip false, the jewel is set flush in the outlane's floor, 12 below the gate)
-    const lamps = KLIP.map((L) => ({ k: L.k, x: L.jewel[0], y: L.jewel[1] + (L.off ? 12 : 0), h: L.off ? 0.4 : L.z1 - 1.0, fy: L.off ? 0.35 : 1, on: -1 }));
+    // (the hall's flipper house, 2026-12-10: flush, its glass 0.58 proud of the floor, not 0.9: the free ball rolls over it, and at
+    // 0.9 the ball's underside stood 0.89 into it (bt-bots.js); a printed coat is under 0.7)
+    const lamps = KLIP.map((L) => ({ k: L.k, x: L.jewel[0], y: L.jewel[1] + (L.off ? 12 : 0), h: L.off ? 0.15 : L.z1 - 1.0, fy: L.off ? 0.3 : 1, on: -1 }));
     const n = lamps.length, mm = new Matrix4(), c0 = new Color(0, 0, 0);
     const lens = new InstancedMesh(new SphereGeometry(3.4, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.42, 1), new MeshBasicMaterial({ color: 0xFFFFFF, toneMapped: false }), n);
     const halo = new InstancedMesh(flat(new PlaneGeometry(30, 30)), new MeshBasicMaterial({ map: GLOW, color: 0xFFFFFF, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false }), n);
