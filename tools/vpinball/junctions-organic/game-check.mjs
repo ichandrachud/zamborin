@@ -1,7 +1,10 @@
 // THE JUNCTIONS IN THE GAME (junction-organic, 2026-12-11): the built game, each room at rest on a phone and on a desktop: its
 // console's errors, and pictures of the joins shut and open. A check, not the game.
 //   node tools/vpinball/junctions-organic/game-check.mjs   PORT=5484  OUT=<folder>  ROOMS=gym,tank,...  SIZES=p390,desk  SHOTS=gym,tank
-//   OPEN: the pictures' "open" state sets the room's way open (the gym: g.gateAt in the past)
+//   OPEN: the pictures' "open" state sets the room's way open (the gym: g.gateAt in the past; the tank: g.hatchAt)
+//   PROBE='<js returning a value>': evaluated in the page after the pictures (s: the scene, SIM), printed (a drawing aid)
+//   CAMOV='{"tank":{"cy":1040}}': that room's pictures through the game's own camera moved to look at cy (a join), not the ball's
+//   rest (the phone: the same lens and tilt, only the camera's y changed)
 // The browser: tools/chrome.mjs (the headless shell, muted), over a pipe; the page from YOUR server on YOUR port.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -56,7 +59,8 @@ async function boot(start, size) {
 }
 const frames = (n) => ev(`(() => { const a = window.__ascent, T = window.__cmpT; for (let i = 0; i < ${n}; i++) { T.t += 1000 / 60; a.step(1000 / 60); } for (let k = 0; k < 3; k++) { T.t += 1000 / 60; a.render(); } return 1; })()`);
 async function shot(file) { const r = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(file, Buffer.from(r.data, 'base64')); return file; }
-const OPEN = { gym: 'w.g.gateAt = w.t - 2', tank: '', hall: '', pad: '', tanks: '', capsule: '' };
+const CAMOV = process.env.CAMOV ? JSON.parse(process.env.CAMOV) : {};
+const OPEN = { gym: 'w.g.gateAt = w.t - 2', tank: 'w.g.hatchAt = w.t - 2', hall: '', pad: '', tanks: '', capsule: '' };
 const report = [];
 try {
   const { targetInfos } = await send('Target.getTargets', {}, true);
@@ -66,11 +70,13 @@ try {
   for (const size of SIZES_ON) for (const room of ROOMS) {
     logs = [];
     let err = null; try { await boot(room, size); } catch (e) { err = e.message; }
-    const info = err ? null : await ev(`(() => { const s = window.__ascent.r3d.measure.three().scene; let j = null; s.traverse((o) => { if (o.name === 'junctionGymPool') j = o.children.length; }); return { junctionParts: j }; })()`);
+    const info = err ? null : await ev(`(() => { const s = window.__ascent.r3d.measure.three().scene; const j = {}; s.traverse((o) => { if (/^junction/.test(o.name)) j[o.name] = o.children.length; }); return { junctionParts: j }; })()`);
+    if (!err && CAMOV[room]) await ev(`(() => { const R = window.__ascent.r3d, o = R.render, ov = ${JSON.stringify(CAMOV[room])}; R.render = (w, c) => o.call(R, w, Object.assign({}, c, ov)); return 1; })()`);
     if (!err && SHOTS.includes(room)) {
-      await frames(30); report.push({ file: await shot(path.join(OUT, `${room}-${size}-shut.png`)) });
+      await frames(+(process.env.PRE || 30)); report.push({ file: await shot(path.join(OUT, `${room}-${size}-shut.png`)) });
       if (OPEN[room]) { await ev(`(() => { const w = window.__ascent.world; ${OPEN[room]}; return 1; })()`); await frames(60); report.push({ file: await shot(path.join(OUT, `${room}-${size}-open.png`)) }); }
     }
+    if (!err && process.env.PROBE) console.log('probe', JSON.stringify(await ev(`(() => { const s = window.__ascent.r3d.measure.three().scene, SIM = window.__ascent.SIM; ${process.env.PROBE} })()`)));
     const pr = problems(); report.push({ size, room, err, errors: pr.length, list: pr.slice(0, 6).map((l) => l.type + ': ' + String(l.text).slice(0, 300)), info });
     console.log(JSON.stringify(report[report.length - 1]));
   }

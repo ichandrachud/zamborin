@@ -59,7 +59,8 @@ import {
   DoubleSide, BackSide, RepeatWrapping, DynamicDrawUsage, ShaderMaterial, WebGLRenderTarget, DataTexture, PCFShadowMap,
 } from './assets/three-r186.min.js';
 // (junction-organic, 2026-12-11) the rooms' joins as the owner approved them: the gym / pool join and its way up, the left ramp
-import { buildGymPool, mouthLamps } from './junctions.js?v=2';
+// (2026-12-11) and the pool / hall join: the escape chute's red channel on up into the hall, locked at the chute's top
+import { buildGymPool, mouthLamps, buildPoolHall, DPH } from './junctions.js?v=14';
 const ACES = 4, HALF_FLOAT = 1016, LINEAR = 1006, NEAREST = 1003;
 
 const ART = { gym: './art/gym.jpg', pool: './art/pool.jpg', sim: './art/sim.jpg', pad: './art/pad.jpg', tanks: './art/tanks.jpg', capsule: './art/capsule.jpg' };
@@ -2445,7 +2446,8 @@ function* createGen(o, CS) {
   if (!HPm) { cage(SIM.RAMP_P, cage0(SIM.RAMP_P), 34); solidRamp(SIM.RAMP_P); }
   // (from where it leaves the tank's escape hatch, the plate over the trunk at T1(40), to where it dives into the hall's apron
   // under the right outlane's floor, 2 short of its wall at 948: nothing of it stands where a ball rolls)
-  else { const r = SIM.RAMP_P; let sOut = 0, sDive = r.L; for (let i = 0; i < r.n; i++) if (r.Y[i] < 1040) { sOut = r.S[i]; break; }
+  // (junction-organic, pool/hall: no clear tube; junctions.js draws the escape's red channel along the line, buildPoolHall)
+  else if (!SIM.JPH) { const r = SIM.RAMP_P; let sOut = 0, sDive = r.L; for (let i = 0; i < r.n; i++) if (r.Y[i] < 1040) { sOut = r.S[i]; break; }
     for (let i = 0; i < r.n; i++) if (r.Z[i] < -R || r.Y[i] < 952) { sDive = r.S[i]; break; } clearTube(r, sOut, sDive, 19, 'hallWall');
     const d = SIM.railPos(r, sDive); put('dark', placed(new CylinderGeometry(22, 22, 0.8, 28), d[0], d[1], 0.4)); put('chrome', placed(flat(new TorusGeometry(22, 1.8, 8, 28)), d[0], d[1], 0.9)); }
   // the rocket's ways up (the grey box): pumped lines as wire cages, the capsule's orbit loop round its window
@@ -3178,7 +3180,7 @@ function* createGen(o, CS) {
     const comets = [0, 1, 2].map(() => [0, 1, 2, 3].map(() => { const m = new Mesh(flat(new PlaneGeometry(1, 1)), glowMat('#FFFFFF', 0)); m.renderOrder = 8; m.visible = false; scene.add(m); return m; }));
     return { body, lamps, shadow: { material: { opacity: 0 } }, comets, setCut: () => {}, faceMat: null, H: 0, div: true };
   }
-  let JUNC = null;       // (junction-organic) the gym / pool join, built once the scene is merged (junctions.js)
+  let JUNC = null, JUNC2 = null;       // (junction-organic) the gym / pool join and the pool / hall join, built once the scene is merged (junctions.js)
   const GATE = GPm && GPm.v31 ? gateV31() : GPm && GPm.div ? gateDiv() : (() => {
     const r0 = SIM.RAMP_G, t0 = r0.t0;
     // the ramp's centre line from just below its mouth to the housing (s < 0 runs on straight out of the mouth)
@@ -4507,7 +4509,8 @@ function* createGen(o, CS) {
   // the lamps: r 22 is 28 CSS px on a 390 phone, the gym's; centres 44 or more apart and 8 or more clear of the lip
   // (2026-12-01: the escape hatch is a plate on the trunk at the top of the right tube, on the gantry's level; its lamps
   // the first mission passed, the second, and the exam, top to bottom)
-  const HATCH_R = SIM.TANK ? 12 : 22, HATCH_LAMPS = SIM.TANK ? [[531, 1062], [531, 1092], [531, 1122]] : [[548, 1063], [518, 1106], [552, 1151]];
+  // (junction-organic, pool/hall: no plate; the three lamps stand on the gantry's strip left of the way up's channel, DPH.lamps)
+  const HATCH_R = SIM.JPH ? 9 : SIM.TANK ? 12 : 22, HATCH_LAMPS = SIM.JPH ? DPH.lamps : SIM.TANK ? [[531, 1062], [531, 1092], [531, 1122]] : [[548, 1063], [518, 1106], [552, 1151]];
   // where each drill's light sets out from: the suit's lamps under its boots, the hung lifebuoy, the capsule's lamps
   const DRILL_SRC_T = SIM.TANK ? [[276, 1800], [324, 1800], [372, 1800]] : [[300, 1444], [300, 1500], [300, 1676]];      // (the mission board's lamps)
   function tankIconTex(d) {
@@ -4568,7 +4571,7 @@ function* createGen(o, CS) {
     const sideMat = std({ color: 0x1C2027, roughness: 0.5, metalness: 0.5, clippingPlanes: [clip] });
     const top = new GB(), side = new GB(); prism(top, poly, TB ? SIM.TP.deck : 2, TOP, { uvBox: [X0, Y0, bw, bh], sideGB: side });
     const body = new Group(); scene.add(body);
-    body.add(new Mesh(top.geo(), faceMat), new Mesh(side.geo(), sideMat));
+    if (!SIM.JPH) body.add(new Mesh(top.geo(), faceMat), new Mesh(side.geo(), sideMat));      // (junction-organic, pool/hall: no plate)
     // the lip's flash when the ball bangs it: a thin cool strip along the slope on the plate's face, off at rest
     const lipMat = new MeshBasicMaterial({ color: new Color('#DCEBFF'), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false, clippingPlanes: [clip] });
     { const sg = new GB(), v = (x, y, h) => sg.v(WX(x), h, WZ(y), 0, 1, 0);
@@ -4579,11 +4582,13 @@ function* createGen(o, CS) {
       const col = new Color(TANK_COL[d]);
       const lum = 0.2126 * col.r + 0.7152 * col.g + 0.0722 * col.b, dim = 0.165 / lum;          // unlit: dim coloured glass, the same brightness whatever the colour
       const mat = new MeshBasicMaterial({ map: tankIconTex(d), color: col.clone().multiplyScalar(dim), toneMapped: false, clippingPlanes: [clip] });
-      const lens = new Mesh(flat(new CircleGeometry(HATCH_R, 48)), mat); lens.position.set(WX(x), TOP + 0.4, WZ(y)); body.add(lens);
+      const LP = SIM.JPH ? scene : body, LH = SIM.JPH ? SIM.TP.deck : TOP;      // (junction-organic: on the gantry, not on the plate)
+      const lens = new Mesh(flat(new CircleGeometry(HATCH_R, 48)), mat); lens.position.set(WX(x), LH + 0.4, WZ(y)); LP.add(lens);
+      if (SIM.JPH) put('chrome', placed(flat(new TorusGeometry(HATCH_R + 0.9, 0.9, 8, 36)), x, y, LH + 0.35));
       const glow = new Mesh(flat(new PlaneGeometry(HATCH_R * 4.6, HATCH_R * 4.6)), new MeshBasicMaterial({ map: HALO, color: col.clone(), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false, clippingPlanes: [clip] }));
-      glow.position.set(WX(x), TOP + 1, WZ(y)); glow.renderOrder = 6; body.add(glow);
+      glow.position.set(WX(x), LH + 1, WZ(y)); glow.renderOrder = 6; LP.add(glow);
       inv('lamp', x, y, 'hatch lamp');
-      return { d, mat, glow, wx: x, wy: y, h: TOP + 0.4, cur: 0, col, dim, lens };
+      return { d, mat, glow, wx: x, wy: y, h: LH + 0.4, cur: 0, col, dim, lens };
     });
     // the pocket it slides into: a gunmetal housing on the cabinet's side, the tank's way-up flasher on it
     put('gun', placed(new BoxGeometry(24, 6, yb(X1) + 6 - (Y0 - 8)), 596, (Y0 - 8 + yb(X1) + 6) / 2, CAB_H + 3));
@@ -5603,10 +5608,10 @@ function* createGen(o, CS) {
       // (the hall's rebuild, 2026-12-09: the drawing's porthole: flat in the floor, its ring printed, the shaft lit cyan from
       // below, its lid standing open on the far side, hinged there, leaning back 20 degrees from upright)
       if (FLOOR_ART[2]) { const well = new Mesh(flat(new CircleGeometry(13.6, 40)), new MeshBasicMaterial({ color: new Color('#8FE6FF').multiplyScalar(0.8), toneMapped: false, transparent: true, opacity: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); well.position.set(WX(fx), 0.45, WZ(fy)); well.renderOrder = 2; scene.add(well);
-        const lid = new Group(); lid.position.set(WX(fx), 1.2, WZ(fy - 16)); lid.rotation.x = 70 * Math.PI / 180; scene.add(lid);
+        const lid = new Group(); lid.position.set(WX(fx), 1.2, WZ(fy - 16)); lid.rotation.x = 70 * Math.PI / 180; if (!SIM.JPH) scene.add(lid);      // (junction-organic: its lid is junctions.js's, flush)
         const lm = new Mesh(new CylinderGeometry(14.5, 14.5, 2, 36), NV.lt); lm.position.z = -15.5; lid.add(lm);
         const lh = new Mesh(new CylinderGeometry(5, 5, 2.4, 24), M.chrome); lh.position.set(0, 1.1, -15.5); lid.add(lh);
-        put('chrome', placed(new CylinderGeometry(1.6, 1.6, 22, 10).rotateZ(Math.PI / 2), fx, fy - 16, 1.6));
+        if (!SIM.JPH) put('chrome', placed(new CylinderGeometry(1.6, 1.6, 22, 10).rotateZ(Math.PI / 2), fx, fy - 16, 1.6));
       }
       else {
       // the lid: hinged on the hatch's right, swung over until it lies open on the floor (a ball rolls over it)
@@ -11152,6 +11157,7 @@ function* createGen(o, CS) {
   for (const k in BIN) if (BIN[k].length) { const mesh = new Mesh(merge(BIN[k]), M[k]); if (LATE(k)) mesh.renderOrder = 3; scene.add(mesh); }
   // (junction-organic) the gym / pool join: today's bar carved out of the merged scene, the changing room and the left ramp built
   if (SIM.CHAN) { try { JUNC = buildGymPool(scene, SIM); } catch (e) { console.warn('junction', e); JUNC = null; } }
+  if (SIM.JPH) { try { JUNC2 = buildPoolHall(scene, SIM); } catch (e) { console.warn('junction pool/hall', e); JUNC2 = null; } }
 
   yield 0.986;
   // ============================================================
@@ -12278,9 +12284,11 @@ function* createGen(o, CS) {
       let drop = K2.HATCH === false ? 1 : hAt >= 0 ? clamp(1 - (hAt - t) / K2.GATE_DROP, 0, 1) : 0;
       if (open) drop = 1;
       if (REDUCED && hAt >= 0 && t >= hAt - K2.GATE_DROP) drop = 1;
-      const e = drop * drop * (3 - 2 * drop), sx = e * H.slide;
-      H.body.position.x = sx; H.body.visible = drop < 1;
-      H.shadow.position.x = H.sx + sx; H.shadow.material.opacity = 0.6 * (1 - e); H.shadow.visible = drop < 1;
+      const e = drop * drop * (3 - 2 * drop), sx = SIM.JPH ? 0 : e * H.slide;
+      // (junction-organic, pool/hall) the barrier at the escape chute's top falls with the drop; the hall's lid springs up as the ball arrives
+      if (JUNC2) JUNC2.update(e, w.arriveHT != null && w.arriveHT >= 0 ? (t - w.arriveHT) / 0.7 : -1);
+      H.body.position.x = sx; H.body.visible = drop < 1 && !SIM.JPH;
+      H.shadow.position.x = H.sx + sx; H.shadow.material.opacity = 0.6 * (1 - e); H.shadow.visible = drop < 1 && !SIM.JPH;
       for (const L of H.lamps) {
         const at = dT[L.d], on = at >= 0 && t - at >= (REDUCED ? 0 : TR) ? 1 : 0;
         L.cur = REDUCED ? on : L.cur < on ? Math.min(on, L.cur + dt / 0.08) : Math.max(on, L.cur - dt / 0.2);      // on the world's clock

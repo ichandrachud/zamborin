@@ -130,6 +130,7 @@ function ropeInlay(g, w, h) {
 function trackLane(g, w, h) { g.fillStyle = '#C8452F'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(0,0,0,0.06)'; for (let k = 0; k < 90; k++) g.fillRect((k * 37) % w, (k * 53) % h, 1, 2);
   g.fillStyle = '#F4EEE2'; g.fillRect(w * 0.06, 0, w * 0.07, h); g.fillRect(w * 0.87, 0, w * 0.07, h); }
 function hazardStripes(g, w, h) { g.fillStyle = '#F7F3EA'; g.fillRect(0, 0, w, h); g.fillStyle = '#D7261A'; for (let x = -h; x < w + h; x += 24) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + 12, h); g.lineTo(x + 12 + h, 0); g.lineTo(x + h, 0); g.closePath(); g.fill(); } }
+function hazardYK(g, w, h) { g.fillStyle = '#16181C'; g.fillRect(0, 0, w, h); g.fillStyle = '#F7C21F'; for (let x = -h; x < w + h; x += 24) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + 12, h); g.lineTo(x + 12 + h, 0); g.lineTo(x + h, 0); g.closePath(); g.fill(); } }
 function lifeRing(g, w, h) { for (let k = 0; k < 8; k++) { g.fillStyle = k % 2 ? '#F7F3EA' : '#D7352A'; g.fillRect(k * w / 8, 0, w / 8 + 1, h); } g.fillStyle = 'rgba(0,0,0,0.12)'; g.fillRect(0, h * 0.45, w, h * 0.1); }
 // the lid: its top, shut (the pool's hatch: teal enamel, a cream roundel, a brass ring), and its underside, open (the way up:
 // the pool's aqua, a cream roundel with the red arrow pointing up the table)
@@ -675,3 +676,240 @@ export function buildGymPool(scene, SIM) {
   update(0, -1);
   return { update, info, group: G };
 }
+
+// ================================================================ THE POOL / HALL JOIN (2026-12-11)
+// No grey bar between the tank and the simulator hall. The tank's GANTRY (its top floor, 46 high, teal diamond plate) reaches
+// up into the hall's dead corners under its inlane guides in two uneven tongues, its edge a hazard-yellow bullnose; on them and
+// behind them stand the two rooms' things at their own heights: the pool's DIVE TANKS (three yellow cylinders) and its brass
+// DIVING HELMET, the hall's flight CONSOLE (a desk and its radar screen) and its INSTRUMENT CABINET (dials and lamps). The
+// hall's drain throat between them is kept as it is.
+// THE WAY UP is the ESCAPE chute and its red CHANNEL on (play.js RAMP_P, unchanged): from the chute's top on the gantry, up the
+// right column, over the join to a hatch on a steel landing under the hall's right kickback, then under the hall's floor
+// (brass-rimmed glass bubbles over its run) to the porthole over the hall's right inlane, whose flush lid springs up as the
+// ball comes through. LOCKED AT ITS MOUTH (the chute's top: shut, play.js turns the ball out onto the gantry there, as it
+// always has): a striped barrier with a padlock and a red lamp, the room's three mission lamps beside it (render3d's
+// TANK_HATCH lamps). Earned (hatchOpen): the barrier falls, the lamp turns green, the chevrons and bubbles light, the hatch's
+// lid swings open; it stays open.
+export const DPH = {
+  deck: 46,
+  // the tongues of the gantry: raised diamond plates (closed outlines through these, smoothed) lying on the gantry's top (46,
+  // its edge at y 1012, the pool's ceiling) and reaching up into the hall's corners; their lower edges wave too (a straight one
+  // read as a line 81 px long across the phone's picture, runs.py)
+  tongueL: [[21, 968], [34, 951], [58, 946], [80, 960], [96, 982], [114, 990], [130, 982], [150, 972], [178, 972], [200, 980], [216, 992], [236, 996], [250, 999], [255, 1008], [252, 1022], [230, 1027], [204, 1020], [178, 1031], [150, 1023], [122, 1034], [94, 1024], [64, 1031], [38, 1022], [21, 1027]],
+  tongueR: [[345, 1006], [356, 999], [374, 997], [392, 988], [410, 980], [432, 978], [456, 980], [474, 964], [488, 958], [499, 970], [503, 990], [500, 1012], [492, 1026], [468, 1020], [440, 1031], [410, 1022], [384, 1029], [360, 1021], [347, 1014]],
+  tanks: [[146, 976, 46], [164, 969, 56], [182, 978, 40]],      // x, y, height over their plinth
+  // two round tiled plinths (the pool's deck risen, its coping round the top), standing over the tongues' edges: the tanks' and
+  // the helmet's
+  plinths: [{ x: 164, y: 974, r: 30, h: 66 }, { x: 442, y: 975, r: 22, h: 58 }],
+  house: 36,      // the hall's flipper house (its top, under the inlane guides): the console and the cabinet stand on it
+  helmet: { x: 442, y: 976, h: 30 },
+  console: { x0: 96, y0: 950, w: 64, d: 26, ang: -22, h: 26 },
+  cabinet: { x0: 418, y0: 944, w: 46, d: 22, ang: 16, h: 60 },
+  // the channel's top: the landing (a riveted steel plinth, the hall's) and the hatch in it, where RAMP_P's floor is 13 high
+  // (on the hall's flipper house, 36 high there, where RAMP_P's floor comes down to it: the ball drops into the hatch and runs on
+  // under the house and the outlane)
+  landing: { pts: [[516, 976], [530, 962], [552, 960], [572, 970], [578, 990], [570, 1008], [546, 1013], [522, 1008], [512, 992]], h: 38.5 },
+  hatch: { x: 544, y: 988, r: 16, R: 20 },
+  lamps: [[507, 1066], [507, 1092], [507, 1118]],     // the mission lamps (render3d's TANK_HATCH lamps), left of the channel
+  arrive: { x: 500, y: 692, r: 14.5 },
+};
+function diamond(g, w, h) {
+  g.fillStyle = '#2E8C84'; g.fillRect(0, 0, w, h);
+  for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) { const x = i * w / 8 + (j % 2) * w / 16, y = j * h / 8;
+    g.save(); g.translate(x + w / 16, y + h / 16); g.rotate(j % 2 ? 0.6 : -0.6);
+    g.fillStyle = 'rgba(255,255,255,0.20)'; g.fillRect(-7, -2.2, 14, 2.2); g.fillStyle = 'rgba(0,30,28,0.35)'; g.fillRect(-7, 0, 14, 2.2); g.restore(); }
+}
+function grate(g, w, h) {
+  // (round holes, not slots: slotted, it read to a cold reader as bars, a gate; and three chevrons pointing DOWN the table, into
+  // the tank: the drain is where a ball falls, the first cold reader took it for the way up)
+  g.fillStyle = '#C9D2DC'; g.fillRect(0, 0, w, h); g.fillStyle = '#121820';
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 18; i++) { if (i > 3 && i < 14) continue; g.beginPath(); g.arc(w * (0.06 + i * 0.052 + (j % 2) * 0.026), h * (0.27 + j * 0.23), h * 0.07, 0, Math.PI * 2); g.fill(); }
+  // (the canvas's top row is the grate's far edge, up the table: the chevrons' points are at the canvas's top... flipped by the
+  // texture's upload, so drawn pointing to the canvas's top they point down the table on the table)
+  g.fillStyle = '#0E3B66'; for (const u of [0.34, 0.5, 0.66]) { const x = u * w; g.beginPath(); g.moveTo(x - 16, h * 0.82); g.lineTo(x - 6, h * 0.82); g.lineTo(x, h * 0.5); g.lineTo(x + 6, h * 0.82); g.lineTo(x + 16, h * 0.82); g.lineTo(x, h * 0.14); g.closePath(); g.fill(); }
+}
+function radar(g, w, h) {
+  g.fillStyle = '#06140C'; g.fillRect(0, 0, w, h); const cx = w / 2, cy = h / 2, r = h * 0.42;
+  const rg = g.createRadialGradient(cx, cy, 0, cx, cy, r); rg.addColorStop(0, 'rgba(70,255,140,0.35)'); rg.addColorStop(1, 'rgba(20,90,50,0.2)'); g.fillStyle = rg; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = 'rgba(110,255,160,0.8)'; g.lineWidth = 2; for (const k of [0.33, 0.66, 1]) { g.beginPath(); g.arc(cx, cy, r * k, 0, Math.PI * 2); g.stroke(); }
+  g.beginPath(); g.moveTo(cx - r, cy); g.lineTo(cx + r, cy); g.moveTo(cx, cy - r); g.lineTo(cx, cy + r); g.stroke();
+  g.fillStyle = 'rgba(140,255,180,0.55)'; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, r, -0.9, -0.2); g.closePath(); g.fill();
+  g.fillStyle = '#C8FFD8'; for (const [u, v] of [[0.62, 0.3], [0.35, 0.62], [0.7, 0.66]]) { g.beginPath(); g.arc(u * w, v * h, 3.2, 0, Math.PI * 2); g.fill(); }
+}
+function cabinetFace(g, w, h) {
+  const bg = g.createLinearGradient(0, 0, w, 0); bg.addColorStop(0, '#3C4C66'); bg.addColorStop(1, '#25314A'); g.fillStyle = bg; g.fillRect(0, 0, w, h);
+  g.fillStyle = 'rgba(255,255,255,0.10)'; g.fillRect(0, 0, w, 6);
+  for (const [u, v] of [[0.3, 0.2], [0.7, 0.2]]) { const x = u * w, y = v * h, r = w * 0.15; g.fillStyle = '#F4EEE2'; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#1A2233'; g.lineWidth = 2; for (let k = 0; k < 9; k++) { const a = Math.PI * (0.8 + k * 0.175); g.beginPath(); g.moveTo(x + Math.cos(a) * r * 0.7, y + Math.sin(a) * r * 0.7); g.lineTo(x + Math.cos(a) * r * 0.9, y + Math.sin(a) * r * 0.9); g.stroke(); }
+    g.strokeStyle = '#D23C2E'; g.lineWidth = 3; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(-0.7) * r * 0.75, y + Math.sin(-0.7) * r * 0.75); g.stroke(); }
+  const cols = ['#3EE07A', '#FFC23A', '#FF4A3A', '#4AB8FF'];
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 4; i++) { g.fillStyle = cols[(i + j) % 4]; g.beginPath(); g.arc(w * (0.2 + i * 0.2), h * (0.45 + j * 0.09), w * 0.045, 0, Math.PI * 2); g.fill(); }
+  g.fillStyle = '#0D1626'; g.fillRect(w * 0.12, h * 0.74, w * 0.76, h * 0.16); g.fillStyle = '#5CFFA8'; for (let k = 0; k < 7; k++) g.fillRect(w * (0.15 + k * 0.1), h * (0.86 - 0.02 * ((k * 5) % 7)), w * 0.06, h * (0.03 + 0.02 * ((k * 5) % 7)));
+}
+
+export function buildPoolHall(scene, SIM) {
+  const t0 = performance.now(), M = mats(scene);
+  const mine = (o) => { let p = o; while (p) { if (p.userData && p.userData.organic) return true; p = p.parent; } return false; };
+  const big = (span) => (o) => { if (mine(o)) return true; const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox.clone().applyMatrix4(o.matrixWorld); return Math.max(b.max.x - b.min.x, b.max.z - b.min.z) > span; };
+  const DK = DPH.deck, HB0 = DPH.house;
+  // 1. TODAY OUT: the bar wall to wall but for the hall's drain throat (its two walls and its post are kept), and today's box
+  // over the way up's crossing in the right column
+  const cut = [carve(scene, (x, y, h) => y > 983.5 && y < 1016.5 && h > -1.5 && h < 66 && !(x > 266 && x < 334), mine, [-60, 660, 983, 1017]),
+    carve(scene, (x, y, h) => x > 492 && x < 600 && y > 980 && y < 1046 && h > -1.5 && h < 95, big(160), [492, 600, 980, 1046])];
+  const G = new T.Group(); G.userData.organic = true; G.name = 'junctionPoolHall'; scene.add(G);
+  const U = { bulbs: [] };
+  const plate = P0(M, '#FFFFFF', { map: (() => { const t = canvas(128, 128, diamond, true); t.repeat.set(1 / 40, 1 / 40); return t; })(), roughness: 0.4, metalness: 0.35, clearcoat: 0.3 });
+  const plateSide = P0(M, '#1E5E5A', { roughness: 0.45, metalness: 0.3 }), hazardY = P0(M, '#F2B51F', { roughness: 0.3, clearcoat: 0.8 }), hazardYb = P0(M, '#16181C', { roughness: 0.3 });
+  // 2. THE GANTRY'S TONGUES, their edges a yellow bullnose rail
+  for (const k of ['tongueL', 'tongueR']) { const out = closedCurve(DPH[k], 72);
+    slab(out, 0, DK + 1.6, 1.4, [plate, plateSide], G);
+    rod(out.concat([out[0]]).filter((p) => p[1] < 1008).map(([x, y]) => [x, y, DK - 1.2]), 2.6, hazardY, G, 8); }
+  // 2b. THE DRAIN'S GRATE (the pool's): an oval chrome grate on the gantry under the hall's drain flap, its rim over the flap's
+  // foot (the flap's straight lower edge read as a 48 px line, runs.py)
+  { const out = closedCurve(Array.from({ length: 16 }, (_, k) => [300 + 47 * Math.cos(k * Math.PI / 8), 1018 + 11 * Math.sin(k * Math.PI / 8)]), 64);
+    const gr = P0(M, '#FFFFFF', { map: canvas(256, 64, grate), roughness: 0.25, metalness: 0.85 }); gr.map.wrapS = gr.map.wrapT = T.ClampToEdgeWrapping;
+    const m = slab(out, DK - 0.5, DK + 2.6, 1.2, [gr, M.chrome], G);
+    { const g = m.geometry, P = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < P.count; i++) if (Math.abs(P.getY(i) - (DK + 2.6)) < 0.01) uv.setXY(i, (P.getX(i) + 300 - 253) / 94, (P.getZ(i) + 1500 - 1007) / 22); uv.needsUpdate = true; } }
+  // 3. THE DIVE TANKS (the pool's): three yellow cylinders in a chrome cradle on the left tongue, a black boot, a chrome valve
+  for (const P of DPH.plinths) { const out = closedCurve(Array.from({ length: 10 }, (_, k) => [P.x + P.r * Math.cos(k * Math.PI / 5) * (1 + 0.08 * Math.sin(k * 2.1)), P.y + P.r * 0.8 * Math.sin(k * Math.PI / 5)]), 48);
+    slab(out, 0, P.h, 6, [M.tile, M.mosaic], G); rod(out.concat([out[0]]).map(([x, y]) => [x, y, P.h - 2.5]), 2.8, M.coping, G, 8); }
+  { for (const [x, y, h] of DPH.tanks) { const b = DPH.plinths[0].h + 0.3;
+      lathe([[0, b], [8.2, b], [9, b + 2], [9, b + h - 7], [8, b + h - 2.5], [4, b + h], [0, b + h]], x, y, P0(M, '#F2C14E', { roughness: 0.28, clearcoat: 0.9 }), G, 28);
+      lathe([[0, b], [9.3, b], [9.3, b + 6], [0, b + 6]], x, y, M.dark, G, 28);
+      lathe([[0, b + h - 0.5], [2.4, b + h - 0.5], [2.4, b + h + 4], [3.6, b + h + 5], [3.6, b + h + 6.5], [0, b + h + 6.5]], x, y, M.chrome, G, 16); }
+    const [a, , c] = DPH.tanks; rod([[a[0] - 10, a[1] + 3, DPH.plinths[0].h + 20], [c[0] + 10, c[1] + 3, DPH.plinths[0].h + 20]], 1.4, M.chrome, G, 8); }
+  // 4. THE DIVING HELMET (the pool's): brass, on a short teal pedestal, its round face port toward the player
+  { const H = DPH.helmet, b = DPH.plinths[1].h + 0.3;
+    lathe([[0, b], [10, b], [10, b + 4], [8, b + 6], [8, b + 8], [0, b + 8]], H.x, H.y, P0(M, '#1C6E8E', { roughness: 0.3, clearcoat: 0.8 }), G, 32);
+    lathe([[0, b + 8], [13, b + 8], [14, b + 11], [11, b + 13], [0, b + 13]], H.x, H.y, M.brass, G, 32);
+    const dome = new T.Mesh(new T.SphereGeometry(13, 32, 20), M.brass); dome.position.set(WX(H.x), b + 13 + 12, WZ(H.y)); dome.castShadow = true; G.add(dome);
+    const port = new T.Mesh(new T.CylinderGeometry(6, 6, 2, 28), new T.MeshPhysicalMaterial({ color: 0x0A2A33, roughness: 0.05, clearcoat: 1, envMap: M.env, envMapIntensity: 1.2 }));
+    port.rotation.x = Math.PI / 2; port.position.set(WX(H.x), b + 25, WZ(H.y + 12.4)); G.add(port);
+    const ring = new T.Mesh(new T.TorusGeometry(6.6, 1.3, 8, 28), M.brass); ring.position.set(WX(H.x), b + 25, WZ(H.y + 13)); G.add(ring);
+    for (const sd of [-1, 1]) { const sp = new T.Mesh(new T.SphereGeometry(3.6, 16, 10), new T.MeshPhysicalMaterial({ color: 0x0A2A33, roughness: 0.05, clearcoat: 1, envMap: M.env })); sp.position.set(WX(H.x + sd * 11.5), b + 25, WZ(H.y + 4)); G.add(sp); } }
+  // 5. THE FLIGHT CONSOLE (the hall's), behind the left tongue on the hall's floor: a grey-blue desk, its radar screen tilted up
+  { const C = DPH.console, a = C.ang * D2R;
+    slab(rrect(C.x0, C.y0, C.w, C.d, 7, C.ang, 6), HB0 - 1, HB0 + C.h, 3, P0(M, '#24324F', { roughness: 0.5, metalness: 0.25, clearcoat: 0.2 }), G);
+    { const o = rrect(C.x0, C.y0, C.w, C.d, 7, C.ang, 6); rod(o.concat([o[0]]).map(([x, y]) => [x, y, HB0 + C.h - 0.5]), 1.1, M.chrome, G, 6); }
+    const sc = new T.Group(); const [cx, cy] = [C.x0 + Math.cos(a) * C.w / 2 + Math.sin(a) * C.d * 0.45, C.y0 + Math.sin(a) * C.w / 2 - Math.cos(a) * C.d * 0.45];
+    sc.position.set(WX(cx), HB0 + C.h + 2.5, WZ(cy)); sc.rotation.y = -a; G.add(sc);
+    const box = new T.Mesh(new T.BoxGeometry(C.w * 0.7, 28, 5), P0(M, '#1B2740', { roughness: 0.5, metalness: 0.3, clearcoat: 0.2 })); box.position.set(0, 14, 0); box.rotation.x = -0.32; box.castShadow = true; sc.add(box);
+    const scr = new T.Mesh(new T.PlaneGeometry(C.w * 0.6, 22), new T.MeshBasicMaterial({ map: canvas(128, 96, radar), toneMapped: false })); scr.position.set(0, 14 + 0.8, 2.7); scr.rotation.x = -0.32; scr.position.z += Math.sin(0.32) * 0; sc.add(scr);
+    for (let k = 0; k < 5; k++) { const bt = new T.Mesh(new T.CylinderGeometry(1.8, 1.8, 1.4, 12), [M.red, M.teal, M.gold, M.white, M.red][k]); bt.position.set(-C.w * 0.32 + k * C.w * 0.16, 1, C.d * 0.32); sc.add(bt); } }
+  // 6. THE INSTRUMENT CABINET (the hall's), behind the right tongue: tall, dials and lamps on its face, a beacon on top
+  { const C = DPH.cabinet, a = C.ang * D2R;
+    slab(rrect(C.x0, C.y0, C.w, C.d, 6, C.ang, 6), HB0 - 1, HB0 + C.h, 3, P0(M, '#2A3550', { roughness: 0.4, metalness: 0.35 }), G);
+    const [fx, fy] = [C.x0 + Math.cos(a) * C.w / 2, C.y0 + Math.sin(a) * C.w / 2];
+    const face = new T.Mesh(new T.PlaneGeometry(C.w - 6, C.h - 10), new T.MeshStandardMaterial({ map: canvas(128, 224, cabinetFace), roughness: 0.4, emissive: col('#FFFFFF'), emissiveMap: canvas(128, 224, cabinetFace), emissiveIntensity: 0.25 }));
+    face.position.set(WX(fx - Math.sin(a) * 0.6), HB0 + C.h / 2, WZ(fy + Math.cos(a) * 0.6)); face.lookAt(face.position.clone().add(new T.Vector3(-Math.sin(a), 0, Math.cos(a)))); G.add(face);
+    const [tx, ty] = [C.x0 + Math.cos(a) * C.w * 0.5 + Math.sin(a) * C.d * 0.5, C.y0 + Math.sin(a) * C.w * 0.5 - Math.cos(a) * C.d * 0.5];
+    lathe([[0, HB0 + C.h], [6, HB0 + C.h], [6, HB0 + C.h + 3], [0, HB0 + C.h + 3]], tx, ty, M.chrome, G, 20);
+    const bc = new T.Mesh(new T.SphereGeometry(5, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), new T.MeshBasicMaterial({ color: col('#FFB020'), toneMapped: false })); bc.position.set(WX(tx), HB0 + C.h + 3, WZ(ty)); bc.scale.y = 1.3; G.add(bc); }
+  // 7. THE CHANNEL: RAMP_P's own line from the chute's top to the landing's hatch, one piece in the escape's red: a lane-lined
+  // red floor, red walls, a chrome rail along each; the chevrons up its floor lit once the way is open
+  const R = SIM.RAMP_P, cpts = [], cs = [];
+  // (its drawn floor no lower than the gantry's top while it crosses the gantry, then eased down onto the landing: the rail's
+  // own z dips under the gantry's top from y 1030, where today's clear tube went through it; the rail's z is the drawing's only)
+  for (let i = 0; i < R.n; i++) { if (R.Y[i] < DPH.hatch.y + DPH.hatch.r - 2) break; cpts.push([R.X[i], R.Y[i], Math.max(R.Z[i], DK + 0.6 - Math.max(0, 1014 - R.Y[i]) * 1.1)]); cs.push(R.S[i]); }
+  const cL = cs[cs.length - 1], HW = 20, WH = 13;
+  const tan = (i) => { const a = cpts[Math.max(0, i - 1)], b = cpts[Math.min(cpts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+  U.chev = []; U.chevOff = new T.MeshStandardMaterial({ color: 0xE9D9C4, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  U.chevOn = new T.MeshBasicMaterial({ color: col('#FFE9A6'), toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  { const prof = [[-(HW + 7), -8], [-(HW + 7), WH - 2], [-(HW + 5.5), WH + 1.5], [-(HW + 2), WH + 2.5], [-HW, WH], [-HW, 0], [HW, 0], [HW, WH], [HW + 2, WH + 2.5], [HW + 5.5, WH + 1.5], [HW + 7, WH - 2], [HW + 7, -8]];
+    const np = prof.length, pos = [], idx = [], fpos = [], fuv = [], fidx = [];
+    cpts.forEach((p, i) => { const [tx, ty] = tan(i), nx = -ty, ny = tx;
+      for (const [u, h] of prof) pos.push(WX(p[0] + nx * u), p[2] + h, WZ(p[1] + ny * u));
+      for (const u of [-HW, HW]) { fpos.push(WX(p[0] + nx * u), p[2] + 0.25, WZ(p[1] + ny * u)); fuv.push(u < 0 ? 0 : 1, cs[i] / 24); } });
+    for (let i = 1; i < cpts.length; i++) { for (let k = 0; k < np; k++) { const a = (i - 1) * np + k, b = (i - 1) * np + (k + 1) % np, c = i * np + k, d = i * np + (k + 1) % np; idx.push(a, c, b, b, c, d); }
+      const f = (i - 1) * 2; fidx.push(f, f + 2, f + 1, f + 1, f + 2, f + 3); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const body = new T.Mesh(g, M.lockRed.clone()); body.material.side = T.DoubleSide; body.castShadow = true; body.receiveShadow = true; G.add(body);
+    const fg = new T.BufferGeometry(); fg.setAttribute('position', new T.Float32BufferAttribute(fpos, 3)); fg.setAttribute('uv', new T.Float32BufferAttribute(fuv, 2)); fg.setIndex(fidx); fg.computeVertexNormals();
+    const fl = new T.Mesh(fg, M.track); fl.material.side = T.DoubleSide; fl.receiveShadow = true; G.add(fl);
+    for (const sd of [-1, 1]) rod(cpts.map((p, i) => { const [tx, ty] = tan(i), hw = HW + 3.6; return [p[0] - ty * hw * sd, p[1] + tx * hw * sd, p[2] + WH + 3]; }), 1.4, M.chrome, G, 8);
+    for (let s = 30; s < cL - 14; s += 26) { const i = cs.findIndex((v) => v >= s), p = cpts[i], [tx, ty] = tan(i), a = Math.atan2(ty, tx);
+      const cg = new T.BufferGeometry(); cg.setAttribute('position', new T.Float32BufferAttribute([-5, -7, 0, -1, -7, 0, 6, 0, 0, 2, 0, 0, -1, 7, 0, -5, 7, 0], 3)); cg.setIndex([0, 1, 2, 0, 2, 3, 3, 2, 4, 3, 4, 5]); cg.computeVertexNormals();
+      const m = new T.Mesh(cg, U.chevOff); m.rotation.x = -Math.PI / 2; m.rotation.z = -a; m.position.set(WX(p[0]), p[2] + 0.6, WZ(p[1])); m.renderOrder = 4; G.add(m);
+      const gl = new T.Mesh(new T.PlaneGeometry(24, 24), M.glow('#FFD27A', 0)); gl.rotation.x = -Math.PI / 2; gl.position.set(WX(p[0]), p[2] + 1.2, WZ(p[1])); gl.renderOrder = 6; G.add(gl);
+      U.chev.push({ m, gl }); } }
+  // THE LOCK at the mouth (the chute's top): the gym's barrier, padlock and lamp, standing across the channel
+  // (taller than the gym's, its board and padlock larger, the lamp bigger: the first cold reader did not see it at the table's edge)
+  { const p = SIM.railPos(R, 9), [tx, ty] = [R.t0[0], R.t0[1]], a = Math.atan2(ty, tx), H = 46, hw = HW;
+    const base = new T.Group(); base.position.set(WX(p[0]), p[2], WZ(p[1])); base.rotation.y = -a - Math.PI / 2; G.add(base);
+    const gate = new T.Group(); base.add(gate); gate.scale.setScalar(1.2); U.gate = gate;
+    const span = 2 * hw - 1;
+    const bar = new T.Mesh(new T.CylinderGeometry(4, 4, span, 18), M.lockRed); bar.rotation.z = Math.PI / 2; bar.position.y = H; bar.castShadow = true; gate.add(bar);
+    for (const u of [-0.33, 0, 0.33]) { const wb = new T.Mesh(new T.CylinderGeometry(4.15, 4.15, span * 0.12, 18), hazardYb); wb.rotation.z = Math.PI / 2; wb.position.set(u * span, H, 0); gate.add(wb); }
+    const nb = Math.max(4, Math.round(span / 9));
+    for (let k = 0; k < nb; k++) { const x = -span / 2 + span * (k + 0.5) / nb, b = new T.Mesh(new T.CylinderGeometry(1.8, 1.8, H, 10), M.chrome); b.position.set(x, H / 2, 0); b.castShadow = true; gate.add(b); }
+    { const hzY = P0(M, '#FFFFFF', { map: canvas(128, 32, hazardYK, true), roughness: 0.35 }); const bd = new T.Mesh(new T.BoxGeometry(span, 24, 2.4), [M.chrome, M.chrome, M.chrome, M.chrome, hzY, hzY]); bd.position.set(0, H - 16, 0.5); bd.castShadow = true; gate.add(bd); }
+    const foot = new T.Mesh(new T.CylinderGeometry(1.6, 1.6, span, 12), M.chrome); foot.rotation.z = Math.PI / 2; foot.position.y = 1.2; gate.add(foot);
+    for (const sd of [-1, 1]) { const po = new T.Mesh(new T.CylinderGeometry(2.4, 2.8, H + 8, 14), M.chrome); po.position.set(sd * (hw + 3.6), (H + 8) / 2, 0); po.castShadow = true; base.add(po); }
+    U.lampM = new T.MeshBasicMaterial({ color: col('#FF2A1A'), toneMapped: false });
+    const lampM = new T.Mesh(new T.SphereGeometry(11, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), U.lampM); lampM.position.set(hw + 3.6, H + 8, 0); base.add(lampM);      // (on the right post: on the left it hid the padlock, cold reader 2)
+    U.lampGl = new T.Mesh(new T.PlaneGeometry(90, 90), M.glow('#FF2A1A', 0.75)); U.lampGl.position.set(hw + 3.6, H + 12, 2); U.lampGl.lookAt(new T.Vector3(hw + 3.6, H + 112, 60)); U.lampGl.renderOrder = 7; base.add(U.lampGl);
+    const cap = new T.Mesh(new T.CylinderGeometry(11.4, 11.4, 1.6, 20), M.chrome); cap.position.set(hw + 3.6, H + 8, 0); base.add(cap);
+    // (the barrier in black and yellow and a steel padlock: red and white and brass on the red channel did not read, cold reader 2)
+    const padlock = (open) => { const lk = new T.Group(); const body = new T.Mesh(T.RoundedBoxGeometry ? new T.RoundedBoxGeometry(19, 17, 7, 2, 2.5) : new T.BoxGeometry(19, 17, 7), P0(M, '#9AA3AE', { roughness: 0.25, metalness: 0.85 })); body.castShadow = true; lk.add(body);
+      const kh = new T.Mesh(new T.CylinderGeometry(1.4, 1.4, 0.8, 12), new T.MeshStandardMaterial({ color: 0x2A1E0C })); kh.rotation.x = Math.PI / 2; kh.position.set(0, -1.5, 3.2); lk.add(kh);
+      const sh = new T.Mesh(new T.TorusGeometry(6.4, 2.2, 10, 24, Math.PI), M.chrome); sh.position.y = open ? 13 : 8.5; lk.add(sh); return lk; };
+    // (the padlock hangs on the barrier's face toward the player, who looks up the channel from the chute)
+    U.lockShut = padlock(false); U.lockShut.position.set(0, H - 19, 7); gate.add(U.lockShut);
+    U.lockOpen = padlock(true); U.lockOpen.position.set(-(hw + 13), 3.5, 8); U.lockOpen.rotation.x = -Math.PI / 2; base.add(U.lockOpen); U.lockOpen.visible = false;
+  }
+  // 8. THE LANDING AND ITS HATCH at the channel's top (the hall's: riveted steel, a hazard band, a brass ring round the well)
+  { const L = DPH.landing, out = closedCurve(L.pts, 64), Hc = DPH.hatch, H = L.h;
+    slab(out, 0, H, 3, [P0(M, '#59647A', { roughness: 0.35, metalness: 0.6 }), M.hazard], G);
+    lathe([[Hc.r, H - 4], [Hc.r, H + 1.4], [Hc.r + 2, H + 2.6], [Hc.R - 2, H + 2.2], [Hc.R, H + 0.5], [Hc.R + 0.6, H - 1]], Hc.x, Hc.y, M.brass, G, 56);
+    U.wellM = new T.MeshBasicMaterial({ color: 0x070A10, side: T.BackSide, toneMapped: false });
+    const well = new T.Mesh(new T.CylinderGeometry(Hc.r - 0.2, Hc.r - 0.2, 24, 44, 1, true), U.wellM); well.position.set(WX(Hc.x), H - 11, WZ(Hc.y)); G.add(well);
+    U.floorM = new T.MeshBasicMaterial({ color: 0x070A10, toneMapped: false });
+    const fl = new T.Mesh(new T.CircleGeometry(Hc.r - 0.2, 44), U.floorM); fl.rotation.x = -Math.PI / 2; fl.position.set(WX(Hc.x), H - 20, WZ(Hc.y)); G.add(fl);
+    // (a tight glow: a wide one lit the hall's kickback rod behind it into a 45 px line, runs.py)
+    U.hglow = new T.Mesh(new T.PlaneGeometry(Hc.R * 2.3, Hc.R * 2.3), M.glow('#7FE8F0', 0)); U.hglow.rotation.x = -Math.PI / 2; U.hglow.position.set(WX(Hc.x), H + 3, WZ(Hc.y)); U.hglow.renderOrder = 6; G.add(U.hglow);
+    for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2 + 0.3; U.bulbs.push(alamp(G, M, Hc.x + Math.cos(a) * (Hc.R + 3.6), Hc.y + Math.sin(a) * (Hc.R + 3.6) * 0.9, H + 0.3, 1.5)); } }
+  // 9. THE RUN UNDER THE HALL'S FLOOR: glass bubbles in brass rims over RAMP_P from the landing to the porthole
+  U.bubs = [];
+  { const HB = hmap(scene, 440, 600, 660, 960, 1, (o) => !mine(o)), A = DPH.arrive;
+    U.bubOff = new T.MeshStandardMaterial({ color: 0x2E8FA4, emissive: col('#1E6E80'), emissiveIntensity: 0.5, roughness: 0.1, envMap: M.env });
+    U.bubOn = new T.MeshBasicMaterial({ color: col('#B8FBFF'), toneMapped: false });
+    let last = -1e9; for (let s = cL + 30; s < R.L - 10; s += 2) { const p = SIM.railPos(R, s); if (Math.hypot(p[0] - A.x, p[1] - A.y) < 26 || s - last < 16) continue;
+      const zt = HB.at(p[0], p[1]); if (zt > 40) continue; last = s; const z = Math.max(0, zt) + 0.35;
+      const m = new T.Mesh(new T.CircleGeometry(5.4, 28), U.bubOff); m.rotation.x = -Math.PI / 2; m.position.set(WX(p[0]), z, WZ(p[1])); m.renderOrder = 5; G.add(m);
+      const rg = new T.Mesh(new T.TorusGeometry(5.9, 0.7, 6, 28), M.brass); rg.rotation.x = Math.PI / 2; rg.position.set(WX(p[0]), Math.max(0, zt) + 0.05, WZ(p[1])); G.add(rg);
+      const gl = new T.Mesh(new T.PlaneGeometry(20, 20), M.glow('#7FE8F0', 0)); gl.rotation.x = -Math.PI / 2; gl.position.set(WX(p[0]), z + 0.6, WZ(p[1])); gl.renderOrder = 6; G.add(gl);
+      U.bubs.push({ m, gl }); } }
+  // 10. THE ARRIVAL: a flush lid in the hall's porthole (render3d no longer stands its lid open), springing up and back as the
+  // ball comes through it, a ring of light; then it drops shut (the ball's release is play.js's, unchanged)
+  { const A = DPH.arrive, ar = A.r;
+    const hinge = new T.Group(); hinge.position.set(WX(A.x), 1.4, WZ(A.y - ar - 1)); G.add(hinge);
+    const lid = new T.Group(); lid.position.set(0, 0, ar + 1); hinge.add(lid);
+    const disc = new T.Mesh(new T.CylinderGeometry(ar, ar, 1.6, 48), [new T.MeshPhysicalMaterial({ color: col('#1C7C7E'), roughness: 0.3, metalness: 0.4, envMap: M.env }), M.lidTop, M.lidUnder]);
+    disc.position.y = 0.8; lid.add(disc);
+    const lr = new T.Mesh(new T.TorusGeometry(ar - 0.6, 0.8, 8, 48), M.brass); lr.rotation.x = Math.PI / 2; lr.position.y = 1.7; lid.add(lr);
+    U.arrHinge = hinge;
+    U.arrGl = new T.Mesh(new T.PlaneGeometry(70, 70), M.glow('#9FF6FF', 0)); U.arrGl.rotation.x = -Math.PI / 2; U.arrGl.position.set(WX(A.x), 3, WZ(A.y)); U.arrGl.renderOrder = 6; G.add(U.arrGl); }
+  const info = { ms: Math.round(performance.now() - t0), cut: cut.map((c) => c.tris), bubbles: U.bubs.length };
+  let lastWay = -1, lastArr = -2;
+  const update = (way, arrive) => {
+    way = Math.max(0, Math.min(1, way));
+    if (way !== lastWay) { lastWay = way; const on = way > 0, full = way >= 1;
+      U.gate.rotation.x = lerp(-40, 88, way) * D2R;
+      U.lockShut.visible = way < 0.5; U.lockOpen.visible = way >= 0.5;
+      const lc = on ? '#3EE07A' : '#FF2A1A'; U.lampM.color.set(lc); U.lampGl.material.color.set(lc);
+      U.wellM.color.set(on ? '#7FE8F0' : '#070A10'); if (on) U.wellM.color.multiplyScalar(0.3 + 0.8 * way);
+      U.floorM.color.set(on ? '#C8FBFF' : '#070A10'); if (on) U.floorM.color.multiplyScalar(0.4 + 0.9 * way);
+      U.hglow.material.opacity = 0.45 * way;
+      U.bulbs.forEach((b, k) => b.set(on ? '#9FF6FF' : '#FFD9A0', on && (k % 2 === 0 || full)));
+      for (const c of U.chev) { c.m.material = full ? U.chevOn : U.chevOff; c.gl.material.opacity = full ? 0.5 : 0; }
+      for (const b of U.bubs) { b.m.material = on ? U.bubOn : U.bubOff; b.gl.material.opacity = on ? 0.45 : 0; } }
+    const k = arrive > 0 && arrive < 1 ? arrive : -1;
+    if (k !== lastArr) { lastArr = k; const live = k > 0;
+      U.arrHinge.rotation.x = live ? -Math.sin(k * Math.PI) * 105 * D2R : 0;
+      U.arrGl.material.opacity = live ? 0.55 * Math.sin(k * Math.PI) : 0; }
+  };
+  update(0, -1);
+  return { update, info, group: G };
+}
+// a physical material with the scene's environment (mats' P, for the pool/hall join's own colours)
+function P0(M, hex, o) { return M.P(hex, o); }
