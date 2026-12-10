@@ -309,7 +309,31 @@ function* softBodyGen(P, H, bev, o) {
       ex = ov[0] * u; ey = Math.sqrt(1 - u * u); ez = ov[1] * u; }
     const L = Math.hypot(ex, ey, ez); id[k] = g.v(WX(X[k]), Hh[k], WZ(Y[k]), ex / L, ey / L, ez / L, (X[k] - bx[0]) / bx[2], 1 - (Y[k] - bx[1]) / bx[3]);
   }
+  // (o.flat, the hall's flipper house, 2026-12-10: the top's level middle, where every corner of a cell lies a grid step or more
+  // past the round-over (its height H, its normal straight up, its art's place linear in x and y: the same surface however it
+  // is cut), drawn in square blocks of 32 down to 4 cells (the largest that fit first), then rectangles, each a fan from its
+  // middle to every grid point round its edge, so it meets the cells beside it point for point (no T-junction, no crack). The
+  // hall's two house tops were 25,900 triangles, the most of the house's, their small ones the GPU's work; now 13,800, and
+  // the picture the same to the pixel)
+  const FL = o.flat && !o.hAt && !o.relief ? new Uint8Array(nx * ny) : null;
+  if (FL) { const lev = (k) => inside[k] && id[k] >= 0 && D[k] >= bev + step;
+    for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) { const k = j * nx + i;
+      if (lev(k) && lev(k + 1) && lev(k + nx) && lev(k + nx + 1) && !(o.hole && o.hole(x0 + (i + 0.5) * step, y0 + (j + 0.5) * step))) FL[k] = 1; }
+    const fan = (i, j, w, h) => { for (let jj = 0; jj < h; jj++) for (let q = 0; q < w; q++) FL[(j + jj) * nx + i + q] = 2;
+      const ring = []; for (let q = 0; q < w; q++) ring.push(id[j * nx + i + q]); for (let q = 0; q < h; q++) ring.push(id[(j + q) * nx + i + w]);
+      for (let q = w; q > 0; q--) ring.push(id[(j + h) * nx + i + q]); for (let q = h; q > 0; q--) ring.push(id[(j + q) * nx + i]);
+      const cx = x0 + (i + w / 2) * step, cy = y0 + (j + h / 2) * step, c = g.v(WX(cx), H, WZ(cy), 0, 1, 0, (cx - bx[0]) / bx[2], 1 - (cy - bx[1]) / bx[3]);
+      for (let q = 0; q < ring.length; q++) g.tri(c, ring[q], ring[(q + 1) % ring.length]); };
+    const free = (i, j, w, h) => { for (let jj = 0; jj < h; jj++) for (let q = 0; q < w; q++) if (FL[(j + jj) * nx + i + q] !== 1) return false; return true; };
+    for (const sz of [32, 24, 16, 12, 8, 6, 4]) for (let j = 0; j + sz < ny; j++) for (let i = 0; i + sz < nx; i++) if (FL[j * nx + i] === 1 && free(i, j, sz, sz)) fan(i, j, sz, sz);
+    // (then what is left in rectangles, each the one from its corner that saves the most: 2wh triangles drawn as 2(w + h))
+    for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) { if (FL[j * nx + i] !== 1) continue;
+      let w0 = 0; while (i + w0 < nx - 1 && FL[j * nx + i + w0] === 1) w0++;
+      let best = 0, bw = 0, bh = 0; for (let w = w0; w >= 2; w--) { let h = 1; while (j + h < ny - 1 && free(i, j + h, w, 1)) h++; const sv = 2 * w * h - 2 * (w + h); if (sv > best) { best = sv; bw = w; bh = h; } }
+      if (best > 0) fan(i, j, bw, bh); }
+    for (let k = 0; k < FL.length; k++) if (FL[k] === 1) FL[k] = 0; }
   for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    if (FL && FL[j * nx + i]) continue;
     const a = id[j * nx + i], b = id[j * nx + i + 1], c = id[(j + 1) * nx + i + 1], d = id[(j + 1) * nx + i];
     const nIn = (inside[j * nx + i] + inside[j * nx + i + 1] + inside[(j + 1) * nx + i + 1] + inside[(j + 1) * nx + i]);
     if (nIn === 0) continue;
@@ -1611,7 +1635,10 @@ function* createGen(o, CS) {
       const sect = (h) => { const o = [[4, 0], [4, h - 4]]; for (let k = 1; k < 8; k++) { const t = k / 8 * Math.PI; o.push([4 * Math.cos(t), h - 4 + 4 * Math.sin(t)]); } o.push([-4, h - 4], [-4, 0]); return o; };
       const WB = ENGm && wRoom === 3 ? 'engNavy' : 'wallSide';      // (engines-1 model: the engines' walls navy, was slate)
       const wg = new GB(); sweepFaces(wg, ys.map((y) => [xm, y]), (i) => sect(hAt(0, ys[i])), { smooth: true }); put(WB, wg.geo());
-      for (const y of [ya, yb]) { const h = hAt(0, y); put(WB, placed(new CylinderGeometry(4, 4, h - 4, 24, 1, true), xm, y, (h - 4) / 2)); put(WB, placed(new SphereGeometry(4, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2), xm, y, h - 4)); }
+      // (the hall's, 2026-12-10: the end posts 16 round with a dome of 4 rows, as fine as the wall's own round top (8 steps over
+      // its half), not 24 and 8)
+      const PS = wRoom === 2 ? [16, 4] : [24, 8];
+      for (const y of [ya, yb]) { const h = hAt(0, y); put(WB, placed(new CylinderGeometry(4, 4, h - 4, PS[0], 1, true), xm, y, (h - 4) / 2)); put(WB, placed(new SphereGeometry(4, PS[0], PS[1], 0, Math.PI * 2, 0, Math.PI / 2), xm, y, h - 4)); }
       const cg = new GB(); tube3(cg, ys.map((y) => [xm, y, hAt(0, y) + 0.4]), 2.6, 12, { dome: true }); put('chrome', cg.geo());
       castShadow((c) => { c.lineWidth = 10; c.beginPath(); c.moveTo(xs + out * 4, ya); c.lineTo(xs + out * 4, yb); c.stroke(); }, WALL_H, 0.5, null, wly);
     } else if (wl.kind === 'side') {
@@ -1701,7 +1728,7 @@ function* createGen(o, CS) {
   const HALL_NOSES = SIM.HOUSE_ROOMS && SIM.HOUSE_ROOMS.includes(2) ? [] : null, BRASSM = std({ color: 0xE8B04C, roughness: 0.3, metalness: 0.75 });
   for (const [x, y, r] of SIM.DRAW.posts) {
     if (HALL_NOSES && SIM.roomOf(y) === 2 && Math.abs(y - SIM.ROOMS[2].y0 - 766) < 0.5 && (x === 88 || x === 512)) {
-      const rn = r - 0.2; HALL_NOSES.push(placed(new CylinderGeometry(rn, rn, 28, 28), x, y, 14), placed(new SphereGeometry(rn, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.7, 1), x, y, 28));
+      const rn = r - 0.2; HALL_NOSES.push(placed(new CylinderGeometry(rn, rn, 28, 20), x, y, 14), placed(new SphereGeometry(rn, 20, 7, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.7, 1), x, y, 28));      // (20 round and a dome of 7 rows, not 28 and 10, 2026-12-10)
       castShadow((c) => { c.beginPath(); c.arc(x, y, r + 1, 0, Math.PI * 2); c.fill(); }, 28, 0.45, null, y);
       inv('post', x, y, 'house nose'); continue; }
     { const g = new GB(); if (SOFTY(y)) prism(g, roundPoly(starPoly(x, y, 4.2, 2.8), 0.8, 4), 0, 32, { smooth: true }); else prism(g, starPoly(x, y, 4.2, 2.8), 0, 32, { smooth: false }); put('chrome', g.geo()); }      // (a soft room's: its flutes rounded)
@@ -2104,7 +2131,7 @@ function* createGen(o, CS) {
     // a moulded base (soft body) in the room's colour, its top's canvas its own; returns its mesh pair
     const base = function* (r, P, H, bev, W, tag) {
       const T = canvasFor(P, W), tex = ctex(T.c); tex.anisotropy = maxAniso; paintBase(T, HOUSE_LOOK[r].col, tex);
-      const body = yield* softBodyGen(P, H, bev, { uvBox: T.box, step: HS.step });
+      const body = yield* softBodyGen(P, H, bev, { uvBox: T.box, step: HS.step, flat: r === 2 });      // (flat: its level middle in a few triangles, the hall's)
       const top = new Mesh(body.top, new MeshPhysicalMaterial({ map: tex, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08, metalness: 0.2 }));
       const side = new Mesh(body.side, rimShade(std({ color: HOUSE_LOOK[r].col, roughness: 0.32, metalness: 0.25 }), 0.5));
       top.userData.part = side.userData.part = tag; scene.add(top, side); return { top, side };
@@ -2113,7 +2140,8 @@ function* createGen(o, CS) {
     // no square edge), its underside closed
     const plastic = (r, Q, h, side, y0, W, sling, box, slingRef) => {
       const T = canvasFor(Q, W, box ? { side, y0, sling, box, slingRef } : { side, y0, sling, slingRef }), tex = ctex(T.c); tex.anisotropy = maxAniso; paintArt(r, T, tex);
-      const top = new GB(), sd = new GB(); softPrism(top, Q, h - HS.plate, h, { bev: 1.0, round: 0, uvBox: T.box, sideGB: sd, unloop: SOFTR(r) });      // (unloop: its cut edge's inset crossed itself once, 4 triangles short)
+      // (the hall's, 2026-12-10: its cut edge's roll, 1 across, a pixel or two on a phone, in 2 steps, not 4)
+      const top = new GB(), sd = new GB(); softPrism(top, Q, h - HS.plate, h, { bev: 1.0, round: 0, uvBox: T.box, sideGB: sd, unloop: SOFTR(r), steps: r === 2 ? 2 : 4 });      // (unloop: its cut edge's inset crossed itself once, 4 triangles short)
       const under = new GB(); prism(under, Q, h - HS.plate, h, { top: false, bottom: true, sides: false });
       const mat = printMat(tex), m = new Mesh(top.geo(), mat), e = new Mesh(merge([sd.geo(), under.geo()]), plateEdge);
       m.userData.part = e.userData.part = sling ? 'house sling plastic' : 'house plastic'; scene.add(m, e);
