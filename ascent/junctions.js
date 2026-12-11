@@ -911,5 +911,263 @@ export function buildPoolHall(scene, SIM) {
   update(0, -1);
   return { update, info, group: G };
 }
+// ======================================================================================================================
+// THE HALL / PAD JOIN (2026-12-11): the simulator hall's top (its gallery deck, the pump room) meets the engines' foot (the
+// pad's dead apron under its flippers, its drain). No grey bar: the hall's gallery deck and the pump room's roof reach up over
+// the old bar in tongues with deep bays and a yellow bullnose (their backs wave out over the deck too); the pump room's pipes
+// run on over the edge into the pad's fuel manifold (a red header, its hand-wheel and a gauge); the trainee's spacesuit on its
+// stand and the simulator's crew seat (the hall's) stand on the tongues; the pad's gas bottles and its hose reel lie on its
+// flipper houses' tops. Near the pad's flippers nothing stands higher than the bar did (58), so no more of them is hidden.
+// THE WAY UP is THE LAUNCH CHUTE, on the line the centrifuge throws along (play.js stepSpin, 160 degrees): one red chute on a
+// navy plinth on the deck (its front play.js JHP.plinth, a wall), its mouth flared toward the centrifuge, a cream floor with
+// chevrons, running up into the roof hatch over the pad's dead apron. Seen whole from the first second.
+// LOCKED AT ITS MOUTH: a black-and-yellow boom with a steel padlock and a red lamp; the hall's three mission lamps beside it on
+// the deck. Shut, the centrifuge never throws toward it (the gentle ride, catchLow, lands on the deck at (404, 52)), so play
+// does not change. Earned (hallOpen): the boom swings up, the lamp goes green, the chevrons and the hatch's well light; it
+// stays open. The lit throw is drawn dropping into the chute's mouth and running up it into the hatch (ball()).
+// THE ARRIVAL in the pad: the next stage begins with the ball held on the pad's left flipper (play.js nextStage): the hatch's
+// well flashes and three chevrons on the left flipper house's top run from the hatch to the flipper (w.arrivePT); draw only,
+// on the dead apron, nothing in the pad's play.
+// a capsule along y, centred (this three.js build has no CapsuleGeometry): a lathe of two half-spheres and a cylinder
+function capsuleGeo(r, len, capSeg, radSeg) { const n = Math.max(4, capSeg || 6), P = [];
+  for (let i = 0; i <= n; i++) { const a = -Math.PI / 2 + Math.PI / 2 * i / n; P.push(new T.Vector2(Math.max(1e-4, r * Math.cos(a)), -len / 2 + r * Math.sin(a))); }
+  for (let i = 0; i <= n; i++) { const a = Math.PI / 2 * i / n; P.push(new T.Vector2(Math.max(1e-4, r * Math.cos(a)), len / 2 + r * Math.sin(a))); }
+  return new T.LatheGeometry(P, radSeg || 16); }
+export const DHP = {
+  deck: 50, house: 26,
+  // the chute: its centre line from the mouth M to the end E (over the hatch's near rim), the floor's height there; the inner
+  // half-widths at the mouth (left, right) and along the rest (in), the flare's run; walls
+  // (on the lit throw's own line, play.js stepThrown traced: (186, 68) (197, 48) (212, 20) (228, -8): x = 223.4 - 0.55 y)
+  M: [191, 60], E: [223, 4], zM: 80, zE: 64, inL: 27, inR: 19, inE: 17, flare: [34, 60], wall: 5, wallH: 14, flyH: 130.5,
+  lean: -0.9,      // the barrier's board leans back this far (rad), toward the camera's eye: upright it was a thin strip on a phone
+  lamp: [181, 84, 9],      // the red / green lamp: a big insert in the deck before the mouth (x, y, r)
+  well: { x: 228, y: -12, r: 13, R: 18, top: 62, depth: 24 },
+  lamps: [[252, 26], [247, 44], [241, 62]],
+  // the plinth's outline (its front on the deck is play.js JHP.plinth), smoothed
+  plinth: [[201, -6], [176, 24], [160, 44], [166, 53], [190, 67], [209, 76], [217, 73], [230, 48], [244, 20], [238, 8], [220, -4]],
+  // the gallery deck's tongues over the old bar (closed outlines, smoothed), their top the deck's
+  // (and the pump room's roof, 26, out over the bar's left end the same way)
+  tonguePump: [[40, 16], [40, -6], [52, -14], [66, -6], [80, -12], [94, -26], [108, -18], [120, -4], [134, -22], [148, -28], [158, -10], [160, 16]],
+  // (their backs wave out over the deck too: a straight back drew a line across where the two plates' light differs)
+  tongueL: [[166, 18], [160, 2], [166, -8], [178, -13], [192, -10], [204, -2], [214, 6], [222, 16], [214, 26], [198, 24], [182, 28], [170, 26]],
+  // (and a middle one over the pad's drain, where the deck's edge ran straight behind it)
+  tongueC: [[254, 16], [260, 4], [272, -2], [286, 6], [300, 12], [314, 4], [328, -2], [340, 6], [346, 16], [332, 26], [312, 20], [292, 27], [270, 21]],
+  tongueR: [[340, 4], [348, -8], [364, -14], [382, -4], [400, 0], [418, -14], [440, -18], [458, -4], [476, 0], [494, -14], [512, -18], [530, -4], [546, -2], [558, -16], [564, -6], [564, 12], [548, 24], [524, 30], [500, 21], [476, 28], [452, 19], [426, 30], [400, 23], [376, 30], [354, 22], [340, 14]],
+  suit: { x: 110, y: 24, base: 26 },
+  seat: { x: 470, y: -2, base: 50, ang: -8 },
+  manifold: { x0: 96, x1: 196, y: -32 },
+  bottles: { x: 432, y: -34 },
+  reel: { x: 492, y: -32 },
+  // the arrival: three chevrons on the pad's dead apron, from the hatch toward the left flipper's cradle (199.9, -133.7)
+  arrive: [[214, -30], [203, -42], [192, -54]],
+};
+// the chute's frame at s (0 at the mouth) and its floor's height at table y
+function chuteFrame() {
+  const [mx, my] = DHP.M, [ex, ey] = DHP.E, L = Math.hypot(ex - mx, ey - my), d = [(ex - mx) / L, (ey - my) / L], n = [-d[1], d[0]];
+  // (n: the chute's right as the ball runs up it, toward +x)
+  if (n[0] < 0) { n[0] = -n[0]; n[1] = -n[1]; }
+  const floor = (y) => { const u = Math.max(0, Math.min(1, (y - ey) / (my - ey))); return DHP.zE + (DHP.zM - DHP.zE) * u; };
+  const wid = (y) => { const k = ss(DHP.flare[0], DHP.flare[1], y); return [DHP.inE + (DHP.inL - DHP.inE) * k, DHP.inE + (DHP.inR - DHP.inE) * k]; };
+  const at = (s) => [mx + d[0] * s, my + d[1] * s];
+  return { L, d, n, floor, wid, at };
+}
+function tread(g, w, h) {
+  const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#2350A8'); gr.addColorStop(1, '#1B3F88'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  g.strokeStyle = 'rgba(150,190,255,0.32)'; g.lineWidth = 2; for (let k = -w; k < 2 * w; k += 16) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + h, h); g.stroke(); g.beginPath(); g.moveTo(k, h); g.lineTo(k + h, 0); g.stroke(); }
+  g.strokeStyle = 'rgba(8,20,48,0.55)'; g.lineWidth = 3; g.strokeRect(1.5, 1.5, w - 3, h - 3);
+}
+function suitTex(g, w, h) {
+  g.fillStyle = '#F3F1EA'; g.fillRect(0, 0, w, h); g.fillStyle = '#D9D5CA'; for (let k = 0; k < 6; k++) g.fillRect(0, k * h / 6, w, 2);
+  g.fillStyle = '#D23C2E'; g.fillRect(w * 0.1, h * 0.42, w * 0.18, h * 0.06); g.fillStyle = '#2456A6'; g.fillRect(w * 0.1, h * 0.48, w * 0.18, h * 0.06);
+}
+export function buildHallPad(scene, SIM, o) {
+  o = o || {};
+  const t0 = performance.now(), M = mats(scene), DK = DHP.deck, C = chuteFrame();
+  const mine = (o) => { let p = o; while (p) { if (p.userData && p.userData.organic) return true; p = p.parent; } return false; };
+  const W0 = DHP.well;
+  // 1. TODAY OUT: the bar wall to wall (with the hall's fill across the pad's drain throat), the roof hatch (its drum, lip, sky,
+  // lamps, glow), its lid leaning out on the left, and the light falling through it onto the deck
+  // (render3d leaves today's roof hatch and its throat fill out when SIM.JHP)
+  // (the pad's flipper houses' tops, 18 to 26 up, reach to y 4 under the bar: kept, so the pad's floor runs on under the hall's
+  // tongues and shows in their bays; carved straight at y -16.5 they left a straight cut edge in every bay)
+  const cut = [carve(scene, (x, y, h) => y > -16.5 && y < 12.7 && h > -1.5 && h < 66 && !(h > 17 && h < 27.5), mine, [-60, 660, -17, 13])];
+  const G = new T.Group(); G.userData.organic = true; G.name = 'junctionHallPad'; scene.add(G);
+  const U = { bulbs: [], chev: [], arr: [] };
+  // (the tread wears its colour as its own light too (as the hall's deck does): the pad's lamps over the old bar turned it lilac)
+  const deckM = (() => { const t = canvas(128, 128, tread, true); t.repeat.set(1 / 32, 1 / 32); return P0(M, '#FFFFFF', { map: t, emissive: '#FFFFFF', emissiveMap: t, emissiveIntensity: 0.3, roughness: 0.45, metalness: 0.2, clearcoat: 0.3 }); })();
+  const deckSide = P0(M, '#16305C', { roughness: 0.5, metalness: 0.2 }), hazardY = P0(M, '#F2B51F', { roughness: 0.3, clearcoat: 0.8 }), hazardYb = P0(M, '#16181C', { roughness: 0.3 });
+  const navy = P0(M, '#1E3566', { roughness: 0.42, metalness: 0.35, clearcoat: 0.3 }), red = P0(M, '#D0372A', { clearcoat: 0.9 });
+  const hzYK = P0(M, '#FFFFFF', { map: canvas(128, 32, hazardYK, true), roughness: 0.35 });
+  // 2. THE GALLERY DECK's TONGUES over the old bar, a yellow bullnose along the edge that faces the pad
+  // (the bullnose along the edge that faces the pad: the outline's longest run of points over the old bar, y < 12, in order)
+  const frontRun = (out) => { const n = out.length, ok = out.map((p) => p[1] < 12 && p[0] > 41 && p[0] < 559); let best = [], cur = [];
+    for (let k = 0; k < 2 * n; k++) { const q = k % n; if (ok[q]) { cur.push(out[q]); if (cur.length > best.length && cur.length <= n) best = cur.slice(); } else cur = []; } return best; };
+  for (const [k, top] of [['tonguePump', 27.2], ['tongueL', DK + 0.3], ['tongueC', DK + 0.3], ['tongueR', DK + 0.3]]) { const out = closedCurve(DHP[k], 72);
+    slab(out, 0, top, 1.4, k === 'tonguePump' && o.pump ? [o.pump, o.pump] : [deckM, deckSide], G);
+    rod(frontRun(out).map(([x, y]) => [x, y, top - 2.2]), 2.6, hazardY, G, 8); }
+  // 4. THE PUMP ROOM's PIPES (the hall's) over the edge into THE PAD's FUEL MANIFOLD: a red header low in the pad's dead apron,
+  // its big red hand-wheel and a gauge; two lines (red, white) from the pump room's roof, bending down over the join into it
+  // (the pad's dead apron is its flipper house's top, 26 up: the pad's things stand on it, in PG)
+  const PG = new T.Group(); PG.position.y = DHP.house; G.add(PG); const GH = G;
+  { const F = DHP.manifold, y = F.y, G0 = GH, G = PG;
+    rod([[F.x0, y, 7], [F.x1, y, 7]], 4.2, red, G, 14);
+    for (const x of [F.x0, F.x1]) lathe([[0, 0], [7, 0], [7, 3], [5.5, 4.5], [5.5, 11], [0, 11]], x, y, M.chrome, G, 20);
+    for (const [x, c] of [[118, red], [134, M.white]]) rod(openCurve([[x, 14, 30], [x, 4, 38], [x + 2, -8, 43], [x + 4, -20, 41], [x + 6, y + 2, 7 + DHP.house]], 24), 3.2, c, G0, 12);
+    const wh = new T.Group(); wh.position.set(WX(160), 22, WZ(y)); G.add(wh);
+    const stem = new T.Mesh(new T.CylinderGeometry(1.6, 1.6, 15, 10), M.chrome); stem.position.y = -7.5; wh.add(stem);
+    const ring = new T.Mesh(new T.TorusGeometry(9, 1.7, 10, 32), red); wh.add(ring);
+    for (let k = 0; k < 3; k++) { const sp = new T.Mesh(new T.BoxGeometry(17, 1.4, 1.4), red); sp.rotation.z = k * Math.PI / 3; wh.add(sp); }
+    const hub = new T.Mesh(new T.CylinderGeometry(2.4, 2.4, 3, 14), M.chrome); hub.rotation.x = Math.PI / 2; wh.add(hub);
+    wh.rotation.x = -0.35;
+    lathe([[0, 7], [3, 7], [3, 15], [0, 15]], 182, y, M.chrome, G, 12);
+    const ga = new T.Mesh(new T.CylinderGeometry(6, 6, 2.4, 28), [M.chrome, P0(M, '#F6F0DE'), M.chrome]); ga.rotation.x = Math.PI / 2 - 0.5; ga.position.set(WX(182), 20, WZ(y + 1)); G.add(ga); }
+  // 5. THE TRAINEE's SPACESUIT (the hall's) on its stand on the pump room's roof, at the corner: white, a gold visor, a pack
+  { const S = DHP.suit, b = S.base, sm = P0(M, '#FFFFFF', { map: canvas(128, 128, suitTex), roughness: 0.55, clearcoat: 0.2, metalness: 0 });
+    lathe([[0, b], [17, b], [17, b + 2.5], [15, b + 4], [0, b + 4]], S.x, S.y, navy, G, 36);
+    rod(Array.from({ length: 33 }, (_, k) => [S.x + 16 * Math.cos(k * Math.PI / 16), S.y + 16 * Math.sin(k * Math.PI / 16), b + 4.2]), 1.2, hazardY, G, 6);
+    const g = new T.Group(); g.position.set(WX(S.x), b + 4, WZ(S.y)); g.rotation.y = 0.25; G.add(g);
+    const part = (geo, m, x, y, z, rx, rz) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); if (rx) o.rotation.x = rx; if (rz) o.rotation.z = rz; o.castShadow = true; g.add(o); return o; };
+    for (const sx of [-5, 5]) { part(capsuleGeo(4.2, 14, 6, 14), sm, sx, 11, 0); part(new T.CylinderGeometry(4.8, 5.2, 4, 14), M.navy, sx, 2, 1); }
+    part(capsuleGeo(10.5, 9, 8, 20), sm, 0, 31, 0);
+    for (const sx of [-1, 1]) part(capsuleGeo(3.6, 13, 6, 12), sm, sx * 13.5, 29, 1, 0, sx * 0.28);
+    part(new T.BoxGeometry(17, 18, 7), P0(M, '#D9D6CE', { roughness: 0.5 }), 0, 32, -10);
+    part(new T.SphereGeometry(8.6, 28, 18), sm, 0, 48, 0);
+    const vis = part(new T.SphereGeometry(7.2, 28, 18, -Math.PI * 0.42, Math.PI * 0.84, Math.PI * 0.28, Math.PI * 0.36), P0(M, '#E8A62A', { metalness: 0.9, roughness: 0.12, clearcoat: 1 }), 0, 48, 2.2);
+    vis.castShadow = false;
+    part(new T.TorusGeometry(8.2, 1.3, 8, 28), M.chrome, 0, 40.5, 0, Math.PI / 2); }
+  // 6. THE SIMULATOR's CREW SEAT (the hall's) on the right tongue: a navy padded seat leaning back, a red harness, a headrest
+  { const S = DHP.seat, b = S.base + 1.2, g = new T.Group(); g.position.set(WX(S.x), b, WZ(S.y)); g.rotation.y = S.ang * D2R; G.add(g);
+    const cush = P0(M, '#24407A', { roughness: 0.6, clearcoat: 0.25, metalness: 0 });
+    const part = (geo, m, x, y, z, rx) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); if (rx) o.rotation.x = rx; o.castShadow = true; g.add(o); return o; };
+    lathe([[0, 0], [9, 0], [9, 2], [3, 3], [3, 8], [0, 8]], 0, 0, M.chrome, g, 20).position.set(0, 0, 0);
+    const rb = (w, h, d, r) => (T.RoundedBoxGeometry ? new T.RoundedBoxGeometry(w, h, d, 3, r) : new T.BoxGeometry(w, h, d));
+    part(rb(26, 6, 22, 2.5), cush, 0, 11, 2);
+    const back = new T.Group(); back.position.set(0, 13, -8); back.rotation.x = -0.42; g.add(back);
+    const bm = new T.Mesh(rb(26, 26, 6, 2.5), cush); bm.position.y = 13; bm.castShadow = true; back.add(bm);
+    const hr = new T.Mesh(rb(14, 8, 6, 2.5), cush); hr.position.y = 30; hr.castShadow = true; back.add(hr);
+    for (const sx of [-6, 6]) { const st = new T.Mesh(new T.BoxGeometry(3.2, 24, 0.8), red); st.position.set(sx, 13, 3.3); back.add(st); }
+    part(new T.BoxGeometry(26, 2.2, 0.9), red, 0, 14.5, 12.5);
+    for (const sx of [-14, 14]) part(rb(3, 4, 18, 1.2), P0(M, '#16305C'), sx, 16, 2); }
+  // 7. THE PAD's GAS BOTTLES (green, lying in a low chrome cradle) and its HOSE REEL (a yellow drum, a black hose), dead apron
+  { const B = DHP.bottles, gm = P0(M, '#2E9C5A', { roughness: 0.3, clearcoat: 0.8 }), G = PG;
+    for (const [dx, dz] of [[-9, 0], [9, 0], [0, 14]]) { const o = new T.Mesh(capsuleGeo(6.2, 26, 8, 18), gm); o.rotation.z = Math.PI / 2; o.position.set(WX(B.x + dx * 0.2), 6.4 + dz * 0.62, WZ(B.y + dx)); o.castShadow = true; G.add(o);
+      const v = new T.Mesh(new T.CylinderGeometry(2, 2, 5, 10), M.chrome); v.rotation.z = Math.PI / 2; v.position.set(WX(B.x + 21), 6.4 + dz * 0.62, WZ(B.y + dx)); G.add(v); }
+    for (const dx of [-12, 12]) rod(Array.from({ length: 13 }, (_, k) => { const a = Math.PI * (0.1 + 0.8 * k / 12); return [B.x + dx, B.y - 16 * Math.cos(a), 9 - 9 * Math.sin(a) + 1]; }), 1.2, M.chrome, G, 6);
+    const R = DHP.reel, rg = new T.Group(); rg.position.set(WX(R.x), 13, WZ(R.y)); G.add(rg);
+    const drum = new T.Mesh(new T.CylinderGeometry(8.5, 8.5, 14, 28), P0(M, '#1A1C22', { roughness: 0.7 })); drum.rotation.z = Math.PI / 2; drum.castShadow = true; rg.add(drum);
+    for (const sx of [-8, 8]) { const f = new T.Mesh(new T.CylinderGeometry(12.5, 12.5, 1.8, 32), P0(M, '#F2B51F', { clearcoat: 0.8 })); f.rotation.z = Math.PI / 2; f.position.x = sx; f.castShadow = true; rg.add(f); }
+    lathe([[0, 0], [5, 0], [5, 2], [0, 2]], R.x - 9, R.y, M.chrome, G, 12); lathe([[0, 0], [5, 0], [5, 2], [0, 2]], R.x + 9, R.y, M.chrome, G, 12);
+    rod(openCurve([[R.x, R.y + 8, 5], [R.x - 10, R.y + 16, 1.5], [R.x - 34, R.y + 18, 1.5], [R.x - 50, R.y + 10, 1.5]], 24), 1.6, P0(M, '#1A1C22'), G, 8); }
+  // 8. THE PLINTH (the hall's: navy steel, a black-and-yellow band) the chute lies on, on the deck by the pump room's corner and
+  // on back over the old bar under the hatch (its front on the deck is play.js JHP.plinth, a wall)
+  slab(closedCurve(DHP.plinth, 64), 0, DK + 3, 2.5, [navy, hzYK], G);
+  // 9. THE CHUTE: one piece in the hall's red, a cream floor with chevrons (lit once open), chrome rails on its walls' rolled tops;
+  // its sides run down onto the plinth along its whole length
+  const rings = [];
+  { const NS = 46, hw = DHP.wall, wh = DHP.wallH;
+    for (let i = 0; i <= NS; i++) { const s = C.L * i / NS, p = C.at(s), f = C.floor(p[1]), [wl, wr] = C.wid(p[1]); rings.push({ s, p, f, wl, wr, bot: DK + 3 }); }
+    const prof = (r) => [[-(r.wl + hw), r.bot], [-(r.wl + hw), r.f + wh - 2], [-(r.wl + hw * 0.5), r.f + wh + 0.6], [-r.wl, r.f + wh - 1], [-r.wl, r.f], [r.wr, r.f], [r.wr, r.f + wh - 1], [r.wr + hw * 0.5, r.f + wh + 0.6], [r.wr + hw, r.f + wh - 2], [r.wr + hw, r.bot]];
+    const np = prof(rings[0]).length, pos = [], idx = [];
+    for (const r of rings) for (const [u, h] of prof(r)) pos.push(WX(r.p[0] + C.n[0] * u), h, WZ(r.p[1] + C.n[1] * u));
+    for (let i = 1; i < rings.length; i++) for (let k = 0; k < np; k++) { const a = (i - 1) * np + k, b = (i - 1) * np + (k + 1) % np, c = i * np + k, d = i * np + (k + 1) % np; idx.push(a, c, b, b, c, d); }
+    // its two ends closed (the mouth's lip and the end over the hatch: each the profile's own outline)
+    for (const [ri, flip] of [[0, false], [rings.length - 1, true]]) { const pr = prof(rings[ri]), base = ri * np; for (const [a, b, c] of earcut2(pr)) idx.push(base + a, base + (flip ? c : b), base + (flip ? b : c)); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const body = new T.Mesh(g, red.clone()); body.material.side = T.DoubleSide; body.castShadow = true; body.receiveShadow = true; G.add(body);
+    // the floor: a cream liner just over the body's floor
+    const fpos = [], fuv = [], fidx = [];
+    rings.forEach((r) => { for (const u of [-r.wl, r.wr]) { fpos.push(WX(r.p[0] + C.n[0] * u), r.f + 0.3, WZ(r.p[1] + C.n[1] * u)); fuv.push(u < 0 ? 0 : 1, r.s / 24); } });
+    for (let i = 1; i < rings.length; i++) { const f = (i - 1) * 2; fidx.push(f, f + 2, f + 1, f + 1, f + 2, f + 3); }
+    const fg = new T.BufferGeometry(); fg.setAttribute('position', new T.Float32BufferAttribute(fpos, 3)); fg.setAttribute('uv', new T.Float32BufferAttribute(fuv, 2)); fg.setIndex(fidx); fg.computeVertexNormals();
+    const fl = new T.Mesh(fg, P0(M, '#EFE6D2', { roughness: 0.45, clearcoat: 0.5, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 })); fl.receiveShadow = true; G.add(fl);
+    for (const sd of [-1, 1]) rod(rings.map((r) => { const u = sd < 0 ? -(r.wl + hw * 0.5) : r.wr + hw * 0.5; return [r.p[0] + C.n[0] * u, r.p[1] + C.n[1] * u, r.f + wh + 1.6]; }), 1.3, M.chrome, G, 8);
+    // the chevrons up its floor, pointing up the chute
+    U.chevOff = new T.MeshStandardMaterial({ color: 0x8E2219, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    U.chevOn = new T.MeshBasicMaterial({ color: col('#FFB02E'), toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    for (const s of [14, 30, 46]) { const p = C.at(s), z = C.floor(p[1]) + 0.6, a = Math.atan2(C.d[1], C.d[0]);
+      const cg = new T.BufferGeometry(); cg.setAttribute('position', new T.Float32BufferAttribute([-6, -8, 0, -1, -8, 0, 7, 0, 0, 2, 0, 0, -1, 8, 0, -6, 8, 0], 3)); cg.setIndex([0, 1, 2, 0, 2, 3, 3, 2, 4, 3, 4, 5]); cg.computeVertexNormals();
+      const m = new T.Mesh(cg, U.chevOff); m.rotation.x = -Math.PI / 2; m.rotation.z = -a; m.position.set(WX(p[0]), z, WZ(p[1])); m.renderOrder = 4; G.add(m);
+      const gl = new T.Mesh(new T.PlaneGeometry(26, 26), M.glow('#FFD27A', 0)); gl.rotation.x = -Math.PI / 2; gl.position.set(WX(p[0]), z + 0.6, WZ(p[1])); gl.renderOrder = 6; G.add(gl);
+      U.chev.push({ m, gl }); } }
+  // 10. THE ROOF HATCH at the chute's end: a navy drum with a brass collar, its well dark while the way is shut, sky-lit once
+  // open; a ring of bulbs on the collar. (30 left of today's (258, -14), where a ball rolling down the pad's left funnel wall
+  // into its drain passed through the drum; here it clears it by 12)
+  { const H = W0.top;
+    lathe([[W0.R + 0.4, 0], [W0.R + 0.4, H - 4], [W0.R, H - 1.5]], W0.x, W0.y, navy, G, 48);
+    lathe([[W0.r, H - 6], [W0.r, H + 1.2], [W0.r + 1.6, H + 2.4], [W0.R - 1.6, H + 2], [W0.R, H], [W0.R + 0.5, H - 2]], W0.x, W0.y, M.brass, G, 56);
+    U.wellM = new T.MeshBasicMaterial({ color: 0x070A10, side: T.BackSide, toneMapped: false });
+    const well = new T.Mesh(new T.CylinderGeometry(W0.r - 0.2, W0.r - 0.2, W0.depth, 44, 1, true), U.wellM); well.position.set(WX(W0.x), H - W0.depth / 2, WZ(W0.y)); G.add(well);
+    U.floorM = new T.MeshBasicMaterial({ color: 0x070A10, toneMapped: false });
+    const fl = new T.Mesh(new T.CircleGeometry(W0.r - 0.2, 44), U.floorM); fl.rotation.x = -Math.PI / 2; fl.position.set(WX(W0.x), H - W0.depth, WZ(W0.y)); G.add(fl);
+    U.hglow = new T.Mesh(new T.PlaneGeometry(W0.R * 2.4, W0.R * 2.4), M.glow('#9FD8FF', 0)); U.hglow.rotation.x = -Math.PI / 2; U.hglow.position.set(WX(W0.x), H + 3, WZ(W0.y)); U.hglow.renderOrder = 6; G.add(U.hglow);
+    for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2 + 0.3; U.bulbs.push(alamp(G, M, W0.x + Math.cos(a) * (W0.r + 2.6), W0.y + Math.sin(a) * (W0.r + 2.6), H + 1.6, 2.2)); } }
+  // 11. THE LOCK at the chute's mouth: the barrier across it (black and yellow, a steel padlock on its face), a red lamp on its
+  // right post; the hall's three mission lamps on the deck beside the mouth
+  { const s0 = 3, p = C.at(s0), r0 = { f: C.floor(p[1]) }, [wl, wr] = C.wid(p[1]), a = Math.atan2(C.d[1], C.d[0]), H = 30, span = wl + wr + 2 * DHP.wall;
+    const off = (wr - wl) / 2, bx = p[0] + C.n[0] * off, by = p[1] + C.n[1] * off;
+    const base = new T.Group(); base.position.set(WX(bx), r0.f, WZ(by)); base.rotation.y = -a - Math.PI / 2; G.add(base);
+    // (a boom: hinged at its left post, it swings up on that end)
+    const hinge = new T.Group(); hinge.position.x = -span / 2; base.add(hinge); const gate = new T.Group(); gate.position.x = span / 2; hinge.add(gate); U.gate = hinge;
+    const bar = new T.Mesh(new T.CylinderGeometry(5, 5, span, 18), hazardY); bar.rotation.z = Math.PI / 2; bar.position.y = H; bar.castShadow = true; gate.add(bar);
+    for (const u of [-0.4, -0.2, 0, 0.2, 0.4]) { const wb = new T.Mesh(new T.CylinderGeometry(5.15, 5.15, span * 0.1, 18), hazardYb); wb.rotation.z = Math.PI / 2; wb.position.set(u * span, H, 0); gate.add(wb); }
+    const nb = Math.max(4, Math.round(span / 9));
+    for (let k = 0; k < nb; k++) { const x = -span / 2 + span * (k + 0.5) / nb, b = new T.Mesh(new T.CylinderGeometry(1.8, 1.8, H, 10), M.chrome); b.position.set(x, H / 2, 0); b.castShadow = true; gate.add(b); }
+    { const hzY = hzYK; const bd = new T.Mesh(new T.BoxGeometry(span, 26, 2.4), [M.chrome, M.chrome, M.chrome, M.chrome, hzY, hzY]); bd.position.set(0, H - 13, 0.5); bd.rotation.x = DHP.lean; bd.castShadow = true; gate.add(bd); }
+    for (const sd of [-1, 1]) { const po = new T.Mesh(new T.CylinderGeometry(2.4, 2.8, H + 8, 14), M.chrome); po.position.set(sd * (span / 2 + 2.5), (H + 8) / 2, 0); po.castShadow = true; base.add(po); }
+    U.lampM = new T.MeshBasicMaterial({ color: col('#FF2A1A'), toneMapped: false });
+    // the red lamp: a big insert in the deck just before the mouth, flush (a ball rolls over it). On the barrier's post (118
+    // up) the phone drew it over the chute; on a post on the plinth the padlock hid it
+    { const L = DHP.lamp, lg = new T.Group(); lg.position.set(WX(L[0]), DK, WZ(L[1])); G.add(lg);
+      const rim = new T.Mesh(new T.TorusGeometry(L[2] + 1, 1.3, 10, 40), M.chrome); rim.rotation.x = Math.PI / 2; rim.position.y = 0.5; lg.add(rim);
+      const lm = new T.Mesh(new T.SphereGeometry(L[2], 28, 10, 0, Math.PI * 2, 0, Math.PI / 2), U.lampM); lm.scale.y = 0.22; lg.add(lm);
+      U.lampGl = new T.Mesh(new T.PlaneGeometry(L[2] * 6, L[2] * 6), M.glow('#FF2A1A', 0.75)); U.lampGl.position.y = 3; U.lampGl.rotation.x = -Math.PI / 2; U.lampGl.renderOrder = 7; lg.add(U.lampGl); }
+    const padlock = (open) => { const lk = new T.Group(); const body = new T.Mesh(T.RoundedBoxGeometry ? new T.RoundedBoxGeometry(19, 17, 7, 2, 2.5) : new T.BoxGeometry(19, 17, 7), P0(M, '#9AA3AE', { roughness: 0.25, metalness: 0.85 })); body.castShadow = true; lk.add(body);
+      const kh = new T.Mesh(new T.CylinderGeometry(1.4, 1.4, 0.8, 12), new T.MeshStandardMaterial({ color: 0x2A1E0C })); kh.rotation.x = Math.PI / 2; kh.position.set(0, -1.5, 3.2); lk.add(kh);
+      const sh = new T.Mesh(new T.TorusGeometry(6.4, 2.2, 10, 24, Math.PI), M.chrome); sh.position.y = open ? 13 : 8.5; lk.add(sh); return lk; };
+    U.lockShut = padlock(false); U.lockShut.scale.setScalar(1.8); U.lockShut.rotation.x = DHP.lean; U.lockShut.position.set(0, H - 13 - 7.6 * Math.sin(DHP.lean), 0.5 + 7.6 * Math.cos(DHP.lean)); gate.add(U.lockShut);
+    U.lockOpen = padlock(true); U.lockOpen.position.set(-(span / 2 + 10), 3.5, 8); U.lockOpen.rotation.x = -Math.PI / 2; base.add(U.lockOpen); U.lockOpen.visible = false;
+    U.mis = DHP.lamps.map(([x, y]) => alamp(G, M, x, y, DK + 0.3, 5.2)); }
+  // 12. THE ARRIVAL's chevrons on the pad's dead apron, pointing from the hatch to the left flipper
+  { const [p0, , p2] = DHP.arrive, a = Math.atan2(p2[1] - p0[1], p2[0] - p0[0]);
+    U.arrOff = new T.MeshStandardMaterial({ color: 0x3A4A66, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    for (const [x, y] of DHP.arrive) { const cg = new T.BufferGeometry(); cg.setAttribute('position', new T.Float32BufferAttribute([-5, -7, 0, -1, -7, 0, 6, 0, 0, 2, 0, 0, -1, 7, 0, -5, 7, 0], 3)); cg.setIndex([0, 1, 2, 0, 2, 3, 3, 2, 4, 3, 4, 5]); cg.computeVertexNormals();
+      const on = new T.MeshBasicMaterial({ color: col('#BFE9FF'), toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+      const m = new T.Mesh(cg, U.arrOff); m.rotation.x = -Math.PI / 2; m.rotation.z = -a; m.position.set(WX(x), DHP.house + 0.6, WZ(y)); m.renderOrder = 4; G.add(m);
+      const gl = new T.Mesh(new T.PlaneGeometry(24, 24), M.glow('#9FD8FF', 0)); gl.rotation.x = -Math.PI / 2; gl.position.set(WX(x), DHP.house + 1.2, WZ(y)); gl.renderOrder = 6; G.add(gl);
+      U.arr.push({ m, gl, on }); } }
+  const info = { ms: Math.round(performance.now() - t0), cut: cut.map((c) => c.tris) };
+  let lastKey = '';
+  // way 0..1 (the barrier's eased swing; 1 open); arrive 0..1 through the pad's arrival (or < 0); lamps: the three mission
+  // lamps' states (0 dark, 1 lit)
+  const update = (way, arrive, lamps) => {
+    way = Math.max(0, Math.min(1, way)); const k = arrive > 0 && arrive < 1 ? arrive : -1;
+    const key = way.toFixed(3) + '|' + k.toFixed(3) + '|' + (lamps || []).join('');
+    if (key === lastKey) return; lastKey = key;
+    const on = way > 0, full = way >= 1;
+    U.gate.rotation.z = lerp(0, 82, ss(0, 1, way)) * D2R;
+    U.lockShut.visible = way < 0.5; U.lockOpen.visible = way >= 0.5;
+    const lc = on ? '#3EE07A' : '#FF2A1A'; U.lampM.color.set(lc); U.lampGl.material.color.set(lc);
+    const flash = k > 0 ? Math.sin(k * Math.PI) : 0;
+    U.wellM.color.set(on ? '#9FD8FF' : '#070A10'); if (on) U.wellM.color.multiplyScalar(0.3 + 0.7 * way + 0.6 * flash);
+    U.floorM.color.set(on ? '#E4F6FF' : '#070A10'); if (on) U.floorM.color.multiplyScalar(0.4 + 0.8 * way);
+    // (shut, the hatch's ring burns red round a dark well: a cold reader took a ring of white bulbs for "lit, open")
+    U.hglow.material.color.set(on ? '#9FD8FF' : '#FF2A1A'); U.hglow.material.opacity = on ? 0.4 * way + 0.5 * flash : 0.3;
+    U.bulbs.forEach((b, i) => b.set(on ? '#9FD8FF' : '#FF2A1A', on ? (i % 2 === 0 || full) : true));
+    for (const c of U.chev) { c.m.material = full ? U.chevOn : U.chevOff; c.gl.material.opacity = full ? 0.45 : 0; }
+    U.mis.forEach((m, i) => m.set(full ? '#3EE07A' : '#FFB43C', full || !!(lamps && lamps[i])));
+    U.arr.forEach((c, i) => { const v = k > 0 ? Math.max(0, 1 - Math.abs(k * 4 - i - 0.5)) : 0; c.m.material = v > 0.2 ? c.on : U.arrOff; c.gl.material.opacity = 0.6 * v; });
+  };
+  // THE LIT THROW drawn up the chute: over the last 40 before the mouth the ball comes down from its flight's height (flyH)
+  // into it, then rides the chute's floor, eased onto its middle, and at its end drops into the hatch's well and out of sight
+  // (draw only: play.js flies it on, touching nothing). Returns { x, y, h, sink } or null (not there yet)
+  const ball = (x, y) => {
+    const my = DHP.M[1], R = 15, endY = DHP.E[1]; if (y > my + 40) return null;
+    if (y > my) return { x, y, h: lerp(DHP.flyH, C.floor(my) + R, ss(my + 40, my, y) ** 1.6) };
+    if (y > endY) { const s = (DHP.M[1] - y) / -C.d[1], p = C.at(s), k = ss(my, my - 24, y); return { x: lerp(x, p[0], k), y, h: C.floor(y) + R }; }
+    const k = ss(endY, W0.y, y); return { x: lerp(C.at(C.L)[0], W0.x, k), y: lerp(endY, W0.y, k), h: lerp(C.floor(endY) + R, W0.top - W0.depth - 2 * R, ss(endY, endY - 30, y)), sink: true };
+  };
+  update(0, -1, [0, 0, 0]);
+  return { update, ball, info, group: G };
+}
 // a physical material with the scene's environment (mats' P, for the pool/hall join's own colours)
 function P0(M, hex, o) { return M.P(hex, o); }

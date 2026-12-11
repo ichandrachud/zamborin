@@ -796,6 +796,8 @@ console.log('the hall: the loop, the simulator and its missions');
   let n = 0, down = 0, nudges = 0;
   for (let s = 1; n < 60 && s < 4000; s++) { const x = 180 + (s * 53 % 375), y = 20 + (s * 71 % 300);
     if (Math.hypot(x - 300, y - 352) < S.HP.faceR + 20 || y > S.HALL.dropY(Math.max(x, S.HALL.drop[0][0])) - 6 || inP(x, y, S.HALL.pump)) continue;
+    // (junction-organic, hall/pad, 2026-12-11: nor inside the launch chute's plinth, a solid on the deck, or within a ball of it)
+    if (S.JHP && (inP(x, y, S.JHP.plinth.concat([[S.JHP.plinth[S.JHP.plinth.length - 1][0], 0], [S.JHP.plinth[0][0], 0]])) || S.JHP.plinth.some((p) => Math.hypot(x - p[0], y - p[1]) < 18))) continue;
     if (S.CIRC.some((c) => c[5] !== 0 && Math.hypot(x - c[0], y - c[1]) < c[2] + 20)) continue;
     if (S.HP.lanes.guides.some((gx) => Math.abs(x - gx) < 20 && y > S.HP.lanes.g0 - 20 && y < S.HP.lanes.g1 + 20)) continue;
     n++; const w = at(x, y, 0, 0, s); w.fl = 1; run(w, 15, (q) => q.fl === 0 && q.y > 400); if (w.fl === 0 && w.y > 400) down++; nudges += w.stats.nudges; }

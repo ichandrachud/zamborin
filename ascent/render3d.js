@@ -60,7 +60,7 @@ import {
 } from './assets/three-r186.min.js';
 // (junction-organic, 2026-12-11) the rooms' joins as the owner approved them: the gym / pool join and its way up, the left ramp
 // (2026-12-11) and the pool / hall join: the escape chute's red channel on up into the hall, locked at the chute's top
-import { buildGymPool, mouthLamps, buildPoolHall, DPH } from './junctions.js?v=14';
+import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad } from './junctions.js?v=15';
 const ACES = 4, HALF_FLOAT = 1016, LINEAR = 1006, NEAREST = 1003;
 
 const ART = { gym: './art/gym.jpg', pool: './art/pool.jpg', sim: './art/sim.jpg', pad: './art/pad.jpg', tanks: './art/tanks.jpg', capsule: './art/capsule.jpg' };
@@ -3180,7 +3180,7 @@ function* createGen(o, CS) {
     const comets = [0, 1, 2].map(() => [0, 1, 2, 3].map(() => { const m = new Mesh(flat(new PlaneGeometry(1, 1)), glowMat('#FFFFFF', 0)); m.renderOrder = 8; m.visible = false; scene.add(m); return m; }));
     return { body, lamps, shadow: { material: { opacity: 0 } }, comets, setCut: () => {}, faceMat: null, H: 0, div: true };
   }
-  let JUNC = null, JUNC2 = null;       // (junction-organic) the gym / pool join and the pool / hall join, built once the scene is merged (junctions.js)
+  let JUNC = null, JUNC2 = null, JUNC3 = null;       // (junction-organic) the gym / pool, pool / hall and hall / pad joins, built once the scene is merged (junctions.js)
   const GATE = GPm && GPm.v31 ? gateV31() : GPm && GPm.div ? gateDiv() : (() => {
     const r0 = SIM.RAMP_G, t0 = r0.t0;
     // the ramp's centre line from just below its mouth to the housing (s < 0 runs on straight out of the mouth)
@@ -5385,6 +5385,7 @@ function* createGen(o, CS) {
     // made for the floor's light (sim-tools/deck_sim.py), shows as the drawing shows it)
     const deckMat = DECK_ART ? (() => { const m = roomMats[2].clone(); m.map = dkT; m.emissiveMap = dkT; return m; })() : std({ map: dkT, roughness: 0.46, metalness: 0.5 });
     { const g = new GB(), sg = new GB(); prism(g, DP, DK - 4, DK, { uvBox: [DX0, DY0, DX1 - DX0, DY1 - DY0], sideGB: sg }); scene.add(new Mesh(g.geo(), deckMat)); lput(NV.dk, sg.geo()); }
+    HALLB.navyDk = NV.dk;      // (junction-organic, hall/pad: the pump room's tongue over the old bar wears its navy)
     inv('guide', 450, H2(60), 'gallery deck');
     // its lip, hazard striped: round the face (the railing on it, the open wing past it), the railing's last stretch, the drop
     const hazM = std({ map: HAZ, roughness: 0.45 });
@@ -5562,7 +5563,8 @@ function* createGen(o, CS) {
     // The drawing put it at (261, -21) r 29; that is under the pad's left flipper tip at rest (bottom at y -46) and against
     // the pad's drain (x 285 on): here r 24, clear of both by 3 or more, its lid hinged on its LEFT (on the right it would
     // hang over the pad's drain). It stands up through the slab, as before, into the pad's apron, where nothing rolls ========
-    {
+    // ((junction-organic, hall/pad, 2026-12-11) with SIM.JHP the launch chute's hatch takes its place: junctions.js buildHallPad)
+    if (!SIM.JHP) {
       const hxr = 258, cy0 = -14, rad = 24, mouth = 16, top = SLAB_H + 6;
       fp(NV.md, Array.from({ length: 48 }, (_, k) => { const a = k / 48 * Math.PI * 2; return [hxr + Math.cos(a) * rad, cy0 + Math.sin(a) * rad]; }), 0, top, 3);
       // the sky in its mouth: a pale blue well, lit
@@ -5589,7 +5591,7 @@ function* createGen(o, CS) {
     // for the pad's drain (render3d's shared slab line, untouched); no ball comes down it into the hall (play.js), and the
     // drawing closes it. The hall's half of the slab (y -2 to 12) is filled across it here, in the slab's own materials: from
     // the hall the slab's face runs whole; the pad keeps its drain's mouth ========
-    { const tg = SLAB_SIDE(1), g = new GB(), sg = new GB(); prism(g, [[262, -2], [338, -2], [338, 12], [262, 12]], 0, SLAB_H, { sideGB: sg }); put('slabTop' + tg, g.geo()); put('slab' + tg, sg.geo()); }
+    if (!SIM.JHP) { const tg = SLAB_SIDE(1), g = new GB(), sg = new GB(); prism(g, [[262, -2], [338, -2], [338, 12], [262, 12]], 0, SLAB_H, { sideGB: sg }); put('slabTop' + tg, g.geo()); put('slab' + tg, sg.geo()); }
     // ======== THE FLAGS' HOUSING (the hall's rebuild, 2026-12-09, the drawing's): a navy box along the right wall behind the
     // three warning flags (they stand at x 542, their slots to 549.5; the ball cannot get behind them), a hazard band down its
     // edge. With the drawn floor only ========
@@ -11158,6 +11160,7 @@ function* createGen(o, CS) {
   // (junction-organic) the gym / pool join: today's bar carved out of the merged scene, the changing room and the left ramp built
   if (SIM.CHAN) { try { JUNC = buildGymPool(scene, SIM); } catch (e) { console.warn('junction', e); JUNC = null; } }
   if (SIM.JPH) { try { JUNC2 = buildPoolHall(scene, SIM); } catch (e) { console.warn('junction pool/hall', e); JUNC2 = null; } }
+  if (SIM.JHP) { try { JUNC3 = buildHallPad(scene, SIM, { pump: HALLB.navyDk }); } catch (e) { console.warn('junction hall/pad', e); JUNC3 = null; } }
 
   yield 0.986;
   // ============================================================
@@ -11438,7 +11441,8 @@ function* createGen(o, CS) {
     { room: 1, x: 596, y: 1046, h: CAB_H + 6, col: '#E6F0FF', way: true },                                 // the tank's way up (cool white, as the gym's): on the hatch's housing, by the bubble line's mouth (the hatch covers the neck post it stood on)
     { room: 1, x: 22, y: 1104, h: (SIM.TP ? SIM.TP.deck : 0) + WALL_H, col: '#5CFFA8' },                     // the tank's canister, in the control booth on the gantry's level
     // (the hall as a building, 2026-12-01: the roof hatch's on the slab beside the round hatch; the canister's on its locker)
-    { room: 2, x: HPm ? 234 : 368, y: HPm ? -2 : 8, h: SLAB_H, col: '#FFE2A8' },                             // the roof hatch: the way out (it fires as the centrifuge spins; the way up that breathes is the shutter's, below)
+    // (junction-organic, hall/pad: the bar is gone; on the launch chute's plinth, at its back right corner)
+    { room: 2, x: SIM.JHP ? 236 : HPm ? 234 : 368, y: SIM.JHP ? 10 : HPm ? -2 : 8, h: SIM.JHP ? 53 : SLAB_H, col: '#FFE2A8' },                             // the roof hatch: the way out (it fires as the centrifuge spins; the way up that breathes is the shutter's, below)
     { room: 2, x: HPm && HPm.canAt ? HPm.canAt[0] : HPm ? 48 : 40, y: HPm && HPm.canAt ? SIM.ROOMS[2].y0 + HPm.canAt[1] - 30 : HPm ? 424 : 420, h: HPm && HPm.canAt ? 42 : HPm ? 62 : WALL_H, col: '#5CFFA8' },      // (trio-div: on the free canister's valve)                 // the hall's canister
     // the hall's way up (cool white, as the gym's and the tank's): on the shutter's housing, at its end away from the arm
     { room: 2, x: HALL_GATE.flash[0], y: HALL_GATE.flash[1], h: HALL_GATE.flash[2], col: '#E6F0FF', way: true },
@@ -12047,6 +12051,8 @@ function* createGen(o, CS) {
       if (orbiting && CAPB.wonBall) { const q = CAPB.wonBall(REDUCED ? 3 : clock - CAPB.wonAt); bx = q[0]; by = q[1]; h = q[2]; ballFall.h = h; under = true; }
       // (the capsule rebuild: the docking port's trip under its glass strip while the port holds the ball, CAPB.portRide)
       if (CAPm && CAPB.portRide && w.hold >= 0 && SIM.SAUCERS[w.hold].kind === 'dport') { const q = CAPB.portRide(w.holdT / SIM.K.KICK_HOLD); bx = q[0]; by = q[1]; h = q[2]; under = h < R - 1; ballFall.h = h; }
+      // (junction-organic, hall/pad: the lit throw drawn down the launch chute and into its hatch, JUNC3.ball; draw only)
+      if (JUNC3 && HPm && (w.phase === 'thrown' || w.phase === 'won') && !w.cfLow && g.stage === 0) { const q = JUNC3.ball(w.x, w.y); if (q) { bx = q.x; by = q.y; h = q.h; ballFall.h = h; under = !!q.sink; } }
       ball.position.set(WX(bx), h, WZ(by));
       const blobH = ENGm && w.room === 3 && floorH > 0 && floorH < deckOf(3) ? 0 : floorH;
       const up = Math.max(0, h - R - blobH), sz = 30 + up * 0.35;
@@ -12322,6 +12328,9 @@ function* createGen(o, CS) {
       if (REDUCED && hAt >= 0 && t >= hAt - K2.GATE_DROP) drop = 1;
       const e = drop * drop * (3 - 2 * drop), cut = HG_S0 - 20 + (HG_S1 + 30 - HG_S0) * e;
       HG.setCut(cut); HG.body.visible = drop < 1; HG.shadow.material.opacity = 0.7 * (1 - e); HG.shadow.visible = drop < 1; HG.rolled = e;
+      // (junction-organic, hall/pad) the launch chute's barrier swings up with the drop; its three lamps light as the missions
+      // do; the pad's arrival plays from w.arrivePT (play.js nextStage)
+      if (JUNC3) JUNC3.update(e, w.arrivePT != null && w.arrivePT >= 0 ? (t - w.arrivePT) / 1.4 : -1, [0, 1, 2].map((d) => (dH[d] >= 0 && t - dH[d] >= (REDUCED ? 0 : TR) ? 1 : 0)));
       if (signMats[1]) { signMats[1].emissiveIntensity = open ? 0.9 : 0.04; signMats[1].color.setScalar(open ? 1 : 0.3); }
       // (the missions: which mission on the board lit each lamp; a medal takes that mission's grade colour)
       const MB = HALL_MIS ? misOf(w, 2) : null, boardK = (d) => (d === 2 ? 3 : MB ? MB.passed.findIndex((v, j) => j < 3 && v === dH[d]) : -1);

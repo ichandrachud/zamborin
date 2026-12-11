@@ -2893,6 +2893,10 @@ const SIM = (function () {
 
   // ---------- THE HALL as a building: its walls, floor by floor (2026-12-01) ----------
   const H1 = (ly) => ROOMS[2].y0 + ly;
+  // (junction-organic, hall/pad, 2026-12-11) THE LAUNCH CHUTE: the hall's way up drawn as one red chute on the centrifuge's
+  // throw line, from the deck to the roof hatch over the pad's apron (junctions.js buildHallPad). Its plinth's front on the
+  // deck, hall-local x, y, left end to right end (both on the roof's edge, y 12). ?jhp=0: today's roof hatch and bar
+  const JHP = HP && HP.cfHole && !(typeof location !== 'undefined' && /[?&]jhp=0(&|$)/.test(location.search)) ? { plinth: [[185, 12], [168, 34], [160, 44], [166, 52], [190, 66], [208, 75], [216, 74], [222, 62], [236, 36], [244, 18], [243, 12]] } : null;
   const HALL = {};
   {
     const at = (a) => [300 + HP.faceR * Math.cos(a * Math.PI / 180), H1(352 - HP.faceR * Math.sin(a * Math.PI / 180))];
@@ -2933,6 +2937,9 @@ const SIM = (function () {
     // the ramp's lane (one did, 2 in 450)
     { const a = door[1], b = [a[0] - t1[0] * 30, a[1] - t1[1] * 30]; wall([a, b], { fl: 1, draw: false }); }
     wall([arc(HP.face[0], HP.face[0], 1)[0], P(2, 170, 168), P(2, 170, 110), P(2, 165, 12)], { fl: 1, draw: false, kind: 'gallery' });
+    // (junction-organic, hall/pad, 2026-12-11) the launch chute's plinth at the roof's edge: a ball on the deck meets its front
+    // (junctions.js buildHallPad draws it on this outline)
+    if (JHP) wall(JHP.plinth.map(([x, y]) => P(2, x, y)), { fl: 1, draw: false, kind: 'plinth', rad: 3 });
     // the drop's line, and the ball past it falls: y on it at x
     const [da, db] = HALL.drop; HALL.dropY = (x) => da[1] + (x - da[0]) * (db[1] - da[1]) / (db[0] - da[0]);
     // the loop's posts where its wire runs over the gallery: one every 48 of its length, a ball on the deck strikes them
@@ -3837,6 +3844,7 @@ const SIM = (function () {
     const g = w.g; if (g.stage + 1 >= STAGES.length) return false;
     g.stage++; g.o2 = K.O2_MAX; g.lowWarned = false; w.stats.rocketT0 = w.stats.ballTime; g.saveArm = true; g.E.skillArm = true;
     holdBall(w, STAGES[g.stage].rooms[0]);
+    if (JHP && g.stage === 1) w.arrivePT = w.t;      // (junction-organic, hall/pad: the pad's arrival, drawn by the roof hatch)
     return true;
   }
   // tools (the start link, the harness, the bots): the rocket's rooms below this one were done long ago
@@ -5173,7 +5181,7 @@ const SIM = (function () {
     DRILLS_T, HATCH_SEG, HATCH_Y, hatchOpen, drillsDoneT, HUNG_BUOY, extraLit, STAGES,
     DRILLS_H, GATE_H, BEACONS, hallOpen, drillsDoneH,
     ROCKET_TOP, ROCKET_DRAIN, RAMP_E, RAMP_T, RAMP_O, RAMPS_R, GATES_R, RCHECKS, R_DRILLS, rocketOpen, drillsDoneR, weight, nextStage, holdBall, heldAt, skipTo,
-    HALL, SIMR, GP, GYM, TRACK, WATCH, VAULT_ID, BAYF, ROPE, CHAN, JPH: !!(TANK && CHAN && HP.hatch), LADDER, LOCKER, ROPE_K, LAP_K, MEDBALLS, VAULT_IDS, VAULTB, TP, HP, HOIST, FEED, AIRLIFT, DIVE, PIPES, TUBES, TANK, LOOP, GANTRY, SUITB, TANK_FACE, chuteOff, wingDrop, wingFell, E6, POOL_EDGE, sy, MISSIONS, EXAM, RANKS, RANK_PER, misPassed, wayEarned, misStep,
+    HALL, SIMR, GP, GYM, TRACK, WATCH, VAULT_ID, BAYF, ROPE, CHAN, JPH: !!(TANK && CHAN && HP.hatch), JHP, LADDER, LOCKER, ROPE_K, LAP_K, MEDBALLS, VAULT_IDS, VAULTB, TP, HP, HOIST, FEED, AIRLIFT, DIVE, PIPES, TUBES, TANK, LOOP, GANTRY, SUITB, TANK_FACE, chuteOff, wingDrop, wingFell, E6, POOL_EDGE, sy, MISSIONS, EXAM, RANKS, RANK_PER, misPassed, wayEarned, misStep,
     EP, KIT, MULTS, LVL_PTS, SKILL_GAUGE, VALVES, PUMPS, UMB, THROTTLE, FREE_DROP, GAUGES, VENTS_E, RAMP_F, POSTS, pumpOn, stripLit, ventLit, ventTurn,
     ENG, RAMP_E2, CHUTE_E, STACK_HOLE, loxUp, STACK_UP, PIT_PIPE, HATCH_E, PIT_E,
     FP, TNK, CHUTE_ID, FEED_DOWN, PUMP, SPILLW, DRAINL, VALVE, BOLTS, VENT4, BOTTLES, FRAMES, boltLit, TGAUGES, LEAKS,
