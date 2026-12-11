@@ -1181,7 +1181,7 @@ export function buildHallPad(scene, SIM, o) {
     const e = ss(0, 1, way);
     U.gate.position.y = U.gateDrop * e; U.gate.visible = e < 0.999;                  // (v3: the boom sinks into the floor, out of sight)
     U.flap.position.y = U.flapDrop * (1 - e); U.flap.visible = e > 0.001;            // (the opening onto the gallery closes)
-    U.outM.color.set(on ? '#2A1410' : '#FF5A2A'); for (const gl of U.outGl) gl.material.opacity = on ? 0 : 0.5;
+    U.outM.color.set('#FF5A2A'); U.outM.visible = !on;      // (open, the turn-off is shut by its flap: its arrows go, not left as dark shapes; the owner 12-11) for (const gl of U.outGl) gl.material.opacity = on ? 0 : 0.5;
     const lc = on ? '#3EE07A' : '#FF2A1A'; U.lampM.color.set(lc); U.lampGl.material.color.set(lc);
     const flash = k > 0 ? Math.sin(k * Math.PI) : 0;
     U.wellM.color.set(on ? '#9FD8FF' : '#070A10'); if (on) U.wellM.color.multiplyScalar(0.3 + 0.7 * way + 0.6 * flash);
