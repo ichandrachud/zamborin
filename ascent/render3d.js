@@ -60,7 +60,8 @@ import {
 } from './assets/three-r186.min.js';
 // (junction-organic, 2026-12-11) the rooms' joins as the owner approved them: the gym / pool join and its way up, the left ramp
 // (2026-12-11) and the pool / hall join: the escape chute's red channel on up into the hall, locked at the chute's top
-import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad } from './junctions.js?v=15';
+// (2026-12-11) and the pad / tanks join: the dome hatch's red chute up the fuel tank's dome, locked at its foot
+import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks } from './junctions.js?v=16';
 const ACES = 4, HALF_FLOAT = 1016, LINEAR = 1006, NEAREST = 1003;
 
 const ART = { gym: './art/gym.jpg', pool: './art/pool.jpg', sim: './art/sim.jpg', pad: './art/pad.jpg', tanks: './art/tanks.jpg', capsule: './art/capsule.jpg' };
@@ -3180,7 +3181,10 @@ function* createGen(o, CS) {
     const comets = [0, 1, 2].map(() => [0, 1, 2, 3].map(() => { const m = new Mesh(flat(new PlaneGeometry(1, 1)), glowMat('#FFFFFF', 0)); m.renderOrder = 8; m.visible = false; scene.add(m); return m; }));
     return { body, lamps, shadow: { material: { opacity: 0 } }, comets, setCut: () => {}, faceMat: null, H: 0, div: true };
   }
-  let JUNC = null, JUNC2 = null, JUNC3 = null;       // (junction-organic) the gym / pool, pool / hall and hall / pad joins, built once the scene is merged (junctions.js)
+  let JUNC = null, JUNC2 = null, JUNC3 = null, JUNC4 = null;       // (junction-organic) the gym / pool, pool / hall, hall / pad and pad / tanks joins, built once the scene is merged (junctions.js)
+  // (junction-organic, pad/tanks, 2026-12-11) the pad's way up drawn as a red chute up the dome from its hatch's kicker (play.js
+  // RAMP_E2's own line, unchanged): the dome's door is the chute's now. ?jpt=0: today's dome and bar
+  const JPT = !!(ENGm && TNKm && SIM.RAMP_E2 && SIM.HATCH_E != null && !(typeof location !== 'undefined' && /[?&]jpt=0(&|$)/.test(location.search)));
   const GATE = GPm && GPm.v31 ? gateV31() : GPm && GPm.div ? gateDiv() : (() => {
     const r0 = SIM.RAMP_G, t0 = r0.t0;
     // the ramp's centre line from just below its mouth to the housing (s < 0 runs on straight out of the mouth)
@@ -5944,7 +5948,7 @@ function* createGen(o, CS) {
       const nx = 104, ny = 24, pos = [], uv = [], ind = [], HT = 170;
       for (let i = 0; i <= nx; i++) { const x = 40 + 520 * i / nx, yr = domeRim(x);
         for (let j = 0; j <= ny; j++) { const ly = yr + (YTOP - yr) * j / ny, hh = Math.max(DK, domeH(x, ly)); pos.push(WX(x), hh, WZ(E3(ly))); uv.push((x - 40) / 520, (hh - DK) / (HT - DK)); } }
-      const [hx0, hly0, hr0] = HDR, hh0 = domeH(hx0, hly0), inHatch = (k) => Math.hypot(pos[3 * k] - WX(hx0), pos[3 * k + 1] - hh0, pos[3 * k + 2] - WZ(E3(hly0))) < hr0 - 0.5;
+      const [hx0, hly0, hr0] = HDR, hh0 = domeH(hx0, hly0), inHatch = (k) => !JPT && Math.hypot(pos[3 * k] - WX(hx0), pos[3 * k + 1] - hh0, pos[3 * k + 2] - WZ(E3(hly0))) < hr0 - 0.5;
       for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const a = i * (ny + 1) + j, b = a + ny + 1; if (!(inHatch(a) || inHatch(b) || inHatch(a + 1))) ind.push(a, b, a + 1); if (!(inHatch(b) || inHatch(b + 1) || inHatch(a + 1))) ind.push(b, b + 1, a + 1); }
       const geo = new BufferGeometry(); geo.setAttribute('position', new Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new Float32BufferAttribute(uv, 2)); geo.setIndex(ind); geo.computeVertexNormals();
       const dm = new Mesh(geo, std({ color: 0xFFFFFF, map: tex, roughness: 0.45, metalness: 0.05, side: DoubleSide })); scene.add(dm); ENGB.domeMat = dm.material;
@@ -5963,7 +5967,10 @@ function* createGen(o, CS) {
     // ======== THE HATCH on the dome, the way up: a collar out of the skin along its normal, a dark bore, a yellow ring with
     // amber lamps, and its door, hinged on its right edge (the line comes in from the left and in front), which swings over
     // at liftoff and lies back on the dome ========
-    {
+    // ((junction-organic, pad/tanks: with JPT the way up is the red chute up the dome, junctions.js buildPadTanks; no door here)
+    ENGB.domeH = (x, y) => domeH(x, y - y3); ENGB.domeTop = E3(YTOP);
+    if (JPT) Object.assign(ENGB, { hatchPiv: new Group(), hatchLamp: { emissiveIntensity: 0 }, hatchGlow: { material: { opacity: 0 } }, hatchOpen: 0 });
+    else {
       const [hx, hly, hr] = HDR, hh = domeH(hx, hly), RS = Math.sqrt(RS2), n = new Vector3(0, (hh - CH) / RS, (hly - DC[1]) / RS).normalize();
       const g = new Group(); g.position.set(WX(hx), hh, WZ(E3(hly))); g.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), n); scene.add(g);
       g.add(atPos(new Mesh(new CylinderGeometry(hr + 3, hr + 7, 14, 48, 1, true), MT.yellow), 0, 5, 0));      // (rebuild-pad: yellow, as drawn)
@@ -11161,6 +11168,7 @@ function* createGen(o, CS) {
   if (SIM.CHAN) { try { JUNC = buildGymPool(scene, SIM); } catch (e) { console.warn('junction', e); JUNC = null; } }
   if (SIM.JPH) { try { JUNC2 = buildPoolHall(scene, SIM); } catch (e) { console.warn('junction pool/hall', e); JUNC2 = null; } }
   if (SIM.JHP) { try { JUNC3 = buildHallPad(scene, SIM, { pump: HALLB.navyDk }); } catch (e) { console.warn('junction hall/pad', e); JUNC3 = null; } }
+  if (JPT) { try { JUNC4 = buildPadTanks(scene, SIM, { domeH: ENGB.domeH, domeTop: ENGB.domeTop }); } catch (e) { console.warn('junction pad/tanks', e); JUNC4 = null; } }
 
   yield 0.986;
   // ============================================================
@@ -12053,6 +12061,8 @@ function* createGen(o, CS) {
       if (CAPm && CAPB.portRide && w.hold >= 0 && SIM.SAUCERS[w.hold].kind === 'dport') { const q = CAPB.portRide(w.holdT / SIM.K.KICK_HOLD); bx = q[0]; by = q[1]; h = q[2]; under = h < R - 1; ballFall.h = h; }
       // (junction-organic, hall/pad: the lit throw drawn down the launch chute and into its hatch, JUNC3.ball; draw only)
       if (JUNC3 && HPm && (w.phase === 'thrown' || w.phase === 'won') && !w.cfLow && g.stage === 0) { const q = JUNC3.ball(w.x, w.y); if (q) { bx = q.x; by = q.y; h = q.h; ballFall.h = h; under = !!q.sink; } }
+      // (junction-organic, pad/tanks: the ball fired from the dome hatch drawn up the red chute and into the manway; draw only)
+      if (JUNC4 && w.rail >= 0 && w.rail === SIM.RAMP_E2.id) { const q = JUNC4.ball(w.rs_); if (q) { bx = q.x; by = q.y; h = q.h; ballFall.h = h; under = !!q.sink; } }
       ball.position.set(WX(bx), h, WZ(by));
       const blobH = ENGm && w.room === 3 && floorH > 0 && floorH < deckOf(3) ? 0 : floorH;
       const up = Math.max(0, h - R - blobH), sz = 30 + up * 0.35;
@@ -12198,6 +12208,9 @@ function* createGen(o, CS) {
     // ---- the tank's hoist: its chain runs while it carries the ball (or the feed does); the hall's spinner turns ----
     if (hoist.place && w.rail === SIM.HOIST.id && !REDUCED) { hoist.s += SIM.K.HOIST_V * rdt; hoist.place(hoist.s); }
     TANKB.update(w, t, rdt); GYMB.update(w, t, rdt); HALLB.update(w, t, rdt); ENGB.update(w, t, rdt); TNKB.update(w, t, rdt); CAPB.update(w, t, rdt); FND.tick(w, t, rdt);
+    // (junction-organic, pad/tanks) the chute's barrier swings up at liftoff (with the dome hatch's fork, FORK_T), its lamp amber
+    // through the ignition; the pad's mission lamps; the run's bubbles and the fuel tanks' arrival
+    if (JUNC4) { const dP = misDone(w, 3); JUNC4.update(w, t, [0, 1, 2].map((d) => (dP[d] >= 0 && t - dP[d] >= (REDUCED ? 0 : SIM.K.DRILL_TRAVEL) ? 1 : 0)), REDUCED); }
     // ---- the gym's climbing ramp: past the loop its chain carries the ball up into the tank, and its links run ----
     if (gymLift.place && w.rail === gymLift.r.id && w.rs_ >= gymLift.s0 && !REDUCED) { gymLift.s += SIM.K.CLIMB_LIFT * rdt; gymLift.place(gymLift.s); }
     if (hoist.spin) {

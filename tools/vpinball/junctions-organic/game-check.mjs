@@ -60,7 +60,7 @@ async function boot(start, size) {
 const frames = (n) => ev(`(() => { const a = window.__ascent, T = window.__cmpT; for (let i = 0; i < ${n}; i++) { T.t += 1000 / 60; a.step(1000 / 60); } for (let k = 0; k < 3; k++) { T.t += 1000 / 60; a.render(); } return 1; })()`);
 async function shot(file) { const r = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(file, Buffer.from(r.data, 'base64')); return file; }
 const CAMOV = process.env.CAMOV ? JSON.parse(process.env.CAMOV) : {};
-const OPEN = { gym: 'w.g.gateAt = w.t - 2', tank: 'w.g.hatchAt = w.t - 2', hall: 'w.g.gateHAt = w.t - 2', pad: '', tanks: '', capsule: '' };
+const OPEN = { gym: 'w.g.gateAt = w.t - 2', tank: 'w.g.hatchAt = w.t - 2', hall: 'w.g.gateHAt = w.t - 2', pad: 'w.g.igniteAt = w.t - 4.4; w.g.liftAt = w.g.gateRAt[0] = w.t - 2', tanks: '', capsule: '' };
 const report = [];
 try {
   const { targetInfos } = await send('Target.getTargets', {}, true);
