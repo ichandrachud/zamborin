@@ -1177,8 +1177,11 @@ export const DPT = {
   // tilt of its lowest point), the cream dome showing to the crest in the bays between, where the pad's things stand
   flaps: [[30, 104, 20, 0.3], [150, 234, 30, -0.35], [268, 330, 25, 0.2], [356, 422, 33, -0.25], [470, 566, 21, 0.3]],
   wayIn: [100, -1308], arrive: [26, 44, 62],    // the way-in hatch (play.js FP.wayIn); the arrival's chevrons, this far along the release
+  // (v2) the way up from the flipper: chevrons up the LOX ramp at these lengths along it; the red runway in the skirt up the column
+  // (x of the hatch), its half-width, its bands (pad-local y, from the ramp's end up, open round lane I's insert), chevrons on it
+  skirt: 56, run: { rampS: [70, 130, 190, 245], half: 17, bands: [[334, 214], [172, 124]], chevY: [300, 250, 150] },
 };
-
+const EP_X = (SIM) => SIM.EP ? SIM.EP.hatch[0] : 201.5;
 function dial(g, w, h) {
   g.fillStyle = '#F6F1E4'; g.beginPath(); g.arc(w / 2, h / 2, w / 2, 0, Math.PI * 2); g.fill();
   g.strokeStyle = '#1A2233'; g.lineWidth = 3; for (let k = 0; k <= 10; k++) { const a = Math.PI * (0.75 + k * 0.15); g.beginPath(); g.moveTo(w / 2 + Math.cos(a) * w * 0.34, h / 2 + Math.sin(a) * h * 0.34); g.lineTo(w / 2 + Math.cos(a) * w * 0.44, h / 2 + Math.sin(a) * h * 0.44); g.stroke(); }
@@ -1246,6 +1249,23 @@ export function buildPadTanks(scene, SIM, o) {
       const m = new T.Mesh(cg, U.chevOff); const grp = new T.Group(); grp.position.set(WX(p[0]), f + 0.7, WZ(p[1])); grp.rotation.y = -Math.atan2(ty, tx); G.add(grp);
       const tilt = new T.Group(); tilt.rotation.z = slope; grp.add(tilt); m.rotation.x = -Math.PI / 2; m.renderOrder = 4; tilt.add(m);
       const gl = new T.Mesh(new T.PlaneGeometry(26, 26), M.glow('#FFD27A', 0)); gl.rotation.x = -Math.PI / 2; gl.position.y = 0.6; gl.renderOrder = 6; tilt.add(gl); U.chev.push({ m, gl }); } }
+  // 2b. ONE PIECE FROM THE FLIPPER (v2, 2026-12-11, the owner: "3, 4 don't seem dependent on the player"): the way up begins at
+  // the LOX ramp's mouth, off the right flipper (play.js RAMP_E: its end lets the ball straight up the skirt's column, lane I, into
+  // the dome hatch's kicker; nothing else reaches the kicker). Drawn so: chevrons up the LOX ramp's floor, and a red runway inlaid
+  // in the skirt up the column from the ramp's end to the hatch (left open round lane I's insert), chevrons on it; all lit amber
+  // once the way is open, with the chute's. Draw only: nothing on the skirt stands up, a ball rolls over it all.
+  { const RE = SIM.RAMP_E, y3 = SIM.ROOMS[3].y0, X = EP_X(SIM), D = DPT.run, deck = DPT.skirt + 0.25;
+    const chev = (x, y, z, ang, slope, k) => { const cg = new T.BufferGeometry(); cg.setAttribute('position', new T.Float32BufferAttribute([-6, -8, 0, -1, -8, 0, 7, 0, 0, 2, 0, 0, -1, 8, 0, -6, 8, 0].map((v) => v * k), 3)); cg.setIndex([0, 1, 2, 0, 2, 3, 3, 2, 4, 3, 4, 5]); cg.computeVertexNormals();
+      const grp = new T.Group(); grp.position.set(WX(x), z, WZ(y)); grp.rotation.y = -ang; G.add(grp); const tilt = new T.Group(); tilt.rotation.z = slope; grp.add(tilt);
+      const m = new T.Mesh(cg, U.chevOff); m.rotation.x = -Math.PI / 2; m.renderOrder = 4; tilt.add(m);
+      const gl = new T.Mesh(new T.PlaneGeometry(26 * k, 26 * k), M.glow('#FFD27A', 0)); gl.rotation.x = -Math.PI / 2; gl.position.y = 0.6; gl.renderOrder = 6; tilt.add(gl); U.chev.push({ m, gl }); };
+    for (const sv of D.rampS) { const p = SIM.railPos(RE, sv), q = SIM.railPos(RE, sv + 2); chev(p[0], p[1], p[2] + 0.6, Math.atan2(q[1] - p[1], q[0] - p[0]), Math.atan2(q[2] - p[2], Math.hypot(q[0] - p[0], q[1] - p[1])), 1.05); }
+    const runM = P0(M, '#C7321F', { roughness: 0.5, clearcoat: 0.6, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    for (const [ly0, ly1] of D.bands) { const o = rrect(X - D.half, y3 + ly0, 2 * D.half, ly0 - ly1, D.half * 0.9, 0, 6);
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(o.flatMap(([x, y]) => [WX(x), deck, WZ(y)]), 3)); g.setIndex(earcut2(o).flat()); g.computeVertexNormals();
+      const m = new T.Mesh(g, runM); m.receiveShadow = true; m.renderOrder = 3; G.add(m);
+      rod(o.concat([o[0]]).map(([x, y]) => [x, y, deck + 0.2]), 0.9, M.chrome, G, 6); }
+    for (const ly of D.chevY) chev(X, y3 + ly, deck + 0.35, -Math.PI / 2, 0, 1.25); }
   // 3. THE MANWAY on the crest, the chute's top: a navy drum from the floor behind the crest up past it, a brass collar, its
   // well dark while shut, sky-lit once open; a ring of bulbs, red while shut
   { const MR = DPT.manway, x = MW[0], y = MW[1];
