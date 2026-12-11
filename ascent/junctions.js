@@ -525,11 +525,14 @@ export function buildGymPool(scene, SIM) {
     const base = new T.Group(); base.position.set(WX(p[0]), p[2], WZ(p[1])); base.rotation.y = -a - Math.PI / 2; G.add(base);
     const gate = new T.Group(); base.add(gate); gate.scale.setScalar(1.25); U.gate = gate;
     const span = 2 * hw - 1;
-    const bar = new T.Mesh(new T.CylinderGeometry(4, 4, span, 18), M.lockRed); bar.rotation.z = Math.PI / 2; bar.position.y = H; bar.castShadow = true; gate.add(bar);
-    for (const u of [-0.33, 0, 0.33]) { const wb = new T.Mesh(new T.CylinderGeometry(4.15, 4.15, span * 0.12, 18), M.white); wb.rotation.z = Math.PI / 2; wb.position.set(u * span, H, 0); gate.add(wb); }
+    // (2026-12-11, the padlock gone: the cold reader took the red-and-white barrier for a fence and the running track for the way
+    // up; in black and yellow, the board leaning back to the eye, like the other four joins' gates)
+    const hzY = P0(M, '#F2B51F', { roughness: 0.3, clearcoat: 0.8 }), hzK = P0(M, '#16181C', { roughness: 0.3 }), hzYK = P0(M, '#FFFFFF', { map: canvas(128, 32, hazardYK, true), roughness: 0.35 });
+    const bar = new T.Mesh(new T.CylinderGeometry(4.6, 4.6, span, 18), hzY); bar.rotation.z = Math.PI / 2; bar.position.y = H; bar.castShadow = true; gate.add(bar);
+    for (const u of [-0.36, -0.12, 0.12, 0.36]) { const wb = new T.Mesh(new T.CylinderGeometry(4.75, 4.75, span * 0.1, 18), hzK); wb.rotation.z = Math.PI / 2; wb.position.set(u * span, H, 0); gate.add(wb); }
     const nb = Math.max(4, Math.round(span / 9));
     for (let k = 0; k < nb; k++) { const x = -span / 2 + span * (k + 0.5) / nb, b = new T.Mesh(new T.CylinderGeometry(1.8, 1.8, H, 10), M.chrome); b.position.set(x, H / 2, 0); b.castShadow = true; gate.add(b); }
-    { const bd = new T.Mesh(new T.BoxGeometry(span, 15, 2.4), [M.chrome, M.chrome, M.chrome, M.chrome, M.hazard, M.hazard]); bd.position.set(0, H - 12, 0.5); bd.castShadow = true; gate.add(bd); }
+    { const bd = new T.Mesh(new T.BoxGeometry(span, 20, 2.4), [M.chrome, M.chrome, M.chrome, M.chrome, hzYK, hzYK]); bd.position.set(0, H - 12, 0.5); bd.rotation.x = -0.6; bd.castShadow = true; gate.add(bd); }
     const foot = new T.Mesh(new T.CylinderGeometry(1.6, 1.6, span, 12), M.chrome); foot.rotation.z = Math.PI / 2; foot.position.y = 1.2; gate.add(foot);
     for (const sd of [-1, 1]) { const po = new T.Mesh(new T.CylinderGeometry(2.4, 2.8, H + 8, 14), M.chrome); po.position.set(sd * (hw + 3.6), (H + 8) / 2, 0); po.castShadow = true; base.add(po); }
     // the lamp on the left post: red shut, green open
