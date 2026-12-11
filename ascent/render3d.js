@@ -61,7 +61,8 @@ import {
 // (junction-organic, 2026-12-11) the rooms' joins as the owner approved them: the gym / pool join and its way up, the left ramp
 // (2026-12-11) and the pool / hall join: the escape chute's red channel on up into the hall, locked at the chute's top
 // (2026-12-11) and the pad / tanks join: the dome hatch's red chute up the fuel tank's dome, locked at its foot
-import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks } from './junctions.js?v=16';
+// (2026-12-11) and the tanks / capsule join: the feed line's red channel up the riser's top from the diverter, locked at its mouth
+import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule } from './junctions.js?v=17';
 const ACES = 4, HALF_FLOAT = 1016, LINEAR = 1006, NEAREST = 1003;
 
 const ART = { gym: './art/gym.jpg', pool: './art/pool.jpg', sim: './art/sim.jpg', pad: './art/pad.jpg', tanks: './art/tanks.jpg', capsule: './art/capsule.jpg' };
@@ -3181,10 +3182,14 @@ function* createGen(o, CS) {
     const comets = [0, 1, 2].map(() => [0, 1, 2, 3].map(() => { const m = new Mesh(flat(new PlaneGeometry(1, 1)), glowMat('#FFFFFF', 0)); m.renderOrder = 8; m.visible = false; scene.add(m); return m; }));
     return { body, lamps, shadow: { material: { opacity: 0 } }, comets, setCut: () => {}, faceMat: null, H: 0, div: true };
   }
-  let JUNC = null, JUNC2 = null, JUNC3 = null, JUNC4 = null;       // (junction-organic) the gym / pool, pool / hall, hall / pad and pad / tanks joins, built once the scene is merged (junctions.js)
+  let JUNC = null, JUNC2 = null, JUNC3 = null, JUNC4 = null, JUNC5 = null;       // (junction-organic) the gym / pool, pool / hall, hall / pad, pad / tanks and tanks / capsule joins, built once the scene is merged (junctions.js)
   // (junction-organic, pad/tanks, 2026-12-11) the pad's way up drawn as a red chute up the dome from its hatch's kicker (play.js
   // RAMP_E2's own line, unchanged): the dome's door is the chute's now. ?jpt=0: today's dome and bar
   const JPT = !!(ENGm && TNKm && SIM.RAMP_E2 && SIM.HATCH_E != null && !(typeof location !== 'undefined' && /[?&]jpt=0(&|$)/.test(location.search)));
+  // (junction-organic, tanks/capsule, 2026-12-11) the fuel tanks' way up (play.js RAMP_T, unchanged) drawn as a red channel up the
+  // riser's top from the diverter (the fork) to a manway at the join: the separation ring's bulkhead, the riser's glass above the
+  // port and the capsule's frosted pipe are left out (junctions.js buildTanksCapsule). ?jtc=0: today's ring, glass and pipe
+  const JTC = !!(TNKm && CAPm && SIM.RAMP_T && SIM.RAMP_T.forkS != null && !(typeof location !== 'undefined' && /[?&]jtc=0(&|$)/.test(location.search)));
   const GATE = GPm && GPm.v31 ? gateV31() : GPm && GPm.div ? gateDiv() : (() => {
     const r0 = SIM.RAMP_G, t0 = r0.t0;
     // the ramp's centre line from just below its mouth to the housing (s < 0 runs on straight out of the mouth)
@@ -6765,7 +6770,9 @@ function* createGen(o, CS) {
     }
     // ======== THE SEPARATION RING, the roof: a riveted bulkhead across the top of the deck from the left wall to the riser (on
     // the slab between the stages, never past the physics' ceiling at 12), red lamps along its top, SEPARATION PLANE printed ========
-    {
+    // (junction-organic, tanks/capsule: not with JTC; the join is junctions.js buildTanksCapsule's)
+    if (JTC) TNKB.ringLampMat = { emissiveIntensity: 0 };
+    else {
       const yA = F4(-12), yB = F4(11.4), RH = 74;
       // (2026-12-04, soft corners: its two ends rounded 8 in plan and its top edge rolled 4 (from 2.4); the light bar and the hazard
       // strip rounded bars; each lamp in a bezel with a rolled rim, not on a flat disc)
@@ -7269,7 +7276,7 @@ function* createGen(o, CS) {
     const riserL = mid(RT, RT.kickS, sRing), dropL = mid(FD, 0, FD.L);
     const sGl = (riserL.find((p) => p[2] >= Z_GLASS) || riserL[0])[3];
     // (the port: from the fork to just past where the ball starts to drop, inside the shaft)
-    const glassL = mid(RT, sGl, sRing, 1.5), sDrop = (dropL.find((p) => p[2] < zF + R - 1) || dropL[dropL.length - 1])[3];
+    const glassL = mid(RT, sGl, JTC ? FORK + 16 : sRing, 1.5), sDrop = (dropL.find((p) => p[2] < zF + R - 1) || dropL[dropL.length - 1])[3];
     const portL = mid(FD, 0, sDrop, 1);
     const shaftL = []; for (let h = DK; h <= capH + 1e-6; h += 1.5) shaftL.push([SX, SY, Math.min(h, capH)]);
     // (distance from a point to a line of middles: the lines are sampled every 1 to 1.5, so within 0.1)
@@ -8646,13 +8653,14 @@ function* createGen(o, CS) {
       return dH > 16 ? [p[0], p[1], Math.min(UNDER(realZ(sv)), sv > CAPB.sDive ? -16 : 1e9)] : [ex, ey, -16 + (R + 16) * (1 - dH / 16)]; };
     {
       const fpm = TNKB.mt ? TNKB.mt.frostPipe : MT.steelLt, red = TNKB.mt ? TNKB.mt.red : MT.red;
-      const fc = []; for (let sv = sRing - 3; sv <= CAPB.sDive + 30; sv += 3) { const p = SIM.railPos(RT, sv), h = UNDER(realZ(sv)); fc.push([p[0], p[1], h]); if (h < -24) break; }
+      // (junction-organic, tanks/capsule: with JTC the frosted pipe is the red channel's run, junctions.js; not drawn here)
+      if (!JTC) { const fc = []; for (let sv = sRing - 3; sv <= CAPB.sDive + 30; sv += 3) { const p = SIM.railPos(RT, sv), h = UNDER(realZ(sv)); fc.push([p[0], p[1], h]); if (h < -24) break; }
       tube(fpm, fc, 19.5, 24, false);
       let acc = 30; for (let i = 1; i < fc.length - 1; i++) { acc += Math.hypot(fc[i][0] - fc[i - 1][0], fc[i][1] - fc[i - 1][1], fc[i][2] - fc[i - 1][2]); if (acc < 58 || fc[i][2] < 26) continue; acc = 0;
         const d = [fc[i + 1][0] - fc[i - 1][0], fc[i + 1][1] - fc[i - 1][1], fc[i + 1][2] - fc[i - 1][2]]; lput(red, along(new CylinderGeometry(20.3, 20.3, 8, 32, 1, true), fc[i][0], fc[i][1], fc[i][2], d[0], d[1], d[2])); }
       // a steel collar flush on the floor where it goes under
       { const i = fc.findIndex((p) => p[2] < 0); if (i > 0) { const p = fc[i]; bake(MT.steelLt, flat(new RingGeometry(18, 25, 36, 1)), p[0], p[1], 0.3); } }
-      for (let i = 1; i < fc.length; i++) { const a = fc[i - 1], b = fc[i]; if (a[2] > 0) shadowSeg.push([a[0], a[1], b[0], b[1], a[2], 36, 0.2]); }
+      for (let i = 1; i < fc.length; i++) { const a = fc[i - 1], b = fc[i]; if (a[2] > 0) shadowSeg.push([a[0], a[1], b[0], b[1], a[2], 36, 0.2]); } }
       CAPB.info.feed = { ring: +sRing.toFixed(1), dive: +CAPB.sDive.toFixed(1), L: +RT.L.toFixed(1) };
       inv('guide', 516, F5(975), 'feed line');
       // (the capsule rebuild: the way in, as drawn: the feed line's last run, from 866 down the cabin to the staging hatch, under a
@@ -11169,6 +11177,7 @@ function* createGen(o, CS) {
   if (SIM.JPH) { try { JUNC2 = buildPoolHall(scene, SIM); } catch (e) { console.warn('junction pool/hall', e); JUNC2 = null; } }
   if (SIM.JHP) { try { JUNC3 = buildHallPad(scene, SIM, { pump: HALLB.navyDk }); } catch (e) { console.warn('junction hall/pad', e); JUNC3 = null; } }
   if (JPT) { try { JUNC4 = buildPadTanks(scene, SIM, { domeH: ENGB.domeH, domeTop: ENGB.domeTop }); } catch (e) { console.warn('junction pad/tanks', e); JUNC4 = null; } }
+  if (JTC) { try { JUNC5 = buildTanksCapsule(scene, SIM, { sDive: CAPB.sDive }); } catch (e) { console.warn('junction tanks/capsule', e); JUNC5 = null; } }
 
   yield 0.986;
   // ============================================================
@@ -12063,6 +12072,9 @@ function* createGen(o, CS) {
       if (JUNC3 && HPm && (w.phase === 'thrown' || w.phase === 'won') && !w.cfLow && g.stage === 0) { const q = JUNC3.ball(w.x, w.y); if (q) { bx = q.x; by = q.y; h = q.h; ballFall.h = h; under = !!q.sink; } }
       // (junction-organic, pad/tanks: the ball fired from the dome hatch drawn up the red chute and into the manway; draw only)
       if (JUNC4 && w.rail >= 0 && w.rail === SIM.RAMP_E2.id) { const q = JUNC4.ball(w.rs_); if (q) { bx = q.x; by = q.y; h = q.h; ballFall.h = h; under = !!q.sink; } }
+      // (junction-organic, tanks/capsule: the ball past the diverter drawn up the red channel, into the manway and under the
+      // capsule's floor to where the capsule's own drawing takes it; draw only)
+      if (JUNC5 && w.rail >= 0 && w.rail === SIM.RAMP_T.id) { const q = JUNC5.ball(w.rs_); if (q) { bx = q.x; by = q.y; h = q.h; ballFall.h = h; under = !!q.sink; } }
       ball.position.set(WX(bx), h, WZ(by));
       const blobH = ENGm && w.room === 3 && floorH > 0 && floorH < deckOf(3) ? 0 : floorH;
       const up = Math.max(0, h - R - blobH), sz = 30 + up * 0.35;
@@ -12211,6 +12223,9 @@ function* createGen(o, CS) {
     // (junction-organic, pad/tanks) the chute's barrier swings up at liftoff (with the dome hatch's fork, FORK_T), its lamp amber
     // through the ignition; the pad's mission lamps; the run's bubbles and the fuel tanks' arrival
     if (JUNC4) { const dP = misDone(w, 3); JUNC4.update(w, t, [0, 1, 2].map((d) => (dP[d] >= 0 && t - dP[d] >= (REDUCED ? 0 : SIM.K.DRILL_TRAVEL) ? 1 : 0)), REDUCED); }
+    // (junction-organic, tanks/capsule) the channel's barrier swings up as the separation arms (SIM.rocketOpen(w, 1)), the lock
+    // lamp on the drop shaft's cap red while shut; the manway, the chevrons and the run's bubbles; the capsule's arrival
+    if (JUNC5) JUNC5.update(w, t, REDUCED, TNKB);
     // ---- the gym's climbing ramp: past the loop its chain carries the ball up into the tank, and its links run ----
     if (gymLift.place && w.rail === gymLift.r.id && w.rs_ >= gymLift.s0 && !REDUCED) { gymLift.s += SIM.K.CLIMB_LIFT * rdt; gymLift.place(gymLift.s); }
     if (hoist.spin) {

@@ -1401,3 +1401,204 @@ export function buildPadTanks(scene, SIM, o) {
   update({ g: { liftAt: -1, igniteAt: -1 }, rail: -1 }, 0, [0, 0, 0], false);
   return { update, ball, info, group: G };
 }
+// ======================================================================================================================
+// THE TANKS / CAPSULE JOIN (2026-12-11): the fuel tanks' top is the separation plane, and the capsule's flippers stand right
+// over it. No bar across the table: the separation ring's bulkhead is gone (render3d JTC). The fuel deck's copper plate reaches
+// up over the slab in tongues onto the capsule's flipper houses, the capsule's teal padded mouldings come down between them,
+// and along that uneven edge stand things of both rooms at their own heights: the tanks' separation bolts and a helium bottle,
+// the capsule's helmet, a star tracker and an oxygen canister.
+// THE WAY UP is the fuel tanks' own (play.js, unchanged): the riser kicker fires the ball up the riser's glass to the diverter
+// (the fork, at the drop shaft's port); once the separation is armed (SIM.rocketOpen(w, 1)) it goes on up RAMP_T into the
+// capsule, under its floor to the staging hatch. Drawn: the glass ends just past the port and the line runs on up the riser's
+// top in ONE RED CHANNEL (open, chrome-rolled walls, chevrons on its floor) over the join to a MANWAY on the capsule's apron, then
+// glass bubbles over the run under the capsule's floor to its smoked glass strip (render3d's) and the staging hatch.
+// LOCKED AT ITS MOUTH, over the port, where the diverter already turns the shut ball out into the drop shaft: a
+// black-and-yellow boom with a padlock facing the player; the lamp on the drop shaft's cap is the lock lamp (red while shut,
+// green once armed). The staging lamps at the riser's foot stay the missions' lamps, well apart from it. Armed: the boom swings
+// up, the padlock hangs open, the chevrons, the manway and the bubbles light; it stays open (the separation stays armed).
+// THE ARRIVAL in the capsule: render3d's staging hatch (its lid opens, its lamps); three rings of light run out from its rim
+// across the medallion as the ball comes up out of it, and fade (draw only; nothing there at rest).
+export const DTC = {
+  R: 15, deck: 46,
+  chute: { wi: 18, wiMouth: 23, flare: 22, wall: 5, wallH: 13, from: 16 },
+  lockS: 26,                          // the boom: this far up the line past the fork
+  manway: { y: -2012, r: 15, R: 21 },
+  // the fuel deck's copper plate over the slab: its edge (x, y), smoothed; its top a little over the deck's (46)
+  copper: [[36, -1978], [36, -2030], [52, -2044], [78, -2040], [100, -2028], [118, -2034], [142, -2046], [168, -2040], [186, -2024], [200, -2004], [222, -1996],
+    [246, -2004], [262, -1998], [282, -1994], [300, -1998], [318, -1994], [338, -1998], [356, -2004], [380, -1998], [398, -2010], [412, -2030], [432, -2042],
+    [456, -2036], [474, -2022], [490, -2010], [500, -1998], [500, -1982],
+    // (its lower edge lies on the deck in a wave: square on the deck's back edge it drew a line the whole width, runs.py)
+    [482, -1970], [458, -1984], [430, -1968], [402, -1983], [376, -1966], [348, -1982], [320, -1967], [292, -1984], [264, -1966], [236, -1983],
+    [208, -1967], [180, -1984], [152, -1968], [124, -1984], [96, -1967], [68, -1983], [48, -1972]],
+  // the border's things, left to right: the tanks' helium bottle, a separation bolt, the capsule's oxygen canister, the crew's
+  // helmet, two more bolts, the capsule's star tracker, a bolt, the tanks' LOX gauge (x, y; all on the copper's tongues, clear of
+  // the capsule's flipper houses' faces and the deck ball's ceiling)
+  bottle: [62, -2024, 12], bolts: [[94, -2004], [206, -1999], [386, -1998], [454, -2004]], canister: [104, -2034], helmet: [146, -2026],
+  tracker: [428, -2030], gauge: [482, -2016], big: 1.35,
+};
+function copperTex(g, w, h) {
+  g.fillStyle = '#B9652A'; g.fillRect(0, 0, w, h);
+  // (the plates' seams run up the table only: a seam across it is a straight line the width of the join, runs.py)
+  g.fillStyle = 'rgba(70,28,8,0.55)'; g.fillRect(w / 2 - 1, 0, 2, h);
+  g.fillStyle = 'rgba(255,226,170,0.9)'; for (let k = 0; k < 8; k++) for (const [x, y] of [[w / 2 - 6, k * h / 8 + 4], [w / 2 + 6, k * h / 8 + 8]]) { g.beginPath(); g.arc(x, y, 1.8, 0, Math.PI * 2); g.fill(); }
+}
+export function buildTanksCapsule(scene, SIM, o) {
+  const t0 = performance.now(), M = mats(scene), K = SIM.K, R = DTC.R, r = SIM.RAMP_T, C = DTC.chute, fork = r.forkS;
+  const mine = (q) => { let p = q; while (p) { if (p.userData && p.userData.organic) return true; p = p.parent; } return false; };
+  // 0. TODAY OUT: the bar between the rooms (wall to wall; the drain's dark throat floor kept) and the cabinet's side rails' ends over it
+  const cut = [carve(scene, (x, y, h) => y > -2016.5 && y < -1986.5 && h > (x > 256 && x < 344 ? 3 : -1.5) && h < 66 && !(x > 497 && x < 563 && y > -1989.5), mine, [-60, 660, -2017, -1986]),
+    carve(scene, (x, y, h) => (x < 41 || x > 559) && y > -2017 && y < -1984 && h > 40 && h < 90, mine, [-80, 680, -2018, -1983])];
+  const G = new T.Group(); G.userData.organic = true; G.name = 'junctionTanksCapsule'; scene.add(G);
+  const U = { bulbs: [], chev: [], bubs: [], arr: [] };
+  const red = P0(M, '#D3352A', { clearcoat: 0.9 }), navy = P0(M, '#1E3566', { roughness: 0.42, metalness: 0.35, clearcoat: 0.3 });
+  const hazardY = P0(M, '#F2B51F', { roughness: 0.3, clearcoat: 0.8 }), hazardYb = P0(M, '#16181C', { roughness: 0.3 });
+  const hzYK = P0(M, '#FFFFFF', { map: canvas(128, 32, hazardYK, true), roughness: 0.35 });
+  const tanAt = (s) => { const a = SIM.railPos(r, Math.max(0, s - 2)), b = SIM.railPos(r, Math.min(r.L, s + 2)), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+  // the channel's run: from just past the port (s0) to the manway (sM, its centre on the line)
+  const s0 = fork + C.from; let sM = s0; for (let s = s0; s < r.L; s += 0.5) { if (SIM.railPos(r, s)[1] <= DTC.manway.y) { sM = s; break; } }
+  const MW = SIM.railPos(r, sM), sE = sM - DTC.manway.r - 1;
+  const Hm = MW[2] - 2;                                 // the manway's rim: just under the line there (the ball drops in)
+  const floorAt = (s) => { const z = SIM.railPos(r, Math.min(s, sE))[2]; return s > sE - 10 ? lerp(z, Hm + 1, ss(sE - 10, sE, s)) : z; };
+  const wiAt = (s) => C.wi + (C.wiMouth - C.wi) * (1 - ss(s0, s0 + C.flare, s));
+  // 1. THE CHANNEL: one red piece on the line, its walls' rolled tops chrome, a dark red floor with cream chevrons
+  { const rings = [];
+    for (let k = 0; k <= 40; k++) { const s = s0 + (sE - s0) * k / 40, p = SIM.railPos(r, s), [tx, ty] = tanAt(s); rings.push({ s, p, n: [-ty, tx], f: floorAt(s), w: wiAt(s) }); }
+    const hw = C.wall, wh = C.wallH;
+    const prof = (q) => [[-(q.w + hw), q.f - 10], [-(q.w + hw), q.f + wh - 2], [-(q.w + hw * 0.5), q.f + wh + 0.6], [-q.w, q.f + wh - 1], [-q.w, q.f], [q.w, q.f], [q.w, q.f + wh - 1], [q.w + hw * 0.5, q.f + wh + 0.6], [q.w + hw, q.f + wh - 2], [q.w + hw, q.f - 10]];
+    const np = prof(rings[0]).length, pos = [], idx = [];
+    for (const q of rings) for (const [u, h] of prof(q)) pos.push(WX(q.p[0] + q.n[0] * u), h, WZ(q.p[1] + q.n[1] * u));
+    for (let i = 1; i < rings.length; i++) for (let k = 0; k < np; k++) { const a = (i - 1) * np + k, b = (i - 1) * np + (k + 1) % np, c = i * np + k, d = i * np + (k + 1) % np; idx.push(a, c, b, b, c, d); }
+    for (const [ri, flip] of [[0, false], [rings.length - 1, true]]) { const pr = prof(rings[ri]), base = ri * np; for (const [a, b, c] of earcut2(pr.map(([u, h]) => [u, h]))) idx.push(base + a, base + (flip ? c : b), base + (flip ? b : c)); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const body = new T.Mesh(g, red.clone()); body.material.side = T.DoubleSide; body.castShadow = true; body.receiveShadow = true; G.add(body);
+    const fpos = [], fidx = []; rings.forEach((q) => { for (const u of [-q.w, q.w]) fpos.push(WX(q.p[0] + q.n[0] * u), q.f + 0.3, WZ(q.p[1] + q.n[1] * u)); });
+    for (let i = 1; i < rings.length; i++) { const f = (i - 1) * 2; fidx.push(f, f + 2, f + 1, f + 1, f + 2, f + 3); }
+    const fg = new T.BufferGeometry(); fg.setAttribute('position', new T.Float32BufferAttribute(fpos, 3)); fg.setIndex(fidx); fg.computeVertexNormals();
+    const fl = new T.Mesh(fg, P0(M, '#9E2318', { roughness: 0.45, clearcoat: 0.5, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 })); fl.receiveShadow = true; G.add(fl);
+    for (const sd of [-1, 1]) rod(rings.map((q) => { const u = sd * (q.w + hw * 0.5); return [q.p[0] + q.n[0] * u, q.p[1] + q.n[1] * u, q.f + wh + 1.6]; }), 1.3, M.chrome, G, 8);
+    // a chrome collar where the riser's glass ends and the channel begins
+    // (render3d's riser glass is 18 round the ball's middle)
+    { const p = SIM.railPos(r, s0), GR = 18; lathe([[GR + 0.4, p[2] - 4], [GR + 2.2, p[2] - 2], [GR + 2.2, p[2] + 2 * R + 2], [GR + 0.4, p[2] + 2 * R + 4]], p[0], p[1], M.chrome, G, 40); }
+    U.chevOff = new T.MeshStandardMaterial({ color: 0xF1E4CC, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: T.DoubleSide });
+    U.chevOn = new T.MeshBasicMaterial({ color: col('#FFB02E'), toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: T.DoubleSide });
+    for (const u of [0.45, 0.63, 0.81]) { const s = s0 + (sE - s0) * u, p = SIM.railPos(r, s), [tx, ty] = tanAt(s), f = floorAt(s), f2 = floorAt(s + 2), slope = Math.atan2(f2 - f, 2);
+      const cg = new T.BufferGeometry(); cg.setAttribute('position', new T.Float32BufferAttribute([-6, -8, 0, -1, -8, 0, 7, 0, 0, 2, 0, 0, -1, 8, 0, -6, 8, 0], 3)); cg.setIndex([0, 1, 2, 0, 2, 3, 3, 2, 4, 3, 4, 5]); cg.computeVertexNormals();
+      const m = new T.Mesh(cg, U.chevOff); const grp = new T.Group(); grp.position.set(WX(p[0]), f + 0.7, WZ(p[1])); grp.rotation.y = -Math.atan2(ty, tx); G.add(grp);
+      const tilt = new T.Group(); tilt.rotation.z = slope; grp.add(tilt); m.rotation.x = -Math.PI / 2; m.renderOrder = 4; tilt.add(m);
+      const gl = new T.Mesh(new T.PlaneGeometry(26, 26), M.glow('#FFD27A', 0)); gl.rotation.x = -Math.PI / 2; gl.position.y = 0.6; gl.renderOrder = 6; tilt.add(gl); U.chev.push({ m, gl }); } }
+  // 2. THE MANWAY on the capsule's apron, the channel's top: a navy drum from the floor up to the line, a brass collar, its well
+  // dark while shut, sky-lit once open; a ring of bulbs, red while shut
+  { const MR = DTC.manway, x = MW[0], y = MW[1];
+    lathe([[MR.R + 0.6, 0], [MR.R + 0.6, Hm - 4], [MR.R, Hm - 1.5]], x, y, navy, G, 48);
+    lathe([[MR.r, Hm - 6], [MR.r, Hm + 1.2], [MR.r + 1.6, Hm + 2.4], [MR.R - 1.6, Hm + 2], [MR.R, Hm], [MR.R + 0.6, Hm - 2]], x, y, M.brass, G, 56);
+    U.wellM = new T.MeshBasicMaterial({ color: 0x070A10, side: T.BackSide, toneMapped: false });
+    const well = new T.Mesh(new T.CylinderGeometry(MR.r - 0.2, MR.r - 0.2, 26, 44, 1, true), U.wellM); well.position.set(WX(x), Hm - 13, WZ(y)); G.add(well);
+    U.floorM = new T.MeshBasicMaterial({ color: 0x070A10, toneMapped: false });
+    const fl = new T.Mesh(new T.CircleGeometry(MR.r - 0.2, 44), U.floorM); fl.rotation.x = -Math.PI / 2; fl.position.set(WX(x), Hm - 26, WZ(y)); G.add(fl);
+    U.hglow = new T.Mesh(new T.PlaneGeometry(MR.R * 2.4, MR.R * 2.4), M.glow('#FF2A1A', 0.3)); U.hglow.rotation.x = -Math.PI / 2; U.hglow.position.set(WX(x), Hm + 3, WZ(y)); U.hglow.renderOrder = 6; G.add(U.hglow);
+    for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2 + 0.3; U.bulbs.push(alamp(G, M, x + Math.cos(a) * (MR.r + 3), y + Math.sin(a) * (MR.r + 3), Hm + 1.6, 2.2)); } }
+  // 3. THE LOCK over the port: the boom (hinged at its left post, it swings up), a board in black and yellow leaning back toward
+  // the player with a steel padlock on it; posts either side on the riser's top
+  { const sL = fork + DTC.lockS, p = SIM.railPos(r, sL), [tx, ty] = tanAt(sL), f = floorAt(sL), a = Math.atan2(ty, tx), H = 26, span = 2 * (wiAt(sL) + C.wall);
+    const base = new T.Group(); base.position.set(WX(p[0]), f, WZ(p[1])); base.rotation.y = -a - Math.PI / 2; G.add(base);
+    const hinge = new T.Group(); hinge.position.x = -span / 2; base.add(hinge); const gate = new T.Group(); gate.position.x = span / 2; hinge.add(gate); U.gate = hinge;
+    const bar = new T.Mesh(new T.CylinderGeometry(4.5, 4.5, span, 18), hazardY); bar.rotation.z = Math.PI / 2; bar.position.y = H; bar.castShadow = true; gate.add(bar);
+    for (const u of [-0.4, -0.2, 0, 0.2, 0.4]) { const wb = new T.Mesh(new T.CylinderGeometry(4.65, 4.65, span * 0.1, 18), hazardYb); wb.rotation.z = Math.PI / 2; wb.position.set(u * span, H, 0); gate.add(wb); }
+    const nb = 5; for (let k = 0; k < nb; k++) { const x = -span / 2 + span * (k + 0.5) / nb, b = new T.Mesh(new T.CylinderGeometry(1.6, 1.6, H, 10), M.chrome); b.position.set(x, H / 2, 0); b.castShadow = true; gate.add(b); }
+    const lean = -0.7, bd = new T.Mesh(new T.BoxGeometry(span, 20, 2.4), [M.chrome, M.chrome, M.chrome, M.chrome, hzYK, hzYK]); bd.position.set(0, H - 10, 0.5); bd.rotation.x = lean; bd.castShadow = true; gate.add(bd);
+    for (const sd of [-1, 1]) { const po = new T.Mesh(new T.CylinderGeometry(2.4, 2.8, H + 14, 14), M.chrome); po.position.set(sd * (span / 2 + 1.5), (H + 14) / 2 - 7, 0); po.castShadow = true; base.add(po); }
+    const padlock = (open) => { const lk = new T.Group(); const body = new T.Mesh(T.RoundedBoxGeometry ? new T.RoundedBoxGeometry(19, 17, 7, 2, 2.5) : new T.BoxGeometry(19, 17, 7), P0(M, '#9AA3AE', { roughness: 0.25, metalness: 0.85 })); body.castShadow = true; lk.add(body);
+      const kh = new T.Mesh(new T.CylinderGeometry(1.4, 1.4, 0.8, 12), new T.MeshStandardMaterial({ color: 0x2A1E0C })); kh.rotation.x = Math.PI / 2; kh.position.set(0, -1.5, 3.2); lk.add(kh);
+      const sh = new T.Mesh(new T.TorusGeometry(6.4, 2.2, 10, 24, Math.PI), M.chrome); sh.position.y = open ? 13 : 8.5; lk.add(sh); return lk; };
+    U.lockShut = padlock(false); U.lockShut.scale.setScalar(1.5); U.lockShut.rotation.x = lean; U.lockShut.position.set(0, H - 10 - 7 * Math.sin(lean), 0.5 + 7 * Math.cos(lean)); gate.add(U.lockShut);
+    U.lockOpen = padlock(true); U.lockOpen.position.set(span / 2 + 10, 4, 6); U.lockOpen.rotation.x = -0.9; base.add(U.lockOpen); U.lockOpen.visible = false; }
+  // 4. THE FLOOR EDGE: the fuel deck's copper plate over the slab, in tongues onto the capsule's flipper houses, a gold bullnose on
+  // its edge
+  { const out = closedCurve(DTC.copper, 220); const cT = canvas(128, 128, copperTex, true); cT.repeat.set(1 / 40, 1 / 40);
+    const top = P0(M, '#FFFFFF', { map: cT, roughness: 0.38, metalness: 0.35, clearcoat: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), side = P0(M, '#7A3A14', { roughness: 0.5, metalness: 0.3 });
+    slab(out, 0, DTC.deck + 0.4, 2.2, [top, side], G);
+    const edge = out.filter(([x, y]) => y < -1990 && x > 37 && x < 499); rod(edge.map(([x, y]) => [x, y, DTC.deck + 0.6]), 1.8, M.gold, G, 8); }
+  // 5. THE BORDER'S THINGS, standing on the copper at their own heights (DK the copper's top)
+  { const DK = DTC.deck + 0.4, KB = DTC.big;
+    // (each thing drawn at its size, then grown KB about its foot: at the phone's size they read as specks)
+    const big = (n0, at) => { const px = WX(at[0]), pz = WZ(at[1]); for (let i = n0; i < G.children.length; i++) { const c = G.children[i]; c.position.set(px + (c.position.x - px) * KB, DK + (c.position.y - DK) * KB, pz + (c.position.z - pz) * KB); c.scale.multiplyScalar(KB); } };
+    const white = P0(M, '#F4F1EA', { metalness: 0.05 }), blueB = P0(M, '#2F6FD0', { roughness: 0.3 }), teal = P0(M, '#2E8C86', { roughness: 0.35 }), green = P0(M, '#2EA35E', { roughness: 0.3, clearcoat: 0.9 });
+    // the tanks' helium bottle: white, a blue band, a chrome valve, in a navy cradle
+    { const n0 = G.children.length, [x, y, rr] = DTC.bottle; const BIG = () => big(n0, DTC.bottle); const sp = new T.Mesh(new T.SphereGeometry(rr, 32, 20), white); sp.position.set(WX(x), DK + rr + 2, WZ(y)); sp.castShadow = true; G.add(sp);
+      const bd = new T.Mesh(new T.TorusGeometry(rr * 0.98, 1.6, 10, 40), blueB); bd.rotation.x = Math.PI / 2; bd.position.set(WX(x), DK + rr + 2, WZ(y)); G.add(bd);
+      lathe([[0, DK + 2 * rr + 1], [2.4, DK + 2 * rr + 1], [2.4, DK + 2 * rr + 5], [3.8, DK + 2 * rr + 6], [3.8, DK + 2 * rr + 8], [0, DK + 2 * rr + 8]], x, y, M.chrome, G, 16);
+      lathe([[0, DK - 1], [rr * 0.75, DK - 1], [rr * 0.62, DK + 5], [0, DK + 5]], x, y, navy, G, 24); BIG(); }
+    // the separation bolts: a navy hex nut, a black-and-yellow banded shank, a chrome dome
+    for (const [x, y] of DTC.bolts) { const n0 = G.children.length; lathe([[0, DK - 0.5], [6.2, DK - 0.5], [6.2, DK + 3], [5.4, DK + 4], [0, DK + 4]], x, y, navy, G, 6);
+      for (let k = 0; k < 4; k++) lathe([[3.6, DK + 4 + k * 2], [3.6, DK + 6 + k * 2]], x, y, k % 2 ? hazardYb : hazardY, G, 20);
+      lathe([[0, DK + 15.5], [2.4, DK + 15.2], [3.6, DK + 13.8], [3.8, DK + 12], [0, DK + 12]], x, y, M.chrome, G, 20); big(n0, [x, y]); }
+    // the capsule's oxygen canister: a green cylinder, a white band with a dark stripe, a chrome cap and valve
+    { const n0 = G.children.length, [x, y] = DTC.canister; const BIG = () => big(n0, DTC.canister); lathe([[0, DK], [7, DK], [7.4, DK + 1.5], [7.4, DK + 20], [6, DK + 23], [0, DK + 23]], x, y, green, G, 28);
+      lathe([[7.6, DK + 9], [7.6, DK + 15]], x, y, white, G, 28); lathe([[2.5, DK + 23], [2.5, DK + 27], [4, DK + 27.5], [4, DK + 29], [0, DK + 29]], x, y, M.chrome, G, 16); BIG(); }
+    // the crew's helmet: white, a gold visor facing the player, a navy neck ring, on a teal stand
+    { const n0 = G.children.length, [x, y] = DTC.helmet, rr = 12; const BIG = () => big(n0, DTC.helmet); lathe([[0, DK], [9, DK], [8, DK + 4], [0, DK + 4]], x, y, teal, G, 28);
+      const hm = new T.Mesh(new T.SphereGeometry(rr, 32, 20), white); hm.position.set(WX(x), DK + 4 + rr, WZ(y)); hm.castShadow = true; G.add(hm);
+      const vis = new T.Mesh(new T.SphereGeometry(rr + 0.4, 32, 16, -Math.PI * 0.42, Math.PI * 0.84, Math.PI * 0.28, Math.PI * 0.4), new T.MeshStandardMaterial({ color: 0xE8B04C, metalness: 1, roughness: 0.12, envMap: M.env, envMapIntensity: 1.3 }));
+      vis.position.copy(hm.position); vis.rotation.x = -0.35; G.add(vis);
+      const nr = new T.Mesh(new T.TorusGeometry(rr * 0.72, 2, 10, 32), navy); nr.rotation.x = Math.PI / 2; nr.position.set(WX(x), DK + 5.5, WZ(y)); G.add(nr); BIG(); }
+    // the capsule's star tracker: two chrome gimbal rings round a dark lens barrel, on a teal plinth
+    { const n0 = G.children.length, [x, y] = DTC.tracker; const BIG = () => big(n0, DTC.tracker); lathe([[0, DK], [11, DK], [10, DK + 6], [0, DK + 6]], x, y, teal, G, 32);
+      const gg = new T.Group(); gg.position.set(WX(x), DK + 19, WZ(y)); G.add(gg);
+      const r1 = new T.Mesh(new T.TorusGeometry(12, 1.4, 10, 40), M.chrome); r1.rotation.y = 0.5; gg.add(r1); const r2 = new T.Mesh(new T.TorusGeometry(10, 1.3, 10, 40), M.brass); r2.rotation.x = Math.PI / 2; r2.rotation.y = 0.3; gg.add(r2);
+      const ln = new T.Mesh(new T.CylinderGeometry(4.6, 5.2, 12, 24), navy); ln.rotation.x = -0.9; gg.add(ln);
+      const gl = new T.Mesh(new T.CircleGeometry(3.6, 24), new T.MeshBasicMaterial({ color: col('#6FD4FF'), toneMapped: false })); gl.position.set(0, 6 * Math.cos(0.9) + 0.3, 6 * Math.sin(0.9) + 0.3); gl.rotation.x = -0.9 + Math.PI / 2 - Math.PI; gl.rotation.x = -(Math.PI / 2 - 0.9); gg.add(gl);
+      rod([[x, y, DK + 5], [x, y, DK + 8]], 2.2, M.chrome, G, 8); BIG(); }
+    // the tanks' LOX gauge on a post, its dial leaning back to the player
+    { const n0 = G.children.length, [x, y] = DTC.gauge; const BIG = () => big(n0, DTC.gauge); rod([[x, y, DK], [x, y, DK + 16]], 2, M.chrome, G, 8);
+      const gg = new T.Group(); gg.position.set(WX(x), DK + 26, WZ(y)); gg.rotation.x = -0.35; G.add(gg);
+      const body = new T.Mesh(new T.CylinderGeometry(12, 12, 5, 36), M.chrome); body.rotation.x = Math.PI / 2; gg.add(body);
+      const face = new T.Mesh(new T.CircleGeometry(10.6, 36), new T.MeshStandardMaterial({ map: canvas(128, 128, dial), roughness: 0.35, emissive: col('#FFFFFF'), emissiveMap: canvas(128, 128, dial), emissiveIntensity: 0.25 })); face.position.z = 2.6; gg.add(face); BIG(); } }
+  // 6. THE RUN UNDER THE CAPSULE'S FLOOR: glass bubbles in brass rims over the line, from the manway to the capsule's smoked
+  // glass strip (render3d, from room-local 866 down)
+  { const HB = hmap(scene, 380, 560, -2140, -1990, 1, (q) => !mine(q));
+    U.bubOff = new T.MeshStandardMaterial({ color: 0x2E6FA4, emissive: col('#1E4E80'), emissiveIntensity: 0.5, roughness: 0.1, envMap: M.env });
+    U.bubOn = new T.MeshBasicMaterial({ color: col('#B8E4FF'), toneMapped: false });
+    let last = -1e9; for (let s = sM + 26; s < r.L; s += 2) { const p = SIM.railPos(r, s); if (p[1] < -3000 + 872) break; if (s - last < 17) continue;
+      const zt = HB.at(p[0], p[1]); if (zt > 41 || zt < -0.5) continue; last = s; const z = Math.max(0, zt) + 0.35;
+      const m = new T.Mesh(new T.CircleGeometry(5.4, 28), U.bubOff); m.rotation.x = -Math.PI / 2; m.position.set(WX(p[0]), z, WZ(p[1])); m.renderOrder = 5; G.add(m);
+      const rg = new T.Mesh(new T.TorusGeometry(5.9, 0.7, 6, 28), M.brass); rg.rotation.x = Math.PI / 2; rg.position.set(WX(p[0]), Math.max(0, zt) + 0.05, WZ(p[1])); G.add(rg);
+      const gl = new T.Mesh(new T.PlaneGeometry(20, 20), M.glow('#9FD8FF', 0)); gl.rotation.x = -Math.PI / 2; gl.position.set(WX(p[0]), z + 0.6, WZ(p[1])); gl.renderOrder = 6; G.add(gl);
+      U.bubs.push({ m, gl, s }); } }
+  // 7. THE ARRIVAL in the capsule: as the ball comes up out of the staging hatch (render3d opens its lid and lights it), three rings
+  // of light run out from the hatch's rim across the medallion and fade; nothing at rest (the medallion's print and lamps are the
+  // capsule's own), nothing in the ball's way
+  { const H = SIM.CP.hatch, hx = H[0], hy = -3000 + H[1];
+    for (let k = 0; k < 3; k++) { const m = new T.Mesh(new T.RingGeometry(0.86, 1, 64, 1), new T.MeshBasicMaterial({ color: col('#BFE9FF'), transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false }));
+      m.rotation.x = -Math.PI / 2; m.position.set(WX(hx), 1.6, WZ(hy)); m.renderOrder = 7; m.visible = false; G.add(m); U.arr.push(m); } }
+  const info = { ms: Math.round(performance.now() - t0), cut: cut.map((c) => c.tris), s0: +s0.toFixed(1), sM: +sM.toFixed(1), manway: [+MW[0].toFixed(1), +MW[1].toFixed(1), +Hm.toFixed(1)], bubbles: U.bubs.length };
+  let lastKey = '', prevRail = -1, arrT = -99;
+  const update = (w, t, reduced, TB) => {
+    const g = w.g, ga = g.gateRAt ? g.gateRAt[1] : -1;
+    const way = ga >= 0 && t >= ga ? (reduced ? 1 : Math.min(1, (t - ga) / 0.6)) : 0;
+    const on = way > 0, full = way >= 1;
+    if (TB && TB.divLamp) { TB.divLamp.emissive.set(on ? '#3EE07A' : '#FF2A1A'); TB.divLamp.color.set(on ? '#1E5A34' : '#5A1410'); TB.divLamp.emissiveIntensity = 1.2; TB.divHalo.material.color.set(on ? '#3EE07A' : '#FF2A1A'); TB.divHalo.material.opacity = 0.4; }
+    const riding = w.rail >= 0 && w.rail === r.id && w.rs_ > fork;
+    if (prevRail === r.id && w.rail !== r.id && w.room === 5) arrT = t; prevRail = w.rail;
+    const ak = t - arrT < 1.2 ? (t - arrT) / 1.2 : -1;
+    const key = way.toFixed(3) + '|' + (riding ? Math.round(w.rs_) : '') + '|' + (ak >= 0 ? ak.toFixed(2) : '');
+    if (key === lastKey) return; lastKey = key;
+    U.gate.rotation.z = lerp(0, 82, ss(0, 1, way)) * D2R;
+    U.lockShut.visible = way < 0.5; U.lockOpen.visible = way >= 0.5;
+    U.wellM.color.set(on ? '#9FD8FF' : '#070A10'); if (on) U.wellM.color.multiplyScalar(0.3 + 0.7 * way);
+    U.floorM.color.set(on ? '#E4F6FF' : '#070A10'); if (on) U.floorM.color.multiplyScalar(0.4 + 0.8 * way);
+    U.hglow.material.color.set(on ? '#9FD8FF' : '#FF2A1A'); U.hglow.material.opacity = on ? 0.45 * way : 0.3;
+    U.bulbs.forEach((b, i) => b.set(on ? '#9FD8FF' : '#FF2A1A', on ? (i % 2 === 0 || full) : true));
+    for (const c of U.chev) { c.m.material = full ? U.chevOn : U.chevOff; c.gl.material.opacity = full ? 0.45 : 0; }
+    for (const b of U.bubs) { const near = riding && Math.abs(b.s - w.rs_) < 26; b.m.material = on || near ? U.bubOn : U.bubOff; b.gl.material.opacity = near ? 0.9 : on ? 0.35 : 0; }
+    // (the rings: each 0.35 s behind the last, from the hatch's rim (27) out to 66, fading; reduced motion: one ring held, then gone)
+    U.arr.forEach((m, i) => { const u = reduced ? (i === 0 && ak >= 0 ? 0.5 : -1) : ak * 1.2 / 0.85 - i * 0.35 / 0.85; const on = ak >= 0 && u >= 0 && u <= 1;
+      m.visible = on; if (on) { const rr = 27 + 39 * u; m.scale.set(rr, rr, 1); m.material.opacity = 0.75 * (1 - u); } });
+  };
+  const ball = (s) => {
+    if (s <= s0 - 4 || s > o.sDive + 4) return null; const p = SIM.railPos(r, s);
+    if (s < sE) return { x: p[0], y: p[1], h: floorAt(s) + R };
+    const k = ss(sE, sM, s); return { x: lerp(p[0], MW[0], k), y: lerp(p[1], MW[1], k), h: s < sM + 10 ? lerp(Hm + R, Hm - 40, ss(sE, sM + 10, s)) : -40, sink: s > sE + 4 };
+  };
+  update({ g: { gateRAt: [-1, -1, -1] }, rail: -1 }, 0, false, null);
+  return { update, ball, info, group: G };
+}
