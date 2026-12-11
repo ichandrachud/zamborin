@@ -4824,8 +4824,25 @@ function* createGen(o, CS) {
     // the ride's full speed lets the ball go at that the drogue catches (play.js HP.drogue.win); lit while the arm carries the ball
     // at full speed, brightest while the cup is over it
     { const W = SIM.DRG && SIM.DRG.win;
-      if (W && W[0] != null) { const m = new Mesh(flat(new RingGeometry(CF.A - 14, CF.A + 14, 24, 1, W[0] * Math.PI / 180, (W[1] - W[0]) * Math.PI / 180)), new MeshBasicMaterial({ color: new Color('#FFB43C').multiplyScalar(1.2), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
-        m.position.set(WX(CF.hx), 0.8, WZ(CF.hy)); m.renderOrder = 6; scene.add(m); CFB.dwin = { m, d0: W[0], d1: W[1] }; } }
+      // (drogue-hint, 2026-12-11) drawn as the cup's own ring, in amber, where the cup is at the window's middle, at the cup's
+      // bottom: "the cup here, let go". The chevrons of the ball's way on to the drogue start at it. (It was an arc on the floor
+      // 100 below the cup, pale where it lay on the blue: it read as a square patch, not a place to let go.)
+      if (W && W[0] != null) { const am = (W[0] + W[1]) / 2 * Math.PI / 180, cp = SIM.cupPos(am);
+        const m = new Mesh(flat(new RingGeometry(CFH.cupR + 1.5, CFH.cupR + 6.5, 48)), new MeshBasicMaterial({ color: new Color('#FFB43C'), transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+        m.position.set(WX(cp[0]), CFH.cupB - 3, WZ(cp[1])); m.renderOrder = 6; scene.add(m); CFB.dwin = { m, d0: W[0], d1: W[1] }; } }
+    // (drogue-hint, 2026-12-11) THE WAY INTO THE DROGUE, shown: a line of amber lamps in the air along the let-go ball's own
+    // flight (play.js CF.drogueLine: the window's middle, the bend and heights as the ball flies them), from the arc to the
+    // cone's mouth, a lamp every 15 of its way; a chase runs along them toward the cone. Lit while docking in the drogue is
+    // Docking's step (the ride brighter), dark otherwise. It says: ride, let go here, and the ball flies there
+    { const P = SIM.CF.drogueLine ? SIM.CF.drogueLine() : [];
+      if (P.length > 2) { const at = []; let run = 0, next = 14;
+        for (let i = 1; i < P.length - 1; i++) { run += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); if (run >= next) { at.push(i); next += 24; } }
+        // (chevrons, the arm's own (CHEV), each turned along the flight; the last short of the cone's rim)
+        while (at.length && Math.hypot(P[at[at.length - 1]][0] - P[P.length - 1][0], P[at[at.length - 1]][1] - P[P.length - 1][1]) < 26) at.pop();
+        const im = new InstancedMesh(flat(new PlaneGeometry(18, 18)), new MeshBasicMaterial({ map: CHEV, transparent: true, depthWrite: false, alphaTest: 0.05, toneMapped: false }), at.length), q4 = new Quaternion(), up = new Vector3(0, 1, 0);
+        at.forEach((i, k) => { const a = P[i], b = P[Math.min(P.length - 1, i + 3)], o = P[Math.max(0, i - 3)], th = Math.atan2(-(WZ(b[1]) - WZ(o[1])), WX(b[0]) - WX(o[0]));
+          im.setMatrixAt(k, new Matrix4().compose(new Vector3(WX(a[0]), a[2] + 1, WZ(a[1])), q4.setFromAxisAngle(up, th), new Vector3(1, 1, 1))); im.setColorAt(k, new Color(0, 0, 0)); });
+        im.renderOrder = 7; im.frustumCulled = false; im.visible = false; scene.add(im); CFB.dline = { im, n: at.length }; } }
     // its shadow on the floor, moving with it (the light comes from up the wall and the left: LX, LY a unit of height)
     // (SHADOWS: the cup rides high; the shadow map casts it, nothing painted)
     if (!SHD.on) { CFB.shadow = new Mesh(flat(new PlaneGeometry(56, 56)), M.blob.clone()); CFB.shadow.material.opacity = 0.42; scene.add(CFB.shadow); }
@@ -5963,7 +5980,13 @@ function* createGen(o, CS) {
       // (lit once the arm is at full speed, SIM.K.CF_SPIN: the angles are full speed's)
       CFB.win.m.material.opacity = cue && !w.cfLow && (w.spinT || 0) >= SIM.K.CF_SPIN ? (over ? 1 : 0.45 + 0.3 * pulse) : 0; }
     if (CFB.dwin) { const ad = ((w.cfA * 180 / Math.PI) % 360 + 360) % 360, over = ad >= CFB.dwin.d0 && ad <= CFB.dwin.d1;
-      CFB.dwin.m.material.opacity = cue && w.cfLow && (w.spinT || 0) >= SIM.K.CF_LOW_SPIN ? (over ? 1 : 0.4 + 0.3 * pulse) : 0; }
+      // (drogue-hint) and while docking in the drogue is the next step, the arc shows at rest too, softly: where to let go
+      const dnx = CFB.dline && SIM.misStep && (SIM.misStep(w, 2) || {}).part === 'drogue' && w.phase !== 'thrown' && w.hold !== SIM.DROGUE && !(w.phase === 'spin' && !w.cfLow);
+      CFB.dwin.m.material.opacity = cue && w.cfLow && (w.spinT || 0) >= SIM.K.CF_LOW_SPIN ? (over ? 1 : 0.4 + 0.3 * pulse) : dnx ? 0.7 + 0.25 * beat : 0;
+      // (drogue-hint) THE WAY INTO THE DROGUE's lamps: a chase from the arc to the cone, brighter on the ride
+      if (CFB.dline) { const D = CFB.dline, ride = w.phase === 'spin' && w.cfLow, head = REDUCED ? -1 : (clock * (ride ? 1.6 : 0.9)) % 1 * (D.n + 4) - 2;
+        for (let k = 0; k < D.n; k++) { const v = !dnx ? 0 : (ride ? 0.9 : 0.7) + (head < 0 ? 0.4 : (ride ? 1.3 : 0.9) * Math.max(0, 1 - Math.abs(k - head) / 1.6)); ladC.set('#FFB43C').multiplyScalar(v); D.im.setColorAt(k, ladC); }
+        D.im.instanceColor.needsUpdate = true; D.im.visible = !!dnx; } }
     if (CFB.shadow) { const cp = SIM.cupPos(w.cfA), on = inPoly(HALLB.DP, cp[0] + LX * (CFH.cupB - HPm.deck), cp[1] + LY * (CFH.cupB - HPm.deck)), base = on ? HPm.deck : 0, up = CFH.cupB - base;
       CFB.shadow.position.set(WX(cp[0] + LX * up), base + 0.55, WZ(cp[1] + LY * up)); const sz = 1 + up * 0.004; CFB.shadow.scale.set(sz, 1, sz * 1.08); }
     if (CFB.pedMat) CFB.pedMat.emissiveIntensity = 0.5 + 1.2 * beat;

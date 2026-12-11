@@ -881,6 +881,16 @@ if (S.DRG) {
     ok(n >= 300 && inside === 0 && worst >= -0.5, 'no ball set down inside the drogue or its plinth: ' + n + ' let-go balls not caught (a press every 6 ms over the whole ride, and the ride\'s own), ' + inside + ' inside, the least clearance ' + worst.toFixed(2) + (bad.length ? ' (' + bad.slice(0, 4).join(', ') + ')' : '')); }
   { // the drawing's window (HP.drogue.win, the arc lit under the cup's way) is the game's own
     const w2 = S.CF.drogueWin(); ok(w2[0] === D.win[0] && w2[1] === D.win[1], 'the window drawn under the cup\'s way, ' + D.win.join('-') + ' degrees, is the angles the game catches at (' + w2.join('-') + ')'); }
+  { // (drogue-hint, 2026-12-11) the amber lights shown from the arc to the cone (CF.drogueLine) are the way a let-go ball flies:
+    // let go across the middle of the window, every step of its flight lies within a few px of the line, height too, and the
+    // line ends in the cone's mouth. (DROGUE_NULL=line moves the line 30 to the right: it must fail)
+    const L = S.CF.drogueLine().map((q) => DN === 'line' ? [q[0] + 30, q[1], q[2]] : q);
+    let worst = 0, worstZ = 0, n = 0, steps = 0;
+    for (const dt of [-0.006, 0, 0.006]) { const w = ride(mid + dt, 70); if (!caught(w)) continue; n++;
+      for (let i = 0; i < HZ * 3 && caught(w); i++) { let b = 1e9, bz = 0; for (const q of L) { const d = Math.hypot(q[0] - w.x, q[1] - w.y); if (d < b) { b = d; bz = Math.abs(q[2] - (w.cfZ || 0)); } }
+        worst = Math.max(worst, b); worstZ = Math.max(worstZ, bz); steps++; S.setKeys(w, false, false); S.stepOnce(w); } }
+    const end = L.length ? L[L.length - 1] : [1e9, 1e9, 0], endOk = Math.hypot(end[0] - C[0], end[1] - C[1]) < 0.5 && Math.abs(end[2] - D.mouth) < 0.5;
+    ok(n === 3 && steps > 60 && worst <= 12 && worstZ <= 12 && endOk, 'the lights from the arc to the drogue are the let-go ball\'s own way: 3 let-goes across the window (' + n + ' caught), every step of their flight (' + steps + ') within ' + worst.toFixed(1) + ' px of the line (12 allowed), its height within ' + worstZ.toFixed(1) + ', the line ending in the cone\'s mouth (' + endOk + ')'); }
 }
 // (junction-organic, 2026-12-11, the owner's morning note: the way up from the hall is a shot the player makes) THE G-LANE IS THE
 // WAY UP: a ball sent up the lane, open, is fired up the launch channel into the roof hatch: training complete; shut, the
