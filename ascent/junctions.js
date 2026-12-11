@@ -933,8 +933,12 @@ export const DHP = {
   // physics' line, 22 out, 5 each side of that, 26 high, red with an amber band) carry straight on as the channel's, no cap at the
   // cup; its floor the lane's navy; the gate just above the kicker with its lamp on its post; shut, the throw's way out through an
   // opening in the right wall, an arrow at it)
-  wi: 17, wall: 5, wallH: 12, laneTop: 26, floorFrom: 264, gateY: 198, boomH: 20,
-  gap: [268, 231],           // the opening in the right wall (table y, from the cup up): the shut throw's way out onto the gallery
+  wi: 17, wall: 5, wallH: 12, laneTop: 26, floorFrom: 264, gateY: 214,
+  // (v4, 2026-12-11, the owner's mock: THE FLAP. Hinged on the right wall (SIM.GLF: play.js HP.glane.flapAt, the physics' own),
+  // black and yellow, its lamp on the hinge's post: shut, it hangs across the lane down to the left wall and turns the ball out
+  // through the opening in the right wall just under the hinge; open, it swings up (swing s, as the way opens) to lie along the
+  // right wall, its top standing over the wall's. The opening stays, as drawn in the mock)
+  flapH: 34, swing: 0.3,
   lean: -0.9,      // the barrier's board leans back this far (rad), toward the camera's eye: upright it was a thin strip on a phone
   // (v2, the owner: "is it obstructed by the flipper when it lands": the hatch was at (228, -12), top 62, under the pad's left
   // flipper's tip on a phone. Now at the channel's end straight up the left wall, low, 78 clear of either flipper's sweep)
@@ -1062,7 +1066,7 @@ export function buildHallPad(scene, SIM, o) {
   const WI = DHP.wi, HW = DHP.wall, WC = WI + HW;      // inner half-width; a wall's half-thickness; its centre line's offset
   // the wall's top over a floor at f: the lane's 26 while the floor is low, then wallH over it, joined by a soft max (no knee)
   const topAt = (f) => { const t = f + DHP.wallH, L = DHP.laneTop, k = 5; return k * Math.log(Math.exp(t / k) + Math.exp(L / k)); };
-  const sGate = sAt(DHP.gateY), sGap0 = sAt(DHP.gap[0]), sGap1 = sAt(DHP.gap[1]), sFloor = sAt(DHP.floorFrom);
+  const FA = SIM.GLF, sGate = sAt(DHP.gateY), sGap0 = sAt(FA.gap[1]), sGap1 = sAt(FA.gap[0]), sFloor = sAt(DHP.floorFrom);
   const redWall = P0(M, '#C23A2C', { roughness: 0.42, metalness: 0.35, clearcoat: 0.3, side: T.DoubleSide }), amber = P0(M, '#F0B04A', { roughness: 0.32, metalness: 0.15, side: T.DoubleSide });
   // one wall (side sd: -1 left, 1 right) from s0 to s1: a rounded-top section swept along the line, closed at both ends
   const wallPiece = (sd, s0, s1, parent) => { const NS = Math.max(4, Math.ceil((s1 - s0) / 3)), rings = [];
@@ -1088,8 +1092,6 @@ export function buildHallPad(scene, SIM, o) {
   // the opening's two ends: brass noses, as at the lane's mouth
   for (const q of [rR0[rR0.length - 1], rR1[0]]) { const h = q.top - 2.5; const c = new T.Mesh(new T.CylinderGeometry(HW + 0.4, HW + 0.4, h - q.bot, 20), M.brass); c.position.set(WX(q.c[0]), (h + q.bot) / 2, WZ(q.c[1])); G.add(c);
     const d = new T.Mesh(new T.SphereGeometry(HW + 0.4, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), M.brass); d.scale.y = 2.5 / (HW + 0.4); d.position.set(WX(q.c[0]), h, WZ(q.c[1])); G.add(d); }
-  // the flap that fills the opening once the way is open (shut: sunk out of sight below the ground)
-  U.flap = new T.Group(); G.add(U.flap); wallPiece(1, sGap0 - 1, sGap1 + 1, U.flap); U.flapDrop = -(DHP.laneTop + 34); U.flap.position.y = U.flapDrop;
   // the floor: the lane's navy, from the cup's rim on up to the hatch
   { const fpos = [], fidx = [], NS = 90;
     for (let i = 0; i <= NS; i++) { const sv = sFloor + (sEnd - sFloor) * i / NS, p = SIM.railPos(GR, sv), [tx, ty] = tanAt(sv), n = [-ty, tx]; for (const u of [-WI - 1, WI + 1]) fpos.push(WX(p[0] + n[0] * u), p[2] + 0.3, WZ(p[1] + n[1] * u)); }
@@ -1107,18 +1109,6 @@ export function buildHallPad(scene, SIM, o) {
       const p = SIM.railPos(L, b), q = SIM.railPos(L, b + 2); chevron(p[0], p[1], 0.35, Math.atan2(q[1] - p[1], q[0] - p[0]), 0, 1.15); } }
   for (let sv = sGate + 22; sv < sEnd - 14; sv += 38) { const p = SIM.railPos(GR, sv), [tx, ty] = tanAt(sv), q = SIM.railPos(GR, sv + 2);
     chevron(p[0], p[1], p[2] + 0.7, Math.atan2(ty, tx), Math.atan2(q[2] - p[2], Math.hypot(q[0] - p[0], q[1] - p[1])), 1.15); }
-  // the shut ball's way out: two red arrows, one on the channel's floor in the opening turning out through it, one just outside it
-  // on what lies beyond, along the throw's line to the gallery (lit shut, dark open)
-  U.outM = new T.MeshBasicMaterial({ color: col('#FF5A2A'), toneMapped: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }); U.outGl = [];
-  const outArrow = (x, y, h, a, k) => { const ag = new T.BufferGeometry(); ag.setAttribute('position', new T.Float32BufferAttribute([12, 0, 0, 1, 0, -8.5, 1, 0, 8.5, -11, 0, -3, 1.5, 0, -3, 1.5, 0, 3, -11, 0, 3], 3)); ag.setIndex([0, 1, 2, 3, 4, 5, 3, 5, 6]);      // (a shaft and a head: its way unmistakable) ag.computeVertexNormals();
-    const grp = new T.Group(); grp.position.set(WX(x), h, WZ(y)); grp.rotation.y = -a; G.add(grp); grp.scale.setScalar(k);
-    const am = new T.Mesh(ag, U.outM); am.renderOrder = 5; grp.add(am);
-    const gl = new T.Mesh(new T.PlaneGeometry(34, 34), M.glow('#FF5A2A', 0.5)); gl.rotation.x = -Math.PI / 2; gl.position.y = 0.8; gl.renderOrder = 6; grp.add(gl); U.outGl.push(gl); };
-  { const L = SIM.LOOP; let sv = L.kickS; for (; sv < L.L; sv += 1) { const p = SIM.railPos(L, sv); if (p[1] < 250) break; }
-    const p = SIM.railPos(L, sv), q = SIM.railPos(L, sv + 10), a = Math.atan2(q[1] - p[1], q[0] - p[0]);
-    const ym = (DHP.gap[0] + DHP.gap[1]) / 2, pi = SIM.railPos(GR, sAt(ym)), xo = pi[0] + WC + HW + 13;
-    outArrow(pi[0] + 3, ym, pi[2] + 0.8, a, 1.25); outArrow(xo, ym - 10, ground(xo, ym - 10) + 0.5, a, 1.4);
-    info0.outArrow = [+xo.toFixed(1), +(ym - 10).toFixed(1), +(a / D2R).toFixed(0)]; }
   // 10. THE ROOF HATCH at the channel's end: a navy drum with a brass collar, its well dark while the way is shut, sky-lit once
   // open; a ring of bulbs on the collar. (30 left of the old roof hatch's (258, -14), where a ball rolling down the pad's left
   // funnel wall into its drain passed through the drum; here it clears it by 12)
@@ -1131,28 +1121,25 @@ export function buildHallPad(scene, SIM, o) {
     const fl = new T.Mesh(new T.CircleGeometry(W0.r - 0.2, 44), U.floorM); fl.rotation.x = -Math.PI / 2; fl.position.set(WX(W0.x), H - W0.depth, WZ(W0.y)); G.add(fl);
     U.hglow = new T.Mesh(new T.PlaneGeometry(W0.R * 2.4, W0.R * 2.4), M.glow('#9FD8FF', 0)); U.hglow.rotation.x = -Math.PI / 2; U.hglow.position.set(WX(W0.x), H + 3, WZ(W0.y)); U.hglow.renderOrder = 6; G.add(U.hglow);
     for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2 + 0.3; U.bulbs.push(alamp(G, M, W0.x + Math.cos(a) * (W0.r + 2.6), W0.y + Math.sin(a) * (W0.r + 2.6), H + 1.6, 2.2)); } }
-  // 11. THE GATE (v3), just above the kicker, across the channel: a black-and-yellow boom with its board leaning back to the eye,
-  // chrome bars under it, the hall's three mission lamps on the boom; on the right wall's top its post, the gate's lamp on it (red
-  // shut, green open). Open, the boom and its board sink into the floor, out of sight; the post and its lamp stay
-  { const sv = sGate, p = SIM.railPos(GR, sv), [tx, ty] = tanAt(sv), a = Math.atan2(ty, tx), H = DHP.boomH, span = 2 * WI + 2, top = topAt(p[2]);
-    const base = new T.Group(); base.position.set(WX(p[0]), p[2], WZ(p[1])); base.rotation.y = -a - Math.PI / 2; G.add(base);
-    const gate = new T.Group(); base.add(gate); U.gate = gate; U.gateDrop = -(H + 18);
-    const bar = new T.Mesh(new T.CylinderGeometry(5.2, 5.2, span, 18), hazardY); bar.rotation.z = Math.PI / 2; bar.position.y = H; bar.castShadow = true; gate.add(bar);
-    for (const u of [-0.4, -0.2, 0, 0.2, 0.4]) { const wb = new T.Mesh(new T.CylinderGeometry(5.35, 5.35, span * 0.1, 18), hazardYb); wb.rotation.z = Math.PI / 2; wb.position.set(u * span, H, 0); gate.add(wb); }
-    const nb = 5; for (let k = 0; k < nb; k++) { const x = -span / 2 + span * (k + 0.5) / nb, b = new T.Mesh(new T.CylinderGeometry(1.7, 1.7, H, 10), M.chrome); b.position.set(x, H / 2, 0); b.castShadow = true; gate.add(b); }
-    const bd = new T.Mesh(new T.BoxGeometry(span, 22, 2.4), [M.chrome, M.chrome, M.chrome, M.chrome, hzYK, hzYK]); bd.position.set(0, H - 10, 0.5); bd.rotation.x = DHP.lean; bd.castShadow = true; gate.add(bd);
-    // the mission lamps: three lenses on the boom's top
-    U.mis = [-0.25, 0, 0.25].map((u) => { const mat = new T.MeshBasicMaterial({ color: 0x000000, toneMapped: false }); const l = new T.Mesh(new T.SphereGeometry(3.4, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat); l.position.set(u * span, H + 4.2, 0); gate.add(l);
-      const r = new T.Mesh(new T.TorusGeometry(3.9, 0.7, 8, 20), M.chrome); r.rotation.x = Math.PI / 2; r.position.set(u * span, H + 4.3, 0); gate.add(r);
+  // 11. THE FLAP (v4): a moulded black-and-yellow slab on a chrome pivot at its hinge (the physics' line through it: play.js
+  // LOOP turns the ball where its centre comes half + 15 off it), the hall's three mission lenses on its top; the pivot runs up
+  // into the post of the lamp, red shut, green open
+  { const [hx, hy] = FA.hinge, hz = SIM.railPos(GR, sAt(hy))[2], H = DHP.flapH, Lf = Math.hypot(FA.tip[0] - hx, FA.tip[1] - hy), th = 2 * FA.half;
+    const ang = (q) => Math.atan2(-(q[1] - hy), q[0] - hx);
+    U.flapA = [ang(FA.tip), ang(FA.open)]; if (U.flapA[0] - U.flapA[1] > Math.PI) U.flapA[0] -= 2 * Math.PI; if (U.flapA[1] - U.flapA[0] > Math.PI) U.flapA[0] += 2 * Math.PI;
+    const piv = new T.Group(); piv.position.set(WX(hx), hz, WZ(hy)); G.add(piv); U.flapG = piv; piv.rotation.y = U.flapA[0];
+    const slab = new T.Mesh(new T.BoxGeometry(Lf - th, H, th), [hazardYb, hazardYb, hzYK, hazardYb, hzYK, hzYK]); slab.position.set((Lf - th) / 2 + th / 2, H / 2, 0); slab.castShadow = true; piv.add(slab);
+    const nose = new T.Mesh(new T.CylinderGeometry(FA.half, FA.half, H, 16), hazardYb); nose.position.set(Lf - FA.half, H / 2, 0); nose.castShadow = true; piv.add(nose);
+    U.mis = [0.35, 0.55, 0.75].map((u) => { const mat = new T.MeshBasicMaterial({ color: 0x000000, toneMapped: false }); const l = new T.Mesh(new T.SphereGeometry(2.6, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), mat); l.position.set(u * Lf, H + 0.2, 0); piv.add(l);
       return { set(hex, on) { mat.color.set(hex).multiplyScalar(on ? 1.15 : 0.25); } }; });
-    // the post on the right wall's top, and the gate's lamp on it
-    const ph = 22, px = WC, pb = top - p[2];
-    const po = new T.Mesh(new T.CylinderGeometry(2.6, 3, ph, 14), M.chrome); po.position.set(px, pb + ph / 2, 0); po.castShadow = true; base.add(po);
-    const pl = new T.Mesh(new T.CylinderGeometry(5.5, 6, 3, 18), hazardYb); pl.position.set(px, pb + 1.5, 0); base.add(pl);
+    // the pivot and its post, the lamp on top
+    const ph = H + 8, po = new T.Mesh(new T.CylinderGeometry(3.4, 3.8, ph, 18), M.chrome); po.position.set(WX(hx), hz + ph / 2, WZ(hy)); po.castShadow = true; G.add(po);
+    for (const yy of [3, H - 3]) { const kn = new T.Mesh(new T.CylinderGeometry(4.6, 4.6, 3.2, 18), M.brass); kn.position.set(WX(hx), hz + yy, WZ(hy)); G.add(kn); }
     U.lampM = new T.MeshBasicMaterial({ color: col('#FF2A1A'), toneMapped: false });
-    const lm = new T.Mesh(new T.SphereGeometry(7.5, 24, 12), U.lampM); lm.scale.y = 0.85; lm.position.set(px, pb + ph + 5, 0); base.add(lm);
-    const cap = new T.Mesh(new T.CylinderGeometry(8.2, 8.2, 1.6, 22), M.chrome); cap.position.set(px, pb + ph + 0.4, 0); base.add(cap);
-    U.lampGl = new T.Mesh(new T.PlaneGeometry(60, 60), M.glow('#FF2A1A', 0.8)); U.lampGl.position.set(px, pb + ph + 8, 0); U.lampGl.rotation.x = -Math.PI / 2; U.lampGl.renderOrder = 7; base.add(U.lampGl); }
+    const lm = new T.Mesh(new T.SphereGeometry(7, 24, 12), U.lampM); lm.scale.y = 0.85; lm.position.set(WX(hx), hz + ph + 5, WZ(hy)); G.add(lm);
+    const cap = new T.Mesh(new T.CylinderGeometry(7.6, 7.6, 1.6, 22), M.chrome); cap.position.set(WX(hx), hz + ph + 0.4, WZ(hy)); G.add(cap);
+    U.lampGl = new T.Mesh(new T.PlaneGeometry(56, 56), M.glow('#FF2A1A', 0.8)); U.lampGl.position.set(WX(hx), hz + ph + 8, WZ(hy)); U.lampGl.rotation.x = -Math.PI / 2; U.lampGl.renderOrder = 7; G.add(U.lampGl);
+    info0.flap = { len: +Lf.toFixed(1), angDeg: U.flapA.map((a) => +(a / D2R).toFixed(0)), contact: FA.contact }; }
   // 12. THE ARRIVAL (v2): chevrons from the hatch up to the way-in at the top of the pad's left inlane, flush with what they lie
   // on, and the way-in itself, a brass ring round a dark mouth in the inlane's floor (the ball comes up out of it: ball())
   { const HA = hmap(scene, 40, 140, -200, -30, 1, (q) => !mine(q)), pts = DHP.arrive.concat([DHP.wayIn]);
@@ -1179,9 +1166,8 @@ export function buildHallPad(scene, SIM, o) {
     if (key === lastKey) return; lastKey = key;
     const on = way > 0, full = way >= 1;
     const e = ss(0, 1, way);
-    U.gate.position.y = U.gateDrop * e; U.gate.visible = e < 0.999;                  // (v3: the boom sinks into the floor, out of sight)
-    U.flap.position.y = U.flapDrop * (1 - e); U.flap.visible = e > 0.001;            // (the opening onto the gallery closes)
-    U.outM.color.set('#FF5A2A'); U.outM.visible = !on;      // (open, the turn-off is shut by its flap: its arrows go, not left as dark shapes; the owner 12-11) for (const gl of U.outGl) gl.material.opacity = on ? 0 : 0.5;
+    const sw = ss(1 - DHP.swing / (SIM.K.GATE_DROP || 1), 1, e);                     // (v4: the flap swings up in the way's last swing s)
+    U.flapG.rotation.y = lerp(U.flapA[0], U.flapA[1], sw);
     const lc = on ? '#3EE07A' : '#FF2A1A'; U.lampM.color.set(lc); U.lampGl.material.color.set(lc);
     const flash = k > 0 ? Math.sin(k * Math.PI) : 0;
     U.wellM.color.set(on ? '#9FD8FF' : '#070A10'); if (on) U.wellM.color.multiplyScalar(0.3 + 0.7 * way + 0.6 * flash);
