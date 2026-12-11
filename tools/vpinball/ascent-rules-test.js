@@ -860,7 +860,7 @@ if (S.GUP) {
       for (let i = 0; i < HZ * 4 && q.phase === 'play'; i++) { S.stepOnce(q); if (o < 0 && q.events.includes('S:loop')) { o = q.t; if (q.fl === 0 && q.room === 2 && q.rail < 0) floor0++; } if (o >= 0 && q.events.includes('S:warn')) drops++; q.events.length = 0;
         if (o >= 0 && q.t - o < 2) { for (const d of W) mNew = Math.min(mNew, tD(q.x, q.y, d)); for (const d of oldW) mOld = Math.min(mOld, tD(q.x, q.y, d)); } }
       if (o >= 0) for (let k = 0; k < path.length; k += 4) { const [x, ly] = path[k]; for (const d of W) mNew = Math.min(mNew, tD(x, y2 + ly, d)); for (const d of oldW) mOld = Math.min(mOld, tD(x, y2 + ly, d)); } }
-    ok(floor0 === 40 && drops === 0 && mNew >= 20 && mOld < 20, 'shut: out of the opening it comes down onto the hall\'s floor and rolls into play (' + floor0 + ' of 40), clear of the warning lights (their bank moved up the pump room\'s face: ' + mNew.toFixed(1) + ' from a target, 0 knocked down; null, the bank where it stood: ' + mOld.toFixed(1) + ')');
+    ok(floor0 === 40 && drops === 0 && mNew >= 20 && mOld < 20, 'shut: out of the opening it comes down onto the hall\'s floor and rolls into play (' + floor0 + ' of 40), clear of the warning lights (their bank on the pump room\'s new edge, above the hinge: ' + mNew.toFixed(1) + ' from a target, 0 knocked down; null, the bank where it stood: ' + mOld.toFixed(1) + ')');
     // (v5, the owner's sketch: open, the flap swings DOWN to hang along the right wall's line under the hinge, filling the
     // opening.) The holes left in the right wall's line, from the upper wall's end to the lower's: each under a ball's
     // diameter, so no ball leaves through it; null, the flap at its shut angle leaves the opening
@@ -870,7 +870,15 @@ if (S.GUP) {
     ok(holes(F.open) < 30 && holes(F.tip) >= 30 && minO >= F.half + 15, 'open: the flap hangs from the hinge along the right wall, filling the opening (the widest hole left ' + holes(F.open).toFixed(1) + ', a ball is 30; null, the flap shut: ' + holes(F.tip).toFixed(1) + '), and the ball going straight up the channel passes it (' + minO.toFixed(1) + ' off, ' + (F.half + 15) + ' touches)');
     // (v5) the warning lights, moved: still knocked down from the right flipper (a ball rolled at each target's face)
     { let n = 0; for (const d of W) { const q = at(d[0] + d[5] * 40, d[1] + d[6] * 40, -d[5] * 500, -d[6] * 500); for (const k of [31, 32, 33]) q.drops[k] = 1; run(q, 0.4, () => false); if ([31, 32, 33].some((k) => !q.drops[k])) n++; }
-      ok(n === 3, 'the warning lights in their new place: a ball rolled at each target knocks it down (' + n + ' of 3)'); } }
+      ok(n === 3, 'the warning lights in their new place: a ball rolled at each target knocks it down (' + n + ' of 3)'); }
+    // (glane-flags, the owner's sketch: "the flags need to be moved up or the gate needs to be moved down") every part of
+    // every target (its line's ends and its 5 of thickness) above the flap's hinge, the bank starting right of it, so the
+    // opening under the hinge has nothing beside it; null, the bank as v5 left it (36, 58, 80 along the old face): below it
+    { const v5 = [36, 58, 80].map((d) => { const P = [[170, 168], [152, 198], [122, 220], [88, 238]]; let i = 1, acc = 0; while (i < P.length - 1 && acc + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]) < d) { acc += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); i++; }
+        const a = P[i - 1], b = P[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / l, ty = (b[1] - a[1]) / l, u = d - acc; let nx = -ty, ny = tx; if (ny < 0) { nx = -nx; ny = -ny; } return [a[0] + tx * u + nx * 9, y2 + a[1] + ty * u + ny * 9, tx, ty, 11]; });
+      const lowY = (B) => Math.max(...B.map((d) => Math.max(d[1] + d[3] * d[4], d[1] - d[3] * d[4]) + 5 - y2)), leftX = (B) => Math.min(...B.map((d) => Math.min(d[0] + d[2] * d[4], d[0] - d[2] * d[4]) - 5));
+      const lN = lowY(W), lO = lowY(v5), xN = leftX(W);
+      ok(lN < F.hinge[1] && xN > F.hinge[0] && lO >= F.hinge[1], 'the warning lights stand above the flap\'s hinge (their lowest part at y ' + lN.toFixed(1) + ', the hinge at ' + F.hinge[1] + '), starting ' + (xN - F.hinge[0]).toFixed(1) + ' right of it; null, the bank as it stood before: ' + lO.toFixed(1) + ', ' + (lO >= F.hinge[1] ? 'below, fails' : 'ABOVE (check broken)')); } }
   { const a = lane(true, 250), b = lane(false, 250); ok(!a.w.stats.graduated && !b.w.stats.graduated && a.sh.includes('loopFail') && b.sh.includes('loopFail') && !a.sh.includes('neck'),
       'a weak shot rolls back out of the lane, open or shut: a miss is a miss'); }
   { const w = openedH(at(CFC.x + 50, CFC.y, -300, 0)); w.cfA = S.CF.loadAng + 1; let low = false; run(w, K.CF_PERIOD + 3, (q) => { if (q.phase === 'spin') low = q.cfLow; return q.phase === 'thrown'; });

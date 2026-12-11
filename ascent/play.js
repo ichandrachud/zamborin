@@ -716,6 +716,35 @@ const SIM = (function () {
   // face into the beacons. The way down: THE DROP, the gallery's bottom edge by the right wall. The four screens are set
   // into the gallery's lip, struck from the floor below and from the deck. The tank's line comes up under the floor and out
   // of a hatch over the right inlane.
+  // (glane-flags, 2026-12-11, the owner's sketch owner-glane-flags-sketch.png: "the ball will be blocked by the flags. Either
+  // the flags need to be moved up or the gate needs to be moved down". THE PUMP ROOM's LOWER EDGE, redrawn: from the launch
+  // channel's right wall ABOVE the flap's hinge (84, 220), one straight face rising gently to the right, looking down the hall
+  // at the right flipper, the warning lights along it, then rounding up into the gallery's end (the face's circle at 128
+  // degrees), so the pump room's edge and the gallery's face are one moulded line. The opening under the hinge now faces open
+  // floor. Was (152, 198) (122, 220) (88, 238), and the bank's lowest target hung beside the opening, at (119, 232), below the
+  // hinge; now every part of the bank is above the hinge and starts just right of it, as the sketch draws it.
+  // PUMP_EDGE: G, the gallery's end; face, the straight face [low end, high end] (HP.warn's); low, the edge's points from the
+  // gallery's end round to the channel's wall (HP.pump's lower edge, after G)
+  const PUMP_EDGE = (() => {
+    // ang: the face's rise to the right (degrees); r1, r0: its rounds at its high end (into the gallery's end) and at its low end
+    // (against the launch channel's right wall, x0). (glane-flags tools: a steeper face starves the top light. Rays from the
+    // right flipper reach this corner in one narrow band up and to the left, and the gallery's end shadows its right side: at
+    // 30 to 45 degrees the top target took 0 or 1 of 426 flips, here 12)
+    const ang = 3, r1 = 10, r0 = 6, x0 = 92;
+    const rd = Math.PI / 180, G = [300 + 196 * Math.cos(128 * rd), 352 - 196 * Math.sin(128 * rd)], g = [Math.sin(128 * rd), Math.cos(128 * rd)], W = [88, 238];
+    const t = [Math.cos(ang * rd), -Math.sin(ang * rd)];
+    // the face's high end C: where a round of radius r1 from it ends at the gallery's end G running on along the face's circle (g)
+    const tu = Math.tan(Math.acos(t[0] * g[0] + t[1] * g[1]) / 2) * r1, C = [G[0] - g[0] * tu, G[1] - g[1] * tu], Q0 = [x0, C[1] + (x0 - C[0]) * t[1] / t[0]];
+    // a rounded corner at C between the lines to A and to B, radius r: its points from A's side to B's
+    const fillet = (A, C, B, r) => { const u = (P) => { const dx = P[0] - C[0], dy = P[1] - C[1], l = Math.hypot(dx, dy); return [dx / l, dy / l]; }, a = u(A), b = u(B);
+      const ph = Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1]))) / 2, d = r / Math.tan(ph), bi = u([C[0] + a[0] + b[0], C[1] + a[1] + b[1]]), h = r / Math.sin(ph);
+      const O = [C[0] + bi[0] * h, C[1] + bi[1] * h], p0 = [C[0] + a[0] * d, C[1] + a[1] * d], p1 = [C[0] + b[0] * d, C[1] + b[1] * d];
+      let a0 = Math.atan2(p0[1] - O[1], p0[0] - O[0]), a1 = Math.atan2(p1[1] - O[1], p1[0] - O[0]); if (a1 - a0 > Math.PI) a1 -= 2 * Math.PI; if (a0 - a1 > Math.PI) a1 += 2 * Math.PI;
+      const n = Math.max(2, Math.ceil(Math.abs(a1 - a0) / 0.12)), o = []; for (let k = 0; k <= n; k++) { const q = a0 + (a1 - a0) * k / n; o.push([+(O[0] + r * Math.cos(q)).toFixed(2), +(O[1] + r * Math.sin(q)).toFixed(2)]); } return o; };
+    // (the round at C, from G's side: its first point is G itself, which the gallery's face's wall starts from: left out)
+    const G2 = [C[0] + g[0] * 40, C[1] + g[1] * 40];
+    return { G: G.map((v) => +v.toFixed(2)), face: [Q0, C].map((p) => p.map((v) => +v.toFixed(2))), low: fillet(G2, C, Q0, r1).slice(1).concat(fillet(C, Q0, W, r0)) };
+  })();
   const HP = {
     // (a nest in the gallery's top-right corner, under the S I M lanes, clear of the slope down to the drop: drawn at the
     // slope's foot they kicked every ball back up it and closed the way to the drop, gaps under a ball's width. Each a ball's
@@ -766,7 +795,8 @@ const SIM = (function () {
     // the drop: the gallery's bottom edge, from the doorway's right side to the right wall
     dropR: [560, 340],
     // the pump room: the block that closes the top-left corner (the loop rides over it)
-    pump: [[40, 12], [165, 12], [170, 110], [170, 168], [152, 198], [122, 220], [88, 238], [60, 248], [40, 250]],
+    // (glane-flags: its lower edge PUMP_EDGE's, after (170, 168): was (152, 198) (122, 220) (88, 238))
+    pump: [[40, 12], [165, 12], [170, 110], [170, 168], PUMP_EDGE.G].concat(PUMP_EDGE.low, [[88, 238], [60, 248], [40, 250]]),
     hatch: [500, 692],                          // where the tank's line comes up through the floor
     // THE G-LANE (trio-div, 2026-12-08, the division study's hall, Space Cadet's way: the wire loop's long ride across the
     // room becomes a lane on the floor up the left wall). Its mouth where the right flipper's late shots cross the left side
@@ -819,7 +849,11 @@ const SIM = (function () {
     // (junction-organic v5, the owner circled them as in the way of the ball coming back out of the G-lane's opening: the bank
     // moved up the face, its first target at its corner (152, 198), clear of the ball's way out (was at 13, 38, 63 along
     // [152, 198] [122, 220] [88, 238]))
-    warn: { face: [[170, 168], [152, 198], [122, 220], [88, 238]], at: [36, 58, 80], proud: 9, half: 11 },
+    // (glane-flags, the owner's sketch: still in the way, its lowest target below the hinge, at (119, 232). Moving it further up
+    // the old face starved the top target (1 of 3 knocked down). Now on the pump room's new lower edge (PUMP_EDGE), from just right
+    // of the hinge and above it: targets at (116, 212) (138, 211) (160, 209), every part above y 220. Off the right flipper,
+    // 164 ms of flips knock one down (156 before), the targets left to right 62 / 80 / 24 ms of it (tools/vpinball/junctions-organic/warnwin.js))
+    warn: { face: PUMP_EDGE.face, at: [24, 46, 68], proud: 9, half: 11 },
     kbGateY: 772,
     // (the hall's flipper house, 2026-12-09, the owner's note 4: the hall takes the house (HOUSE_ROOMS). Its feed would end on the
     // pivot's circle, (193.6, 880.6), and a ball on a raised flipper would rest 5.7 nearer the pivot, as the pool's did (its suit
@@ -3071,7 +3105,8 @@ const SIM = (function () {
     const broken = (a0, a1) => { const out = []; let hi = a0; for (const [g0, g1] of gaps) { if (g1 < a1 || g0 > hi) continue; if (hi - g1 > 1) out.push(arc(hi, g1, 1.5)); hi = g0; } if (hi - a1 > 1) out.push(arc(hi, a1, 1.5)); return out; };
     // floor 0: the pump room's lower edge, then the gallery's face round to under the doorway and the drop's edge to the
     // right wall (the simulator ramp passes over it at deck height)
-    const pumpLow = HP.pump.slice(4).reverse().map(([x, ly]) => P(2, x, ly));      // (40,250) ... (152,198)
+    // (glane-flags: from after the gallery's end, HP.pump[4], which the face's wall below starts from)
+    const pumpLow = HP.pump.slice(5).reverse().map(([x, ly]) => P(2, x, ly));      // (40,250) ... the face ... its round up into the gallery's end
     HALL.pump = HP.pump.map(([x, ly]) => P(2, x, ly));
     wall(pumpLow.concat([arc(HP.face[0], HP.face[0], 1)[0]]), { fl: 0, draw: false, kind: 'pump' });
     HALL.face = arc(HP.face[0], HP.face[1], 1.5);
