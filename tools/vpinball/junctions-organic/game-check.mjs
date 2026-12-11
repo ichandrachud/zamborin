@@ -2,6 +2,7 @@
 // console's errors, and pictures of the joins shut and open. A check, not the game.
 //   node tools/vpinball/junctions-organic/game-check.mjs   PORT=5484  OUT=<folder>  ROOMS=gym,tank,...  SIZES=p390,desk  SHOTS=gym,tank
 //   OPEN: the pictures' "open" state sets the room's way open (the gym: g.gateAt in the past; the tank: g.hatchAt)
+//   AFTER='<js>' AFTERF=40,70: after the open picture, that js (w, SIM), then pictures after those frame counts
 //   PROBE='<js returning a value>': evaluated in the page after the pictures (s: the scene, SIM), printed (a drawing aid)
 //   CAMOV='{"tank":{"cy":1040}}': that room's pictures through the game's own camera moved to look at cy (a join), not the ball's
 //   rest (the phone: the same lens and tilt, only the camera's y changed)
@@ -75,6 +76,9 @@ try {
     if (!err && SHOTS.includes(room)) {
       await frames(+(process.env.PRE || 30)); report.push({ file: await shot(path.join(OUT, `${room}-${size}-shut.png`)) });
       if (OPEN[room]) { await ev(`(() => { const w = window.__ascent.world; ${OPEN[room]}; return 1; })()`); await frames(60); report.push({ file: await shot(path.join(OUT, `${room}-${size}-open.png`)) }); }
+      // AFTER='<js on w, SIM>' AFTERF=40,70: then that, and a picture after each count of frames (room-size-after-<n>.png)
+      if (process.env.AFTER) { await ev(`(() => { const w = window.__ascent.world, SIM = window.__ascent.SIM; ${process.env.AFTER}; return 1; })()`); let done = 0;
+        for (const n of (process.env.AFTERF || '40').split(',').map(Number)) { await frames(n - done); done = n; report.push({ file: await shot(path.join(OUT, `${room}-${size}-after-${n}.png`)) }); } }
     }
     if (!err && process.env.PROBE) console.log('probe', JSON.stringify(await ev(`(() => { const s = window.__ascent.r3d.measure.three().scene, SIM = window.__ascent.SIM; ${process.env.PROBE} })()`)));
     const pr = problems(); report.push({ size, room, err, errors: pr.length, list: pr.slice(0, 6).map((l) => l.type + ': ' + String(l.text).slice(0, 300)), info });

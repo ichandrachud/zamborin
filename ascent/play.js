@@ -2902,15 +2902,22 @@ const SIM = (function () {
   // control over whether it goes in once open") THE G-LANE IS THE WAY UP. The hall's own lane up the left wall, off the right
   // flipper (the Centrifuge mission's shot), ends in the pump-room kicker's cup. Shut, the kicker throws the ball over the pump
   // room onto the gallery, as before (nothing of the room's play changes until it opens). Open (hallOpen), it fires the ball
-  // straight on up THE LAUNCH CHANNEL: one red channel from the cup up over the pump room's roof to the roof hatch on the plinth,
-  // where the stage is won. Miss the lane's mouth, or come up it too weakly, and the ball does not go up. A flat rail with no
+  // straight on up THE LAUNCH CHANNEL: one red channel from the cup straight on up the left wall to the hatch on the pump room's
+  // tongue (66, -20), where the stage is won. (v2, the owner 12-11: "is it obstructed by the flipper when it lands": the first
+  // hatch, (228, -12), stood under the pad's left flipper's tip on a phone; this one is 90 clear of either flipper's sweep, and
+  // the pad's arrival comes in down its left inlane: ARRIVE, nextStage) Miss the lane's mouth, or come up it too weakly, and the ball does not go up. A flat rail with no
   // walls (it lies over the pump room and the plinth, where no ball rolls). Its points: hall-local x, y, the floor's height (its
   // first metres low between the lane's walls, so the shut throw passes over the barrier at its mouth; junctions.js draws it).
   // The centrifuge no longer carries the ball up: its cup always gives the gentle ride (catchLow). ?jhp=0: the lit centrifuge
   // throws the ball up, as before
-  const GUP = JHP && HP.glane ? rail({ name: 'glaneUp', flat: true, lift: K.GUP_V, fl0: 0, fl1: 1, pts: [[63, 284, 0], [63, 276, 4], [63.5, 264, 12], [64.5, 250, 22],
-    [66, 234, 32], [69, 214, 42], [74, 190, 50], [82, 164, 56], [94, 136, 60], [110, 108, 63], [130, 82, 65], [153, 58, 66], [177, 36, 66], [199, 18, 65],
-    [216, 4, 63], [226, -8, 58], [228, -12, 44], [228, -12, 24]].map(([x, y, z]) => [x, H1(y), z]) }) : null;
+  const GUP = JHP && HP.glane ? rail({ name: 'glaneUp', flat: true, lift: K.GUP_V, fl0: 0, fl1: 1, pts: [[63, 284, 0], [63, 276, 4], [63.5, 264, 12], [64, 250, 22],
+    [64.5, 234, 32], [65, 214, 40], [65.5, 190, 46], [66, 160, 50], [66, 130, 52], [66, 100, 53], [66, 70, 53], [66, 40, 52], [66, 16, 50], [66, -2, 48],
+    [66, -12, 44], [66, -20, 32], [66, -20, 12]].map(([x, y, z]) => [x, H1(y), z]) }) : null;
+  // THE PAD'S ARRIVAL from the launch channel (v2): the ball comes up out of the way-in at the top of the pad's left inlane (pad-local
+  // 116, 822, under the inlane's rollover) and rolls down the inlane onto the raised left flipper (held up, the keys not read),
+  // where it comes to rest in the cradle and is held as every stage's ball is (holdBall): flip to start. Nothing swings at it.
+  // (first ARRIVE.delay s the ball waits under the way-in, the chevrons from the hatch running up to it: junctions.js)
+  const ARRIVE = GUP ? { x: 116, ly: 822, vy: 40, delay: 0.5, maxT: 4 } : null;
   const HALL = {};
   {
     const at = (a) => [300 + HP.faceR * Math.cos(a * Math.PI / 180), H1(352 - HP.faceR * Math.sin(a * Math.PI / 180))];
@@ -3858,7 +3865,11 @@ const SIM = (function () {
     const g = w.g; if (g.stage + 1 >= STAGES.length) return false;
     g.stage++; g.o2 = K.O2_MAX; g.lowWarned = false; w.stats.rocketT0 = w.stats.ballTime; g.saveArm = true; g.E.skillArm = true;
     holdBall(w, STAGES[g.stage].rooms[0]);
-    if (JHP && g.stage === 1) w.arrivePT = w.t;      // (junction-organic, hall/pad: the pad's arrival, drawn by the roof hatch)
+    if (JHP && g.stage === 1) w.arrivePT = w.t;      // (junction-organic, hall/pad: the pad's arrival, drawn by the junction)
+    // (v2: up the launch channel, the ball comes in down the pad's left inlane: ARRIVE)
+    if (ARRIVE && g.stage === 1 && w.wonUp) { const r = w.room, i = r * 2; w.wonUp = false;
+      w.phase = 'play'; w.g.inPlay = false; w.x = w.px = w.ax = ARRIVE.x; w.y = w.py = w.ay = ROOMS[r].y0 + ARRIVE.ly; w.vx = 0; w.vy = ARRIVE.vy; w.z = 0; w.fl = 0;
+      w.keyL = true; w.keyR = false; w.fa[i] = FL[i].up; w.fw[i] = 0; w.arriveIn = w.t; }
     return true;
   }
   // tools (the start link, the harness, the bots): the rocket's rooms below this one were done long ago
@@ -4013,6 +4024,7 @@ const SIM = (function () {
     w.fa[i] = FL[i].up; w.fw[i] = 0; w.fn[i] = 1;
   }
   function setKeys(w, L, R) {
+    if (w.arriveIn != null) { L = true; R = false; }      // (the pad's arrival: the left flipper stays up, the keys are not read)
     // the held ball: the first flip sets it going (the left one keeps it cradled)
     if (w.phase === 'held' && (L || R)) {
       w.phase = 'play'; w.g.inPlay = true; w.ax = w.x; w.ay = w.y; w.at = w.t; ev(w, 'launch');
@@ -4945,6 +4957,10 @@ const SIM = (function () {
     }
     // play
     stepArm(w);
+    // (the pad's arrival: at rest in the left flipper's cradle, or after ARRIVE.maxT, it is the held ball)
+    if (w.arriveIn != null) { const [hx, hy] = heldAt(w.room, 'L');
+      if ((Math.hypot(w.vx, w.vy) < 6 && Math.hypot(w.x - hx, w.y - hy) < 3) || w.t - w.arriveIn > ARRIVE.maxT || w.room !== 3) { w.arriveIn = null; holdBall(w, w.room); return; }
+      if (w.t - w.arriveIn < ARRIVE.delay) { w.x = w.px = ARRIVE.x; w.y = w.py = ROOMS[w.room].y0 + ARRIVE.ly; w.vx = 0; w.vy = ARRIVE.vy; return; } }
     if (g.inPlay) {
       g.o2 -= K.O2_DRAIN * DT; w.stats.ballTime += DT;
       if (g.o2 <= K.O2_LOW && !g.lowWarned) { g.lowWarned = true; note(w, 'Low oxygen', 'warn'); ev(w, 'low'); }
@@ -5195,7 +5211,7 @@ const SIM = (function () {
     return { beat: 'Hit a turbine', forms: ['then the fuel line while it spins, ' + rides, 'then the fuel line, ' + rides, rides] };
   }
 
-  return { K, DT, FL, SEG, CIRC, RAILS, TUBE, RAMP_G, RAMP_P, LOAD, RAMPS, DRAW, ROOMS, NECKS, BELTS, BUMPERS, WEIGHTS, PENNANTS, DROPS, BANKS, STANDS, MARKS,
+  return { ARRIVE, K, DT, FL, SEG, CIRC, RAILS, TUBE, RAMP_G, RAMP_P, LOAD, RAMPS, DRAW, ROOMS, NECKS, BELTS, BUMPERS, WEIGHTS, PENNANTS, DROPS, BANKS, STANDS, MARKS,
     WATER, VENTS, CF, HATCH, SAUCERS, CANS, SLINGS, GUIDES, FOOTS, TOP_Y, FOOT_Y,
     PIN_FOOT, HOUSE, HOUSE_ROOMS, HOUSE_PAD, INLANES, OUTLANES, KICKS, KB_LOOK, kbReady, DEFLECT, GATES, LANE_X, LANE_Y, LANES, BACKSTROKE, FLAGS,
     create, clone, setKeys, setPlunger, launch, tick, steps, stepOnce, railPos, roomOf, heightM, fmt, beatText, roomText, engTask, nextDrillR,

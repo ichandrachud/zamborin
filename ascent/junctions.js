@@ -916,9 +916,10 @@ export function buildPoolHall(scene, SIM) {
 // the gallery as it always did. Earned (hallOpen): the boom swings up, the lamp goes green, the chevrons and the hatch's well
 // light; it stays open. A ball up the lane then rides the channel (the rail's own heights) and sinks into the hatch (ball()).
 // (v1, e837c9b: a chute on the plinth on the lit centrifuge's throw line; the centrifuge carried the ball up)
-// THE ARRIVAL in the pad: the next stage begins with the ball held on the pad's left flipper (play.js nextStage): the hatch's
-// well flashes and three chevrons on the left flipper house's top run from the hatch to the flipper (w.arrivePT); draw only,
-// on the dead apron, nothing in the pad's play.
+// THE ARRIVAL in the pad (v2, 2026-12-11, the owner: "is it obstructed by the flipper when it lands"): the channel now runs straight
+// up the left wall to a low hatch at (66, -20), 78 clear of either pad flipper's sweep (it was at (228, -12), under the left
+// flipper's tip on a phone). Four chevrons run from it up to a way-in at the top of the pad's left inlane; the ball comes up out of
+// that and rolls down the inlane onto the raised left flipper, held in its cradle (play.js ARRIVE; draw: the chevrons, ball()).
 // a capsule along y, centred (this three.js build has no CapsuleGeometry): a lathe of two half-spheres and a cylinder
 function capsuleGeo(r, len, capSeg, radSeg) { const n = Math.max(4, capSeg || 6), P = [];
   for (let i = 0; i <= n; i++) { const a = -Math.PI / 2 + Math.PI / 2 * i / n; P.push(new T.Vector2(Math.max(1e-4, r * Math.cos(a)), -len / 2 + r * Math.sin(a))); }
@@ -932,7 +933,9 @@ export const DHP = {
   lean: -0.9,      // the barrier's board leans back this far (rad), toward the camera's eye: upright it was a thin strip on a phone
   lamp: [100, 222, 10],      // the red / green lamp: a big lens on the pump room's roof beside the barrier (x, y, r)
   roof: 26,                  // the pump room's roof
-  well: { x: 228, y: -12, r: 13, R: 18, top: 62, depth: 24 },
+  // (v2, the owner: "is it obstructed by the flipper when it lands": the hatch was at (228, -12), top 62, under the pad's left
+  // flipper's tip on a phone. Now at the channel's end straight up the left wall, low, 78 clear of either flipper's sweep)
+  well: { x: 66, y: -20, r: 13, R: 18, top: 48, depth: 24 },
   lamps: [[118, 204], [132, 190], [146, 176]],      // the hall's three mission lamps, a row up the roof from the lamp
   laneChev: [492, 404, 318],                         // chevrons on the G-lane's floor, at these table y (between 1G 2G 3G)
   // the plinth's outline (its front on the deck is play.js JHP.plinth), smoothed
@@ -950,8 +953,9 @@ export const DHP = {
   manifold: { x0: 96, x1: 196, y: -32 },
   bottles: { x: 432, y: -34 },
   reel: { x: 492, y: -32 },
-  // the arrival: three chevrons on the pad's dead apron, from the hatch toward the left flipper's cradle (199.9, -133.7)
-  arrive: [[214, -30], [203, -42], [192, -54]],
+  // the arrival (v2): four chevrons from the hatch up to the way-in at the top of the pad's left inlane (play.js ARRIVE), where
+  // the ball comes up and rolls down the inlane into the left flipper's cradle; the way-in a brass ring in the inlane's floor
+  arrive: [[72, -52], [84, -88], [97, -122], [108, -152]], wayIn: [116, -178],
 };
 function tread(g, w, h) {
   const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#2350A8'); gr.addColorStop(1, '#1B3F88'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
@@ -1110,14 +1114,22 @@ export function buildHallPad(scene, SIM, o) {
       const lm = new T.Mesh(new T.SphereGeometry(L[2], 28, 12, 0, Math.PI * 2, 0, Math.PI / 2), U.lampM); lm.scale.y = 0.5; lg.add(lm);
       U.lampGl = new T.Mesh(new T.PlaneGeometry(L[2] * 6, L[2] * 6), M.glow('#FF2A1A', 0.75)); U.lampGl.position.y = 4; U.lampGl.rotation.x = -Math.PI / 2; U.lampGl.renderOrder = 7; lg.add(U.lampGl); }
     U.mis = DHP.lamps.map(([x, y]) => alamp(G, M, x, y, DHP.roof + 0.3, 5.2)); }
-  // 12. THE ARRIVAL's chevrons on the pad's dead apron, pointing from the hatch to the left flipper
-  { const [p0, , p2] = DHP.arrive, a = Math.atan2(p2[1] - p0[1], p2[0] - p0[0]);
-    U.arrOff = new T.MeshStandardMaterial({ color: 0x3A4A66, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-    for (const [x, y] of DHP.arrive) { const cg = new T.BufferGeometry(); cg.setAttribute('position', new T.Float32BufferAttribute([-5, -7, 0, -1, -7, 0, 6, 0, 0, 2, 0, 0, -1, 7, 0, -5, 7, 0], 3)); cg.setIndex([0, 1, 2, 0, 2, 3, 3, 2, 4, 3, 4, 5]); cg.computeVertexNormals();
-      const on = new T.MeshBasicMaterial({ color: col('#BFE9FF'), toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-      const m = new T.Mesh(cg, U.arrOff); m.rotation.x = -Math.PI / 2; m.rotation.z = -a; m.position.set(WX(x), DHP.house + 0.6, WZ(y)); m.renderOrder = 4; G.add(m);
-      const gl = new T.Mesh(new T.PlaneGeometry(24, 24), M.glow('#9FD8FF', 0)); gl.rotation.x = -Math.PI / 2; gl.position.set(WX(x), DHP.house + 1.2, WZ(y)); gl.renderOrder = 6; G.add(gl);
-      U.arr.push({ m, gl, on }); } }
+  // 12. THE ARRIVAL (v2): chevrons from the hatch up to the way-in at the top of the pad's left inlane, flush with what they lie
+  // on, and the way-in itself, a brass ring round a dark mouth in the inlane's floor (the ball comes up out of it: ball())
+  { const HA = hmap(scene, 40, 140, -200, -30, 1, (q) => !mine(q)), pts = DHP.arrive.concat([DHP.wayIn]);
+    U.arrOff = new T.MeshStandardMaterial({ color: 0x3A4A66, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: T.DoubleSide });
+    for (let i = 0; i < DHP.arrive.length; i++) { const [x, y] = pts[i], [nx, ny] = pts[i + 1], a = Math.atan2(ny - y, nx - x), h = Math.max(0, HA.at(x, y)) + 0.6;
+      const cg = new T.BufferGeometry(); cg.setAttribute('position', new T.Float32BufferAttribute([-5, -7, 0, -1, -7, 0, 6, 0, 0, 2, 0, 0, -1, 7, 0, -5, 7, 0], 3)); cg.setIndex([0, 1, 2, 0, 2, 3, 3, 2, 4, 3, 4, 5]); cg.computeVertexNormals();
+      const on = new T.MeshBasicMaterial({ color: col('#BFE9FF'), toneMapped: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+      const grp = new T.Group(); grp.position.set(WX(x), h, WZ(y)); grp.rotation.y = -a; G.add(grp);
+      const m = new T.Mesh(cg, U.arrOff); m.rotation.x = -Math.PI / 2; m.renderOrder = 4; grp.add(m);
+      const gl = new T.Mesh(new T.PlaneGeometry(24, 24), M.glow('#9FD8FF', 0)); gl.rotation.x = -Math.PI / 2; gl.position.y = 0.6; gl.renderOrder = 6; grp.add(gl);
+      U.arr.push({ m, gl, on }); }
+    const [wx, wy] = DHP.wayIn, wh = Math.max(0, HA.at(wx, wy));
+    const ring = new T.Mesh(new T.TorusGeometry(R + 2.4, 1.5, 10, 40), M.brass); ring.rotation.x = Math.PI / 2; ring.position.set(WX(wx), wh + 0.4, WZ(wy)); G.add(ring);
+    U.wayM = new T.MeshBasicMaterial({ color: 0x070A10, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    const mouth = new T.Mesh(new T.CircleGeometry(R + 1.6, 40), U.wayM); mouth.rotation.x = -Math.PI / 2; mouth.position.set(WX(wx), wh + 0.3, WZ(wy)); mouth.renderOrder = 4; G.add(mouth);
+    U.wayGl = new T.Mesh(new T.PlaneGeometry(64, 64), M.glow('#9FD8FF', 0)); U.wayGl.rotation.x = -Math.PI / 2; U.wayGl.position.set(WX(wx), wh + 1, WZ(wy)); U.wayGl.renderOrder = 6; G.add(U.wayGl); }
   const info = { ms: Math.round(performance.now() - t0), cut: cut.map((c) => c.tris), sLock: +sLock.toFixed(1), sEnd: +sEnd.toFixed(1) };
   let lastKey = '';
   // way 0..1 (the barrier's eased swing; 1 open); arrive 0..1 through the pad's arrival (or < 0); lamps: the three mission
@@ -1138,12 +1150,15 @@ export function buildHallPad(scene, SIM, o) {
     for (const c of U.chev) { c.m.material = full ? U.chevOn : U.chevOff; c.gl.material.opacity = full ? 0.45 : 0; }
     U.mis.forEach((m, i) => m.set(full ? '#3EE07A' : '#FFB43C', full || !!(lamps && lamps[i])));
     U.arr.forEach((c, i) => { const v = k > 0 ? Math.max(0, 1 - Math.abs(k * 4 - i - 0.5)) : 0; c.m.material = v > 0.2 ? c.on : U.arrOff; c.gl.material.opacity = 0.6 * v; });
+    if (U.wayGl) U.wayGl.material.opacity = k > 0.6 ? 0.7 * (1 - (k - 0.6) / 0.4) : k > 0 ? 0.7 * k / 0.6 : 0;      // (the way-in lights as the chevrons reach it)
   };
   // THE BALL up the launch channel is drawn at the rail's own heights (render3d); in the hatch's well, and once the stage is won
   // (play.js w.wonUp), it is under the well's floor, out of sight. Returns { x, y, h, sink } or null
   const ball = (w) => {
     if (w.rail >= 0 && w.rail === GR.id) { const near = Math.hypot(w.x - W0.x, w.y - W0.y) < W0.r; return { x: w.x, y: w.y, h: (w.z || 0) + R, sink: near && (w.z || 0) < W0.top - 8 }; }
     if (w.phase === 'won' && w.wonUp) return { x: W0.x, y: W0.y, h: W0.top - W0.depth - 2 * R, sink: true };
+    // (v2: the pad's arrival: under the way-in for ARRIVE.delay (0.5 s), then it comes up out of it over 0.3 s, play.js ARRIVE)
+    if (w.arriveIn != null && w.t - w.arriveIn < 0.8) { const k = Math.max(0, (w.t - w.arriveIn - 0.5) / 0.3); return { x: w.x, y: w.y, h: R - 2 * R * (1 - k * k * (3 - 2 * k)), sink: k < 0.5 }; }
     return null;
   };
   update(0, -1, [0, 0, 0]);
