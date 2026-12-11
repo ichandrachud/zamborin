@@ -1055,6 +1055,9 @@ export function buildHallPad(scene, SIM, o) {
   // the pump room's corner and on back over the old bar (its front on the deck is play.js JHP.plinth, a wall)
   const PL = closedCurve(DHP.plinth, 64);
   slab(PL, 0, DK + 3, 2.5, [navy, hzYK], G);
+  // PROPOSAL ONLY (hall-plinth, 2026-12-11; drawing only, the physics unchanged): ?plinth=A|B|C draws a job on the plinth for
+  // the owner to choose from. A the docking port, B the breaker (a captive ball), C the G-meter (three standups and a dial)
+  { const PQ = typeof location !== 'undefined' && /[?&]plinth=([ABC])(&|$)/.exec(location.search); if (PQ) plinthProposal(PQ[1], G, M, DK + 3, { navy, red, hazardY, hazardYb, hzYK }); }
   // 9. THE LAUNCH CHANNEL (v3): the G-lane carried straight on. Its two walls are the lane's own (render3d draws the lane's up to
   // the cup, with no cap now): 22 out from the line, 5 each side of that, red with an amber band on a rounded top, 26 high while
   // the floor is low, then 12 over the floor as it climbs; the floor the lane's navy, from the cup's rim on up; the right wall
@@ -1195,6 +1198,112 @@ export function buildHallPad(scene, SIM, o) {
 }
 // a physical material with the scene's environment (mats' P, for the pool/hall join's own colours)
 function P0(M, hex, o) { return M.P(hex, o); }
+// PROPOSAL ONLY (hall-plinth): the plinth's three proposed jobs, drawn. Nothing here touches play.js.
+function plinthText(txt, fg, bg, w, h, px) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+  if (bg) { g.fillStyle = bg; g.beginPath(); g.roundRect(0, 0, w, h, h * 0.3); g.fill(); }
+  g.fillStyle = fg; g.font = `900 ${px || Math.round(h * 0.62)}px AscentInter, Inter, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, w / 2, h / 2 + 2);
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+function gDial(g, w, h) {
+  const m = w / 2; g.fillStyle = '#F6F1E4'; g.beginPath(); g.arc(m, m, m, 0, Math.PI * 2); g.fill();
+  const a0 = Math.PI * 0.75, span = Math.PI * 1.5, at = (v) => a0 + span * v / 9;
+  g.fillStyle = '#F2B51F'; g.beginPath(); g.moveTo(m, m); g.arc(m, m, w * 0.44, at(3), at(6)); g.closePath(); g.fill();
+  g.fillStyle = '#D7352A'; g.beginPath(); g.moveTo(m, m); g.arc(m, m, w * 0.44, at(6), at(9)); g.closePath(); g.fill();
+  g.fillStyle = '#F6F1E4'; g.beginPath(); g.arc(m, m, w * 0.33, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#1A2233'; g.font = `900 ${Math.round(w * 0.11)}px AscentInter, Inter, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const v of [0, 3, 6, 9]) g.fillText(String(v), m + Math.cos(at(v)) * w * 0.24, m + Math.sin(at(v)) * w * 0.24);
+  g.font = `900 ${Math.round(w * 0.13)}px AscentInter, Inter, sans-serif`; g.fillText('G', m, m + w * 0.2);
+  const na = at(6.6); g.fillStyle = '#D7352A'; g.beginPath(); g.moveTo(m + Math.cos(na + 1.57) * 5, m + Math.sin(na + 1.57) * 5); g.lineTo(m + Math.cos(na) * w * 0.4, m + Math.sin(na) * w * 0.4); g.lineTo(m + Math.cos(na - 1.57) * 5, m + Math.sin(na - 1.57) * 5); g.fill();
+  g.fillStyle = '#1A2233'; g.beginPath(); g.arc(m, m, w * 0.055, 0, Math.PI * 2); g.fill();
+}
+function portWell(g, w, h) { const r = g.createRadialGradient(w * 0.5, h * 0.58, 2, w / 2, h / 2, w / 2); r.addColorStop(0, '#FFC24A'); r.addColorStop(0.35, '#B8640E'); r.addColorStop(0.75, '#3A1C04'); r.addColorStop(1, '#120802'); g.fillStyle = r; g.fillRect(0, 0, w, h); }
+function plinthProposal(which, G, M, top, C) {
+  const shadow = (o) => { o.traverse((q) => { if (q.isMesh) { q.castShadow = true; q.receiveShadow = true; } }); return o; };
+  const flat = (tex, x, y, h, w, d, ang) => { const m = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+    m.rotation.x = -Math.PI / 2; m.rotation.z = ang || 0; m.position.set(WX(x), h, WZ(y)); m.renderOrder = 4; G.add(m); return m; };
+  const rbox = (w, h, d, r, mat) => shadow(new T.Mesh(new T.RoundedBoxGeometry(w, h, d, 4, r), mat));
+  const amber = '#FFB02E';
+  if (which === 'A') {
+    // THE DOCKING PORT: a brass drogue (the cone a probe docks into) sunk in a navy drum on the plinth, its well lit amber when
+    // it is the next shot; eight docking lights round it; the docking target (a white disc, a raised black cross on a standoff)
+    // at its back corner; DOCK printed on the plinth; two chevrons on the deck where it kicks the ball out, toward S I M
+    const X = 204, Y = 38;
+    lathe([[27, top - 3], [27.4, top + 1], [27, top + 5], [25.5, top + 6.5], [24.5, top + 6.5]], X, Y, C.navy, G, 64);
+    lathe([[16.6, top - 10], [16.6, top + 1], [20, top + 5.4], [23, top + 8.4], [24.6, top + 8.4], [25.4, top + 7], [25.5, top + 6.4]], X, Y, M.brass, G, 64);
+    const wellM = new T.MeshBasicMaterial({ color: col('#2A1604'), side: T.BackSide, toneMapped: false });
+    const well = new T.Mesh(new T.CylinderGeometry(16.4, 16.4, 18, 44, 1, true), wellM); well.position.set(WX(X), top - 2, WZ(Y)); G.add(well);
+    const fl = new T.Mesh(new T.CircleGeometry(16.5, 44), new T.MeshBasicMaterial({ map: canvas(128, 128, portWell), toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })); fl.rotation.x = -Math.PI / 2; fl.position.set(WX(X), top + 0.4, WZ(Y)); fl.renderOrder = 4; G.add(fl);
+    const gl = new T.Mesh(new T.PlaneGeometry(70, 70), M.glow(amber, 0.55)); gl.rotation.x = -Math.PI / 2; gl.position.set(WX(X), top + 10, WZ(Y)); gl.renderOrder = 6; G.add(gl);
+    for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2 + 0.2; lamp(G, M, X + Math.cos(a) * 30, Y + Math.sin(a) * 30 * 0.92, top + 0.6, 2.4, amber, k % 2 === 0); }
+    // the docking target, on a chrome standoff at the plinth's back right
+    { const tx = 232, ty = 10, g = new T.Group(); g.position.set(WX(tx), top, WZ(ty)); G.add(g);
+      const post = new T.Mesh(new T.CylinderGeometry(1.8, 2.4, 22, 14), M.chrome); post.position.y = 11; g.add(post);
+      const ft = new T.Mesh(new T.CylinderGeometry(5, 6, 2.5, 20), C.navy); ft.position.y = 1.2; g.add(ft);
+      const disc = new T.Group(); disc.position.y = 24; disc.rotation.x = -0.95; g.add(disc);
+      const d0 = new T.Mesh(new T.CylinderGeometry(10.5, 10.5, 1.8, 40), P0(M, '#F7F4EC', { roughness: 0.3, clearcoat: 0.8 })); d0.rotation.x = Math.PI / 2; disc.add(d0);
+      const rimT = new T.Mesh(new T.TorusGeometry(10.6, 1.1, 10, 40), C.red); disc.add(rimT);
+      for (const r of [0, Math.PI / 2]) { const b = new T.Mesh(capsuleGeo(0.9, 13, 4, 8), P0(M, '#16181C')); b.rotation.z = r; b.position.z = 1.2; disc.add(b); }
+      const so = new T.Mesh(new T.CylinderGeometry(0.8, 0.8, 7, 8), P0(M, '#16181C')); so.rotation.x = Math.PI / 2; so.position.z = 4.5; disc.add(so);
+      for (const r of [0, Math.PI / 2]) { const b = new T.Mesh(new T.CylinderGeometry(0.75, 0.75, 7, 8), C.red); b.rotation.z = r; b.position.z = 8; disc.add(b); }
+      shadow(g); }
+    flat(plinthText('DOCK', '#FFD27A', '#0B1530', 256, 96), 180, 60, top + 0.15, 30, 11, -0.5);
+  }
+  if (which === 'B') {
+    // THE BREAKER: a captive ball in a short railed slot from the plinth's right face (where deck balls run into it) up to a
+    // red breaker cabinet at its back; struck, the captive ball runs up and throws the breaker's lever (POWER lamps)
+    const Mo = [238, 50], E = [205, 22], L = Math.hypot(E[0] - Mo[0], E[1] - Mo[1]), d = [(E[0] - Mo[0]) / L, (E[1] - Mo[1]) / L], n = [-d[1], d[0]];
+    const sigRed = P0(M, '#D7352A', { roughness: 0.32, clearcoat: 0.9 }), green = '#3EE07A';
+    // the slot's floor (dark, flush on the plinth) and its two rails: red walls with chrome tops
+    { const P = [[Mo[0] + n[0] * 17, Mo[1] + n[1] * 17], [E[0] + n[0] * 17, E[1] + n[1] * 17], [E[0] - n[0] * 17, E[1] - n[1] * 17], [Mo[0] - n[0] * 17, Mo[1] - n[1] * 17]];
+      slab(P, top - 0.2, top + 0.3, 0, P0(M, '#0E1528', { roughness: 0.6 }), G); }
+    for (const sd of [1, -1]) { const o = 20.5 * sd, a = [Mo[0] + n[0] * o + d[0] * 2, Mo[1] + n[1] * o + d[1] * 2], b = [E[0] + n[0] * o, E[1] + n[1] * o];
+      const wl = closedCurve([[a[0] + n[0] * 3, a[1] + n[1] * 3], [b[0] + n[0] * 3, b[1] + n[1] * 3], [b[0] - n[0] * 3, b[1] - n[1] * 3], [a[0] - n[0] * 3, a[1] - n[1] * 3]], 24);
+      slab(wl, top, top + 9, 2.5, [sigRed, sigRed], G);
+      rod([[a[0], a[1], top + 10.5], [b[0], b[1], top + 10.5]], 1.6, M.chrome, G, 10);
+      lathe([[0, top + 9], [3.4, top + 9], [3.4, top + 12], [2.2, top + 13.4], [0, top + 13.4]], a[0], a[1], M.brass, G, 18); }
+    // the captive ball, resting at the slot's mouth
+    { const bx = Mo[0] + d[0] * 9, by = Mo[1] + d[1] * 9, b = new T.Mesh(new T.SphereGeometry(15, 32, 20), M.chrome); b.position.set(WX(bx), top + 15, WZ(by)); b.castShadow = true; G.add(b); }
+    // the breaker cabinet at the slot's back: a red rounded body, a black-and-yellow plinth band, three POWER lamps, the lever
+    { const cx = E[0] + d[0] * 4, cy = E[1] + d[1] * 4, ang = Math.atan2(d[0], d[1]), g = new T.Group(); g.position.set(WX(cx), top, WZ(cy)); g.rotation.y = ang; G.add(g);
+      const band = rbox(46, 4, 22, 1.6, C.hazardYb); band.position.y = 2; g.add(band);
+      const body = rbox(44, 22, 20, 4, sigRed); body.position.y = 14; g.add(body);
+      const lid = rbox(40, 3, 16, 1.4, P0(M, '#1E3566', { roughness: 0.4, metalness: 0.3 })); lid.position.y = 25.5; g.add(lid);
+      const name = new T.Mesh(new T.PlaneGeometry(34, 9), new T.MeshStandardMaterial({ map: plinthText('BREAKER', '#F7F4EC', '#16181C', 384, 100), transparent: true, roughness: 0.4 }));
+      name.position.set(0, 14, -10.2); name.rotation.y = Math.PI; g.add(name);
+      for (const k of [-1, 0, 1]) { const lm = new T.Mesh(new T.SphereGeometry(3, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2), new T.MeshBasicMaterial({ color: col(green).multiplyScalar(k < 1 ? 1.15 : 0.3), toneMapped: false })); lm.scale.y = 0.7; lm.position.set(k * 13, 27, -4); g.add(lm);
+        const rm = new T.Mesh(new T.TorusGeometry(3.6, 0.8, 8, 24), M.chrome); rm.rotation.x = Math.PI / 2; rm.position.set(k * 13, 27.1, -4); g.add(rm);
+        if (k < 1) { const gw = new T.Mesh(new T.PlaneGeometry(20, 20), M.glow(green, 0.5)); gw.rotation.x = -Math.PI / 2; gw.position.set(k * 13, 29, -4); gw.renderOrder = 6; g.add(gw); } }
+      // the lever: a chrome arm from a pivot on the cabinet's right side, thrown halfway, a big red knob
+      const piv = new T.Group(); piv.position.set(0, 28, 5); piv.rotation.x = -0.75; g.add(piv);
+      const hub = new T.Mesh(new T.CylinderGeometry(4.2, 4.2, 4, 20), M.chrome); hub.rotation.z = Math.PI / 2; piv.add(hub);
+      const arm = new T.Mesh(new T.CylinderGeometry(1.8, 1.8, 22, 12), M.chrome); arm.position.y = 11; piv.add(arm);
+      const knob = new T.Mesh(new T.SphereGeometry(4.6, 24, 14), P0(M, '#E03A2A', { clearcoat: 1, roughness: 0.2 })); knob.position.y = 23; piv.add(knob);
+      shadow(g); }
+    flat(plinthText('POWER', '#9CF5BE', '#0B1530', 320, 96), 180, 58, top + 0.15, 32, 10, -0.5);
+  }
+  if (which === 'C') {
+    // THE G-METER: three standup targets on the plinth's right face, toward the deck (3G yellow, 6G orange, 9G red; the
+    // ones made lit), and a big G-meter dial on the plinth's top, its needle in the red; G-METER printed under it
+    const a = [242, 24], b = [215, 70], L = Math.hypot(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], nn = [-t[1], t[0]];
+    const out = nn[0] > 0 ? nn : [-nn[0], -nn[1]], ang = Math.atan2(out[0], out[1]);
+    [['3G', '#F2B51F', 0.14, true], ['6G', '#F07A22', 0.5, true], ['9G', '#D7352A', 0.86, false]].forEach(([lab, hex, u, lit]) => {
+      const x = a[0] + t[0] * L * u + out[0] * 3, y = a[1] + t[1] * L * u + out[1] * 3, g = new T.Group(); g.position.set(WX(x), 50, WZ(y)); g.rotation.y = ang; G.add(g);
+      for (const sx of [-4, 4]) { const p = new T.Mesh(new T.CylinderGeometry(1.4, 1.4, 14, 10), M.chrome); p.position.set(sx, 7, -4); g.add(p); }
+      const base = rbox(15, 4, 8, 1.5, C.navy); base.position.set(0, 2, -3); g.add(base);
+      const face = rbox(13.5, 22, 4.5, 2.2, P0(M, hex, { roughness: 0.25, clearcoat: 1, emissive: lit ? col(hex) : col('#000000'), emissiveIntensity: lit ? 0.35 : 0 })); face.position.set(0, 16, 0); g.add(face);
+      const lp = new T.Mesh(new T.PlaneGeometry(12, 9), new T.MeshStandardMaterial({ map: plinthText(lab, '#16181C', null, 160, 112), transparent: true, roughness: 0.4 })); lp.position.set(0, 16, 2.4); g.add(lp);
+      if (lit) { const gw = new T.Mesh(new T.PlaneGeometry(40, 40), M.glow(hex, 0.45)); gw.rotation.x = -Math.PI / 2; gw.position.set(0, 4, 8); gw.renderOrder = 6; g.add(gw); }
+      shadow(g); });
+    // the dial: a chrome bezel, the face tilted back to the eye a little, on a navy drum
+    { const X = 196, Y = 30;
+      lathe([[0, top], [23, top], [23.5, top + 3], [22.5, top + 5], [0, top + 5]], X, Y, C.navy, G, 56);
+      const fc = new T.Mesh(new T.CircleGeometry(19, 56), new T.MeshStandardMaterial({ map: canvas(256, 256, gDial), roughness: 0.3 })); fc.rotation.x = -Math.PI / 2; fc.position.set(WX(X), top + 5.2, WZ(Y)); G.add(fc);
+      const bz = new T.Mesh(new T.TorusGeometry(19.8, 2.2, 12, 56), M.chrome); bz.rotation.x = Math.PI / 2; bz.position.set(WX(X), top + 5.4, WZ(Y)); bz.castShadow = true; G.add(bz);
+      const gl = new T.Mesh(new T.CircleGeometry(19, 56), new T.MeshPhysicalMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.12, roughness: 0.02, clearcoat: 1, envMap: M.env })); gl.rotation.x = -Math.PI / 2; gl.position.set(WX(X), top + 6, WZ(Y)); G.add(gl); }
+    flat(plinthText('G-METER', '#FFD27A', '#0B1530', 384, 96), 182, 60, top + 0.15, 34, 9, -0.5);
+  }
+}
 // ======================================================================================================================
 // THE PAD / TANKS JOIN (2026-12-11): the launch pad's top is the fuel tank's cream dome (its bottom, bulging down onto the
 // pad's skirt); the fuel tanks' room begins over its crest. No grey bar: the slab behind the crest is carved out, and along the
