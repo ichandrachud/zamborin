@@ -455,6 +455,8 @@ function misValue(room, w, r) {
     else if (st.part === 'beacons') v = r.has('beacon') ? 1 : sim ? 0.8 : ride ? 0.6 : 0;
     else if (st.part === 'screen') v = r.has('screens') ? 0.5 : ride || sim ? 0.4 : 0;
     else if (st.part === 'flag') v = r.has('flags') ? 1 : 0;      // (it read 'flags', the bank's name, and no step has that part: Power failure's flag was never aimed at)
+    // (hall-plinth, 2026-12-11) Docking's second step, the drogue: its shot is the centrifuge's floor cup (then the let-go: letGoKeys)
+    else if (st.part === 'drogue') v = r.has('cfHole') ? 1 : 0;
   }
   // (MODEL B, pass 3: the docking ramp, worth DOCK_V while it is lit: what the D O C K lanes give is worth having, a kickback down
   // ('kick') or the thrusters under 5x ('level'). Unlit it is worth nothing to the aimer, as any shot whose reward is not on)
@@ -734,7 +736,25 @@ function wants(w, refill) {
   out.push(r === 2 && !SIM.GUP ? 'load' : 'neck');
   return out;
 }
+// (hall-plinth, 2026-12-11) THE LET-GO into the drogue: on an unlit ride while Docking's second step is the next, the aimer presses
+// as the cup reaches the middle of the drogue's window (SIM.DRG.win, the arm's angles at full speed), read off a moving arm:
+// RELEASE_K times its timing error. Worked out at the first step at full speed, for the cup's next pass of the window's middle.
+// Otherwise it lets the ride run. ASCENT_NOLETGO=1: never (the bot as it was)
+const NOLETGO = !!process.env.ASCENT_NOLETGO;
+function letGoKeys(w, st, sigma, r) {
+  if (NOLETGO || !SIM.DRG || w.room !== 2 || !w.cfLow) return [false, false];
+  const ms = SIM.misStep(w, 2); if (!ms || ms.part !== 'drogue') return [false, false];
+  if (!st.lg || w.spinT < st.lg.spin) st.lg = { spin: w.spinT, at: null, done: false };
+  st.lg.spin = w.spinT;
+  if (st.lg.at == null && w.spinT >= K.CF_LOW_SPIN) {
+    const mid = (SIM.DRG.win[0] + SIM.DRG.win[1]) / 2 * Math.PI / 180, ahead = ((w.cfA - mid) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+    st.lg.at = w.t + ahead / w.cfW + (sigma ? gauss(r) * sigma * RELEASE_K / 1000 : 0);
+  }
+  if (st.lg.at != null && !st.lg.done && w.t >= st.lg.at) { st.lg.done = true; st.lgPress = (st.lgPress || 0) + 1; return [true, false]; }
+  return [false, false];
+}
 function aimerKeys(w, st, aim, sigma, r, refill) {
+  if (w.phase === 'spin') { st.still = 0; st.release = null; return letGoKeys(w, st, sigma, r); }
   if (w.phase !== 'play' || w.rail >= 0 || w.hold >= 0) { st.still = 0; st.release = null; return [false, false]; }
   const y0 = SIM.ROOMS[w.room].y0;
   if (st.shot) {
@@ -887,7 +907,7 @@ function play(policy, seed, maxT, aim, opts) {
         keys = [st.mL.on, st.mR.on];
       } else if (policy === 'reflex') keys = reflexStep(w, st.rx);
       else if (policy === 'aimer') keys = aimerKeys(w, st, aim, sigma, r, refill);
-    }
+    } else if (w.phase === 'spin' && policy === 'aimer') keys = aimerKeys(w, st, aim, sigma, r, refill);
     SIM.setKeys(w, keys[0], keys[1]);
     SIM.stepOnce(w);
     // what each aimed shot did
@@ -912,7 +932,7 @@ function play(policy, seed, maxT, aim, opts) {
     falls: s.falls, roomsLost: s.roomsLost, footDrains: s.footDrains, cans: s.cans, o2Gained: s.o2Gained, playT: +s.ballTime.toFixed(1),
     end: s.end || (w.phase === 'won' ? 'graduated' : 'timeout'), nudges: s.nudges, railNudges: s.railNudges, pockets: s.pockets,
     necks: s.necks.slice(), neckFails: s.neckFails.slice(), loads: s.loads, loadFails: s.loadFails, scoops: s.scoops, o2End: +w.g.o2.toFixed(1),
-    picks: st.picks, result: st.result, gateOpened: s.gateT >= 0, gateT: s.gateT, drillT: s.drillT.slice(), drills: SIM.drillsDone(w.g), doorHits: s.doorHits, laneMoves: st.laneMoves || 0,
+    picks: st.picks, result: st.result, drogue: s.drogue || 0, drogueCaught: s.drogueCaught || 0, lgPress: st.lgPress || 0, cfRides: s.cfRides || 0, gateOpened: s.gateT >= 0, gateT: s.gateT, drillT: s.drillT.slice(), drills: SIM.drillsDone(w.g), doorHits: s.doorHits, laneMoves: st.laneMoves || 0,
     hallOpened: s.gateHT >= 0, hallT: s.gateHT, drillHT: s.drillHT.slice(),
     hatchOpened: s.hatchT >= 0, hatchT: s.hatchT, drillTT: s.drillTT.slice(), drillsT: SIM.drillsDoneT(w.g), hatchHits: s.hatchHits, rides: s.rides.slice(),
     ballsLost: s.ballsLost, lostAir: s.lostAir, extraBalls: s.extraBalls, misTries: s.misTries, misPass: s.misPass, misFail: s.misFail,

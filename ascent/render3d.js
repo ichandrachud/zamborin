@@ -62,7 +62,7 @@ import {
 // (2026-12-11) and the pool / hall join: the escape chute's red channel on up into the hall, locked at the chute's top
 // (2026-12-11) and the pad / tanks join: the dome hatch's red chute up the fuel tank's dome, locked at its foot
 // (2026-12-11) and the tanks / capsule join: the feed line's red channel up the riser's top from the diverter, locked at its mouth
-import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule } from './junctions.js?v=26';
+import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule } from './junctions.js?v=27';
 const ACES = 4, HALF_FLOAT = 1016, LINEAR = 1006, NEAREST = 1003;
 
 const ART = { gym: './art/gym.jpg', pool: './art/pool.jpg', sim: './art/sim.jpg', pad: './art/pad.jpg', tanks: './art/tanks.jpg', capsule: './art/capsule.jpg' };
@@ -4373,6 +4373,8 @@ function* createGen(o, CS) {
     // (trio-div: the capsule's docking port, flush in the floor: CAPB draws it, its lip, hazard ring and lamp. Drawn here as well
     // until 2026-12-08, it had a second hole and a chrome torus 3.2 proud of the floor, which the free ball rolled through)
     if (s.kind === 'dport') return out;
+    // (hall-plinth: the hall's drogue, sunk in the plinth: junctions.js buildDrogue draws it)
+    if (s.kind === 'drogue') return out;
     // (rebuild-pool: the pool's airlock, its hole through the glass, its collar and throat, is the pool's own: TANKB)
     if (s.kind === 'airlock' && SIM.TP && SIM.TP.poolEdge) return out;
     // THE STOPWATCH's SCOOP (the gym, 2026-12-01): its cup in the pier's walkway, a yellow lamp ring round it (the finish:
@@ -4818,6 +4820,12 @@ function* createGen(o, CS) {
     { const [d0, d1] = SIM.CF.window ? SIM.CF.window() : [null, null];
       if (d0 != null) { const m = new Mesh(flat(new RingGeometry(CF.A - 14, CF.A + 14, 48, 1, d0 * Math.PI / 180, (d1 - d0) * Math.PI / 180)), new MeshBasicMaterial({ color: new Color('#BFE6FF').multiplyScalar(1.3), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
         m.position.set(WX(CF.hx), 0.8, WZ(CF.hy)); m.renderOrder = 6; scene.add(m); CFB.win = { m, d0, d1 }; } }
+    // (hall-plinth, 2026-12-11) and on the unlit ride the DROGUE's window: the same arc in the drogue's amber, over the angles a press at
+    // the ride's full speed lets the ball go at that the drogue catches (play.js HP.drogue.win); lit while the arm carries the ball
+    // at full speed, brightest while the cup is over it
+    { const W = SIM.DRG && SIM.DRG.win;
+      if (W && W[0] != null) { const m = new Mesh(flat(new RingGeometry(CF.A - 14, CF.A + 14, 24, 1, W[0] * Math.PI / 180, (W[1] - W[0]) * Math.PI / 180)), new MeshBasicMaterial({ color: new Color('#FFB43C').multiplyScalar(1.2), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
+        m.position.set(WX(CF.hx), 0.8, WZ(CF.hy)); m.renderOrder = 6; scene.add(m); CFB.dwin = { m, d0: W[0], d1: W[1] }; } }
     // its shadow on the floor, moving with it (the light comes from up the wall and the left: LX, LY a unit of height)
     // (SHADOWS: the cup rides high; the shadow map casts it, nothing painted)
     if (!SHD.on) { CFB.shadow = new Mesh(flat(new PlaneGeometry(56, 56)), M.blob.clone()); CFB.shadow.material.opacity = 0.42; scene.add(CFB.shadow); }
@@ -5950,6 +5958,8 @@ function* createGen(o, CS) {
     if (CFB.win) { const ad = ((w.cfA * 180 / Math.PI) % 360 + 360) % 360, over = ad >= CFB.win.d0 && ad <= CFB.win.d1;
       // (lit once the arm is at full speed, SIM.K.CF_SPIN: the angles are full speed's)
       CFB.win.m.material.opacity = cue && !w.cfLow && (w.spinT || 0) >= SIM.K.CF_SPIN ? (over ? 1 : 0.45 + 0.3 * pulse) : 0; }
+    if (CFB.dwin) { const ad = ((w.cfA * 180 / Math.PI) % 360 + 360) % 360, over = ad >= CFB.dwin.d0 && ad <= CFB.dwin.d1;
+      CFB.dwin.m.material.opacity = cue && w.cfLow && (w.spinT || 0) >= SIM.K.CF_LOW_SPIN ? (over ? 1 : 0.4 + 0.3 * pulse) : 0; }
     if (CFB.shadow) { const cp = SIM.cupPos(w.cfA), on = inPoly(HALLB.DP, cp[0] + LX * (CFH.cupB - HPm.deck), cp[1] + LY * (CFH.cupB - HPm.deck)), base = on ? HPm.deck : 0, up = CFH.cupB - base;
       CFB.shadow.position.set(WX(cp[0] + LX * up), base + 0.55, WZ(cp[1] + LY * up)); const sz = 1 + up * 0.004; CFB.shadow.scale.set(sz, 1, sz * 1.08); }
     if (CFB.pedMat) CFB.pedMat.emissiveIntensity = 0.5 + 1.2 * beat;
@@ -5959,7 +5969,7 @@ function* createGen(o, CS) {
     if (HALLB.glCup) { const C2 = HALLB.glCup, r = SIM.LOOP, onL = w.rail === r.id, inCup = onL && w.feedHold >= 0, up = onL && w.feedDone ? w.rs_ - r.kickS : -1;
       C2.cur = stp(C2.cur, inCup ? 1 : part === 'loop' ? 0.3 + 0.45 * br : 0.06); C2.ringM.emissiveIntensity = 0.15 + 1.7 * C2.cur;
       C2.pl.position.y = up >= 0 && up < 60 ? -5.2 + Math.min(20, up * 0.6) : -5.2; }
-    if (HALLB.cfHole) { const C2 = HALLB.cfHole; C2.cur = stp(C2.cur, w.hold === CFHOLE.i ? 1 : part === 'up' ? 0.3 + 0.6 * br : open ? 0.35 : 0.06); C2.ringM.emissiveIntensity = 0.15 + 1.7 * C2.cur; for (const L of C2.lamps) L.tgt = 0.2 + 0.8 * C2.cur; }
+    if (HALLB.cfHole) { const C2 = HALLB.cfHole; C2.cur = stp(C2.cur, w.hold === CFHOLE.i ? 1 : part === 'up' || part === 'drogue' ? 0.3 + 0.6 * br : open ? 0.35 : 0.06); C2.ringM.emissiveIntensity = 0.15 + 1.7 * C2.cur; for (const L of C2.lamps) L.tgt = 0.2 + 0.8 * C2.cur; }
   };
   yield 0.363;
   // ============================================================
@@ -10561,6 +10571,12 @@ function* createGen(o, CS) {
       let back = 0;
       G.neck = (CUE1 ? lens.slice(0, 1) : lens).map((len, j) => { const w = j ? w0 * (0.62 + 0.3 * len / lens[0]) : w0, cx = tip[0] - ux * (back + len / 2), cy = tip[1] - uy * (back + len / 2); back += len + 6;
         return add({ shape: 'arrow', x: cx, y: cy, ang, len, w, col: DRILL.white, light: j ? 26 : 32, chase: j, name: j ? null : 'UP', key: 'neck' }); }); }
+    // (hall-plinth, 2026-12-11) DOCKING's second step, the drogue: its shot is the centrifuge's floor cup (the ride, then the let-go):
+    // two amber arrows on the right flipper's shot into the cup, lit while it is the next step (the cup's ring breathes with them)
+    G.dockR = [];
+    if (CFHOLE && SIM.DRG) { const from = [337, 884], dx = CFHOLE.x - from[0], dy = CFHOLE.y - from[1], d = Math.hypot(dx, dy), ux = dx / d, uy = dy / d, ang = Math.atan2(uy, ux);
+      let back = 52; G.dockR = [44, 34].map((len, j) => { const cx = CFHOLE.x - ux * (back + len / 2), cy = CFHOLE.y - uy * (back + len / 2); back += len + 6;
+        return add({ shape: 'arrow', x: cx, y: cy, ang, len, w: j ? 20 : 24, col: DRILL.amber, light: j ? 26 : 32, chase: j, key: 'dock shot' }); }); }
     G.can = canIns(add, HPm ? () => {} : label, SIM.SAUCERS[2]);      // (the hall's rebuild: OXYGEN is printed on the drawn floor)
     // ---- the start shot, the simulator: the left flipper's shot up the right into its ramp's mouth (2026-12-01, the hall as a
     // building: the capsule's lit hatch is its ring now, over the ramp; the old scoop is off the table). Its chevrons are the
@@ -10635,6 +10651,7 @@ function* createGen(o, CS) {
       const br = REDUCED ? 1 : 0.72 + 0.28 * Math.cos(clock * Math.PI * 2 * 0.6);
       const part = won || !M || M.menu ? '' : st ? st.part : open ? 'up' : 'start';
       if (part === 'up') chaseSet(G, set, live); else for (const o of G.neck) set(o, 0);
+      G.dockR.forEach((o, j) => set(o, part === 'drogue' ? (REDUCED ? 1 : (Math.floor(clock * 2.5) % 2 === j ? 1 : 0.5)) : 0));
       routeSet(set, G.simRoute, part === 'start' || (HPm && part === 'beacons'), HPm && part === 'beacons' ? () => [1, DRILL.amber] : null);
       routeSet(set, G.loopRoute, part === 'loop' || part === 'spin' || part === 'lanes' || (part === 'up' && !!SIM.GUP));
       if (G.beaRoute) routeSet(set, G.beaRoute, part === 'beacons');
@@ -12141,7 +12158,12 @@ function* createGen(o, CS) {
       else if (TNKm && w.room === 4 && w.rail >= 0 && (w.z || 0) < 2.2) { if (!RIDE4) RIDE4 = rideField4(); h = Math.max(h, R + RIDE4.lift(w.x, w.y, false)); }      // (a ride's foot on the floor: the feed line's lip)
       else if (w.rail < 0 && w.hold >= 0) h = floorH + R - (CAPm && (w.hold === SIM.CLIP || w.hold === SIM.VENT5) ? 0 : Math.min(1, w.holdT / 0.12) * 10);      // (the checklist's clip holds it on the deck; the vent's wire starts at the deck)
       // (the hall as a building: the centrifuge's cup rides high over the floor; the ball in it, and thrown from it)
-      if (HPm && (w.phase === 'spin' || w.phase === 'thrown')) h = w.phase === 'thrown' && (w.cfLow || (w.cfFly && w.cfFly.kind === 'free')) ? (w.cfZ || 0) + R : CFH.ball;      // (the unlit ride, and a ball the player let go that the hatch did not take: its flight's own height, play.js cfZ)
+      if (HPm && (w.phase === 'spin' || w.phase === 'thrown')) h = w.phase === 'thrown' && (w.cfLow || (w.cfFly && (w.cfFly.kind === 'free' || w.cfFly.kind === 'drogue'))) ? (w.cfZ || 0) + R : CFH.ball;      // (the unlit ride, and a ball the player let go that the hatch did not take: its flight's own height, play.js cfZ; hall-plinth: and one the drogue draws in)
+      // (hall-plinth) in the drogue: it drops from the cone's mouth onto the well's floor (0.15 s), and its kicker's throw carries it
+      // out over the deck onto the landing at play.js drogueKick's heights
+      if (SIM.DROGUE >= 0 && w.rail < 0 && w.hold === SIM.DROGUE) { const D = SIM.DRG, T0 = SIM.K.DROGUE_HOLD, ht = w.holdT || 0;
+        if (ht < T0) { const k = clamp(ht / 0.15, 0, 1); h = D.mouth + (D.floor - D.mouth) * k * k + R; } else h = SIM._rules.drogueKick(clamp((ht - T0) / SIM.K.DROGUE_FLY, 0, 1))[2] + R;
+        ballFall.h = h; }
       // (trio-div: caught from the floor cup, the kicker under it lifts it up into the centrifuge's cup as the cup passes over)
       // (trio-div: the docking port takes the ball under the floor to its kicker: it sinks out of sight in the hole)
       if (CAPm && SIM.DPORT >= 0 && w.rail < 0 && w.hold === SIM.DPORT) h = R - Math.min(1, (w.holdT || 0) / 0.3) * 34;
@@ -12488,6 +12510,11 @@ function* createGen(o, CS) {
       // (junction-organic, hall/pad) the launch chute's barrier swings up with the drop; its three lamps light as the missions
       // do; the pad's arrival plays from w.arrivePT (play.js nextStage)
       if (JUNC3) JUNC3.update(e, w.arrivePT != null && w.arrivePT >= 0 ? (t - w.arrivePT) / (SIM.ARRIVE ? 1.0 : 1.4) : -1, [0, 1, 2].map((d) => (dH[d] >= 0 && t - dH[d] >= (REDUCED ? 0 : TR) ? 1 : 0)));
+      // (hall-plinth) THE DROGUE's lights: filling in round the ring while it holds the ball, flashing as it throws; breathing while
+      // Docking's second step is the next shot, and running round while the arm carries the ball then (the let-go's target)
+      if (JUNC3 && JUNC3.drogue) { const st2 = SIM.misStep ? SIM.misStep(w, 2) : null, nx = !!(st2 && st2.part === 'drogue'), K2d = SIM.K;
+        const held = SIM.DROGUE >= 0 && w.rail < 0 && w.hold === SIM.DROGUE, bt = REDUCED ? 1 : 0.5 + 0.5 * Math.cos(clock * Math.PI * 2 * 0.8);
+        JUNC3.drogue.update(held ? 'hold' : nx && w.phase === 'spin' ? 'ride' : nx ? 'next' : 'rest', held ? clamp((w.holdT || 0) / (K2d.DROGUE_HOLD + K2d.DROGUE_FLY), 0, 1) : 0, nx && w.phase === 'spin' ? (REDUCED ? 0 : (clock * 1.6) % 1) : bt); }
       if (signMats[1]) { signMats[1].emissiveIntensity = open ? 0.9 : 0.04; signMats[1].color.setScalar(open ? 1 : 0.3); }
       // (the missions: which mission on the board lit each lamp; a medal takes that mission's grade colour)
       const MB = HALL_MIS ? misOf(w, 2) : null, boardK = (d) => (d === 2 ? 3 : MB ? MB.passed.findIndex((v, j) => j < 3 && v === dH[d]) : -1);

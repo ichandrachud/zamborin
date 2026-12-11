@@ -807,6 +807,81 @@ console.log('the centrifuge let go by the player');
     for (const lit of [false, true]) for (let d = 0; d < 360; d += 10) { const w = ride(lit, d); S.setKeys(w, true, false); down(w); if (w.phase === 'play') { n++; worst = Math.min(worst, R.cfClr(w.x, w.y, w.fl).m); } }
     ok(n >= 60 && worst >= -0.5, 'a ball let go comes down clear of every part (' + n + ' releases, the least clearance ' + worst.toFixed(2) + ')'); }
 }
+// (hall-plinth, 2026-12-11, the owner's choice A) THE DROGUE: the brass docking cone in the hall's plinth catches a let-go ball whose
+// flight comes down within K.DROGUE_R of its middle, holds it K.DROGUE_HOLD, then its kicker throws it along the top of the deck onto
+// the gallery's landing, on into the S I M lanes. Docking's second step. Every check through the game's own input (a flipper button
+// pressed during the ride). Each null-tested (DROGUE_NULL=r0 | wide | trap | setdown | step | kick | rolling: each must fail its check)
+if (S.DRG) {
+  console.log('the drogue (hall-plinth)');
+  const DN = process.env.DROGUE_NULL || '';
+  if (DN === 'r0') K.DROGUE_R = 0;
+  if (DN === 'wide') K.DROGUE_R = 400;
+  if (DN === 'trap') K.DROGUE_HOLD = 1e9;
+  if (DN === 'step') S.MISSIONS[2][1].steps[1].part = 'beacons';
+  if (DN === 'kick') S.DRG.land = [300, 160];
+  if (DN === 'rolling') { const s0 = S.SAUCERS[S.DROGUE]; s0.kind = 'stack'; s0.cap = 60; }      // (an ordinary hole that takes a rolling ball, reaching past its wall)
+  const D = S.DRG, C = [D.at[0], S.ROOMS[2].y0 + D.at[1]];
+  // a ride from the floor cup, as the game starts it; pressed (left button) at spinT tp; stepped until the ball is free again or caught
+  const ride = (tp, seed) => { const w = at(S.SAUCERS.find((q) => q.kind === 'cfcup').x, S.SAUCERS.find((q) => q.kind === 'cfcup').y, 0, 0, seed || 3); w.cfA = S.CF.loadAng; R.catchLow(w); S.setKeys(w, false, false);
+    for (let i = 0; i < HZ * 8 && w.phase === 'spin'; i++) { if (w.spinT >= tp) { S.setKeys(w, true, false); break; } S.stepOnce(w); }
+    return w; };
+  const until = (w, f, sec) => { for (let i = 0; i < HZ * (sec || 6); i++) { if (f(w)) return true; S.setKeys(w, false, false); S.stepOnce(w); w.events.length = 0; } return f(w); };
+  const caught = (w) => w.cfFly && w.cfFly.kind === 'drogue';
+  // the window: every press time on the ride, 2 ms steps
+  let auto = null; { const w = ride(99); auto = w.spinT; }
+  const hits = []; for (let tp = K.CF_PRESS; tp < auto; tp += 0.002) { const w = ride(tp); if (caught(w)) hits.push(tp); }
+  const runs = []; for (const t of hits) { const L = runs[runs.length - 1]; if (L && t - L[1] < 0.0021) L[1] = t; else runs.push([t, t]); }
+  const big = runs.reduce((a, r) => (!a || r[1] - r[0] > a[1] - a[0] ? r : a), null);
+  ok(hits.length * 2 >= 30 && big && (big[1] - big[0]) * 1000 + 2 >= 30, 'the let-go window: ' + hits.length * 2 + ' ms of press times are caught by the drogue (' + runs.map((r) => r[0].toFixed(3) + '-' + r[1].toFixed(3) + ' s').join(', ') + ' into the ride; it lets go by itself at ' + auto.toFixed(3) + ' s), at least 30');
+  const mid = big ? (big[0] + big[1]) / 2 : 2.2;
+  { // in the window: drawn in, held in the cone, then thrown onto the landing and on through the S I M lanes
+    let n = 0, held = 0, holdOk = 0, landed = 0, lanes = 0, sc = 0; const bad = [];
+    for (let k = 0; k < 20; k++) {
+      const w = ride(mid + ((k % 5) - 2) * 0.004, 30 + k); n++; if (!caught(w)) { bad.push('not caught'); continue; }
+      const p0 = w.g.points;
+      if (!until(w, (q) => q.hold === S.DROGUE, 3)) { bad.push('not held'); continue; }
+      held++; if (Math.hypot(w.x - C[0], w.y - C[1]) < 0.5 && w.phase === 'play' && w.fl === 1 && w.g.points - p0 >= K.DROGUE_PTS) sc++;
+      const t0 = w.t; until(w, (q) => q.hold !== S.DROGUE, K.DROGUE_HOLD + K.DROGUE_FLY + 1);
+      const ht = w.t - t0; if (w.hold < 0 && ht >= K.DROGUE_HOLD - 0.01 && ht <= K.DROGUE_HOLD + K.DROGUE_FLY + 0.05) holdOk++;
+      if (w.hold < 0 && w.phase === 'play' && w.fl === 1 && Math.hypot(w.x - D.land[0], w.y - S.ROOMS[2].y0 - D.land[1]) < 1) landed++;
+      let lane = false; for (let i = 0; i < HZ * 3 && w.phase === 'play'; i++) { S.stepOnce(w); if (w.events.includes('S:lanes')) { lane = true; break; } w.events.length = 0; }
+      if (lane) lanes++; else bad.push('no lane, at ' + w.x.toFixed(0) + ', ' + w.y.toFixed(0));
+    }
+    ok(n === 20 && held === 20 && sc === 20 && holdOk === 20, 'a let-go in the window is drawn into the drogue and held in its middle (' + held + ' of ' + n + '), scores ' + K.DROGUE_PTS + ' (' + sc + '), and is held ' + K.DROGUE_HOLD + ' s before its kicker throws it (' + holdOk + ')' + (bad.length ? ' [' + bad.slice(0, 3).join('; ') + ']' : ''));
+    ok(landed === 20 && lanes === 20, 'its kicker throws it along the top of the deck onto the gallery\'s landing (' + landed + ' of 20) and it rolls on through the S I M lanes (' + lanes + ' of 20)'); }
+  { // outside the window: not caught (before it, after it, and the ride's own let-go)
+    const out = []; for (const tp of [big[0] - 0.03, big[0] - 0.012, big[1] + 0.012, big[1] + 0.03, K.CF_PRESS + 0.1, 1.0, 99]) { const w = ride(tp); if (caught(w) || w.stats.drogueCaught) out.push(tp.toFixed(3)); until(w, (q) => q.phase === 'play', 4); if (q2(w)) out.push('held ' + tp.toFixed(3)); }
+    function q2(w) { return w.hold === S.DROGUE; }
+    ok(out.length === 0, 'a let-go outside the window is not caught: 12 ms and 30 ms either side of it, early in the ride, and the ride\'s own let-go' + (out.length ? ' (caught: ' + out.join(', ') + ')' : '')); }
+  { // Docking's second step: passed by docking, not by the beacons
+    const w = startMis(at(300, 500), 2, 1); R.mis(w, 2, 'lanes'); for (const i of [0, 1, 2]) R.hitBumper(w, S.BEACONS[i]);
+    const notYet = w.g.M[2].passed[1] < 0 && w.g.M[2].step === 1 && S.misStep(w, 2).part === 'drogue' && /drogue/i.test(S.misStep(w, 2).say);
+    const v = ride(mid); v.g = w.g; until(v, (q) => q.hold === S.DROGUE, 3);
+    ok(notYet && v.g.M[2].passed[1] >= 0 && v.notes.some((n) => /Docking passed/.test(n.text)), 'Docking: S I M lit, the second step is "' + S.MISSIONS[2][1].steps[1].say + '" (three beacons do not pass it); a let-go into the drogue passes it'); }
+  { // the drogue never traps a ball: a held ball always leaves; balls rolled at the plinth all round its front from the deck leave it, and none is ever taken into it
+    let seed = 7; const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
+    let n = 0, gone = 0, takenR = 0, stuck = 0; const bad = [];
+    for (let i = 0; i < 400 && n < 60; i++) {
+      const a = (160 - rnd() * 200) * Math.PI / 180, rr = D.r + 3 + K.R + 2 + rnd() * 30, x = C[0] + Math.cos(a) * rr, y = C[1] + Math.sin(a) * rr;
+      if (R.cfClr(x, y, 1).m < 0.5 || !R.cfMap().near(x, y, 1, true)) continue;
+      const th = Math.atan2(C[1] - y, C[0] - x) + (rnd() - 0.5) * 1.6, v = 80 + rnd() * 500; const w = at(x, y, Math.cos(th) * v, Math.sin(th) * v, 50 + i); w.fl = 1; w.room = 2; n++;
+      let took = false; run(w, 5, (q) => { if (q.hold === S.DROGUE) took = true; return false; });
+      if (took) takenR++;
+      if (w.phase !== 'play' || Math.hypot(w.x - C[0], w.y - C[1]) > D.r + 3 + K.R + 40 || w.fl === 0) gone++; else { stuck++; bad.push(Math.round(w.x) + ',' + Math.round(w.y)); }
+    }
+    const w = at(C[0], C[1]); w.fl = 1; w.room = 2; w.hold = S.DROGUE; w.holdT = 0; let left = false; for (let i = 0; i < HZ * 5; i++) { S.stepOnce(w); if (w.hold !== S.DROGUE) { left = w.phase === 'play'; break; } }      // (5 s: a hold of 1.2 s and a throw of 0.55; still in play, not drained by its oxygen)
+    ok(left && n >= 50 && takenR === 0 && stuck === 0, 'the drogue never traps a ball: a ball it holds always leaves (' + left + '); ' + n + ' balls rolled at the plinth\'s front from the deck, any way, none taken into it (' + takenR + '), all ' + gone + ' away from it in 5 s' + (bad.length ? ' (still there: ' + bad.slice(0, 4).join(' ') + ')' : '')); }
+  { // no ball set down inside it: every press time over the whole ride, a ball not caught comes down outside the plinth (its outline
+    // as the physics has it, S.JHP.plinth, closed along the roof's edge) and clear of every part
+    const PL = DN === 'setdown' ? [[D.land[0] - 30, D.land[1] - 30], [D.land[0] + 30, D.land[1] - 30], [D.land[0] + 30, D.land[1] + 30], [D.land[0] - 30, D.land[1] + 30]] : S.JHP.plinth;
+    const inPl = (x, y) => { let c = false; for (let i = 0, j = PL.length - 1; i < PL.length; j = i++) { const a = PL[i], b = PL[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+    let n = 0, inside = 0, worst = 1e9; const bad = [];
+    for (let tp = K.CF_PRESS; tp <= auto + 0.01; tp += 0.006) { const w = ride(tp); if (caught(w)) continue; until(w, (q) => q.phase === 'play', 5); if (w.phase !== 'play') continue; n++;
+      const ly = w.y - S.ROOMS[2].y0; if (w.fl === 1 && inPl(w.x, ly)) { inside++; bad.push(tp.toFixed(3)); } worst = Math.min(worst, R.cfClr(w.x, w.y, w.fl).m); }
+    ok(n >= 300 && inside === 0 && worst >= -0.5, 'no ball set down inside the drogue or its plinth: ' + n + ' let-go balls not caught (a press every 6 ms over the whole ride, and the ride\'s own), ' + inside + ' inside, the least clearance ' + worst.toFixed(2) + (bad.length ? ' (' + bad.slice(0, 4).join(', ') + ')' : '')); }
+  { // the drawing's window (HP.drogue.win, the arc lit under the cup's way) is the game's own
+    const w2 = S.CF.drogueWin(); ok(w2[0] === D.win[0] && w2[1] === D.win[1], 'the window drawn under the cup\'s way, ' + D.win.join('-') + ' degrees, is the angles the game catches at (' + w2.join('-') + ')'); }
+}
 // (junction-organic, 2026-12-11, the owner's morning note: the way up from the hall is a shot the player makes) THE G-LANE IS THE
 // WAY UP: a ball sent up the lane, open, is fired up the launch channel into the roof hatch: training complete; shut, the
 // same ball is thrown onto the gallery as before, and the stage goes on; open, the centrifuge's cup gives the gentle ride
@@ -968,7 +1043,9 @@ if (S.BANKS.some((b) => b.key === 'warn')) {
 { // Docking: S I M, then the beacons three times within the clock
   const w = startMis(at(300, 500), 2, 1); for (const i of [0, 1, 2]) R.hitBumper(w, S.BEACONS[i]); const early = w.g.M[2].step;
   w.g.lanesH = [1, 1, 0]; R.passLane(w, 2, 2); for (const i of [0, 0, 1]) R.hitBumper(w, S.BEACONS[i]);
-  ok(early === 0 && w.g.M[2].passed[1] >= 0, 'Docking: beacons first count nothing; S I M lit, then three beacon hits pass it'); }
+  // (hall-plinth, 2026-12-11: its second step is the drogue; the beacons are Re-entry's parachutes alone)
+  const mid = w.g.M[2].passed[1]; if (S.DRG) R.mis(w, 2, 'drogue');
+  ok(early === 0 && (S.DRG ? mid < 0 : true) && w.g.M[2].passed[1] >= 0, S.DRG ? 'Docking: beacons first count nothing; S I M lit, the beacons still do not pass it, docking in the drogue does' : 'Docking: beacons first count nothing; S I M lit, then three beacon hits pass it'); }
 { // Power failure: the red screen only, then the spinner, then the flags
   const w = startMis(at(300, 500), 2, 2); const red = w.g.M[2].red; R.hitStand(w, 2 + ((red + 1) % 4)); const wrong = w.g.M[2].step; R.hitStand(w, 2 + red);
   R.spin(w, 5 * K.SPIN_PER); const five = w.g.M[2].step; R.spin(w, 5 * K.SPIN_PER); R.hitDrop(w, 10);
@@ -981,7 +1058,7 @@ if (S.BANKS.some((b) => b.key === 'warn')) {
   if (S.GUP) { w.x = 120; w.y = 600; R.enterRail(w, S.LOOP, 900); for (let i = 0; i < HZ * 5 && w.phase === 'play'; i++) S.stepOnce(w); } else { w.cfA = S.CF.loadAng; R.catchBall(w); }
   ok(open && w.g.M[2].passed[3] >= 0, 'Re-entry: the loop, the spinner, three beacons open the gate at once; ' + (S.GUP ? 'a ball up the G-lane and the launch channel' : 'the centrifuge taking the ball') + ' passes it'); }
 { // two passed open the hall's gate; the story line
-  const w = at(300, 500); const a = S.beatText(w); startMis(w, 2, 0); for (let i = 0; i < 3; i++) R.mis(w, 2, 'loop'); startMis(w, 2, 1); R.mis(w, 2, 'lanes'); for (let i = 0; i < 3; i++) R.mis(w, 2, 'beacons');
+  const w = at(300, 500); const a = S.beatText(w); startMis(w, 2, 0); for (let i = 0; i < 3; i++) R.mis(w, 2, 'loop'); startMis(w, 2, 1); R.mis(w, 2, 'lanes'); if (S.DRG) R.mis(w, 2, 'drogue'); else for (let i = 0; i < 3; i++) R.mis(w, 2, 'beacons');
   for (let i = 0; i < HZ * (K.DRILL_TRAVEL + K.GATE_DROP + 0.05); i++) { S.stepOnce(w); w.x = 300; w.y = 500; w.vx = w.vy = 0; }
   // (junction-organic, 2026-12-11: with the G-lane the way up, the note and the story line name it)
   ok(a === 'Shoot the simulator' && S.hallOpen(w) && w.notes.some((n) => n.text === (S.GUP ? 'The G-lane goes up' : 'Centrifuge open')) && S.beatText(w) === (S.GUP ? 'Up the G-lane' : 'Ride the centrifuge'), 'two hall missions open the gate; the story line "' + a + '", then "' + S.beatText(w) + '"'); }

@@ -151,6 +151,17 @@ const SIM = (function () {
     // CF_AUTO seconds (4.2 to 5.0 s; at full spin from 2.6 s, so the cup passes the hatch's window twice first), and pays no
     // clean launch
     CF_PRESS: 0.25, CF_AUTO: 4.2, CF_CATCH: 105, CF_CLEAN: 50000,
+    // (hall-plinth, 2026-12-11, the owner's choice A) THE DROGUE: a brass docking cone sunk in the hall's navy plinth, the
+    // centrifuge let-go's target (HP.drogue, letGo, drogueCatch). A let-go ball whose own flight (cfStep: the walls, the fall)
+    // comes within DROGUE_R of the cone's middle while its bottom is lower than DROGUE_Z, before it comes down anywhere else, is
+    // drawn into it (its line bent onto the middle, as the roof hatch's was). The cone holds it DROGUE_HOLD s while its docking
+    // lights close in, pays DROGUE_PTS, then its kicker throws it along the top of the deck onto the gallery's landing in
+    // DROGUE_FLY s, where it rolls on through the S I M lanes as after a ride (DROGUE_KICK_V). Docking's second step (DOCK_CLOCK s,
+    // its clock starting with the ball back at the flippers, or DOCK_WAIT s after the lanes at most)
+    DROGUE_R: 36, DROGUE_Z: 80, DROGUE_HOLD: 1.2, DROGUE_FLY: 0.55, DROGUE_PTS: 10000, DOCK_CLOCK: 20, DOCK_WAIT: 12,
+    // (the kicker's throw sets the ball down on the landing at one of these speeds along the loop's line: every one rolls on into
+    // S, I or M (measured: 140-380 do; the ride's own K.LOOP_V, 60-300, leaves a third of its balls short of the lanes))
+    DROGUE_KICK_V: [150, 370],
     DRAIN_WAIT: 0.9, SCOOP_HOLD: 1.3,
     // the gym's outlanes: a kickback at the foot of each, always ready, so an outlane is never a drain
     // (2026-12-09, the owner's note 3: THE OUTLANE KICKBACKS' OWN SPEED, KB_V. They read K.KICK_V, set here at 1020; but the
@@ -744,6 +755,16 @@ const SIM = (function () {
     // the simulator's old scoop (x, y, capture radius, its kick): off the table since 2026-12-01, its index kept
     sim: [-400, 606, 22, [0, -950]],
     deck: 50, faceR: 196,
+    // (hall-plinth, 2026-12-11) THE DROGUE on the plinth (K.DROGUE_R): its middle; the brass cone's rim (radius) and mouth (its
+    // height over the floor); the well's floor (the ball's bottom resting in it); where its kicker's throw lands (land: the
+    // gallery's landing, the unlit ride's). Its middle where the let-go's flights come down on the plinth (measured, tools in iCloud
+    // notes-12-10/plinth: drogwin.js), the plinth's front rounded round it (JHP.plinth, r: the wall's line from the middle)
+    // (K.DROGUE_R 36 and K.DROGUE_Z 80, 2026-12-11: 38 ms of let-go timings, 2.186-2.222 s into the ride (the rules test measures
+    // it). The proposal's 42 ms at 30 followed a flight that did not fall (the roof hatch's model); the real flight comes down on
+    // the plinth's front, and at 30 it was 30 ms, at 34 36 ms, at 36 40 ms before the front was rounded round it. 80: cfStep takes a flight as down on a part 24 over its floor, 74 here)
+    // (win: the arm's angles, degrees, a press at the unlit ride's full speed lets the ball go at that it catches, CF.drogueWin()
+    // worked out (0.4 s: kept here for the drawing; the rules test checks the two agree))
+    drogue: { at: [206, 49], rim: 19.5, r: 24, mouth: 56.5, floor: 41, land: [403.8, 51.9], win: [163.5, 172] },
     face: [128, 8],                             // the gallery's face: from this angle round to this one
     // the stairs: the railing stops at this angle, and past it the gallery's left wing is open, a ball falls off to the floor
     // (it slopes down to its end: railed all the way, the corner was a pocket; railed over the top of the curve, a ball
@@ -2095,6 +2116,10 @@ const SIM = (function () {
   // holds the ball, then its kicker under the stowage lane fires it up the left orbit (CP.trio.dport)
   const DPORT = CP.trio ? SAUCERS.push({ x: CP.trio.dport.at[0], y: ROOMS[5].y0 + CP.trio.dport.at[1], cap: CP.trio.dport.cap, kick: [0, -CP.trio.dport.v], kind: 'dport', room: 5, noTank: true, noHood: true, fl: 0 }) - 1 : -1;
   if (DPORT >= 0) SAUCERS[DPORT].i = DPORT;
+  // (hall-plinth, 2026-12-11) THE DROGUE in the hall's plinth: it takes only the centrifuge's let-go (letGo, drogueCatch), never a
+  // rolling ball (the plinth is a wall to those); this entry is its hold (stepHold). ?jhp=0 (no plinth): none
+  const DRG = HP.drogue && HP.cfHole && !(typeof location !== 'undefined' && /[?&]jhp=0(&|$)/.test(location.search)) ? HP.drogue : null;
+  const DROGUE = DRG ? SAUCERS.push({ x: DRG.at[0], y: ROOMS[2].y0 + DRG.at[1], cap: 0, kick: [0, 0], kind: 'drogue', room: 2, noTank: true, noHood: true, fl: 1 }) - 1 : -1;
   // Each is a cup that faces down: it takes a ball shot up into it, and the
   // tank above it turns away a ball that falls onto it from above.
   SAUCERS.forEach((s, i) => {
@@ -3032,7 +3057,11 @@ const SIM = (function () {
   // (junction-organic, hall/pad, 2026-12-11) THE LAUNCH CHUTE: the hall's way up drawn as one red chute on the centrifuge's
   // throw line, from the deck to the roof hatch over the pad's apron (junctions.js buildHallPad). Its plinth's front on the
   // deck, hall-local x, y, left end to right end (both on the roof's edge, y 12). ?jhp=0: today's roof hatch and bar
-  const JHP = HP && HP.cfHole && !(typeof location !== 'undefined' && /[?&]jhp=0(&|$)/.test(location.search)) ? { plinth: [[185, 12], [168, 34], [160, 44], [166, 52], [190, 66], [208, 75], [216, 74], [222, 62], [236, 36], [244, 18], [243, 12]] } : null;
+  // (hall-plinth, 2026-12-11: its front rounded round THE DROGUE, HP.drogue.r from its middle, 150 degrees to -30; was [190, 66],
+  // [208, 75], [216, 74], [222, 62], [236, 36] between [166, 52] and [244, 18])
+  const JHP = HP && HP.cfHole && !(typeof location !== 'undefined' && /[?&]jhp=0(&|$)/.test(location.search)) ? { plinth: [[185, 12], [168, 34], [160, 44], [166, 52]].concat(
+    HP.drogue ? Array.from({ length: 10 }, (_, k) => { const a = (150 - k * 20) * Math.PI / 180; return [HP.drogue.at[0] + HP.drogue.r * Math.cos(a), HP.drogue.at[1] + HP.drogue.r * Math.sin(a)]; }) : [[190, 66], [208, 75], [216, 74], [222, 62], [236, 36]],
+    [[244, 18], [243, 12]]) } : null;
   // (junction-organic, 2026-12-11, the owner's morning note: "3, 4 don't seem dependent on the player and the player has no
   // control over whether it goes in once open") THE G-LANE IS THE WAY UP. The hall's own lane up the left wall, off the right
   // flipper (the Centrifuge mission's shot), ends in the pump-room kicker's cup. Shut, the kicker throws the ball over the pump
@@ -3588,7 +3617,9 @@ const SIM = (function () {
     2: [
       // (trio-div, 2026-12-08: the loop is the G-lane, the loading ramp the centrifuge's floor cup; the parts are the same)
       { key: 'centrifuge', name: 'Centrifuge', grade: 1, steps: [{ part: 'loop', n: 3, say: HP.glane ? 'Three G-lane runs' : 'Three loops' }] },
-      { key: 'docking', name: 'Docking', grade: 2, steps: [{ part: 'lanes', say: 'Light S, I and M' }, { part: 'beacons', n: 3, clock: K.MIS_CLOCK, say: 'The beacons three times' }] },
+      // (hall-plinth, 2026-12-11, the owner's choice A: line up, then dock. Its second step was the beacons three times; they keep
+      // their job as Re-entry's parachutes. Docking in the drogue: ride the centrifuge and let go into it, its clock from the flippers)
+      { key: 'docking', name: 'Docking', grade: 2, steps: [{ part: 'lanes', say: 'Light S, I and M' }, DRG ? { part: 'drogue', clock: K.DOCK_CLOCK, from: 'flippers', wait: 'DOCK_WAIT', say: 'Dock in the drogue' } : { part: 'beacons', n: 3, clock: K.MIS_CLOCK, say: 'The beacons three times' }] },
       { key: 'power', name: 'Power failure', grade: 3, steps: [{ part: 'screen', say: 'The red screen' }, { part: 'spin', n: 10, say: 'The spinner: crank the backup' }, { part: 'flag', say: 'Knock down a flag: switch over' }] },
       { key: 'reentry', name: 'Re-entry', grade: 4, clock: K.EXAM_T, steps: [{ part: 'loop', say: HP.glane ? 'The G-lane: the burn' : 'The loop: the burn' }, { part: 'spin', n: 10, say: 'The spinner: the heat shield' }, { part: 'beacons', n: 3, say: 'The beacons: the parachutes' }, { part: 'up', say: GUP ? 'The G-lane: up to the pad' : HP.cfHole ? 'The centrifuge cup' : 'The loading ramp' }] },
     ],
@@ -4855,6 +4886,7 @@ const SIM = (function () {
     // (2026-12-10) let go by the player: back into the hall, or drawn up through the roof hatch
     if (w.cfFly && w.cfFly.kind === 'free') { cfFlight(w, w.cfFly); return; }
     if (w.cfFly && w.cfFly.kind === 'hatch') { hatchFlight(w, w.cfFly); return; }
+    if (w.cfFly && w.cfFly.kind === 'drogue') { drogueFlight(w, w.cfFly); return; }
     if (w.cfLow) {
       const F = w.cfFly, t = Math.min(w.throwT, F.T), u = t / F.T;
       w.x = F.x + F.vx * t; w.y = F.y + F.vy * t + 0.5 * K.G * t * t; w.vx = F.vx; w.vy = F.vy + K.G * t;
@@ -4907,7 +4939,49 @@ const SIM = (function () {
       S.cfMissed = (S.cfMissed || 0) + 1; shot(w, 'cfMiss');
     }
     w.cfLow = false;
-    w.cfFly = cfPlan({ kind: 'free', x: p[0], y: p[1], vx: v[0], vy: v[1], z: CF_LOW_Z0, vz: 0, nb: 0, i: 0 });
+    // (hall-plinth) the drogue looks at its flight first and, near enough, draws it in (drogueCatch, drogueFlight)
+    const F0 = { kind: 'free', x: p[0], y: p[1], vx: v[0], vy: v[1], z: CF_LOW_Z0, vz: 0, nb: 0, i: 0 }, d = DRG ? drogueCatch(F0) : null;
+    if (d) { S.drogueCaught = (S.drogueCaught || 0) + 1; w.cfFly = { kind: 'drogue', path: d.path, nc: d.nc, dx: d.dx, dy: d.dy, z1: d.path[d.nc][2], i: 0 }; return; }
+    w.cfFly = cfPlan(F0);
+  }
+  // (hall-plinth, 2026-12-11) THE DROGUE's catch: the let-go ball's own flight (cfStep, as cfPlan flies it), its nearest pass to the
+  // cone's middle while its bottom is lower than K.DROGUE_Z, up to where it comes down. Within K.DROGUE_R: the path to there,
+  // and the bend that puts its end in the middle
+  function drogueCatch(F0) {
+    const G = Object.assign({}, F0), path = [[G.x, G.y, G.z]], C = [DRG.at[0], ROOMS[2].y0 + DRG.at[1]];
+    let best = 1e9, nc = 0;
+    for (let i = 1; i <= Math.round(4 / DT); i++) {
+      const r = cfStep(G); path.push([G.x, G.y, G.z]);
+      if (G.z <= K.DROGUE_Z) { const dd = Math.hypot(G.x - C[0], G.y - C[1]); if (dd < best) { best = dd; nc = i; } }
+      if (r === 1 || r === 3) break;
+    }
+    if (!(best <= K.DROGUE_R)) return null;
+    return { path: path.slice(0, nc + 1), nc, dx: C[0] - path[nc][0], dy: C[1] - path[nc][1], miss: best };
+  }
+  // drawn in: the flight's own way plus the bend, which grows smoothly from nothing at the cup to all of it at the nearest pass,
+  // there over the cone's middle at its mouth; then it drops into the cone (drogueIn)
+  function drogueFlight(w, F) {
+    F.i++; const n = F.nc, j = Math.min(F.i, n), p = F.path[j], u = Math.min(1, F.i / n), s = u * u * (3 - 2 * u), ds = u < 1 ? 6 * u * (1 - u) / (n * DT) : 0;
+    const q = F.path[Math.min(n, j + 1)], o = F.path[Math.max(0, j - 1)], vx = (q[0] - o[0]) / (2 * DT), vy = (q[1] - o[1]) / (2 * DT);
+    w.x = p[0] + F.dx * s; w.y = p[1] + F.dy * s; w.vx = vx + F.dx * ds; w.vy = vy + F.dy * ds;
+    // (its height: its own, lifted onto the mouth by the end; never lower than the plinth's top while over it)
+    w.cfZ = Math.max(p[2] + (DRG.mouth - F.z1) * s, Math.hypot(w.x - DRG.at[0], w.y - ROOMS[2].y0 - DRG.at[1]) < 46 ? DRG.mouth : 0);
+    if (w.y < w.g.minY) w.g.minY = w.y;
+    if (F.i >= n) drogueIn(w);
+  }
+  // in the drogue: held (stepHold), the docking paid, Docking's second step
+  function drogueIn(w) {
+    w.phase = 'play'; w.cfFly = null; w.cfZ = 0; w.room = 2; w.fl = 1; w.rail = -1; w.z = 0;
+    w.hold = DROGUE; w.holdT = 0; w.x = w.px = SAUCERS[DROGUE].x; w.y = w.py = SAUCERS[DROGUE].y; w.vx = w.vy = 0;
+    w.stats.drogue = (w.stats.drogue || 0) + 1; score(w, K.DROGUE_PTS); ev(w, 'hole'); shot(w, 'drogue');
+    note(w, 'Docked  ' + fmt(K.DROGUE_PTS), 'big'); mis(w, 2, 'drogue');
+  }
+  // the drogue's kicker throws the ball along the top of the deck onto the gallery's landing: where it is u of the way (0..1),
+  // [x, y, the height of its bottom]. Out of the cone's well and up over its rim, a flat arc over the deck, down onto the landing
+  function drogueKick(u) {
+    const a = [DRG.at[0], ROOMS[2].y0 + DRG.at[1]], b = [DRG.land[0], ROOMS[2].y0 + DRG.land[1]], e = u * u * (3 - 2 * u);
+    const z = DRG.floor + (HP.deck - DRG.floor) * u + 4 * 40 * u * (1 - u);
+    return [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e, z];
   }
   // the roof hatch's catch: the release's flight as the lit throw's (level, the table's slope pulling it, no walls), its nearest
   // pass to the hatch's middle. Within K.CF_CATCH, its line is bent onto the hatch's middle (hatchFlight)
@@ -4925,6 +4999,12 @@ const SIM = (function () {
   let cfWin = null;
   CF.window = () => cfWin || (cfWin = (() => { let a0 = null, a1 = null; const om = 2 * Math.PI * K.CF_TURNS;
     for (let d = 90; d <= 230; d += 0.5) { const a = d * Math.PI / 180, p = cupPos(a), v = cupVel(a, om); if (hatchCatch(p[0], ROOMS[2].y0 + p[1], v[0], v[1])) { if (a0 == null) a0 = d; a1 = d; } }
+    return [a0, a1]; })());
+  // (hall-plinth) the arm's angles, in degrees, a press on the unlit ride at full speed lets the ball go at that the drogue catches
+  // (render3d lights them on the floor under the cup's way, in the drogue's amber). Worked out once, when first asked for
+  let drgWin = null;
+  CF.drogueWin = () => drgWin || (drgWin = (() => { let a0 = null, a1 = null; const om = 2 * Math.PI * K.CF_LOW_TURNS; if (!DRG) return [null, null];
+    for (let d = 130; d <= 210; d += 0.25) { const a = d * Math.PI / 180, p = cupPos(a), v = cupVel(a, om); if (drogueCatch({ kind: 'free', x: p[0], y: p[1], vx: v[0], vy: v[1], z: CF_LOW_Z0, vz: 0, nb: 0, i: 0 })) { if (a0 == null || d < a0) a0 = d; if (a1 == null || d > a1) a1 = d; } }
     return [a0, a1]; })());
   // drawn in: the flight's own line plus the bend, which grows smoothly from nothing at the cup (it leaves along the arm's motion)
   // to all of it at the nearest pass, there in the hatch's middle; through it, THE CLEAN LAUNCH; on up, as the lit throw
@@ -5229,6 +5309,7 @@ const SIM = (function () {
       if (Math.hypot(w.x - s.x, w.y - s.y) >= s.cap) continue;
       // (a cup faces down and takes a ball shot up into it; the tank's dive hole and outlets take a ball from any side)
       if (s.kind === 'clip') continue;                      // (the capsule's checklist: only its ramp puts the ball in it)
+      if (s.kind === 'drogue') continue;                    // (the hall's drogue: only the centrifuge's let-go puts the ball in it)
       const sink = (s.kind === 'locker' && K.LOCKER_SINK && Math.hypot(w.vx, w.vy) < K.LOCKER_SINK) || s.kind === 'hole' || s.kind === 'outlet' || s.kind === 'watch' || s.kind === 'stack' || s.kind === 'valve' || s.kind === 'vent5' || s.kind === 'rope' || s.kind === 'pit' || s.kind === 'cfcup' || s.kind === 'dport' || (s.kind === 'can' && s.room === 5);      // (the capsule's canister: its alcove is its only way in; the gym's rope kicker: the deck's lowest corner)
       if (!sink && w.vy > -40) continue;
       if (s.kind === 'pit' && Math.hypot(w.vx, w.vy) > K.PIT_V) continue;      // (the flame pit: a hard shot flies over)
@@ -5529,6 +5610,18 @@ const SIM = (function () {
     // (the hall's centrifuge cup, lit: until the arm brings the cup round to it, and the cup has the ball)
     // (the hall's rebuild, 2026-12-09: unlit too, for its gentler ride, catchLow)
     if (s.kind === 'cfcup') { if (Math.abs(wrapA(w.cfA - CF.loadAng)) < 0.02) { w.hold = -1; if (hallOpen(w) && !GUP) catchBall(w); else catchLow(w); } return; }
+    // (hall-plinth) THE DROGUE: held K.DROGUE_HOLD, then its kicker's throw (drogueKick: the ball where it is drawn, every step), and
+    // set down on the gallery's landing to roll on through the S I M lanes, as the unlit ride's ball is
+    if (s.kind === 'drogue') {
+      const T0 = K.DROGUE_HOLD, u = (w.holdT - T0) / K.DROGUE_FLY;
+      if (u < 0) return;
+      if (w.holdT - DT < T0) { ev(w, 'holeOut'); shot(w, 'drogueOut'); }
+      if (u < 1) { const q = drogueKick(u), q1 = drogueKick(Math.min(1, u + DT / K.DROGUE_FLY)); w.vx = (q1[0] - q[0]) / DT; w.vy = (q1[1] - q[1]) / DT; w.x = w.px = q[0]; w.y = w.py = q[1]; return; }
+      w.hold = -1; w.relS = s.i; w.relST = w.t;
+      const vv = K.DROGUE_KICK_V[0] + (K.DROGUE_KICK_V[1] - K.DROGUE_KICK_V[0]) * rng(w), T1 = LOOP.galT1 || LOOP.t1;
+      release(w, DRG.land[0], ROOMS[2].y0 + DRG.land[1], T1[0] * vv, Math.max(40, T1[1] * vv), 1); ev(w, 'neck');
+      return;
+    }
     const hold = s.kind === 'dport' ? K.KICK_HOLD : s.kind === 'can' || s.kind === 'cfcup' ? K.CAN_HOLD : s.kind === 'airlock' ? K.FEED_HOLD : s.kind === 'stack' || s.kind === 'pit' ? (w.g.M[3] && w.g.M[3].menu ? K.MENU_HOLD : s.kind === 'pit' ? K.PIT_HOLD : K.STACK_HOLD) : s.kind === 'hatch' ? (w.hatchUp ? K.HATCH_UP_HOLD : K.HATCH_HOLD) : s.kind === 'valve' || s.kind === 'vent5' ? K.VALVE_HOLD : s.kind === 'rope' ? K.ROPE_HOLD : s.kind === 'locker' ? K.LOCKER_HOLD : w.g.M[s.room].menu ? K.MENU_HOLD : K.SCOOP_HOLD;
     if (w.holdT >= hold) {
       if (s.kind === 'valve') { w.hold = -1; enterRail(w, DRAINL, K.PIPE_V); ev(w, 'holeOut'); return; }
@@ -5685,8 +5778,8 @@ const SIM = (function () {
     EP, KIT, MULTS, LVL_PTS, SKILL_GAUGE, VALVES, PUMPS, UMB, THROTTLE, FREE_DROP, GAUGES, VENTS_E, RAMP_F, POSTS, pumpOn, stripLit, ventLit, ventTurn,
     ENG, RAMP_E2, CHUTE_E, STACK_HOLE, loxUp, STACK_UP, PIT_PIPE, HATCH_E, PIT_E,
     FP, TNK, CHUTE_ID, FEED_DOWN, PUMP, SPILLW, DRAINL, VALVE, BOLTS, VENT4, BOTTLES, FRAMES, boltLit, TGAUGES, LEAKS,
-    CP, CAP, LIFE, VENTR, CLIP, VENT5, STARS, FANS, RADIO, starLit, ORB, THRUSTERS, DOCKR, dockLit, DIP, DPORT, ORBL,
-    _rules: { refill, hitBumper, hitDrop, hitStand, catchBall, catchLow, graduate, letGo, hatchCatch, cfGround, cfMap, cfNearest, cfPlan, cfClr, footDrain, railEnd, enterRail, completeDrill, passLane, completeDrillT, ride, loseBall, newBall, completeDrillH,
+    CP, CAP, LIFE, VENTR, CLIP, VENT5, STARS, FANS, RADIO, starLit, ORB, THRUSTERS, DOCKR, dockLit, DIP, DPORT, ORBL, DRG, DROGUE,
+    _rules: { refill, hitBumper, hitDrop, hitStand, catchBall, catchLow, graduate, letGo, hatchCatch, drogueCatch, drogueKick, cfGround, cfMap, cfNearest, cfPlan, cfClr, footDrain, railEnd, enterRail, completeDrill, passLane, completeDrillT, ride, loseBall, newBall, completeDrillH,
       completeDrillR, staging, orbit, roomDrain, armKick, fuelRide, bankE, gaugeE, ventE, laneSetE, stepKit,
       boltHit, bottleHit, gaugeHitF, leakHit, laneSetF, feedRide, valveIn, stepKitF,
       starHit, fanHit, lifeRide, stepKitC, toClip,
@@ -7020,7 +7113,7 @@ function stepCamera(dt) {
   const CF_VIEW_UP = 90; let upX = 0;
   // (the unlit ride, w.cfLow, is no story beat: the view goes on as in play; nor is a ball the player let go that the hatch
   // did not catch, falling back into the hall)
-  if ((w.cfLow && (w.phase === 'spin' || w.phase === 'thrown')) || (w.phase === 'thrown' && w.cfFly && w.cfFly.kind === 'free')) {
+  if ((w.cfLow && (w.phase === 'spin' || w.phase === 'thrown')) || (w.phase === 'thrown' && w.cfFly && (w.cfFly.kind === 'free' || w.cfFly.kind === 'drogue'))) {
     target = MODE === 'mobile' ? restCy(w.room, span) : Math.min(restCy(w.room, span), w.y + span / 2 - span * 0.16);
   } else if (w.phase === 'spin' || (w.phase === 'thrown' && w.y > 120)) {
     // the story beat: the view settles on the centrifuge and draws in a little (2026-12-10: and up a little, the roof hatch the
