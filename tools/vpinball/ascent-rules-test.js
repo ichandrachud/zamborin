@@ -792,6 +792,27 @@ if (S.GUP) {
       'it rolls down the inlane onto the raised left flipper and is held in its cradle as every stage\'s ball is; flips through the arrival move no flipper'); }
   { const { w, sh } = lane(false, 900); ok(w.phase === 'play' && !w.stats.graduated && w.room === 2 && w.fl === 1 && sh.includes('glaneKick') && sh.includes('loop') && !sh.includes('neck'),
       'shut: the same shot is thrown onto the gallery as before (' + sh.slice(0, 6).join(' ') + ' ...)'); }
+  // (v4, 2026-12-11, the owner's mock: THE FLAP) shut, the ball the kicker fires up the lane meets the flap hanging across it
+  // from its hinge on the right wall and is turned along it, out through the opening under the hinge, clear of both of the
+  // wall's ends, and on onto the gallery; open, the flap lies along the right wall, clear of the ball going straight up.
+  // The flap check is tried on a flap moved 20 down the lane (null): it must fail there
+  if (S.GLF) { const F = S.GLF, y2 = S.ROOMS[2].y0, segD = (px, py, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], u = Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / (dx * dx + dy * dy))); return Math.hypot(px - a[0] - dx * u, py - a[1] - dy * u); };
+    const w = at(120, 600); R.enterRail(w, S.LOOP, 900); const path = []; let off = null;
+    for (let i = 0; i < HZ * 6 && w.phase === 'play'; i++) { S.stepOnce(w); w.events.length = 0; if (w.rail === S.LOOP.id && w.rs_ > S.LOOP.kickS) path.push([w.x, w.y - y2]); else if (path.length && !off && w.rail !== S.LOOP.id) off = { x: w.x, ly: w.y - y2, fl: w.fl, room: w.room }; }
+    const lineX = (y) => 63 + (284 - y) * 0.0125;
+    const turned = (FF) => { let minF = 1e9, iT = -1; path.forEach(([x, y], i) => { const d = segD(x, y, FF.hinge, FF.tip); if (d < minF) { minF = d; iT = i; } });
+      // touching it (its centre the flap's half-thickness and its own radius off), and turned there: heading up the lane before, along the flap after
+      const at_ = path[iT], far = (dir) => { let j = iT; while (path[j + dir] && Math.hypot(path[j][0] - at_[0], path[j][1] - at_[1]) < 12) j += dir; return path[j]; }, pre = far(-1), post = far(1);      // (12 either side: the rail's spline rounds the turn)
+      const hPre = Math.atan2(at_[1] - pre[1], at_[0] - pre[0]), hPost = Math.atan2(post[1] - at_[1], post[0] - at_[0]), hF = Math.atan2(FF.hinge[1] - FF.tip[1], FF.hinge[0] - FF.tip[0]);
+      return { minF, hPre, hPost, ok: Math.abs(minF - (F.half + 15)) < 0.6 && Math.abs(hPre + Math.PI / 2) < 0.2 && Math.abs(hPost - hF) < 0.2 }; };
+    let cross = null, minW = 1e9; for (const [x, y] of path) { if (!cross && x >= lineX(y) + 22) cross = y;
+      for (let yy = 120; yy <= 300; yy += 0.5) { if (yy > F.gap[0] && yy < F.gap[1]) continue; const lx = lineX(yy), cx = Math.max(lx + 17, Math.min(lx + 27, x)); minW = Math.min(minW, Math.hypot(x - cx, y - yy)); } }
+    const t = turned(F), tn = turned({ hinge: [F.hinge[0], F.hinge[1] + 20], tip: [F.tip[0], F.tip[1] + 20] });
+    ok(t.ok && !tn.ok, 'shut: the ball fired up the lane meets the flap (its centre ' + t.minF.toFixed(1) + ' off the flap\'s line, ' + (F.half + 15) + ' is touching) and is turned along it (heading ' + (t.hPre / Math.PI * 180).toFixed(0) + ' then ' + (t.hPost / Math.PI * 180).toFixed(0) + ' deg); null, a flap 20 lower: ' + tn.minF.toFixed(1) + ', ' + (tn.ok ? 'PASSES (check broken)' : 'fails'));
+    ok(cross != null && cross > F.gap[0] && cross < F.gap[1] && minW >= 15 - 0.05, 'shut: it leaves the lane through the opening under the hinge (crossing the right wall\'s line at y ' + (cross || 0).toFixed(1) + ', the opening ' + F.gap.join('-') + '), clear of the wall\'s ends (' + minW.toFixed(1) + ', a ball is 15)');
+    ok(off && off.room === 2 && off.fl === 1, 'shut: and it comes down on the gallery (' + (off ? off.x.toFixed(0) + ', ' + off.ly.toFixed(0) + ', floor ' + off.fl : 'never') + ')');
+    let minO = 1e9; for (let sv = 0; sv < S.GUP.L; sv += 1) { const p = S.railPos(S.GUP, sv); if (p[1] - y2 > F.open[1] - 20) minO = Math.min(minO, segD(p[0], p[1] - y2, F.hinge, F.open)); }
+    ok(minO >= F.half + 15, 'open: the flap lies along the right wall, clear of the ball going straight up the channel (' + minO.toFixed(1) + ')'); }
   { const a = lane(true, 250), b = lane(false, 250); ok(!a.w.stats.graduated && !b.w.stats.graduated && a.sh.includes('loopFail') && b.sh.includes('loopFail') && !a.sh.includes('neck'),
       'a weak shot rolls back out of the lane, open or shut: a miss is a miss'); }
   { const w = openedH(at(CFC.x + 50, CFC.y, -300, 0)); w.cfA = S.CF.loadAng + 1; let low = false; run(w, K.CF_PERIOD + 3, (q) => { if (q.phase === 'spin') low = q.cfLow; return q.phase === 'thrown'; });
