@@ -814,9 +814,18 @@ console.log('the centrifuge let go by the player');
 if (S.GUP) {
   const lane = (open, v) => { const w = at(120, 600); if (open) openedH(w); R.enterRail(w, S.LOOP, v); const sh = []; let maxZ = 0;
     for (let i = 0; i < HZ * 5 && w.phase === 'play'; i++) { S.stepOnce(w); for (const e of w.events) if (e.startsWith('S:')) sh.push(e.slice(2)); w.events.length = 0; if (w.rail === S.GUP.id) maxZ = Math.max(maxZ, w.z); } return { w, sh, maxZ }; };
-  { const { w, sh } = lane(true, 900); ok(w.phase === 'won' && w.stats.graduated && w.wonUp && Math.hypot(w.x - 228, w.y + 12) < 1 && sh.includes('neck') && !sh.includes('glaneKick') && !sh.includes('loop'),
+  { const { w, sh } = lane(true, 900); ok(w.phase === 'won' && w.stats.graduated && w.wonUp && Math.hypot(w.x - 66, w.y + 20) < 1 && sh.includes('neck') && !sh.includes('glaneKick') && !sh.includes('loop'),
       'open: up the G-lane, the kicker fires the ball up the launch channel into the roof hatch: training complete (' + sh.join(' ') + ')');
-    const b = w.g.balls, went = S.nextStage(w); ok(went && w.g.stage === 1 && w.phase === 'held' && w.room === 3 && w.g.balls === b, 'and on into the rocket, its ball held on the pad'); }
+    // (v2, 2026-12-11, the owner: "is it obstructed by the flipper when it lands": the hatch moved from (228, -12), under the pad's
+    // left flipper's tip, to (66, -20); the ball comes into the pad down its left inlane, no longer straight onto the flipper)
+    const b = w.g.balls, went = S.nextStage(w), y3 = S.ROOMS[3].y0, A = S.ARRIVE;
+    ok(went && w.g.stage === 1 && w.phase === 'play' && w.room === 3 && w.g.balls === b && w.arriveIn != null && Math.hypot(w.x - A.x, w.y - (y3 + A.ly)) < 1,
+      'and on into the rocket: the ball comes up out of the way-in at the top of the pad\'s left inlane (' + w.x.toFixed(1) + ', ' + (w.y - y3).toFixed(1) + ')');
+    const fa = w.fa[7]; let moved = false;
+    for (let i = 0; i < HZ * 5 && w.phase === 'play'; i++) { S.setKeys(w, i % 8 < 4, i % 8 < 4); S.stepOnce(w); w.events.length = 0; if (Math.abs(w.fa[7] - fa) > 1e-6) moved = true; }
+    const [hx, hy] = S.heldAt(3, 'L');
+    ok(w.phase === 'held' && Math.hypot(w.x - hx, w.y - hy) < 0.5 && !moved && w.arriveIn == null,
+      'it rolls down the inlane onto the raised left flipper and is held in its cradle as every stage\'s ball is; flips through the arrival move no flipper'); }
   { const { w, sh } = lane(false, 900); ok(w.phase === 'play' && !w.stats.graduated && w.room === 2 && w.fl === 1 && sh.includes('glaneKick') && sh.includes('loop') && !sh.includes('neck'),
       'shut: the same shot is thrown onto the gallery as before (' + sh.slice(0, 6).join(' ') + ' ...)'); }
   { const a = lane(true, 250), b = lane(false, 250); ok(!a.w.stats.graduated && !b.w.stats.graduated && a.sh.includes('loopFail') && b.sh.includes('loopFail') && !a.sh.includes('neck'),

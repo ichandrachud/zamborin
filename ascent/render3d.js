@@ -62,7 +62,7 @@ import {
 // (2026-12-11) and the pool / hall join: the escape chute's red channel on up into the hall, locked at the chute's top
 // (2026-12-11) and the pad / tanks join: the dome hatch's red chute up the fuel tank's dome, locked at its foot
 // (2026-12-11) and the tanks / capsule join: the feed line's red channel up the riser's top from the diverter, locked at its mouth
-import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule } from './junctions.js?v=21';
+import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule } from './junctions.js?v=22';
 const ACES = 4, HALF_FLOAT = 1016, LINEAR = 1006, NEAREST = 1003;
 
 const ART = { gym: './art/gym.jpg', pool: './art/pool.jpg', sim: './art/sim.jpg', pad: './art/pad.jpg', tanks: './art/tanks.jpg', capsule: './art/capsule.jpg' };
@@ -12188,7 +12188,7 @@ function* createGen(o, CS) {
       // contact shadow gone once it is in the hole; on the pipe under the floor to the room below it is out of sight, below)
       if (TRAPD3 && w.trap >= 0) { h = (w.z || 0) + R; ballFall.h = h; under = h < R - 0.5; }
       // (junction-organic, hall/pad v2: the ball up the launch channel, into the roof hatch's well and out of sight; JUNC3.ball)
-      if (JUNC3 && HPm && g.stage === 0) { const q = JUNC3.ball(w); if (q) { bx = q.x; by = q.y; h = q.h; ballFall.h = h; under = !!q.sink; } }
+      if (JUNC3 && ((HPm && g.stage === 0) || w.arriveIn != null)) { const q = JUNC3.ball(w); if (q) { bx = q.x; by = q.y; h = q.h; ballFall.h = h; under = !!q.sink; } }
       // (junction-organic, pad/tanks: the ball fired from the dome hatch drawn up the red chute and into the manway; draw only)
       if (JUNC4 && w.rail >= 0 && w.rail === SIM.RAMP_E2.id) { const q = JUNC4.ball(w.rs_); if (q) { bx = q.x; by = q.y; h = q.h; ballFall.h = h; under = !!q.sink; } }
       // (junction-organic, tanks/capsule: the ball past the diverter drawn up the red channel, into the manway and under the
@@ -12479,7 +12479,7 @@ function* createGen(o, CS) {
       HG.setCut(cut); HG.body.visible = drop < 1; HG.shadow.material.opacity = 0.7 * (1 - e); HG.shadow.visible = drop < 1; HG.rolled = e;
       // (junction-organic, hall/pad) the launch chute's barrier swings up with the drop; its three lamps light as the missions
       // do; the pad's arrival plays from w.arrivePT (play.js nextStage)
-      if (JUNC3) JUNC3.update(e, w.arrivePT != null && w.arrivePT >= 0 ? (t - w.arrivePT) / 1.4 : -1, [0, 1, 2].map((d) => (dH[d] >= 0 && t - dH[d] >= (REDUCED ? 0 : TR) ? 1 : 0)));
+      if (JUNC3) JUNC3.update(e, w.arrivePT != null && w.arrivePT >= 0 ? (t - w.arrivePT) / (SIM.ARRIVE ? 1.0 : 1.4) : -1, [0, 1, 2].map((d) => (dH[d] >= 0 && t - dH[d] >= (REDUCED ? 0 : TR) ? 1 : 0)));
       if (signMats[1]) { signMats[1].emissiveIntensity = open ? 0.9 : 0.04; signMats[1].color.setScalar(open ? 1 : 0.3); }
       // (the missions: which mission on the board lit each lamp; a medal takes that mission's grade colour)
       const MB = HALL_MIS ? misOf(w, 2) : null, boardK = (d) => (d === 2 ? 3 : MB ? MB.passed.findIndex((v, j) => j < 3 && v === dH[d]) : -1);
