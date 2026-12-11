@@ -62,7 +62,7 @@ import {
 // (2026-12-11) and the pool / hall join: the escape chute's red channel on up into the hall, locked at the chute's top
 // (2026-12-11) and the pad / tanks join: the dome hatch's red chute up the fuel tank's dome, locked at its foot
 // (2026-12-11) and the tanks / capsule join: the feed line's red channel up the riser's top from the diverter, locked at its mouth
-import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule } from './junctions.js?v=27';
+import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule } from './junctions.js?v=28';
 const ACES = 4, HALF_FLOAT = 1016, LINEAR = 1006, NEAREST = 1003;
 
 const ART = { gym: './art/gym.jpg', pool: './art/pool.jpg', sim: './art/sim.jpg', pad: './art/pad.jpg', tanks: './art/tanks.jpg', capsule: './art/capsule.jpg' };
@@ -81,7 +81,7 @@ FLOOR_ART[0] = '8b7cc00d';
 // (the pool's: room 1; its floor today is drawn in code, tankFloor, and that stays the fallback)
 FLOOR_ART[1] = '69170853';
 // (the hall's: room 2)
-FLOOR_ART[2] = 'b50ee898';
+FLOOR_ART[2] = '1fe58ced';      // (glane-flags: the old pump-room edge's band and the old warning lights' three red marks painted out, where the new edge uncovers the floor: finish-six notes-12-10/flags/tools/unpaint.py)
 // (the hall's rebuild, 2026-12-09: the gallery's deck, drawn the same way, rebuild/sim-tools/deck_sim.py: table x 150-570, the
 // room's y 0-350)
 const DECK_ART = 'dbe69383', DECK_BOX = [150, 570, 0, 350];
@@ -5537,7 +5537,11 @@ function* createGen(o, CS) {
       const PH = HALL_PUMP_H;
       // (v3: with the launch channel, the block stops at its right wall's foot: its left part stood up through the channel's
       // floor between the cup and the climb, a dark wall across the way up)
-      const PUMPD = SIM.GUP ? [[94, 12], [165, 12], [170, 110], [170, 168], [152, 198], [122, 220], [94, 235]] : PUMP;
+      // (glane-flags: the physics' outline (play.js HP.pump, its new lower edge PUMP_EDGE) cut at x 94, not a copy of the old one)
+      const PUMPD = SIM.GUP ? (() => { const X = 94, o = []; for (let i = 0; i < PUMP.length; i++) { const a = PUMP[i], b = PUMP[(i + 1) % PUMP.length];
+        if (a[0] >= X) o.push([a[0], a[1]]); if ((a[0] - X) * (b[0] - X) < 0) o.push([X, a[1] + (b[1] - a[1]) * (X - a[0]) / (b[0] - a[0])]); }
+        // (its rounds' points 3 apart at least: a point every 1, inset by the roll-over, crossed and the top's earcut dropped half the top)
+        const q = []; for (const p of o) if (!q.length || Math.hypot(p[0] - q[q.length - 1][0], p[1] - q[q.length - 1][1]) >= 3) q.push(p); return q; })() : PUMP;
       fp(NV.dk, PUMPD, 0, PH, 2.5);
       castShadow((c) => { c.beginPath(); PUMPD.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, PH, 0.55, null, H2(150));
       const pipeRed = std({ color: 0xA8382C, roughness: 0.4, metalness: 0.4 }), steel = std({ color: 0x9AA6AE, roughness: 0.28, metalness: 0.85 });
