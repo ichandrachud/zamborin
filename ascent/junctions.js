@@ -936,9 +936,10 @@ export const DHP = {
   wi: 17, wall: 5, wallH: 12, laneTop: 26, floorFrom: 264, gateY: 214,
   // (v4, 2026-12-11, the owner's mock: THE FLAP. Hinged on the right wall (SIM.GLF: play.js HP.glane.flapAt, the physics' own),
   // black and yellow, its lamp on the hinge's post: shut, it hangs across the lane down to the left wall and turns the ball out
-  // through the opening in the right wall just under the hinge; open, it swings up (swing s, as the way opens) to lie along the
-  // right wall, its top standing over the wall's. The opening stays, as drawn in the mock)
-  flapH: 34, swing: 0.3,
+  // through the opening in the right wall just under the hinge; open (v5, the owner's sketch: "follow the sketch i made"), it
+  // swings DOWN (swing s, as the way opens) to hang along the right wall's line under the hinge, filling the opening, as high
+  // as the wall: the wall reads as running on unbroken)
+  flapH: 26, swing: 0.3,
   lean: -0.9,      // the barrier's board leans back this far (rad), toward the camera's eye: upright it was a thin strip on a phone
   // (v2, the owner: "is it obstructed by the flipper when it lands": the hatch was at (228, -12), top 62, under the pad's left
   // flipper's tip on a phone. Now at the channel's end straight up the left wall, low, 78 clear of either flipper's sweep)
