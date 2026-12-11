@@ -767,10 +767,12 @@ const SIM = (function () {
     cfPark: true,      // (the hall's rebuild: the arm rests over the hole between rides, as drawn: stepArm)
     glane: { mouth: 34, flare: { s0: 0, len: 95, half: 34 }, cup: [63, 284],
       // (junction-organic v4, the owner's mock) THE FLAP: hinged on the right wall of the launch channel at `hinge`; shut, across
-      // the lane to the left wall (`tip`), open, swung up along the right wall (`open`); `half` its half-thickness; the right
-      // wall's opening under the hinge, `gap` (y, from the hinge down); flyOn and join: the shut ball's flight from the opening
-      // onto the arc (play.js LOOP)
-      flapAt: { hinge: [84, 220], tip: [48, 256], open: [84, 170], half: 2.5, gap: [216, 274], flyOn: [[132, 192, 66], [150, 172, 92], [168, 152, 110]], join: 187 },
+      // the lane to the left wall (`tip`); open (v5, the owner's sketch measured: closed at 45 degrees, open straight down, the
+      // same length), swung down to hang along the right wall's line under the hinge, filling the opening (`open`); `half` its
+      // half-thickness; the right wall's opening under the hinge, `gap` (y, from the hinge down); out: (v5, the owner: the ball
+      // comes out "to the right and down" back onto the hall's floor) the shut ball's way out of the opening, turning down to
+      // the floor, where it is let go into play (play.js LOOP, railEnd)
+      flapAt: { hinge: [84, 220], tip: [48, 256], open: [84, 271], half: 2.5, gap: [216, 274], out: [[88, 250], [94, 252.5], [100, 256], [105, 261]] },
       foot: [[88.30, 616.30], [87.10, 618.50], [85.90, 620.70], [84.69, 622.89], [83.41, 625.04], [82.06, 627.15], [80.61, 629.19], [79.08, 631.17], [77.48, 633.10], [75.81, 634.97], [74.09, 636.79], [72.33, 638.57], [70.52, 640.30], [68.68, 641.99], [66.80, 643.65], [64.89, 645.27], [62.96, 646.86], [61.00, 648.42], [59.02, 649.95], [57.00, 651.44], [54.96, 652.88], [52.89, 654.29], [50.80, 655.68], [48.69, 657.03], [46.56, 658.34], [44.39, 659.59], [42.20, 660.81], [40.00, 662.00]], rolls: [530, 452, 345], spinY: 400,
       lane: [[120, 600, 0], [111.5, 585.6, 0], [102.5, 570.5, 0], [93.5, 554.5, 0], [85, 537, 0], [77.5, 518.5, 0], [71, 498.5, 0], [65.5, 477, 0], [62.5, 455, 0], [60.8, 432, 0], [60.2, 408, 0],
         [60, 384, 0], [60, 360, 0], [60.2, 336, 0], [60.8, 314, 0], [61.5, 298, 0], [63, 284, 0]],
@@ -787,7 +789,10 @@ const SIM = (function () {
     // wall, the first place tried, the wall runs 23 degrees off the line to the cradle and the lowest target hid the other
     // two.) face: the pump room's edge, at: where along it, proud: out of it, half: each target's half-length
     canAt: [340, 660],
-    warn: { face: [[152, 198], [122, 220], [88, 238]], at: [13, 38, 63], proud: 9, half: 11 },
+    // (junction-organic v5, the owner circled them as in the way of the ball coming back out of the G-lane's opening: the bank
+    // moved up the face, its first target at its corner (152, 198), clear of the ball's way out (was at 13, 38, 63 along
+    // [152, 198] [122, 220] [88, 238]))
+    warn: { face: [[170, 168], [152, 198], [122, 220], [88, 238]], at: [36, 58, 80], proud: 9, half: 11 },
     kbGateY: 772,
     // (the hall's flipper house, 2026-12-09, the owner's note 4: the hall takes the house (HOUSE_ROOMS). Its feed would end on the
     // pivot's circle, (193.6, 880.6), and a ball on a raised flipper would rest 5.7 nearer the pivot, as the pool's did (its suit
@@ -2495,14 +2500,15 @@ const SIM = (function () {
       // (points close either side of the turn: the rail's spline rounds a corner over its neighbours' spacing; the ball turns where it touches)
       P.push([C[0] + 0.2, C[1] - (C[1] - cy) * 0.5, 0.5], [cx - 0.05, cy + 2.5, 0.9], [cx, cy, 1]);
       // on along the flap (u: from its tip toward the hinge), low on the floor, out through the opening, rising off it
-      for (const [d, z] of [[2.5, 1.2], [6, 1.5], [12, 2], [18, 3], [24, 4], [30, 7], [36, 13], [42, 22], [48, 32], [54, 42]]) P.push([cx + u[0] * d, cy + u[1] * d, z]);
-      F.out = [cx + u[0] * 54, cy + u[1] * 54];
-      P.push(...F.flyOn);
-      P.push(...GL.arc.filter((q) => q[0] >= F.join));
+      for (const [d, z] of [[2.5, 1.2], [6, 1.5], [12, 1.5], [18, 1.2], [24, 1]]) P.push([cx + u[0] * d, cy + u[1] * d, z]);
+      // (v5) out through the opening, turning down onto the hall's floor, let go there (railEnd: LOOP's release, its floor 0)
+      for (const q of F.out) P.push([q[0], q[1], 0.5]);
     } else for (let z = 4; z <= 40; z += 4) P.push([C[0], C[1], z]);
-    const r = rail({ name: 'glane', mouth: GL.mouth, side: GL.flare ? 0 : 24, flat: true, fl0: 0, fl1: 1, pts: (GLF ? P : P.concat(GL.arc)).map(([x, ly, z]) => [x, ROOMS[2].y0 + ly, z]) });
+    const r = rail({ name: 'glane', mouth: GL.mouth, side: GL.flare ? 0 : 24, flat: true, fl0: 0, fl1: GLF ? 0 : 1, pts: (GLF ? P : P.concat(GL.arc)).map(([x, ly, z]) => [x, ROOMS[2].y0 + ly, z]) });
     r.kickS = (() => { let b = 0, bd = 1e9; for (let i = 0; i < r.n; i++) { const d = Math.hypot(r.X[i] - C[0], r.Y[i] - ROOMS[2].y0 - C[1], r.Z[i]); if (d < bd) { bd = d; b = i; } } return r.S[b]; })();
     r.liftAt = (sv) => (sv >= r.kickS ? K.GL_THROW : 0); r.lowIn = r.kickS; r.chute = true;
+    // (v5) the arc's end, where the centrifuge's gentle ride lets the ball go on through the S I M lanes (LOOP's own end, before)
+    if (GLF) { const a = GL.arc[GL.arc.length - 2], b = GL.arc[GL.arc.length - 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); r.galT1 = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; }
     r.kicker = { in: 'glaneIn', cup: 'glaneCup', kick: 'glaneKick', fail: 'loopFail' };
     // 1G 2G 3G: where the lane passes each rollover's height, going up
     r.rollS = GL.rolls.map((ly) => { for (let i = 1; i < r.n; i++) if (r.Y[i] <= ROOMS[2].y0 + ly) return r.S[i]; return r.kickS; });
@@ -4730,7 +4736,8 @@ const SIM = (function () {
         w.phase = 'play'; w.cfLow = false; w.cfFly = null; w.cfZ = 0; w.room = 2;
         score(w, 2500); shot(w, 'cfLand'); ev(w, 'neck');
         const vv = K.LOOP_V[0] + (K.LOOP_V[1] - K.LOOP_V[0]) * rng(w);
-        release(w, w.x, w.y, LOOP.t1[0] * vv, Math.max(40, LOOP.t1[1] * vv), 1);
+        const T1 = LOOP.galT1 || LOOP.t1;      // (v5: with the flap LOOP ends on the hall's floor; the arc's own end, as before)
+        release(w, w.x, w.y, T1[0] * vv, Math.max(40, T1[1] * vv), 1);
       }
       return;
     }

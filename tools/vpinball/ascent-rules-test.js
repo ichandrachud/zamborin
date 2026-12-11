@@ -776,8 +776,8 @@ if (!CFC) { const w = at(255, 640); w.cfA = S.CF.loadAng + Math.PI; R.enterRail(
 // same ball is thrown onto the gallery as before, and the stage goes on; open, the centrifuge's cup gives the gentle ride
 // (it no longer throws the ball up). A ball too weak for the lane rolls back out of it, open or shut.
 if (S.GUP) {
-  const lane = (open, v) => { const w = at(120, 600); if (open) openedH(w); R.enterRail(w, S.LOOP, v); const sh = []; let maxZ = 0;
-    for (let i = 0; i < HZ * 5 && w.phase === 'play'; i++) { S.stepOnce(w); for (const e of w.events) if (e.startsWith('S:')) sh.push(e.slice(2)); w.events.length = 0; if (w.rail === S.GUP.id) maxZ = Math.max(maxZ, w.z); } return { w, sh, maxZ }; };
+  const lane = (open, v) => { const w = at(120, 600); if (open) openedH(w); R.enterRail(w, S.LOOP, v); const sh = []; let maxZ = 0, lp = null;
+    for (let i = 0; i < HZ * 5 && w.phase === 'play'; i++) { S.stepOnce(w); for (const e of w.events) { if (e.startsWith('S:')) sh.push(e.slice(2)); if (e === 'S:loop' && !lp) lp = { fl: w.fl, room: w.room, phase: w.phase }; } w.events.length = 0; if (w.rail === S.GUP.id) maxZ = Math.max(maxZ, w.z); } return { w, sh, maxZ, lp }; };
   { const { w, sh } = lane(true, 900); ok(w.phase === 'won' && w.stats.graduated && w.wonUp && Math.hypot(w.x - 66, w.y + 20) < 1 && sh.includes('neck') && !sh.includes('glaneKick') && !sh.includes('loop'),
       'open: up the G-lane, the kicker fires the ball up the launch channel into the roof hatch: training complete (' + sh.join(' ') + ')');
     // (v2, 2026-12-11, the owner: "is it obstructed by the flipper when it lands": the hatch moved from (228, -12), under the pad's
@@ -790,17 +790,20 @@ if (S.GUP) {
     const [hx, hy] = S.heldAt(3, 'L');
     ok(w.phase === 'held' && Math.hypot(w.x - hx, w.y - hy) < 0.5 && !moved && w.arriveIn == null,
       'it rolls down the inlane onto the raised left flipper and is held in its cradle as every stage\'s ball is; flips through the arrival move no flipper'); }
-  { const { w, sh } = lane(false, 900); ok(w.phase === 'play' && !w.stats.graduated && w.room === 2 && w.fl === 1 && sh.includes('glaneKick') && sh.includes('loop') && !sh.includes('neck'),
-      'shut: the same shot is thrown onto the gallery as before (' + sh.slice(0, 6).join(' ') + ' ...)'); }
+  // (v5, 2026-12-11, the owner's sketch: shut, the ball comes back out of the lane's side onto the hall's floor, no longer
+  // thrown onto the gallery: floor 0 here, was 1)
+  { const { w, sh, lp } = lane(false, 900); ok(lp && lp.phase === 'play' && !w.stats.graduated && lp.room === 2 && lp.fl === (S.GLF ? 0 : 1) && sh.includes('glaneKick') && sh.includes('loop') && !sh.includes('neck'),
+      'shut: the same shot comes back into play (' + (S.GLF ? 'out of the lane\'s side onto the hall\'s floor' : 'onto the gallery') + '; ' + sh.slice(0, 6).join(' ') + ' ...)'); }
   // (v4, 2026-12-11, the owner's mock: THE FLAP) shut, the ball the kicker fires up the lane meets the flap hanging across it
   // from its hinge on the right wall and is turned along it, out through the opening under the hinge, clear of both of the
-  // wall's ends, and on onto the gallery; open, the flap lies along the right wall, clear of the ball going straight up.
+  // wall's ends, and back onto the hall's floor (v5); open, the flap hangs along the right wall, filling the opening (v5).
   // The flap check is tried on a flap moved 20 down the lane (null): it must fail there
   if (S.GLF) { const F = S.GLF, y2 = S.ROOMS[2].y0, segD = (px, py, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], u = Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / (dx * dx + dy * dy))); return Math.hypot(px - a[0] - dx * u, py - a[1] - dy * u); };
     const w = at(120, 600); R.enterRail(w, S.LOOP, 900); const path = []; let off = null;
     for (let i = 0; i < HZ * 6 && w.phase === 'play'; i++) { S.stepOnce(w); w.events.length = 0; if (w.rail === S.LOOP.id && w.rs_ > S.LOOP.kickS) path.push([w.x, w.y - y2]); else if (path.length && !off && w.rail !== S.LOOP.id) off = { x: w.x, ly: w.y - y2, fl: w.fl, room: w.room }; }
     const lineX = (y) => 63 + (284 - y) * 0.0125;
-    const turned = (FF) => { let minF = 1e9, iT = -1; path.forEach(([x, y], i) => { const d = segD(x, y, FF.hinge, FF.tip); if (d < minF) { minF = d; iT = i; } });
+    const turned = (FF) => { let minF = 1e9, iT = -1; path.forEach(([x, y], i) => { const d = segD(x, y, FF.hinge, FF.tip); if (d < minF) minF = d; if (iT < 0 && d <= F.half + 15 + 0.6) iT = i; }); if (iT < 0) return { minF, hPre: 0, hPost: 0, ok: false };      // (v5: the first touch; past it the way out bends down to the floor)
+     
       // touching it (its centre the flap's half-thickness and its own radius off), and turned there: heading up the lane before, along the flap after
       const at_ = path[iT], far = (dir) => { let j = iT; while (path[j + dir] && Math.hypot(path[j][0] - at_[0], path[j][1] - at_[1]) < 12) j += dir; return path[j]; }, pre = far(-1), post = far(1);      // (12 either side: the rail's spline rounds the turn)
       const hPre = Math.atan2(at_[1] - pre[1], at_[0] - pre[0]), hPost = Math.atan2(post[1] - at_[1], post[0] - at_[0]), hF = Math.atan2(FF.hinge[1] - FF.tip[1], FF.hinge[0] - FF.tip[0]);
@@ -810,9 +813,28 @@ if (S.GUP) {
     const t = turned(F), tn = turned({ hinge: [F.hinge[0], F.hinge[1] + 20], tip: [F.tip[0], F.tip[1] + 20] });
     ok(t.ok && !tn.ok, 'shut: the ball fired up the lane meets the flap (its centre ' + t.minF.toFixed(1) + ' off the flap\'s line, ' + (F.half + 15) + ' is touching) and is turned along it (heading ' + (t.hPre / Math.PI * 180).toFixed(0) + ' then ' + (t.hPost / Math.PI * 180).toFixed(0) + ' deg); null, a flap 20 lower: ' + tn.minF.toFixed(1) + ', ' + (tn.ok ? 'PASSES (check broken)' : 'fails'));
     ok(cross != null && cross > F.gap[0] && cross < F.gap[1] && minW >= 15 - 0.05, 'shut: it leaves the lane through the opening under the hinge (crossing the right wall\'s line at y ' + (cross || 0).toFixed(1) + ', the opening ' + F.gap.join('-') + '), clear of the wall\'s ends (' + minW.toFixed(1) + ', a ball is 15)');
-    ok(off && off.room === 2 && off.fl === 1, 'shut: and it comes down on the gallery (' + (off ? off.x.toFixed(0) + ', ' + off.ly.toFixed(0) + ', floor ' + off.fl : 'never') + ')');
-    let minO = 1e9; for (let sv = 0; sv < S.GUP.L; sv += 1) { const p = S.railPos(S.GUP, sv); if (p[1] - y2 > F.open[1] - 20) minO = Math.min(minO, segD(p[0], p[1] - y2, F.hinge, F.open)); }
-    ok(minO >= F.half + 15, 'open: the flap lies along the right wall, clear of the ball going straight up the channel (' + minO.toFixed(1) + ')'); }
+    // (v5) back onto the hall's floor, rolling into play, clear of the warning lights' bank (moved up the pump room's face):
+    // 40 seeds (the release speed is random), the ball's centre from each target's line over the first 2 s off the rail, at
+    // least 20 (15 its radius, 3 the target, 2 to spare); null: the bank where it stood before (13, 38, 63 along its face)
+    const W = S.DROPS.slice(31, 34), oldW = [13, 38, 63].map((d) => { const P = [[152, 198], [122, 220], [88, 238]]; let i = 1, acc = 0; while (i < P.length - 1 && acc + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]) < d) { acc += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); i++; }
+      const a = P[i - 1], b = P[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / l, ty = (b[1] - a[1]) / l, u = d - acc; let nx = -ty, ny = tx; if (ny < 0) { nx = -nx; ny = -ny; } return [a[0] + tx * u + nx * 9, y2 + a[1] + ty * u + ny * 9, tx, ty, 11]; });
+    const tD = (x, y, d) => { const u = Math.max(-d[4], Math.min(d[4], (x - d[0]) * d[2] + (y - d[1]) * d[3])); return Math.hypot(x - d[0] - d[2] * u, y - d[1] - d[3] * u); };
+    let mNew = 1e9, mOld = 1e9, floor0 = 0, drops = 0;
+    for (let sd = 1; sd <= 40; sd++) { const q = at(120, y2 + 600, 0, 0, sd); R.enterRail(q, S.LOOP, 900); let o = -1;
+      for (let i = 0; i < HZ * 4 && q.phase === 'play'; i++) { S.stepOnce(q); if (o < 0 && q.events.includes('S:loop')) { o = q.t; if (q.fl === 0 && q.room === 2 && q.rail < 0) floor0++; } if (o >= 0 && q.events.includes('S:warn')) drops++; q.events.length = 0;
+        if (o >= 0 && q.t - o < 2) { for (const d of W) mNew = Math.min(mNew, tD(q.x, q.y, d)); for (const d of oldW) mOld = Math.min(mOld, tD(q.x, q.y, d)); } }
+      if (o >= 0) for (let k = 0; k < path.length; k += 4) { const [x, ly] = path[k]; for (const d of W) mNew = Math.min(mNew, tD(x, y2 + ly, d)); for (const d of oldW) mOld = Math.min(mOld, tD(x, y2 + ly, d)); } }
+    ok(floor0 === 40 && drops === 0 && mNew >= 20 && mOld < 20, 'shut: out of the opening it comes down onto the hall\'s floor and rolls into play (' + floor0 + ' of 40), clear of the warning lights (their bank moved up the pump room\'s face: ' + mNew.toFixed(1) + ' from a target, 0 knocked down; null, the bank where it stood: ' + mOld.toFixed(1) + ')');
+    // (v5, the owner's sketch: open, the flap swings DOWN to hang along the right wall's line under the hinge, filling the
+    // opening.) The holes left in the right wall's line, from the upper wall's end to the lower's: each under a ball's
+    // diameter, so no ball leaves through it; null, the flap at its shut angle leaves the opening
+    const holes = (tip) => { const ends = [F.gap[0], F.gap[1]]; const lo = Math.min(F.hinge[1], tip[1]) - F.half, hi = Math.max(F.hinge[1], tip[1]) + F.half, inLine = Math.abs(tip[0] - F.hinge[0]) < 6;
+      return inLine ? Math.max(lo - ends[0], ends[1] - hi, 0) : ends[1] - ends[0]; };
+    let minO = 1e9; for (let sv = 0; sv < S.GUP.L; sv += 1) { const p = S.railPos(S.GUP, sv); minO = Math.min(minO, segD(p[0], p[1] - y2, F.hinge, F.open)); }
+    ok(holes(F.open) < 30 && holes(F.tip) >= 30 && minO >= F.half + 15, 'open: the flap hangs from the hinge along the right wall, filling the opening (the widest hole left ' + holes(F.open).toFixed(1) + ', a ball is 30; null, the flap shut: ' + holes(F.tip).toFixed(1) + '), and the ball going straight up the channel passes it (' + minO.toFixed(1) + ' off, ' + (F.half + 15) + ' touches)');
+    // (v5) the warning lights, moved: still knocked down from the right flipper (a ball rolled at each target's face)
+    { let n = 0; for (const d of W) { const q = at(d[0] + d[5] * 40, d[1] + d[6] * 40, -d[5] * 500, -d[6] * 500); for (const k of [31, 32, 33]) q.drops[k] = 1; run(q, 0.4, () => false); if ([31, 32, 33].some((k) => !q.drops[k])) n++; }
+      ok(n === 3, 'the warning lights in their new place: a ball rolled at each target knocks it down (' + n + ' of 3)'); } }
   { const a = lane(true, 250), b = lane(false, 250); ok(!a.w.stats.graduated && !b.w.stats.graduated && a.sh.includes('loopFail') && b.sh.includes('loopFail') && !a.sh.includes('neck'),
       'a weak shot rolls back out of the lane, open or shut: a miss is a miss'); }
   { const w = openedH(at(CFC.x + 50, CFC.y, -300, 0)); w.cfA = S.CF.loadAng + 1; let low = false; run(w, K.CF_PERIOD + 3, (q) => { if (q.phase === 'spin') low = q.cfLow; return q.phase === 'thrown'; });
@@ -838,7 +860,7 @@ console.log('the hall: the loop, the simulator and its missions');
 { // the loop: a good shot rides over the pump room onto the gallery, turning the spinner; a weak one rolls back out
   const L = S.LOOP, mk = (v) => { const w = at(L.X[0] - L.t0[0] * 30, L.Y[0] - L.t0[1] * 30, L.t0[0] * v, L.t0[1] * v); return w; };
   const w = mk(1300); run(w, 3, (q) => q.stats.loops > 0 && q.rail < 0); const w2 = mk(500); run(w2, 3, (q) => q.stats.loopFails > 0);
-  ok(w.stats.loops === 1 && w.fl === 1 && w.y < 120 && w.x > 250 && (w.stats.spins || 0) >= 8 && w2.stats.loops === 0 && w2.stats.loopFails === 1 && w2.fl === 0, 'a loop shot rides over the top onto the gallery (' + Math.round(w.x) + ', ' + Math.round(w.y) + ', floor ' + w.fl + '), the spinner turns ' + w.stats.spins + '; too weak it rolls back out'); }
+  ok(w.stats.loops === 1 && (S.GLF ? w.fl === 0 && w.room === 2 && w.y - S.ROOMS[2].y0 > 240 : w.fl === 1 && w.y < 120 && w.x > 250) && (w.stats.spins || 0) >= 8 && w2.stats.loops === 0 && w2.stats.loopFails === 1 && w2.fl === 0, (S.GLF ? 'a loop shot rides up the G-lane and, the way shut, comes back out of the lane\'s side onto the hall\'s floor (v5, the owner\'s sketch; was over onto the gallery) (' : 'a loop shot rides over the top onto the gallery (') + Math.round(w.x) + ', ' + Math.round(w.y) + ', floor ' + w.fl + '), the spinner turns ' + w.stats.spins + '; too weak it rolls back out'); }
 { // the hall as a building (2026-12-01): every ball on the gallery comes back down to the floor, by the drop or the open left
   // wing, none caught (60 balls at rest across the deck)
   const inP = (x, y, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
@@ -854,7 +876,11 @@ console.log('the hall: the loop, the simulator and its missions');
 { // the loop's rides light every one of the S I M lanes (it lets the ball out over S at a range of speeds)
   const L = S.LOOP, lit = [0, 0, 0];
   for (let s = 1; s <= 40; s++) { const v = 1000 + (s * 37 % 600), w = at(L.X[0] - L.t0[0] * 30, L.Y[0] - L.t0[1] * 30, L.t0[0] * v, L.t0[1] * v, s); run(w, 4); [35, 36, 37].forEach((k, j) => { if (w.rollT[k] > 0) lit[j]++; }); }
-  ok(lit.every((c) => c >= 4), 'forty loop rides roll down every S I M lane (S ' + lit[0] + ', I ' + lit[1] + ', M ' + lit[2] + ')'); }
+  // (v5, 2026-12-11: with the owner's flap the shut G-lane ball comes back onto the hall's floor, no longer over S I M; the lanes
+  // are fed by the centrifuge's gentle ride, which lets the ball out on the gallery where the loop did: forty of those instead)
+  if (S.GLF) { lit.fill(0); for (let s = 1; s <= 40; s++) { const w = at(CFC.x + 50, CFC.y, -300, 0, s); w.cfA = S.CF.loadAng + 1; for (let i = 0; i < HZ * 7; i++) { S.stepOnce(w); w.events.length = 0; } /* (stepped through the ride's spin and throw: run() stops off 'play') */ [35, 36, 37].forEach((k, j) => { if (w.rollT[k] > 0) lit[j]++; }); }
+    ok(lit.every((c) => c >= 4), 'forty centrifuge rides roll down every S I M lane (S ' + lit[0] + ', I ' + lit[1] + ', M ' + lit[2] + '): with the flap the G-lane\'s shut ball no longer goes there'); }
+  else ok(lit.every((c) => c >= 4), 'forty loop rides roll down every S I M lane (S ' + lit[0] + ', I ' + lit[1] + ', M ' + lit[2] + ')'); }
 { // the screens stand in the gallery's lip: struck from the floor below and from the deck above
   // (the third, at 80 degrees: clear of the beacons and the lanes on the deck behind it)
   const sc = S.HP.screens[2], hx = 300, hy = 352, ux = (hx - sc[0]) / S.HP.faceR, uy = (hy - sc[1]) / S.HP.faceR;
@@ -873,7 +899,7 @@ if (S.HP.glane) {
   { const w = shoot(1100); let inCup = 0, z = 0, order = [], kicked = false;
     run(w, 5, (q) => { if (q.rail === r.id && q.rs_ < r.kickS - 1) z = Math.max(z, Math.abs(q.z)); if (q.rail === r.id && q.feedHold >= 0) inCup += 1 / HZ; if (q.rail === r.id && q.rs_ > r.kickS + 40) kicked = true;
       q.g.glT.forEach((t, k) => { if (t > 0 && order.indexOf(k) < 0) order.push(k); }); return q.stats.loops > 0 && q.rail < 0; });
-    ok(w.stats.loops === 1 && w.fl === 1 && order.join('') === '012' && z < 0.5 && kicked && inCup >= 0.3 && Math.abs(inCup - K.KICK_HOLD) < 2.5 / HZ, 'the G-lane: a shot of 1,100 rolls up it on the floor (' + z.toFixed(2) + ' off it), over 1G, 2G, 3G in turn (' + order.join(',') + '), into the pump-room kicker\'s cup, held ' + inCup.toFixed(3) + ' s (K.KICK_HOLD ' + K.KICK_HOLD + '; a visible pause, 0.3 s or more), then thrown over onto the gallery'); }
+    ok(w.stats.loops === 1 && w.fl === (S.GLF ? 0 : 1) && order.join('') === '012' && z < 0.5 && kicked && inCup >= 0.3 && Math.abs(inCup - K.KICK_HOLD) < 2.5 / HZ, 'the G-lane: a shot of 1,100 rolls up it on the floor (' + z.toFixed(2) + ' off it), over 1G, 2G, 3G in turn (' + order.join(',') + '), into the pump-room kicker\'s cup, held ' + inCup.toFixed(3) + ' s (K.KICK_HOLD ' + K.KICK_HOLD + '; a visible pause, 0.3 s or more), then thrown over onto the gallery'); }
   { // nothing gets into the lane but by its mouth: balls thrown about on the floor beside it (seeded), none ever inside its walls
     let seed = 11, n = 0, inside = 0; const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
     const near = (x, y) => { let b = 1e9; for (let i = 0; i < r.n; i++) { if (r.S[i] < 80 || r.S[i] > r.kickS) continue; b = Math.min(b, Math.hypot(r.X[i] - x, r.Y[i] - y)); } return b; };
