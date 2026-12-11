@@ -855,7 +855,7 @@ if (S.DRG) {
     ok(out.length === 0, 'a let-go outside the window is not caught: 12 ms and 30 ms either side of it, early in the ride, and the ride\'s own let-go' + (out.length ? ' (caught: ' + out.join(', ') + ')' : '')); }
   { // Docking's second step: passed by docking, not by the beacons
     const w = startMis(at(300, 500), 2, 1); R.mis(w, 2, 'lanes'); for (const i of [0, 1, 2]) R.hitBumper(w, S.BEACONS[i]);
-    const notYet = w.g.M[2].passed[1] < 0 && w.g.M[2].step === 1 && S.misStep(w, 2).part === 'drogue' && /drogue/i.test(S.misStep(w, 2).say);
+    const notYet = w.g.M[2].passed[1] < 0 && w.g.M[2].step === 1 && S.misStep(w, 2).part === 'drogue' && /dock/i.test(S.misStep(w, 2).say);
     const v = ride(mid); v.g = w.g; until(v, (q) => q.hold === S.DROGUE, 3);
     ok(notYet && v.g.M[2].passed[1] >= 0 && v.notes.some((n) => /Docking passed/.test(n.text)), 'Docking: S I M lit, the second step is "' + S.MISSIONS[2][1].steps[1].say + '" (three beacons do not pass it); a let-go into the drogue passes it'); }
   { // the drogue never traps a ball: a held ball always leaves; balls rolled at the plinth all round its front from the deck leave it, and none is ever taken into it
