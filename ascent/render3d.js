@@ -4839,10 +4839,17 @@ function* createGen(o, CS) {
         for (let i = 1; i < P.length - 1; i++) { run += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); if (run >= next) { at.push(i); next += 24; } }
         // (chevrons, the arm's own (CHEV), each turned along the flight; the last short of the cone's rim)
         while (at.length && Math.hypot(P[at[at.length - 1]][0] - P[P.length - 1][0], P[at[at.length - 1]][1] - P[P.length - 1][1]) < 26) at.pop();
-        const im = new InstancedMesh(flat(new PlaneGeometry(18, 18)), new MeshBasicMaterial({ map: CHEV, transparent: true, depthWrite: false, alphaTest: 0.05, toneMapped: false }), at.length), q4 = new Quaternion(), up = new Vector3(0, 1, 0);
-        at.forEach((i, k) => { const a = P[i], b = P[Math.min(P.length - 1, i + 3)], o = P[Math.max(0, i - 3)], th = Math.atan2(-(WZ(b[1]) - WZ(o[1])), WX(b[0]) - WX(o[0]));
-          im.setMatrixAt(k, new Matrix4().compose(new Vector3(WX(a[0]), a[2] + 1, WZ(a[1])), q4.setFromAxisAngle(up, th), new Vector3(1, 1, 1))); im.setColorAt(k, new Color(0, 0, 0)); });
-        im.renderOrder = 7; im.frustumCulled = false; im.visible = false; scene.add(im); CFB.dline = { im, n: at.length }; } }
+        // each chevron: [x, y, height, direction x, direction y] on screen. FIRST the cup's own ride, round from where it waits
+        // over the floor cup (CF.loadAng) the way it turns (the angle falling) to the amber ring, at the cup's bottom: the cup
+        // is in the line, so the line cannot be read as another lane's (a first reader took the flight alone for the G-lane's
+        // way on); THEN the ball's flight on from the ring to the cone
+        const ch = [], W2 = SIM.DRG.win, aL = SIM.CF.loadAng * 180 / Math.PI, aR = W2[1] + 8;
+        for (let d = aL - 5; d > aR; d -= 6) { const a = d * Math.PI / 180, c = SIM.cupPos(a); ch.push([c[0], c[1], CFH.cupB - 2, Math.sin(a), Math.cos(a)]); }
+        for (const i of at) { const b = P[Math.min(P.length - 1, i + 3)], o = P[Math.max(0, i - 3)]; ch.push([P[i][0], P[i][1], P[i][2], b[0] - o[0], b[1] - o[1]]); }
+        const im = new InstancedMesh(flat(new PlaneGeometry(18, 18)), new MeshBasicMaterial({ map: CHEV, transparent: true, depthWrite: false, alphaTest: 0.05, toneMapped: false }), ch.length), q4 = new Quaternion(), up = new Vector3(0, 1, 0);
+        ch.forEach((c, k) => { const th = Math.atan2(-(WZ(c[1] + c[4]) - WZ(c[1])), WX(c[0] + c[3]) - WX(c[0]));
+          im.setMatrixAt(k, new Matrix4().compose(new Vector3(WX(c[0]), c[2] + 1, WZ(c[1])), q4.setFromAxisAngle(up, th), new Vector3(1, 1, 1))); im.setColorAt(k, new Color(0, 0, 0)); });
+        im.renderOrder = 7; im.frustumCulled = false; im.visible = false; scene.add(im); CFB.dline = { im, n: ch.length }; } }
     // its shadow on the floor, moving with it (the light comes from up the wall and the left: LX, LY a unit of height)
     // (SHADOWS: the cup rides high; the shadow map casts it, nothing painted)
     if (!SHD.on) { CFB.shadow = new Mesh(flat(new PlaneGeometry(56, 56)), M.blob.clone()); CFB.shadow.material.opacity = 0.42; scene.add(CFB.shadow); }
