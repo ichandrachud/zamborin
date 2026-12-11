@@ -771,6 +771,25 @@ if (!CFC) { const w = at(255, 640); w.cfA = S.CF.loadAng + Math.PI; R.enterRail(
   ok(w.g.balls === K.BALLS + K.STAGE_BALL && K.STAGE_BALL > 0, 'finishing the stage gives a ball for the next machine (' + w.g.balls + ')');
   ok(S.heightM(w.g.minY) === 30, 'height at graduation: 30 m'); ok(maxW <= 2 * Math.PI * K.CF_TURNS + 1e-6, 'top spin ' + (maxW / 2 / Math.PI).toFixed(2) + ' turns a second'); }
 
+// (junction-organic, 2026-12-11, the owner's morning note: the way up from the hall is a shot the player makes) THE G-LANE IS THE
+// WAY UP: a ball sent up the lane, open, is fired up the launch channel into the roof hatch: training complete; shut, the
+// same ball is thrown onto the gallery as before, and the stage goes on; open, the centrifuge's cup gives the gentle ride
+// (it no longer throws the ball up). A ball too weak for the lane rolls back out of it, open or shut.
+if (S.GUP) {
+  const lane = (open, v) => { const w = at(120, 600); if (open) openedH(w); R.enterRail(w, S.LOOP, v); const sh = []; let maxZ = 0;
+    for (let i = 0; i < HZ * 5 && w.phase === 'play'; i++) { S.stepOnce(w); for (const e of w.events) if (e.startsWith('S:')) sh.push(e.slice(2)); w.events.length = 0; if (w.rail === S.GUP.id) maxZ = Math.max(maxZ, w.z); } return { w, sh, maxZ }; };
+  { const { w, sh } = lane(true, 900); ok(w.phase === 'won' && w.stats.graduated && w.wonUp && Math.hypot(w.x - 228, w.y + 12) < 1 && sh.includes('neck') && !sh.includes('glaneKick') && !sh.includes('loop'),
+      'open: up the G-lane, the kicker fires the ball up the launch channel into the roof hatch: training complete (' + sh.join(' ') + ')');
+    const b = w.g.balls, went = S.nextStage(w); ok(went && w.g.stage === 1 && w.phase === 'held' && w.room === 3 && w.g.balls === b, 'and on into the rocket, its ball held on the pad'); }
+  { const { w, sh } = lane(false, 900); ok(w.phase === 'play' && !w.stats.graduated && w.room === 2 && w.fl === 1 && sh.includes('glaneKick') && sh.includes('loop') && !sh.includes('neck'),
+      'shut: the same shot is thrown onto the gallery as before (' + sh.slice(0, 6).join(' ') + ' ...)'); }
+  { const a = lane(true, 250), b = lane(false, 250); ok(!a.w.stats.graduated && !b.w.stats.graduated && a.sh.includes('loopFail') && b.sh.includes('loopFail') && !a.sh.includes('neck'),
+      'a weak shot rolls back out of the lane, open or shut: a miss is a miss'); }
+  { const w = openedH(at(CFC.x + 50, CFC.y, -300, 0)); w.cfA = S.CF.loadAng + 1; let low = false; run(w, K.CF_PERIOD + 3, (q) => { if (q.phase === 'spin') low = q.cfLow; return q.phase === 'thrown'; });
+    run(w, 4, (q) => q.phase === 'play'); ok(low && !w.stats.graduated && w.room === 2, 'open, the centrifuge\'s cup gives the gentle ride onto the gallery: it no longer carries the ball up'); }
+  { const w = at(300, 500); ok(S.beatText(openedH(w)) === 'Up the G-lane' && S.MISSIONS[2][3].steps[3].say === 'The G-lane: up to the pad', 'the story line and the exam\'s last part name the G-lane'); }
+}
+
 console.log('the hall\'s gate');
 if (!CFC) { const L = S.LOAD, mk = () => at(L.X[0] - L.t0[0] * 50, L.Y[0] - L.t0[1] * 50, L.t0[0] * 900, L.t0[1] * 900);
   const w = mk(); run(w, 0.4, (q) => q.rail >= 0); ok(w.rail < 0 && (w.stats.hallHits || 0) >= 1 && !S.hallOpen(w), 'the shut gate turns a ball away from the loading ramp');
@@ -864,12 +883,16 @@ if (S.BANKS.some((b) => b.key === 'warn')) {
   ok(wrong === 0 && five === 1 && w.g.M[2].passed[2] >= 0, 'Power failure: another screen counts nothing; the red one, ten spinner turns, a flag pass it'); }
 { // Re-entry: the last part opens the gate at once; the centrifuge taking the ball passes it
   const w = startMis(at(300, 500), 2, 3); R.mis(w, 2, 'loop'); R.spin(w, 10 * K.SPIN_PER); for (const i of [0, 1, 2]) R.hitBumper(w, S.BEACONS[i]);
-  const open = S.hallOpen(w) || w.g.gateHAt === w.t; w.cfA = S.CF.loadAng; R.catchBall(w);
-  ok(open && w.g.M[2].passed[3] >= 0, 'Re-entry: the loop, the spinner, three beacons open the gate at once; the centrifuge taking the ball passes it'); }
+  const open = S.hallOpen(w) || w.g.gateHAt === w.t;
+  // (junction-organic, 2026-12-11: the way up is the G-lane, so its last part is passed by a ball up the launch channel; it was
+  // the centrifuge taking the ball)
+  if (S.GUP) { w.x = 120; w.y = 600; R.enterRail(w, S.LOOP, 900); for (let i = 0; i < HZ * 5 && w.phase === 'play'; i++) S.stepOnce(w); } else { w.cfA = S.CF.loadAng; R.catchBall(w); }
+  ok(open && w.g.M[2].passed[3] >= 0, 'Re-entry: the loop, the spinner, three beacons open the gate at once; ' + (S.GUP ? 'a ball up the G-lane and the launch channel' : 'the centrifuge taking the ball') + ' passes it'); }
 { // two passed open the hall's gate; the story line
   const w = at(300, 500); const a = S.beatText(w); startMis(w, 2, 0); for (let i = 0; i < 3; i++) R.mis(w, 2, 'loop'); startMis(w, 2, 1); R.mis(w, 2, 'lanes'); for (let i = 0; i < 3; i++) R.mis(w, 2, 'beacons');
   for (let i = 0; i < HZ * (K.DRILL_TRAVEL + K.GATE_DROP + 0.05); i++) { S.stepOnce(w); w.x = 300; w.y = 500; w.vx = w.vy = 0; }
-  ok(a === 'Shoot the simulator' && S.hallOpen(w) && w.notes.some((n) => n.text === 'Centrifuge open') && S.beatText(w) === 'Ride the centrifuge', 'two hall missions open the gate; the story line "' + a + '", then "' + S.beatText(w) + '"'); }
+  // (junction-organic, 2026-12-11: with the G-lane the way up, the note and the story line name it)
+  ok(a === 'Shoot the simulator' && S.hallOpen(w) && w.notes.some((n) => n.text === (S.GUP ? 'The G-lane goes up' : 'Centrifuge open')) && S.beatText(w) === (S.GUP ? 'Up the G-lane' : 'Ride the centrifuge'), 'two hall missions open the gate; the story line "' + a + '", then "' + S.beatText(w) + '"'); }
 
 console.log('balls');
 { const w = S.create({ seed: 5 }); ok(w.g.balls === 3 && K.BALLS === 3, 'a game starts with ' + w.g.balls + ' balls'); }

@@ -62,7 +62,7 @@ import {
 // (2026-12-11) and the pool / hall join: the escape chute's red channel on up into the hall, locked at the chute's top
 // (2026-12-11) and the pad / tanks join: the dome hatch's red chute up the fuel tank's dome, locked at its foot
 // (2026-12-11) and the tanks / capsule join: the feed line's red channel up the riser's top from the diverter, locked at its mouth
-import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule } from './junctions.js?v=18';
+import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule } from './junctions.js?v=19';
 const ACES = 4, HALF_FLOAT = 1016, LINEAR = 1006, NEAREST = 1003;
 
 const ART = { gym: './art/gym.jpg', pool: './art/pool.jpg', sim: './art/sim.jpg', pad: './art/pad.jpg', tanks: './art/tanks.jpg', capsule: './art/capsule.jpg' };
@@ -5807,7 +5807,7 @@ function* createGen(o, CS) {
     // (the hall's rebuild) the kick's line: all lit while a ball flies it (the G-lane's throw, or the unlit centrifuge's), a chase
     // toward the landing while the G-lane is the next shot, dim otherwise
     if (HALLB.kickLamps) { const KL = HALLB.kickLamps, n = KL.length, fly = (w.rail === SIM.LOOP.id && w.rs_ > SIM.LOOP.kickS) || (w.phase === 'thrown' && w.cfLow), head = REDUCED ? -1 : (clock * 1.6) % 1 * (n + 3);
-      KL.forEach((o, k) => { o.tgt = fly ? 1 : part === 'loop' ? (head < 0 ? 0.6 : 0.2 + 0.8 * Math.max(0, 1 - Math.abs(k - head) / 1.5)) : 0.14; }); }
+      KL.forEach((o, k) => { o.tgt = fly ? 1 : part === 'loop' || (part === 'up' && SIM.GUP) ? (head < 0 ? 0.6 : 0.2 + 0.8 * Math.max(0, 1 - Math.abs(k - head) / 1.5)) : 0.14; }); }
     let lit = false;
     for (const o of HALLB.lamps) {
       const was = o.cur; o.cur = REDUCED ? o.tgt : o.cur < o.tgt ? Math.min(o.tgt, o.cur + rdt / 0.06) : Math.max(o.tgt, o.cur - rdt / 0.14);
@@ -10438,7 +10438,8 @@ function* createGen(o, CS) {
     const label = (text, x, y, cap, align, o2) => { hOcc.push(fpLabel(text, x, y - hy0, cap, align)); return label0(text, x, y, cap, align, o2); };
     // ---- the way up: three arrows on the right flipper's shot into the loading ramp's mouth, UP in the lead ----
     // (trio-div: into the centrifuge's floor cup, 30 short of its middle)
-    { const from = [337, 884], tip = CFHOLE ? (() => { const dx = CFHOLE.x - from[0], dy = CFHOLE.y - from[1], d = Math.hypot(dx, dy); return [CFHOLE.x - dx / d * 34, CFHOLE.y - dy / d * 34]; })() : [r0.X[0] - r0.t0[0] * 24, r0.Y[0] - r0.t0[1] * 24], lens = [56, 44, 36], w0 = 26;
+    // (junction-organic, 2026-12-11: with SIM.GUP the way up is the G-lane: the arrows lead into its mouth)
+    { const from = [337, 884], tip = SIM.GUP ? (() => { const L = SIM.LOOP, mx = L.X[0], my = L.Y[0], dx = mx - from[0], dy = my - from[1], d = Math.hypot(dx, dy); return [mx - dx / d * 40, my - dy / d * 40]; })() : CFHOLE ? (() => { const dx = CFHOLE.x - from[0], dy = CFHOLE.y - from[1], d = Math.hypot(dx, dy); return [CFHOLE.x - dx / d * 34, CFHOLE.y - dy / d * 34]; })() : [r0.X[0] - r0.t0[0] * 24, r0.Y[0] - r0.t0[1] * 24], lens = [56, 44, 36], w0 = 26;
       const L = Math.hypot(from[0] - tip[0], from[1] - tip[1]), ux = (tip[0] - from[0]) / L, uy = (tip[1] - from[1]) / L, ang = Math.atan2(uy, ux);
       let back = 0;
       G.neck = (CUE1 ? lens.slice(0, 1) : lens).map((len, j) => { const w = j ? w0 * (0.62 + 0.3 * len / lens[0]) : w0, cx = tip[0] - ux * (back + len / 2), cy = tip[1] - uy * (back + len / 2); back += len + 6;
@@ -10518,7 +10519,7 @@ function* createGen(o, CS) {
       const part = won || !M || M.menu ? '' : st ? st.part : open ? 'up' : 'start';
       if (part === 'up') chaseSet(G, set, live); else for (const o of G.neck) set(o, 0);
       routeSet(set, G.simRoute, part === 'start' || (HPm && part === 'beacons'), HPm && part === 'beacons' ? () => [1, DRILL.amber] : null);
-      routeSet(set, G.loopRoute, part === 'loop' || part === 'spin' || part === 'lanes');
+      routeSet(set, G.loopRoute, part === 'loop' || part === 'spin' || part === 'lanes' || (part === 'up' && !!SIM.GUP));
       if (G.beaRoute) routeSet(set, G.beaRoute, part === 'beacons');
       routeSet(set, G.flagRoute, part === 'flag');
       G.screenR.forEach((R, k) => routeSet(set, R, part === 'screen' && M && M.red === k));
@@ -12068,8 +12069,8 @@ function* createGen(o, CS) {
       if (orbiting && CAPB.wonBall) { const q = CAPB.wonBall(REDUCED ? 3 : clock - CAPB.wonAt); bx = q[0]; by = q[1]; h = q[2]; ballFall.h = h; under = true; }
       // (the capsule rebuild: the docking port's trip under its glass strip while the port holds the ball, CAPB.portRide)
       if (CAPm && CAPB.portRide && w.hold >= 0 && SIM.SAUCERS[w.hold].kind === 'dport') { const q = CAPB.portRide(w.holdT / SIM.K.KICK_HOLD); bx = q[0]; by = q[1]; h = q[2]; under = h < R - 1; ballFall.h = h; }
-      // (junction-organic, hall/pad: the lit throw drawn down the launch chute and into its hatch, JUNC3.ball; draw only)
-      if (JUNC3 && HPm && (w.phase === 'thrown' || w.phase === 'won') && !w.cfLow && g.stage === 0) { const q = JUNC3.ball(w.x, w.y); if (q) { bx = q.x; by = q.y; h = q.h; ballFall.h = h; under = !!q.sink; } }
+      // (junction-organic, hall/pad v2: the ball up the launch channel, into the roof hatch's well and out of sight; JUNC3.ball)
+      if (JUNC3 && HPm && g.stage === 0) { const q = JUNC3.ball(w); if (q) { bx = q.x; by = q.y; h = q.h; ballFall.h = h; under = !!q.sink; } }
       // (junction-organic, pad/tanks: the ball fired from the dome hatch drawn up the red chute and into the manway; draw only)
       if (JUNC4 && w.rail >= 0 && w.rail === SIM.RAMP_E2.id) { const q = JUNC4.ball(w.rs_); if (q) { bx = q.x; by = q.y; h = q.h; ballFall.h = h; under = !!q.sink; } }
       // (junction-organic, tanks/capsule: the ball past the diverter drawn up the red channel, into the manway and under the

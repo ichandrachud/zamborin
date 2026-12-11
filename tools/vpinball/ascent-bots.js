@@ -730,7 +730,8 @@ function wants(w, refill) {
   const goCan = lit && (refill === 'always' ? o2 < K.O2_MAX - 5 : refill === 'low' ? o2 < LOW : false);
   const out = [];
   if (goCan) out.push('can');
-  out.push(r === 2 ? 'load' : 'neck');
+  // (junction-organic, 2026-12-11: with SIM.GUP the hall's way up is the G-lane, a shot like any other room's: 'neck')
+  out.push(r === 2 && !SIM.GUP ? 'load' : 'neck');
   return out;
 }
 function aimerKeys(w, st, aim, sigma, r, refill) {

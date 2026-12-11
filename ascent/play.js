@@ -322,7 +322,8 @@ const SIM = (function () {
     // the loop lets the ball out onto the gallery somewhere between these speeds (2026-12-01: at the ride's own speed, 160-420,
     // it flew over the S I M lanes into the beacons, a lane lit 0.3 times a loop; between these it rolls down through one)
     LOOP_V: [60, 300],
-    GL_THROW: 560,        // (trio-div) the pump-room kicker's throw: the ball's speed along its arc onto the gallery
+    GL_THROW: 560,
+    GUP_V: 420,           // (junction-organic, 2026-12-11) the launch channel's lift: the ball's speed up it, from the G-lane's kicker to the roof hatch        // (trio-div) the pump-room kicker's throw: the ball's speed along its arc onto the gallery
     SIM_LIFT: 260,        // the simulator's chain, up its first stretch into the capsule (2026-12-01)
     SIM_LAUNCH: 900,      // the capsule's launch, from its hold on up the ramp onto the gallery
     SIM_OUT: 600,         // and the most it leaves the doorway at (straight up, between two beacons into the nest)
@@ -2897,6 +2898,19 @@ const SIM = (function () {
   // throw line, from the deck to the roof hatch over the pad's apron (junctions.js buildHallPad). Its plinth's front on the
   // deck, hall-local x, y, left end to right end (both on the roof's edge, y 12). ?jhp=0: today's roof hatch and bar
   const JHP = HP && HP.cfHole && !(typeof location !== 'undefined' && /[?&]jhp=0(&|$)/.test(location.search)) ? { plinth: [[185, 12], [168, 34], [160, 44], [166, 52], [190, 66], [208, 75], [216, 74], [222, 62], [236, 36], [244, 18], [243, 12]] } : null;
+  // (junction-organic, 2026-12-11, the owner's morning note: "3, 4 don't seem dependent on the player and the player has no
+  // control over whether it goes in once open") THE G-LANE IS THE WAY UP. The hall's own lane up the left wall, off the right
+  // flipper (the Centrifuge mission's shot), ends in the pump-room kicker's cup. Shut, the kicker throws the ball over the pump
+  // room onto the gallery, as before (nothing of the room's play changes until it opens). Open (hallOpen), it fires the ball
+  // straight on up THE LAUNCH CHANNEL: one red channel from the cup up over the pump room's roof to the roof hatch on the plinth,
+  // where the stage is won. Miss the lane's mouth, or come up it too weakly, and the ball does not go up. A flat rail with no
+  // walls (it lies over the pump room and the plinth, where no ball rolls). Its points: hall-local x, y, the floor's height (its
+  // first metres low between the lane's walls, so the shut throw passes over the barrier at its mouth; junctions.js draws it).
+  // The centrifuge no longer carries the ball up: its cup always gives the gentle ride (catchLow). ?jhp=0: the lit centrifuge
+  // throws the ball up, as before
+  const GUP = JHP && HP.glane ? rail({ name: 'glaneUp', flat: true, lift: K.GUP_V, fl0: 0, fl1: 1, pts: [[63, 284, 0], [63, 276, 4], [63.5, 264, 12], [64.5, 250, 22],
+    [66, 234, 32], [69, 214, 42], [74, 190, 50], [82, 164, 56], [94, 136, 60], [110, 108, 63], [130, 82, 65], [153, 58, 66], [177, 36, 66], [199, 18, 65],
+    [216, 4, 63], [226, -8, 58], [228, -12, 44], [228, -12, 24]].map(([x, y, z]) => [x, H1(y), z]) }) : null;
   const HALL = {};
   {
     const at = (a) => [300 + HP.faceR * Math.cos(a * Math.PI / 180), H1(352 - HP.faceR * Math.sin(a * Math.PI / 180))];
@@ -3425,7 +3439,7 @@ const SIM = (function () {
       { key: 'centrifuge', name: 'Centrifuge', grade: 1, steps: [{ part: 'loop', n: 3, say: HP.glane ? 'Three G-lane runs' : 'Three loops' }] },
       { key: 'docking', name: 'Docking', grade: 2, steps: [{ part: 'lanes', say: 'Light S, I and M' }, { part: 'beacons', n: 3, clock: K.MIS_CLOCK, say: 'The beacons three times' }] },
       { key: 'power', name: 'Power failure', grade: 3, steps: [{ part: 'screen', say: 'The red screen' }, { part: 'spin', n: 10, say: 'The spinner: crank the backup' }, { part: 'flag', say: 'Knock down a flag: switch over' }] },
-      { key: 'reentry', name: 'Re-entry', grade: 4, clock: K.EXAM_T, steps: [{ part: 'loop', say: HP.glane ? 'The G-lane: the burn' : 'The loop: the burn' }, { part: 'spin', n: 10, say: 'The spinner: the heat shield' }, { part: 'beacons', n: 3, say: 'The beacons: the parachutes' }, { part: 'up', say: HP.cfHole ? 'The centrifuge cup' : 'The loading ramp' }] },
+      { key: 'reentry', name: 'Re-entry', grade: 4, clock: K.EXAM_T, steps: [{ part: 'loop', say: HP.glane ? 'The G-lane: the burn' : 'The loop: the burn' }, { part: 'spin', n: 10, say: 'The spinner: the heat shield' }, { part: 'beacons', n: 3, say: 'The beacons: the parachutes' }, { part: 'up', say: GUP ? 'The G-lane: up to the pad' : HP.cfHole ? 'The centrifuge cup' : 'The loading ramp' }] },
     ],
   };
   // THE FUEL TANKS' (2026-12-02, the 3D plan's revision 2): chosen at the pump. Chill-down the drain valve three times (the
@@ -4373,7 +4387,9 @@ const SIM = (function () {
     if (r.kickS != null && (r === RAMP_T || r.kicker)) { const KN = r.kicker || { cup: 'feedCup', kick: 'feedKick' };
       if (w.feedHold >= 0) {
         w.feedHold += DT; w.rv = 0; w.rs_ = r.kickS; w.railT = 0; const p = railPos(r, w.rs_); w.x = p[0]; w.y = p[1]; w.z = p[2];
-        if (w.feedHold >= K.KICK_HOLD) { w.feedHold = -1; w.feedDone = true; w.rv = r.liftAt(r.kickS + 1); ev(w, 'holeOut'); shot(w, KN.kick); }
+        if (w.feedHold >= K.KICK_HOLD) { w.feedHold = -1; w.feedDone = true;
+          if (GUP && r === LOOP && hallOpen(w)) return glaneUp(w);      // (junction-organic: open, up the launch channel)
+          w.rv = r.liftAt(r.kickS + 1); ev(w, 'holeOut'); shot(w, KN.kick); }
         return;
       }
       if (!w.feedDone && w.rs_ < r.kickS && w.rs_ + w.rv * DT >= r.kickS) {
@@ -4412,6 +4428,8 @@ const SIM = (function () {
     // that). Released at the lip itself, a ball that crawled to the end was put on the floor under the bed's end, and drawn
     // falling through it, 12.9 deep: 644 frames in 12 masher games, tools bt-bots6)
     // (the rebuild's raised channel: out of its top end onto the nose's floor, on as it came, toward the D O C K lanes)
+    // (junction-organic) the launch channel's end, down in the roof hatch: training complete
+    if (GUP && r === GUP) { w.rail = -1; w.x = r.X[r.n - 1]; w.y = r.Y[r.n - 1]; w.z = r.Z[r.n - 1]; w.vx = w.vy = 0; w.wonUp = true; graduate(w); return; }
     if (ORBL && r === ORBL) { const v = Math.max(60, sp); shot(w, 'orbitL'); release(w, r.X[r.n - 1] + r.t1[0] * 2, r.Y[r.n - 1] + r.t1[1] * 2, r.t1[0] * v, r.t1[1] * v, 0); return; }
     if (DOCKR && r === DOCKR) { drampRide(w); const so = Math.max(sp, Math.sqrt(2 / 3 * 1800 * K.R)), e = K.R + 1; release(w, r.X[r.n - 1] + r.t1[0] * e, r.Y[r.n - 1] + r.t1[1] * e, r.t1[0] * so, r.t1[1] * so, 0); return; }
     if (r === TUBE) {
@@ -4615,6 +4633,10 @@ const SIM = (function () {
   const wrapA = (a) => { a = (a + Math.PI) % (2 * Math.PI); if (a < 0) a += 2 * Math.PI; return a - Math.PI; };
   const cupPos = (a) => [CF.hx + Math.cos(a) * CF.A, CF.hy - Math.sin(a) * CF.A];
   const cupNear = (w) => Math.abs(wrapA(w.cfA - CF.loadAng)) <= K.CF_WIN * Math.PI / 180;
+  // (junction-organic, 2026-12-11) THE WAY UP from the hall: the G-lane's kicker fires the ball up the launch channel
+  function glaneUp(w) {
+    enterRail(w, GUP, K.GUP_V); w.stats.loads++; score(w, 25000); note(w, 'Up to the launch pad', 'big'); ev(w, 'holeOut'); ev(w, 'neck'); shot(w, 'neck'); mis(w, 2, 'up');
+  }
   function catchBall(w) {
     w.phase = 'spin'; w.spinT = 0; w.rail = -1; w.stats.loads++; w.cfLow = false;
     score(w, 25000); note(w, 'The centrifuge has you', 'big'); ev(w, 'catch'); shot(w, 'centrifuge'); mis(w, 2, 'up');
@@ -4821,7 +4843,7 @@ const SIM = (function () {
       }
       // THE SIM HALL's centrifuge cup (trio-div): it holds the ball; lit, for the cup (stepHold), resting, a moment
       if (s.kind === 'cfcup') { w.hold = s.i; w.holdT = 0; w.x = s.x; w.y = s.y; w.vx = w.vy = 0; ev(w, 'hole'); score(w, 2500); w.stats.cfHoles = (w.stats.cfHoles || 0) + 1;
-        if (hallOpen(w)) { shot(w, 'cfIn'); note(w, 'Centrifuge cup: hold on', 'big'); } else shot(w, 'cfHole');
+        if (hallOpen(w) && !GUP) { shot(w, 'cfIn'); note(w, 'Centrifuge cup: hold on', 'big'); } else shot(w, 'cfHole');
         return true; }
       // THE CAPSULE's DOCKING PORT (trio-div): it holds the ball a moment, then its kicker fires it up the left orbit (stepHold)
       if (s.kind === 'dport') { w.hold = s.i; w.holdT = 0; w.x = s.x; w.y = s.y; w.vx = w.vy = 0; ev(w, 'hole'); dockPort(w); return true; }
@@ -4904,7 +4926,7 @@ const SIM = (function () {
     stepFlippers(w);
     // the gym's gate has finished dropping: say so, once
     if (g.gateAt >= 0 && !g.gateNoted && w.t >= g.gateAt) { g.gateNoted = true; note(w, 'Gate open', 'big'); ev(w, 'gateOpen'); w.stats.gateT = w.stats.ballTime; }
-    if (g.gateHAt >= 0 && !g.gateHNoted && w.t >= g.gateHAt) { g.gateHNoted = true; note(w, 'Centrifuge open', 'big'); ev(w, 'gateOpen'); w.stats.gateHT = w.stats.ballTime; }
+    if (g.gateHAt >= 0 && !g.gateHNoted && w.t >= g.gateHAt) { g.gateHNoted = true; note(w, GUP ? 'The G-lane goes up' : 'Centrifuge open', 'big'); ev(w, 'gateOpen'); w.stats.gateHT = w.stats.ballTime; }
     if (g.hatchAt >= 0 && !g.hatchNoted && w.t >= g.hatchAt) { g.hatchNoted = true; note(w, g.extra ? 'Hatch open' : 'Hatch open  ·  extra ball lit', 'big'); ev(w, 'gateOpen'); w.stats.hatchT = w.stats.ballTime; }
     if (w.phase === 'ready') {
       if (w.keyP) w.pull = Math.min(1, w.pull + DT / K.PULL_T);
@@ -5028,7 +5050,7 @@ const SIM = (function () {
     const s = SAUCERS[w.hold];
     // (the hall's centrifuge cup, lit: until the arm brings the cup round to it, and the cup has the ball)
     // (the hall's rebuild, 2026-12-09: unlit too, for its gentler ride, catchLow)
-    if (s.kind === 'cfcup') { if (Math.abs(wrapA(w.cfA - CF.loadAng)) < 0.02) { w.hold = -1; if (hallOpen(w)) catchBall(w); else catchLow(w); } return; }
+    if (s.kind === 'cfcup') { if (Math.abs(wrapA(w.cfA - CF.loadAng)) < 0.02) { w.hold = -1; if (hallOpen(w) && !GUP) catchBall(w); else catchLow(w); } return; }
     const hold = s.kind === 'dport' ? K.KICK_HOLD : s.kind === 'can' || s.kind === 'cfcup' ? K.CAN_HOLD : s.kind === 'airlock' ? K.FEED_HOLD : s.kind === 'stack' || s.kind === 'pit' ? (w.g.M[3] && w.g.M[3].menu ? K.MENU_HOLD : s.kind === 'pit' ? K.PIT_HOLD : K.STACK_HOLD) : s.kind === 'hatch' ? (w.hatchUp ? K.HATCH_UP_HOLD : K.HATCH_HOLD) : s.kind === 'valve' || s.kind === 'vent5' ? K.VALVE_HOLD : s.kind === 'rope' ? K.ROPE_HOLD : s.kind === 'locker' ? K.LOCKER_HOLD : w.g.M[s.room].menu ? K.MENU_HOLD : K.SCOOP_HOLD;
     if (w.holdT >= hold) {
       if (s.kind === 'valve') { w.hold = -1; enterRail(w, DRAINL, K.PIPE_V); ev(w, 'holeOut'); return; }
@@ -5152,7 +5174,7 @@ const SIM = (function () {
     if (M && M.run >= 0) return MISSIONS[w.room][M.run].steps[M.step].say;     // (the mission's name is on the line under it)
     if (w.room === 0) return gateOpen(w) ? (CHAN ? 'The left ramp: up into the tank' : GP.div ? 'Climbing ramp: up the rope' : 'Up the climbing ramp') : 'Shoot the running track';
     if (w.room === 1) return hatchOpen(w) ? 'Up the escape chute' : 'Shoot the hoist';
-    return hallOpen(w) ? 'Ride the centrifuge' : 'Shoot the simulator';
+    return hallOpen(w) ? (GUP ? 'Up the G-lane' : 'Ride the centrifuge') : 'Shoot the simulator';
   }
   const roomText = (w) => ROOMS[w.room].name + ', room ' + (STAGES[ROOMS[w.room].stage].rooms.indexOf(w.room) + 1) + ' of 3';
   // THE ENGINES' NEXT TASK (2026-12-02): the drill whose shots the table lights next (AMBER the gauges, then BLUE the arms,
@@ -5181,7 +5203,7 @@ const SIM = (function () {
     DRILLS_T, HATCH_SEG, HATCH_Y, hatchOpen, drillsDoneT, HUNG_BUOY, extraLit, STAGES,
     DRILLS_H, GATE_H, BEACONS, hallOpen, drillsDoneH,
     ROCKET_TOP, ROCKET_DRAIN, RAMP_E, RAMP_T, RAMP_O, RAMPS_R, GATES_R, RCHECKS, R_DRILLS, rocketOpen, drillsDoneR, weight, nextStage, holdBall, heldAt, skipTo,
-    HALL, SIMR, GP, GYM, TRACK, WATCH, VAULT_ID, BAYF, ROPE, CHAN, JPH: !!(TANK && CHAN && HP.hatch), JHP, LADDER, LOCKER, ROPE_K, LAP_K, MEDBALLS, VAULT_IDS, VAULTB, TP, HP, HOIST, FEED, AIRLIFT, DIVE, PIPES, TUBES, TANK, LOOP, GANTRY, SUITB, TANK_FACE, chuteOff, wingDrop, wingFell, E6, POOL_EDGE, sy, MISSIONS, EXAM, RANKS, RANK_PER, misPassed, wayEarned, misStep,
+    HALL, SIMR, GP, GYM, TRACK, WATCH, VAULT_ID, BAYF, ROPE, CHAN, JPH: !!(TANK && CHAN && HP.hatch), JHP, GUP, LADDER, LOCKER, ROPE_K, LAP_K, MEDBALLS, VAULT_IDS, VAULTB, TP, HP, HOIST, FEED, AIRLIFT, DIVE, PIPES, TUBES, TANK, LOOP, GANTRY, SUITB, TANK_FACE, chuteOff, wingDrop, wingFell, E6, POOL_EDGE, sy, MISSIONS, EXAM, RANKS, RANK_PER, misPassed, wayEarned, misStep,
     EP, KIT, MULTS, LVL_PTS, SKILL_GAUGE, VALVES, PUMPS, UMB, THROTTLE, FREE_DROP, GAUGES, VENTS_E, RAMP_F, POSTS, pumpOn, stripLit, ventLit, ventTurn,
     ENG, RAMP_E2, CHUTE_E, STACK_HOLE, loxUp, STACK_UP, PIT_PIPE, HATCH_E, PIT_E,
     FP, TNK, CHUTE_ID, FEED_DOWN, PUMP, SPILLW, DRAINL, VALVE, BOLTS, VENT4, BOTTLES, FRAMES, boltLit, TGAUGES, LEAKS,
@@ -6024,13 +6046,15 @@ function rulesCopy() {
     'Each ball has its own oxygen, and it runs down all the time. Green oxygen canisters refill it, but they are off the way up, and each one rests after use. In the gym, rolling through all three F I T lanes lights its canister again.',
     'You have ' + K.BALLS + ' balls. Miss, and the ball can drop between the flippers into the room below. ' + (SIM.GP.div && K.GYM_KICK === 'gate' ? 'Each ball comes with both of the gym\'s kickbacks; one that saves you shuts its gate until you knock down the pennants (left) or the weight rack (right). ' : '') + 'Past the gym\'s flippers, ' + (SIM.GP.div && K.GYM_KICK === 'gate' ? 'down an outlane whose gate is shut, ' : '') + 'or when its oxygen runs out, the ball is lost: the next one starts at the plunger, and every drill and mission you have passed stays done. A mission still running ends with the ball. Lose them all and the game is over.',
     'The tank has two floors. The gantry across the top is reached by the hoist, a short ramp left of the middle, and by the airlock in the middle, which lifts the ball up its pipe. The air line up the left wall leads to the control booth; the escape chute up the right wall, to the hatch. Off the gantry the ball drops down the dive hole, off the wing or down the ladder. Each outlane\'s kickback is ready as a ball comes up; the suit bank re-arms both. Shoot the hoist, and while it climbs the flipper buttons choose a mission: Suit check, Airlock, Spacewalk repair, or Water rescue, the exam. ' + (SIM.JPH ? 'Pass any two, or the exam, to open the way up: the striped barrier at the top of the escape chute falls, and the chute then carries the ball on up its red channel into the simulator hall. Once it opens it stays open.' : 'Pass any two, or the exam, to open the escape hatch.'),
-    SIM.HP.cfHole   // (trio-div: the hall's model, the G-lane and the centrifuge's cup as a hole in the floor)
+    SIM.GUP   // (junction-organic, 2026-12-11: the G-lane is the way up)
+      ? 'In the simulator hall the way up is the G-lane, the lane up the left wall off the right flipper. Shoot the simulator: while it holds the ball, the flipper buttons choose a mission: Centrifuge, Docking, Power failure, or Re-entry, the exam. Until the way opens, the G-lane throws the ball over the top into the S I M lanes, and a striped barrier stands across the red launch channel above it. Pass any two, or the exam, and the barrier swings up: the next ball up the G-lane goes on up the channel and through the roof. The centrifuge\'s cup, a hole in the floor under the arm, gives the ball a ride onto the gallery.'
+      : SIM.HP.cfHole   // (trio-div: the hall's model, the G-lane and the centrifuge's cup as a hole in the floor)
       ? 'In the simulator hall the way up is the centrifuge\'s cup, a hole in the floor under the arm. Shoot the simulator: while it holds the ball, the flipper buttons choose a mission: Centrifuge, Docking, Power failure, or Re-entry, the exam. The G-lane up the left wall throws the ball over the top into the S I M lanes. Pass any two, or the exam, to light the hole. Then roll the ball into it: it waits there, and the cup comes round and lifts it.'
       : 'In the simulator hall a shutter closes the loading ramp to the centrifuge. Shoot the simulator: while it holds the ball, the flipper buttons choose a mission: Centrifuge, Docking, Power failure, or Re-entry, the exam. The loop on the left carries the ball over the top into the S I M lanes. Pass any two, or the exam, to open the shutter. Then send the ball up the ramp as the centrifuge\'s cup comes round.',
     'A mission tells you its next shot as you go. Grade 1 is one part a number of times. Grade 2 is two parts, the second within ' + K.MIS_CLOCK + ' seconds of the first (in the tank and the capsule, of the ball\'s return to the flippers' + (K.ENG_MIS ? '; on the pad, within ' + K.UMB_MIS + ' seconds' : '') + '). Grade 3 is three or four parts in order. The exam is four parts in order against the clock (' + K.EXAM_T_GYM + ' seconds in the gym, ' + K.EXAM_T_TANK + ' in the tank, ' + K.EXAM_T + ' in the hall' + (K.ENG_MIS ? ', ' + K.EXAM_T_ENG + ' on the pad' : '') + '), and its last part is the way up. Every mission passed gives back oxygen; grade 2 raises the centre post, grade 3 gives an extra ball, and the grades add up to your rank.',
     K.ENG_MIS      // (engines-1 model: the pad's missions)
-      ? 'The centrifuge throws you into the rocket on its pad, the next machine, and your rank is yours to keep. On the pad, shoot the right vent stack or roll the ball into the flame pit in the middle: while it holds the ball, the flipper buttons choose a mission: Pressure check, Umbilicals, Fuel the engines, or the Countdown, the exam. Pass any two, or the Countdown on its own, and the engines light and the rocket lifts off; then the LOX line carries the ball up the skirt to the dome hatch, the way up into the fuel tanks.'
-      : 'The centrifuge throws you into the rocket on its pad, the next machine, and your rank is yours to keep. Each of its three rooms has three drills and a gate. On the pad they light the engines: light the four gauges; hit one umbilical arm, then the other within ' + K.UMB_WIN + ' seconds; and hit a turbopump, then ride the fuel line while it spins, twice. Then the rocket lifts off.',
+      ? (SIM.GUP ? 'The launch channel takes you up' : 'The centrifuge throws you') + ' into the rocket on its pad, the next machine, and your rank is yours to keep. On the pad, shoot the right vent stack or roll the ball into the flame pit in the middle: while it holds the ball, the flipper buttons choose a mission: Pressure check, Umbilicals, Fuel the engines, or the Countdown, the exam. Pass any two, or the Countdown on its own, and the engines light and the rocket lifts off; then the LOX line carries the ball up the skirt to the dome hatch, the way up into the fuel tanks.'
+      : (SIM.GUP ? 'The launch channel takes you up' : 'The centrifuge throws you') + ' into the rocket on its pad, the next machine, and your rank is yours to keep. Each of its three rooms has three drills and a gate. On the pad they light the engines: light the four gauges; hit one umbilical arm, then the other within ' + K.UMB_WIN + ' seconds; and hit a turbopump, then ride the fuel line while it spins, twice. Then the rocket lifts off.',
     'The engines have more to earn as you go. The I G N lanes raise the bumpers. Each ride up the fuel chute climbs its ladder: a jackpot, the centre post, then an extra ball at the canister. The throttle raises your points, and a lit vent gives air. Each new ball starts with both kickbacks, the centre post and ' + K.BALL_SAVE + ' seconds of ball save; knock down a whole umbilical arm to get its kickback back.',
     'In the fuel tanks, shoot the pump: while it holds the ball, the flipper buttons choose a mission: Chill-down, Pressurise, Leak hunt, or Staging, the exam. The sinkhole in the glass over the well takes a soft shot; hit it hard and the ball flies over it. Each gauge bumper goes into the red after ' + K.GAUGE_N + ' hits. One of the three leak targets on the left wall is lit: that one is the leak, and it moves when you find it.',
     'In flight the ball is heavier while the first stage burns. Going up into the capsule is staging: the ball floats for three seconds, and after that it is lighter. Loop the capsule\'s orbit ramp round the window to reach orbit.' + (SIM.DPORT >= 0   // (trio-div: the capsule's model)
@@ -6043,7 +6067,7 @@ function endCopy(kind) {
   const w = world, s = w.stats;
   const where = SIM.ROOMS[s.maxRoom].name.toLowerCase();
   if (kind === 'won' && w.g.stage === 0) return [
-    'The centrifuge threw you up through the roof: you are an astronaut, and that rank is yours to keep. The rocket stands on its pad right above you, three rooms from the ground to orbit.',
+    (SIM.GUP ? 'The launch channel took you up through the roof:' : 'The centrifuge threw you up through the roof:') + ' you are an astronaut, and that rank is yours to keep. The rocket stands on its pad right above you, three rooms from the ground to orbit.',
     'You climbed the gym, the tank and the simulator hall in ' + dur(s.gradT) + '.',
     'Balls lost ' + s.ballsLost + (s.extraBalls ? ', extra balls ' + s.extraBalls : '') + ', canisters used ' + s.cans + ', falls ' + s.falls + '.',
   ];
@@ -6064,7 +6088,7 @@ function endCopy(kind) {
   ];
 }
 function cardText(kind) {
-  if (kind === 'rules') return { title: 'How to play', titles: ['How to play', 'Rules'], sub: world.g.stage === 0 ? 'Climb the training centre and ride the centrifuge.' : 'Fly the rocket from its pad to orbit.', copy: rulesCopy(), cta: 'PLAY' };
+  if (kind === 'rules') return { title: 'How to play', titles: ['How to play', 'Rules'], sub: world.g.stage === 0 ? (SIM.GUP ? 'Climb the training centre to the launch pad.' : 'Climb the training centre and ride the centrifuge.') : 'Fly the rocket from its pad to orbit.', copy: rulesCopy(), cta: 'PLAY' };
   if (kind === 'won' && world.g.stage === 0) return { title: 'Training complete', titles: ['Training complete', 'Graduated'], sub: 'Rank: Astronaut   ·   ' + SIM.fmt(world.g.points) + ' points', copy: endCopy('won'), cta: START_ROOM < 0 ? 'CONTINUE' : 'PLAY AGAIN' };
   if (kind === 'won') return { title: 'In orbit', titles: ['In orbit', 'Orbit'], sub: 'Rank: Pilot   ·   ' + SIM.fmt(world.g.points) + ' points', copy: endCopy('won'), cta: 'PLAY AGAIN' };
   return { title: 'Game over', titles: ['Game over'], sub: 'Height ' + fmtH(hM(world)) + '   ·   ' + SIM.fmt(world.g.points) + ' points', copy: endCopy('over'), cta: 'TRY AGAIN' };
