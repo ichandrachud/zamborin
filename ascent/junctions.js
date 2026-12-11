@@ -9,7 +9,7 @@
 // (play.js GP.border).
 // THE WAY UP is THE LEFT RAMP (play.js CHAN): a channel the ball rolls along, seen whole from the first second, from its
 // mouth left of the climbing ramp up the left wall to the hatch in the landing; then under the pool's floor (glass bubbles
-// over its run) to a flush brass lid over the pool's left sling. LOCKED AT ITS MOUTH: a striped barrier with a padlock, a
+// over its run) to a flush brass lid over the pool's left sling. LOCKED AT ITS MOUTH: a striped barrier (no padlock since 2026-12-11), a
 // red lamp on its post (the room's mission lamps beside it are render3d's GATE lamps). Earned: the barrier falls, the lamp
 // goes green, the chevrons light, the hatch's lid swings open; it stays open.
 import * as T from './assets/three-r186.min.js';
@@ -537,12 +537,6 @@ export function buildGymPool(scene, SIM) {
     const lampM = new T.Mesh(new T.SphereGeometry(9, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), U.lampM); lampM.position.set(-(hw + 3.6), H + 8, 0); base.add(lampM);
     U.lampGl = new T.Mesh(new T.PlaneGeometry(130, 130), M.glow('#FF2A1A', 1)); U.lampGl.position.set(-(hw + 3.6), H + 12, 2); U.lampGl.lookAt(new T.Vector3(-(hw + 3.6), H + 112, 60)); U.lampGl.renderOrder = 7; base.add(U.lampGl);
     const cap = new T.Mesh(new T.CylinderGeometry(9.4, 9.4, 1.6, 20), M.chrome); cap.position.set(-(hw + 3.6), H + 8, 0); base.add(cap);
-    // the padlock, the plainest lock there is: hung on the gate's middle shut; earned, it lies open on the floor beside the mouth
-    const padlock = (open) => { const lk = new T.Group(); const body = new T.Mesh(T.RoundedBoxGeometry ? new T.RoundedBoxGeometry(22, 20, 7, 2, 2.5) : new T.BoxGeometry(22, 20, 7), M.brass); body.castShadow = true; lk.add(body);
-      const kh = new T.Mesh(new T.CylinderGeometry(1.4, 1.4, 0.8, 12), new T.MeshStandardMaterial({ color: 0x2A1E0C })); kh.rotation.x = Math.PI / 2; kh.position.set(0, -1.5, 3.2); lk.add(kh);
-      const sh = new T.Mesh(new T.TorusGeometry(7, 2.2, 10, 24, Math.PI), M.chrome); sh.position.y = open ? 15 : 10; lk.add(sh); return lk; };
-    U.lockShut = padlock(false); U.lockShut.position.set(0, H - 14, 6); gate.add(U.lockShut);
-    U.lockOpen = padlock(true); U.lockOpen.position.set(hw + 16, 3.5, -10); U.lockOpen.rotation.x = -Math.PI / 2; base.add(U.lockOpen);
     // the shot's arrow, an insert in the floor in front of the mouth pointing into it (red shut, green open, glowing)
     { const ag = new T.BufferGeometry(); ag.setAttribute('position', new T.Float32BufferAttribute([0, 0, -16, -13, 0, 12, 13, 0, 12], 3)); ag.setIndex([0, 1, 2]); ag.computeVertexNormals();
       U.arrowM = new T.MeshBasicMaterial({ color: col('#FF3B22'), toneMapped: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
@@ -657,7 +651,6 @@ export function buildGymPool(scene, SIM) {
     if (way !== lastWay) { lastWay = way;
       const on = way > 0, full = way >= 1;
       U.gate.rotation.x = lerp(-48, 88, way) * D2R;
-      U.lockShut.visible = way < 0.5; U.lockOpen.visible = way >= 0.5;
       const lc = on ? '#3EE07A' : '#FF2A1A'; U.lampM.color.set(lc); U.lampGl.material.color.set(lc);
       U.arrowM.color.set(on ? '#3EE07A' : '#FF3B22'); U.arrowGl.material.color.set(on ? '#3EE07A' : '#FF3B22');
       U.hatchHinge.rotation.x = -way * 112 * D2R;
@@ -687,7 +680,7 @@ export function buildGymPool(scene, SIM) {
 // right column, over the join to a hatch on a steel landing under the hall's right kickback, then under the hall's floor
 // (brass-rimmed glass bubbles over its run) to the porthole over the hall's right inlane, whose flush lid springs up as the
 // ball comes through. LOCKED AT ITS MOUTH (the chute's top: shut, play.js turns the ball out onto the gantry there, as it
-// always has): a striped barrier with a padlock and a red lamp, the room's three mission lamps beside it (render3d's
+// always has): a striped barrier and a red lamp, the room's three mission lamps beside it (render3d's
 // TANK_HATCH lamps). Earned (hatchOpen): the barrier falls, the lamp turns green, the chevrons and bubbles light, the hatch's
 // lid swings open; it stays open.
 export const DPH = {
@@ -832,8 +825,8 @@ export function buildPoolHall(scene, SIM) {
       const m = new T.Mesh(cg, U.chevOff); m.rotation.x = -Math.PI / 2; m.rotation.z = -a; m.position.set(WX(p[0]), p[2] + 0.6, WZ(p[1])); m.renderOrder = 4; G.add(m);
       const gl = new T.Mesh(new T.PlaneGeometry(24, 24), M.glow('#FFD27A', 0)); gl.rotation.x = -Math.PI / 2; gl.position.set(WX(p[0]), p[2] + 1.2, WZ(p[1])); gl.renderOrder = 6; G.add(gl);
       U.chev.push({ m, gl }); } }
-  // THE LOCK at the mouth (the chute's top): the gym's barrier, padlock and lamp, standing across the channel
-  // (taller than the gym's, its board and padlock larger, the lamp bigger: the first cold reader did not see it at the table's edge)
+  // THE LOCK at the mouth (the chute's top): the gym's barrier and lamp, standing across the channel
+  // (taller than the gym's, its board larger, the lamp bigger: the first cold reader did not see it at the table's edge)
   { const p = SIM.railPos(R, 9), [tx, ty] = [R.t0[0], R.t0[1]], a = Math.atan2(ty, tx), H = 46, hw = HW;
     const base = new T.Group(); base.position.set(WX(p[0]), p[2], WZ(p[1])); base.rotation.y = -a - Math.PI / 2; G.add(base);
     const gate = new T.Group(); base.add(gate); gate.scale.setScalar(1.2); U.gate = gate;
@@ -846,16 +839,10 @@ export function buildPoolHall(scene, SIM) {
     const foot = new T.Mesh(new T.CylinderGeometry(1.6, 1.6, span, 12), M.chrome); foot.rotation.z = Math.PI / 2; foot.position.y = 1.2; gate.add(foot);
     for (const sd of [-1, 1]) { const po = new T.Mesh(new T.CylinderGeometry(2.4, 2.8, H + 8, 14), M.chrome); po.position.set(sd * (hw + 3.6), (H + 8) / 2, 0); po.castShadow = true; base.add(po); }
     U.lampM = new T.MeshBasicMaterial({ color: col('#FF2A1A'), toneMapped: false });
-    const lampM = new T.Mesh(new T.SphereGeometry(11, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), U.lampM); lampM.position.set(hw + 3.6, H + 8, 0); base.add(lampM);      // (on the right post: on the left it hid the padlock, cold reader 2)
+    const lampM = new T.Mesh(new T.SphereGeometry(11, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), U.lampM); lampM.position.set(hw + 3.6, H + 8, 0); base.add(lampM);      // (on the right post: on the left its glow hid the board, cold reader 2)
     U.lampGl = new T.Mesh(new T.PlaneGeometry(90, 90), M.glow('#FF2A1A', 0.75)); U.lampGl.position.set(hw + 3.6, H + 12, 2); U.lampGl.lookAt(new T.Vector3(hw + 3.6, H + 112, 60)); U.lampGl.renderOrder = 7; base.add(U.lampGl);
     const cap = new T.Mesh(new T.CylinderGeometry(11.4, 11.4, 1.6, 20), M.chrome); cap.position.set(hw + 3.6, H + 8, 0); base.add(cap);
-    // (the barrier in black and yellow and a steel padlock: red and white and brass on the red channel did not read, cold reader 2)
-    const padlock = (open) => { const lk = new T.Group(); const body = new T.Mesh(T.RoundedBoxGeometry ? new T.RoundedBoxGeometry(19, 17, 7, 2, 2.5) : new T.BoxGeometry(19, 17, 7), P0(M, '#9AA3AE', { roughness: 0.25, metalness: 0.85 })); body.castShadow = true; lk.add(body);
-      const kh = new T.Mesh(new T.CylinderGeometry(1.4, 1.4, 0.8, 12), new T.MeshStandardMaterial({ color: 0x2A1E0C })); kh.rotation.x = Math.PI / 2; kh.position.set(0, -1.5, 3.2); lk.add(kh);
-      const sh = new T.Mesh(new T.TorusGeometry(6.4, 2.2, 10, 24, Math.PI), M.chrome); sh.position.y = open ? 13 : 8.5; lk.add(sh); return lk; };
-    // (the padlock hangs on the barrier's face toward the player, who looks up the channel from the chute)
-    U.lockShut = padlock(false); U.lockShut.position.set(0, H - 19, 7); gate.add(U.lockShut);
-    U.lockOpen = padlock(true); U.lockOpen.position.set(-(hw + 13), 3.5, 8); U.lockOpen.rotation.x = -Math.PI / 2; base.add(U.lockOpen); U.lockOpen.visible = false;
+    // (the barrier in black and yellow (the padlock went 2026-12-11, the owner: a gate need only look shut): red and white and brass on the red channel did not read, cold reader 2)
   }
   // 8. THE LANDING AND ITS HATCH at the channel's top (the hall's: riveted steel, a hazard band, a brass ring round the well)
   { const L = DPH.landing, out = closedCurve(L.pts, 64), Hc = DPH.hatch, H = L.h;
@@ -895,7 +882,6 @@ export function buildPoolHall(scene, SIM) {
     way = Math.max(0, Math.min(1, way));
     if (way !== lastWay) { lastWay = way; const on = way > 0, full = way >= 1;
       U.gate.rotation.x = lerp(-40, 88, way) * D2R;
-      U.lockShut.visible = way < 0.5; U.lockOpen.visible = way >= 0.5;
       const lc = on ? '#3EE07A' : '#FF2A1A'; U.lampM.color.set(lc); U.lampGl.material.color.set(lc);
       U.wellM.color.set(on ? '#7FE8F0' : '#070A10'); if (on) U.wellM.color.multiplyScalar(0.3 + 0.8 * way);
       U.floorM.color.set(on ? '#C8FBFF' : '#070A10'); if (on) U.floorM.color.multiplyScalar(0.4 + 0.9 * way);
@@ -921,7 +907,7 @@ export function buildPoolHall(scene, SIM) {
 // THE WAY UP is THE LAUNCH CHUTE, on the line the centrifuge throws along (play.js stepSpin, 160 degrees): one red chute on a
 // navy plinth on the deck (its front play.js JHP.plinth, a wall), its mouth flared toward the centrifuge, a cream floor with
 // chevrons, running up into the roof hatch over the pad's dead apron. Seen whole from the first second.
-// LOCKED AT ITS MOUTH: a black-and-yellow boom with a steel padlock and a red lamp; the hall's three mission lamps beside it on
+// LOCKED AT ITS MOUTH: a black-and-yellow boom and a red lamp; the hall's three mission lamps beside it on
 // the deck. Shut, the centrifuge never throws toward it (the gentle ride, catchLow, lands on the deck at (404, 52)), so play
 // does not change. Earned (hallOpen): the boom swings up, the lamp goes green, the chevrons and the hatch's well light; it
 // stays open. The lit throw is drawn dropping into the chute's mouth and running up it into the hatch (ball()).
@@ -1101,7 +1087,7 @@ export function buildHallPad(scene, SIM, o) {
     const fl = new T.Mesh(new T.CircleGeometry(W0.r - 0.2, 44), U.floorM); fl.rotation.x = -Math.PI / 2; fl.position.set(WX(W0.x), H - W0.depth, WZ(W0.y)); G.add(fl);
     U.hglow = new T.Mesh(new T.PlaneGeometry(W0.R * 2.4, W0.R * 2.4), M.glow('#9FD8FF', 0)); U.hglow.rotation.x = -Math.PI / 2; U.hglow.position.set(WX(W0.x), H + 3, WZ(W0.y)); U.hglow.renderOrder = 6; G.add(U.hglow);
     for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2 + 0.3; U.bulbs.push(alamp(G, M, W0.x + Math.cos(a) * (W0.r + 2.6), W0.y + Math.sin(a) * (W0.r + 2.6), H + 1.6, 2.2)); } }
-  // 11. THE LOCK at the chute's mouth: the barrier across it (black and yellow, a steel padlock on its face), a red lamp on its
+  // 11. THE LOCK at the chute's mouth: the barrier across it (black and yellow, its board leaning back to the eye), a red lamp on its
   // right post; the hall's three mission lamps on the deck beside the mouth
   { const s0 = 3, p = C.at(s0), r0 = { f: C.floor(p[1]) }, [wl, wr] = C.wid(p[1]), a = Math.atan2(C.d[1], C.d[0]), H = 30, span = wl + wr + 2 * DHP.wall;
     const off = (wr - wl) / 2, bx = p[0] + C.n[0] * off, by = p[1] + C.n[1] * off;
@@ -1116,16 +1102,11 @@ export function buildHallPad(scene, SIM, o) {
     for (const sd of [-1, 1]) { const po = new T.Mesh(new T.CylinderGeometry(2.4, 2.8, H + 8, 14), M.chrome); po.position.set(sd * (span / 2 + 2.5), (H + 8) / 2, 0); po.castShadow = true; base.add(po); }
     U.lampM = new T.MeshBasicMaterial({ color: col('#FF2A1A'), toneMapped: false });
     // the red lamp: a big insert in the deck just before the mouth, flush (a ball rolls over it). On the barrier's post (118
-    // up) the phone drew it over the chute; on a post on the plinth the padlock hid it
+    // up) the phone drew it over the chute; on a post on the plinth the board hid it
     { const L = DHP.lamp, lg = new T.Group(); lg.position.set(WX(L[0]), DK, WZ(L[1])); G.add(lg);
       const rim = new T.Mesh(new T.TorusGeometry(L[2] + 1, 1.3, 10, 40), M.chrome); rim.rotation.x = Math.PI / 2; rim.position.y = 0.5; lg.add(rim);
       const lm = new T.Mesh(new T.SphereGeometry(L[2], 28, 10, 0, Math.PI * 2, 0, Math.PI / 2), U.lampM); lm.scale.y = 0.22; lg.add(lm);
       U.lampGl = new T.Mesh(new T.PlaneGeometry(L[2] * 6, L[2] * 6), M.glow('#FF2A1A', 0.75)); U.lampGl.position.y = 3; U.lampGl.rotation.x = -Math.PI / 2; U.lampGl.renderOrder = 7; lg.add(U.lampGl); }
-    const padlock = (open) => { const lk = new T.Group(); const body = new T.Mesh(T.RoundedBoxGeometry ? new T.RoundedBoxGeometry(19, 17, 7, 2, 2.5) : new T.BoxGeometry(19, 17, 7), P0(M, '#9AA3AE', { roughness: 0.25, metalness: 0.85 })); body.castShadow = true; lk.add(body);
-      const kh = new T.Mesh(new T.CylinderGeometry(1.4, 1.4, 0.8, 12), new T.MeshStandardMaterial({ color: 0x2A1E0C })); kh.rotation.x = Math.PI / 2; kh.position.set(0, -1.5, 3.2); lk.add(kh);
-      const sh = new T.Mesh(new T.TorusGeometry(6.4, 2.2, 10, 24, Math.PI), M.chrome); sh.position.y = open ? 13 : 8.5; lk.add(sh); return lk; };
-    U.lockShut = padlock(false); U.lockShut.scale.setScalar(1.8); U.lockShut.rotation.x = DHP.lean; U.lockShut.position.set(0, H - 13 - 7.6 * Math.sin(DHP.lean), 0.5 + 7.6 * Math.cos(DHP.lean)); gate.add(U.lockShut);
-    U.lockOpen = padlock(true); U.lockOpen.position.set(-(span / 2 + 10), 3.5, 8); U.lockOpen.rotation.x = -Math.PI / 2; base.add(U.lockOpen); U.lockOpen.visible = false;
     U.mis = DHP.lamps.map(([x, y]) => alamp(G, M, x, y, DK + 0.3, 5.2)); }
   // 12. THE ARRIVAL's chevrons on the pad's dead apron, pointing from the hatch to the left flipper
   { const [p0, , p2] = DHP.arrive, a = Math.atan2(p2[1] - p0[1], p2[0] - p0[0]);
@@ -1145,7 +1126,6 @@ export function buildHallPad(scene, SIM, o) {
     if (key === lastKey) return; lastKey = key;
     const on = way > 0, full = way >= 1;
     U.gate.rotation.z = lerp(0, 82, ss(0, 1, way)) * D2R;
-    U.lockShut.visible = way < 0.5; U.lockOpen.visible = way >= 0.5;
     const lc = on ? '#3EE07A' : '#FF2A1A'; U.lampM.color.set(lc); U.lampGl.material.color.set(lc);
     const flash = k > 0 ? Math.sin(k * Math.PI) : 0;
     U.wellM.color.set(on ? '#9FD8FF' : '#070A10'); if (on) U.wellM.color.multiplyScalar(0.3 + 0.7 * way + 0.6 * flash);
@@ -1183,7 +1163,7 @@ function P0(M, hex, o) { return M.P(hex, o); }
 // RAMP_E2's own line, from the kicker to the manway on the crest, then glass bubbles over the run under the tanks' floor to the
 // way-in hatch. Seen whole from the first second.
 // LOCKED AT ITS FOOT, where the shut kicker already turns the ball back (it pays and kicks it out right, over the lanes): a
-// black-and-yellow boom with a padlock across the chute's mouth, a red lamp on the dome beside it, the pad's three mission
+// black-and-yellow boom across the chute's mouth, a red lamp on the dome beside it, the pad's three mission
 // lamps beside that. Through the ignition (K.IGNITE_T) the lamp flashes amber; at liftoff the boom swings up as the hatch's
 // fork turns (K.FORK_T), the lamp goes green, the chevrons, the manway and the bubbles light. It stays open (the rocket has
 // lifted off). THE ARRIVAL in the fuel tanks: the bubbles chase the ball under the floor, and three chevrons on the inlane
@@ -1280,7 +1260,7 @@ export function buildPadTanks(scene, SIM, o) {
     U.hglow = new T.Mesh(new T.PlaneGeometry(MR.R * 2.4, MR.R * 2.4), M.glow('#FF2A1A', 0.3)); U.hglow.rotation.x = -Math.PI / 2; U.hglow.position.set(WX(x), Hm + 3, WZ(y)); U.hglow.renderOrder = 6; G.add(U.hglow);
     for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2 + 0.3; U.bulbs.push(alamp(G, M, x + Math.cos(a) * (MR.r + 3), y + Math.sin(a) * (MR.r + 3), Hm + 1.6, 2.2)); } }
   // 4. THE LOCK at the chute's mouth, over the dome's rim: the boom (hinged at its left post, it swings up), a board in black and
-  // yellow leaning back toward the player with a steel padlock on it; posts on the dome either side
+  // yellow leaning back toward the player; posts on the dome either side
   { const s0 = sA + 5, p = SIM.railPos(r, s0), [tx, ty] = tanAt(s0), f = floorAt(s0), a = Math.atan2(ty, tx), H = 28, span = 2 * (wiAt(s0) + C.wall);
     const base = new T.Group(); base.position.set(WX(p[0]), f, WZ(p[1])); base.rotation.y = -a - Math.PI / 2; G.add(base);
     const hinge = new T.Group(); hinge.position.x = -span / 2; base.add(hinge); const gate = new T.Group(); gate.position.x = span / 2; hinge.add(gate); U.gate = hinge;
@@ -1290,11 +1270,7 @@ export function buildPadTanks(scene, SIM, o) {
     for (let k = 0; k < nb; k++) { const x = -span / 2 + span * (k + 0.5) / nb, b = new T.Mesh(new T.CylinderGeometry(1.8, 1.8, H, 10), M.chrome); b.position.set(x, H / 2, 0); b.castShadow = true; gate.add(b); }
     const lean = -0.55, bd = new T.Mesh(new T.BoxGeometry(span, 22, 2.4), [M.chrome, M.chrome, M.chrome, M.chrome, hzYK, hzYK]); bd.position.set(0, H - 11, 0.5); bd.rotation.x = lean; bd.castShadow = true; gate.add(bd);
     for (const sd of [-1, 1]) { const po = new T.Mesh(new T.CylinderGeometry(2.4, 2.8, H + 16, 14), M.chrome); po.position.set(sd * (span / 2 + 2.5), (H + 16) / 2 - 8, 0); po.castShadow = true; base.add(po); }
-    const padlock = (open) => { const lk = new T.Group(); const body = new T.Mesh(T.RoundedBoxGeometry ? new T.RoundedBoxGeometry(19, 17, 7, 2, 2.5) : new T.BoxGeometry(19, 17, 7), P0(M, '#9AA3AE', { roughness: 0.25, metalness: 0.85 })); body.castShadow = true; lk.add(body);
-      const kh = new T.Mesh(new T.CylinderGeometry(1.4, 1.4, 0.8, 12), new T.MeshStandardMaterial({ color: 0x2A1E0C })); kh.rotation.x = Math.PI / 2; kh.position.set(0, -1.5, 3.2); lk.add(kh);
-      const sh = new T.Mesh(new T.TorusGeometry(6.4, 2.2, 10, 24, Math.PI), M.chrome); sh.position.y = open ? 13 : 8.5; lk.add(sh); return lk; };
-    U.lockShut = padlock(false); U.lockShut.scale.setScalar(1.6); U.lockShut.rotation.x = lean; U.lockShut.position.set(0, H - 11 - 7 * Math.sin(lean), 0.5 + 7 * Math.cos(lean)); gate.add(U.lockShut);
-    U.lockOpen = padlock(true); U.lockOpen.position.set(span / 2 + 12, 4, 6); U.lockOpen.rotation.x = -0.9; base.add(U.lockOpen); U.lockOpen.visible = false; }
+    }
   // 5. THE LAMP and the pad's three MISSION LAMPS on the dome right of the chute's foot (domed lenses in chrome rims, set into
   // the dome's skin along its normal)
   const domeLamp = (x, y, rr, glowK) => { const grp = onDome(new T.Group(), x, y, 0.3); const mat = new T.MeshBasicMaterial({ color: 0x000000, toneMapped: false });
@@ -1378,7 +1354,6 @@ export function buildPadTanks(scene, SIM, o) {
     if (key === lastKey) return; lastKey = key;
     const on = way > 0, full = way >= 1;
     U.gate.rotation.z = lerp(0, 82, ss(0, 1, way)) * D2R;
-    U.lockShut.visible = way < 0.5; U.lockOpen.visible = way >= 0.5;
     U.lamp.set(on ? '#3EE07A' : ign ? '#FFB020' : '#FF2A1A', on || !ign || blink, 0.7);
     U.mis.forEach((m, i) => m.set(full ? '#3EE07A' : '#FFB43C', full || !!lamps[i], 0.5));
     U.wellM.color.set(on ? '#9FD8FF' : '#070A10'); if (on) U.wellM.color.multiplyScalar(0.3 + 0.7 * way);
@@ -1413,9 +1388,9 @@ export function buildPadTanks(scene, SIM, o) {
 // top in ONE RED CHANNEL (open, chrome-rolled walls, chevrons on its floor) over the join to a MANWAY on the capsule's apron, then
 // glass bubbles over the run under the capsule's floor to its smoked glass strip (render3d's) and the staging hatch.
 // LOCKED AT ITS MOUTH, over the port, where the diverter already turns the shut ball out into the drop shaft: a
-// black-and-yellow boom with a padlock facing the player; the lamp on the drop shaft's cap is the lock lamp (red while shut,
+// black-and-yellow boom facing the player; the lamp on the drop shaft's cap is the lock lamp (red while shut,
 // green once armed). The staging lamps at the riser's foot stay the missions' lamps, well apart from it. Armed: the boom swings
-// up, the padlock hangs open, the chevrons, the manway and the bubbles light; it stays open (the separation stays armed).
+// up, the chevrons, the manway and the bubbles light; it stays open (the separation stays armed).
 // THE ARRIVAL in the capsule: render3d's staging hatch (its lid opens, its lamps); three rings of light run out from its rim
 // across the medallion as the ball comes up out of it, and fade (draw only; nothing there at rest).
 export const DTC = {
@@ -1498,7 +1473,7 @@ export function buildTanksCapsule(scene, SIM, o) {
     U.hglow = new T.Mesh(new T.PlaneGeometry(MR.R * 2.4, MR.R * 2.4), M.glow('#FF2A1A', 0.3)); U.hglow.rotation.x = -Math.PI / 2; U.hglow.position.set(WX(x), Hm + 3, WZ(y)); U.hglow.renderOrder = 6; G.add(U.hglow);
     for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2 + 0.3; U.bulbs.push(alamp(G, M, x + Math.cos(a) * (MR.r + 3), y + Math.sin(a) * (MR.r + 3), Hm + 1.6, 2.2)); } }
   // 3. THE LOCK over the port: the boom (hinged at its left post, it swings up), a board in black and yellow leaning back toward
-  // the player with a steel padlock on it; posts either side on the riser's top
+  // the player; posts either side on the riser's top
   { const sL = fork + DTC.lockS, p = SIM.railPos(r, sL), [tx, ty] = tanAt(sL), f = floorAt(sL), a = Math.atan2(ty, tx), H = 26, span = 2 * (wiAt(sL) + C.wall);
     const base = new T.Group(); base.position.set(WX(p[0]), f, WZ(p[1])); base.rotation.y = -a - Math.PI / 2; G.add(base);
     const hinge = new T.Group(); hinge.position.x = -span / 2; base.add(hinge); const gate = new T.Group(); gate.position.x = span / 2; hinge.add(gate); U.gate = hinge;
@@ -1507,11 +1482,7 @@ export function buildTanksCapsule(scene, SIM, o) {
     const nb = 5; for (let k = 0; k < nb; k++) { const x = -span / 2 + span * (k + 0.5) / nb, b = new T.Mesh(new T.CylinderGeometry(1.6, 1.6, H, 10), M.chrome); b.position.set(x, H / 2, 0); b.castShadow = true; gate.add(b); }
     const lean = -0.7, bd = new T.Mesh(new T.BoxGeometry(span, 20, 2.4), [M.chrome, M.chrome, M.chrome, M.chrome, hzYK, hzYK]); bd.position.set(0, H - 10, 0.5); bd.rotation.x = lean; bd.castShadow = true; gate.add(bd);
     for (const sd of [-1, 1]) { const po = new T.Mesh(new T.CylinderGeometry(2.4, 2.8, H + 14, 14), M.chrome); po.position.set(sd * (span / 2 + 1.5), (H + 14) / 2 - 7, 0); po.castShadow = true; base.add(po); }
-    const padlock = (open) => { const lk = new T.Group(); const body = new T.Mesh(T.RoundedBoxGeometry ? new T.RoundedBoxGeometry(19, 17, 7, 2, 2.5) : new T.BoxGeometry(19, 17, 7), P0(M, '#9AA3AE', { roughness: 0.25, metalness: 0.85 })); body.castShadow = true; lk.add(body);
-      const kh = new T.Mesh(new T.CylinderGeometry(1.4, 1.4, 0.8, 12), new T.MeshStandardMaterial({ color: 0x2A1E0C })); kh.rotation.x = Math.PI / 2; kh.position.set(0, -1.5, 3.2); lk.add(kh);
-      const sh = new T.Mesh(new T.TorusGeometry(6.4, 2.2, 10, 24, Math.PI), M.chrome); sh.position.y = open ? 13 : 8.5; lk.add(sh); return lk; };
-    U.lockShut = padlock(false); U.lockShut.scale.setScalar(1.5); U.lockShut.rotation.x = lean; U.lockShut.position.set(0, H - 10 - 7 * Math.sin(lean), 0.5 + 7 * Math.cos(lean)); gate.add(U.lockShut);
-    U.lockOpen = padlock(true); U.lockOpen.position.set(span / 2 + 10, 4, 6); U.lockOpen.rotation.x = -0.9; base.add(U.lockOpen); U.lockOpen.visible = false; }
+    }
   // 4. THE FLOOR EDGE: the fuel deck's copper plate over the slab, in tongues onto the capsule's flipper houses, a gold bullnose on
   // its edge
   { const out = closedCurve(DTC.copper, 220); const cT = canvas(128, 128, copperTex, true); cT.repeat.set(1 / 40, 1 / 40);
@@ -1583,7 +1554,6 @@ export function buildTanksCapsule(scene, SIM, o) {
     const key = way.toFixed(3) + '|' + (riding ? Math.round(w.rs_) : '') + '|' + (ak >= 0 ? ak.toFixed(2) : '');
     if (key === lastKey) return; lastKey = key;
     U.gate.rotation.z = lerp(0, 82, ss(0, 1, way)) * D2R;
-    U.lockShut.visible = way < 0.5; U.lockOpen.visible = way >= 0.5;
     U.wellM.color.set(on ? '#9FD8FF' : '#070A10'); if (on) U.wellM.color.multiplyScalar(0.3 + 0.7 * way);
     U.floorM.color.set(on ? '#E4F6FF' : '#070A10'); if (on) U.floorM.color.multiplyScalar(0.4 + 0.8 * way);
     U.hglow.material.color.set(on ? '#9FD8FF' : '#FF2A1A'); U.hglow.material.opacity = on ? 0.45 * way : 0.3;
