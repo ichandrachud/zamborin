@@ -62,7 +62,7 @@ import {
 // (2026-12-11) and the pool / hall join: the escape chute's red channel on up into the hall, locked at the chute's top
 // (2026-12-11) and the pad / tanks join: the dome hatch's red chute up the fuel tank's dome, locked at its foot
 // (2026-12-11) and the tanks / capsule join: the feed line's red channel up the riser's top from the diverter, locked at its mouth
-import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule } from './junctions.js?v=22';
+import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule } from './junctions.js?v=23';
 const ACES = 4, HALF_FLOAT = 1016, LINEAR = 1006, NEAREST = 1003;
 
 const ART = { gym: './art/gym.jpg', pool: './art/pool.jpg', sim: './art/sim.jpg', pad: './art/pad.jpg', tanks: './art/tanks.jpg', capsule: './art/capsule.jpg' };
@@ -5442,11 +5442,15 @@ function* createGen(o, CS) {
     // ======== THE PUMP ROOM: the block that closes the top-left corner, under the loop's wire; pipes and vents on its roof ========
     {
       const PH = HALL_PUMP_H;
-      fp(NV.dk, PUMP, 0, PH, 2.5);
-      castShadow((c) => { c.beginPath(); PUMP.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, PH, 0.55, null, H2(150));
+      // (v3: with the launch channel, the block stops at its right wall's foot: its left part stood up through the channel's
+      // floor between the cup and the climb, a dark wall across the way up)
+      const PUMPD = SIM.GUP ? [[94, 12], [165, 12], [170, 110], [170, 168], [152, 198], [122, 220], [94, 235]] : PUMP;
+      fp(NV.dk, PUMPD, 0, PH, 2.5);
+      castShadow((c) => { c.beginPath(); PUMPD.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, PH, 0.55, null, H2(150));
       const pipeRed = std({ color: 0xA8382C, roughness: 0.4, metalness: 0.4 }), steel = std({ color: 0x9AA6AE, roughness: 0.28, metalness: 0.85 });
-      for (const [x, m] of [[54, pipeRed], [66, steel], [78, pipeRed]]) tube(m, [[x, H2(16), PH + 4.5], [x, H2(190), PH + 4.5], [x - 2, H2(206), PH + 4.2], [x - 4, H2(226), PH + 3.6]], 4, 12);
-      for (let y = 36; y <= 186; y += 50) box(NV.lt, 38, 2, 7, 66, H2(y), PH + 1);
+      // (v3: not under the launch channel, which runs over the pump room's roof on that line; their ends poked out of its floor)
+      if (!SIM.GUP) for (const [x, m] of [[54, pipeRed], [66, steel], [78, pipeRed]]) tube(m, [[x, H2(16), PH + 4.5], [x, H2(190), PH + 4.5], [x - 2, H2(206), PH + 4.2], [x - 4, H2(226), PH + 3.6]], 4, 12);
+      if (!SIM.GUP) for (let y = 36; y <= 186; y += 50) box(NV.lt, 38, 2, 7, 66, H2(y), PH + 1);
       for (const [x, y] of [[124, 52], [124, 112]]) { box(NV.md, 30, 6, 40, x, H2(y), PH + 3); for (let k = -2; k <= 2; k++) box(M.gun, 24, 1, 3, x, H2(y + k * 7), PH + 6.4); }
       inv('guide', 100, H2(120), 'pump room');
     }
@@ -5513,11 +5517,14 @@ function* createGen(o, CS) {
       const rbProf = (hw, y0, y1, rr) => { const o = [[hw, y0]]; for (let k = 0; k <= 4; k++) { const a = k / 4 * Math.PI / 2; o.push([hw - rr + Math.cos(a) * rr, y1 - rr + Math.sin(a) * rr]); } for (let k = 0; k <= 4; k++) { const a = Math.PI / 2 + k / 4 * Math.PI / 2; o.push([-hw + rr + Math.cos(a) * rr, y1 - rr + Math.sin(a) * rr]); } o.push([-hw, y0]); return o; };
       const BRASS = std({ color: 0xE8B04C, roughness: 0.3, metalness: 0.75 });
       const dens = (U) => { const o = []; for (let i = 0; i < U.length; i++) { const a = U[i]; o.push(a); if (i < U.length - 1) { const b = U[i + 1], d = Math.hypot(b[0] - a[0], b[1] - a[1]), k = Math.ceil(d / 3); for (let j = 1; j < k; j++) o.push([a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k]); } } return o; };
+      // (junction-organic v3, 2026-12-11: with SIM.GUP the lane's walls carry straight on as the launch channel's (junctions.js):
+      // no cap round the cup, the two walls each end at the cup's middle)
       const Ur = dens(GLANE.L.concat(GLANE.cap.slice(1, -1)).concat(GLANE.R.slice().reverse()));
-      { const g = new GB(); sweepFaces(g, Ur, () => rbProf(HW, 0, ZT, 2.5), { smooth: true }); lput(WAL, g.geo()); }
+      const Us = SIM.GUP ? [dens(GLANE.L), dens(GLANE.R)] : [Ur];
+      for (const U1 of Us) { const g = new GB(); sweepFaces(g, U1, () => rbProf(HW, 0, ZT, 2.5), { smooth: true }); lput(WAL, g.geo()); }
       // (a light band along its top, an edge made of value: without it the red wall read as a hose from the flippers. Amber,
       // the hall's lamp colour: cream, as first, was 1.7% of the room's parts and all of it beige)
-      { const g = new GB(); sweepFaces(g, Ur, () => boxProf(2.2, ZT - 0.4, ZT + 0.5)); lput(std({ color: 0xF0B04A, roughness: 0.32, metalness: 0.15 }), g.geo()); }
+      for (const U1 of Us) { const g = new GB(); sweepFaces(g, U1, () => boxProf(2.2, ZT - 0.4, ZT + 0.5)); lput(std({ color: 0xF0B04A, roughness: 0.32, metalness: 0.15 }), g.geo()); }
       for (const e of [Ur[0], Ur[Ur.length - 1]]) { lput(BRASS, placed(new CylinderGeometry(HW + 0.4, HW + 0.4, ZT - 2.5, 20), e[0], e[1], (ZT - 2.5) / 2)); lput(BRASS, placed(new SphereGeometry(HW + 0.4, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 2.5 / (HW + 0.4), 1), e[0], e[1], ZT - 2.5)); }
       // THE FOOT: from the flare's outer wall down its drawn face to the cabinet wall, up the wall to where the outer wall meets
       // it, and back down the outer wall's outer face; red, an amber band along the face's top, G-FORCE along it
@@ -5538,7 +5545,7 @@ function* createGen(o, CS) {
         castShadow((c) => { c.beginPath(); P2.forEach((q, i) => (i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]))); c.closePath(); c.fill(); }, ZT, 0.5, null, H2(600));
         inv('guide', 52, H2(600), 'G-lane foot');
       }
-      for (let i = 1; i < Ur.length; i++) { const a = Ur[i - 1], b = Ur[i]; shadowSeg.push([a[0], a[1], b[0], b[1], ZT / 2, 2 * HW + 4, 0.25]); }
+      for (const U1 of Us) for (let i = 1; i < U1.length; i++) { const a = U1[i - 1], b = U1[i]; shadowSeg.push([a[0], a[1], b[0], b[1], ZT / 2, 2 * HW + 4, 0.25]); }
       { const cp = SIM.railPos(r, r.kickS), cx = cp[0], cy = cp[1];
         flush(PO(std({ color: 0x0C0F12, roughness: 0.9, metalness: 0.1 })), new CircleGeometry(16.6, 40), cx, cy, 0.02);
         flush(PO(M.chrome.clone()), new RingGeometry(15.6, 18.4, 48), cx, cy, 0.04);
@@ -5550,6 +5557,7 @@ function* createGen(o, CS) {
       HALLB.kickLamps = [];
       for (let sv = r.kickS + 30; sv < r.L - 22; sv += 15) { const p = SIM.railPos(r, sv);
         if (Math.hypot(p[0] - HALL_DIAL[0], p[1] - H2(HALL_DIAL[1])) < 32) continue;
+        if (SIM.GUP && p[0] < 104 && p[1] > 150) continue;      // (v3: none inside the launch channel, whose walls stand there now)
         const hz = inPoly(SIM.HALL.pump, p[0], p[1]) ? HALL_PUMP_H : inPoly(DP, p[0], p[1]) ? DK : 0;
         HALLB.kickLamps.push(lamp3(p[0], p[1], hz + 0.2, 2.1, '#FFB43C')); }
       inv('guide', r.X[r.n >> 3], r.Y[r.n >> 3], 'G-lane');

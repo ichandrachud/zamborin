@@ -2902,6 +2902,8 @@ const SIM = (function () {
   // control over whether it goes in once open") THE G-LANE IS THE WAY UP. The hall's own lane up the left wall, off the right
   // flipper (the Centrifuge mission's shot), ends in the pump-room kicker's cup. Shut, the kicker throws the ball over the pump
   // room onto the gallery, as before (nothing of the room's play changes until it opens). Open (hallOpen), it fires the ball
+  // (v3, 2026-12-11, the owner: "I can't tell what is happening": the floor stays flush with the lane's to past the cup's rim, so
+  // the lane and the channel are one piece, junctions.js; the heights are the drawing's only, the rail is flat)
   // straight on up THE LAUNCH CHANNEL: one red channel from the cup straight on up the left wall to the hatch on the pump room's
   // tongue (66, -20), where the stage is won. (v2, the owner 12-11: "is it obstructed by the flipper when it lands": the first
   // hatch, (228, -12), stood under the pad's left flipper's tip on a phone; this one is 90 clear of either flipper's sweep, and
@@ -2910,9 +2912,9 @@ const SIM = (function () {
   // first metres low between the lane's walls, so the shut throw passes over the barrier at its mouth; junctions.js draws it).
   // The centrifuge no longer carries the ball up: its cup always gives the gentle ride (catchLow). ?jhp=0: the lit centrifuge
   // throws the ball up, as before
-  const GUP = JHP && HP.glane ? rail({ name: 'glaneUp', flat: true, lift: K.GUP_V, fl0: 0, fl1: 1, pts: [[63, 284, 0], [63, 276, 4], [63.5, 264, 12], [64, 250, 22],
-    [64.5, 234, 32], [65, 214, 40], [65.5, 190, 46], [66, 160, 50], [66, 130, 52], [66, 100, 53], [66, 70, 53], [66, 40, 52], [66, 16, 50], [66, -2, 48],
-    [66, -12, 44], [66, -20, 32], [66, -20, 12]].map(([x, y, z]) => [x, H1(y), z]) }) : null;
+  const GUP = JHP && HP.glane ? rail({ name: 'glaneUp', flat: true, lift: K.GUP_V, fl0: 0, fl1: 1, pts: [[63, 284, 0], [63, 276, 0.5], [63.5, 264, 3], [64, 250, 10],
+    [64.5, 234, 20], [65, 214, 31], [65.5, 190, 39], [66, 160, 44], [66, 130, 46], [66, 100, 47], [66, 70, 47], [66, 40, 46], [66, 16, 44], [66, -2, 42],
+    [66, -12, 38], [66, -20, 28], [66, -20, 8]].map(([x, y, z]) => [x, H1(y), z]) }) : null;
   // THE PAD'S ARRIVAL from the launch channel (v2): the ball comes up out of the way-in at the top of the pad's left inlane (pad-local
   // 116, 822, under the inlane's rollover) and rolls down the inlane onto the raised left flipper (held up, the keys not read),
   // where it comes to rest in the cradle and is held as every stage's ball is (holdBall): flip to start. Nothing swings at it.
