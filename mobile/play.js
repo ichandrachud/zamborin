@@ -149,7 +149,10 @@
     const ch = Math.min(LH, avail), cw = ch * a;
     setBox(cw, ch);
   }
-  function onResize() { if (MODE === 'mobile') setCanvasVars(); fitFullscreen(); resizeCanvas(); layout(); }
+  // The tray is packed for one shelf at one size. Repack whenever the layout
+  // changes, or a phone's address bar folding away leaves the pieces where the
+  // shelf used to be.
+  function onResize() { if (MODE === 'mobile') setCanvasVars(); fitFullscreen(); resizeCanvas(); layout(); if (board) packTray(); }
   window.addEventListener('resize', onResize);
   window.addEventListener('orientationchange', () => setTimeout(onResize, 100));
   window.addEventListener('splash-done', onResize);
@@ -473,52 +476,76 @@
   // A white shelf across the bottom, with the spare pieces tumbled onto it
   // rather than lined up. Evenly spaced they looked like a specimen drawer;
   // the mockups have them jostling, which is what a box of parts looks like.
+  //
+  // Jostling, but never touching (2026-12-14). Pieces used to be spaced as
+  // circles of radius shapeR, which is the shape's TOP extent: the hanging
+  // string's measure, not its width, the same mix-up the sculpture's fit had
+  // until e57ef9f. 25 of the 28 forms are wider than that, so on a phone spares
+  // covered each other on 26 of 39 levels, and a covered shape cannot be
+  // weighed by eye, which is the whole game. Each piece is now spaced by the box
+  // its drawn outline actually fills, with a gap, and the corner the "?" handle
+  // sits in is kept clear: it covered a spare on level 1 of a 390x844 phone, and
+  // as the topmost button it took that spare's taps.
   let trayAt = {};
+  const TRAY_GAP = 6;
+  function formBox(sh) {
+    if (sh._box == null) {
+      let x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+      for (const [x, y] of sh.pts) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      sh._box = { x0, x1, y0, y1 };
+    }
+    return sh._box;
+  }
   function packTray() {
     trayAt = {};
     const spare = board.shapes.map((w, i) => i).filter(i => !Object.values(on).includes(i));
     if (!spare.length) return;
-    const pad = 10, top = trayY + 10, bot = LH - 12;
+    const pad = 10, top = trayY + 10, bot = LH - 12, G = TRAY_GAP, help = helpBox();
     let seed = ((board.level + 1) * 40503) >>> 0;
     const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 
-    // seed them across the shelf, biggest first
+    // seed them across the shelf, biggest first, each carrying its drawn box
+    // (x0..x1, y0..y1 around its centroid)
     const order = spare.slice().sort((a, b) => board.shapes[b] - board.shapes[a]);
-    const items = order.map((i, k) => ({
-      i, r: shapeR(i, board.shapes[i]),
-      x: pad + ((k + 0.5) / order.length) * (LW - pad * 2) + (rnd() - 0.5) * 30,
-      y: top + (bot - top) * (0.28 + 0.44 * rnd()),
-    }));
-
-    // then push them apart. Random placement alone left the middle of the shelf
-    // in a heap while the ends sat empty; a few relaxation passes spread them
-    // out while keeping the jumbled look the mockups have.
-    for (let pass = 0; pass < 60; pass++) {
-      for (let a = 0; a < items.length; a++) {
-        for (let b = a + 1; b < items.length; b++) {
-          const p1 = items[a], p2 = items[b];
-          const need = (p1.r + p2.r) * 0.92;
-          let dx = p2.x - p1.x, dy = p2.y - p1.y;
-          let d = Math.hypot(dx, dy) || 0.01;
-          if (d >= need) continue;
-          const push = (need - d) / 2 / d;
-          dx *= push; dy *= push;
-          p1.x -= dx; p1.y -= dy; p2.x += dx; p2.y += dy;
+    const items = order.map((i, k) => {
+      const b = formBox(shapeOf(i)), s = shapeK(i, board.shapes[i]);
+      return { i, x0: b.x0 * s, x1: b.x1 * s, y0: b.y0 * s, y1: b.y1 * s,
+        x: pad + ((k + 0.5) / order.length) * (LW - pad * 2) + (rnd() - 0.5) * 30,
+        y: top + (bot - top) * (0.28 + 0.44 * rnd()) };
+    });
+    // Then each piece, biggest first, takes the free spot nearest to where it
+    // was thrown: free meaning its box, grown by the gap, touches no piece
+    // already down and not the handle. Pushing pieces apart until they stopped
+    // overlapping was tried first and did not settle on crowded levels, because
+    // a piece pinned against the shelf edge pushes its neighbour straight back.
+    // Spots are tried on a 3px grid, so a free one is found whenever there is
+    // one. If a shelf is ever too full for that, the piece takes the spot where
+    // it overlaps least, and trayFit() reports it.
+    const placed = [{ x0: help.x, x1: help.x + help.w, y0: help.y, y1: help.y + help.h }];
+    const STEP = 3;
+    for (const p of items) {
+      const xa = pad - p.x0, xb = Math.max(xa, LW - pad - p.x1);
+      const ya = top - p.y0, yb = Math.max(ya, bot - p.y1);
+      const want = { x: Math.max(xa, Math.min(xb, p.x)), y: Math.max(ya, Math.min(yb, p.y)) };
+      let best = null, bestD = Infinity, least = null, leastO = Infinity, leastD = Infinity;
+      for (let x = xa; x <= xb + 0.01; x += STEP) {
+        for (let y = ya; y <= yb + 0.01; y += STEP) {
+          const L = x + p.x0, R = x + p.x1, T = y + p.y0, B = y + p.y1;
+          let o = 0;
+          for (const q of placed) {
+            const ox = Math.min(R, q.x1) - Math.max(L, q.x0) + G, oy = Math.min(B, q.y1) - Math.max(T, q.y0) + G;
+            if (ox > 0 && oy > 0) o += ox * oy;
+          }
+          const d = (x - want.x) * (x - want.x) + (y - want.y) * (y - want.y);
+          if (o === 0) { if (d < bestD) { bestD = d; best = { x, y }; } }
+          else if (!best && (o < leastO || (o === leastO && d < leastD))) { leastO = o; leastD = d; least = { x, y }; }
         }
       }
-      for (const p of items) {
-        p.x = Math.max(pad + p.r, Math.min(LW - pad - p.r, p.x));
-        p.y = Math.max(top + p.r * 0.7, Math.min(bot - p.r * 0.7, p.y));
-      }
+      const at = best || least || want;
+      p.x = at.x; p.y = at.y;
+      placed.push({ x0: p.x + p.x0, x1: p.x + p.x1, y0: p.y + p.y0, y1: p.y + p.y1 });
     }
-    // Clamp once more at the end. The relaxation runs after the clamp inside the
-    // loop, so the last push could still nudge a piece over the edge of the
-    // shelf, and one in forty did.
-    for (const p of items) {
-      p.x = Math.max(p.r * 0.55, Math.min(LW - p.r * 0.55, p.x));
-      p.y = Math.max(trayY + p.r * 0.55, Math.min(LH - p.r * 0.55, p.y));
-      trayAt[p.i] = p;
-    }
+    for (const p of items) trayAt[p.i] = p;
   }
 
   function drawTray() {
@@ -542,7 +569,8 @@
       const p = trayAt[i];
       const sh = shapePath(i, board.shapes[i], p.x, p.y);
       if (sh) { ctx.fillStyle = tint(i); ctx.fill(); }
-      uiButtons.push({ x: p.x - p.r, y: p.y - p.r, w: p.r * 2, h: p.r * 2, tray: i });
+      // the box the shape is drawn in, so the piece seen is the piece grabbed
+      uiButtons.push({ x: p.x + p.x0, y: p.y + p.y0, w: p.x1 - p.x0, h: p.y1 - p.y0, tray: i });
     }
   }
 
@@ -682,9 +710,16 @@
   }
   // A single quiet mark, bottom left, so the card can be reached again without
   // putting a control row over a sculpture the mockups deliberately leave bare.
+  // One box for the handle, read by the handle and by the tray, so the tray
+  // cannot put a piece under it.
+  const HELP_R = 13;
+  function helpBox() {
+    const cx = 20 + HELP_R, cy = LH - 20 - HELP_R, m = HELP_R + 6;
+    return { x: cx - m, y: cy - m, w: m * 2, h: m * 2, cx, cy };
+  }
   function drawMenuHandle() {
-    const r = 13, cx = 20 + r, cy = LH - 20 - r;
-    MENU_BTN.x = cx - r - 6; MENU_BTN.y = cy - r - 6; MENU_BTN.w = (r + 6) * 2; MENU_BTN.h = (r + 6) * 2;
+    const r = HELP_R, hb = helpBox(), cx = hb.cx, cy = hb.cy;
+    MENU_BTN.x = hb.x; MENU_BTN.y = hb.y; MENU_BTN.w = hb.w; MENU_BTN.h = hb.h;
     ctx.save();
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(255,255,255,0.82)'; ctx.fill();
@@ -894,6 +929,65 @@
                cardOnCanvas: L.y >= 0 && cardBottom <= LH + 0.5 && L.x >= 0 && L.x + L.cw <= LW + 0.5,
                fits: ctaTop > copyBottom && L.y >= 0 && cardBottom <= LH + 0.5 &&
                      (!link || L.linkTop + ZAM_GUIDE.ROW <= L.copyTop - L.lineH / 2) };
+    },
+    /* The tray, measured on the polygons that are actually drawn, not on the
+       boxes the packer uses, so the check and the thing checked do not share an
+       assumption. Before 2026-12-14 the "?" handle sat on a spare shape on level
+       1 of a 390x844 phone and took its taps, and spares piled on each other on
+       the bigger levels, which hides the one thing the player has to judge.
+         overlaps     pairs of spare shapes that touch or cross
+         minGap       closest any two spares come, in canvas px
+         helpGap      closest any spare comes to the "?" hit box (negative = on it)
+         offShelf     spares reaching outside the shelf or the canvas */
+    trayFit() {
+      render(0);
+      const polys = Object.keys(trayAt).map((key) => {
+        const i = +key, p = trayAt[i], sh = shapeOf(i), k = shapeK(i, board.shapes[i]);
+        const pts = sh.pts.map(([x, y]) => [p.x + x * k, p.y + y * k]);
+        const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]);
+        return { i, pts, x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+      });
+      const inside = (q, pts) => {
+        let c = false;
+        for (let a = 0, b = pts.length - 1; a < pts.length; b = a++) {
+          const [xa, ya] = pts[a], [xb, yb] = pts[b];
+          if ((ya > q[1]) !== (yb > q[1]) && q[0] < (xb - xa) * (q[1] - ya) / (yb - ya) + xa) c = !c;
+        }
+        return c;
+      };
+      const segD = (q, a, b) => {
+        const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / L));
+        return Math.hypot(q[0] - a[0] - t * dx, q[1] - a[1] - t * dy);
+      };
+      const polyD = (q, pts) => { let m = Infinity; for (let a = 0, b = pts.length - 1; a < pts.length; b = a++) m = Math.min(m, segD(q, pts[a], pts[b])); return m; };
+      const boxGap = (A, B) => Math.max(B.x0 - A.x1, A.x0 - B.x1, B.y0 - A.y1, A.y0 - B.y1);
+      const gap = (A, B) => {
+        const bg = boxGap(A, B);
+        if (bg > 12) return bg;
+        if (A.pts.some(q => inside(q, B.pts)) || B.pts.some(q => inside(q, A.pts))) return -1;
+        let m = Infinity;
+        for (const q of A.pts) m = Math.min(m, polyD(q, B.pts));
+        return m;
+      };
+      let overlaps = 0, minGap = Infinity;
+      for (let a = 0; a < polys.length; a++)
+        for (let b = a + 1; b < polys.length; b++) {
+          const g = gap(polys[a], polys[b]);
+          if (g <= 0) overlaps++;
+          minGap = Math.min(minGap, g);
+        }
+      const H = { x0: MENU_BTN.x, x1: MENU_BTN.x + MENU_BTN.w, y0: MENU_BTN.y, y1: MENU_BTN.y + MENU_BTN.h };
+      const hpts = [[H.x0, H.y0], [H.x1, H.y0], [H.x1, H.y1], [H.x0, H.y1]];
+      let helpGap = Infinity;
+      for (const P of polys) {
+        if (P.pts.some(q => q[0] >= H.x0 && q[0] <= H.x1 && q[1] >= H.y0 && q[1] <= H.y1) || hpts.some(q => inside(q, P.pts))) { helpGap = -1; break; }
+        for (const q of hpts) helpGap = Math.min(helpGap, polyD(q, P.pts));
+        for (const q of P.pts) helpGap = Math.min(helpGap, Math.max(H.x0 - q[0], q[0] - H.x1, H.y0 - q[1], q[1] - H.y1));
+      }
+      const offShelf = polys.filter(P => P.x0 < 0 || P.x1 > LW || P.y0 < trayY || P.y1 > LH).length;
+      return { level, LW, LH, spares: polys.length, overlaps, minGap: Math.round(minGap * 10) / 10,
+               helpGap: Math.round(helpGap * 10) / 10, offShelf };
     },
     // the win flips inside the animation loop, which a hidden tab throttles to
     // nothing, so this is how the finished state gets looked at
