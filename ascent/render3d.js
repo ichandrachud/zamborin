@@ -11248,10 +11248,10 @@ function* createGen(o, CS) {
     // light sweeps across all six every 4 s, and a badge whose shot is lit now blinks with that shot's arrow. Earned: a flash
     // burst (0.6 s), then fully lit with its halo and a gentle pulse. All six lit, before the docking is called: a fast chase.
     // The ending: all six bright, pulsing
-    { const SHOT = [2, 1, 0, 2, 4, 3], arrow = 0.5 + 0.5 * Math.max(0, Math.sin(t * 6)), su = (t % 4) / 1.2 * 7 - 0.5, chase = S.dock === 'lit' && E < 0, ch = (t * 10) % 6;
+    { const SHOT = [2, 1, 0, 2, 4, 3], arrow = Math.max(0, Math.sin(t * 6)), su = (t % 4) / 1.2 * 7 - 0.5, chase = S.dock === 'lit' && E < 0, ch = (t * 10) % 6;
       ST7B.badges.forEach((m, k) => { const lit = !!S.badge[k], h = m.userData.halo, since = w.t - S.badgeT[k], sweep = Math.exp(-((k - su) * (k - su)) / 0.6);
         const blink = !lit && (nx || []).includes(SHOT[k]); let face, op, sc = 1, showLit = lit;
-        if (!lit) { face = 0.72 + 0.4 * sweep; op = 0.22 * sweep; if (blink) { face = Math.max(face, 0.72 + 0.95 * arrow); op = Math.max(op, 0.5 * arrow); } }      // (a blink lights the dark face and its halo; only an earned badge fills with colour)
+        if (!lit) { face = 0.7 + 0.45 * sweep; op = 0.22 * sweep; if (blink) { face = Math.max(face, 0.7 + 0.65 * arrow); op = Math.max(op, 0.45 * arrow); } }      // (a blink lights the dark face and its halo; only an earned badge fills with colour)
         else if (E >= 0) { face = 1.1 + 0.15 * Math.sin(t * 5 + k); op = 0.8 + 0.2 * Math.sin(t * 5 + k); }
         else if (since >= 0 && since < 0.6) { const u = 1 - since / 0.6; face = 1 + 0.6 * u; op = 1; sc = 1 + 1.1 * u; }
         else if (chase) { const d = Math.min(Math.abs(k - ch), 6 - Math.abs(k - ch)), pk = Math.max(0, 1 - d / 1.4); face = 0.9 + 0.45 * pk; op = 0.3 + 0.7 * pk; sc = 1 + 0.25 * pk; }
@@ -11356,23 +11356,37 @@ function* createGen(o, CS) {
     at(add(new CylinderGeometry(11, 11, 24, 32), MS.violet, 'crown core'), px, 160, py);
     ring(32, 163, 3.4);
     for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2; at(add(new SphereGeometry(2.2, 12, 8), lampG, 'crown lamp'), px + 32 * Math.cos(a), 166.5, py + 32 * Math.sin(a)); }
-    // THE ARMILLARY (1.35 x the pick's, its foot at 193, over the whirl's 188): a gold stem from the crown's core, a half-meridian
-    // arc (r 41) holding the globe at its poles, two meridians and the tilted band (r 35), the equator (r 36) with eight lamps, a
-    // pole lamp, and a warm gold core with a soft bloom
-    const cz = 229, RG = 35;
-    at(add(new CylinderGeometry(2.4, 3.8, cz - 41 - 170, 12), gold, 'armillary stem'), px, (cz - 41 + 170) / 2, py);
-    { const hm = add(new TorusGeometry(41, 2.2, 10, 64, Math.PI), gold, 'armillary arc'); hm.position.set(WX(px), cz, WZ(Y(py))); hm.rotation.set(0, Math.PI / 2, -Math.PI / 2); }
-    for (const [rx, ry, rz, r0, t] of [[0, 0, 0, RG, 1.7], [0, Math.PI / 2, 0, RG, 1.7], [Math.PI / 2 - 0.41, 0, 0.3, RG, 2.6]]) { const m = add(new TorusGeometry(r0, t, 10, 96), gold, 'armillary ring'); m.position.set(WX(px), cz, WZ(Y(py))); m.rotation.set(rx, ry, rz); }
-    { const m = add(flat(new TorusGeometry(RG + 1, 2.2, 10, 96)), gold, 'armillary equator'); m.position.set(WX(px), cz, WZ(Y(py))); }
-    for (let k = 0; k < 8; k++) { const a = (k + 0.5) / 8 * Math.PI * 2; at(add(new SphereGeometry(2.6, 12, 8), lampG, 'armillary lamp'), px + (RG + 1) * Math.cos(a), cz + 2.6, py + (RG + 1) * Math.sin(a)); }
-    at(add(new SphereGeometry(3.4, 12, 8), lampG, 'armillary lamp'), px, cz + RG + 2, py);
-    at(add(new SphereGeometry(8, 24, 16), MS.lamp(new Color('#FFC864')), 'armillary core'), px, cz, py);
-    for (const [r, op] of [[12, 0.32], [18, 0.16], [25, 0.07]]) { const m = add(new SphereGeometry(r, 24, 16), new MeshBasicMaterial({ color: 0xFFB45A, transparent: true, opacity: op, blending: AdditiveBlending, depthWrite: false, toneMapped: false }), 'armillary bloom'); m.position.set(WX(px), cz, WZ(Y(py))); m.renderOrder = 5; }
-    sweepCh(ST.CH, 18, 10, MS.clear, MS.clear, 'crown chute', false, MS.chrome);
+    // THE ARMILLARY, a sphere (pass C round 2: it read as a birdcage): great circles r 35 round z 229, its foot at 194 over the
+    // whirl's 188: three meridians at 0, 60, 120 degrees, the equator tilted 20 degrees (thicker, ten lamps on it), a gold stem
+    // from the crown's core; at its centre a warm gold ORB with a bloom. No outer arc: the outline stays round
+    const lampW = new MeshBasicMaterial({ color: 0xFFF0C0, toneMapped: false }), cz = 229, RG = 35, G0 = new Group(); G0.position.set(WX(px), cz, WZ(Y(py))); scene.add(G0); const GA = new Group(); G0.add(GA);
+    // (the game camera looks 62 degrees down: a vertical axis put the poles inside the disc, every meridian meeting there, a cage's
+    // dome. The axis lies near the picture's plane instead, leaning 20 degrees right like a desk globe and 22 toward the eye so the
+    // equator opens as an ellipse; one meridian faces the eye (the round outline), the others at 60 and 120)
+    const cU = new Vector3(0, Math.cos(1.082), -Math.sin(1.082)), cE = new Vector3(0, Math.sin(1.082), Math.cos(1.082)), ax = cU.clone().multiplyScalar(Math.cos(0.349)).add(new Vector3(Math.sin(0.349), 0, 0));
+    ax.multiplyScalar(Math.cos(0.384)).addScaledVector(cE, Math.sin(0.384)).normalize(); GA.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), ax);
+    const eL = cE.clone().applyQuaternion(GA.quaternion.clone().invert()), b0 = Math.atan2(eL.x, eL.z);
+    at(add(new CylinderGeometry(2.4, 3.8, cz - RG - 170, 12), gold, 'armillary stem'), px, (cz - RG + 170) / 2, py);
+    const gc = (geo, part, set) => { const m = new Mesh(geo, gold); m.userData.part = part; m.userData.organic = true; set(m); GA.add(m); return m; };
+    for (const d of [0, 60, 120]) gc(new TorusGeometry(RG, 1.5, 10, 96), 'armillary meridian', (m) => { m.rotation.set(0, b0 + d * Math.PI / 180, 0); });
+    { const eq = new Group(); GA.add(eq); const m = new Mesh(flat(new TorusGeometry(RG + 0.5, 2.3, 10, 96)), gold); m.userData.part = 'armillary equator'; m.userData.organic = true; eq.add(m);
+      for (let k = 0; k < 10; k++) { const a = (k + 0.5) / 10 * Math.PI * 2, L = new Mesh(new SphereGeometry(3.3, 12, 8), lampW); L.position.set((RG + 0.5) * Math.cos(a), 2.4, (RG + 0.5) * Math.sin(a)); L.userData.part = 'armillary lamp'; eq.add(L); } }
+    { const o = new Mesh(new SphereGeometry(13, 28, 18), new MeshBasicMaterial({ color: 0xFFA020, toneMapped: false })); o.userData.part = 'armillary orb'; G0.add(o);
+      for (const [r, op] of [[16.5, 0.45], [21, 0.25], [27, 0.12]]) { const m = new Mesh(new SphereGeometry(r, 24, 16), new MeshBasicMaterial({ color: 0xFF8A18, transparent: true, opacity: op, blending: AdditiveBlending, depthWrite: false, toneMapped: false })); m.renderOrder = 5; m.userData.part = 'armillary bloom'; G0.add(m); } }
+    // (pass C round 2) the chute: a SOLID violet open trough (clear glass on the white deck failed contrast, as note 2's ramp did),
+    // the chrome rails kept, a light violet band beside each; opaque, so it casts its shadow on the deck
+    { const vt = rimShade(std({ color: 0x5A1AC0, roughness: 0.6, envMapIntensity: 0.25, side: DoubleSide }), 0.45);
+      const band = std({ color: 0xD2B4FF, roughness: 0.3, emissive: 0x6A3AC0, emissiveIntensity: 0.45 }), { L, R } = sweepCh(ST.CH, 18, 10, vt, vt, 'crown chute', false, MS.chrome);
+      for (const [E, F] of [[L, R], [R, L]]) gbm((g) => tube3(g, E.map((p, i) => { const q = F[i], d = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, u = 1.9 / d; return [p[0] + (p[0] - q[0]) * u, p[1] + (p[1] - q[1]) * u, p[2] + 8.6]; }), 1.9, 8, { caps: true }), band, 'crown chute band');
+      // its soft shadow on the deck, under the part of it over the deck, a little down and right as the room's light falls
+      const P = ST.CH, sh = cv(16, 64, (g, w, h) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, 'rgba(20,8,48,0)'); gr.addColorStop(0.3, 'rgba(20,8,48,0.5)'); gr.addColorStop(0.7, 'rgba(20,8,48,0.5)'); gr.addColorStop(1, 'rgba(20,8,48,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+      const m = gbm((g) => { let k0 = -1; for (let i = 12; i < P.length; i++) { const a = P[Math.max(12, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l], o = 3 + (P[i][2] - ST.DZ) * 0.06, w = 27, c = [P[i][0] + o, P[i][1] + o];
+          const i0 = g.v(WX(c[0] + n[0] * w), ST.DZ + 0.35, WZ(Y(c[1] + n[1] * w)), 0, 1, 0, 0, i / P.length), i1 = g.v(WX(c[0] - n[0] * w), ST.DZ + 0.35, WZ(Y(c[1] - n[1] * w)), 0, 1, 0, 1, i / P.length); if (k0 >= 0) { g.tri(k0, k0 + 1, i1); g.tri(k0, i1, i0); } k0 = i0; } },
+        new MeshBasicMaterial({ map: sh, transparent: true, depthWrite: false, toneMapped: false, side: DoubleSide }), 'crown chute shadow'); m.renderOrder = 2; }
   }
   function buildStation3D() {
     const ST = SIM.ST7, y0 = SIM.ROOMS[6].y0, DZ = ST.DZ, Y = (ly) => y0 + ly, IRIS_OPEN = /[?&]irisopen=1(&|$)/.test(location.search);
-    const phys = (o) => new MeshPhysicalMaterial(o), art = (name) => { const im = ARTIMG(name + '?v=sb10'), t = ctex(im); t.anisotropy = maxAniso; whenLoaded(im, () => { t.needsUpdate = true; }); return t; };
+    const phys = (o) => new MeshPhysicalMaterial(o), art = (name) => { const im = ARTIMG(name + '?v=sb11'), t = ctex(im); t.anisotropy = maxAniso; whenLoaded(im, () => { t.needsUpdate = true; }); return t; };
     const cv = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); const t = ctex(c); t.anisotropy = maxAniso; return t; };
     // the hull's blankets: matte white, a few big calm panels, their seams soft grey; the solar arrays' cells cobalt
     // (Stage B, note 2: the hull in the room's boldest colour: vermilion enamel panels, their seams darker, cream and gold bands)
