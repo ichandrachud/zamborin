@@ -92,7 +92,7 @@ FLOOR_ART[4] = '45aa57cb';      // (the tanks rebuild: rebuild/tanks-tools/floor
 // (the capsule's: room 5)
 FLOOR_ART[5] = '8190de5d';
 // (the station's: room 7, built only on ?start=station; composited from the station art set, room7-restart/build1)
-FLOOR_ART[6] = 'st7b1c01';
+FLOOR_ART[6] = 'st7p3a01';
 // (the size every drawn floor is exported at: the painted floors' canvas, so it is laid on with no resampling)
 const FLOOR_W = 1117, FLOOR_H = 1862;
 const WALL_H = 40;          // the rooms' side walls stand this far out from the back wall
@@ -1807,7 +1807,9 @@ function* createGen(o, CS) {
     3: { h: 42, d: 2.1, fair: 3, file: 'fh-art-engines.jpg', art: [[800, 548, 150.97, 789.43, 4.6, 4.6, false], [1245, 548, 449.03, 789.43, 4.6, 4.6, false]], gain: 1.15, rim: '#B3301F', rimW: 2 },
     4: { h: 22, file: 'plastics.jpg', art: [[190, 575, 137.6, 736, 4.847, 2.772, false], [190, 575, 462.4, 736, 4.859, 2.772, true]], sat: 1.35, gain: 1.1, edge: false, lip: QV('tnolip', 0) ? false : undefined },
     5: { h: 23 },
-    6: { h: 23 },      // (the station: the capsule's)
+    // (the station, pass 3: the capsule's house; its sling plastics printed from fh-art-station, the gold hatch on the left one,
+    // the commander's badge on the right, at 3 px a unit, the house's vermilion rim round each)
+    6: { h: 23, file: 'fh-art-station.jpg', art: [[560, 520, 155, 790, 3, 3, false], [1030, 600, 445, 790, 3, 3, false]], gain: 1.1, rim: '#E04A2C', rimW: 2 },
     // (the hall's flipper house, 2026-12-09, as its approved drawing has them (scene_hall.py sling_art): 22 high, the centrifuge
     // rider laid along the kicking face, 0.44 of its length to the pod, on the rocket's red where the art's night field was
     // (fh-art-hall.jpg's lower strip, keyed as the drawing keys it); no lip over the outlane: the KICK jewel flush in its floor.
@@ -11248,14 +11250,13 @@ function* createGen(o, CS) {
       q.fillStyle = '#D9A63A'; for (const [cx, cy] of [[128, 0], [0, 128], [256, 128], [128, 256], [0, 0], [256, 0], [0, 256], [256, 256]]) { q.beginPath(); q.arc(cx, cy, 9, 0, Math.PI * 2); q.fill(); }
       const qt = ctex(qc); qt.wrapS = qt.wrapT = RepeatWrapping; qt.repeat.set(600 / 26, 1200 / 26); qt.anisotropy = maxAniso;
       const qm = rimShade(phys({ map: qt, roughness: 0.55, sheen: 0.6, sheenColor: new Color(0xFFF6E8), clearcoat: 0.2 }), 0.4);
-      const arcIn = (cx, a0, a1) => Array.from({ length: 13 }, (_, k) => { const a = (a0 + (a1 - a0) * k / 12) * Math.PI / 180; return [cx + 70 * Math.cos(a), 70 + 70 * Math.sin(a)]; });
-      const yd = 392, inner = [[40, yd]].concat(arcIn(110, 180, 270), arcIn(490, 270, 360), [[560, yd]]);
-      const up = [[600 - 4, yd], [596, -34], [4, -34], [4, yd]].concat(inner.slice().reverse().map((p) => p)).reverse();
-      const pad = (P, h0, h1, part) => { const t = new GB(), s = new GB(); filletPrism(t, cleanPoly(P), h0, h1, 4, { steps: 5, dome: 0.55, uvBox: [0, y0 - 200, 600, 1200], sideGB: s }); add(t.geo(), qm, part); add(s.geo(), MS.enamel, part); };
-      pad(inner.concat([[596, yd], [596, -34], [4, -34], [4, yd]]).map(([x, ly]) => [x, Y(ly)]), DZ - 4, DZ + 24, 'frame padding');
-      for (const s of [0, 1]) { const X = (x) => (s ? 600 - x : x); pad([[X(4), Y(yd - 2)], [X(40), Y(yd - 2)], [X(40), Y(800)], [X(4), Y(806)]], 0, 52, 'frame padding'); }
-      gbm((g) => tube3(g, inner.map(([x, ly]) => [x, Y(ly), DZ + 24.6]), 2.2, 8), MS.gold, 'frame piping');
-      for (const s of [0, 1]) gbm((g) => tube3(g, [[s ? 560 : 40, Y(yd), 52.6], [s ? 560 : 40, Y(800), 52.6]], 2.2, 8), MS.gold, 'frame piping'); }
+      const arcIn = (cx, cy, r, a0, a1, n) => Array.from({ length: n + 1 }, (_, k) => { const a = (a0 + (a1 - a0) * k / n) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; });
+      // (pass 3: one moulding, the left wall round the top to the right wall, one height, no step at the deck's front; its outer
+      // corners rounded wide (r 150), its inner line the walls' own (r 70 corners); the deck's front tucks under its inner edge)
+      const yb = 806, HF = DZ + 24, inner = [[40, yb]].concat(arcIn(110, 70, 70, 180, 270, 12), arcIn(490, 70, 70, 270, 360, 12), [[560, yb]]);
+      const outer = [[596, yb]].concat(arcIn(446, 116, 150, 0, -90, 16), arcIn(154, 116, 150, -90, -180, 16), [[4, yb]]);
+      { const t = new GB(), s2 = new GB(); filletPrism(t, cleanPoly(inner.concat(outer).map(([x, ly]) => [x, Y(ly)])), 0, HF, 4, { steps: 5, dome: 0.55, uvBox: [0, y0 - 200, 600, 1200], sideGB: s2 }); add(t.geo(), qm, 'frame padding'); add(s2.geo(), MS.enamel, 'frame padding'); }
+      gbm((g) => tube3(g, inner.map(([x, ly]) => [x, Y(ly), HF + 0.6]), 2.2, 8), MS.gold, 'frame piping'); }
     // THE STATION MODULE: shorter, inside the room's top so S U N's N and J E T's J both show. A drum skinned in the painting's
     // own plates (st7-module: white and gold plates, gold foil bands, its row of warm lit portholes), gold ribs and a dome at
     // each end; low enamel docking blocks over the rest of its footprint (the physics' box, 168-432)
@@ -11322,10 +11323,11 @@ function* createGen(o, CS) {
     { const [lx, ly, lr] = ST.lift, cz = WZ(Y(ly));
       const sh = add(new CylinderGeometry(lr, lr, DZ + 2, 40, 1, true), MS.clear, 'lift shaft'); sh.position.set(WX(lx), (DZ + 2) / 2, cz); sh.renderOrder = 2;
       for (const s of [-1, 1]) gbm((g) => filletPrism(g, rect(lx + s * (lr + 6) - 6, ly - 7, lx + s * (lr + 6) + 6, ly + 7), 0, DZ + 6, 3, { steps: 4, dome: 0.5 }), MS.verm, 'lift frame');
-      gbm((g) => filletPrism(g, rect(lx - lr - 12, ly - 8, lx + lr + 12, ly + 8), DZ - 10, DZ + 6, 3, { steps: 4, dome: 0.5 }), MS.verm, 'lift frame head');
+      gbm((g) => filletPrism(g, rect(lx - lr - 12, ly - 8, lx + lr + 12, ly + 8), DZ - 16, DZ - 0.6, 3, { steps: 4, dome: 0.5 }), MS.verm, 'lift frame head');
       gbm((g) => filletPrism(g, rect(lx - lr - 12, ly - 8, lx + lr + 12, ly + 8), 0, 7, 2.5, { steps: 3, dome: 0.4 }), MS.verm, 'lift frame foot');
       const lidY = Y(ST.frontY(lx) - 26); for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2; FND.lamp(lx + Math.cos(a) * 21, lidY + Math.sin(a) * 19, DZ, { r: 2.4, col: 'amber', v: 0.55 }); }
-      FND.hatch(lx, lidY, DZ, { rm: 11, ro: 15, metal: 'chrome', lid: { open: 0, hinge: 90, col: 'chrome', metal: 'chrome' } }); }
+      { const ld = add(flat(new CircleGeometry(13, 40)), std({ color: 0x8E98A8, metalness: 0.85, roughness: 0.3 }), 'lift lid'); ld.position.set(WX(lx), DZ + 0.2, WZ(lidY));
+        const sm = add(flat(new RingGeometry(13, 15, 40)), MS.dark, 'lift lid seam'); sm.position.set(WX(lx), DZ + 0.25, WZ(lidY)); } }
     // THE OXYGEN CANISTER in its alcove in the deck's face: white with green bands
     { const [cx, cy] = ST.can, al = add(new CircleGeometry(24, 32, 0, Math.PI), MS.navy, 'canister alcove'); al.position.set(WX(cx), 30, WZ(Y(cy)) + 0.6);
       const c = add(new CylinderGeometry(10, 10, 34, 28), MS.enamel, 'canister'); c.position.set(WX(cx), 17, WZ(Y(cy - 4)));
@@ -11346,13 +11348,15 @@ function* createGen(o, CS) {
     // THE WAY IN: a flush lid at the head of the left inlane (the capsule's ball comes up through it, step 2)
     FND.hatch(ST.wayIn[0], Y(ST.wayIn[1]), 0, { rm: 11, ro: 17, metal: 'brass', lid: { open: 0, hinge: 90, col: 'gold', metal: 'brass' } });
     // COMING ABOARD: the medallion, bigger, its middle the painting's iris (st7-medal), its five step lamps named round it
-    { const M7 = FND.medallion(ST.medal[0], Y(ST.medal[1]), 0, { r: 62, centre: '#14265A', labelCap: 7.5, lampR: 47, lamps: [
-        { a: -170, col: 'cyan', text: 'APPROACH' }, { a: -130, col: 'violet', text: 'CAPTURE' }, { a: -90, col: 'red', text: 'HARD DOCK' }, { a: -50, col: 'green', text: 'EQUALISE' }, { a: -10, col: 'amber', text: 'BOARD' }] });
+    { const M7 = FND.medallion(ST.medal[0], Y(ST.medal[1]), 0, { r: 62, centre: '#14265A', lampR: 47, lamps: [
+        { a: -170, col: 'cyan' }, { a: -130, col: 'violet' }, { a: -90, col: 'red' }, { a: -50, col: 'green' }, { a: -10, col: 'amber' }] });
+      // (pass 3: each step's name set clear of its lamp, outward along the disc's top, not centred on the lamp's radius)
+      for (const [t, x, ly] of [['APPROACH', 220, 686], ['CAPTURE', 250, 641], ['HARD DOCK', 300, 627], ['EQUALISE', 351, 641], ['BOARD', 374, 686]]) FND.label(t, x, Y(ly), 0.2, { cap: 7 });
       const mt = M7.disc.material.map, im = ARTIMG('st7-medal.jpg?v=p2a'); whenLoaded(im, () => { const c = mt.image, g = c.getContext('2d'), C0 = c.width / 2, rr = c.width / 2 * 0.405;
         g.save(); g.beginPath(); g.arc(C0, C0, rr, 0, Math.PI * 2); g.clip(); g.drawImage(im, C0 - rr * 1.12, C0 - rr * 1.12, rr * 2.24, rr * 2.24); g.restore(); mt.needsUpdate = true; });
       FND.label('COMING ABOARD', ST.medal[0], Y(ST.medal[1] + 74), 0, { cap: 8.5 }); }
     // every shot named at its mouth, lit, at the capsule's label scale (Space Cadet)
-    const PL = [[ 'GANGWAY', 412, 742, 74, '#0F5C74'], ['CARGO LIFT', 118, 566, 86, '#8E2414'], ['AIRLOCK', 290, 543, 70, '#146B3E'], ['OXYGEN', 230, 466, 48, '#146B3E']];
+    const PL = [[ 'GANGWAY', 372, 600, 74, '#0F5C74'], ['CARGO LIFT', 205, 562, 86, '#8E2414'], ['AIRLOCK', 290, 543, 70, '#146B3E'], ['OXYGEN', 230, 466, 48, '#146B3E']];
     for (const [t, x, ly, w, c] of PL) FND.plate(x, Y(ly), 0, { w, d: 15, cap: 8.5, text: t, col: c, rim: 'chrome', lit: 0.8 });
     FND.plate(300, Y(272), DZ, { w: 54, d: 15, cap: 8.5, text: 'DOCK', col: '#8A1F5C', rim: 'brass', lit: 0.9 });
     // the bay: a sunk lit lane (the foundation's inlaid glass channel) between moulded enamel walls with a gold piping
@@ -11361,8 +11365,7 @@ function* createGen(o, CS) {
       { const w = SIM.ST7W.wedge; if (w) gbm((g) => filletPrism(g, [[w[0][0] - 3, Y(w[0][1])], [w[0][0] + 3, Y(w[0][1])], [w[1][0] + 3, Y(w[1][1])], [w[1][0] - 3, Y(w[1][1])]], 0, 20, 1.8, { steps: 3 }), MS.enamel, 'bay corner'); } }
     // the empty sides given jobs: the cargo count (four lamps under the lift's name), the air gauge (five green lamps in an arc
     // over the right outlane's head), two docking circles (a ring of lamps round a star) where the station's shadow falls
-    [0, 1, 2, 3].forEach((k) => FND.lamp(84 + k * 22, Y(596), 0, { w: 16, d: 11, cr: 3, col: 'red', v: 0.35 }));
-    FND.label('CARGO', 117, Y(614), 0, { cap: 6.5 });
+    [0, 1, 2].forEach((k) => FND.lamp(262 - k * 12.7, Y(606 - k * 9.7), 0, { w: 9, d: 13, cr: 3, rot: Math.atan2(-0.605, -0.796) + Math.PI / 2, col: 'red', v: 0.35 }));
     [0, 1, 2, 3, 4].forEach((k) => { const a = (-150 + k * 30) * Math.PI / 180; FND.lamp(505 + Math.cos(a) * 30, Y(738) + Math.sin(a) * 30, 0, { r: 4.5, col: 'green', v: 0.4 }); });
     FND.label('AIR', 505, Y(746), 0, { cap: 6.5 });
     for (const [cx, cy] of [[104, 700], [480, 470]]) { for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; FND.lamp(cx + Math.cos(a) * 22, Y(cy) + Math.sin(a) * 22, 0, { r: 3, col: 'warm', v: 0.3 }); } }
