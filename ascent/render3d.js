@@ -3615,7 +3615,7 @@ function* createGen(o, CS) {
     { skirt: 0xE8B22E, side: 0x9AA4B0, sideE: 0x2A3038, glow: '#FFD27A' },     // 4: the tank's gantry bumpers (2026-11-30)
     null,
     { skirt: 0xE39A4A, side: 0x26221F, sideE: 0x4A2A0C, glow: '#FFB070' },
-    { skirt: 0x9AA4B0, side: 0xF2F2EE, sideE: 0x4A5058, glow: '#FFE2B0' }];     // 7: the station's (build 2): white enamel on a steel skirt     // 6: the pool's rebuild, 2026-12-09: its gantry's, the drawing's kit bumper, a copper skirt under a black cap (4 stays the fuel tanks')
+    { skirt: 0xB8301A, side: 0xF2F2EE, sideE: 0x4A5058, glow: '#FFB49A' }];     // 7: the station's (build 2): white enamel on a steel skirt     // 6: the pool's rebuild, 2026-12-09: its gantry's, the drawing's kit bumper, a copper skirt under a black cap (4 stays the fuel tanks')
   // ---- the tank's lifebuoys are rescue rings, not pop bumpers on a floor (2026-11-28). The outer two float on the water:
   // they ride a slow swell and dip when struck, their lower part seen through the water (tinted in the ring's own shader,
   // on a soft line, and the water's surface is drawn down to meet it), and they are drawn after the water so its plane
@@ -3888,6 +3888,9 @@ function* createGen(o, CS) {
     inv('moving', x, y, 'lifebuoy (on the glass)');
     return { g, ring, ringMat, bodyMat: ringMat, capMat, skirtMat, glow, room: 1, B: BSTYLE[1], beacon: -1, cur: 0, poolBuoy: true };
   }
+  const ST7BODY = (() => { const c = document.createElement('canvas'); c.width = 4; c.height = 128; const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 128);
+    gr.addColorStop(0, '#F0785A'); gr.addColorStop(0.1, '#FFB49C'); gr.addColorStop(0.2, '#E8563A'); gr.addColorStop(0.55, '#CC3D24'); gr.addColorStop(1, '#7E2012');
+    g.fillStyle = gr; g.fillRect(0, 0, 4, 128); return ctex(c); })();
   const bumps = SIM.BUMPERS.map(([x, y, r, room], i) => {
     if (GPm && GPm.div && (SIM.MEDBALLS || []).includes(i)) return medBall(x, y, r, i);
     const gantry = (SIM.GANTRY || []).includes(i), st = gantry ? (SIM.TP && SIM.TP.poolEdge ? 6 : 4) : room === 6 ? 7 : room;      // (the station's: BSTYLE[7])
@@ -3911,7 +3914,8 @@ function* createGen(o, CS) {
     // (engines-1: in a soft room the scallops are a smooth wave, with no crease where each one meets the ring)
     { const N = 12, poly = []; for (let k = 0; k < N * 6; k++) { const a = k / (N * 6) * Math.PI * 2, rr = r * (1.06 + (SOFTR(room) ? 0.05 * (1 + Math.cos(a * N)) : 0.1 * Math.max(0, Math.cos(a * N)))); poly.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]); }
       const sg = new GB(); prism(sg, poly, 4, 8.5, { smooth: true }); const geo = sg.geo(); geo.translate(-WX(x), 0, -WZ(y)); g.add(new Mesh(geo, skirtMat)); }
-    const bodyMat = std({ color: 0xFFF1DE, emissive: 0xFFC27A, emissiveIntensity: 1.2, roughness: 0.25 });
+    // (pass C, note 1) the station's: the hull's vermilion enamel, a light band at the top, shading darker down to the skirt
+    const bodyMat = room === 6 ? std({ map: ST7BODY, emissiveMap: ST7BODY, color: 0xFFFFFF, emissive: 0xFFFFFF, emissiveIntensity: 0.22, roughness: 0.28 }) : std({ color: 0xFFF1DE, emissive: 0xFFC27A, emissiveIntensity: 1.2, roughness: 0.25 });
     const body = new Mesh(new LatheGeometry([[0.64, 6.5], [0.6, 7 + 0.12 * r], [0.57, 7 + 0.4 * r], [0.62, 7 + 0.62 * r], [0.68, 7 + 0.72 * r]].map(([q, h]) => new Vector2(q * r, h)), 36), bodyMat); g.add(body);
     const ring = new Mesh(flat(new TorusGeometry(r * 0.9, Math.max(1.4, r * 0.07), 10, 40)), M.chrome); ring.position.y = R; g.add(ring);
     const capY = 7 + r * 0.7 + 2;
@@ -3928,7 +3932,7 @@ function* createGen(o, CS) {
     const glow = new Mesh(flat(new PlaneGeometry(r * 4.4, r * 4.4)), glowMat(B.glow, 0.3)); glow.position.y = 0.6; g.add(glow);
     if (!onSkirt) castShadow((c) => { c.beginPath(); c.arc(x, y, r * 1.1, 0, Math.PI * 2); c.fill(); }, capTop, 0.5, null, y);
     inv('moving', x, y, gantry ? 'gantry bumper' : onSkirt ? 'valve bumper (on the skirt)' : 'pop bumper');
-    return { g, bodyMat, capMat, skirtMat, glow, room, B, beacon: room === 2 ? (SIM.BEACONS || []).indexOf(i) : -1, cur: 0, gantry };
+    return { g, bodyMat, capMat, skirtMat, glow, room, B, beacon: room === 2 ? (SIM.BEACONS || []).indexOf(i) : -1, cur: 0, gantry, st7: room === 6 };
   });
   // CHASE LIGHTS (the finishing kit, 2026-12-08; the owner's mark 25). A ring of small lamps set in the floor round every pop
   // bumper's foot (every bumper in every room: the dumbbells, the medicine balls, the lifebuoys, the gantry's, the beacons, the
@@ -11235,13 +11239,25 @@ function* createGen(o, CS) {
   const ST7GATE = { bars: [], red: null, green: null, greens: [], chev: [], cm: null };
   // (build 3) the final mission's moving parts (built by buildStation3D): badges, clamps, the iris, the station's lamps, its wings,
   // the sunrise over the floor; the extra balls of the docking
-  const ST7B = { badges: [], clamps: [], iris: null, lamps: [], wings: [], sun: null, balls: [], seals: [], steps: [] };
-  function st7Update(w, S, t) {
+  const ST7B = { badges: [], clamps: [], iris: null, lamps: [], wings: [], sun: null, balls: [], seals: [], steps: [], pz: 17 };
+  function st7Update(w, S, t, nx) {
     const E = S.aboardT >= 0 ? w.t - S.aboardT : -1;
-    ST7B.badges.forEach((m, k) => { m.userData.e = S.badge[k] ? (E >= 0 ? 1.4 + 0.6 * Math.sin(t * 5 + k) : 0.9 + (w.t - S.badgeT[k] < 1.5 ? 0.8 * Math.sin(t * 20) : 0)) : (S.dock === 'idle' ? 0 : 0.05); const lit = S.badge[k] ? 1 : 0; if (m.userData.lit !== lit) { m.map = lit ? m.userData.tL : m.userData.tU; m.userData.lit = lit; }
-      m.color.setScalar(lit ? Math.min(1.25, 0.8 + 0.3 * m.userData.e) : 0.85); const h = m.userData.halo; h.visible = !!lit; if (lit) h.material.opacity = Math.min(1, 0.45 + 0.3 * m.userData.e); });
+    // (pass C, note 6) the badges as lamps under glass (the game's own means: the face's brightness, its halo). Unlit: dim, a slow
+    // light sweeps across all six every 4 s, and a badge whose shot is lit now blinks with that shot's arrow. Earned: a flash
+    // burst (0.6 s), then fully lit with its halo and a gentle pulse. All six lit, before the docking is called: a fast chase.
+    // The ending: all six bright, pulsing
+    { const SHOT = [2, 1, 0, 2, 4, 3], arrow = 0.5 + 0.5 * Math.max(0, Math.sin(t * 6)), su = (t % 4) / 1.2 * 7 - 0.5, chase = S.dock === 'lit' && E < 0, ch = (t * 10) % 6;
+      ST7B.badges.forEach((m, k) => { const lit = !!S.badge[k], h = m.userData.halo, since = w.t - S.badgeT[k], sweep = Math.exp(-((k - su) * (k - su)) / 0.6);
+        const blink = !lit && (nx || []).includes(SHOT[k]); let face, op, sc = 1, showLit = lit;
+        if (!lit) { face = 0.72 + 0.4 * sweep; op = 0.22 * sweep; if (blink) { face = Math.max(face, 0.72 + 0.95 * arrow); op = Math.max(op, 0.5 * arrow); } }      // (a blink lights the dark face and its halo; only an earned badge fills with colour)
+        else if (E >= 0) { face = 1.1 + 0.15 * Math.sin(t * 5 + k); op = 0.8 + 0.2 * Math.sin(t * 5 + k); }
+        else if (since >= 0 && since < 0.6) { const u = 1 - since / 0.6; face = 1 + 0.6 * u; op = 1; sc = 1 + 1.1 * u; }
+        else if (chase) { const d = Math.min(Math.abs(k - ch), 6 - Math.abs(k - ch)), pk = Math.max(0, 1 - d / 1.4); face = 0.9 + 0.45 * pk; op = 0.3 + 0.7 * pk; sc = 1 + 0.25 * pk; }
+        else { const pl = Math.sin(t * 2.4 + k * 0.9); face = 1.02 + 0.08 * pl; op = 0.6 + 0.15 * pl; }
+        const want = showLit ? 1 : 0; if (m.userData.lit !== want) { m.map = want ? m.userData.tL : m.userData.tU; m.userData.lit = want; }
+        m.color.setScalar(face); h.visible = op > 0.02; h.material.opacity = Math.min(1, op); h.scale.setScalar(sc); }); }
     ST7B.clamps.forEach((m, k) => { const shut = k < S.clamps, P = SIM.ST7.port, a = m.userData.a, r = shut ? P.r1 - 2 : P.r1 + 10;
-      m.position.set(WX(P.x + r * Math.cos(a)), P.z + r * Math.sin(a), WZ(SIM.ROOMS[6].y0 + (shut ? 112 : 104)));
+      m.position.set(WX(P.x + r * Math.cos(a)), P.z + ST7B.pz + r * Math.sin(a), WZ(SIM.ROOMS[6].y0 + (shut ? 112 : 104)));
       m.rotation.set(shut ? 0 : -0.5, 0, a - Math.PI / 2 + (shut ? 0 : 0.0)); m.scale.setScalar(shut ? 0.9 : 1);
       m.userData.lamps[0].visible = !shut; m.userData.lamps[1].visible = shut; });
     const open = (S.hard && S.dock !== 'lit') || (w.g.iris7 && E < 0); if (ST7B.iris) { const o = open && !(E > 1.2); ST7B.iris[1].visible = o; ST7B.iris[0].visible = !o; }
@@ -11258,11 +11274,13 @@ function* createGen(o, CS) {
     const ST = SIM.ST7, y0 = SIM.ROOMS[6].y0;
     // (pass 2) every shot's named arrow insert, the game's own (as the capsule's ORBIT): its head 12 in front of the shot's mouth,
     // pointing up the shot; the valves' and the vent's on the lines from the flippers that make them
-    const SHOTS = [['PUMP', ST.arrows[0], '#FFB238', 0], ['AIRLOCK', [312, 528, 0, -1], '#46E08A', 0], ['GANGWAY', ST.arrows[2], '#5FE3FF', 0],
+    const SHOTS = [['PUMP', ST.arrows[0], '#FFB238', 0], ['AIRLOCK', [312, 528, 0, -1], '#46E08A', 0], ['GANGWAY', [397, 617, 0.576, -0.818], '#5FE3FF', 0],
       ['LATCHES', ST.arrows[3], '#FF6A3C', 0], ['VALVES', [153, 602, -0.551, -0.834], '#FF4E6A', 0], ['VENT', [97, 719, -0.619, -0.786], '#B88CFF', 0]];
     // (Stage B, note 1) not big named pills: two small arrows a shot, the cue arrows of rooms 1-5 (CUE_LEN x CUE_W), lit and
     // chasing up the shot only when it is the next thing to do; dark otherwise
-    G.arrows = SHOTS.map(([name, [x, ly, dx, dy], col]) => [0, 1].map((j) => add({ shape: 'arrow', x: x - dx * (16 + j * 30), y: y0 + ly - dy * (16 + j * 30), ang: Math.atan2(dy, dx), len: CUE_LEN, w: CUE_W, col, light: j ? 26 : 32, chase: j, key: 'st7 shot' })));
+    // (pass C, note 4) ONE arrow a shot, blinking when its shot is next. (Note 5) the gangway's in front of its mouth's apron (its
+    // front edge's middle 396.8, 617), pointing up it, clear of the medallion
+    G.arrows = SHOTS.map(([name, [x, ly, dx, dy], col]) => [0].map((j) => add({ shape: 'arrow', x: x - dx * (16 + j * 30), y: y0 + ly - dy * (16 + j * 30), ang: Math.atan2(dy, dx), len: CUE_LEN, w: CUE_W, col, light: j ? 26 : 32, chase: j, key: 'st7 shot' })));
     // THE MEDALLION, COMING ABOARD (the floor prints its disc, title and names): five step lamps round its lower half, r 46, as
     // the capsule's STAGING lamps (rings 8.2 / 3.4)
     const [mx, my] = ST.medal;
@@ -11278,7 +11296,7 @@ function* createGen(o, CS) {
       G.arrows.forEach((P, k) => P.forEach((o, j) => set(o, nx.includes(k) ? 0.5 + 0.5 * Math.max(0, Math.sin(t * 6 - j * 1.2)) : 0.06)));
       const S = w && w.g && w.g.S7, end = S && S.aboardT >= 0, done = S ? [S.clamps >= 4 || end, S.hard || end, end] : [0, 0, 0], on = S && (S.dock === 'run' || S.dock === 'aboard');
       G.steps.forEach((o, k) => set(o, done[k] ? 1 : on && (k === 0 || done[k - 1]) ? 0.55 + 0.45 * Math.sin(t * 6) : 0.12));
-      if (S) st7Update(w, S, t);
+      if (S) st7Update(w, S, t, nx);
       const open = !!(w && w.g && w.g.gate7);
       if (open !== open0) { open0 = open; for (const b of ST7GATE.bars) b.visible = !open; if (ST7GATE.red) ST7GATE.red.visible = !open; if (ST7GATE.green) ST7GATE.green.visible = open; for (const q of ST7GATE.greens) q.visible = open; }
       if (ST7GATE.cm) ST7GATE.cm.color.setRGB(open ? 0.3 : 0.1, open ? 1.0 : 0.25, open ? 0.55 : 0.2).multiplyScalar(open ? 0.7 + 0.3 * Math.sin(t * 6) : 1); };
@@ -11291,7 +11309,7 @@ function* createGen(o, CS) {
   // game's own builders
   function buildStation3D() {
     const ST = SIM.ST7, y0 = SIM.ROOMS[6].y0, DZ = ST.DZ, Y = (ly) => y0 + ly, IRIS_OPEN = /[?&]irisopen=1(&|$)/.test(location.search);
-    const phys = (o) => new MeshPhysicalMaterial(o), art = (name) => { const im = ARTIMG(name + '?v=sb7'), t = ctex(im); t.anisotropy = maxAniso; whenLoaded(im, () => { t.needsUpdate = true; }); return t; };
+    const phys = (o) => new MeshPhysicalMaterial(o), art = (name) => { const im = ARTIMG(name + '?v=sb8'), t = ctex(im); t.anisotropy = maxAniso; whenLoaded(im, () => { t.needsUpdate = true; }); return t; };
     const cv = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); const t = ctex(c); t.anisotropy = maxAniso; return t; };
     // the hull's blankets: matte white, a few big calm panels, their seams soft grey; the solar arrays' cells cobalt
     // (Stage B, note 2: the hull in the room's boldest colour: vermilion enamel panels, their seams darker, cream and gold bands)
@@ -11316,10 +11334,14 @@ function* createGen(o, CS) {
     // (pass 3) the pump's foot (its base and its mouth's apron), a blue-grey enamel near the floor's value; the gangway's deck plating
     const pumpFoot = rimShade(phys({ color: 0x3E4E70, roughness: 0.46, clearcoat: 0.3, clearcoatRoughness: 0.3, envMapIntensity: 0.4 }), 0.45);
     // (Stage B, note 6) THE GANGWAY's own pattern, in no other room: a gold Warren truss on navy, cyan running lights at its nodes
-    const gwTex = cv(256, 256, (g, w, h) => { g.fillStyle = '#122255'; g.fillRect(0, 0, w, h); g.strokeStyle = '#E8B64E'; g.lineWidth = 9; g.lineJoin = 'round';
-      g.beginPath(); g.moveTo(0, 18); g.lineTo(w, 18); g.moveTo(0, h - 18); g.lineTo(w, h - 18); for (let k = 0; k <= 2; k++) { const x = k * w / 2; g.moveTo(x, 18); g.lineTo(x + w / 4, h - 18); g.lineTo(x + w / 2, 18); } g.stroke();
-      g.strokeStyle = 'rgba(255,240,200,0.45)'; g.lineWidth = 2; g.stroke(); g.fillStyle = '#7FF0FF'; for (let k = 0; k <= 4; k++) { g.beginPath(); g.arc(k * w / 4, k % 2 ? h - 18 : 18, 7, 0, Math.PI * 2); g.fill(); } });
-    const gwMat = (() => { const t = gwTex; t.wrapS = t.wrapT = 1002; t.repeat.set(2, 2); return std({ map: t, roughness: 0.42, metalness: 0.2, emissive: 0x16285A, emissiveIntensity: 0.3, side: DoubleSide }); })();
+    // (pass C, note 7) a fine honeycomb plate, tone on tone on the navy (its cells' edges about 1.3:1 to it), no truss, no node
+    // lamps; each cell's upper edge a touch lighter, its lower a touch darker (value). No other room's ramp has it
+    const gwTex = cv(512, 512, (g, w, h) => { g.fillStyle = '#122255'; g.fillRect(0, 0, w, h); const nx = 30, ny = 18, hr = w / nx / Math.sqrt(3), sy = h / (ny * 3 * hr);
+      const hex = (cx, cy) => { g.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; g.lineTo(cx + hr * 0.86 * Math.cos(a), cy + hr * 0.86 * Math.sin(a) * sy); } g.closePath(); };
+      for (let j = -1; j <= ny * 2 + 1; j++) for (let i = -1; i <= nx + 1; i++) { const cx = (i + (j % 2 ? 0.5 : 0)) * w / nx, cy = j * 1.5 * hr * sy;
+        hex(cx, cy); g.fillStyle = '#16296A'; g.fill(); g.lineWidth = 1.6; g.strokeStyle = '#1E3577'; g.stroke();
+        g.beginPath(); g.moveTo(cx - hr * 0.74, cy - hr * 0.43 * sy); g.lineTo(cx, cy - hr * 0.86 * sy); g.lineTo(cx + hr * 0.74, cy - hr * 0.43 * sy); g.strokeStyle = '#22397E'; g.lineWidth = 1.2; g.stroke(); } });
+    const gwMat = (() => { const t = gwTex; t.wrapS = t.wrapT = 1002; t.repeat.set(1.6, 1.6); return std({ map: t, roughness: 0.42, metalness: 0.2, emissive: 0x16285A, emissiveIntensity: 0.3, side: DoubleSide }); })();
     const gbm = (fn, mat, part) => { const g = new GB(); fn(g); return add(g.geo(), mat, part); };
     const at = (m, x, h, ly) => { m.position.set(WX(x), h, WZ(Y(ly))); return m; };
     const W = (P) => P.map(([x, ly]) => [x, Y(ly)]);
@@ -11342,7 +11364,8 @@ function* createGen(o, CS) {
     // THE DECK (floor 1, DZ high): its plating (station-deck.jpg, S U N and J E T lettered), its face in navy enamel down to the floor
     { const top = new GB(), side = new GB(); prism(top, W(ST.DECK), 0, DZ, { uvBox: [40, y0, 520, 411], sideGB: side }); add(top.geo(), MS.deck, 'station deck'); add(side.geo(), MS.face, 'station deck face');
       // (pass 3) its lip: a moulded white enamel edge, rounded, and amber lamps along the face under it every 34
-      gbm((g) => tube3(g, ST.FRONT.map(([x, ly]) => [x, Y(ly), DZ + 0.4]), 3.6, 12, { caps: true }), MS.enamel, 'deck lip');
+      // (pass C, note 8) cut where the gangway's top end crosses it (its plate and rails, x 496 to the wall): the ramp opens into the deck
+      gbm((g) => tube3(g, ST.FRONT.filter(([x]) => x <= 493).map(([x, ly]) => [x, Y(ly), DZ + 0.4]), 3.6, 12, { caps: true }), MS.enamel, 'deck lip');
       { const F = ST.FRONT, Ls = [0]; for (let i = 1; i < F.length; i++) Ls.push(Ls[i - 1] + Math.hypot(F[i][0] - F[i - 1][0], F[i][1] - F[i - 1][1]));
         const lm = MS.lamp(new Color('#FFC45A').multiplyScalar(1.15));
         for (let sv = 17, j = 0; sv < Ls[Ls.length - 1] - 8; sv += 34) { while (j < F.length - 2 && Ls[j + 1] < sv) j++; const a = F[j], b = F[j + 1], u = (sv - Ls[j]) / ((Ls[j + 1] - Ls[j]) || 1), tl = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -11366,16 +11389,21 @@ function* createGen(o, CS) {
         const ring = add(new TorusGeometry(15, 1.6, 8, 40), MS.chrome, 'badge ring'); ring.position.copy(m.position); ring.rotation.x = -aB;
         // (pass B3) its glow when lit: a soft halo in the room's colour round the patch, as the game's lit lamps glow
         const hm = new MeshBasicMaterial({ map: badgeGlow, color: c, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
-        const halo = add(new CircleGeometry(27, 40), hm, 'badge glow'); halo.position.set(WX(x), DZ + R + (R + 1.8) * Math.sin(aB), WZ(Y(cy + (R + 1.8) * Math.cos(aB)))); halo.rotation.x = -aB; halo.renderOrder = 5; halo.visible = false; mat.userData.halo = halo; return mat; });
+        const halo = add(new CircleGeometry(27, 40), hm, 'badge glow'); halo.position.set(WX(x), DZ + R + (R + 1.8) * Math.sin(aB), WZ(Y(cy + (R + 1.8) * Math.cos(aB)))); halo.rotation.x = -aB; halo.renderOrder = 5; halo.visible = false; mat.userData.halo = halo;
+        // (pass C, note 6a) the glass over it: a small soft glint up and left on its face, always there
+        const gl = add(new CircleGeometry(1, 24).scale(5.5, 2.6, 1), new MeshBasicMaterial({ map: badgeGlow, color: 0xFFFFFF, transparent: true, opacity: 0.55, blending: AdditiveBlending, depthWrite: false, toneMapped: false }), 'badge glint');
+        const rr = R + 4.9, up = 7.5; gl.position.set(WX(x - 5.5), DZ + R + rr * Math.sin(aB) + up * Math.cos(aB), WZ(Y(cy + rr * Math.cos(aB) - up * Math.sin(aB)))); gl.rotation.x = -aB; gl.rotation.z = 0.35; gl.renderOrder = 6; return mat; });
       { const gl = add(new CylinderGeometry(R + 1.2, R + 1.2, 290, 32, 1, true, Math.PI / 2 - aG - 0.12, 0.24).rotateZ(Math.PI / 2), MS.clear, 'ride glass'); gl.position.set(WX(192), DZ + R, WZ(Y(cy))); gl.renderOrder = 3; }
       ST7B.lamps = []; for (let x = 70; x <= 530; x += 23) { const lm = new MeshBasicMaterial({ color: 0x302A1C, toneMapped: false }); const m = add(new SphereGeometry(3, 12, 8), lm, 'station lamp'); m.position.set(WX(x), DZ + 2 * R + 1, WZ(Y(cy))); ST7B.lamps.push([x, lm]); }
       ST7B.wings = [-1, 1].map((sd) => { const piv = new Group(); piv.position.set(WX(sd < 0 ? 48 : 552), DZ + R + 10, WZ(Y(cy - 20))); scene.add(piv);
         const pan = new Mesh(new BoxGeometry(150, 2, 46), MS.solar); pan.position.set(sd * 76, 0, 0); pan.userData.organic = true; piv.add(pan); piv.rotation.z = sd * -1.45; piv.visible = false; return { piv, sd }; }); }
     // THE DOCKING PORT: an adapter out of the hull at x 352 (r 40, then r 31), the iris at its end (shut; ?irisopen=1 open)
-    { const P = ST.port; at(add(new CylinderGeometry(P.r0, P.r0, P.y1 - P.y0, 48).rotateX(Math.PI / 2), MS.white, 'docking port'), P.x, P.z, (P.y0 + P.y1) / 2);
-      at(add(new CylinderGeometry(P.r1, P.r1, P.y2 - P.y1, 48).rotateX(Math.PI / 2), MS.grey, 'docking port'), P.x, P.z, (P.y1 + P.y2) / 2);
-      at(add(new TorusGeometry(24, 2.6, 10, 48), MS.chrome, 'iris ring'), P.x, P.z, P.y2 + 0.5);
-      ST7B.iris = [at(add(new CircleGeometry(22, 48), MS.dark, 'iris'), P.x, P.z, P.y2 + 0.8), at(add(new CircleGeometry(22, 48), MS.magenta, 'iris open'), P.x, P.z, P.y2 + 0.9)];      // (shut, open: shown in turn, never a material swapped)
+    // (pass C, note 2) drawn ST7B.pz higher than the physics' port: the iris's foot meets the ramp's bed (z 94 at its end), so
+    // the ramp runs in at the bottom of the hole and the mouth reads as a whole circle; the ball (r 15) passes inside the iris
+    { const P = ST.port, PZ = P.z + ST7B.pz; at(add(new CylinderGeometry(P.r0, P.r0, P.y1 - P.y0, 48).rotateX(Math.PI / 2), MS.white, 'docking port'), P.x, PZ, (P.y0 + P.y1) / 2);
+      at(add(new CylinderGeometry(P.r1, P.r1, P.y2 - P.y1, 48).rotateX(Math.PI / 2), MS.grey, 'docking port'), P.x, PZ, (P.y1 + P.y2) / 2);
+      at(add(new TorusGeometry(24, 2.6, 10, 48), MS.chrome, 'iris ring'), P.x, PZ, P.y2 + 0.5);
+      ST7B.iris = [at(add(new CircleGeometry(22, 48), MS.dark, 'iris'), P.x, PZ, P.y2 + 0.8), at(add(new CircleGeometry(22, 48), MS.magenta, 'iris open'), P.x, PZ, P.y2 + 0.9)];      // (shut, open: shown in turn, never a material swapped)
       ST7B.iris[1].visible = IRIS_OPEN;
       // (build 3) THE 4 CLAMPS round the port, one closing per latch hit in the docking (CAPTURE); open, they stand off it
       // (pass A2: on the port's upper half, where the game's camera sees them; orange arms with a lamp at the tip, red open, green
@@ -11385,7 +11413,10 @@ function* createGen(o, CS) {
         const red = new Mesh(new SphereGeometry(4.2, 14, 10), MS.red), grn = new Mesh(new SphereGeometry(4.2, 14, 10), MS.green); for (const q of [red, grn]) { q.position.y = 27; q.userData.organic = true; g.add(q); }
         g.userData.lamps = [red, grn]; return g; }); }
     // THE SHORT DOCKING RAMP: clear, 44 wide, chrome rails, from the deck up into the iris
-    sweepCh(dens(ST.dramp, 6), ST.drampW / 2, 10, MS.clear, MS.clear, 'docking ramp', false, MS.chrome);
+    // (pass C, note 2) SOLID cobalt enamel (the deck's seam blue), the chrome rails kept, a light band along each wall's top
+    { const cob = rimShade(phys({ color: 0x1450B8, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.15, side: DoubleSide }), 0.45), lit = std({ color: 0x8FB6F4, roughness: 0.3, emissive: 0x2A56B0, emissiveIntensity: 0.35 });
+      const { L, R } = sweepCh(dens(ST.dramp, 6), ST.drampW / 2, 10, cob, cob, 'docking ramp', false, MS.chrome);
+      for (const E of [L, R]) gbm((g) => tube3(g, E.map((p) => [p[0], p[1], p[2] + 8.3]), 1.5, 8, { caps: true }), lit, 'docking ramp band'); }
     // S U N and J E T: solid low guides, white enamel (6 across: the physics' 3 either side of the line)
     for (const x of ST.lanes.slice(0, 3)) gbm((g) => filletPrism(g, capsule(x, ST.laneY[0], ST.laneY[1], 3), DZ, DZ + 13, 1.8, { steps: 3, dome: 0.6 }), MS.enamel, 'lane guide');
     // (build 3, v10 note 2) THE J E T BAYS: the hull comes down round the lanes: the cheek and two fins from the hull to y 190, 30 high,
@@ -11450,7 +11481,10 @@ function* createGen(o, CS) {
         for (const a of [0, Math.PI / 2]) { const sp = new Mesh(new BoxGeometry(14, 1.4, 1.2), MS.chrome); sp.position.set(13, 0, 1.8); sp.rotation.z = a; sp.userData.organic = true; door.add(sp); } }
       const hr = new Mesh(new TorusGeometry(16, 1.6, 8, 32), MS.lamp(0x46E08A)); hr.scale.set(1, 1.1, 1); at(hr, ax, 17, ay + ar + 2); hr.userData.organic = true; scene.add(hr); }
     // THE GANGWAY: one cobalt sweep from its flared mouth up the right side, chrome rails, its sides navy down to the floor
-    { const N = ST.GW.length; sweepCh(ST.GW.map(([x, ly], i) => [x, ly, ST.GZ[i] + 0.4]), 25, (i) => 7 * Math.min(1, Math.max(0, (N - 1 - i) / 6)) - 3.6 * Math.max(0, 1 - (N - 1 - i) / 6), gwMat, MS.face, 'gangway', true, MS.chrome, [40, y0, 520, 411]); }      // (build 3, note 3: its rails end flush in the deck's lip, no stub)
+    { const N = ST.GW.length; const { L: gL, R: gR } = sweepCh(ST.GW.map(([x, ly], i) => [x, ly, ST.GZ[i] + 0.4]), 25, (i) => 7 * Math.min(1, Math.max(0, (N - 1 - i) / 6)) - 3.6 * Math.max(0, 1 - (N - 1 - i) / 6), gwMat, MS.face, 'gangway', true, MS.chrome, [40, y0, 520, 411]); 
+      // (pass C, note 7) gold only as a thin line along each side of the plate
+      const gm = std({ color: 0xE8B64E, roughness: 0.25, metalness: 0.8, emissive: 0x5A3A08, emissiveIntensity: 0.4 });
+      for (const [E, F] of [[gL, gR], [gR, gL]]) gbm((g) => tube3(g, E.map((p, i) => { const q = F[i], u = 2.2 / 50; return [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + 0.5]; }), 0.8, 6, { caps: true }), gm, 'gangway gold line'); }      // (build 3, note 3: its rails end flush in the deck's lip, no stub)
     // THE WAY IN: a flush lid in the left inlane (the capsule's ball, and the vent's, come up through it)
     FND.hatch(ST.wayIn[0], Y(ST.wayIn[1]), 0, { rm: 11, ro: 15, metal: 'chrome', lid: { open: 0, hinge: 90, col: '#9AA4B0', metal: 'chrome' } });
     // THE CAPSULE'S WAY UP: its orbit lane runs on as one piece (the orbit's blue, its orange rails) from the capsule's top, under
@@ -12690,6 +12724,7 @@ function* createGen(o, CS) {
         b.cur = REDUCED ? tgt : b.cur < tgt ? Math.min(tgt, b.cur + rdt / 0.1) : Math.max(tgt, b.cur - rdt / 0.25);
         b.bodyMat.emissiveIntensity = 0.06 + 1.14 * b.cur + fl * 2.6; b.capMat.emissiveIntensity = 0.05 + 1.17 * b.cur + fl * 0.6; b.capMat.color.setScalar(0.3 + 0.7 * Math.min(1, b.cur * 2)); b.glow.material.opacity = 0.32 * b.cur + fl * 0.4; b.skirtMat.emissiveIntensity = 0.08 + 0.54 * b.cur + fl * 1.4;
         if (b.cur > 0.05) { const P = SIM.BUMPERS[i]; hallLights.push([P[0], P[1] - SIM.ROOMS[2].y0 + 4, 50, AMBER_C, b.cur * 0.8]); }
+      } else if (b.st7) { b.bodyMat.emissiveIntensity = 0.22 + fl * 1.3; b.capMat.emissiveIntensity = 0.62 + fl * 0.6; b.glow.material.opacity = 0.3 + fl * 0.4; b.skirtMat.emissiveIntensity = 0.3 + fl * 1.2;
       } else { b.bodyMat.emissiveIntensity = 1.2 + fl * 2.6; b.capMat.emissiveIntensity = 0.62 + fl * 0.6; b.glow.material.opacity = 0.3 + fl * 0.4; b.skirtMat.emissiveIntensity = 0.6 + fl * 1.4; }
       const P = SIM.BUMPERS[i], PP = PFS[b.room]; PP.pts.set([WX(P[0]), WZ(P[1]), 80, fl * 1.1 * FX.lampK], b.slot * 4); PP.cols.set([1, 0.69, 0.44], b.slot * 3);
     }
