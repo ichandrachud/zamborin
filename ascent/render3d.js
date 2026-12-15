@@ -11235,16 +11235,18 @@ function* createGen(o, CS) {
   const ST7GATE = { bars: [], red: null, green: null, greens: [], chev: [], cm: null };
   // (build 3) the final mission's moving parts (built by buildStation3D): badges, clamps, the iris, the station's lamps, its wings,
   // the sunrise over the floor; the extra balls of the docking
-  const ST7B = { badges: [], clamps: [], iris: null, lamps: [], wings: [], sun: null, balls: [], seals: [] };
+  const ST7B = { badges: [], clamps: [], iris: null, lamps: [], wings: [], sun: null, balls: [], seals: [], steps: [] };
   function st7Update(w, S, t) {
     const E = S.aboardT >= 0 ? w.t - S.aboardT : -1;
-    ST7B.badges.forEach((m, k) => { m.userData.e = S.badge[k] ? (E >= 0 ? 1.4 + 0.6 * Math.sin(t * 5 + k) : 0.9 + (w.t - S.badgeT[k] < 1.5 ? 0.8 * Math.sin(t * 20) : 0)) : (S.dock === 'idle' ? 0 : 0.05); m.color.setScalar(0.22 + 0.5 * Math.min(1.6, m.userData.e)); });
+    ST7B.badges.forEach((m, k) => { m.userData.e = S.badge[k] ? (E >= 0 ? 1.4 + 0.6 * Math.sin(t * 5 + k) : 0.9 + (w.t - S.badgeT[k] < 1.5 ? 0.8 * Math.sin(t * 20) : 0)) : (S.dock === 'idle' ? 0 : 0.05); const lit = S.badge[k] ? 1 : 0; if (m.userData.lit !== lit) { m.map = lit ? m.userData.tL : m.userData.tU; m.userData.lit = lit; }
+      m.color.setScalar(lit ? Math.min(1.25, 0.8 + 0.3 * m.userData.e) : 0.85); const h = m.userData.halo; h.visible = !!lit; if (lit) h.material.opacity = Math.min(1, 0.45 + 0.3 * m.userData.e); });
     ST7B.clamps.forEach((m, k) => { const shut = k < S.clamps, P = SIM.ST7.port, a = m.userData.a, r = shut ? P.r1 - 2 : P.r1 + 10;
       m.position.set(WX(P.x + r * Math.cos(a)), P.z + r * Math.sin(a), WZ(SIM.ROOMS[6].y0 + (shut ? 112 : 104)));
       m.rotation.set(shut ? 0 : -0.5, 0, a - Math.PI / 2 + (shut ? 0 : 0.0)); m.scale.setScalar(shut ? 0.9 : 1);
       m.userData.lamps[0].visible = !shut; m.userData.lamps[1].visible = shut; });
     const open = (S.hard && S.dock !== 'lit') || (w.g.iris7 && E < 0); if (ST7B.iris) { const o = open && !(E > 1.2); ST7B.iris[1].visible = o; ST7B.iris[0].visible = !o; }
     // the ending: sunrise over the floor (0.5-6 s), the lamps end to end (2-5 s), the wings unfold (3-7 s)
+    { const done = [S.clamps >= 4 || E >= 0, S.hard || E >= 0, E >= 0]; ST7B.steps.forEach((g, k) => { g.visible = !!done[k]; }); }
     if (ST7B.sun) { ST7B.sun.visible = E >= 0; if (E >= 0) { const u = Math.min(1, Math.max(0, (E - 0.5) / 5)); ST7B.sun.material.opacity = u * u * (3 - 2 * u); } }
     // (Stage B, note 10) the airlock's seal lamps: amber at rest, red while the docking runs, green from HARD DOCK, running round once
     { const st = S.hard || E >= 0 ? 2 : S.dock === 'run' || S.dock === 'call' || S.dock === 'lit' ? 1 : 0, n = ST7B.seals.length;
@@ -11274,7 +11276,7 @@ function* createGen(o, CS) {
       if (S.dock === 'lit') return [1]; if (S.dock === 'run') return [S.clamps < 4 ? 3 : !S.hard ? 1 : 2]; return []; };
     return (w, set, t) => { const nx = nextShots(w && w.g && w.g.S7);
       G.arrows.forEach((P, k) => P.forEach((o, j) => set(o, nx.includes(k) ? 0.5 + 0.5 * Math.max(0, Math.sin(t * 6 - j * 1.2)) : 0.06)));
-      const S = w && w.g && w.g.S7, done = S ? [S.clamps >= 4, S.hard, S.aboardT >= 0] : [0, 0, 0], on = S && (S.dock === 'run' || S.dock === 'aboard');
+      const S = w && w.g && w.g.S7, end = S && S.aboardT >= 0, done = S ? [S.clamps >= 4 || end, S.hard || end, end] : [0, 0, 0], on = S && (S.dock === 'run' || S.dock === 'aboard');
       G.steps.forEach((o, k) => set(o, done[k] ? 1 : on && (k === 0 || done[k - 1]) ? 0.55 + 0.45 * Math.sin(t * 6) : 0.12));
       if (S) st7Update(w, S, t);
       const open = !!(w && w.g && w.g.gate7);
@@ -11289,7 +11291,7 @@ function* createGen(o, CS) {
   // game's own builders
   function buildStation3D() {
     const ST = SIM.ST7, y0 = SIM.ROOMS[6].y0, DZ = ST.DZ, Y = (ly) => y0 + ly, IRIS_OPEN = /[?&]irisopen=1(&|$)/.test(location.search);
-    const phys = (o) => new MeshPhysicalMaterial(o), art = (name) => { const im = ARTIMG(name + '?v=sb6'), t = ctex(im); t.anisotropy = maxAniso; whenLoaded(im, () => { t.needsUpdate = true; }); return t; };
+    const phys = (o) => new MeshPhysicalMaterial(o), art = (name) => { const im = ARTIMG(name + '?v=sb7'), t = ctex(im); t.anisotropy = maxAniso; whenLoaded(im, () => { t.needsUpdate = true; }); return t; };
     const cv = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); const t = ctex(c); t.anisotropy = maxAniso; return t; };
     // the hull's blankets: matte white, a few big calm panels, their seams soft grey; the solar arrays' cells cobalt
     // (Stage B, note 2: the hull in the room's boldest colour: vermilion enamel panels, their seams darker, cream and gold bands)
@@ -11354,13 +11356,17 @@ function* createGen(o, CS) {
       // (build 3) THE SIX BADGES on the hull's face, gym to capsule left to right, each in its room's colour (dark until lit), and
       // the glass strip the ride home runs behind; the station's lamps along its top (lit end to end in the ending); its wings,
       // folded flat against its back, that unfold in the ending
-      const cy = (ya + yb) / 2, aB = 0.62, aG = 0.42;
+      const cy = (ya + yb) / 2, aB = 0.62, aG = 0.42, badgeGlow = cv(128, 128, (g, w, h) => { const gr = g.createRadialGradient(w / 2, h / 2, w * 0.2, w / 2, h / 2, w / 2); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
       // (pass B2) each badge a mission patch (art/st7-badges.png, build3/art/stageb2_art.py): its room's colour ring and emblem, dark
       // until lit; stood 3 proud of the hull, in front of the ride's glass; its cell of the strip turned upright on the cap
       ST7B.badges = ST.badges.map((x, k) => { const c = new Color(ST.ROOMC[k]), side = new MeshStandardMaterial({ color: c.clone().multiplyScalar(0.5), roughness: 0.4, metalness: 0.3 });
-        const tx = art('st7-badges.png'); tx.repeat.set(1 / 6, 1); tx.center.set(0.5, 0.5); tx.rotation = Math.PI / 2; tx.offset.set((k + 0.5) / 6 - 0.5, 0); const mat = new MeshBasicMaterial({ map: tx, color: 0x383838, toneMapped: false });
+        const cell = (f) => { const tx = art(f); tx.repeat.set(1 / 6, 1); tx.center.set(0.5, 0.5); tx.rotation = Math.PI / 2; tx.offset.set((k + 0.5) / 6 - 0.5, 0); return tx; };
+        const mat = new MeshBasicMaterial({ map: cell('st7-badges.png'), color: 0xD8D8D8, toneMapped: false }); mat.userData = { tU: mat.map, tL: cell('st7-badges-lit.png'), lit: 0 };      // (pass B3: an unlit and a lit face, swapped)
         const m = add(new CylinderGeometry(15, 15, 3, 40), [side, mat, side], 'badge'); m.position.set(WX(x), DZ + R + (R + 3.2) * Math.sin(aB), WZ(Y(cy + (R + 3.2) * Math.cos(aB)))); m.rotation.x = Math.PI / 2 - aB;
-        const ring = add(new TorusGeometry(15, 1.6, 8, 40), MS.chrome, 'badge ring'); ring.position.copy(m.position); ring.rotation.x = -aB; return mat; });
+        const ring = add(new TorusGeometry(15, 1.6, 8, 40), MS.chrome, 'badge ring'); ring.position.copy(m.position); ring.rotation.x = -aB;
+        // (pass B3) its glow when lit: a soft halo in the room's colour round the patch, as the game's lit lamps glow
+        const hm = new MeshBasicMaterial({ map: badgeGlow, color: c, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+        const halo = add(new CircleGeometry(27, 40), hm, 'badge glow'); halo.position.set(WX(x), DZ + R + (R + 1.8) * Math.sin(aB), WZ(Y(cy + (R + 1.8) * Math.cos(aB)))); halo.rotation.x = -aB; halo.renderOrder = 5; halo.visible = false; mat.userData.halo = halo; return mat; });
       { const gl = add(new CylinderGeometry(R + 1.2, R + 1.2, 290, 32, 1, true, Math.PI / 2 - aG - 0.12, 0.24).rotateZ(Math.PI / 2), MS.clear, 'ride glass'); gl.position.set(WX(192), DZ + R, WZ(Y(cy))); gl.renderOrder = 3; }
       ST7B.lamps = []; for (let x = 70; x <= 530; x += 23) { const lm = new MeshBasicMaterial({ color: 0x302A1C, toneMapped: false }); const m = add(new SphereGeometry(3, 12, 8), lm, 'station lamp'); m.position.set(WX(x), DZ + 2 * R + 1, WZ(Y(cy))); ST7B.lamps.push([x, lm]); }
       ST7B.wings = [-1, 1].map((sd) => { const piv = new Group(); piv.position.set(WX(sd < 0 ? 48 : 552), DZ + R + 10, WZ(Y(cy - 20))); scene.add(piv);
@@ -11417,7 +11423,14 @@ function* createGen(o, CS) {
       // (Stage B, note 7) THE DAY PAINTING: the same floor under the sunrise (build3/art/stageb_art.py), over the night floor, faded in
       // through the ending; under the inserts (0.15 up), so the lamps and words stay on it
       const sun = art('floor-station-day.jpg'); sun.repeat.set(520 / 600, 1); sun.offset.set(40 / 600, 0);
-      ST7B.sun = add(flat(new PlaneGeometry(520, 1000)), new MeshBasicMaterial({ map: sun, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }), 'sunrise'); ST7B.sun.position.set(WX(300), 0.15, WZ(Y(500))); ST7B.sun.renderOrder = 1; ST7B.sun.visible = false; }
+      ST7B.sun = add(flat(new PlaneGeometry(520, 1000)), new MeshBasicMaterial({ map: sun, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }), 'sunrise'); ST7B.sun.position.set(WX(300), 0.15, WZ(Y(500))); ST7B.sun.renderOrder = 1; ST7B.sun.visible = false;
+      // (pass B3) the floor's inserts are drawn in the floor's own picture, under the day painting: the three step lamps, all done
+      // in the ending, are drawn again over it, lit, with their glow; and each one as soon as its step is done (the painted ring alone
+      // read half-lit: 157 unlit against 193 lit, measured)
+      ST7B.steps = [140, 90, 40].map((a) => { const sx = mx + 84 * Math.cos(a * Math.PI / 180), sy = my + 84 * Math.sin(a * Math.PI / 180);
+        const g = new Group(); g.visible = false; scene.add(g); const L = new Mesh(flat(new RingGeometry(4.6, 11, 40)), MS.lamp(new Color('#38E4FF'))); L.position.set(WX(sx), 0.5, WZ(Y(sy))); L.renderOrder = 6; g.add(L);
+        const H = new Mesh(flat(new CircleGeometry(22, 32)), new MeshBasicMaterial({ map: cv(64, 64, (q, w, h) => { const gr = q.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w / 2); gr.addColorStop(0, 'rgba(40,210,255,1)'); gr.addColorStop(0.45, 'rgba(40,200,255,0.6)'); gr.addColorStop(1, 'rgba(40,190,255,0)'); q.fillStyle = gr; q.fillRect(0, 0, w, h); }), transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
+        H.position.set(WX(sx), 0.45, WZ(Y(sy))); H.renderOrder = 6; g.add(H); return g; }); }
     // THE VENT: a grille scoop by the left wall
     { const [vx, vy] = ST.vent; at(add(flat(new RingGeometry(14, 19, 40)), MS.chrome, 'vent rim'), vx, 0.4, vy); at(add(flat(new CircleGeometry(14, 40)), MS.dark, 'vent'), vx, 0.35, vy);
       for (let k = -2; k <= 2; k++) at(add(new BoxGeometry(24 - Math.abs(k) * 4, 1, 2), MS.grey, 'vent grille'), vx, 0.6, vy + k * 5); }
