@@ -1724,7 +1724,7 @@ export function buildCapsuleStation(scene, SIM) {
   const X0 = 40, X1 = 560, S0 = y0 + 970, S1 = y0 + 1030, k = 2, c = document.createElement('canvas'); c.width = (X1 - X0) * k; c.height = (S1 - S0) * k;
   const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
   const load = (src) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = new URL(src, import.meta.url).href; });
-  Promise.all([load('./art/floor-station.jpg?v=31113c82'), load('./art/floor-capsule-st.jpg?v=8fa14046')]).then(([st, cp]) => {
+  Promise.all([load('./art/floor-station.jpg?v=3c998301'), load('./art/floor-capsule-st.jpg?v=8fa14046')]).then(([st, cp]) => {
     const g = c.getContext('2d'), sx = 1117 / 600, w = c.width, h = c.height;
     // the capsule's top 30 in the strip's lower half, where the capsule's floor is (pass 4: it was its top 60 squeezed into the
     // whole strip, 30 too high, so its hatch showed twice), and the same 30 mirrored above its edge, under the wave
