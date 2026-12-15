@@ -1724,9 +1724,12 @@ export function buildCapsuleStation(scene, SIM) {
   const X0 = 40, X1 = 560, S0 = y0 + 970, S1 = y0 + 1030, k = 2, c = document.createElement('canvas'); c.width = (X1 - X0) * k; c.height = (S1 - S0) * k;
   const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
   const load = (src) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = new URL(src, import.meta.url).href; });
-  Promise.all([load('./art/floor-station.jpg?v=31113c82'), load('./art/floor-capsule-st.jpg?v=2b124ad5')]).then(([st, cp]) => {
+  Promise.all([load('./art/floor-station.jpg?v=31113c82'), load('./art/floor-capsule-st.jpg?v=8fa14046')]).then(([st, cp]) => {
     const g = c.getContext('2d'), sx = 1117 / 600, w = c.width, h = c.height;
-    if (cp) g.drawImage(cp, X0 * sx, 0, (X1 - X0) * sx, 60 * sx, 0, 0, w, h);          // the capsule's top 60, the whole strip
+    // the capsule's top 30 in the strip's lower half, where the capsule's floor is (pass 4: it was its top 60 squeezed into the
+    // whole strip, 30 too high, so its hatch showed twice), and the same 30 mirrored above its edge, under the wave
+    if (cp) { g.drawImage(cp, X0 * sx, 0, (X1 - X0) * sx, 30 * sx, 0, h / 2, w, h / 2);
+      g.save(); g.translate(0, h / 2); g.scale(1, -1); g.drawImage(cp, X0 * sx, 0, (X1 - X0) * sx, 30 * sx, 0, 0, w, h / 2); g.restore(); }
     if (st) { g.save(); g.beginPath(); g.moveTo(0, 0); for (let x = 0; x <= w; x += 8) g.lineTo(x, h * 0.5 + Math.sin(x / w * 9.4) * h * 0.18 + Math.sin(x / w * 23) * h * 0.06); g.lineTo(w, 0); g.closePath(); g.clip();
       g.drawImage(st, X0 * sx, 940 * sx, (X1 - X0) * sx, 60 * sx, 0, 0, w, h); g.restore(); }      // the station's 940-1000 over its top half, to the wave
     tex.needsUpdate = true; });
