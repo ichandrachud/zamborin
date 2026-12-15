@@ -5776,10 +5776,14 @@ const SIM = (function () {
   // every ball in play, the world's own and the others: each stepped in turn; two balls that touch bounce apart
   function stepMulti(w) {
     const S = w.g.S7, lost = (b) => b.room !== 6 && !b.crew && b.rail < 0;
-    stepBall(w); if (w.boardNow) { w.boardNow = false; w.mb = null; return; } let mainLost = w.phase === 'play' && lost(w);
+    // (Stage B: while the docking multiball steps, a ball that drains (outlane, foot) is only gone from the table: mbStep tells the
+    // drains not to lose the game's ball, end the missions or put the main ball back on a flipper. Found boarding in the page.)
+    w.mbStep = true; w.mbGone = false;
+    stepBall(w); if (w.boardNow) { w.boardNow = false; w.mb = null; w.mbStep = false; return; } let mainLost = w.phase === 'play' && (w.mbGone || lost(w)); w.mbGone = false;
     for (const b of w.mb) { if (b.dead) continue; swapBall(w, b); stepBall(w);
-      if (w.boardNow) { w.boardNow = false; w.mb = null; return; }      // (this ball boarded: it is the world's own now, the others leave the table)
-      const L = w.phase === 'play' && lost(w); swapBall(w, b); if (L) b.dead = true; }
+      if (w.boardNow) { w.boardNow = false; w.mb = null; w.mbStep = false; return; }      // (this ball boarded: it is the world's own now, the others leave the table)
+      const L = w.mbGone || (w.phase === 'play' && lost(w)); w.mbGone = false; swapBall(w, b); if (L) b.dead = true; }
+    w.mbStep = false;
     // (lost inside the ball save: launched again by the crew)
     if (w.t < S.saveUntil) { if (mainLost) { crewBall(w); mainLost = false; ev(w, 'feed'); note(w, 'Ball saved', 'big'); } for (const b of w.mb) if (b.dead) { b.dead = false; crewBall(b); ev(w, 'feed'); } }
     if (mainLost) { const k = w.mb.findIndex((b) => !b.dead); if (k >= 0) { swapBall(w, w.mb[k]); w.mb.splice(k, 1); } ev(w, 'mbLost'); }
@@ -6019,12 +6023,14 @@ const SIM = (function () {
     }
   }
   function roomDrain(w) {
+    if (w.mbStep) { w.mbGone = true; w.rail = -1; w.hold = -1; w.trap = -1; w.vx = 0; w.vy = 0; return; }      // (Stage B: a docking multiball's ball goes off the table, nothing else; stepMulti)
     w.stats.roomDrains++; w.stats.drainsR[w.room - 3]++; shot(w, 'foot');
     // a new ball's ball save, in a kit room: the ball back on the left flipper, nothing lost (once a ball)
     if (w.t < w.g.saveUntil) { w.g.saveUntil = -1; w.stats.E.saves++; holdBall(w, w.room); note(w, 'Ball saved', 'big'); ev(w, 'feed'); return; }
     loseBall(w, 'drain');
   }
   function footDrain(w) {
+    if (w.mbStep) { w.mbGone = true; w.rail = -1; w.hold = -1; w.trap = -1; w.vx = 0; w.vy = 0; return; }      // (Stage B: a docking multiball's ball goes off the table, nothing else; stepMulti)
     w.stats.footDrains++; shot(w, 'foot');
     const g = w.g;
     if (K.GYM_SAVE && w.t < g.gymSaveUntil && w.x > 110 && w.x < 490) {      // (between the flippers: the outlanes have their kickbacks)
@@ -6034,6 +6040,7 @@ const SIM = (function () {
   // A ball lost, past the gym's flippers or out of air (it stops where its air ran out). The last one ends the game;
   // otherwise the next is fed after DRAIN_WAIT (newBall).
   function loseBall(w, why) {
+    if (w.mbStep) { w.mbGone = true; w.rail = -1; w.hold = -1; w.trap = -1; w.vx = 0; w.vy = 0; return; }      // (Stage B: a docking multiball's ball goes off the table, nothing else; stepMulti)
     const g = w.g;
     w.rail = -1; w.hold = -1; w.trap = -1; w.z = 0; w.simHold = -1; w.vx = 0; w.vy = 0; g.balls = Math.max(0, g.balls - 1);
     for (const r of MIS_ROOMS) { failMis(w, r, 'lost with the ball'); g.M[r].menu = false; }
@@ -7554,7 +7561,9 @@ function advance(simDt, dt) {
     SIM.tick(world, simDt);
     if (world.events.indexOf('win') >= 0) { T().levelComplete(world.g.stage + 1); wonAt = world.t; if (START_ROOM < 0) saveRank(world.g.stage); }
     // the test link: every new ball begins in its room too
-    if (START_ROOM >= 0 && world.events.indexOf('feed') >= 0) holdAtStart();
+    // (Stage B: not the docking multiball's feeds, its crew and its saved balls: those are no new ball, and re-cradling the main
+    // ball there threw it off the docking ramp in the page)
+    if (START_ROOM >= 0 && world.events.indexOf('feed') >= 0 && !(world.g.S7 && (world.mb || (world.g.S7.dock !== 'idle' && world.g.S7.dock !== 'lit')))) holdAtStart();
     playEvents(world); spinSound(world); rollSound(world);
     if (world.events.indexOf('aboard') >= 0 && snd && soundOn) snd.theme(true);      // (build 3: the march with the ending; the opening 6.1 s, no full-length free recording yet)
     if (world.phase === 'won' && !endShown && world.t - wonAt > (world.g.S7 && world.g.S7.aboardT >= 0 ? SIM.S7K.ENDING_T : 1.4)) { endShown = true; card = 'won'; rulesScroll = 0; bestH = Math.max(bestH, hM(world)); }
