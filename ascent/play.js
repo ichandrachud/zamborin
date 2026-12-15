@@ -504,8 +504,9 @@ const SIM = (function () {
     const frontY = (x) => { for (let i = 1; i < FRONT.length; i++) if (FRONT[i][0] >= x) { const a = FRONT[i - 1], b = FRONT[i]; return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); } return FRONT[FRONT.length - 1][1]; };
     const arcP = (cx, cy, r, a0, a1, n) => Array.from({ length: n + 1 }, (_, i) => { const a = (a0 + (a1 - a0) * i / n) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; });
     // THE GANGWAY's line: up the right edge, clear over the deck, round the top corner into J E T (iso6's GW, evenly spaced, faired)
-    const GWC = [[356, 560], [369, 515], [398, 473], [442, 439], [487, 413], [512, 392], [523, 366], [526, 335], [526, 270], [526, 200], [526, 130], [526, 84]];
-    for (let i = 0; i <= 14; i++) { const a = (-8.4 - (126 - 8.4) * i / 14) * Math.PI / 180; GWC.push([490 + 36 * Math.cos(a), 70 + 36 * Math.sin(a)]); }
+    // (pass 2, 2026-12-15: it stops short of J E T, so it covers no lane and no letter: straight up lane T's line, x 539, to y 132,
+    // where it lets the ball out on the deck going up lane T; iso6's round-the-corner end crossed E and T)
+    const GWC = [[356, 560], [369, 515], [398, 473], [442, 439], [489, 413], [519, 392], [534, 366], [539, 335], [539, 270], [539, 200], [539, 132]];
     const resampleU = (P, st) => { const o = [P[0]]; let acc = 0;
       for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); let t = st - acc;
         while (t <= L) { o.push([a[0] + (b[0] - a[0]) * t / L, a[1] + (b[1] - a[1]) * t / L]); t += st; } acc = L - (t - st); }
@@ -514,7 +515,7 @@ const SIM = (function () {
     const GW = resampleU(fairP(resampleU(smooth(GWC, 4), 4), 14), 6), acc = [0];
     for (let i = 1; i < GW.length; i++) acc.push(acc[i - 1] + Math.hypot(GW[i][0] - GW[i - 1][0], GW[i][1] - GW[i - 1][1]));
     const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-    const iD = GW.findIndex((p) => p[1] < frontY(p[0])), sD = acc[iD] + 14, iE = GW.findIndex((p, i) => i > iD && p[1] < 128);
+    const iD = GW.findIndex((p) => p[1] < frontY(p[0])), sD = acc[iD] + 14, iE = GW.findIndex((p, i) => i > iD && p[1] < 190);
     const GZ = acc.map((sv) => 100 * ss(0, sD, sv) - 16 * ss(acc[iE], acc[acc.length - 1], sv));
     const BACK = [[560, 404]].concat(arcP(490, 70, 70, 360, 270, 12), arcP(110, 70, 70, 270, 180, 12), [[40, 404]]);
     return { DZ: 60, FRONT, frontY, arcP, GW, GZ, iD, DECK: FRONT.slice(0, -1).concat(BACK.slice(0, -1)),

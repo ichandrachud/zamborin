@@ -2173,6 +2173,10 @@ function* createGen(o, CS) {
     for (const H of HOUSE) {
       const r = H.room, y0 = SIM.ROOMS[r].y0, P = houseWorld(H, 0), Q = houseWorld(H, 7);
       yield* base(r, P, HS.H, HS.bev, 512, 'flipper house');
+      // (the station, pass 2: its house a solid moulded body up to the art plastic, no gap under the plastic, a gold trim line)
+      if (r === 6) { const bq = new GB(), bs = new GB(), Qb = cleanPoly(grow(Q, 2.5)), hb = HS.H + HS.lift - HS.plate - 0.2; filletPrism(bq, Qb, HS.H - 3, hb, 3, { steps: 4, sideGB: bs });
+        const bm = rimShade(new MeshPhysicalMaterial({ color: 0xE04A2C, roughness: 0.34, clearcoat: 0.7, clearcoatRoughness: 0.15 }), 0.45); for (const gg of [bq, bs]) { const m = new Mesh(gg.geo(), bm); m.userData.part = 'flipper house body'; scene.add(m); }
+        const tg = new GB(); tube3(tg, Qb.concat([Qb[0]]).map(([x, y]) => [x, y, hb - 0.6]), 1.3, 6); const tm = new Mesh(tg.geo(), std({ color: 0xF2B544, metalness: 0.9, roughness: 0.28 })); tm.userData.part = 'flipper house trim'; scene.add(tm); }
       castShadow((cg) => { cg.beginPath(); P.forEach((p, i) => (i ? cg.lineTo(p[0], p[1]) : cg.moveTo(p[0], p[1]))); cg.closePath(); cg.fill(); }, HS.H, 0.5, null, y0 + 900);
       // (the cover, 2026-12-09: the houses share the build's 0.081-0.2 between them, however many there are. At 0.118 + 0.039 a
       // house they were set for three; with ten they ran to 0.465 and the next section's 0.247 sent the loading bar's number back)
@@ -3950,12 +3954,13 @@ function* createGen(o, CS) {
   // ============================================================
   // TARGETS: the weights and the pennants (drop banks), and the standups
   // ============================================================
-  const DROP_COL = { weight: '#C8342A', umbilical: '#3E8CFF', throttle: '#C4CAD4', frame: '#2FB8D2', suitb: '#E8622A', warn: '#E0402E', vault: '#E8782A' };      // (suitb, pool-div: the tank's suit bank, a pressure suit's orange)     // a drop blade's plastic (faceTex's own)
+  const DROP_COL = { debris: '#E04A2C', weight: '#C8342A', umbilical: '#3E8CFF', throttle: '#C4CAD4', frame: '#2FB8D2', suitb: '#E8622A', warn: '#E0402E', vault: '#E8782A' };      // (suitb, pool-div: the tank's suit bank, a pressure suit's orange)     // a drop blade's plastic (faceTex's own)
   const FACES = { weight: faceTex('weight'), screen: faceTex('screen'), suit: faceTex('suit'), hatch: faceTex('hatch'), pennant: faceTex('pennant'), mark: faceTex('mark'), markB: faceTex('markB'), backstroke: faceTex('backstroke'), flag: faceTex('flag'),
     umbilical: faceTex('umbilical'), throttle: faceTex('throttle'), vent: faceTex('vent'), gauge: dialTex(), frame: faceTex('frame'), suitb: faceTex('suitb'), warn: faceTex('warn'), vault: faceTex('vault'), flagO: faceTex('flagO') };
+  if (SIM.STATION) FACES.debris = FACES.warn;      // (the station's debris: three blades, each with the hazard face)
   const frame3 = (T) => { let a = Math.atan2(T[3], T[2]); const zx = -Math.sin(a), zz = Math.cos(a); if (zx * T[5] + zz * T[6] < 0) a += Math.PI; return -a; };
   const drops = SIM.DROPS.map((T, i) => {
-    const [x, y, , , half] = T, kind = i < 3 ? 'weight' : ['pennant', 'pennant', 'backstroke', 'flag', 'umbilical', 'umbilical', 'throttle', 'frame', 'radio', 'suitb', 'warn', 'vault'][SIM.BANKS.findIndex((b) => b.ids.indexOf(i) >= 0)] || ((SIM.DEBRIS || []).length && SIM.BANKS.some((b) => b.key === 'debris' && b.ids.indexOf(i) >= 0) ? 'warn' : undefined);      // (pool-div: the tank's suit bank; trio-div: the hall's warning lights; gym-div: the vault's bank, last)
+    const [x, y, , , half] = T, kind = i < 3 ? 'weight' : ['pennant', 'pennant', 'backstroke', 'flag', 'umbilical', 'umbilical', 'throttle', 'frame', 'radio', 'suitb', 'warn', 'vault'][SIM.BANKS.findIndex((b) => b.ids.indexOf(i) >= 0)] || ((SIM.DEBRIS || []).length && SIM.BANKS.some((b) => b.key === 'debris' && b.ids.indexOf(i) >= 0) ? 'debris' : undefined);      // (pool-div: the tank's suit bank; trio-div: the hall's warning lights; gym-div: the vault's bank, last)
     const dz = (SIM.BACKSTROKE || []).includes(T) && SIM.TP ? SIM.TP.deck : 0;      // (the tank's tool bank: on its gantry)
     const g = new Group(); g.position.set(WX(x), dz, WZ(y)); g.rotation.y = frame3(T); scene.add(g);
     const body = new Group(); g.add(body);
@@ -4013,13 +4018,13 @@ function* createGen(o, CS) {
       return { g, body, p: 1, depth, kind: 'radio', faceMat: null, base: 0, radioLamp: lamp, radio: (SIM.RADIO || []).indexOf(T) };
     }
     // (trio-div: the hall's warning lights, on the pump room's face, the same moulded blade: red, a warning triangle on its face)
-    if (kind === 'weight' || kind === 'umbilical' || kind === 'throttle' || kind === 'frame' || kind === 'suitb' || kind === 'warn' || kind === 'vault') {
+    if (kind === 'weight' || kind === 'umbilical' || kind === 'throttle' || kind === 'frame' || kind === 'suitb' || kind === 'warn' || kind === 'vault' || kind === 'debris') {
       // MOULDED (2026-11-30): a plastic blade with every edge rounded (the rounding catches the light along its top and
       // down its corners), its printed top toward the player, its face to the ball in the plastic's own colour, the sides a
       // shade darker. It was an iron box with a picture on top: a flat strip.
       // (2026-12-05: 9.6 thick, from 11: its face stood 0.5 in front of the physics' line (the drop's bar, rad 5), in the ball
       // that rolls up against it)
-      const len = kind === 'suitb' ? half * 2 - 1 : half * 2 + 8, th = 9.6, col = new Color(DROP_COL[kind]);      // (pool-div: the suit bank's targets stand 27 apart, so its blades are the targets' own length, a seam between each)
+      const len = kind === 'suitb' || kind === 'debris' ? half * 2 - 1 : half * 2 + 8, th = 9.6, col = new Color(DROP_COL[kind]);      // (pool-div: the suit bank's targets stand 27 apart, so its blades are the targets' own length, a seam between each)
       const faceMat = std({ map: FACES[kind], roughness: 0.3, metalness: 0.15, emissive: 0xFFFFFF, emissiveMap: FACES[kind], emissiveIntensity: 0.1 });
       const front = std({ color: col, roughness: 0.28 }), side = std({ color: col.clone().multiplyScalar(0.5), roughness: 0.36 });
       const dh = kind === 'suitb' && SIM.TP && SIM.TP.poolEdge ? 22 : 30;      // (the pool's rebuild, 2026-12-09: its suit bank's drops 22 high, as drawn)
@@ -11211,118 +11216,156 @@ function* createGen(o, CS) {
     return (w, set, t) => { G.arrows.forEach((o, k) => set(o, k === 0 ? 0.6 + 0.4 * Math.sin(t * 5) : 0.25)); };
   }
   // ============================================================
-  // ROOM 7, THE STATION (build 1, 2026-12-15: its look, on the v6 plan; only on ?start=station, SIM.STATION). The finale at night
-  // over the Earth: white enamel and gold foil hardware, vermilion for danger and cargo, cyan the gangway, magenta the dock, green
-  // the air. Its floor is floor-station.jpg (FLOOR_ART[6]); its deck station-deck.jpg; the flipper house, slings, kickbacks,
-  // flippers, bumpers, debris targets and the centre post come from the game's own builders. New meshes only where the game has
-  // none: the deck, the module, the iris, the airlock, the gangway, the cargo lift, the canister, the deck's house
+  // ROOM 7, THE STATION (build 1, 2026-12-15; pass 2 the same day: the capsule's method, the painting's own art on the parts).
+  // Only on ?start=station (SIM.STATION). The finale at night over the Earth: white enamel and gold foil hardware, vermilion
+  // for danger and cargo, cyan the gangway, magenta the dock, green the air. Its floor floor-station.jpg (FLOOR_ART[6]), its deck
+  // station-deck.jpg; the parts' skins cut from the station art set: st7-module (the module's plates and lit portholes),
+  // st7-iris (the docking iris), st7-pod (the airlock), st7-medal (the medallion's middle), st7-wedge (the deck's houses).
+  // The flipper house, slings, kickbacks, flippers, bumpers, debris targets and centre post come from the game's own builders
   function buildStation3D() {
     const ST = SIM.ST7, y0 = SIM.ROOMS[6].y0, DZ = ST.DZ, Y = (ly) => y0 + ly, IRIS_OPEN = /[?&]irisopen=1(&|$)/.test(location.search);
-    const phys = (o) => new MeshPhysicalMaterial(o);
+    const phys = (o) => new MeshPhysicalMaterial(o), art = (name, fn) => { const im = ARTIMG(name + '?v=p2b'), t = ctex(im); t.anisotropy = maxAniso; whenLoaded(im, () => { t.needsUpdate = true; if (fn) fn(im); }); return t; };
     const MS = { enamel: rimShade(phys({ color: 0xF6F2EA, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.12 }), 0.45), gold: std({ color: 0xF2B544, metalness: 0.9, roughness: 0.28 }),
       verm: rimShade(phys({ color: 0xE04A2C, roughness: 0.34, clearcoat: 0.6, clearcoatRoughness: 0.15 }), 0.45), navy: rimShade(std({ color: 0x14265A, roughness: 0.45, metalness: 0.3 }), 0.5),
-      steel: std({ color: 0x9AA6B4, metalness: 0.9, roughness: 0.25 }), clear: phys({ color: 0xCFF4FF, roughness: 0.08, transparent: true, opacity: 0.3, clearcoat: 1, depthWrite: false }),
+      steel: std({ color: 0x9AA6B4, metalness: 0.9, roughness: 0.25 }), clear: phys({ color: 0xDFF8FF, roughness: 0.05, transparent: true, opacity: 0.13, clearcoat: 1, depthWrite: false, side: DoubleSide }),
       cyan: new MeshBasicMaterial({ color: 0x5FE3FF, toneMapped: false }), green: new MeshBasicMaterial({ color: 0x46E08A, toneMapped: false }), warm: new MeshBasicMaterial({ color: 0xFFC46A, toneMapped: false }),
-      magenta: std({ color: 0xE2459A, emissive: 0xE2459A, emissiveIntensity: IRIS_OPEN ? 1.6 : 0.6, roughness: 0.3 }), dark: std({ color: 0x070A14, roughness: 0.9 }) };
+      magenta: std({ color: 0xE2459A, emissive: 0xE2459A, emissiveIntensity: 0.6, roughness: 0.3 }), dark: std({ color: 0x070A14, roughness: 0.9 }) };
     const add = (geo, mat, part) => { const m = new Mesh(geo, mat); m.userData.part = part || 'station'; scene.add(m); return m; };
     const gbm = (fn, mat, part) => { const g = new GB(); fn(g); return add(g.geo(), mat, part); };
+    const rect = (x0, ya, x1, yb) => [[x0, Y(ya)], [x1, Y(ya)], [x1, Y(yb)], [x0, Y(yb)]];
+    const bar = (a, b, t) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = [-(b[1] - a[1]) / l * t, (b[0] - a[0]) / l * t]; return [[a[0] + n[0], Y(a[1]) + n[1]], [b[0] + n[0], Y(b[1]) + n[1]], [b[0] - n[0], Y(b[1]) - n[1]], [a[0] - n[0], Y(a[1]) - n[1]]]; };
     // THE DECK: its plating on top (station-deck.jpg: gold rings round the iris), its face in navy enamel under a gold lip
-    const deckIm = ARTIMG('station-deck.jpg?v=b1'), deckTex = ctex(deckIm); deckTex.anisotropy = maxAniso; whenLoaded(deckIm, () => { deckTex.needsUpdate = true; });
-    const DECKA = ST.DECK.map(([x, ly]) => [x, Y(ly)]);
-    { const top = new GB(), side = new GB(); prism(top, DECKA, 0, DZ, { uvBox: [40, y0, 520, 411], sideGB: side });
+    const deckTex = art('station-deck.jpg'.replace('.jpg', '') + '.jpg');
+    { const top = new GB(), side = new GB(); prism(top, ST.DECK.map(([x, ly]) => [x, Y(ly)]), 0, DZ, { uvBox: [40, y0, 520, 411], sideGB: side });
       add(top.geo(), std({ map: deckTex, roughness: 0.42, metalness: 0.25, emissive: 0x0A1640, emissiveIntensity: 0.25 }), 'station deck'); add(side.geo(), MS.navy, 'station deck face'); }
     gbm((g) => tube3(g, ST.FRONT.map(([x, ly]) => [x, Y(ly) + 0.5, DZ]), 1.8, 8), MS.gold, 'deck lip');
     gbm((g) => tube3(g, ST.FRONT.map(([x, ly]) => [x, Y(ly) + 0.6, 14]), 1.1, 6), MS.gold, 'deck face trim');
-    // THE STATION MODULE: a white enamel drum lying on the deck on two gold cradles, gold foil bands, a row of warm portholes
-    { const [x0, ya, x1, yb] = ST.module, cx = (x0 + x1) / 2, cy = Y((ya + yb) / 2), R = 62, L = x1 - x0, hz = DZ + R;
-      const drum = add(new CylinderGeometry(R, R, L, 56, 1).rotateZ(Math.PI / 2), MS.enamel, 'station module'); drum.position.set(WX(cx), hz, WZ(cy));
-      for (const e of [x0, x1]) { const cap = add(new SphereGeometry(R, 40, 16, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.28, 1).rotateZ(e < cx ? Math.PI / 2 : -Math.PI / 2), MS.enamel, 'station module'); cap.position.set(WX(e), hz, WZ(cy)); }
-      for (const bx of [x0 + 30, x0 + 74, x1 - 74, x1 - 30]) { const b = add(new TorusGeometry(R + 0.6, 2.6, 10, 64).rotateY(Math.PI / 2), MS.gold, 'module band'); b.position.set(WX(bx), hz, WZ(cy)); }
-      for (const bx of [x0 + 36, x1 - 36]) { const c = add(new RoundedBoxGeometry(16, 22, yb - ya, 2, 3), MS.gold, 'module cradle'); c.position.set(WX(bx), DZ + 11, WZ(cy)); }
-      for (let k = 0; k < 7; k++) { const px = x0 + 40 + k * (L - 80) / 6; if (Math.abs(px - cx) < 40) continue; const a = 0.95, p = add(new CircleGeometry(6.5, 24), MS.warm, 'porthole');
-        p.position.set(WX(px), hz + R * Math.sin(a) + 0.4, WZ(cy) + R * Math.cos(a) + 0.4); p.lookAt(WX(px), hz + R * Math.sin(a) * 2, WZ(cy) + R * Math.cos(a) * 2);
-        const rim = add(new TorusGeometry(7.2, 1.3, 8, 24), MS.gold, 'porthole rim'); rim.position.copy(p.position); rim.quaternion.copy(p.quaternion); } }
-    // THE IRIS on its collar: steel blades round a magenta hub in a gold ring, facing the deck's flippers (?irisopen=1: open)
-    { const [x0, ya, x1, yb] = ST.collar, [ix, iy, ih, ir] = ST.iris, cy = Y((ya + yb) / 2);
-      const col = add(new CylinderGeometry(ir, ir + 2, yb - ya, 48, 1, true).rotateX(Math.PI / 2), MS.enamel, 'iris collar'); col.position.set(WX(ix), ih, WZ(cy));
-      const ring = add(new TorusGeometry(ir, 4, 12, 56), MS.gold, 'iris ring'); ring.position.set(WX(ix), ih, WZ(Y(iy)));
-      for (let k = 0; k < 4; k++) { const a = (k / 4 + 0.125) * Math.PI * 2, lt = add(new RoundedBoxGeometry(5, 5, 3, 1, 1.2), MS.magenta, 'iris latch'); lt.position.set(WX(ix) + Math.cos(a) * (ir + 3), ih + Math.sin(a) * (ir + 3), WZ(Y(iy)) + 1.5); }
-      const hub = add(new CircleGeometry(IRIS_OPEN ? ir - 4 : 9, 32), IRIS_OPEN ? MS.magenta : MS.magenta, 'iris hub'); hub.position.set(WX(ix), ih, WZ(Y(iy)) + 0.6);
-      if (IRIS_OPEN) { const glow = new Mesh(flat(new PlaneGeometry(150, 150)).rotateX(Math.PI / 2), glowMat('#FF5FB8', 0.9)); glow.position.set(WX(ix), ih, WZ(Y(iy)) + 2); scene.add(glow); }
-      gbm((g) => { const fz = WZ(Y(iy)) + 0.5, cx0 = WX(ix); for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2, r0 = IRIS_OPEN ? ir - 6 : 6, sw = IRIS_OPEN ? 0.3 : 1.05;
-        const Q = [[r0, a], [ir - 1, a - 0.04], [ir - 1, a + sw], [r0, a + 0.22]].map(([r, t]) => g.v(cx0 + r * Math.cos(t), ih + r * Math.sin(t), fz + k * 0.04, 0, 0, 1)); g.tri(Q[0], Q[1], Q[2]); g.tri(Q[0], Q[2], Q[3]); } }, MS.steel, 'iris blades');
-      gbm((g) => { const fz = WZ(Y(iy)) + 0.9, cx0 = WX(ix); for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2 + 0.02, r0 = IRIS_OPEN ? ir - 6 : 6;
-        const Q = [[r0, a], [ir - 1, a], [ir - 1, a + 0.05], [r0, a + 0.05]].map(([r, t]) => g.v(cx0 + r * Math.cos(t), ih + r * Math.sin(t), fz, 0, 0, 1)); g.tri(Q[0], Q[1], Q[2]); g.tri(Q[0], Q[2], Q[3]); } }, std({ color: 0x2A3140, metalness: 0.6, roughness: 0.4 }), 'iris blade seams');
-      // the short ramp up into it: a white enamel bed with low walls and two chevron lamps
-      const [rx0, ry0, rx1, ry1] = ST.ramp; gbm((g) => filletPrism(g, [[rx0, Y(ry0)], [rx1, Y(ry0)], [rx1, Y(ry1)], [rx0, Y(ry1)]], DZ, DZ + 2, 0.8, { steps: 2 }), MS.enamel, 'iris ramp');
-      for (const x of [rx0, rx1]) gbm((g) => filletPrism(g, [[x - 2.5, Y(ry0)], [x + 2.5, Y(ry0)], [x + 2.5, Y(ry1)], [x - 2.5, Y(ry1)]], DZ, DZ + 12, 1.5, { steps: 3, dome: 0.5 }), MS.enamel, 'iris ramp wall');
+    // THE FRAME: white enamel padding down both walls and round the top, quilted, buttoned in gold, a gold piping on its inner
+    // edge; over the deck it stands 24 above the deck, over the floor 52 (the capsule's padding is its orange; this its white)
+    { const qc = cv(256, 256), q = qc.getContext('2d'); q.fillStyle = '#EFE8DC'; q.fillRect(0, 0, 256, 256);
+      for (const [cx, cy] of [[0, 0], [128, 128], [256, 0], [0, 256], [256, 256], [128, -128], [128, 384], [-128, 128], [384, 128]]) { const gr = q.createRadialGradient(cx, cy, 6, cx, cy, 118); gr.addColorStop(0, '#FFFDF8'); gr.addColorStop(0.75, '#E9E1D2'); gr.addColorStop(1, '#BDB2A0');
+        q.fillStyle = gr; q.beginPath(); q.moveTo(cx, cy - 128); q.lineTo(cx + 128, cy); q.lineTo(cx, cy + 128); q.lineTo(cx - 128, cy); q.closePath(); q.fill(); }
+      q.fillStyle = '#D9A63A'; for (const [cx, cy] of [[128, 0], [0, 128], [256, 128], [128, 256], [0, 0], [256, 0], [0, 256], [256, 256]]) { q.beginPath(); q.arc(cx, cy, 9, 0, Math.PI * 2); q.fill(); }
+      const qt = ctex(qc); qt.wrapS = qt.wrapT = RepeatWrapping; qt.repeat.set(600 / 26, 1200 / 26); qt.anisotropy = maxAniso;
+      const qm = rimShade(phys({ map: qt, roughness: 0.55, sheen: 0.6, sheenColor: new Color(0xFFF6E8), clearcoat: 0.2 }), 0.4);
+      const arcIn = (cx, a0, a1) => Array.from({ length: 13 }, (_, k) => { const a = (a0 + (a1 - a0) * k / 12) * Math.PI / 180; return [cx + 70 * Math.cos(a), 70 + 70 * Math.sin(a)]; });
+      const yd = 392, inner = [[40, yd]].concat(arcIn(110, 180, 270), arcIn(490, 270, 360), [[560, yd]]);
+      const up = [[600 - 4, yd], [596, -34], [4, -34], [4, yd]].concat(inner.slice().reverse().map((p) => p)).reverse();
+      const pad = (P, h0, h1, part) => { const t = new GB(), s = new GB(); filletPrism(t, cleanPoly(P), h0, h1, 4, { steps: 5, dome: 0.55, uvBox: [0, y0 - 200, 600, 1200], sideGB: s }); add(t.geo(), qm, part); add(s.geo(), MS.enamel, part); };
+      pad(inner.concat([[596, yd], [596, -34], [4, -34], [4, yd]]).map(([x, ly]) => [x, Y(ly)]), DZ - 4, DZ + 24, 'frame padding');
+      for (const s of [0, 1]) { const X = (x) => (s ? 600 - x : x); pad([[X(4), Y(yd - 2)], [X(40), Y(yd - 2)], [X(40), Y(800)], [X(4), Y(806)]], 0, 52, 'frame padding'); }
+      gbm((g) => tube3(g, inner.map(([x, ly]) => [x, Y(ly), DZ + 24.6]), 2.2, 8), MS.gold, 'frame piping');
+      for (const s of [0, 1]) gbm((g) => tube3(g, [[s ? 560 : 40, Y(yd), 52.6], [s ? 560 : 40, Y(800), 52.6]], 2.2, 8), MS.gold, 'frame piping'); }
+    // THE STATION MODULE: shorter, inside the room's top so S U N's N and J E T's J both show. A drum skinned in the painting's
+    // own plates (st7-module: white and gold plates, gold foil bands, its row of warm lit portholes), gold ribs and a dome at
+    // each end; low enamel docking blocks over the rest of its footprint (the physics' box, 168-432)
+    { const [x0, ya, x1, yb] = ST.module, xa = 208, xb = 392, cy = Y((ya + yb) / 2), R = 40, hz = DZ + R, L = xb - xa;
+      const mt = art('st7-module.jpg'), mm = rimShade(phys({ map: mt, roughness: 0.32, clearcoat: 0.7, clearcoatRoughness: 0.12, emissive: 0xFFFFFF, emissiveMap: mt, emissiveIntensity: 0.32 }), 0.4);
+      gbm((g) => { const NL = 24, NA = 48, id = []; for (let i = 0; i <= NL; i++) { const x = xa + L * i / NL; id.push([]);
+        for (let j = 0; j <= NA; j++) { const th = -Math.PI + 2 * Math.PI * j / NA, s = Math.sin(th), c = Math.cos(th);
+          id[i].push(g.v(WX(x), hz + R * c, WZ(cy + R * s), 0, c, s, i / NL, Math.min(1, Math.max(0, 1 - (th + 0.55) / 2.5)))); } }
+        for (let i = 0; i < NL; i++) for (let j = 0; j < NA; j++) { g.tri(id[i][j], id[i + 1][j], id[i + 1][j + 1]); g.tri(id[i][j], id[i + 1][j + 1], id[i][j + 1]); } }, mm, 'station module');
+      for (const e of [xa, xb]) { const cap = add(new SphereGeometry(R, 40, 20).scale(0.32, 1, 1), MS.enamel, 'station module'); cap.position.set(WX(e), hz, WZ(cy));
+        const rb = add(new TorusGeometry(R + 0.5, 2.6, 10, 64).rotateY(Math.PI / 2), MS.gold, 'module rib'); rb.position.set(WX(e + (e < 300 ? 4 : -4)), hz, WZ(cy)); }
+      for (const bx of [xa + 20, xb - 20]) { const c = add(new RoundedBoxGeometry(14, 16, yb - ya - 10, 2, 3), MS.gold, 'module cradle'); c.position.set(WX(bx), DZ + 8, WZ(cy)); }
+      for (const [p0, p1] of [[x0, xa - 6], [xb + 6, x1]]) { gbm((g) => filletPrism(g, rect(p0, ya + 6, p1, yb - 6), DZ, DZ + 20, 3, { steps: 4, dome: 0.5 }), MS.enamel, 'module dock block');
+        gbm((g) => tube3(g, [[p0 + 3, Y(ya + 8), DZ + 20.5], [p1 - 3, Y(ya + 8), DZ + 20.5]], 1.4, 6), MS.gold, 'module dock block trim');
+        for (const ly of [64, 85, 106]) FND.lamp((p0 + p1) / 2, Y(ly), DZ + 20, { r: 3.2, col: 'warm', v: 0.9 }); } }
+    // THE IRIS, the room's focus: a big gold docking collar round the painting's own iris (st7-iris: steel blades, the gold ring of
+    // lamps, the magenta hub), on a white collar from the module. ?irisopen=1: open, its middle a magenta glow
+    { const [ya, yb] = [ST.collar[1], ST.collar[3]], [ix, iy, ih, ir] = ST.iris, R = 46;
+      const col = add(new CylinderGeometry(R - 4, R - 4, yb - ya, 48, 1, true).rotateX(Math.PI / 2), MS.enamel, 'iris collar'); col.position.set(WX(ix), ih, WZ(Y((ya + yb) / 2)));
+      for (const ly of [ya + 12, yb - 6]) { const b = add(new TorusGeometry(R - 3.5, 2.2, 8, 48), MS.gold, 'iris collar band'); b.position.set(WX(ix), ih, WZ(Y(ly))); }
+      const ring = add(new TorusGeometry(R + 4, 7, 14, 72), MS.gold, 'iris ring'); ring.position.set(WX(ix), ih, WZ(Y(iy)) + 1);
+      const itx = art('st7-iris.jpg'), disc = add(new CircleGeometry(R, 64), std({ map: itx, emissive: 0xFFFFFF, emissiveMap: itx, emissiveIntensity: 0.55, roughness: 0.35, metalness: 0.3 }), 'iris'); disc.position.set(WX(ix), ih, WZ(Y(iy)) + 1.2);
+      for (let k = 0; k < 24; k++) { const a = k / 24 * Math.PI * 2, l = add(new SphereGeometry(2.1, 10, 6), MS.warm, 'iris lamp'); l.position.set(WX(ix) + Math.cos(a) * (R + 4), ih + Math.sin(a) * (R + 4), WZ(Y(iy)) + 7.6); }
+      if (IRIS_OPEN) { const hub = add(new CircleGeometry(R - 12, 48), MS.magenta, 'iris open'); MS.magenta.emissiveIntensity = 1.8; hub.position.set(WX(ix), ih, WZ(Y(iy)) + 1.6);
+        const glow = new Mesh(flat(new PlaneGeometry(180, 180)).rotateX(Math.PI / 2), glowMat('#FF5FB8', 0.9)); glow.position.set(WX(ix), ih, WZ(Y(iy)) + 3); scene.add(glow); }
+      // the short ramp up into it: a white enamel bed with low walls and two violet chevron lamps
+      const [rx0, ry0, rx1, ry1] = ST.ramp; gbm((g) => filletPrism(g, rect(rx0, ry0, rx1, ry1), DZ, DZ + 2, 0.8, { steps: 2 }), MS.enamel, 'iris ramp');
+      for (const x of [rx0, rx1]) gbm((g) => filletPrism(g, rect(x - 3, ry0, x + 3, ry1), DZ, DZ + 12, 1.8, { steps: 3, dome: 0.5 }), MS.enamel, 'iris ramp wall');
       for (const ly of [212, 236]) FND.lamp(ix, Y(ly), DZ + 2, { w: 14, d: 9, cr: 3, col: 'violet', v: 0.85 }); }
-    // the four capture latches: white targets with magenta faces, on the deck
-    for (const [x, ly, a] of ST.latches) { const t = add(new RoundedBoxGeometry(24, 22, 9, 2, 2.5), MS.enamel, 'latch'); t.position.set(WX(x), DZ + 11, WZ(Y(ly))); t.rotation.y = -a * Math.PI / 180;
-      const f = add(new PlaneGeometry(20, 14), MS.magenta, 'latch face'); f.position.set(0, 1, 4.6); t.add(f); }
+    // the four capture latches: the game's standup, its glass magenta, on a steel switch body and foot
+    { const glass = std({ color: 0x5A0F38, emissive: 0xE2459A, emissiveIntensity: 0.45, roughness: 0.18 });
+      for (const [x, ly, a] of ST.latches) { const g = new Group(); g.position.set(WX(x), DZ, WZ(Y(ly))); g.rotation.y = -a * Math.PI / 180; scene.add(g);
+        const f = new Mesh(new RoundedBoxGeometry(22, 20, 10, 2, 3.2), [M.gun, M.gun, glass, M.gun, glass, M.gun]); f.position.set(0, 12, 0); g.add(f);
+        g.add(atPos(new Mesh(new RoundedBoxGeometry(12, 9, 10, 2, 2), M.satin), 0, 4.5, -10)); g.add(atPos(new Mesh(new RoundedBoxGeometry(28, 2.2, 24, 2, 1), M.gun), 0, 1.1, -5)); } }
     // S U N and J E T: chrome lane guides on the deck, a lettered lamp in each lane
-    ST.lanes.forEach((xs, s) => { xs.forEach((x) => gbm((g) => filletPrism(g, [[x - 2, Y(ST.laneY[0])], [x + 2, Y(ST.laneY[0])], [x + 2, Y(ST.laneY[1])], [x - 2, Y(ST.laneY[1])]], DZ, DZ + 12, 1.4, { steps: 3, dome: 0.5 }), M.chrome, 'lane guide'));
+    ST.lanes.forEach((xs, s) => { xs.forEach((x) => gbm((g) => filletPrism(g, rect(x - 2, ST.laneY[0], x + 2, ST.laneY[1]), DZ, DZ + 12, 1.4, { steps: 3, dome: 0.5 }), M.chrome, 'lane guide'));
       const cs = s ? [455, 497, 539] : [61, 103, 145]; cs.forEach((x, k) => FND.lamp(x, Y(86), DZ, { w: 18, d: 24, cr: 5, col: s ? 'cyan' : 'amber', letter: (s ? 'JET' : 'SUN')[k], v: 0.6 })); });
-    // the deck's flipper house: the capsule's house moved up 560 and cut at the deck's front edge, in vermilion with a gold trim
+    // the deck's flipper houses: the capsule's house moved up 560 and cut at the deck's front edge, moulded in vermilion, a
+    // printed panel on top (st7-wedge: the crew on the station's tower), a gold trim
+    const wt = art('st7-wedge.jpg'), wm = rimShade(phys({ map: wt, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.15, emissive: 0xFFFFFF, emissiveMap: wt, emissiveIntensity: 0.22 }), 0.4);
     for (const H of SIM.HOUSE.filter((q) => q.room === 6)) { const sd = H.side, D = ST.deckDy, gx = H.guide.map(([x, y]) => [x, y + D]).filter(([x, y]) => y - y0 < ST.frontY(x) - 3);
-      const fr = (x) => [x, Y(ST.frontY(x)) - 0.5], px = sd ? 515 : 85, fe = gx[gx.length - 1];
+      const fr = (x) => [x, Y(ST.frontY(x)) - 0.5], px = sd ? 515 : 85;
       const fun = []; for (let k = 0; k <= 72; k++) { const lx = 190 + k, ly = 358 + k, x = sd ? 600 - lx : lx; if (ly < ST.frontY(x) - 1) fun.push([x, Y(ly)]); }
-      const fend = fun[fun.length - 1], back = ST.FRONT.filter(([x]) => (sd ? x > fend[0] && x < px : x < fend[0] && x > px)).map(([x]) => fr(x)); if (!sd) back.reverse(); else back.reverse();
+      const fend = fun[fun.length - 1], back = ST.FRONT.filter(([x]) => (sd ? x > fend[0] && x < px : x < fend[0] && x > px)).map(([x]) => fr(x)).reverse();
       let P = [fr(px)].concat(gx, fun, (sd ? back.slice().reverse() : back));
-      const A = P.reduce((s2, p, i) => { const q = P[(i + 1) % P.length]; return s2 + p[0] * q[1] - q[0] * p[1]; }, 0); if (A < 0) P = P.reverse();
-      gbm((g) => filletPrism(g, cleanPoly(P), DZ, DZ + 16, 2.2, { steps: 4, dome: 0.4 }), MS.verm, 'deck house');
-      gbm((g) => tube3(g, gx.map(([x, y]) => [x, y, DZ + 16.4]), 0.9, 6), MS.gold, 'deck house trim');
+      const A = P.reduce((s2, p, i) => { const q = P[(i + 1) % P.length]; return s2 + p[0] * q[1] - q[0] * p[1]; }, 0); if (A < 0) P = P.reverse(); P = cleanPoly(P);
+      const xs = P.map((p) => p[0]), ys = P.map((p) => p[1]), bx = [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
+      const t = new GB(), s = new GB(); filletPrism(t, P, DZ, DZ + 20, 3, { steps: 5, dome: 0.5, uvBox: bx, sideGB: s }); add(t.geo(), wm, 'deck house'); add(s.geo(), MS.verm, 'deck house');
+      gbm((g) => tube3(g, gx.map(([x, y]) => [x, y, DZ + 20.4]), 1.2, 6), MS.gold, 'deck house trim');
       const sp = add(new CylinderGeometry(5, 5.5, 26, 20), M.chrome, 'deck star post'); sp.position.set(WX(sd ? 512 : 88), DZ + 13, WZ(Y(210))); }
-    // THE AIRLOCK: white enamel, vermilion bands, a gold collar, its hatch's window lit green; a dark mouth in its roof
-    { const [ax, ay, ar, ah] = ST.airlock, cz = WZ(Y(ay));
-      const b = add(new CylinderGeometry(ar - 1, ar, ah, 56), MS.enamel, 'airlock'); b.position.set(WX(ax), ah / 2, cz);
-      for (const z of [14, 40]) { const bd = add(new CylinderGeometry(ar + 0.8, ar + 0.8, 5, 56, 1, true), MS.verm, 'airlock band'); bd.position.set(WX(ax), z, cz); }
-      const c = add(new TorusGeometry(ar - 1, 3, 10, 56).rotateX(Math.PI / 2), MS.gold, 'airlock collar'); c.position.set(WX(ax), ah, cz);
-      const m = add(new CircleGeometry(15, 32).rotateX(-Math.PI / 2), MS.dark, 'airlock mouth'); m.position.set(WX(ax), ah + 0.3, cz - 10);
-      const door = add(new RoundedBoxGeometry(30, 32, 4, 2, 3), MS.verm, 'airlock hatch'); door.position.set(WX(ax), 22, cz + ar - 0.5);
-      const win = add(new CircleGeometry(8, 28), MS.green, 'airlock window'); win.position.set(WX(ax), 26, cz + ar + 1.6);
+    // THE AIRLOCK: the painting's pod (st7-pod: white enamel, vermilion bands, panel lines, its green lit window), a gold collar,
+    // its hatch toward the flippers with the window lit green, and in its roof a chrome-lipped scoop
+    { const [ax, ay, ar, ah] = ST.airlock, cz = WZ(Y(ay)), pt = art('st7-pod.jpg');
+      const pm = rimShade(phys({ map: pt, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.12, emissive: 0xFFFFFF, emissiveMap: pt, emissiveIntensity: 0.15 }), 0.4);
+      const b = add(new CylinderGeometry(ar - 1, ar, ah, 64, 1, false, Math.PI, Math.PI * 2), [pm, MS.enamel, MS.enamel], 'airlock'); b.position.set(WX(ax), ah / 2, cz);
+      const c = add(new TorusGeometry(ar - 1, 3.2, 10, 64).rotateX(Math.PI / 2), MS.gold, 'airlock collar'); c.position.set(WX(ax), ah, cz);
+      const lip = add(new TorusGeometry(15, 2.4, 10, 40).rotateX(Math.PI / 2), M.chrome, 'airlock scoop lip'); lip.position.set(WX(ax), ah + 1.2, cz - 8);
+      const m = add(new CircleGeometry(14, 32).rotateX(-Math.PI / 2), MS.dark, 'airlock scoop'); m.position.set(WX(ax), ah + 0.4, cz - 8);
+      const door = add(new RoundedBoxGeometry(26, 30, 4, 2, 3), MS.verm, 'airlock hatch'); door.position.set(WX(ax), 21, cz + ar - 0.8);
+      const win = add(new CircleGeometry(8, 28), MS.green, 'airlock window'); win.position.set(WX(ax), 25, cz + ar + 1.4);
       const wr = add(new TorusGeometry(9, 1.6, 8, 28), MS.gold, 'airlock window rim'); wr.position.copy(win.position); }
-    // THE CARGO LIFT: a clear shaft in a vermilion frame, set in the deck's face over the bay's cup; a lamp ring at its lid on the deck
+    // THE CARGO LIFT: a clear shaft in a solid moulded vermilion frame (two pillars, a foot and a head collar) in the deck's face;
+    // its lid on the deck in a ring of amber lamps
     { const [lx, ly, lr] = ST.lift, cz = WZ(Y(ly));
       const sh = add(new CylinderGeometry(lr, lr, DZ + 2, 40, 1, true), MS.clear, 'lift shaft'); sh.position.set(WX(lx), (DZ + 2) / 2, cz); sh.renderOrder = 2;
-      for (let k = 0; k < 4; k++) { const a = (k / 4 + 0.125) * Math.PI * 2, p = add(new RoundedBoxGeometry(4, DZ + 4, 4, 1, 1.4), MS.verm, 'lift frame'); p.position.set(WX(lx) + Math.cos(a) * (lr + 1), (DZ + 4) / 2, cz + Math.sin(a) * (lr + 1)); }
-      for (const z of [2, DZ / 2, DZ + 2]) { const r = add(new TorusGeometry(lr + 1, 2.2, 8, 40).rotateX(Math.PI / 2), MS.verm, 'lift ring'); r.position.set(WX(lx), z, cz); }
-      for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2; FND.lamp(lx + Math.cos(a) * (lr + 7), Y(ST.frontY(lx) - 26) + Math.sin(a) * (lr + 7) * 0.9, DZ, { r: 2.6, col: 'red', v: 0.8 }); }
-      FND.hatch(lx, Y(ST.frontY(lx) - 26), DZ, { rm: 12, ro: 17, metal: 'chrome', lid: { open: 0, hinge: 90, col: 'red', metal: 'chrome' } }); }
+      for (const s of [-1, 1]) gbm((g) => filletPrism(g, rect(lx + s * (lr + 6) - 6, ly - 7, lx + s * (lr + 6) + 6, ly + 7), 0, DZ + 6, 3, { steps: 4, dome: 0.5 }), MS.verm, 'lift frame');
+      gbm((g) => filletPrism(g, rect(lx - lr - 12, ly - 8, lx + lr + 12, ly + 8), DZ - 10, DZ + 6, 3, { steps: 4, dome: 0.5 }), MS.verm, 'lift frame head');
+      gbm((g) => filletPrism(g, rect(lx - lr - 12, ly - 8, lx + lr + 12, ly + 8), 0, 7, 2.5, { steps: 3, dome: 0.4 }), MS.verm, 'lift frame foot');
+      const lidY = Y(ST.frontY(lx) - 26); for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2; FND.lamp(lx + Math.cos(a) * 21, lidY + Math.sin(a) * 19, DZ, { r: 2.4, col: 'amber', v: 0.55 }); }
+      FND.hatch(lx, lidY, DZ, { rm: 11, ro: 15, metal: 'chrome', lid: { open: 0, hinge: 90, col: 'chrome', metal: 'chrome' } }); }
     // THE OXYGEN CANISTER in its alcove in the deck's face: white with green bands
-    { const [cx, cy] = ST.can, al = add(new CircleGeometry(26, 32, 0, Math.PI), MS.dark, 'canister alcove'); al.position.set(WX(cx), 30, WZ(Y(cy)) + 0.6);
-      gbm((g) => prism(g, [[cx - 26, Y(cy) + 0.6], [cx + 26, Y(cy) + 0.6], [cx + 26, Y(cy) + 1.6], [cx - 26, Y(cy) + 1.6]], 0, 30), MS.dark, 'canister alcove');
+    { const [cx, cy] = ST.can, al = add(new CircleGeometry(24, 32, 0, Math.PI), MS.navy, 'canister alcove'); al.position.set(WX(cx), 30, WZ(Y(cy)) + 0.6);
       const c = add(new CylinderGeometry(10, 10, 34, 28), MS.enamel, 'canister'); c.position.set(WX(cx), 17, WZ(Y(cy - 4)));
       for (const z of [8, 26]) { const b = add(new CylinderGeometry(10.6, 10.6, 3.5, 28, 1, true), MS.green, 'canister band'); b.position.set(WX(cx), z, WZ(Y(cy - 4))); }
       const d = add(new SphereGeometry(10, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2), MS.enamel, 'canister'); d.position.set(WX(cx), 34, WZ(Y(cy - 4))); }
-    // THE GANGWAY: one clear moulding (bed and both walls), cyan light pipes along both lips, a chase of lamps up its bed; a clear
-    // skirt to the floor while it is over the floor (so nothing goes under it), and the deck seen through it where it is over the deck
-    { const P = ST.GW.map(([x, ly], i) => [x, Y(ly), ST.GZ[i]]), N = P.length, hw = 25, wh = 18, nrm = (i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
+    // THE GANGWAY: one clear moulding (bed and both walls, the floor seen through it), cyan light pipes along both lips, a chase of
+    // lamps up its bed, a chrome lip at its mouth; a clear skirt to the floor while it is over the floor
+    { const P = ST.GW.map(([x, ly], i) => [x, Y(ly), ST.GZ[i]]), N = P.length, hw = 25, wh = 16, nrm = (i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
       const L = [], R = []; P.forEach((p, i) => { const n = nrm(i); L.push([p[0] + n[0] * hw, p[1] + n[1] * hw, p[2]]); R.push([p[0] - n[0] * hw, p[1] - n[1] * hw, p[2]]); });
-      const V = (g, p) => g.v(WX(p[0]), p[2], WZ(p[1]), 0, 1, 0), quad = (g, a, b, c, d) => { const i0 = V(g, a), i1 = V(g, b), i2 = V(g, c), i3 = V(g, d); g.tri(i0, i1, i2); g.tri(i0, i2, i3); g.tri(i0, i2, i1); g.tri(i0, i3, i2); };
+      const V = (g, p) => g.v(WX(p[0]), p[2], WZ(p[1]), 0, 1, 0), quad = (g, a, b, c, d) => { const i0 = V(g, a), i1 = V(g, b), i2 = V(g, c), i3 = V(g, d); g.tri(i0, i1, i2); g.tri(i0, i2, i3); };
       const up = (p, h) => [p[0], p[1], p[2] + h], onFloor = (i) => P[i][1] - y0 > ST.frontY(P[i][0]) - 2;
       const m = gbm((g) => { for (let i = 0; i < N - 1; i++) { quad(g, L[i], L[i + 1], R[i + 1], R[i]); quad(g, L[i], L[i + 1], up(L[i + 1], wh), up(L[i], wh)); quad(g, R[i], R[i + 1], up(R[i + 1], wh), up(R[i], wh));
-        if (onFloor(i)) for (const E of [L, R]) quad(g, E[i], E[i + 1], [E[i + 1][0], E[i + 1][1], 0], [E[i][0], E[i][1], 0]); } }, MS.clear, 'gangway'); m.renderOrder = 3;
-      for (const E of [L, R]) gbm((g) => tube3(g, E.map((p) => up(p, wh + 1)), 1.6, 8), MS.cyan, 'gangway light pipe');
-      for (let i = 2; i < N - 2; i += 3) { const l = add(new SphereGeometry(2.2, 10, 6), MS.cyan, 'gangway lamp'); l.position.set(WX(P[i][0]), P[i][2] + 1.2, WZ(P[i][1])); } }
+        if (onFloor(i)) for (const E of [L, R]) quad(g, E[i], E[i + 1], [E[i + 1][0], E[i + 1][1], 0], [E[i][0], E[i][1], 0]); } }, MS.clear, 'gangway'); m.renderOrder = 3; m.castShadow = false;
+      for (const E of [L, R]) gbm((g) => tube3(g, E.map((p) => up(p, wh + 1)), 1.7, 8), MS.cyan, 'gangway light pipe');
+      gbm((g) => tube3(g, [up(L[0], wh + 1), L[0], R[0], up(R[0], wh + 1)], 2.4, 10), M.chrome, 'gangway mouth lip');
+      const ch = []; for (let i = 3; i < N - 2; i += 4) ch.push([P[i][0], P[i][1], P[i][2] + 0.6]);
+      ch.forEach(([x, y, h]) => FND.lamp(x, y, h, { r: 3, col: 'cyan', v: 0.7 })); }
     // THE WAY IN: a flush lid at the head of the left inlane (the capsule's ball comes up through it, step 2)
     FND.hatch(ST.wayIn[0], Y(ST.wayIn[1]), 0, { rm: 11, ro: 17, metal: 'brass', lid: { open: 0, hinge: 90, col: 'gold', metal: 'brass' } });
-    // COMING ABOARD: the medallion, its five step lamps
-    FND.medallion(ST.medal[0], Y(ST.medal[1]), 0, { r: 46, centre: '#14265A', lamps: [
-      { a: -160, col: 'cyan', text: 'APPROACH' }, { a: -125, col: 'violet', text: 'CAPTURE' }, { a: -90, col: 'red', text: 'HARD DOCK' }, { a: -55, col: 'green', text: 'EQUALISE' }, { a: -20, col: 'amber', text: 'BOARD' }] });
-    FND.label('COMING ABOARD', ST.medal[0], Y(ST.medal[1] + 58), 0, { cap: 6 });
-    // every shot named at its mouth, lit (Space Cadet)
-    FND.plate(372, Y(618), 0, { w: 50, d: 12, text: 'GANGWAY', col: '#0F5C74', rim: 'chrome', lit: 0.8 });
-    FND.plate(214, Y(574), 0, { w: 54, d: 12, text: 'CARGO LIFT', col: '#8E2414', rim: 'chrome', lit: 0.8 });
-    FND.plate(290, Y(552), 0, { w: 48, d: 12, text: 'AIRLOCK', col: '#146B3E', rim: 'chrome', lit: 0.8 });
-    FND.plate(300, Y(270), DZ, { w: 36, d: 11, text: 'DOCK', col: '#8A1F5C', rim: 'brass', lit: 0.9 });
-    FND.plate(ST.can[0], Y(ST.can[1] + 44), 0, { w: 46, d: 11, text: 'OXYGEN', col: '#146B3E', rim: 'chrome', lit: 0.6 });
-    // the bay: a lit vermilion lane, its chevrons toward the lift
-    { const { P, Q } = ST.bay, L2 = Math.hypot(Q[0] - P[0], Q[1] - P[1]), d = [(Q[0] - P[0]) / L2, (Q[1] - P[1]) / L2];
-      for (const s of [0.3, 0.52, 0.74]) FND.lamp(P[0] + d[0] * L2 * s, Y(P[1] + d[1] * L2 * s), 0, { w: 16, d: 10, cr: 4, col: 'red', v: 0.7 });
-      const bar = (a, b, t) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = [-(b[1] - a[1]) / l * t, (b[0] - a[0]) / l * t]; return [[a[0] + n[0], Y(a[1]) + n[1]], [b[0] + n[0], Y(b[1]) + n[1]], [b[0] - n[0], Y(b[1]) - n[1]], [a[0] - n[0], Y(a[1]) - n[1]]]; };
-      for (const E of SIM.ST7W.bay) gbm((g) => filletPrism(g, bar(E[0], E[1], 3), 0, 16, 1.8, { steps: 3, dome: 0.5 }), MS.verm, 'bay rail');
-      { const w = SIM.ST7W.wedge; if (w) gbm((g) => filletPrism(g, [[w[0][0] - 3, Y(w[0][1])], [w[0][0] + 3, Y(w[0][1])], [w[1][0] + 3, Y(w[1][1])], [w[1][0] - 3, Y(w[1][1])]], 0, 16, 1.6, { steps: 3 }), MS.verm, 'bay corner'); } }
+    // COMING ABOARD: the medallion, bigger, its middle the painting's iris (st7-medal), its five step lamps named round it
+    { const M7 = FND.medallion(ST.medal[0], Y(ST.medal[1]), 0, { r: 62, centre: '#14265A', labelCap: 7.5, lampR: 47, lamps: [
+        { a: -170, col: 'cyan', text: 'APPROACH' }, { a: -130, col: 'violet', text: 'CAPTURE' }, { a: -90, col: 'red', text: 'HARD DOCK' }, { a: -50, col: 'green', text: 'EQUALISE' }, { a: -10, col: 'amber', text: 'BOARD' }] });
+      const mt = M7.disc.material.map, im = ARTIMG('st7-medal.jpg?v=p2a'); whenLoaded(im, () => { const c = mt.image, g = c.getContext('2d'), C0 = c.width / 2, rr = c.width / 2 * 0.405;
+        g.save(); g.beginPath(); g.arc(C0, C0, rr, 0, Math.PI * 2); g.clip(); g.drawImage(im, C0 - rr * 1.12, C0 - rr * 1.12, rr * 2.24, rr * 2.24); g.restore(); mt.needsUpdate = true; });
+      FND.label('COMING ABOARD', ST.medal[0], Y(ST.medal[1] + 74), 0, { cap: 8.5 }); }
+    // every shot named at its mouth, lit, at the capsule's label scale (Space Cadet)
+    const PL = [[ 'GANGWAY', 412, 742, 74, '#0F5C74'], ['CARGO LIFT', 118, 566, 86, '#8E2414'], ['AIRLOCK', 290, 543, 70, '#146B3E'], ['OXYGEN', 230, 466, 48, '#146B3E']];
+    for (const [t, x, ly, w, c] of PL) FND.plate(x, Y(ly), 0, { w, d: 15, cap: 8.5, text: t, col: c, rim: 'chrome', lit: 0.8 });
+    FND.plate(300, Y(272), DZ, { w: 54, d: 15, cap: 8.5, text: 'DOCK', col: '#8A1F5C', rim: 'brass', lit: 0.9 });
+    // the bay: a sunk lit lane (the foundation's inlaid glass channel) between moulded enamel walls with a gold piping
+    { const { P, Q } = ST.bay; FND.glassChannel([[Q[0], Y(Q[1])], [(P[0] + Q[0]) / 2, Y((P[1] + Q[1]) / 2)], [P[0], Y(P[1])]], { hw: 15, col: 'red', spacing: 20, inlaid: true });
+      for (const E of SIM.ST7W.bay) { gbm((g) => filletPrism(g, bar(E[0], E[1], 4.5), 0, 20, 2.2, { steps: 4, dome: 0.5 }), MS.enamel, 'bay wall'); gbm((g) => tube3(g, [[E[0][0], Y(E[0][1]), 20.4], [E[1][0], Y(E[1][1]), 20.4]], 1.3, 6), MS.gold, 'bay wall trim'); }
+      { const w = SIM.ST7W.wedge; if (w) gbm((g) => filletPrism(g, [[w[0][0] - 3, Y(w[0][1])], [w[0][0] + 3, Y(w[0][1])], [w[1][0] + 3, Y(w[1][1])], [w[1][0] - 3, Y(w[1][1])]], 0, 20, 1.8, { steps: 3 }), MS.enamel, 'bay corner'); } }
+    // the empty sides given jobs: the cargo count (four lamps under the lift's name), the air gauge (five green lamps in an arc
+    // over the right outlane's head), two docking circles (a ring of lamps round a star) where the station's shadow falls
+    [0, 1, 2, 3].forEach((k) => FND.lamp(84 + k * 22, Y(596), 0, { w: 16, d: 11, cr: 3, col: 'red', v: 0.35 }));
+    FND.label('CARGO', 117, Y(614), 0, { cap: 6.5 });
+    [0, 1, 2, 3, 4].forEach((k) => { const a = (-150 + k * 30) * Math.PI / 180; FND.lamp(505 + Math.cos(a) * 30, Y(738) + Math.sin(a) * 30, 0, { r: 4.5, col: 'green', v: 0.4 }); });
+    FND.label('AIR', 505, Y(746), 0, { cap: 6.5 });
+    for (const [cx, cy] of [[104, 700], [480, 470]]) { for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; FND.lamp(cx + Math.cos(a) * 22, Y(cy) + Math.sin(a) * 22, 0, { r: 3, col: 'warm', v: 0.3 }); } }
   }
 
   function buildCapsule({ add: add0, label: label0, G, CRM }) {
