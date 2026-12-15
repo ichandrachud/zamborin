@@ -535,9 +535,9 @@ const SIM = (function () {
       smooth([[338, 990], [352, 1006], [398, 1014], [446, 1006], [492, 990], [530, 978], [560, 974]], 5)];
     return { DZ, PU, PR, PW, TR, PO, FRONT, frontY, DECK: FRONT.concat([[560, 0], [40, 0]]), arcP, smooth, M, SP, HD, TOE, TA, BASE, valves, latches, GW, GZ, FOOT7,
       hull: [0, 84, 42], port: { x: 352, z: DZ + 38, r0: 40, r1: 31, y0: 78, y1: 102, y2: 130 }, dramp: [[342, 198, DZ], [347, 166, DZ + 18], [352, 134, DZ + 34]], drampW: 44,
-      lanes: [80, 117, 154, 446, 483, 520], laneY: [96, 140], deckBumps: [[112, 214], [222, 150], [196, 250]], floorBumps: [[496, 666]],
+      lanes: [80, 117, 154, 446, 483, 520], laneY: [96, 140], deckBumps: [[112, 214], [222, 150], [196, 250]], floorBumps: [[492, 661]],
       deckFlip: [[220, 326, 275.7, 363.6], [380, 326, 324.3, 363.6]], airlock: [312, 413, 32, 54], vent: [74, 690], wayIn: [118, 795], medal: [300, 694], gauge: [140, 668],
-      flares: { pump: [M, [-0.284, -0.959], 62, 44, 20], gangway: [[412, 596], [0.588, -0.809], 76, 50, 26] },
+      flares: { pump: [M, [-0.284, -0.959], 62, 44, 20, 96, 80], gangway: [[412, 596], [0.588, -0.809], 76, 50, 26] },      // (the pump's right side wider, 2026-12-15: it takes the right flipper's glancing shots)
       arrows: [[244, 568, -0.284, -0.959], [312, 494, 0, -1], [380, 632, 0.588, -0.809], [410, 452, 0.342, -0.94]],
       gate: { y: 36, xs: [52, 70, 88], lamp: [70, 66] }, pumpOut: 780 };
   })();
@@ -1792,7 +1792,8 @@ const SIM = (function () {
     if (r === 0 && GP.div && GP.border) { wall(GP.border.L.map(([x, ly]) => L(x, ly)), { draw: false, rad: 1 }); wall(GP.border.R.map(([x, ly]) => L(x, ly)).concat([L(xr, 12)]), { draw: false, rad: 1 }); }
     else if (r < 2) { wall([L(xl, 12), L(262, 12)], { kind: 'ceiling', w: 7 }); wall([L(338, 12), L(xr, 12)], { kind: 'ceiling', w: 7 }); }
     // (the station on: the capsule's ceiling is open under room 7's drain, a flap across it as under the training rooms')
-    else if (r === 5 && STATION) { wall([L(xl, 12), L(262, 12)], { kind: 'ceiling', w: 7 }); wall([L(338, 12), L(xr, 12)], { kind: 'ceiling', w: 7 }); SEG.push([262, y0 + 12, 338, y0 + 12, ONEWAY, -1, 3]); }
+    else if (r === 5 && STATION) { wall([L(xl, 2), L(262, 14)], { kind: 'ceiling', w: 7, draw: false }); wall([L(338, 14), L(xr, 2)], { kind: 'ceiling', w: 7, draw: false });      // (each half sloping down to the drain: a ball from room 7's outlanes rolls to it)      // (not drawn: the join is junctions.js buildCapsuleStation's)
+      SEG.push([262, y0 + 12, 338, y0 + 12, ONEWAY, -1, 3]); }
     else wall([L(xl, 12), L(xr, 12)], { kind: 'ceiling', w: 7 });
   }
 
@@ -1812,7 +1813,7 @@ const SIM = (function () {
     { const P = ST7.port, X0 = P.x - P.r0, X1 = P.x + P.r0, x0 = P.x - P.r1, x1 = P.x + P.r1;
       wall(PY([[40, 84], [X0, 84], [X0, P.y1], [x0, P.y1], [x0, P.y2], [x1, P.y2], [x1, P.y1], [X1, P.y1], [X1, 84], [560, 84]]), { fl: 1, draw: false, rad: 2 }); }
     // S U N and J E T: solid low guides, 4 wide
-    for (const x of ST7.lanes) wall(PY([[x, ST7.laneY[0]], [x, ST7.laneY[1]]]), { fl: 1, draw: false, rad: 2 });
+    for (const x of ST7.lanes) wall(PY([[x, ST7.laneY[0]], [x, ST7.laneY[1]]]), { fl: 1, draw: false, rad: 3 });
     // the short docking ramp's two sides, on the deck, from its mouth to the port
     { const [a, , b] = ST7.dramp, h = ST7.drampW / 2; for (const s of [-1, 1]) wall(PY([[a[0] + s * h, a[1]], [b[0] + s * h, ST7.port.y2]]), { fl: 1, draw: false, rad: 2 }); }
     // the deck's lip (the deck's floor): all along its front but where the gangway meets it (that is the deck's own surface)
@@ -1823,13 +1824,15 @@ const SIM = (function () {
     wall(PY(ST7.FRONT), { fl: 0, draw: false, rad: 2 });
     // THE PUMP: its spiral's outer edge from the deck's face round the right and the bottom (its base takes the rest), and the
     // base's toe down to the wall
-    const ring = ST7.arcP(PU, PO, 335, 445, 30); wall(PY(ring), { fl: 0, draw: false, rad: 2 });
+    // (open from 5 to 45 degrees, 2026-12-15: where the spiral's bed comes down to the floor at its mouth; a ring there stopped a
+    // ball left of the mouth's middle before the ride could take it)
+    for (const [a0, a1, n] of [[335, 365, 10], [405, 445, 14]]) wall(PY(ST7.arcP(PU, PO, a0, a1, n)), { fl: 0, draw: false, rad: 2 });
     wall(PY(ST7.TOE), { fl: 0, draw: false, rad: 2 });
     // THE FLARED MOUTHS (the pump's, the gangway's): an apron in front of each, its two sides 5 wide; the pump's sides run on to
     // the spiral's edge or the deck's face, so no slot is left between them
     ST7W.flare = {};
-    for (const [k, [m, dir, w0, w1, len]] of Object.entries(ST7.flares)) { const pp = [-dir[1], dir[0]], b = [m[0] - dir[0] * len, m[1] - dir[1] * len];
-      const A0 = [b[0] + pp[0] * w0 / 2, b[1] + pp[1] * w0 / 2], A1 = [m[0] + pp[0] * w1 / 2, m[1] + pp[1] * w1 / 2], B0 = [b[0] - pp[0] * w0 / 2, b[1] - pp[1] * w0 / 2], B1 = [m[0] - pp[0] * w1 / 2, m[1] - pp[1] * w1 / 2];
+    for (const [k, [m, dir, w0, w1, len, wa0 = w0, wa1 = w1]] of Object.entries(ST7.flares)) { const pp = [-dir[1], dir[0]], b = [m[0] - dir[0] * len, m[1] - dir[1] * len];
+      const A0 = [b[0] + pp[0] * wa0 / 2, b[1] + pp[1] * wa0 / 2], A1 = [m[0] + pp[0] * wa1 / 2, m[1] + pp[1] * wa1 / 2], B0 = [b[0] - pp[0] * w0 / 2, b[1] - pp[1] * w0 / 2], B1 = [m[0] - pp[0] * w1 / 2, m[1] - pp[1] * w1 / 2];
       const on = (P) => { if (k !== 'pump') return [P]; for (let t = 0; t < 90; t += 1) { const q = [P[0] + dir[0] * t, P[1] + dir[1] * t]; if (Math.hypot(q[0] - PU[0], q[1] - PU[1]) <= PO || q[1] < ST7.frontY(q[0]) + 1) return [P, q]; } return [P]; };
       wall(PY([A0].concat(on(A1))), { fl: 0, draw: false, rad: 2.5 }); wall(PY([B0].concat(on(B1))), { fl: 0, draw: false, rad: 2.5 }); ST7W.flare[k] = [A0, A1, B1, B0]; }
     // THE AIRLOCK, under the deck's lip
@@ -2523,7 +2526,7 @@ const SIM = (function () {
   // the right side, its end the deck's own surface: out onto the deck going up into J E T; a ball rolling into its end from the
   // deck rides it down, gwTop), the docking ramp (on the deck, up into the iris; shut, the ball rolls back). All flat: their
   // heights are the plan's, their sides the walls built with the deck
-  const PUMP7 = STATION ? rail({ name: 'pump7', flat: true, lift: K.PUMP_V, mouth: 22, fl0: 0, fl1: 1, pts: ST7.SP.map(([x, ly, z]) => [x, ROOMS[6].y0 + ly, z]) }) : null;
+  const PUMP7 = STATION ? rail({ name: 'pump7', flat: true, lift: K.PUMP_V, mouth: ST7.flares.pump[6] / 2, preGate: true, fl0: 0, fl1: 1, pts: ST7.SP.map(([x, ly, z]) => [x, ROOMS[6].y0 + ly, z]) }) : null;
   const GANGWAY = STATION ? rail({ name: 'gangway', flat: true, mouth: 25, fl0: 0, fl1: 1, pts: ST7.GW.map(([x, ly], i) => [x, ROOMS[6].y0 + ly, ST7.GZ[i]]) }) : null;
   const DRAMP7 = STATION ? rail({ name: 'dramp7', flat: true, mouth: 22, fl0: 1, fl1: 1, pts: ST7.dramp.map(([x, ly, z]) => [x, ROOMS[6].y0 + ly, z]) }) : null;
   if (STATION) { const r = GANGWAY, e = r.n - 1, nx = r.t1[1], ny = -r.t1[0], hw = 27, ox = r.X[e] + r.t1[0] * (K.R + 1), oy = r.Y[e] + r.t1[1] * (K.R + 1); r.top = [[ox + nx * hw, oy + ny * hw], [ox - nx * hw, oy - ny * hw]]; }

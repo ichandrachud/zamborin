@@ -1704,3 +1704,41 @@ export function buildTanksCapsule(scene, SIM, o) {
   update({ g: { gateRAt: [-1, -1, -1] }, rail: -1 }, 0, false, null);
   return { update, ball, info, group: G };
 }
+
+// THE CAPSULE / STATION JOIN (room 7 build 2, 2026-12-15, only with ?start=station): no grey bar across the table and no dark
+// slot. The bar between the rooms is carved out wherever the station's flipper-house plates do not cover it (their feet curve
+// down over it, play.js ST7.FOOT7), and the floor there is one painted strip: the station's navy plating at its top, the capsule's
+// own panels at its bottom, met along a wave, not a line. Along the border, things of both rooms: the station's cobalt solar
+// wing in the right corner, the capsule's red parachute canister and its star tracker, steel bolts. The drain is only the gap
+// between the station's flippers, the ball rolling on down the floor into the capsule.
+export function buildCapsuleStation(scene, SIM) {
+  const ST = SIM.ST7, y0 = SIM.ROOMS[6].y0, M = mats(scene);
+  const mine = (q) => { let p = q; while (p) { if (p.userData && p.userData.organic) return true; p = p.parent; } return false; };
+  const F0 = ST.FOOT7[0], F1 = ST.FOOT7[1].map(([x, y]) => [600 - x, y]);
+  const footAt = (x) => { const F = x < 300 ? F0 : F1; let best = -1e9; for (let i = 1; i < F.length; i++) { const a = F[i - 1], b = F[i]; if ((a[0] - x) * (b[0] - x) <= 0 && a[0] !== b[0]) best = Math.max(best, a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0])); } return best; };
+  const Ya = y0 + 983.5, Yb = y0 + 1016.5;
+  const cut = [carve(scene, (x, y, h) => y > Ya && y < Yb && h > -1.5 && h < 66 && y - y0 > footAt(x) + 1, mine, [-60, 660, Ya - 1, Yb + 1]),
+    carve(scene, (x, y, h) => (x < 41 || x > 559) && y > Ya - 1 && y < Yb + 1 && h > 40 && h < 90, mine, [-80, 680, Ya - 2, Yb + 2])];
+  const G = new T.Group(); G.userData.organic = true; G.name = 'junctionCapsuleStation'; scene.add(G);
+  // the floor strip: the two rooms' floor pictures, cut from their files and met along a wave
+  const X0 = 40, X1 = 560, S0 = y0 + 970, S1 = y0 + 1030, k = 2, c = document.createElement('canvas'); c.width = (X1 - X0) * k; c.height = (S1 - S0) * k;
+  const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
+  const load = (src) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = new URL(src, import.meta.url).href; });
+  Promise.all([load('./art/floor-station.jpg?v=st7b2b01'), load('./art/floor-capsule-st.jpg?v=b2b')]).then(([st, cp]) => {
+    const g = c.getContext('2d'), sx = 1117 / 600, w = c.width, h = c.height;
+    if (cp) g.drawImage(cp, X0 * sx, 0, (X1 - X0) * sx, 60 * sx, 0, 0, w, h);          // the capsule's top 60, the whole strip
+    if (st) { g.save(); g.beginPath(); g.moveTo(0, 0); for (let x = 0; x <= w; x += 8) g.lineTo(x, h * 0.5 + Math.sin(x / w * 9.4) * h * 0.18 + Math.sin(x / w * 23) * h * 0.06); g.lineTo(w, 0); g.closePath(); g.clip();
+      g.drawImage(st, X0 * sx, 940 * sx, (X1 - X0) * sx, 60 * sx, 0, 0, w, h); g.restore(); }      // the station's 940-1000 over its top half, to the wave
+    tex.needsUpdate = true; });
+  const pg = new T.PlaneGeometry(X1 - X0, S1 - S0).rotateX(-Math.PI / 2), strip = new T.Mesh(pg, new T.MeshStandardMaterial({ map: tex, roughness: 0.6, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  strip.position.set(WX((X0 + X1) / 2), 0.08, WZ((S0 + S1) / 2)); strip.receiveShadow = true; G.add(strip);
+  // the border's things: the station's solar wing (right corner, under the right plate's raised foot), the capsule's parachute
+  // canister and star tracker (under the left foot's dip), bolts either side of the drain
+  const P = M.P, cob = P('#23469A', { roughness: 0.3, metalness: 0.4 }), white = P('#EEF0F0', { roughness: 0.6 }), red = P('#C8342A', { clearcoat: 0.9 }), steel = M.chrome;
+  const put = (geo, mat, x, ly, h, ry) => { const m = new T.Mesh(geo, mat); m.position.set(WX(x), h, WZ(y0 + ly)); if (ry) m.rotation.y = ry; m.castShadow = true; G.add(m); return m; };
+  put(new T.BoxGeometry(44, 2, 18), cob, 528, 996, 6, 0.25); put(new T.BoxGeometry(46, 1.2, 1.6), white, 528, 996, 7.2, 0.25); put(new T.CylinderGeometry(1.6, 1.6, 6, 8), steel, 528, 996, 3);
+  put(new T.CylinderGeometry(8, 8, 30, 20).rotateZ(Math.PI / 2), red, 186, 1020, 8, 0.05); put(new T.CylinderGeometry(8.6, 8.6, 3, 20).rotateZ(Math.PI / 2), white, 174, 1020, 8, 0.05);
+  put(new T.BoxGeometry(14, 10, 14), white, 236, 1018, 5, 0.3); put(new T.CylinderGeometry(4, 4, 3, 16), P('#101820', { roughness: 0.1 }), 236, 1018, 11);
+  for (const [x, ly] of [[250, 1004], [350, 1004], [420, 1020], [480, 1012]]) put(new T.CylinderGeometry(3.2, 3.2, 2.4, 6), steel, x, ly, 1.2);
+  return { cut, group: G };
+}
