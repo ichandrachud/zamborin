@@ -9,10 +9,10 @@
    failing a deduction gate — a solver with exact weights walks it downhill
    every time. But the design withholds those weights: the shapes are irregular,
    and a piece 20% heavier is only about 9% wider. Measured against people
-   instead of solvers, at seven hooks a careful player succeeds 75% of the time
-   and a careless one 40%, and an unrealistically good eye adds nothing over an
-   ordinary attentive one. The skill is patience, not acuity. See
-   mobile/craft.js.
+   instead of solvers (re-run 2026-12-14), at about eight hooks a careful player
+   succeeds 63% of the time and a careless one 45%, and an unrealistically good
+   eye (53%) adds nothing over an ordinary attentive one. The skill is patience,
+   not acuity. See mobile/craft.js, and re-run it rather than quote this.
 
    WHICH IS WHY THE SETTLING IS SLOW. It is not friction to make guessing
    expensive. Watching a mobile find its level IS the game. Everything sways
