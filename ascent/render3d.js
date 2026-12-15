@@ -62,7 +62,7 @@ import {
 // (2026-12-11) and the pool / hall join: the escape chute's red channel on up into the hall, locked at the chute's top
 // (2026-12-11) and the pad / tanks join: the dome hatch's red chute up the fuel tank's dome, locked at its foot
 // (2026-12-11) and the tanks / capsule join: the feed line's red channel up the riser's top from the diverter, locked at its mouth
-import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule, buildCapsuleStation } from './junctions.js?v=29';
+import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule, buildCapsuleStation } from './junctions.js?v=30';
 const ACES = 4, HALF_FLOAT = 1016, LINEAR = 1006, NEAREST = 1003;
 
 const ART = { gym: './art/gym.jpg', pool: './art/pool.jpg', sim: './art/sim.jpg', pad: './art/pad.jpg', tanks: './art/tanks.jpg', capsule: './art/capsule.jpg', station: './art/station.jpg' };
@@ -94,6 +94,8 @@ FLOOR_ART[5] = '8190de5d';
 // (the station's: room 7, built only on ?start=station; composited from the station art set, room7-restart/build1)
 FLOOR_ART[6] = '31113c82';      // (pass 2: painted in Figma, gpt-image-2.5-flare, its areas moved to the parts: build2/art/floor7.py)
 // (the size every drawn floor is exported at: the painted floors' canvas, so it is laid on with no resampling)
+// (the capsule's floor under the station, floor-capsule-st.jpg: its own version; pass 2 repainted its top, build2/art/captop7.py)
+const FLOOR_CST = '25d597bd';
 const FLOOR_W = 1117, FLOOR_H = 1862;
 const WALL_H = 40;          // the rooms' side walls stand this far out from the back wall
 const GUIDE_H = 24;         // inner guides: metal bands on posts
@@ -822,7 +824,7 @@ function* createGen(o, CS) {
   const EARLY = [];
   if (typeof Image === 'function' && !/[?&]early=0(&|$)/.test(typeof location !== 'undefined' ? location.search : '')) {
     const i0 = SIM.ROOMS.findIndex((Rm) => Rm.stage === (o.stage || 0));
-    if (i0 >= 0 && FLOOR_ART[i0] && !(i0 === 1 && SIM.TANK)) { const im = new Image(); try { im.fetchPriority = 'high'; } catch (_) {} im.decoding = 'async'; im.src = new URL('./art/floor-' + (SIM.STATION && i0 === 5 ? 'capsule-st' : SIM.ROOMS[i0].key) + '.jpg?v=' + FLOOR_ART[i0], import.meta.url).href; EARLY.push(im); }
+    if (i0 >= 0 && FLOOR_ART[i0] && !(i0 === 1 && SIM.TANK)) { const im = new Image(); try { im.fetchPriority = 'high'; } catch (_) {} im.decoding = 'async'; im.src = new URL('./art/floor-' + (SIM.STATION && i0 === 5 ? 'capsule-st' : SIM.ROOMS[i0].key) + '.jpg?v=' + (SIM.STATION && i0 === 5 ? FLOOR_CST : FLOOR_ART[i0]), import.meta.url).href; EARLY.push(im); }
   }
   const canvas = o.canvas;
   let NOWORDS = false;          // harness: every printed word left off (the no-words test)
@@ -1715,6 +1717,8 @@ function* createGen(o, CS) {
         const [sF, sN] = splitGB(sAll, (cz) => cz < WZ(yr)); roll(sN);
         put('slabTop' + tagF, tF.geo()); put('slab' + tagF, sF.geo()); put('slabTop' + tagN, tN.geo()); put('slab' + tagN, sN.geo());
       }
+      // (the station on: no chrome edge and no shadow band at the station's foot: the join there is organic, junctions.js)
+      if (SIM.STATION && SIM.ST7 && yb === SIM.ROOMS[6].y0 + 1000) continue;
       const cg = new GB(); tube3(cg, [[a + 2, yb - 12, SLAB_H - 2], [b - 2, yb - 12, SLAB_H - 2]], 2.4, 8, { caps: true }); put('chrome', cg.geo());
       castShadow((c) => c.fillRect(a, yb - 12, b - a, 26), SLAB_H, 0.55, null, yb + 13);
       castShadow((c) => c.fillRect(a, yb - 12, b - a, 26), SLAB_H, 0.55, null, yb - 13);
@@ -2029,7 +2033,8 @@ function* createGen(o, CS) {
       5: { col: 0x1F5A63, file: 'fh-art-capsule.jpg', at: [[270, 250, 128, 900, 760], [1250, 400, 470, 930, 760]], sling: [[712, 230, 300], [1010, 250, 330]] },
       // (the station, build 1: vermilion, fh-art-station.jpg: the crew member waving at the gold hatch on the left, the commander
       // saluting on the right; the slings' plastics from the same picture: the hatch's gold rim, the commander's badge)
-      6: { col: 0x1E2A4C, file: 'fh-art-station.jpg', at: [[400, 330, 128, 900, 760], [995, 35, 470, 930, 760]], sling: [[560, 520, 330], [1030, 600, 330]] },
+      6: { col: 0x1E2A4C, file: 'fh-art-station.jpg', at: [[455, 300, 120, 885, 600], [1095, 270, 480, 885, 600]],      // (pass 2: each portrait centred and closer, filling its plate)
+         sling: [[560, 520, 330], [1030, 600, 330]] },
       // (the pool, its rebuild 2026-12-09, as its approved drawing paints it: the house in the drawing's navy; the left panel a
       // diver at the capsule (panel-tank.jpg), the right the capsule under water (pool.jpg), each at the drawing's own place and
       // scale (the 6th number: px of the picture a table unit, so sw follows the plastic's width); the slings the astronaut in
@@ -11213,7 +11218,7 @@ function* createGen(o, CS) {
   const CAP_ROUTES = {"life":[[398,624],[384,653],[370,682],[356,711],[342,739],[328,768]],"lifeFrom":"L","radio":[[384,449],[374,480],[365,508],[356,539],[347,570],[338,599]],"radioFrom":"L","star0":[[250,372],[258,402],[265,433],[272,464],[280,496],[287,527]],"star0From":"R","star0U":[[197,371],[182,398],[170,427],[158,457],[146,487],[133,516]],"star1":[[321,277],[327,308],[331,339],[334,370],[338,402],[342,433]],"star1From":"R","star1U":[[343,251],[372,260],[401,263],[432,264],[429,267],[437,261]],"star2":[[374,371],[382,402],[379,433],[363,464],[347,494],[334,525]],"star2From":"L","star2U":[[341,325],[312,338],[284,351],[263,369],[252,387],[238,405]],"can":[[84,617],[101,641],[118,666],[136,690],[154,714],[172,739]],"canFrom":"R","dramp":[[196,649],[210,676],[228,703],[242,731],[257,758],[271,785]],"drampFrom":"R","orbit":[[262,610],[271,641],[280,672],[289,702],[298,733],[307,764]],"orbitFrom":"R"};
   // the station's floor print: an arrow lamp in front of each floor shot (the pump, the airlock, the gangway, the latches); and
   // the capsule's gate to it (ST7GATE, built by buildStation3D): its bars and red lamp while shut, the lit way to the lid open
-  const ST7GATE = { bars: [], red: null, green: null, chev: [], cm: null };
+  const ST7GATE = { bars: [], red: null, green: null, greens: [], chev: [], cm: null };
   function buildStationIns({ add, label, G }) {
     const ST = SIM.ST7, y0 = SIM.ROOMS[6].y0;
     // (pass 2) every shot's named arrow insert, the game's own (as the capsule's ORBIT): its head 12 in front of the shot's mouth,
@@ -11229,7 +11234,7 @@ function* createGen(o, CS) {
     return (w, set, t) => { G.arrows.forEach((o, k) => set(o, k === 2 ? 0.6 + 0.4 * Math.sin(t * 5) : 0.45));
       G.steps.forEach((o, k) => set(o, k === 0 ? 0.55 + 0.45 * Math.sin(t * 4) : 0.15));
       const open = !!(w && w.g && w.g.gate7);
-      if (open !== open0) { open0 = open; for (const b of ST7GATE.bars) b.visible = !open; if (ST7GATE.red) ST7GATE.red.visible = !open; if (ST7GATE.green) ST7GATE.green.visible = open; }
+      if (open !== open0) { open0 = open; for (const b of ST7GATE.bars) b.visible = !open; if (ST7GATE.red) ST7GATE.red.visible = !open; if (ST7GATE.green) ST7GATE.green.visible = open; for (const q of ST7GATE.greens) q.visible = open; }
       if (ST7GATE.cm) ST7GATE.cm.color.setRGB(open ? 0.3 : 0.1, open ? 1.0 : 0.25, open ? 0.55 : 0.2).multiplyScalar(open ? 0.7 + 0.3 * Math.sin(t * 6) : 1); };
   }
   // ============================================================
@@ -11333,12 +11338,18 @@ function* createGen(o, CS) {
       ST7GATE.cm = new MeshBasicMaterial({ color: 0x1A4A30, toneMapped: false });
       for (let k = 2; k < RT.length - 2; k += 5) { const a = RT[k - 1], b = RT[k + 1], ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
         const m = add(flat(new CircleGeometry(8, 3)), ST7GATE.cm, 'way up chevron'); m.position.set(WX(RT[k][0]), 0.5, WZ(Y(RT[k][1]))); m.rotation.y = -ang; ST7GATE.chev.push(m); }
+      // (pass 2: the route lit from the capsule's orbit up to the gate too, so the whole way reads from the start: four big
+      // chevrons up the orbit's channel below the gate)
+      for (const ly of [1100, 1150, 1200, 1250]) { const m = add(flat(new CircleGeometry(11, 3)), ST7GATE.cm, 'way up chevron'); m.position.set(WX(70), 0.6, WZ(Y(ly))); m.rotation.y = Math.PI / 2; ST7GATE.chev.push(m); }
       const stripes = cv(128, 16, (g, w, h) => { for (let k = 0; k < 8; k++) { g.fillStyle = k % 2 ? '#F4F4F2' : '#D8301F'; g.fillRect(k * w / 8, 0, w / 8, h); } });
       const sm = std({ map: stripes, roughness: 0.35, emissive: 0x401008, emissiveIntensity: 0.4 });
-      for (const x of [44, 96]) add(new CylinderGeometry(3.6, 4.2, 42, 16), MS.grey, 'gate post').position.set(WX(x), 21, WZ(c0 + G7.y));
-      for (const z of [10, 22, 34]) { const b = add(new CylinderGeometry(3.2, 3.2, 52, 16).rotateZ(Math.PI / 2), sm, 'gate bar'); b.position.set(WX(70), z, WZ(c0 + G7.y)); ST7GATE.bars.push(b); }
-      ST7GATE.red = add(new SphereGeometry(6.5, 20, 14), MS.red, 'gate lamp'); ST7GATE.red.position.set(WX(44), 47, WZ(c0 + G7.y));
-      ST7GATE.green = add(new SphereGeometry(6.5, 20, 14), MS.green, 'gate lamp open'); ST7GATE.green.position.set(WX(44), 47, WZ(c0 + G7.y)); ST7GATE.green.visible = false;
+      for (const x of [44, 96]) add(new CylinderGeometry(4.4, 5, 46, 16), MS.grey, 'gate post').position.set(WX(x), 23, WZ(c0 + G7.y));
+      for (const z of [9, 21, 33]) { const b = add(new CylinderGeometry(4.6, 4.6, 54, 16).rotateZ(Math.PI / 2), sm, 'gate bar'); b.position.set(WX(70), z, WZ(c0 + G7.y)); ST7GATE.bars.push(b); }
+      ST7GATE.red = add(new SphereGeometry(9, 20, 14), MS.red, 'gate lamp'); ST7GATE.red.position.set(WX(44), 54, WZ(c0 + G7.y));
+      ST7GATE.green = add(new SphereGeometry(9, 20, 14), MS.green, 'gate lamp open'); ST7GATE.green.position.set(WX(44), 54, WZ(c0 + G7.y)); ST7GATE.green.visible = false;
+      // (pass 2: each state's light on the floor round the gate, and, open, round the way-in lid in room 7)
+      { const r = add(flat(new PlaneGeometry(96, 70)), glowMat('#FF3A2A', 0.42), 'gate glow'); r.position.set(WX(70), 0.7, WZ(c0 + G7.y + 6)); r.renderOrder = 2; ST7GATE.bars.push(r);
+        for (const [x, ty] of [[70, c0 + G7.y + 6], [ST.wayIn[0], Y(ST.wayIn[1])]]) { const q = add(flat(new PlaneGeometry(90, 90)), glowMat('#46E08A', 0.4), 'gate glow open'); q.position.set(WX(x), 0.7, WZ(ty)); q.renderOrder = 2; q.visible = false; ST7GATE.greens.push(q); } }
       castShadow((cg) => { cg.fillRect(40, c0 + G7.y - 4, 60, 8); }, 34, 0.35, null, y0 + 900); }
   }
 
@@ -11726,7 +11737,7 @@ function* createGen(o, CS) {
     return c;
   }
   // (a drawn floor's address: the room's key and its version)
-  const drawnPath = (i) => './art/floor-' + (SIM.STATION && i === 5 ? 'capsule-st' : SIM.ROOMS[i].key) + '.jpg?v=' + FLOOR_ART[i];
+  const drawnPath = (i) => './art/floor-' + (SIM.STATION && i === 5 ? 'capsule-st' : SIM.ROOMS[i].key) + '.jpg?v=' + (SIM.STATION && i === 5 ? FLOOR_CST : FLOOR_ART[i]);
   const loadArt = (i, hi, then, live, noDrawn) => {
     // a drawn floor, in the same order and at the same priority as the painting it replaces; the painting if it fails
     if (FLOOR_ART[i] && !noDrawn) {

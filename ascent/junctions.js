@@ -1709,7 +1709,7 @@ export function buildTanksCapsule(scene, SIM, o) {
 // slot. The bar between the rooms is carved out wherever the station's flipper-house plates do not cover it (their feet curve
 // down over it, play.js ST7.FOOT7), and the floor there is one painted strip: the station's navy plating at its top, the capsule's
 // own panels at its bottom, met along a wave, not a line. Along the border, things of both rooms: the station's cobalt solar
-// wing in the right corner, the capsule's red parachute canister and its star tracker, steel bolts. The drain is only the gap
+// wing in the right corner, steel bolts. The drain is only the gap
 // between the station's flippers, the ball rolling on down the floor into the capsule.
 export function buildCapsuleStation(scene, SIM) {
   const ST = SIM.ST7, y0 = SIM.ROOMS[6].y0, M = mats(scene);
@@ -1724,7 +1724,7 @@ export function buildCapsuleStation(scene, SIM) {
   const X0 = 40, X1 = 560, S0 = y0 + 970, S1 = y0 + 1030, k = 2, c = document.createElement('canvas'); c.width = (X1 - X0) * k; c.height = (S1 - S0) * k;
   const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
   const load = (src) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = new URL(src, import.meta.url).href; });
-  Promise.all([load('./art/floor-station.jpg?v=st7b2b01'), load('./art/floor-capsule-st.jpg?v=b2b')]).then(([st, cp]) => {
+  Promise.all([load('./art/floor-station.jpg?v=31113c82'), load('./art/floor-capsule-st.jpg?v=25d597bd')]).then(([st, cp]) => {
     const g = c.getContext('2d'), sx = 1117 / 600, w = c.width, h = c.height;
     if (cp) g.drawImage(cp, X0 * sx, 0, (X1 - X0) * sx, 60 * sx, 0, 0, w, h);          // the capsule's top 60, the whole strip
     if (st) { g.save(); g.beginPath(); g.moveTo(0, 0); for (let x = 0; x <= w; x += 8) g.lineTo(x, h * 0.5 + Math.sin(x / w * 9.4) * h * 0.18 + Math.sin(x / w * 23) * h * 0.06); g.lineTo(w, 0); g.closePath(); g.clip();
@@ -1732,13 +1732,11 @@ export function buildCapsuleStation(scene, SIM) {
     tex.needsUpdate = true; });
   const pg = new T.PlaneGeometry(X1 - X0, S1 - S0).rotateX(-Math.PI / 2), strip = new T.Mesh(pg, new T.MeshStandardMaterial({ map: tex, roughness: 0.6, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
   strip.position.set(WX((X0 + X1) / 2), 0.08, WZ((S0 + S1) / 2)); strip.receiveShadow = true; G.add(strip);
-  // the border's things: the station's solar wing (right corner, under the right plate's raised foot), the capsule's parachute
-  // canister and star tracker (under the left foot's dip), bolts either side of the drain
-  const P = M.P, cob = P('#23469A', { roughness: 0.3, metalness: 0.4 }), white = P('#EEF0F0', { roughness: 0.6 }), red = P('#C8342A', { clearcoat: 0.9 }), steel = M.chrome;
+  // the border's things: the station's solar wing (right corner, under the right plate's raised foot), bolts either side of the
+  // drain (pass 2: the parachute canister and the star tracker gone: they read as loose bits)
+  const P = M.P, cob = P('#23469A', { roughness: 0.3, metalness: 0.4 }), white = P('#EEF0F0', { roughness: 0.6 }), steel = M.chrome;
   const put = (geo, mat, x, ly, h, ry) => { const m = new T.Mesh(geo, mat); m.position.set(WX(x), h, WZ(y0 + ly)); if (ry) m.rotation.y = ry; m.castShadow = true; G.add(m); return m; };
   put(new T.BoxGeometry(44, 2, 18), cob, 528, 996, 6, 0.25); put(new T.BoxGeometry(46, 1.2, 1.6), white, 528, 996, 7.2, 0.25); put(new T.CylinderGeometry(1.6, 1.6, 6, 8), steel, 528, 996, 3);
-  put(new T.CylinderGeometry(8, 8, 30, 20).rotateZ(Math.PI / 2), red, 186, 1020, 8, 0.05); put(new T.CylinderGeometry(8.6, 8.6, 3, 20).rotateZ(Math.PI / 2), white, 174, 1020, 8, 0.05);
-  put(new T.BoxGeometry(14, 10, 14), white, 236, 1018, 5, 0.3); put(new T.CylinderGeometry(4, 4, 3, 16), P('#101820', { roughness: 0.1 }), 236, 1018, 11);
   for (const [x, ly] of [[250, 1004], [350, 1004], [420, 1020], [480, 1012]]) put(new T.CylinderGeometry(3.2, 3.2, 2.4, 6), steel, x, ly, 1.2);
   return { cut, group: G };
 }
