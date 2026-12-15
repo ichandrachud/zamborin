@@ -11238,7 +11238,10 @@ function* createGen(o, CS) {
   function st7Update(w, S, t) {
     const E = S.aboardT >= 0 ? w.t - S.aboardT : -1;
     ST7B.badges.forEach((m, k) => { m.emissiveIntensity = S.badge[k] ? (E >= 0 ? 1.4 + 0.6 * Math.sin(t * 5 + k) : 0.9 + (w.t - S.badgeT[k] < 1.5 ? 0.8 * Math.sin(t * 20) : 0)) : (S.dock === 'idle' ? 0 : 0.05); });
-    ST7B.clamps.forEach((m, k) => { const shut = k < S.clamps, r = shut ? 36 : 48, a = m.userData.a; m.position.x = WX(SIM.ST7.port.x + r * Math.cos(a)); m.position.y = SIM.ST7.port.z + r * Math.sin(a); m.rotation.z = -a + (shut ? 0 : 0.35); });
+    ST7B.clamps.forEach((m, k) => { const shut = k < S.clamps, P = SIM.ST7.port, a = m.userData.a, r = shut ? P.r1 - 2 : P.r1 + 10;
+      m.position.set(WX(P.x + r * Math.cos(a)), P.z + r * Math.sin(a), WZ(SIM.ROOMS[6].y0 + (shut ? 112 : 104)));
+      m.rotation.set(shut ? 0 : -0.5, 0, a - Math.PI / 2 + (shut ? 0 : 0.0)); m.scale.setScalar(shut ? 0.9 : 1);
+      m.userData.lamps[0].visible = !shut; m.userData.lamps[1].visible = shut; });
     const open = (S.hard && S.dock !== 'lit') || (w.g.iris7 && E < 0); if (ST7B.iris) { const o = open && !(E > 1.2); ST7B.iris[1].visible = o; ST7B.iris[0].visible = !o; }
     // the ending: sunrise over the floor (0.5-6 s), the lamps end to end (2-5 s), the wings unfold (3-7 s)
     if (ST7B.sun) { ST7B.sun.visible = E >= 0; if (E >= 0) ST7B.sun.material.opacity = 0.75 * Math.min(1, Math.max(0, (E - 0.5) / 5)); }
@@ -11344,7 +11347,12 @@ function* createGen(o, CS) {
       ST7B.iris = [at(add(new CircleGeometry(22, 48), MS.dark, 'iris'), P.x, P.z, P.y2 + 0.8), at(add(new CircleGeometry(22, 48), MS.magenta, 'iris open'), P.x, P.z, P.y2 + 0.9)];      // (shut, open: shown in turn, never a material swapped)
       ST7B.iris[1].visible = IRIS_OPEN;
       // (build 3) THE 4 CLAMPS round the port, one closing per latch hit in the docking (CAPTURE); open, they stand off it
-      ST7B.clamps = [45, 135, 225, 315].map((a) => { const r = a * Math.PI / 180, m = add(new RoundedBoxGeometry(9, 16, 22, 2, 2), MS.grey, 'clamp'); m.userData.a = r; m.rotation.z = -r; m.position.set(WX(P.x), P.z, WZ(Y(116))); return m; }); }
+      // (pass A2: on the port's upper half, where the game's camera sees them; orange arms with a lamp at the tip, red open, green
+      // shut. Open, an arm swings out and back off the port; shut, it lies down on the port's ring)
+      ST7B.clamps = [15, 65, 115, 165].map((a) => { const r = a * Math.PI / 180, g = new Group(); g.userData.a = r; scene.add(g);
+        const arm = new Mesh(new RoundedBoxGeometry(10, 26, 14, 2, 2.5), MS.rail); arm.position.y = 13; arm.userData.organic = true; g.add(arm);
+        const red = new Mesh(new SphereGeometry(4.2, 14, 10), MS.red), grn = new Mesh(new SphereGeometry(4.2, 14, 10), MS.green); for (const q of [red, grn]) { q.position.y = 27; q.userData.organic = true; g.add(q); }
+        g.userData.lamps = [red, grn]; return g; }); }
     // THE SHORT DOCKING RAMP: clear, 44 wide, chrome rails, from the deck up into the iris
     sweepCh(dens(ST.dramp, 6), ST.drampW / 2, 10, MS.clear, MS.clear, 'docking ramp', false, MS.chrome);
     // S U N and J E T: solid low guides, white enamel (6 across: the physics' 3 either side of the line)

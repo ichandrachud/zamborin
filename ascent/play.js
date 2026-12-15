@@ -4433,8 +4433,10 @@ const SIM = (function () {
     const Mn = w.g.M[w.room], menu = !!(Mn && Mn.menu && w.phase === 'play');
     const lc = !menu && ((w.room <= 1 && (w.phase === 'ready' || (w.phase === 'play' && (w.g.inPlay || w.rail === TUBE.id)))) || (w.room >= 2 && w.phase === 'play')),
       ln = w.room === 5 ? w.g.C.dock : w.room === 4 ? w.g.F.lanes : w.room === 3 ? w.g.E.lanes : w.room === 2 ? w.g.lanesH : w.room === 1 ? w.g.lanesP : w.g.lanes;
-    if (L && !w.keyL) { w.stats.flips++; ev(w, 'flip'); if (lc) ln.push(ln.shift()); if (menu) moveMenu(w, w.room, -1); }
-    if (R && !w.keyR) { w.stats.flips++; ev(w, 'flip'); if (lc) ln.unshift(ln.pop()); if (menu) moveMenu(w, w.room, 1); }
+    // (build 3: in the station a flip moves the lit lamps of S U N and J E T, as the engines' I G N; never the gym's lanes)
+    const LN = w.room === 6 && w.g.S7 ? [w.g.S7.sun, w.g.S7.jet] : w.room === 6 ? [] : [ln];
+    if (L && !w.keyL) { w.stats.flips++; ev(w, 'flip'); if (lc) for (const a of LN) a.push(a.shift()); if (menu) moveMenu(w, w.room, -1); }
+    if (R && !w.keyR) { w.stats.flips++; ev(w, 'flip'); if (lc) for (const a of LN) a.unshift(a.pop()); if (menu) moveMenu(w, w.room, 1); }
     if ((!L && w.keyL) || (!R && w.keyR)) ev(w, 'unflip');
     w.keyL = !!L; w.keyR = !!R;
   }
@@ -6084,10 +6086,10 @@ const SIM = (function () {
     if (w.room === 5) { const M5 = w.g.M[5]; if (M5.menu) return 'Choose: ' + MISSIONS[5][M5.sel].name; if (M5.run >= 0) return MISSIONS[5][M5.run].steps[M5.step].say;
       return rocketOpen(w, 2) && K.ORBIT_WIN === 'way' ? 'Ride into orbit' : rocketOpen(w, 2) ? 'Life support ramp: choose Orbit' : 'Shoot the life support ramp'; }
     if (w.room === 6 && w.g.S7) { const S = w.g.S7, n = S.badge.reduce((a, b) => a + b, 0), left = Math.max(0, Math.ceil(S.until - w.t));      // (build 3: the final mission)
-      if (S.dock === 'idle') return 'Final mission: badges ' + n + ' of 6';
-      if (S.dock === 'lit') return 'Dock: shoot the airlock';
-      if (S.dock === 'call') return 'Docking: the crew are coming up';
-      if (S.dock === 'run') return (S.clamps < 4 ? 'Capture: clamps ' + S.clamps + ' of 4' : !S.hard ? 'Hard dock: the airlock' : 'Board: the docking ramp') + '  ·  ' + left + ' s';
+      if (S.dock === 'idle') return 'Final mission: light the six badges';
+      if (S.dock === 'lit') return 'Shoot the airlock to dock';
+      if (S.dock === 'call') return 'The crew are coming up';
+      if (S.dock === 'run') return S.clamps < 4 ? 'Hit the latches' : !S.hard ? 'Shoot the airlock' : 'Shoot the docking ramp';
       return 'Coming aboard'; }
     // the training rooms: the menu, the mission running and its part, else the start shot or the way up
     const M = w.g.M[w.room];
@@ -6664,6 +6666,13 @@ function storyForms(w) {
     const how = MODE === 'mobile' ? 'Hold the round button, let go to launch' : 'Hold Space, let go to launch';
     return { beat, forms: [how, 'Launch the ball'] };
   }
+  // (build 3) THE STATION: the final mission's own count (badges lit), the docking's part, count and clock, then the rank
+  if (w.room === 6 && w.g.S7 && w.phase !== 'held') { const S = w.g.S7, n = S.badge.reduce((a, b) => a + b, 0), left = Math.max(0, Math.ceil(S.until - w.t));
+    if (w.phase === 'won') return { beat, forms: ['Rank: Commander', 'Commander'] };
+    if (S.dock === 'run') { const k = S.clamps < 4 ? 0 : !S.hard ? 1 : 2, part = ['Capture', 'Hard dock', 'Board'][k] + ', part ' + (k + 1) + ' of 3', cnt = k === 0 ? S.clamps + ' of 4' : '', clk = left + ' s left';
+      return { beat, forms: [[part, cnt, clk], [cnt || part, clk], [clk]].map((a) => a.filter(Boolean).join(', ')), live: true }; }
+    if (S.dock === 'call' || S.dock === 'aboard') return { beat, forms: ['Docking', 'Docking'] };
+    return { beat, forms: ['Badges lit: ' + n + ' of 6', n + ' of 6 badges', n + ' of 6'] }; }
   // the training rooms: the menu's buttons; the mission running, its part, its count and its clock; else the missions
   // passed toward the way up (two, or the exam)
   if ((w.room <= 2 || w.room >= 4 || (w.room === 3 && K.ENG_MIS)) && w.phase !== 'won' && w.phase !== 'held') {
@@ -6752,10 +6761,12 @@ function backdropCss(room) {
   const wash = 'radial-gradient(110% ' + (110 * LW / LH).toFixed(3) + '% at 32% 0%, ' + C.bgTop + ' 0%, ' + C.bgMid + ' 60%, ' + C.bgBot + ' 100%)';
   return 'url(./art/' + BACKDROP[room] + '.jpg?v=1) left center / auto 100% no-repeat, ' + wash;
 }
+// (build 3) the room the view is on: the ball's, except in the station's ending, when the camera falls down the climb
+function viewRoom(w) { if (!(w && w.phase === 'won' && w.g.S7 && w.g.S7.aboardT >= 0)) return w.room; const y = cam.cy; for (let r = SIM.ROOMS.length - 1; r >= 0; r--) if (y < SIM.ROOMS[r].y0 + 1000) return r; return 0; }
 function stepBackdrop() {
   if (!r3d || !world) return;
-  const b = BACKDROP[world.room] + ':' + LW + 'x' + LH; if (b === backdropOf) return;
-  backdropOf = b; glCanvas.style.background = backdropCss(world.room);
+  const vr = viewRoom(world), b = BACKDROP[vr] + ':' + LW + 'x' + LH; if (b === backdropOf) return;
+  backdropOf = b; glCanvas.style.background = backdropCss(vr);
 }
 // words wrapped to a width in the current font
 function wrapWords(text, width) {
@@ -6769,7 +6780,7 @@ function drawPanel(w) {
   // the painting, cover-fitted to the column; on a change of room the new one fades in over the old (0.6 s; at once
   // with reduced motion); Ground behind it while it loads
   const now = performance.now() / 1000;
-  if (w.room !== panelPic.room) { panelPic.from = panelPic.room; panelPic.room = w.room; panelPic.t0 = now; }
+  const vr = viewRoom(w); if (vr !== panelPic.room) { panelPic.from = panelPic.room; panelPic.room = vr; panelPic.t0 = now; }
   // (2026-11-30, the owner: the dark strip between the table and the scores "should have the image ... fill it". The
   // camera's tilt narrows the table toward the top of the frame, so above the point where the cabinet's outer face
   // meets the column there was bare background, up to 36 wide. The painting now runs left to that face: fitted to the
@@ -7003,7 +7014,7 @@ function endCopy(kind) {
   ];
   if (kind === 'aboard') return [      // (build 3: the flight log)
     'You docked with the station and came aboard: you are a commander, the last rank there is.',
-    'From the gym to the station in ' + dur(s.aboardT || s.ballTime) + '. Balls lost ' + s.ballsLost + ', canisters used ' + s.cans + '.',
+    (START_ROOM === 6 ? 'You started at the station, so there was no climb to time.' : 'From the gym to the station in ' + dur(s.aboardT || s.ballTime) + '.') + ' Balls lost ' + s.ballsLost + ', canisters used ' + s.cans + '.',
     'Six badges: gym, tank, simulator hall, engines, fuel tanks, capsule.',
   ];
   if (kind === 'won') return [
@@ -7473,7 +7484,7 @@ function stepCamera(dt) {
   }
   // (build 3) THE ENDING: the view holds on the station while the sun rises, falls slowly down the whole climb to the gym, and
   // comes back up
-  if (SIM.STATION && w.phase === 'won' && w.g.S7 && w.g.S7.aboardT >= 0) { const E = w.t - w.g.S7.aboardT, top = camClamp(SIM.ROOMS[6].y0 + 520, span0), bot = 2550;
+  if (SIM.STATION && w.phase === 'won' && w.g.S7 && w.g.S7.aboardT >= 0) { const E = w.t - w.g.S7.aboardT, top = camClamp(SIM.ROOMS[6].y0 + 520, span0), bot = restCy(0, span0);      // (pass A2: the gym at its own rest view)
     let cy = top; if (E > 6) { const u = (E - 6) / 5; cy = u < 1 ? top + (bot - top) * smooth(u) : E < 12 ? bot : bot + (top - bot) * smooth((E - 12) / 4.5); }
     cam.cy = cy; cam.span = span0; cam.cx = 300; camReady = true; if (r3d) r3d.setView(cam); return; }
   const cfBeat = w.g.stage === 0;      // the centrifuge's story beat is the training centre's ending
