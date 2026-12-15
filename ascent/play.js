@@ -490,6 +490,41 @@ const SIM = (function () {
     { key: 'tanks', name: 'The fuel tanks', y0: -2000, xl: 40, xr: 560, stage: 1 },
     { key: 'capsule', name: 'The capsule', y0: -3000, xl: 40, xr: 560, stage: 1 },
   ];
+  // ROOM 7, THE STATION (build 1, 2026-12-15: its look, on the v6 plan). Built only on its test link, ?start=station (in node,
+  // ASCENT_STATION=1), so a normal game and the six rooms are exactly as they were; step 2 (the way in from the capsule) lifts
+  // the gate. Its geometry, room-local (x 40-560, y 0-1000 down the room), is the plan's own (room7-restart/tools/iso6): ST7
+  const STATION = typeof location !== 'undefined' && location && location.search != null ? /[?&]start=station(&|$)/.test(location.search)
+    : !!(typeof process !== 'undefined' && process.env && process.env.ASCENT_STATION);
+  if (STATION) ROOMS.push({ key: 'station', name: 'The station', y0: -4000, xl: 40, xr: 560, stage: 1 });
+  const ST7 = (() => {
+    const smooth = (P, k) => { const o = []; for (let i = 0; i < P.length - 1; i++) { const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(P.length - 1, i + 2)];
+      for (let j = 0; j < k; j++) { const t = j / k, t2 = t * t, t3 = t2 * t; o.push([0, 1].map((c) => 0.5 * (2 * p1[c] + (-p0[c] + p2[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t2 + (-p0[c] + 3 * p1[c] - 3 * p2[c] + p3[c]) * t3))); } }
+      o.push(P[P.length - 1]); return o; };
+    const FRONT = smooth([[40, 376], [100, 396], [170, 408], [240, 411], [300, 405], [360, 398], [420, 386], [480, 370], [530, 356], [560, 350]], 8);
+    const frontY = (x) => { for (let i = 1; i < FRONT.length; i++) if (FRONT[i][0] >= x) { const a = FRONT[i - 1], b = FRONT[i]; return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); } return FRONT[FRONT.length - 1][1]; };
+    const arcP = (cx, cy, r, a0, a1, n) => Array.from({ length: n + 1 }, (_, i) => { const a = (a0 + (a1 - a0) * i / n) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; });
+    // THE GANGWAY's line: up the right edge, clear over the deck, round the top corner into J E T (iso6's GW, evenly spaced, faired)
+    const GWC = [[356, 560], [369, 515], [398, 473], [442, 439], [487, 413], [512, 392], [523, 366], [526, 335], [526, 270], [526, 200], [526, 130], [526, 84]];
+    for (let i = 0; i <= 14; i++) { const a = (-8.4 - (126 - 8.4) * i / 14) * Math.PI / 180; GWC.push([490 + 36 * Math.cos(a), 70 + 36 * Math.sin(a)]); }
+    const resampleU = (P, st) => { const o = [P[0]]; let acc = 0;
+      for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); let t = st - acc;
+        while (t <= L) { o.push([a[0] + (b[0] - a[0]) * t / L, a[1] + (b[1] - a[1]) * t / L]); t += st; } acc = L - (t - st); }
+      if (Math.hypot(o[o.length - 1][0] - P[P.length - 1][0], o[o.length - 1][1] - P[P.length - 1][1]) > st * 0.4) o.push(P[P.length - 1]); else o[o.length - 1] = P[P.length - 1]; return o; };
+    const fairP = (P, n) => { let Q = P.map((p) => p.slice()); for (let k = 0; k < n; k++) Q = Q.map((p, i) => (i === 0 || i === Q.length - 1 ? p : [0.5 * p[0] + 0.25 * (Q[i - 1][0] + Q[i + 1][0]), 0.5 * p[1] + 0.25 * (Q[i - 1][1] + Q[i + 1][1])])); return Q; };
+    const GW = resampleU(fairP(resampleU(smooth(GWC, 4), 4), 14), 6), acc = [0];
+    for (let i = 1; i < GW.length; i++) acc.push(acc[i - 1] + Math.hypot(GW[i][0] - GW[i - 1][0], GW[i][1] - GW[i - 1][1]));
+    const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const iD = GW.findIndex((p) => p[1] < frontY(p[0])), sD = acc[iD] + 14, iE = GW.findIndex((p, i) => i > iD && p[1] < 128);
+    const GZ = acc.map((sv) => 100 * ss(0, sD, sv) - 16 * ss(acc[iE], acc[acc.length - 1], sv));
+    const BACK = [[560, 404]].concat(arcP(490, 70, 70, 360, 270, 12), arcP(110, 70, 70, 270, 180, 12), [[40, 404]]);
+    return { DZ: 60, FRONT, frontY, arcP, GW, GZ, iD, DECK: FRONT.slice(0, -1).concat(BACK.slice(0, -1)),
+      module: [168, 43, 432, 127], collar: [266, 135, 334, 192], ramp: [275, 186, 325, 250], iris: [300, 192, 100, 36],
+      latches: [[223.5, 198, 14], [258, 201, 5], [342, 201, -5], [376.5, 198, -14]],
+      lanes: [[82, 124, 166], [434, 476, 518]], laneY: [60, 108], deckBumps: [[130, 170], [170, 240], [470, 170], [430, 240]], floorBumps: [[446, 590], [466, 668]],
+      deckFlip: [[192, 340, 261.6, 387], [408, 340, 338.4, 387]], deckDy: -560,
+      airlock: [290, 477, 34, 54], debris: { c: [195, 520], u: [0.605, -0.796], step: 22, w: 20, t: 8 }, bay: { P: [80, 420], Q: [184, 512], hw: 33, deep: 28 },
+      lift: [62, frontY(62) + 1, 18], can: [212, frontY(212)], wayIn: [118, 795], medal: [300, 694], arrows: [[340, 606, 0.316, -0.949], [228, 545, -0.796, -0.605], [290, 548, 0, -1]] };
+  })();
   const TOP_Y = 0, FOOT_Y = 3000, ROCKET_TOP = -3000;
   // THE ENGINES' parts (room 3), room-local x and y. First drawn over the painting (the brief, Update 41-42); then placed
   // where each flipper's shots really go (2026-11-29): from the left cradle the shots fan up the centre and out to the
@@ -1528,7 +1563,7 @@ const SIM = (function () {
     { const vb = pts2(V.lines.vault.pts).map(([x, y]) => [x + 0.5524 * 4, y - 0.8336 * 4]); GP.vaultRow = { c: V.vault.c, dir: V.vault.dir, half: 12, back: vb.concat([vb[0]]), backRad: 0.5 }; }
   }
   const ROCKET_DRAIN = 990;      // in a rocket room a ball this far down the room (in its drain, past the funnel) is lost
-  const roomOf = (y) => (y >= 2000 ? 0 : y >= 1000 ? 1 : y >= 0 ? 2 : y >= -1000 ? 3 : y >= -2000 ? 4 : 5);
+  const roomOf = (y) => (y >= 2000 ? 0 : y >= 1000 ? 1 : y >= 0 ? 2 : y >= -1000 ? 3 : y >= -2000 ? 4 : y >= -3000 || !STATION ? 5 : 6);
   const P = (r, x, ly) => [x, ROOMS[r].y0 + ly];
 
   // FLOORS (2026-12-01, the owner: a table is a building, with levels): the ball is on floor 0 (the playfield) or 1 (a
@@ -1576,6 +1611,7 @@ const SIM = (function () {
   // (HOUSE). Measured: the narrowest gap a ball passes, the curve to the sling's corner, 39.5 -> 34.3 (the ball 30 and
   // the sling's rubber 2: 2.3 to spare); the outlane 48 -> 45 wide. The other rooms keep the thin guide for now.
   const HOUSE_ROOMS = typeof process !== 'undefined' && process.env && process.env.ASCENT_HOUSE ? JSON.parse(process.env.ASCENT_HOUSE) : [0, 1, 2, 3, 4, 5];      // (gym-1 model, 2026-12-07: the gym gets the house too; gym-div: ASCENT_HOUSE='[4,5]' in node, the tools' copy without it; engines-1 model, 2026-12-07: the engines get the house too; the pool's rebuild, 2026-12-09: the pool too, as its approved drawing has it; the hall's flipper house, 2026-12-09, the owner's note 4: the hall too, the last room on the thin guides)
+  if (STATION) { PIN_FOOT.push(true); if (HOUSE_ROOMS.includes(5)) HOUSE_ROOMS.push(6); }      // (the station: the capsule's flipper house, as built)
   // THE PADDED INLANE (2026-12-05, the capsule): in the fuel tanks the owner's smooth curve keeps a falling ball's speed, so a
   // flipper held up to catch an inlane ball almost never does (3 of 150; the old sharp corner threw the speed away and 96
   // were caught). The capsule's house has the curve too, and its inlane face is padded, as the couch is: a ball rolling along
@@ -1745,11 +1781,53 @@ const SIM = (function () {
   // THE CAPSULE's UPPER FLIPPER (2026-12-02): on the left wall, on the left button with the left flipper. Last in the list,
   // so every room's pair keeps its index (room * 2)
   FLIPPERS.push([CP.upper[0], ROOMS[5].y0 + CP.upper[1], CP.upper[2], ROOMS[5].y0 + CP.upper[3], 16, 7, 'L', 5]);
+  // THE STATION's DECK (floor 1, ST7.DZ high), its parts' walls, and its flipper pair: on the deck, flipping only a ball on the
+  // deck (each flipper carries its floor, the ninth entry; every room's pair before it is floor 0). Last, after the capsule's
+  // upper flipper, so it keeps its index (14 with the station's floor pair, which is room 6 * 2 = 12 as every room's)
+  const ST7W = { bay: [], drop: [] };
+  if (STATION) {
+    const y0 = ROOMS[6].y0, Y = ([x, ly]) => [x, y0 + ly], PY = (pts) => pts.map(Y), D = ST7.DZ;
+    for (const [px, py, tx, ty] of ST7.deckFlip) FLIPPERS.push([px, y0 + py, tx, y0 + ty, 16, 7, px < 300 ? 'L' : 'R', 6, 1]);
+    // the top corners (both floors), the deck's face (the floor's), and its front edge (the deck's: nothing falls off it but
+    // into its drain and its two outlanes' holes, below)
+    wall(PY(ST7.arcP(110, 70, 70, 180, 270, 12)), { draw: false, rad: 2 }); wall(PY(ST7.arcP(490, 70, 70, 270, 360, 12)), { draw: false, rad: 2 });
+    wall(PY(ST7.FRONT), { fl: 0, draw: false, rad: 2 });
+    // (between the deck's two funnels its lip is a shallow V down to the drain at x 300: the face's own curve is deepest at x 240,
+    // under the left flipper, where a ball came to rest)
+    wall(PY(ST7.FRONT.filter(([x]) => x < 215).map(([x, ly]) => [x, ly - 2]).concat([[215, ST7.frontY(215) - 2], [300, 410], [385, ST7.frontY(385) - 2]], ST7.FRONT.filter(([x]) => x > 385).map(([x, ly]) => [x, ly - 2]))), { fl: 1, draw: false, rad: 2 });
+    // on the deck: the module on its cradles, the iris's collar, the short ramp's two sides, the four capture latches, the lanes
+    const box = (x0, ya, x1, yb, r) => { const P = []; for (const [cx, cy, a0] of [[x1 - r, ya + r, -90], [x1 - r, yb - r, 0], [x0 + r, yb - r, 90], [x0 + r, ya + r, 180]]) for (let k = 0; k <= 4; k++) { const a = (a0 + k * 22.5) * Math.PI / 180; P.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } P.push(P[0]); return P; };
+    { const [x0, ya, x1, yb] = ST7.module; wall(PY(box(x0, ya, x1, yb, 12)), { fl: 1, draw: false, rad: 2 }); }
+    { const [x0, ya, x1, yb] = ST7.collar; wall(PY(box(x0, ya, x1, yb, 8)), { fl: 1, draw: false, rad: 2 }); }
+    { const [x0, ya, x1, yb] = ST7.ramp; wall(PY([[x0, ya], [x0, yb]]), { fl: 1, draw: false, rad: 3 }); wall(PY([[x1, ya], [x1, yb]]), { fl: 1, draw: false, rad: 3 }); post(x0, y0 + yb, 4, false, 1); post(x1, y0 + yb, 4, false, 1); }
+    for (const [x, ly, a] of ST7.latches) { const c = Math.cos(a * Math.PI / 180), s2 = Math.sin(a * Math.PI / 180), P = [[-12, -4.5], [12, -4.5], [12, 4.5], [-12, 4.5], [-12, -4.5]].map(([u, v]) => [x + u * c - v * s2, ly + u * s2 + v * c]); wall(PY(P), { fl: 1, draw: false, rad: 2 }); }
+    // (behind the latches, under the module, is shut: a wall from each end latch up to the module's cradle, so no ball is caught there)
+    { const L = ST7.latches; wall(PY([[L[0][0] - 12, L[0][1] - 1], [ST7.module[0] + 8, ST7.module[3] - 2]]), { fl: 1, draw: false, rad: 3 }); wall(PY([[L[3][0] + 12, L[3][1] - 1], [ST7.module[2] - 8, ST7.module[3] - 2]]), { fl: 1, draw: false, rad: 3 }); }
+    ST7.lanes.forEach((xs) => xs.forEach((x) => { wall(PY([[x, ST7.laneY[0]], [x, ST7.laneY[1]]]), { fl: 1, draw: false, rad: 2 }); post(x, y0 + ST7.laneY[0], 4, false, 1); post(x, y0 + ST7.laneY[1], 4, false, 1); }));
+    // the deck's flipper house: the capsule's house moved up 560, cut off at the deck's front edge: its inlane side (the owner's
+    // curve and the feed), the funnel under each flipper, its post's outlane side, the star post on its tip
+    const G = houseGuideL(5), clipF = (P) => P.filter(([x, ly]) => ly < ST7.frontY(x) - 3);
+    for (const side of [0, 1]) { const S = ([x, ly]) => [side ? 600 - x : x, y0 + ly + ST7.deckDy];
+      wall(G.map(S), { fl: 1, draw: false, rad: 2 });
+      const fl0 = Array.from({ length: 73 }, (_, k) => [190 + k, 358 + k]), fc = fl0.filter(([x, ly]) => ly < ST7.frontY(side ? 600 - x : x) - 2);
+      wall(fc.filter((q, k) => k % 6 === 0 || k === fc.length - 1).map(([x, ly]) => S([x, ly - ST7.deckDy])), { fl: 1, draw: false, rad: 2 });      // (to the front edge: no gap)
+      wall([S([HOUSE_POST, HOUSE_TIP[1]]), S([HOUSE_POST, ST7.frontY(side ? 515 : 85) - 2 - ST7.deckDy])], { fl: 1, draw: false, rad: 2 });
+      post(side ? 512 : 88, y0 + 766 + ST7.deckDy, 5, false, 1); }
+    // ON THE FLOOR: the airlock (an island), the lift's shaft in the face, the cargo bay's two sides, the gangway's footprint
+    { const [ax, ay, ar] = ST7.airlock; CIRC.push([ax, y0 + ay, ar, POST, -1, 0]); }
+    { const [lx, ly, lr] = ST7.lift; CIRC.push([lx, y0 + ly, lr, POST, -1, 0]); }
+    { const { P, Q, hw } = ST7.bay, L = Math.hypot(Q[0] - P[0], Q[1] - P[1]), d = [(Q[0] - P[0]) / L, (Q[1] - P[1]) / L], n = [-d[1], d[0]];
+      const Db = ST7.debris, e = Db.step + Db.w / 2, dA = [Db.c[0] - Db.u[0] * e, Db.c[1] - Db.u[1] * e], dB = [Db.c[0] + Db.u[0] * e, Db.c[1] + Db.u[1] * e];      // (the debris bank's two ends)
+      const lo = [[Math.max(42, P[0] + n[0] * hw), P[1] + n[1] * hw], dA], hi = [[P[0] - n[0] * hw, ST7.frontY(P[0] - n[0] * hw) + 2], dB];
+      wall(PY([[40, P[1] + n[1] * hw - 8]].concat(lo)), { fl: 0, draw: false, rad: 3 }); wall(PY(hi), { fl: 0, draw: false, rad: 3 }); ST7W.bay = [lo, hi];
+      // (the wedge between the bay's upper side and the deck's face is shut where it is still wider than a ball: the plan's corner)
+      { const xw = 165, yh = hi[0][1] + (hi[1][1] - hi[0][1]) * (xw - hi[0][0]) / (hi[1][0] - hi[0][0]); wall(PY([[xw, ST7.frontY(xw) + 1], [xw + 4, yh - 1]]), { fl: 0, draw: false, rad: 3 }); ST7W.wedge = [[xw, ST7.frontY(xw) + 1], [xw + 4, yh - 1]]; } }
+  }
   // the rocket's centre posts: one between each room's flipper tips, up only while earned (the kit's: the fuel line's
   // third rung raises it, and it drops once it has saved a ball). With it up and the flippers down, the tips and the post
   // leave no gap a ball can pass (26 at the narrowest, the ball 30).
   // (the tank's and the hall's too, since 2026-11-30: a grade 2 mission raises it)
-  const POSTS = [0, 1, 2, 3, 4, 5].map((r) => { CIRC.push([EP.post[0], ROOMS[r].y0 + EP.post[1], EP.post[2], POSTUP, r]); return { room: r, x: EP.post[0], y: ROOMS[r].y0 + EP.post[1], r: EP.post[2] }; });
+  const POSTS = [0, 1, 2, 3, 4, 5].concat(STATION ? [6] : []).map((r) => { CIRC.push([EP.post[0], ROOMS[r].y0 + EP.post[1], EP.post[2], POSTUP, r]); return { room: r, x: EP.post[0], y: ROOMS[r].y0 + EP.post[1], r: EP.post[2] }; });
 
   // ---------- the necks: a channel 2.5 balls wide at the top of the gym and the pool ----------
   const NECKS = [
@@ -1823,7 +1901,11 @@ const SIM = (function () {
   // (trio-div: the bay's third scrubber, the last bumper, so every older index stands)
   if (CP.trio) { const [x, ly, r] = CP.trio.fan3; FANS.push(BUMPERS.length); BUMPERS.push([x, ROOMS[5].y0 + ly, r, 5]); }
   // (pad-div: the engines' valves stand on the skirt, floor 1)
-  BUMPERS.forEach(([x, y, r, rm], i) => CIRC.push([x, y, r, PUMPS.includes(i) ? TURBINE : BUMPER, i, GANTRY.includes(i) || BOTTLES.includes(i) || FANS.includes(i) || MEDBALLS.includes(i) || VALVES.includes(i) || rm === 2 ? 1 : TGAUGES.includes(i) || THRUSTERS.includes(i) ? 0 : -1]));
+  // (the station's: two pairs on its deck, S U N's solar bumpers and J E T's thrusters, and the junk pair on its floor; last)
+  const ST7DB = [], ST7FB = [];
+  if (STATION) { ST7.deckBumps.forEach(([x, ly]) => { ST7DB.push(BUMPERS.length); BUMPERS.push([x, ROOMS[6].y0 + ly, 22, 6]); });
+    ST7.floorBumps.forEach(([x, ly]) => { ST7FB.push(BUMPERS.length); BUMPERS.push([x, ROOMS[6].y0 + ly, 22, 6]); }); }
+  BUMPERS.forEach(([x, y, r, rm], i) => CIRC.push([x, y, r, PUMPS.includes(i) ? TURBINE : BUMPER, i, GANTRY.includes(i) || BOTTLES.includes(i) || FANS.includes(i) || MEDBALLS.includes(i) || VALVES.includes(i) || rm === 2 || ST7DB.includes(i) ? 1 : TGAUGES.includes(i) || THRUSTERS.includes(i) || ST7FB.includes(i) ? 0 : -1]));
   // the weight rack: a three-target drop bank on the rack, facing left
   function bank(centres, dir, half) { const L = Math.hypot(dir[0], dir[1]); return centres.map(([x, y]) => [x, y, dir[0] / L, dir[1] / L, half]); }
   // (gym-div: a row standing free, its face toward the flippers: GP.rack, rowOf below)
@@ -1897,8 +1979,11 @@ const SIM = (function () {
   const VAULTB = GP.div ? rowOf(GP.vaultRow) : [];
   if (GP.div && GP.vaultRow.back) wall(GP.vaultRow.back.map(([x, ly]) => [x, ROOMS[0].y0 + ly]), { rad: GP.vaultRow.backRad || 5, w: 4, kind: 'vaultbox', draw: false });
   const DROPS = [].concat(WEIGHTS, PENNANTS, BACKSTROKE, FLAGS, UMB[0], UMB[1], THROTTLE, FRAMES, RADIO, SUITB, WARN, VAULTB);   // ids 0-2 weights, 3-5 pennants, 6-8 backstroke, 9-11 flags, 12-14 the left umbilical, 15-17 the right, 18-20 the throttle, 21-23 the ring frames, 24-27 the radio, 28-30 the tank's suit bank, 31-33 the hall's warning lights, then the gym's vault bank
-  const VAULT_IDS = VAULTB.map((t, k) => DROPS.length - VAULTB.length + k);
-  const FREE_DROP = DROPS.map((t, i) => (i >= 18 && !TH.ys) || (GP.div && (i <= 2 || (!GP.vaultRow.back && VAULT_IDS.includes(i)))));      // (gym-div: the rack stands free; the vault too, unless it has a box behind it)
+  // (the station's debris: three drop targets across the cargo bay's mouth, last of all, so every older id stands)
+  const DEBRIS = STATION ? [-1, 0, 1].map((f) => { const D = ST7.debris, x = D.c[0] + D.u[0] * D.step * f, ly = D.c[1] + D.u[1] * D.step * f; return [x, ROOMS[6].y0 + ly, D.u[0], D.u[1], D.w / 2]; }) : [];
+  DEBRIS.forEach((t) => DROPS.push(t));
+  const VAULT_IDS = VAULTB.map((t, k) => DROPS.length - DEBRIS.length - VAULTB.length + k);
+  const FREE_DROP = DROPS.map((t, i) => DEBRIS.includes(t) || (i >= 18 && !TH.ys) || (GP.div && (i <= 2 || (!GP.vaultRow.back && VAULT_IDS.includes(i)))));      // (gym-div: the rack stands free; the vault too, unless it has a box behind it)
   // each bank's canister: knocking the whole bank down relights it at once (the weights have none)
   // (the gym's two banks are drills now, below; the gym's canister is relit by the F I T lanes; the tank's by its
   // backstroke flags and its A I R lanes, both out of a flipper's reach: falls from the hall find them)
@@ -1907,6 +1992,7 @@ const SIM = (function () {
     { ids: [12, 13, 14], key: 'umbL', can: -1, room: 3, side: 0 }, { ids: [15, 16, 17], key: 'umbR', can: -1, room: 3, side: 1 }, { ids: [18, 19, 20], key: 'throttle', can: -1, room: 3 },
     { ids: [21, 22, 23], key: 'frames', can: -1, room: 4 }, { ids: [24, 25, 26, 27], key: 'radio', can: -1, room: 5 },
     { ids: [28, 29, 30], key: 'suit', can: -1, room: 1 }].concat(WARN.length ? [{ ids: [31, 32, 33], key: 'warn', can: -1, room: 2 }] : []).concat(GP.div ? [{ ids: VAULT_IDS, key: 'vault', can: -1, room: 0 }] : []);      // (pool-div: the tank's suit bank; trio-div: the hall's warning lights, 31-33 here; gym-div: the vault bank)
+  if (STATION) BANKS.push({ ids: DEBRIS.map((t) => DROPS.indexOf(t)), key: 'debris', can: -1, room: 6 });      // (the station's debris)
   // the top lanes under the plunger lane's exit: three rollovers, F I T (climb's comms lanes)
   // (2026-12-01: under the finish pier; the stopwatch drops the ball off the pier into them)
   const GPL = GP.div ? GP.lanesDiv : GP.lanes, LANE_X = GPL.xs, LANE_Y = ROOMS[0].y0 + GPL.y;
@@ -2154,6 +2240,16 @@ const SIM = (function () {
   // rolling ball (the plinth is a wall to those); this entry is its hold (stepHold). ?jhp=0 (no plinth): none
   const DRG = HP.drogue && HP.cfHole && !(typeof location !== 'undefined' && /[?&]jhp=0(&|$)/.test(location.search)) ? HP.drogue : null;
   const DROGUE = DRG ? SAUCERS.push({ x: DRG.at[0], y: ROOMS[2].y0 + DRG.at[1], cap: 0, kick: [0, 0], kind: 'drogue', room: 2, noTank: true, noHood: true, fl: 1 }) - 1 : -1;
+  // THE STATION's holes (build 1: each takes the ball and lets it out where the plan's path goes; their missions are step 2).
+  // `st7`: held CAN_HOLD, then out at `out` [x, room-local y, vx, vy, floor]. sink: a hole the ball rolls into; else a cup that
+  // takes a ball shot up into it
+  if (STATION) { const y0 = ROOMS[6].y0, [ax, ay, ar] = ST7.airlock, AOUT = [ax - 6, ay + ar + 22, -70, 240, 0], st = (x, ly, cap, sink, fl, out, name) => SAUCERS.push({ x, y: y0 + ly, cap, kick: [0, 0], kind: 'st7', name, sink, room: 6, noTank: true, noHood: true, fl, out: [out[0], y0 + out[1], out[2], out[3], out[4]] });
+    st(300, 396, 18, true, 1, AOUT, 'deck drain');                                  // the deck's drain: down its chute, out of the airlock
+    st(539, ST7.frontY(539) - 20, 16, true, 1, AOUT, 'deck right outlane');                          // the deck's right outlane: under the floor, out of the airlock
+    st(62, ST7.frontY(62) - 18, 16, true, 1, AOUT, 'deck left outlane');                             // down the lift, under the floor, out of the airlock (every drain from the deck comes back there)
+    st(ST7.bay.P[0], ST7.bay.P[1], 17, true, 0, [62, ST7.frontY(62) - 52, 0, -620, 1], 'cargo lift');                     // up the lift onto the deck, up into S U N
+    st(ax, ay + ar + 8, 15, false, 0, AOUT, 'airlock hatch');                                         // the airlock's hatch: in, and out again
+    st(ST7.can[0], ST7.can[1] + 22, 14, false, 0, [ST7.can[0] + 6, ST7.can[1] + 44, 60, 260, 0], 'oxygen'); }   // the canister's alcove
   // Each is a cup that faces down: it takes a ball shot up into it, and the
   // tank above it turns away a ball that falls onto it from above.
   SAUCERS.forEach((s, i) => {
@@ -2394,6 +2490,14 @@ const SIM = (function () {
     // the middle of the cabin, where the painting has its grille)
     [526, RY(5, 984), 74], [514, RY(5, 962), 24], [492, RY(5, 940), -22], [420, RY(5, 880), -22], [342, RY(5, 800), -22],
     [306, RY(5, 748), -18], [300, RY(5, 722), -8], [CP.hatch[0], RY(5, CP.hatch[1]), 0]]), noOut: true });
+  // THE STATION's GANGWAY: off the floor at its mouth (the left flipper's shot), up the right edge, clear over the deck, round the
+  // top corner and off its end into J E T on the deck. Under it, on the floor, its sides go down to the floor (the plan's skirt
+  // and pier): no ball gets under it
+  const GANGWAY = STATION ? rail({ name: 'gangway', mouth: 25, side: 24, fl0: 0, fl1: 1, pts: ST7.GW.map(([x, ly], i) => [x, ROOMS[6].y0 + ly, ST7.GZ[i]]) }) : null;
+  if (STATION) { const y0 = ROOMS[6].y0, k0 = Math.max(0, ST7.GW.findIndex((p, i) => GANGWAY.S[Math.min(GANGWAY.n - 1, i * 2)] >= GANGWAY.lowIn) - 1), P = ST7.GW.slice(0, ST7.iD + 3), E = [[], []];
+    P.forEach((p, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l];
+      const o = GANGWAY.skirtW; E[0].push([p[0] + n[0] * o, y0 + p[1] + n[1] * o]); E[1].push([p[0] - n[0] * o, y0 + p[1] - n[1] * o]); });
+    for (const e of E) wall(e.slice(k0).map(([x, y]) => [Math.min(x, 556), y]), { fl: 0, draw: false, rad: 2 }); ST7W.gwEdges = E.map((e) => e.slice(k0)); }
   RAMP_T.forkS = (() => { let b = 0, bd = 1e9; for (let i = 0; i < RAMP_T.n; i++) { const d = Math.hypot(RAMP_T.X[i] - FP.fork[0], RAMP_T.Y[i] - RY(4, FP.fork[1])); if (d < bd) { bd = d; b = i; } } return RAMP_T.S[b]; })();
   // (the kicker's cup: where it holds the ball; on the floor before it, no lift; from it on, the riser's pumped line as before.
   // lowIn: the ball is on the floor, in its chute, up to the cup)
@@ -3430,7 +3534,7 @@ const SIM = (function () {
         SL2 = new Float64Array(NS), SRAD = new Float64Array(NS), SKIND = new Int8Array(NS), SID = new Int16Array(NS), SFL = new Int8Array(NS);
   SEG.forEach((s, i) => { SAX[i] = s[0]; SAY[i] = s[1]; SDX[i] = s[2] - s[0]; SDY[i] = s[3] - s[1];
     SL2[i] = SDX[i] * SDX[i] + SDY[i] * SDY[i] || 1e-9; SKIND[i] = s[4]; SID[i] = s[5]; SRAD[i] = s[6]; SFL[i] = s[7] == null ? -1 : s[7]; });
-  const CELL = 40, GY0 = ROCKET_TOP - 80, GX = Math.ceil(640 / CELL), GY = Math.ceil((FOOT_Y + 80 - GY0) / CELL);
+  const CELL = 40, GY0 = (STATION ? ROOMS[6].y0 : ROCKET_TOP) - 80, GX = Math.ceil(640 / CELL), GY = Math.ceil((FOOT_Y + 80 - GY0) / CELL);
   const GRID = Array.from({ length: GX * GY }, () => []);
   SEG.forEach((s, i) => {
     const pad = K.R + s[6] + 4;
@@ -3442,11 +3546,11 @@ const SIM = (function () {
   const FEEDG = new Int8Array(NS).fill(-1); FEEDS.forEach(([a, n], g) => FEEDG.fill(g, a, a + n));      // (a wall's feed, or -1)
 
   // ---------- flippers ----------
-  const FL = FLIPPERS.map(([px, py, tx, ty, r1, r2, side, room]) => {
+  const FL = FLIPPERS.map(([px, py, tx, ty, r1, r2, side, room, fl]) => {
     const rest = Math.atan2(ty - py, tx - px);
     // the pool's flippers are under water: the water holds them back, so they swing slower
     const wet = py > WATER.y0 && py < WATER.y1;
-    return { px, py, len: Math.hypot(tx - px, ty - py), r1, r2, side, room, rest, wet, up: side === 'L' ? rest - K.SWING : rest + K.SWING };
+    return { px, py, len: Math.hypot(tx - px, ty - py), r1, r2, side, room, rest, wet, up: side === 'L' ? rest - K.SWING : rest + K.SWING, fl: fl || 0 };
   });
   const NF = FL.length;
 
@@ -3515,7 +3619,7 @@ const SIM = (function () {
       simRuns: 0, screens: [0, 0, 0, 0], beacons: [0, 0, 0], gateHAt: -1, gateHNoted: false, glT: [-9, -9, -9],
       // THE MISSIONS (the tank and the hall): each room's menu, the mission running and its step, those passed; the S I M
       // lanes; the rank the passed missions' grades add up to
-      M: { 0: newMis(), 1: newMis(), 2: newMis(), 3: newMis(), 4: newMis(), 5: newMis() }, lanesH: [0, 0, 0], rankPts: 0,
+      M: Object.assign({ 0: newMis(), 1: newMis(), 2: newMis(), 3: newMis(), 4: newMis(), 5: newMis() }, STATION ? { 6: newMis() } : {}), lanesH: [0, 0, 0], rankPts: 0,
       balls: K.BALLS,             // balls left, the one in play included
       stage: 0,                   // the machine the game is in: 0 the training centre, 1 the rocket
       extra: false,               // the tank's extra ball has been collected
@@ -4403,7 +4507,7 @@ const SIM = (function () {
     }
     for (let i = 0; i < NF; i++) {
       const f = FL[i];
-      if (f.room !== w.room || w.fl !== 0) continue;         // (the flippers stand on the playfield)
+      if (f.room !== w.room || w.fl !== f.fl) continue;         // (the flippers stand on the playfield; the station's deck pair on its deck)
       const dxp = w.x - f.px, dyp = w.y - f.py;
       if (dxp * dxp + dyp * dyp > (f.len + f.r1 + R + 6) ** 2) continue;
       const ca = Math.cos(w.fa[i]), sa = Math.sin(w.fa[i]);
@@ -5355,6 +5459,8 @@ const SIM = (function () {
       // (a cup faces down and takes a ball shot up into it; the tank's dive hole and outlets take a ball from any side)
       if (s.kind === 'clip') continue;                      // (the capsule's checklist: only its ramp puts the ball in it)
       if (s.kind === 'drogue') continue;                    // (the hall's drogue: only the centrifuge's let-go puts the ball in it)
+      if (s.kind === 'st7') { if (!s.sink && w.vy > -40) continue; if (w.relS === s.i && w.t - w.relST < 0.6) continue;
+        w.hold = s.i; w.holdT = 0; w.x = s.x; w.y = s.y; w.vx = w.vy = 0; ev(w, 'hole'); return true; }
       const sink = (s.kind === 'locker' && K.LOCKER_SINK && Math.hypot(w.vx, w.vy) < K.LOCKER_SINK) || s.kind === 'hole' || s.kind === 'outlet' || s.kind === 'watch' || s.kind === 'stack' || s.kind === 'valve' || s.kind === 'vent5' || s.kind === 'rope' || s.kind === 'pit' || s.kind === 'cfcup' || s.kind === 'dport' || (s.kind === 'can' && s.room === 5);      // (the capsule's canister: its alcove is its only way in; the gym's rope kicker: the deck's lowest corner)
       if (!sink && w.vy > -40) continue;
       if (s.kind === 'pit' && Math.hypot(w.vx, w.vy) > K.PIT_V) continue;      // (the flame pit: a hard shot flies over)
@@ -5565,6 +5671,10 @@ const SIM = (function () {
     w.vy += K.G * gk * weight(w) * DT;
     // (pass 5: in the capsule's window, on the cabin floor, the dish's slope pulls the ball down into it: k times the
     // table's own pull for each unit of slope)
+    // (the station's cargo bay is sunk, deepest at the lift's cup: a free ball in it rolls down to the cup, as on the plan)
+    if (STATION && w.room === 6 && w.fl === 0 && w.rail < 0) { const B = ST7.bay, ly = w.y - ROOMS[6].y0, L = Math.hypot(B.Q[0] - B.P[0], B.Q[1] - B.P[1]), d = [(B.Q[0] - B.P[0]) / L, (B.Q[1] - B.P[1]) / L];
+      const u = (w.x - B.P[0]) * d[0] + (ly - B.P[1]) * d[1], v = -(w.x - B.P[0]) * d[1] + (ly - B.P[1]) * d[0];
+      if (u > -10 && u < L && Math.abs(v) < B.hw) { const a = K.G * 0.9 * DT; w.vx -= d[0] * a; w.vy -= d[1] * a; } }
     if (DIP && w.fl === 0) { const ly = w.y - ROOMS[5].y0; if (ly > 0 && ly < 1000 && DIP.inside(w.x, ly)) { const gd = DIP.grad(w.x, ly), ak = K.G * gk * weight(w) * DIP.k * DT; w.vx += ak * gd[0]; w.vy += ak * gd[1]; } }
     const a = 1 - K.AIR * DT; w.vx *= a; w.vy *= a;
     const sp = Math.hypot(w.vx, w.vy);
@@ -5667,6 +5777,7 @@ const SIM = (function () {
       release(w, DRG.land[0], ROOMS[2].y0 + DRG.land[1], T1[0] * vv, Math.max(40, T1[1] * vv), 1); ev(w, 'neck');
       return;
     }
+    if (s.kind === 'st7') { if (w.holdT < K.CAN_HOLD) return; const O = s.out; w.hold = -1; w.relS = s.i; w.relST = w.t; release(w, O[0], O[1], O[2] * jit(w, 0.15), O[3] * jit(w, 0.1), O[4]); ev(w, 'holeOut'); return; }
     const hold = s.kind === 'dport' ? K.KICK_HOLD : s.kind === 'can' || s.kind === 'cfcup' ? K.CAN_HOLD : s.kind === 'airlock' ? K.FEED_HOLD : s.kind === 'stack' || s.kind === 'pit' ? (w.g.M[3] && w.g.M[3].menu ? K.MENU_HOLD : s.kind === 'pit' ? K.PIT_HOLD : K.STACK_HOLD) : s.kind === 'hatch' ? (w.hatchUp ? K.HATCH_UP_HOLD : K.HATCH_HOLD) : s.kind === 'valve' || s.kind === 'vent5' ? K.VALVE_HOLD : s.kind === 'rope' ? K.ROPE_HOLD : s.kind === 'locker' ? K.LOCKER_HOLD : w.g.M[s.room].menu ? K.MENU_HOLD : K.SCOOP_HOLD;
     if (w.holdT >= hold) {
       if (s.kind === 'valve') { w.hold = -1; enterRail(w, DRAINL, K.PIPE_V); ev(w, 'holeOut'); return; }
@@ -5755,6 +5866,7 @@ const SIM = (function () {
   // game starts at the stage it ended in, never further back. Only the training centre is built.
   const STAGES = [{ key: 'training', name: 'The training centre', rooms: [0, 1, 2], rank: 'Astronaut' },
     { key: 'rocket', name: 'The rocket', rooms: [3, 4, 5], rank: 'Pilot' }];
+  if (STATION) STAGES[1].rooms.push(6);      // (the station tops the rocket's machine)
   const HUNG_BUOY = -1;      // (the hanging lifebuoy went with the drills; the rescue station's three stand in the right channel)
   BUMPERS.forEach((b, i) => { if (b[3] === 2) BEACONS.push(i); });
   // (the hanging lifebuoy's extra ball, once the hatch was open, went with the drills on 2026-11-30: a grade 3 mission gives one)
@@ -5826,6 +5938,7 @@ const SIM = (function () {
     EP, KIT, MULTS, LVL_PTS, SKILL_GAUGE, VALVES, PUMPS, UMB, THROTTLE, FREE_DROP, GAUGES, VENTS_E, RAMP_F, POSTS, pumpOn, stripLit, ventLit, ventTurn,
     ENG, RAMP_E2, CHUTE_E, STACK_HOLE, loxUp, STACK_UP, PIT_PIPE, HATCH_E, PIT_E,
     FP, TNK, CHUTE_ID, FEED_DOWN, PUMP, SPILLW, DRAINL, VALVE, BOLTS, VENT4, BOTTLES, FRAMES, boltLit, TGAUGES, LEAKS,
+    STATION, ST7, ST7W, ST7DB, ST7FB, DEBRIS, GANGWAY,
     CP, CAP, LIFE, VENTR, CLIP, VENT5, STARS, FANS, RADIO, starLit, ORB, THRUSTERS, DOCKR, dockLit, DIP, DPORT, ORBL, DRG, DROGUE,
     _rules: { refill, hitBumper, hitDrop, hitStand, catchBall, catchLow, graduate, letGo, hatchCatch, drogueCatch, drogueKick, cfGround, cfMap, cfNearest, cfPlan, cfClr, footDrain, railEnd, enterRail, completeDrill, passLane, completeDrillT, ride, loseBall, newBall, completeDrillH,
       completeDrillR, staging, orbit, roomDrain, armKick, fuelRide, bankE, gaugeE, ventE, laneSetE, stepKit,
@@ -5844,7 +5957,7 @@ const K = SIM.K;
 const HARNESS = /[?&]harness=1(&|$)/.test(location.search);
 // ?start=tank (or gym, hall): a test link. Every run on it, the restart button's included, begins with the ball held
 // on that room's flipper. It records nothing, so a tester's runs never reach the analytics.
-const START_ROOM = (() => { const m = /[?&]start=(gym|tank|hall|pad|tanks|capsule)(&|$)/.exec(location.search); return m ? ['gym', 'tank', 'hall', 'pad', 'tanks', 'capsule'].indexOf(m[1]) : -1; })();
+const START_ROOM = (() => { const m = /[?&]start=(gym|tank|hall|pad|tanks|capsule|station)(&|$)/.exec(location.search); return m ? ['gym', 'tank', 'hall', 'pad', 'tanks', 'capsule', 'station'].indexOf(m[1]) : -1; })();
 
 // ---------- MODE ----------
 // A zero-wide first frame must not read as a phone (DESIGN-SYSTEM 2).
@@ -6182,7 +6295,8 @@ function begin() {
 }
 // (a rocket room's ball is held the way every rocket ball is, SIM.holdBall: its first flip arms the room's ball save, kickbacks
 // and centre post. Cradled instead, the test link's first ball had none of them, 2026-12-02)
-function holdAtStart() { if (START_ROOM >= 3) { SIM.skipTo(world, START_ROOM); SIM.holdBall(world, START_ROOM); } else cradle(START_ROOM, START_ROOM === 2 ? 'R' : 'L'); world.g.inPlay = false; startHold = true; }
+function holdAtStart() { if (START_ROOM === 6) { world.g.stage = 1; cradle(6, 'L'); world.g.inPlay = false; startHold = true; return; }      // (the station, build 1: its ball cradled, no missions yet)
+  if (START_ROOM >= 3) { SIM.skipTo(world, START_ROOM); SIM.holdBall(world, START_ROOM); } else cradle(START_ROOM, START_ROOM === 2 ? 'R' : 'L'); world.g.inPlay = false; startHold = true; }
 // A room at rest: the ball held in the cradle of one raised flipper (the start link, and the harness's scenes).
 function cradle(room, side) {
   const w = world, i = room * 2 + (side === 'L' ? 0 : 1), [x, y] = SIM.heldAt(room, side);
@@ -6401,7 +6515,7 @@ function bar(x, y, wd, h, frac, col) {
 // lightness to its colour; the pad keeps the owner's own. And "in the white box for desktop, display the messages like
 // Ready the engines, Drills done 0/3": a fourth display at its foot carries the story line, which was at the top
 // band's right end.)
-const PANEL_ART = ['panel-gym', 'panel-tank', 'panel-hall', 'backbox', 'panel-flight', 'panel-orbit'];
+const PANEL_ART = ['panel-gym', 'panel-tank', 'panel-hall', 'backbox', 'panel-flight', 'panel-orbit', 'panel-station'];
 const panelArt = [], panelPic = { room: -1, from: -1, t0: 0 };
 let pixelReady = false;
 const PIXEL = '"Press Start 2P", ui-monospace, monospace';
@@ -6439,7 +6553,7 @@ function cabEdge(P) {
 // (art/side-<room>.jpg: the gym, the tank, the hall, the interest down their left side, where it shows), sharp and at its
 // own brightness, fitted to the frame's height and set at its left edge; the rocket's three rooms have theirs too (the
 // pad, the climb through the clouds, orbit). Right of the table, the backbox's own picture reaches left to the table's wall (drawPanel).
-const BACKDROP = ['side-gym', 'side-tank', 'side-hall', 'side-pad', 'side-tanks', 'side-capsule'];
+const BACKDROP = ['side-gym', 'side-tank', 'side-hall', 'side-pad', 'side-tanks', 'side-capsule', 'side-station'];
 let backdropOf = '';
 function backdropCss(room) {
   const wash = 'radial-gradient(110% ' + (110 * LW / LH).toFixed(3) + '% at 32% 0%, ' + C.bgTop + ' 0%, ' + C.bgMid + ' 60%, ' + C.bgBot + ' 100%)';
@@ -6878,6 +6992,7 @@ let noWords = false;     // harness only: the no-words test draws the machine an
 // face on down and nothing of the room below shows over it; in the gym, the floor's own end (3000), and down the plunger
 // lane, from under the plunger's housing on the 3D apron (3062), so the spring, the housing and a pulled ball still show.
 const APRON_AT = [[1000, 0], [1014, 58], [1014, 58], [1012, 58], [1014, 58], [1004, 58]], APRON_LANE = [560, 3062];
+if (SIM.STATION) APRON_AT.push([1004, 58]);      // (the station's: the capsule's)
 function drawApron(flat) {
   if (MODE !== 'mobile' || !world) return;
   const room = world.room, R0 = SIM.ROOMS[room], rest = camClamp(restCy(room, cam.span), cam.span);
@@ -7089,6 +7204,7 @@ function closeCard() {
 // apron's cards), its top the hall's roof (the rocket's engines show above it); the rocket's foot is the slab on the hall's
 // roof, its top the cabinet's top end over the capsule.
 const LIMITS = [{ top: -90, intro: -170, bot: 3074 }, { top: -3090, intro: -3170, bot: 30 }];
+if (SIM.STATION) LIMITS[1] = { top: SIM.ROOMS[6].y0 - 90, intro: SIM.ROOMS[6].y0 - 170, bot: 30 };      // (the station's: its machine is a room taller)
 const lim = () => LIMITS[world ? world.g.stage : 0];
 // (a phone's view may reach below the machine's foot: its lowest room's rest, the apron under that room's flippers; and
 // either view above the machine's top as far as its top room's rest, the gap under the bar: 2026-12-08)
