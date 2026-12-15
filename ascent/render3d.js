@@ -62,7 +62,7 @@ import {
 // (2026-12-11) and the pool / hall join: the escape chute's red channel on up into the hall, locked at the chute's top
 // (2026-12-11) and the pad / tanks join: the dome hatch's red chute up the fuel tank's dome, locked at its foot
 // (2026-12-11) and the tanks / capsule join: the feed line's red channel up the riser's top from the diverter, locked at its mouth
-import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule, buildCapsuleStation } from './junctions.js?v=35';
+import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule, buildCapsuleStation } from './junctions.js?v=36';
 const ACES = 4, HALF_FLOAT = 1016, LINEAR = 1006, NEAREST = 1003;
 
 const ART = { gym: './art/gym.jpg', pool: './art/pool.jpg', sim: './art/sim.jpg', pad: './art/pad.jpg', tanks: './art/tanks.jpg', capsule: './art/capsule.jpg', station: './art/station.jpg' };
@@ -92,7 +92,7 @@ FLOOR_ART[4] = '45aa57cb';      // (the tanks rebuild: rebuild/tanks-tools/floor
 // (the capsule's: room 5)
 FLOOR_ART[5] = '8190de5d';
 // (the station's: room 7, built only on ?start=station; composited from the station art set, room7-restart/build1)
-FLOOR_ART[6] = '3c998301';      // (Stage B: the night floor, build3/art/stageb_art.py)      // (pass 2: painted in Figma, gpt-image-2.5-flare, its areas moved to the parts: build2/art/floor7.py)
+FLOOR_ART[6] = 'fde627dd';      // (Stage B: the night floor, build3/art/stageb_art.py)      // (pass 2: painted in Figma, gpt-image-2.5-flare, its areas moved to the parts: build2/art/floor7.py)
 // (the size every drawn floor is exported at: the painted floors' canvas, so it is laid on with no resampling)
 // (the capsule's floor under the station, floor-capsule-st.jpg: its own version; pass 2 repainted its top, build2/art/captop7.py)
 const FLOOR_CST = '8fa14046';
@@ -11289,7 +11289,7 @@ function* createGen(o, CS) {
   // game's own builders
   function buildStation3D() {
     const ST = SIM.ST7, y0 = SIM.ROOMS[6].y0, DZ = ST.DZ, Y = (ly) => y0 + ly, IRIS_OPEN = /[?&]irisopen=1(&|$)/.test(location.search);
-    const phys = (o) => new MeshPhysicalMaterial(o), art = (name) => { const im = ARTIMG(name + '?v=sb4'), t = ctex(im); t.anisotropy = maxAniso; whenLoaded(im, () => { t.needsUpdate = true; }); return t; };
+    const phys = (o) => new MeshPhysicalMaterial(o), art = (name) => { const im = ARTIMG(name + '?v=sb5'), t = ctex(im); t.anisotropy = maxAniso; whenLoaded(im, () => { t.needsUpdate = true; }); return t; };
     const cv = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); const t = ctex(c); t.anisotropy = maxAniso; return t; };
     // the hull's blankets: matte white, a few big calm panels, their seams soft grey; the solar arrays' cells cobalt
     // (Stage B, note 2: the hull in the room's boldest colour: vermilion enamel panels, their seams darker, cream and gold bands)
