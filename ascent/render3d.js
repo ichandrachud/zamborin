@@ -11307,6 +11307,84 @@ function* createGen(o, CS) {
   // thermal blankets, grey, cobalt solar arrays; big calm plates; no rivet dots, no gold beads; one gold accent (the medallion's
   // ring, on the floor). The flipper house, slings, kickbacks, flippers, bumpers, valves, latches and centre post come from the
   // game's own builders
+  // (pass C, note 9) THE PUMP, GRANDER: three shapes on the same physics (the spiral SP, its bed r 41-75 rising z 11-60 round
+  // the tank; the ball into the column's top at r 19, z 62; lifted at r 9 to z 146; whirled at r 22, z 158; out by the chute CH).
+  // Every part stays off those paths. Shared: a stepped plinth (vermilion, cream, gold trim) where the grey base and its wedge
+  // were (the first step IS the base's footprint, the toe wall's edge), no legs; the spiral as a glass helix with two gold rails
+  // and lamps along its outer rail. A: a fluted waisted tank, a crown of gold points with lamps, a glass dome, a finial.
+  // B: three glass bowls stepping in going up, vermilion fins, light pouring from bowl to bowl; the crown the top bowl's rim.
+  // C: an armillary: gold rings round a lit violet core above the crown, on a cream-and-gold banded tank
+  function buildPumpVariant(PV, { ST, Y, W, add, at, gbm, sweepCh, MS, phys, std, cv }) {
+    const [px, py] = ST.PU, TR = ST.TR, arc = (r, a0, a1, n) => ST.arcP([px, py], r, a0, a1, n), pie = (r, a0, a1) => [[px, py], ...arc(r, a0, a1, 24)];
+    const cream = rimShade(phys({ color: 0xF4E6CC, roughness: 0.34, clearcoat: 0.7, clearcoatRoughness: 0.15 }), 0.45), verm = MS.verm, gold = MS.gold;
+    const lampG = MS.lamp(0xFFD37A), lampV = MS.lamp(new Color('#E9A8FF'));
+    const ring = (r, z, t, m) => at(add(flat(new TorusGeometry(r, t, 12, 72)), m || gold, 'pump trim'), px, z, py);
+    const arcLine = (r, a0, a1, z, t) => gbm((g) => tube3(g, arc(r, a0, a1, 28).map(([x, ly]) => [x, Y(ly), z]), t, 8, { caps: true }), gold, 'plinth trim');
+    // THE PLINTH: step 1 the base's own footprint (to the toe wall), 0-8, vermilion; step 2 cream, 8-16; step 3 vermilion, 16-23
+    // (under the spiral's bed, which is 28 and up over them); gold lines along their front edges
+    gbm((g) => filletPrism(g, W(ST.BASE), 0, 8, 3, { steps: 4, dome: 1 }), verm, 'plinth');
+    gbm((g) => filletPrism(g, W(pie(66, 82, 208)), 8, 16, 3, { steps: 4, dome: 1 }), cream, 'plinth');
+    gbm((g) => filletPrism(g, W(pie(52, 86, 204)), 16, 23, 3, { steps: 4, dome: 1 }), verm, 'plinth');
+    arcLine(65.2, 84, 206, 16.2, 1.1); arcLine(51.2, 88, 202, 23.2, 1.1);
+    gbm((g) => tube3(g, ST.TOE.map(([x, ly]) => [x, Y(ly), 8.2]), 1.1, 8, { caps: true }), gold, 'plinth trim');
+    // THE SPIRAL: a clear glass helix (a tinted bed read as a disc), gold rails (its two edges read as two rising lines), lamps on the
+    // outer rail every few steps
+    const sp = sweepCh(ST.SP, (i) => (i < 2 ? 22 : ST.PW / 2), 13, MS.clear, MS.clear, 'pump spiral', false, gold);
+    for (let i = 3; i < sp.L.length - 2; i += 3) { const E = Math.hypot(sp.L[i][0] - px, sp.L[i][1] - Y(py)) > Math.hypot(sp.R[i][0] - px, sp.R[i][1] - Y(py)) ? sp.L : sp.R, q = E[i];
+      add(new SphereGeometry(2.2, 12, 8), lampG, 'helix lamp').position.set(WX(q[0]), q[2] + 15, WZ(q[1])); }
+    // the tank: A fluted with a waist; B and C plain lathe; the glass column over it (the ball rises inside)
+    const prof = PV === 'a' ? [[0.01, 0], [TR + 4, 0], [TR + 4, 5], [TR + 1, 9], [TR - 3, 24], [TR - 5, 34], [TR - 3, 44], [TR + 1, 58], [TR + 3, 62], [TR + 2, 64], [0.01, 64]]
+      : [[0.01, 0], [TR + 3, 0], [TR + 3, 6], [TR, 8], [TR, 62], [TR + 2, 64], [0.01, 64]];
+    const tg = new LatheGeometry(prof.map(([r, h]) => new Vector2(r, h)), 96);
+    if (PV === 'a') { const pa = tg.attributes.position; for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), z = pa.getZ(i), h = pa.getY(i); if (h < 7 || h > 60) continue; const f = 1 + 0.05 * Math.cos(16 * Math.atan2(z, x)); pa.setX(i, x * f); pa.setZ(i, z * f); } tg.computeVertexNormals(); }
+    at(add(tg, PV === 'c' ? cream : MS.violet, 'pump tank'), px, 0, py);
+    if (PV === 'c') for (const [z, m] of [[14, verm], [30, MS.violet], [46, verm]]) at(add(new CylinderGeometry(TR + 0.9, TR + 0.9, 7, 72, 1, true), m, 'tank band'), px, z, py);
+    ring(TR + 3.6, 3, 1.6); ring(TR + 2.2, 63, 2.4);
+    at(add(new CylinderGeometry(TR + 0.8, TR + 0.8, 78, 64, 1, true), MS.vglass, 'pump column'), px, 64 + 39, py).renderOrder = 3;
+    // THE CROWN: the whirl's glass ring and floor (as before: the ball whirls inside), a gold ring with lamps
+    at(add(new CylinderGeometry(31, 31, 12, 64, 1, true), MS.clear, 'crown glass'), px, 156, py).renderOrder = 3;
+    at(add(new CylinderGeometry(31, TR + 0.8, 8, 64, 1, true), MS.vglass, 'crown floor'), px, 146, py).renderOrder = 3;
+    at(add(new CylinderGeometry(11, 11, 24, 32), MS.violet, 'crown core'), px, 160, py);
+    ring(32, 163, 3.4);
+    if (PV === 'a') {
+      // a real crown, outside the whirl (the ball whirls at r 22, its foot at z 158: it fills r 7-37, z 158-188): a gold ring r 44 on
+      // eight gold arms from the crown's floor, eight gold points rising off it with a lamp in each tip, a glass cupola on them
+      // over the whirl (190 up), a gold finial and lamp on top
+      ring(44, 160, 3.2);
+      for (let k = 0; k < 8; k++) { const a = (k + 0.5) / 8 * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a), x = px + 44 * c, y = py + 44 * sn;
+        gbm((g) => tube3(g, [[px + 35 * c, Y(py + 35 * sn), 146], [px + 40 * c, Y(py + 40 * sn), 151], [px + 44 * c, Y(py + 44 * sn), 159]], 1.6, 8, { caps: true }), gold, 'crown arm');
+        at(add(new LatheGeometry([[0.01, 0], [4.8, 0], [4.4, 5], [2.6, 16], [0.01, 28]].map(([r, h]) => new Vector2(r, h)), 16), gold, 'crown point'), x, 161, y);
+        at(add(new SphereGeometry(3, 12, 8), lampG, 'crown lamp'), x, 191, y); }
+      ring(44, 190, 2.2);
+      at(add(new SphereGeometry(44, 64, 16, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.62, 1), MS.clear, 'crown cupola'), px, 190, py).renderOrder = 3;
+      at(add(new LatheGeometry([[0.01, 0], [6, 0], [4.6, 7], [1.8, 24], [0.01, 32]].map(([r, h]) => new Vector2(r, h)), 16), gold, 'finial'), px, 216, py);
+      at(add(new SphereGeometry(5, 16, 10), MS.lamp(new Color('#FFB238')), 'crown lamp'), px, 176, py);
+      at(add(new SphereGeometry(3.6, 12, 8), lampG, 'finial lamp'), px, 250, py);
+    } else if (PV === 'b') {
+      // three glass bowls stepping in going up (the crown the third, its gold rim); light pours over each rim to the one below;
+      // vermilion fins on the tank and column, flaring to hold the first bowl (none where the spiral ends, -30 to -60 degrees)
+      for (const [z0, z1, r0, r1] of [[96, 110, 36, 58], [120, 132, 36, 47]]) {
+        at(add(new CylinderGeometry(r1, r0, z1 - z0, 72, 1, true), MS.vglass, 'pump bowl'), px, (z0 + z1) / 2, py).renderOrder = 3;
+        ring(r1, z1, 2.2); ring(r0 + 0.8, z0 + 0.6, 1.4);
+        for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2; at(add(new SphereGeometry(2, 10, 6), lampG, 'bowl lamp'), px + r1 * Math.cos(a), z1 + 2.6, py + r1 * Math.sin(a)); } }
+      const pour = (rt, zt, rb, zb) => { const m = new MeshBasicMaterial({ map: cv(8, 64, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,214,140,0.85)'); gr.addColorStop(1, 'rgba(190,110,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }), transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false });
+        const c = at(add(new CylinderGeometry(rt, rb, zt - zb, 72, 1, true), m, 'pump light'), px, (zt + zb) / 2, py); c.renderOrder = 4; };
+      pour(32, 146, 46, 133); pour(47, 120, 57, 111);
+      for (const d of [0, 60, 120, 180, 240, 300]) { if (d > 280 && d < 320) continue; const a = d * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a);
+        const fin = (r0, r1, z0, z1) => gbm((g) => filletPrism(g, W([[px + r0 * c - 2.6 * sn, py + r0 * sn + 2.6 * c], [px + r1 * c - 2.6 * sn, py + r1 * sn + 2.6 * c], [px + r1 * c + 2.6 * sn, py + r1 * sn - 2.6 * c], [px + r0 * c + 2.6 * sn, py + r0 * sn - 2.6 * c]]), z0, z1, 1.2, { steps: 3, dome: 0.6 }), verm, 'pump fin');
+        fin(TR - 1, TR + 5, 8, 92); fin(TR - 1, 54, 92, 97); }
+      at(add(new SphereGeometry(5, 16, 10), MS.lamp(new Color('#FFB238')), 'crown lamp'), px, 174, py);
+    } else {
+      // an armillary over the crown: three gold rings (r 26) about a lit violet core on a gold stem, lamps where they cross
+      const cz = 224; at(add(new CylinderGeometry(2.4, 3.6, cz - 172, 12), gold, 'armillary stem'), px, (cz + 172) / 2, py);      // (its rings from 196 up: over the whirl, which reaches 188)
+      at(add(new SphereGeometry(10, 24, 16), lampV, 'armillary core'), px, cz, py);
+      for (const [rx, rz] of [[Math.PI / 2, 0], [Math.PI / 2, Math.PI / 3], [Math.PI / 2, -Math.PI / 3], [0, 0]]) { const r = add(new TorusGeometry(rz === 0 && rx === 0 ? 28 : 26, 1.6, 10, 72), gold, 'armillary ring'); r.position.set(WX(px), cz, WZ(Y(py))); r.rotation.set(rx, rz, 0); }
+      for (const a of [0, Math.PI]) at(add(new SphereGeometry(2.6, 12, 8), lampG, 'armillary lamp'), px + 28 * Math.cos(a), cz, py + 28 * Math.sin(a));
+      at(add(new SphereGeometry(2.6, 12, 8), lampG, 'armillary lamp'), px, cz + 26, py);
+      for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2; at(add(new SphereGeometry(2.2, 12, 8), lampG, 'crown lamp'), px + 32 * Math.cos(a), 166.5, py + 32 * Math.sin(a)); }
+    }
+    sweepCh(ST.CH, 18, 10, MS.clear, MS.clear, 'crown chute', false, MS.chrome);
+  }
   function buildStation3D() {
     const ST = SIM.ST7, y0 = SIM.ROOMS[6].y0, DZ = ST.DZ, Y = (ly) => y0 + ly, IRIS_OPEN = /[?&]irisopen=1(&|$)/.test(location.search);
     const phys = (o) => new MeshPhysicalMaterial(o), art = (name) => { const im = ARTIMG(name + '?v=sb8'), t = ctex(im); t.anisotropy = maxAniso; whenLoaded(im, () => { t.needsUpdate = true; }); return t; };
@@ -11428,7 +11506,9 @@ function* createGen(o, CS) {
     // climbing from the floor to the deck, a chrome rail along each side and chrome posts under it
     // (build 3, v10 note 9: no white dome. The tank stands to the deck; on it a glass column the ball is lifted up, and on top the
     // CROWN, a glass ring round a core, where the ball whirls twice; a clear chute off its left runs down the left wall onto the deck)
-    { const [px, py] = ST.PU, TR = ST.TR, prof = [[0.01, 0], [TR + 3, 0], [TR + 3, 6], [TR, 8], [TR, 62], [TR + 2, 64], [0.01, 64]];
+    const PV = (location.search.match(/[?&]pump=([abc])(&|$)/) || [])[1];      // (pass C, note 9: three grander pumps to choose from, ?pump=a|b|c)
+    if (PV) buildPumpVariant(PV, { ST, Y, W, add, at, gbm, sweepCh, MS, phys, std, cv });
+    else     { const [px, py] = ST.PU, TR = ST.TR, prof = [[0.01, 0], [TR + 3, 0], [TR + 3, 6], [TR, 8], [TR, 62], [TR + 2, 64], [0.01, 64]];
       at(add(new LatheGeometry(roundOpen(prof, 1.5, 6).map(([r, h]) => new Vector2(r, h)), 72), MS.violet, 'pump tank'), px, 0, py);      // (Stage B, note 9: violet and gold, amber glass)
       at(add(new CylinderGeometry(TR + 0.8, TR + 0.8, 78, 64, 1, true), MS.vglass, 'pump column'), px, 64 + 39, py).renderOrder = 3;      // (pass B2: violet glass lit from inside)
       at(add(flat(new TorusGeometry(TR + 1.2, 3.2, 12, 72)), MS.gold, 'pump collar'), px, 64, py);
