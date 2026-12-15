@@ -92,7 +92,7 @@ FLOOR_ART[4] = '45aa57cb';      // (the tanks rebuild: rebuild/tanks-tools/floor
 // (the capsule's: room 5)
 FLOOR_ART[5] = '8190de5d';
 // (the station's: room 7, built only on ?start=station; composited from the station art set, room7-restart/build1)
-FLOOR_ART[6] = 'st7p3a01';
+FLOOR_ART[6] = 'st7p4b01';
 // (the size every drawn floor is exported at: the painted floors' canvas, so it is laid on with no resampling)
 const FLOOR_W = 1117, FLOOR_H = 1862;
 const WALL_H = 40;          // the rooms' side walls stand this far out from the back wall
@@ -1807,9 +1807,9 @@ function* createGen(o, CS) {
     3: { h: 42, d: 2.1, fair: 3, file: 'fh-art-engines.jpg', art: [[800, 548, 150.97, 789.43, 4.6, 4.6, false], [1245, 548, 449.03, 789.43, 4.6, 4.6, false]], gain: 1.15, rim: '#B3301F', rimW: 2 },
     4: { h: 22, file: 'plastics.jpg', art: [[190, 575, 137.6, 736, 4.847, 2.772, false], [190, 575, 462.4, 736, 4.859, 2.772, true]], sat: 1.35, gain: 1.1, edge: false, lip: QV('tnolip', 0) ? false : undefined },
     5: { h: 23 },
-    // (the station, pass 3: the capsule's house; its sling plastics printed from fh-art-station, the gold hatch on the left one,
-    // the commander's badge on the right, at 3 px a unit, the house's vermilion rim round each)
-    6: { h: 23, file: 'fh-art-station.jpg', art: [[560, 520, 155, 790, 3, 3, false], [1030, 600, 445, 790, 3, 3, false]], gain: 1.1, rim: '#E04A2C', rimW: 2 },
+    // (the station, pass 4: the capsule's house; its sling plastics printed from fh-art-station as capsule-slings shows a face:
+    // the crew member's helmeted face on the left one, the commander's on the right, 4 and 3.6 px a unit, a vermilion rim)
+    6: { h: 40, file: 'fh-art-station.jpg', art: [[444, 282, 153, 795, 4, 4, false], [1096, 165, 447, 795, 3.6, 3.6, false]], gain: 1.1, rim: '#E04A2C', rimW: 2 },
     // (the hall's flipper house, 2026-12-09, as its approved drawing has them (scene_hall.py sling_art): 22 high, the centrifuge
     // rider laid along the kicking face, 0.44 of its length to the pod, on the rocket's red where the art's night field was
     // (fh-art-hall.jpg's lower strip, keyed as the drawing keys it); no lip over the outlane: the KICK jewel flush in its floor.
