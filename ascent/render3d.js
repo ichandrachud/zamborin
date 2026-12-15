@@ -92,7 +92,7 @@ FLOOR_ART[4] = '45aa57cb';      // (the tanks rebuild: rebuild/tanks-tools/floor
 // (the capsule's: room 5)
 FLOOR_ART[5] = '8190de5d';
 // (the station's: room 7, built only on ?start=station; composited from the station art set, room7-restart/build1)
-FLOOR_ART[6] = 'st7b2b01';
+FLOOR_ART[6] = '31113c82';      // (pass 2: painted in Figma, gpt-image-2.5-flare, its areas moved to the parts: build2/art/floor7.py)
 // (the size every drawn floor is exported at: the painted floors' canvas, so it is laid on with no resampling)
 const FLOOR_W = 1117, FLOOR_H = 1862;
 const WALL_H = 40;          // the rooms' side walls stand this far out from the back wall
@@ -11215,10 +11215,19 @@ function* createGen(o, CS) {
   // the capsule's gate to it (ST7GATE, built by buildStation3D): its bars and red lamp while shut, the lit way to the lid open
   const ST7GATE = { bars: [], red: null, green: null, chev: [], cm: null };
   function buildStationIns({ add, label, G }) {
-    const ST = SIM.ST7, y0 = SIM.ROOMS[6].y0, cols = ['#FFB238', '#46E08A', '#5FE3FF', '#FF6A3C'];
-    G.arrows = ST.arrows.map(([x, ly, dx, dy], k) => add({ shape: 'arrow', x: x + dx * 8, y: y0 + ly + dy * 8, ang: Math.atan2(dy, dx), len: 32, w: 20, col: cols[k], light: 30, key: 'st7arrow' }));
+    const ST = SIM.ST7, y0 = SIM.ROOMS[6].y0;
+    // (pass 2) every shot's named arrow insert, the game's own (as the capsule's ORBIT): its head 12 in front of the shot's mouth,
+    // pointing up the shot; the valves' and the vent's on the lines from the flippers that make them
+    const SHOTS = [['PUMP', ST.arrows[0], '#FFB238', 0], ['AIRLOCK', [312, 528, 0, -1], '#46E08A', 0], ['GANGWAY', ST.arrows[2], '#5FE3FF', 0],
+      ['LATCHES', ST.arrows[3], '#FF6A3C', 0], ['VALVES', [153, 602, -0.551, -0.834], '#FF4E6A', 0], ['VENT', [97, 719, -0.619, -0.786], '#B88CFF', 0]];
+    G.arrows = SHOTS.map(([name, [x, ly, dx, dy], col]) => add({ shape: 'arrow', x: x - dx * 21, y: y0 + ly - dy * 21, ang: Math.atan2(dy, dx), len: 66, w: 26, col, light: 30, name, key: 'st7 shot' }));
+    // THE MEDALLION, COMING ABOARD (the floor prints its disc, title and names): five step lamps round its lower half, r 46, as
+    // the capsule's STAGING lamps (rings 8.2 / 3.4)
+    const [mx, my] = ST.medal;
+    G.steps = [162, 126, 90, 54, 18].map((a) => add({ shape: 'ring', x: mx + 46 * Math.cos(a * Math.PI / 180), y: y0 + my + 46 * Math.sin(a * Math.PI / 180), r: 8.2, r0: 3.4, col: '#5FE3FF', light: 34, key: 'step' }));
     let open0 = null;
-    return (w, set, t) => { G.arrows.forEach((o, k) => set(o, k === 2 ? 0.6 + 0.4 * Math.sin(t * 5) : 0.25));
+    return (w, set, t) => { G.arrows.forEach((o, k) => set(o, k === 2 ? 0.6 + 0.4 * Math.sin(t * 5) : 0.45));
+      G.steps.forEach((o, k) => set(o, k === 0 ? 0.55 + 0.45 * Math.sin(t * 4) : 0.15));
       const open = !!(w && w.g && w.g.gate7);
       if (open !== open0) { open0 = open; for (const b of ST7GATE.bars) b.visible = !open; if (ST7GATE.red) ST7GATE.red.visible = !open; if (ST7GATE.green) ST7GATE.green.visible = open; }
       if (ST7GATE.cm) ST7GATE.cm.color.setRGB(open ? 0.3 : 0.1, open ? 1.0 : 0.25, open ? 0.55 : 0.2).multiplyScalar(open ? 0.7 + 0.3 * Math.sin(t * 6) : 1); };
@@ -11231,18 +11240,18 @@ function* createGen(o, CS) {
   // game's own builders
   function buildStation3D() {
     const ST = SIM.ST7, y0 = SIM.ROOMS[6].y0, DZ = ST.DZ, Y = (ly) => y0 + ly, IRIS_OPEN = /[?&]irisopen=1(&|$)/.test(location.search);
-    const phys = (o) => new MeshPhysicalMaterial(o), art = (name) => { const im = ARTIMG(name + '?v=b2b'), t = ctex(im); t.anisotropy = maxAniso; whenLoaded(im, () => { t.needsUpdate = true; }); return t; };
+    const phys = (o) => new MeshPhysicalMaterial(o), art = (name) => { const im = ARTIMG(name + '?v=p2a'), t = ctex(im); t.anisotropy = maxAniso; whenLoaded(im, () => { t.needsUpdate = true; }); return t; };
     const cv = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); const t = ctex(c); t.anisotropy = maxAniso; return t; };
     // the hull's blankets: matte white, a few big calm panels, their seams soft grey; the solar arrays' cells cobalt
     const blanket = cv(1024, 256, (g, w, h) => { g.fillStyle = '#ECEEEF'; g.fillRect(0, 0, w, h); for (let k = 0; k < 7; k++) { g.fillStyle = k % 2 ? 'rgba(0,0,0,0.035)' : 'rgba(255,255,255,0.05)'; g.fillRect(k * w / 7, 0, w / 7, h); }
       g.fillStyle = 'rgba(70,80,96,0.35)'; for (let k = 1; k < 7; k++) g.fillRect(k * w / 7 - 2, 0, 4, h); g.fillRect(0, h * 0.5 - 2, w, 4); g.fillStyle = '#9AA4B0'; g.fillRect(0, 0, 26, h); g.fillRect(w - 26, 0, 26, h); });
     const cells = cv(256, 256, (g, w, h) => { g.fillStyle = '#16388E'; g.fillRect(0, 0, w, h); for (let i = 0; i < 4; i++) for (let j = 0; j < 8; j++) { const gr = g.createLinearGradient(0, j * 32, 0, j * 32 + 30); gr.addColorStop(0, '#2C5BD0'); gr.addColorStop(1, '#173C9A'); g.fillStyle = gr; g.fillRect(i * 64 + 3, j * 32 + 2, 58, 28); } });
-    const MS = { deck: std({ map: art('station-deck.jpg'), roughness: 0.45, metalness: 0.2, emissive: 0x0A1640, emissiveIntensity: 0.2, side: DoubleSide }), face: std({ color: 0x24324F, roughness: 0.42, metalness: 0.35, side: DoubleSide }),
+    const MS = { deck: std({ map: art('station-deck.jpg'), roughness: 0.45, metalness: 0.2, emissive: 0x0A1640, emissiveIntensity: 0.2, side: DoubleSide }), face: std({ color: 0x3A4A6A, roughness: 0.38, metalness: 0.3, side: DoubleSide }),
       cobalt: std({ color: 0x23469A, roughness: 0.4, metalness: 0.3, side: DoubleSide }),
       white: rimShade(phys({ color: 0xEDEFF0, roughness: 0.72, clearcoat: 0.1 }), 0.4), enamel: rimShade(phys({ color: 0xF1F2F0, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.12 }), 0.45),
       hull: rimShade(phys({ map: blanket, roughness: 0.78, clearcoat: 0.05 }), 0.35), solar: phys({ map: cells, roughness: 0.25, metalness: 0.4, clearcoat: 0.9, side: DoubleSide }),
       grey: std({ color: 0x9AA4B0, roughness: 0.45, metalness: 0.4 }), chrome: std({ color: 0xF2F4F7, roughness: 0.08, metalness: 1 }),
-      clear: phys({ color: 0xBFEFFF, roughness: 0.05, transparent: true, opacity: 0.32, clearcoat: 1, depthWrite: false, side: DoubleSide }),
+      clear: phys({ color: 0x8FDcFF, roughness: 0.05, transparent: true, opacity: 0.4, clearcoat: 1, depthWrite: false, side: DoubleSide, emissive: 0x1A6E9A, emissiveIntensity: 0.25 }),
       dark: std({ color: 0x0A0E18, roughness: 0.9 }), orbit: std({ color: 0x2D5BA6, roughness: 0.4, metalness: 0.2, side: DoubleSide }), rail: std({ color: 0xE07030, roughness: 0.35, metalness: 0.3 }),
       red: new MeshBasicMaterial({ color: 0xFF3A2A, toneMapped: false }), green: new MeshBasicMaterial({ color: 0x46E08A, toneMapped: false }),
       magenta: new MeshBasicMaterial({ color: 0xFF5FB8, toneMapped: false }), lamp: (c) => new MeshBasicMaterial({ color: c, toneMapped: false }) };
@@ -11254,17 +11263,20 @@ function* createGen(o, CS) {
     const capsule = (x, ya, yb, r) => { const P = []; for (let k = 0; k <= 8; k++) { const a = Math.PI + k * Math.PI / 8; P.push([x + r * Math.cos(a), Y(ya) + r * Math.sin(a)]); } for (let k = 0; k <= 8; k++) { const a = k * Math.PI / 8; P.push([x + r * Math.cos(a), Y(yb) + r * Math.sin(a)]); } return P; };
     // a channel swept along a path of [x, room y, z]: its bed, its two walls wh high (hw either side, a number or by point),
     // (skirt) its sides down to the floor, (rails) a rolled rail along each wall's top
-    const sweepCh = (P, hw, wh, bedMat, wallMat, part, skirt, railMat) => { const N = P.length, nrm = (i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
+    const sweepCh = (P, hw, wh, bedMat, wallMat, part, skirt, railMat, uvb) => { const N = P.length, nrm = (i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
       const L = [], R = []; P.forEach((p, i) => { const n = nrm(i), w = typeof hw === 'function' ? hw(i) : hw; L.push([p[0] + n[0] * w, Y(p[1] + n[1] * w), p[2]]); R.push([p[0] - n[0] * w, Y(p[1] - n[1] * w), p[2]]); });
       const V = (g, p) => g.v(WX(p[0]), p[2], WZ(p[1]), 0, 1, 0), quad = (g, a, b, c, d) => { const i0 = V(g, a), i1 = V(g, b), i2 = V(g, c), i3 = V(g, d); g.tri(i0, i1, i2); g.tri(i0, i2, i3); }, up = (p, h) => [p[0], p[1], p[2] + h];
-      gbm((g) => { for (let i = 0; i < N - 1; i++) quad(g, L[i], L[i + 1], R[i + 1], R[i]); }, bedMat, part);
+      const Vb = (g, p) => (uvb ? g.v(WX(p[0]), p[2], WZ(p[1]), 0, 1, 0, (p[0] - uvb[0]) / uvb[2], 1 - (p[1] - uvb[1]) / uvb[3]) : V(g, p));
+      gbm((g) => { for (let i = 0; i < N - 1; i++) { const i0 = Vb(g, L[i]), i1 = Vb(g, L[i + 1]), i2 = Vb(g, R[i + 1]), i3 = Vb(g, R[i]); g.tri(i0, i1, i2); g.tri(i0, i2, i3); } }, bedMat, part);
       const m = gbm((g) => { for (let i = 0; i < N - 1; i++) for (const E of [L, R]) { quad(g, E[i], E[i + 1], up(E[i + 1], wh), up(E[i], wh)); if (skirt) quad(g, E[i], E[i + 1], [E[i + 1][0], E[i + 1][1], 0], [E[i][0], E[i][1], 0]); } }, wallMat, part);
       if (wallMat === MS.clear) m.renderOrder = 3;
       if (railMat) for (const E of [L, R]) gbm((g) => tube3(g, E.map((p) => up(p, wh)), 1.7, 8, { caps: true }), railMat, part + ' rail');
       return { L, R }; };
     const dens = (P, st) => { const o = [P[0]]; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / st)); for (let k = 1; k <= n; k++) o.push(a.map((v, j) => v + (b[j] - v) * k / n)); } return o; };
     // THE DECK (floor 1, DZ high): its plating (station-deck.jpg, S U N and J E T lettered), its face in navy enamel down to the floor
-    { const top = new GB(), side = new GB(); prism(top, W(ST.DECK), 0, DZ, { uvBox: [40, y0, 520, 411], sideGB: side }); add(top.geo(), MS.deck, 'station deck'); add(side.geo(), MS.face, 'station deck face'); }
+    { const top = new GB(), side = new GB(); prism(top, W(ST.DECK), 0, DZ, { uvBox: [40, y0, 520, 411], sideGB: side }); add(top.geo(), MS.deck, 'station deck'); add(side.geo(), MS.face, 'station deck face');
+      gbm((g) => tube3(g, ST.FRONT.map(([x, ly]) => [x, Y(ly), DZ - 1.2]), 1.6, 8, { caps: true }), MS.lamp(new Color('#9FE4FF').multiplyScalar(1.1)), 'deck lip lamp');
+      gbm((g) => tube3(g, ST.FRONT.map(([x, ly]) => [x, Y(ly), DZ + 0.6]), 1.3, 8, { caps: true }), MS.chrome, 'deck lip rail'); }
     // THE HULL: the station's module lying across the whole top, wall to wall (matte white blankets, grey end rings), and its two
     // cobalt solar arrays laid along its front
     { const [ya, yb, R] = ST.hull, m = add(new CylinderGeometry(R, R, 520, 64, 1, false).rotateZ(Math.PI / 2), MS.hull, 'station hull'); m.position.set(WX(300), DZ + R, WZ(Y((ya + yb) / 2)));
@@ -11281,13 +11293,19 @@ function* createGen(o, CS) {
     for (const x of ST.lanes) gbm((g) => filletPrism(g, capsule(x, ST.laneY[0], ST.laneY[1], 3), DZ, DZ + 13, 1.8, { steps: 3, dome: 0.6 }), MS.enamel, 'lane guide');
     // THE PUMP: white-and-grey enamel tank through both storeys (two grey bands, a grey cap); its clear spiral one turn round it,
     // climbing from the floor to the deck, a chrome rail along each side and chrome posts under it
-    { const [px, py] = ST.PU; at(add(new CylinderGeometry(ST.TR, ST.TR, 150, 48), MS.enamel, 'pump tank'), px, 75, py);
-      for (const z of [86, 128]) at(add(new CylinderGeometry(ST.TR + 0.8, ST.TR + 0.8, 7, 48), MS.grey, 'pump band'), px, z, py);
-      at(add(new CylinderGeometry(16, 18, 16, 32), MS.grey, 'pump cap'), px, 158, py);
+    { const [px, py] = ST.PU, TR = ST.TR, prof = [[0.01, 0], [TR + 3, 0], [TR + 3, 6], [TR, 8], [TR, 140]];
+      for (let k = 1; k <= 14; k++) { const t = (k / 14) * (Math.PI / 2); prof.push([TR * Math.cos(t) + 0.01, 140 + 30 * Math.sin(t)]); }
+      at(add(new LatheGeometry(roundOpen(prof, 1.5, 6).map(([r, h]) => new Vector2(r, h)), 72), MS.enamel, 'pump tank'), px, 0, py);
+      for (const z of [70, 104, 132]) at(add(flat(new TorusGeometry(TR + 0.8, 2.2, 10, 72)), MS.chrome, 'pump band'), px, z, py);
+      at(add(new RoundedBoxGeometry(14, 26, 3, 2, 1.2), MS.grey, 'pump sight glass'), px + 10, 87, py + TR + 0.4);
+      at(add(new RoundedBoxGeometry(9, 18, 3.4, 2, 1.0), MS.lamp(new Color('#FFB238').multiplyScalar(0.95)), 'pump sight glass lit'), px + 10, 85, py + TR + 0.9);
+      gbm((g) => tube3(g, [[px - 8, Y(py - 6), 160], [px - 8, Y(py - 6), 182]], 3.4, 10, { caps: true }), MS.grey, 'pump vent valve');
+      at(add(flat(new TorusGeometry(8, 1.9, 8, 24)), MS.red, 'pump handwheel'), px - 8, 182, py - 6);
+      for (let k = 0; k < 3; k++) at(add(new CylinderGeometry(0.9, 0.9, 16, 10).rotateZ(Math.PI / 2).rotateY(k * Math.PI / 3), MS.red, 'pump handwheel'), px - 8, 182, py - 6);
       const sp = sweepCh(ST.SP, (i) => (i < 2 ? 22 : ST.PW / 2), 13, MS.clear, MS.clear, 'pump spiral', false, MS.chrome);
       for (let i = 4; i < ST.SP.length - 2; i += 3) for (const E of [sp.L, sp.R]) { const p = E[i]; if (p[2] > 6 && Math.hypot(p[0] - px, p[1] - Y(py)) > ST.TR + 6) add(new CylinderGeometry(1.8, 1.8, p[2], 8), MS.chrome, 'pump post').position.set(WX(p[0]), p[2] / 2, WZ(p[1])); }
       // its foot: a low moulded plinth in the pump's enamel, its top edge rounded, its toe sloping down to the wall
-      const m = gbm((g) => filletPrism(g, W(ST.BASE), 0, 18, 7, { steps: 6, dome: 1 }), rimShade(phys({ color: 0xB9C1CC, roughness: 0.32, clearcoat: 0.7 }), 0.4), 'pump base'), pa = m.geometry.attributes.position;
+      const m = gbm((g) => filletPrism(g, W(ST.BASE), 0, 12, 6, { steps: 6, dome: 1 }), rimShade(phys({ color: 0x5E6B80, roughness: 0.34, clearcoat: 0.6, clearcoatRoughness: 0.2 }), 0.5), 'pump base'), pa = m.geometry.attributes.position;
       for (let i = 0; i < pa.count; i++) { const x = pa.getX(i) + 300, z = pa.getZ(i) + 1500, d = Math.hypot(x - px, z - Y(py)), f = Math.max(0.12, Math.min(1, 1 - (d - ST.PO - 4) / 70)); pa.setY(i, pa.getY(i) * f); }
       pa.needsUpdate = true; m.geometry.computeVertexNormals(); }
     // THE FLARED MOUTHS: a dark apron in front of each, its two sides chrome-capped enamel 14 high
@@ -11303,7 +11321,8 @@ function* createGen(o, CS) {
       at(add(new RoundedBoxGeometry(28, 30, 3, 2, 1.2), MS.dark, 'airlock hatch'), ax, 17, ay + ar + 0.5);
       const hr = new Mesh(new TorusGeometry(16, 1.6, 8, 32), MS.lamp(0x46E08A)); hr.scale.set(1, 1.1, 1); at(hr, ax, 17, ay + ar + 2); hr.userData.organic = true; scene.add(hr); }
     // THE GANGWAY: one cobalt sweep from its flared mouth up the right side, chrome rails, its sides navy down to the floor
-    sweepCh(ST.GW.map(([x, ly], i) => [x, ly, ST.GZ[i] + 0.4]), 25, 12, MS.cobalt, MS.face, 'gangway', true, MS.chrome);
+    { const t = art('station-deck.jpg'); t.wrapS = t.wrapT = 1002; const gm = std({ map: t, roughness: 0.45, metalness: 0.2, emissive: 0x0A1640, emissiveIntensity: 0.2, side: DoubleSide });
+      sweepCh(ST.GW.map(([x, ly], i) => [x, ly, ST.GZ[i] + 0.4]), 25, 7, gm, MS.face, 'gangway', true, MS.chrome, [40, y0, 520, 411]); }
     // THE WAY IN: a flush lid in the left inlane (the capsule's ball, and the vent's, come up through it)
     FND.hatch(ST.wayIn[0], Y(ST.wayIn[1]), 0, { rm: 11, ro: 15, metal: 'chrome', lid: { open: 0, hinge: 90, col: '#9AA4B0', metal: 'chrome' } });
     // THE CAPSULE'S WAY UP: its orbit lane runs on as one piece (the orbit's blue, its orange rails) from the capsule's top, under
