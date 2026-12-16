@@ -3942,7 +3942,7 @@ function* createGen(o, CS) {
       const sg = new GB(); prism(sg, poly, 4, 8.5, { smooth: true }); const geo = sg.geo(); geo.translate(-WX(x), 0, -WZ(y)); g.add(new Mesh(geo, skirtMat)); }
     // (pass C, note 1) the station's: the hull's vermilion enamel, a light band at the top, shading darker down to the skirt
     const bodyMat = room === 6 ? std({ map: ST7BODY, emissiveMap: ST7BODY, color: 0xFFFFFF, emissive: 0xFFFFFF, emissiveIntensity: 0.22, roughness: 0.28 }) : std({ color: 0xFFF1DE, emissive: 0xFFC27A, emissiveIntensity: 1.2, roughness: 0.25 });
-    const body = new Mesh(new LatheGeometry(crs([[0.64 * r, 6.5], [0.6 * r, 7 + 0.12 * r], [0.57 * r, 7 + 0.4 * r], [0.62 * r, 7 + 0.62 * r], [0.68 * r, 7 + 0.72 * r]], 0.4).map(([q, h]) => new Vector2(q, h)), 128), bodyMat);      // (pass F: the body's profile a spline, 128 round: no flat facets) g.add(body);
+    const body = new Mesh(new LatheGeometry(crs([[0.64 * r, 6.5], [0.6 * r, 7 + 0.12 * r], [0.57 * r, 7 + 0.4 * r], [0.62 * r, 7 + 0.62 * r], [0.68 * r, 7 + 0.72 * r]], 0.4).map(([q, h]) => new Vector2(q, h)), 128), bodyMat); g.add(body);      // (pass F: the body's profile a spline, 128 round: no flat facets) (round 3: g.add had fallen inside the comment, so no body was drawn and the pale inside showed)
     const ring = new Mesh(flat(new TorusGeometry(r * 0.9, Math.max(1.4, r * 0.07), 20, 128)), M.chrome); ring.position.y = R; g.add(ring);
     const capY = 7 + r * 0.7 + 2;
     // (the hall's beacons are its amber drill's lamps: only the lens gives light, and only once the beacon is lit)
@@ -11573,7 +11573,7 @@ function* createGen(o, CS) {
         for (const [p, q] of [[a - 1.5, a], [b, b + 1.5]]) if (p >= 40 && q <= 560) ringOn(crevG, p, q, 0.45, SEC, W3, 0.15); });
       mesh(ringG, hullM, 'station ring'); mesh(crevG, std({ color: 0x14171B, roughness: 0.9 }), 'station ring crevice'); }
     // THE SIX WINDOWS in the chamfer, gym to capsule: each a deep bay (4.5 in), its walls in shade, the pane at its foot
-    const NC = [0, S2, S2], CP = (x, s, dd) => W3(x, 40 + (s - dd) * S2, 90 - (s + dd) * S2), uvC = (x, s) => [x, 123 + CL - s], s0 = 7, s1 = CL - 7, WD = 4.5;
+    const NC = [0, S2, S2], CP = (x, s, dd) => W3(x, 40 + (s - dd) * S2, 90 - (s + dd) * S2), uvC = (x, s) => [x, 123 + CL - s], s0 = 7, s1 = CL - 7, WD = 7;      // (round 3: the window band recessed deeper)
     const revG = CG();
     for (const [xa, xb] of WINS) {
       face(hullG, [CP(xa, 0, 0), CP(xb, 0, 0), CP(xb, s0, 0), CP(xa, s0, 0)], NC, [uvC(xa, 0), uvC(xb, 0), uvC(xb, s0), uvC(xa, s0)], [1, 1, 0.9, 0.9]);
@@ -11680,8 +11680,31 @@ function* createGen(o, CS) {
       gbm((g) => tube3(g, [[62, Y(9), DZ + TOP + 1.1], [296, Y(9), DZ + TOP + 1.1]], 1.1, 8, { caps: true }), greyM, 'top cable');
       gbm((g) => tube3(g, [[62, Y(12), DZ + TOP + 0.9], [296, Y(12), DZ + TOP + 0.9]], 0.75, 6, { caps: true }), darkM, 'top cable');
       for (let x = 78; x < 296; x += 36) at(add(new BoxGeometry(2.4, 2.6, 7), goldA, 'cable bracket'), x, DZ + TOP + 1.2, 10.5);
-      gbm((g) => tube3(g, [[62, Y(82.9), DZ + 31], [296, Y(82.9), DZ + 31]], 0.9, 8, { caps: true }), greyM, 'front cable');
-      for (const x of [96, 138, 180, 222, 264]) { at(add(new BoxGeometry(3, 4, 1.6), goldA, 'cable bracket'), x, DZ + 31, 83); at(add(new BoxGeometry(5, 7, 1.4), greyM, 'front box'), x, DZ + 39, 82.8); at(add(new BoxGeometry(3.2, 1.2, 1.6), darkM, 'front box vent'), x, DZ + 40.5, 83.5); }
+      // (round 3) THE FRONT FACE's relief (owner-2/3's sides): a header over the window band (it shades the panes' tops) and a thick
+      // sill under it; on the vertical face a conduit on brackets, a thin line under it, raised bevelled plates and protruding
+      // equipment boxes between the bays, a darker skirt at its foot. Calm between. (Nothing proud on the chamfer's middle: the ride.)
+      { const RUN = [58, 299], LN = RUN[1] - RUN[0], XM = (RUN[0] + RUN[1]) / 2, skirt = std({ color: 0x5C636C, roughness: 0.86 });
+        onC(add(new RoundedBoxGeometry(LN, 4, 4.5, 2, 1), whiteM, 'window header'), XM, s0 - 3, -2.25);
+        onC(add(new BoxGeometry(LN, 1.2, 3.6), darkM, 'window header shade'), XM, s0 - 0.8, -1.6);
+        onC(add(new RoundedBoxGeometry(LN, 4, 5.5, 2, 1.2), whiteM, 'window sill'), XM, s1 + 3, -2.75);
+        const FA = (x, b, dl) => [WX(x), DZ + b, WZ(Y(82 + dl))];
+        gbm((g) => tube3(g, [[RUN[0], Y(84.4), DZ + 42.5], [RUN[1], Y(84.4), DZ + 42.5]], 1.9, 10, { caps: true }), greyM, 'front conduit');
+        gbm((g) => tube3(g, [[RUN[0], Y(83.2), DZ + 38.3], [RUN[1], Y(83.2), DZ + 38.3]], 0.75, 8, { caps: true }), darkM, 'front conduit');
+        for (let x = 68; x < 296; x += 21) { const m = add(new RoundedBoxGeometry(2.8, 6.4, 3.2, 1, 0.5), greyM, 'conduit bracket'); m.position.set(...FA(x, 42.5, 1.6)); }
+        for (const x of [96, 180, 264]) { const m = add(new RoundedBoxGeometry(15, 10, 2, 2, 0.8), whiteM, 'front plate'); m.position.set(...FA(x, 29.5, 0.6));
+          for (const dx of [-6, 6]) { const r = add(new CylinderGeometry(0.6, 0.6, 0.6, 8).rotateX(Math.PI / 2), greyM, 'plate rivet'); r.position.set(...FA(x + dx, 33, 1.7)); } }
+        for (const x of [138, 222]) { const m = add(new RoundedBoxGeometry(11, 10, 6, 2, 1), greyM, 'front equipment'); m.position.set(...FA(x, 29.5, 3));
+          const v = add(new PlaneGeometry(7, 3), darkM, 'front equipment vent'); v.position.set(...FA(x, 28, 6.05));
+          const l = add(new BoxGeometry(2, 3, 1), goldA, 'front equipment latch'); l.position.set(...FA(x + 3.5, 32.5, 6.3));
+          const k = add(new CylinderGeometry(1.4, 1.4, 1.6, 16).rotateX(Math.PI / 2), blackM, 'front equipment knob'); k.position.set(...FA(x - 3.5, 32.5, 6.6)); }
+        const sk = add(new PlaneGeometry(LN, 5), skirt, 'front skirt'); sk.position.set(...FA(XM, 24.5, 0.06));
+        // the J E T block's left side, the same words: a conduit on brackets, two raised plates, an equipment box, a dark skirt
+        const FB = (b, ly, dx) => [WX(428 - dx), DZ + b, WZ(Y(ly))];
+        gbm((g) => tube3(g, [[426, Y(62), DZ + 52], [426, Y(190), DZ + 52]], 1.6, 10, { caps: true }), greyM, 'block conduit');
+        for (let ly = 70; ly < 190; ly += 20) { const m = add(new RoundedBoxGeometry(3, 5.6, 2.8, 1, 0.5), greyM, 'conduit bracket'); m.position.set(...FB(52, ly, 1.3)); }
+        for (const ly of [90, 158]) { const m = add(new RoundedBoxGeometry(2, 9, 20, 2, 0.8), whiteM, 'block plate'); m.position.set(...FB(43, ly, 0.6)); }
+        { const m = add(new RoundedBoxGeometry(6, 10, 12, 2, 1), greyM, 'block equipment'); m.position.set(...FB(43, 124, 2.6)); const v = add(new PlaneGeometry(8, 3).rotateY(-Math.PI / 2), darkM, 'block equipment vent'); v.position.set(...FB(42, 124, 5.65)); }
+        const sb = add(new PlaneGeometry(140, 4).rotateY(-Math.PI / 2), skirt, 'block skirt'); sb.position.set(...FB(36, 122, 0.06)); }
       // a handrail on stanchions along the top's front edge (behind the ride's glass)
       { const HR = [[66, 36.5], [292, 36.5]]; rail(HR, TOP + 4.6, 0.55); for (let x = 66; x <= 292; x += 28.25) post(x, 36.5, TOP, 4.6); }
       // latches on the rings' front faces where they show (the left end, the window bay's end)
@@ -11689,10 +11712,10 @@ function* createGen(o, CS) {
       // behind the port: a radiator housing; small black ribbed knobs on the rings' tops either side of the port
       housing(352, 21, 36, 16, 5, true); ribCap(306, 30, 2.4, 3, TOP + 7); ribCap(396, 30, 2.4, 3, TOP + 6); at(add(new RoundedBoxGeometry(8, 4, 7, 1, 0.8), greyM, 'top box'), 380, DZ + TOP + 2, 24);
       // THE SECOND TIER on the module's right (x 444-540): chamfered, a dome on it, an open machinery hatch with a railing
-      { const T2 = 100, TT = [[4, 89], [40, 89], [40, 96], [36, T2], [8, T2], [4, 96]], tg = CG(); loft(tg, [{ t: 444, P: TT, ao: 0.6 }, { t: 450, P: TT }, { t: 534, P: TT }, { t: 540, P: TT, ao: 0.85 }], W3, { caps: [true, true] }); mesh(tg, hullM, 'module tier');
-        const x = 462, a = 22, r = 9.5; at(add(new CylinderGeometry(r, r + 0.6, 5, 40), whiteM, 'dome tank'), x, DZ + T2 + 2.5, a); at(add(new SphereGeometry(r, 40, 14, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.62, 1), whiteM, 'dome tank'), x, DZ + T2 + 5, a);
+      { const T2 = 100, TT = [[12, 89], [53.5, 76.5], [56, 76.5], [56, 96], [52, T2], [16, T2], [12, 96]], tg = CG(); loft(tg, [{ t: 444, P: TT, ao: 0.6 }, { t: 450, P: TT }, { t: 534, P: TT }, { t: 540, P: TT, ao: 0.85 }], W3, { caps: [true, true] }); mesh(tg, hullM, 'module tier');
+        const x = 462, a = 38, r = 9.5;      // (round 3: the tier brought forward to the module's front top edge, the dome and hatch on its front, in frame) at(add(new CylinderGeometry(r, r + 0.6, 5, 40), greyM, 'dome tank'), x, DZ + T2 + 2.5, a); at(add(new SphereGeometry(r, 40, 14, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.9, 1), whiteM, 'dome tank'), x, DZ + T2 + 5, a); at(add(new CylinderGeometry(1.6, 1.6, 2.2, 16), blackM, 'dome valve'), x, DZ + T2 + 5 + r * 0.9 + 0.8, a);
         at(add(new TorusGeometry(r + 0.5, 0.7, 8, 48).rotateX(Math.PI / 2), goldA, 'dome tank band'), x, DZ + T2 + 4.6, a);
-        const hx = 507, hw = 38, ha = 22, hd = 20;      // the hatch: a grey coaming round a dark well, machinery in it, its lid standing open
+        const hx = 507, hw = 36, ha = 35, hd = 18;      // the hatch: a grey coaming round a dark well, machinery in it, its lid standing open
         for (const [w2, d2, dx, da] of [[hw + 3, 2, 0, -hd / 2 - 0.5], [hw + 3, 2, 0, hd / 2 + 0.5], [2, hd, -hw / 2 - 0.5, 0], [2, hd, hw / 2 + 0.5, 0]]) at(add(new BoxGeometry(w2, 2.4, d2), greyM, 'hatch coaming'), hx + dx, DZ + T2 + 1.2, ha + da);
         at(add(new BoxGeometry(hw, 0.4, hd), std({ color: 0x0C0E11, roughness: 0.95 }), 'hatch well'), hx, DZ + T2 + 0.25, ha);
         for (const [dx, da, rr, hh] of [[-11, -3, 3, 4], [-3, 4, 2.4, 5], [8, -2, 3.4, 3.5]]) at(add(new CylinderGeometry(rr, rr, hh, 16), darkM, 'hatch machinery'), hx + dx, DZ + T2 + hh / 2, ha + da);
@@ -11701,7 +11724,7 @@ function* createGen(o, CS) {
         for (const sg of [-1, 1]) { const lid = add(new BoxGeometry(hw / 2, 1.2, hd), whiteM, 'hatch lid'); lid.position.set(...W3(hx + sg * (hw / 2 + 3.25), ha, T2 + 1.2 + 8.93)); lid.rotation.z = -sg * 1.92; }      // (two leaves standing open)
         const RL = [[hx - hw / 2 - 2, ha - hd / 2], [hx - hw / 2 - 2, ha + hd / 2 + 2], [hx + hw / 2 + 2, ha + hd / 2 + 2], [hx + hw / 2 + 2, ha - hd / 2]];
         rail(RL, T2 + 6.5); rail(RL, T2 + 3.6, 0.45); RL.concat([[hx, ha + hd / 2 + 2]]).forEach(([px, pa]) => post(px, pa, T2, 6.5));
-        ribCap(538, 14, 3.4, 5, T2 - 10 + 8); mast(530, 34, 26, T2); }
+        ribCap(536, 22, 3.4, 5, T2); mast(536, 42, 26, T2); }
       // the right end: black ribbed caps on the end ring
       ribCap(552, 15, 4.2, 6, TOP + 8); ribCap(552, 31, 4.2, 6, TOP + 8);
       // the block's tier: a cluster behind the radiator (a vented housing, two black ribbed knobs, a small box), an orange stripe and
@@ -11747,9 +11770,8 @@ function* createGen(o, CS) {
         const sh = g.createLinearGradient(0, 0, w, 0); sh.addColorStop(0, 'rgba(0,0,0,0.28)'); sh.addColorStop(0.3, 'rgba(0,0,0,0)'); sh.addColorStop(0.7, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,0.28)'); g.fillStyle = sh; g.fillRect(0, 0, w, h);
         g.fillStyle = P.con; g.fillRect(X0 + 4, Y1 - h * 0.13, X1 - X0 - 8, h * 0.13); g.fillRect(X0 + 2, Y1 - h * 0.14, X1 - X0 - 4, h * 0.018); g.fillRect(w * 0.12, h * 0.28, w * 0.07, h * 0.5); g.fillRect(w * 0.81, h * 0.28, w * 0.07, h * 0.5);
         if (!lit) { g.fillStyle = '#FFCB70'; [0.4, 0.5, 0.6].forEach((t) => g.fillRect(w * t - 2, Y1 - h * 0.1, 4, 3)); g.fillStyle = 'rgba(8,16,28,0.4)'; g.fillRect(0, 0, w, h); }      // (dark glass over the warm room, so lit is 2x and more)
-        g.fillStyle = 'rgba(255,255,255,0.10)'; g.beginPath(); g.moveTo(w * 0.15, 0); g.lineTo(w * 0.55, 0); g.lineTo(w * 0.05, h); g.lineTo(0, h); g.lineTo(0, h * 0.5); g.closePath(); g.fill();
-        g.fillStyle = 'rgba(255,255,255,0.62)'; g.beginPath(); g.moveTo(w * 0.52, 0); g.lineTo(w * 0.62, 0); g.lineTo(w * 0.14, h * 0.7); g.lineTo(w * 0.07, h * 0.7); g.closePath(); g.fill();      // the streak
-        g.fillStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.moveTo(w * 0.68, 0); g.lineTo(w * 0.71, 0); g.lineTo(w * 0.26, h * 0.62); g.lineTo(w * 0.23, h * 0.62); g.closePath(); g.fill();
+        { const sg = g.createLinearGradient(32 - 38, 90 - 14, 32 + 38, 90 + 14); sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.3, 'rgba(255,255,255,0.1)'); sg.addColorStop(0.5, 'rgba(255,255,255,0.2)'); sg.addColorStop(0.7, 'rgba(255,255,255,0.1)'); sg.addColorStop(1, 'rgba(255,255,255,0)');      // (round 3: the streak a broad soft reflection, not a slash)
+          g.fillStyle = sg; g.fillRect(0, 0, w, h); }
         const lip = g.createLinearGradient(0, 0, 0, h * 0.08); lip.addColorStop(0, 'rgba(0,0,0,0.55)'); lip.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = lip; g.fillRect(0, 0, w, h * 0.12); g.restore(); });
       const mat = new MeshBasicMaterial({ map: win(0), color: 0xFFFFFF, toneMapped: false }); mat.userData = { tU: mat.map, tL: win(1), lit: 0 };
       { const pg = new GB(), xa = x - 12, xb = x + 12, n = NC, q = [CP(xa, s0, WD - 0.05), CP(xb, s0, WD - 0.05), CP(xb, s1, WD - 0.05), CP(xa, s1, WD - 0.05)], uv = [[0, 1], [1, 1], [1, 0], [0, 0]];
