@@ -11807,7 +11807,8 @@ function* createGen(o, CS) {
         mesh(g, hullM, 'docking port ring');
         at(add(new CylinderGeometry(34.2, 34.2, 19, 64, 1, true).rotateX(Math.PI / 2), std({ color: 0x2A2E35, roughness: 0.9, side: DoubleSide }), 'docking port ring seam'), P.x, PZ, 93.5); }
       for (const [r, ly, tb] of [[42.6, 89, 0.9], [42.6, 99.5, 0.9], [32.4, 114.5, 2.4]]) at(add(new TorusGeometry(r, tb, 10, 96), goldA, 'docking port gold'), P.x, PZ, ly);
-      at(add(new CylinderGeometry(24, 24, 26, 48, 1, true).rotateX(Math.PI / 2), std({ color: 0x1E2228, roughness: 0.9, side: DoubleSide }), 'docking port inside'), P.x, PZ, 116);
+      // (pass F, the port open: a tunnel, not a ring on the floor) its throat dark and matte, running back from the lip into the module
+      at(add(new CylinderGeometry(24, 24, 48, 64, 1, true).rotateX(Math.PI / 2), std({ color: 0x07090C, roughness: 1, metalness: 0, side: DoubleSide }), 'docking port inside'), P.x, PZ, P.y2 - 1 - 24);
       at(add(new TorusGeometry(32.6, 0.75, 8, 128), new MeshBasicMaterial({ color: 0xFFD08A, toneMapped: false }), 'docking port lit rim'), P.x, PZ, 129.4);
       for (let k = 0; k < 12; k++) { const a = (k + 0.5) / 12 * Math.PI * 2; at(add(new CylinderGeometry(1.3, 1.3, 1.2, 8).rotateX(Math.PI / 2), greyM, 'port bolt'), P.x + 36 * Math.cos(a), PZ + 36 * Math.sin(a), P.y1 + 0.9); }
       // (pass G) the eight lamps on the lip's face (they stood on the docking ramp's collar, gone); the two lowest under the deck
@@ -11833,6 +11834,10 @@ function* createGen(o, CS) {
         const V3 = (g, x, ly, z, nx = 0, ny = 1, nz = 0) => g.v(WX(P.x + x), DZ + z, WZ(Y(ly)), nx, ny, nz);
         // (pass F, the owner 12-16: "nothing should be visible past the ground") no recess, no trim, no sill: the deck's own plating runs
         // up to where the port's parts meet it, and every part of the port is clipped at the deck's plane (below, after the iris)
+        // (pass F) the tunnel's floor: behind the mouth's plane only, inside the tube's chord on the deck, a hair over the plating,
+        // near-black at the mouth and black a short way in (no sill, no trim: it ends on the mouth's plane)
+        { const hw = Math.sqrt(Math.max(0, 24 * 24 - h * h)) - 0.3, yM = P.y2 - 0.6, yK = yM - 44, tf = cv(4, 64, (q, w, hh) => { const gr = q.createLinearGradient(0, hh, 0, 0); gr.addColorStop(0, '#0C1016'); gr.addColorStop(0.3, '#030405'); gr.addColorStop(1, '#000000'); q.fillStyle = gr; q.fillRect(0, 0, w, hh); });
+          const fl = gbm((g) => { const v = (x, ly, t) => g.v(WX(P.x + x), DZ + 0.03, WZ(Y(ly)), 0, 1, 0, 0.5, t); g.quad(v(-hw, yM, 0), v(hw, yM, 0), v(hw, yK, 1), v(-hw, yK, 1)); }, new MeshBasicMaterial({ map: tf, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }), 'docking port tunnel floor'); fl.renderOrder = 2; }
         ST7B.portJoin = { h: +h.toFixed(2), mouthChord: +(2 * Math.sqrt(Math.max(0, 24 * 24 - h * h))).toFixed(1), back: E[0].toFixed(1), front: yF.toFixed(1) }; }
       at(add(new TorusGeometry(23.4, 1.4, 10, 64), goldA, 'iris ring'), P.x, PZ, P.y2 + 0.5);
       ST7B.clipPort = () => { const cp = [{ normal: new Vector3(0, 1, 0), constant: -DZ }]; scene.traverse((o) => { if (!o.isMesh) return; let pt = o.userData.part; for (let q = o.parent; !pt && q; q = q.parent) pt = q.userData && q.userData.part; if (!/^docking port|^port |^iris|docking ring/.test(pt || '')) return;
