@@ -3937,7 +3937,8 @@ function* createGen(o, CS) {
     // edge round its printed top. Seen from the tilted camera every one of them shows.
     const skirtMat = std({ color: B.skirt, roughness: 0.18, transparent: true, opacity: 0.88, emissive: new Color(B.skirt).multiplyScalar(0.4), emissiveIntensity: 0.6 });
     // (engines-1: in a soft room the scallops are a smooth wave, with no crease where each one meets the ring)
-    { const N = 12, poly = []; for (let k = 0; k < N * 64; k++) { const a = k / (N * 64) * Math.PI * 2, rr = r * (1.06 + (SOFTR(room) || room === 6 ? 0.05 * (1 + Math.cos(a * N)) : 0.1 * Math.max(0, Math.cos(a * N)))); poly.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]); }
+    if (room === 6) g.add(new Mesh(new LatheGeometry(crs([[0.92 * r, 4], [1.08 * r, 4], [1.13 * r, 4.7], [1.15 * r, 6.2], [1.13 * r, 7.7], [1.08 * r, 8.5], [0.92 * r, 8.5]], 0.25).map(([q, h]) => new Vector2(q, h)), 128), skirtMat));      // (pass F round 2: the station's skirt a smooth round ring: no flutes, no wavy edge)
+    else { const N = 12, poly = []; for (let k = 0; k < N * 64; k++) { const a = k / (N * 64) * Math.PI * 2, rr = r * (1.06 + (SOFTR(room) || room === 6 ? 0.05 * (1 + Math.cos(a * N)) : 0.1 * Math.max(0, Math.cos(a * N)))); poly.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]); }
       const sg = new GB(); prism(sg, poly, 4, 8.5, { smooth: true }); const geo = sg.geo(); geo.translate(-WX(x), 0, -WZ(y)); g.add(new Mesh(geo, skirtMat)); }
     // (pass C, note 1) the station's: the hull's vermilion enamel, a light band at the top, shading darker down to the skirt
     const bodyMat = room === 6 ? std({ map: ST7BODY, emissiveMap: ST7BODY, color: 0xFFFFFF, emissive: 0xFFFFFF, emissiveIntensity: 0.22, roughness: 0.28 }) : std({ color: 0xFFF1DE, emissive: 0xFFC27A, emissiveIntensity: 1.2, roughness: 0.25 });
@@ -11452,7 +11453,7 @@ function* createGen(o, CS) {
       [140, 151, 162, 173, 184, 195].forEach((a, k) => { const [x, ly] = q(100, a), h = hS(x, ly);
         at(add(flat(new TorusGeometry(2.6, 0.8, 8, 20)), MS.chrome, 'slope lamp bezel'), x, h + 0.5, ly);
         at(add(new SphereGeometry(2.2, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), new MeshBasicMaterial({ color: k === 3 ? 0xFFB040 : 0x58F0A0, toneMapped: false }), 'slope lamp'), x, h + 0.3, ly); });
-      const HR = [133, 141, 150, 160].map((a) => q(118, a));
+      const HR = Array.from({ length: 55 }, (_, k) => q(118, 133 + k * 0.5));      // (pass F round 2: its arc, not four points)
       gbm((g) => tube3(g, HR.map(([x, ly]) => [x, Y(ly), hS(x, ly) + 6.5]), 0.95, 8, { caps: true }), gold, 'slope handrail');
       for (const [x, ly] of [HR[0], HR[2], HR[3]]) at(add(new CylinderGeometry(0.8, 1.1, 6.5, 10), gold, 'slope handrail post'), x, hS(x, ly) + 3.25, ly); }
     // THE DAIS: two steps (vermilion 0-7 to r 76, a cream band 7-9, vermilion 9-15 to r 60), gold rims, lamps round the top step
@@ -11462,7 +11463,8 @@ function* createGen(o, CS) {
     arcLine(75.4, 7.2, 1.3); arcLine(59.4, 15.2, 1.3);
     for (let d = A0 + 12; d <= A1 - 16; d += 18) { const a = d * Math.PI / 180; at(add(new SphereGeometry(2.1, 12, 8), lampG, 'dais lamp'), px + 55 * Math.cos(a), 15.8, py + 55 * Math.sin(a)); }
     // THE SPIRAL: clear glass, gold rails (its two edges two rising lines), lamps on the outer rail
-    const sp = sweepCh(ST.SP, (i) => (i < 2 ? 22 : ST.PW / 2), 13, MS.clear, MS.clear, 'pump spiral', false, gold);
+    const SPd = crs(ST.SP.map((p, i) => [p[0], p[1], p[2], i < 2 ? 22 : ST.PW / 2]), 0.3);      // (pass F round 2: 1 apart, not 8.7 degrees a step)
+    const sp = sweepCh(SPd.map((p) => p.slice(0, 3)), (i) => SPd[i][3], 13, MS.clear, MS.clear, 'pump spiral', false, gold);
     for (let i = 3; i < sp.L.length - 2; i += 3) { const E = Math.hypot(sp.L[i][0] - px, sp.L[i][1] - Y(py)) > Math.hypot(sp.R[i][0] - px, sp.R[i][1] - Y(py)) ? sp.L : sp.R, q = E[i];
       add(new SphereGeometry(2.2, 12, 8), lampG, 'helix lamp').position.set(WX(q[0]), q[2] + 15, WZ(q[1])); }
     // THE STEM: the tank deep violet with gold ribs, gold collars at its foot, its top and the column's top; the column deep violet
@@ -11501,9 +11503,9 @@ function* createGen(o, CS) {
     // on the white deck), rolled lips with a light band along them, small gold clips over the lips every few steps
     { const aqW = rimShade(phys({ color: 0x0E8FA6, roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.1, transparent: true, opacity: 0.9, emissive: 0x05505E, emissiveIntensity: 0.35, side: DoubleSide }), 0.4);
       const lipM = phys({ color: 0x28B4C8, roughness: 0.12, clearcoat: 1, emissive: 0x0B6A7A, emissiveIntensity: 0.3 }), band = std({ color: 0xC8F6FF, roughness: 0.25, emissive: 0x6FD8EC, emissiveIntensity: 0.55 });
-      const { L, R } = sweepCh(ST.CH, 18, 10, MS.clear, aqW, 'crown chute', false, lipM);
+      const { L, R } = sweepCh(fair3(ST.CH, 1.5, 8, 0.4), 18, 10, MS.clear, aqW, 'crown chute', false, lipM);      // (pass F round 2: a spline through its points)
       for (const [E, F] of [[L, R], [R, L]]) gbm((g) => tube3(g, E.map((p, i) => { const q = F[i], d = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, u = 0.9 / d; return [p[0] + (p[0] - q[0]) * u, p[1] + (p[1] - q[1]) * u, p[2] + 11.2]; }), 0.75, 6, { caps: true }), band, 'crown chute band');
-      for (const E of [L, R]) for (let i = 2; i < E.length - 1; i += 4) { const a = E[i], b = E[i + 1], m = add(new TorusGeometry(2.5, 0.75, 6, 14), gold, 'crown chute clip'); m.position.set(WX(a[0]), a[2] + 10, WZ(a[1])); m.lookAt(WX(b[0]), b[2] + 10, WZ(b[1])); }
+      for (const E of [L, R]) for (let i = 2; i < E.length - 1; i += Math.max(4, Math.round(4 * E.length / ST.CH.length))) { const a = E[i], b = E[i + 1], m = add(new TorusGeometry(2.5, 0.75, 6, 14), gold, 'crown chute clip'); m.position.set(WX(a[0]), a[2] + 10, WZ(a[1])); m.lookAt(WX(b[0]), b[2] + 10, WZ(b[1])); }
       // its soft shadow on the deck, under the part of it over the deck, a little down and right as the room's light falls
       const P = ST.CH, sh = cv(16, 64, (g, w, h) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, 'rgba(6,30,40,0)'); gr.addColorStop(0.3, 'rgba(6,30,40,0.42)'); gr.addColorStop(0.7, 'rgba(6,30,40,0.42)'); gr.addColorStop(1, 'rgba(6,30,40,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
       const m = gbm((g) => { let k0 = -1; for (let i = 12; i < P.length; i++) { const a = P[Math.max(12, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l], o = 3 + (P[i][2] - ST.DZ) * 0.06, w = 27, c = [P[i][0] + o, P[i][1] + o];
@@ -11533,7 +11535,18 @@ function* createGen(o, CS) {
       violet: rimShade(phys({ color: 0x7A22E0, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.06, emissive: 0x3A0C78, emissiveIntensity: 0.55 }), 0.5),
       vglass: phys({ color: 0xB070FF, roughness: 0.04, transparent: true, opacity: 0.5, clearcoat: 1, depthWrite: false, side: DoubleSide, emissive: 0x8A2BE2, emissiveIntensity: 0.9 }), emerald: rimShade(phys({ color: 0x128A62, roughness: 0.3, clearcoat: 0.85, clearcoatRoughness: 0.12 }), 0.5),
       amber: phys({ color: 0xFFC060, roughness: 0.05, transparent: true, opacity: 0.42, clearcoat: 1, depthWrite: false, side: DoubleSide, emissive: 0xB86A10, emissiveIntensity: 0.35 }) };
-    const add = (geo, mat, part) => { const m = new Mesh(geo, mat); m.userData.part = part || 'station'; m.userData.organic = true; scene.add(m); return m; };
+    // (pass F round 2) a round part made with fewer sides than its size needs (a facet's sagitta over 0.1) is made again with them,
+    // if nothing was done to its geometry after it was made (its bounds still those of its parameters); part S's parts left alone
+    const roundUp = (geo, part) => { const p = geo.parameters, T = geo.type; if (!p || /hull|porthole|port|iris|clamp|jet|porch|aft hatch|badge|ride glass|array|wing|antenna|grapple/.test(part || '')) return geo;
+      const nd = (r) => Math.min(64, Math.max(8, Math.ceil(Math.PI / Math.acos(Math.max(0, 1 - 0.1 / Math.max(r, 0.1)))))), C = { TorusGeometry, CylinderGeometry, SphereGeometry, CircleGeometry, RingGeometry }[T]; if (!C) return geo;
+      const a = T === 'TorusGeometry' ? [p.radius, p.tube, Math.max(p.radialSegments, nd(p.tube)), Math.max(p.tubularSegments, Math.ceil(nd(p.radius) * p.arc / (2 * Math.PI))), p.arc]
+        : T === 'CylinderGeometry' ? [p.radiusTop, p.radiusBottom, p.height, Math.max(p.radialSegments, nd(Math.max(p.radiusTop, p.radiusBottom))), p.heightSegments, p.openEnded, p.thetaStart, p.thetaLength]
+        : T === 'SphereGeometry' ? [p.radius, Math.max(p.widthSegments, Math.ceil(nd(p.radius) * p.phiLength / (2 * Math.PI))), Math.max(p.heightSegments, Math.ceil(nd(p.radius) / 2 * p.thetaLength / Math.PI)), p.phiStart, p.phiLength, p.thetaStart, p.thetaLength]
+        : T === 'CircleGeometry' ? [p.radius, Math.max(p.segments, Math.ceil(nd(p.radius) * p.thetaLength / (2 * Math.PI))), p.thetaStart, p.thetaLength]
+        : [p.innerRadius, p.outerRadius, Math.max(p.thetaSegments, Math.ceil(nd(p.outerRadius) * p.thetaLength / (2 * Math.PI))), p.phiSegments, p.thetaStart, p.thetaLength];
+      const fresh = new C(...[...Object.values(p)]); fresh.computeBoundingBox(); geo.computeBoundingBox(); const same = fresh.boundingBox.min.distanceTo(geo.boundingBox.min) + fresh.boundingBox.max.distanceTo(geo.boundingBox.max) < 1e-3; fresh.dispose();
+      return same ? new C(...a) : geo; };
+    const add = (geo, mat, part) => { geo = roundUp(geo, part); const m = new Mesh(geo, mat); m.userData.part = part || 'station'; m.userData.organic = true; scene.add(m); return m; };
     // (pass 3) the pump's foot (its base and its mouth's apron), a blue-grey enamel near the floor's value; the gangway's deck plating
     const pumpFoot = rimShade(phys({ color: 0x3E4E70, roughness: 0.46, clearcoat: 0.3, clearcoatRoughness: 0.3, envMapIntensity: 0.4 }), 0.45);
     // (Stage B, note 6) THE GANGWAY's own pattern, in no other room: a gold Warren truss on navy, cyan running lights at its nodes
@@ -11550,7 +11563,7 @@ function* createGen(o, CS) {
     const at = (m, x, h, ly) => { m.position.set(WX(x), h, WZ(Y(ly))); return m; };
     const W = (P) => P.map(([x, ly]) => [x, Y(ly)]);
     const bar = (a, b, t) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = [-(b[1] - a[1]) / l * t, (b[0] - a[0]) / l * t]; return [[a[0] + n[0], Y(a[1]) + n[1]], [b[0] + n[0], Y(b[1]) + n[1]], [b[0] - n[0], Y(b[1]) - n[1]], [a[0] - n[0], Y(a[1]) - n[1]]]; };
-    const capsule = (x, ya, yb, r) => { const P = []; for (let k = 0; k <= 8; k++) { const a = Math.PI + k * Math.PI / 8; P.push([x + r * Math.cos(a), Y(ya) + r * Math.sin(a)]); } for (let k = 0; k <= 8; k++) { const a = k * Math.PI / 8; P.push([x + r * Math.cos(a), Y(yb) + r * Math.sin(a)]); } return P; };
+    const capsule = (x, ya, yb, r) => { const P = []; for (let k = 0; k <= 32; k++) { const a = Math.PI + k * Math.PI / 32; P.push([x + r * Math.cos(a), Y(ya) + r * Math.sin(a)]); } for (let k = 0; k <= 32; k++) { const a = k * Math.PI / 32; P.push([x + r * Math.cos(a), Y(yb) + r * Math.sin(a)]); } return P; };
     // a channel swept along a path of [x, room y, z]: its bed, its two walls wh high (hw either side, a number or by point),
     // (skirt) its sides down to the floor, (rails) a rolled rail along each wall's top
     const sweepCh = (P, hw, wh, bedMat, wallMat, part, skirt, railMat, uvb, clip) => { const N = P.length, nrm = (i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
@@ -11567,7 +11580,7 @@ function* createGen(o, CS) {
       return { L, R }; };
     const dens = (P, st) => { const o = [P[0]]; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / st)); for (let k = 1; k <= n; k++) o.push(a.map((v, j) => v + (b[j] - v) * k / n)); } return o; };
     // THE DECK (floor 1, DZ high): its plating (station-deck.jpg, S U N and J E T lettered), its face in navy enamel down to the floor
-    const FSF = fair3(ST.FRONT.map(([x, ly]) => [x, ly, 0]), 2, 40, 0.3).map(([x, ly]) => [x, ly]);      // (pass F: the lip as one fair curve)
+    const FSF = fair3(ST.FRONT.map(([x, ly]) => [x, ly, 0]), 2, 40, 0.15).map(([x, ly]) => [x, ly]);      // (pass F: the lip as one fair curve)
     { const top = new GB(), side = new GB(); prism(top, W(FSF.concat([[560, 0], [40, 0]])), 0, DZ, { uvBox: [40, y0, 520, 411], sideGB: side }); add(top.geo(), MS.deck, 'station deck'); add(side.geo(), MS.face, 'station deck face');
       // (pass 3) its lip: a moulded white enamel edge, rounded, and amber lamps along the face under it every 34
       // (pass C, note 8) cut where the gangway's top end crosses it (its plate and rails, x 496 to the wall): the ramp opens into the deck
@@ -11576,7 +11589,7 @@ function* createGen(o, CS) {
       // the pump's arc to the gangway, a catwalk railing on the lip's own line (inside its wall's reach: no ball meets it): a chrome
       // handrail and a mid-rail on evenly spaced stanchions, each on a steel flange, ending in capped posts (the left one where the
       // gangway's left rail ends, its mid-rail at that rail's height, so the two read as one line)
-      const GWE = SIM.ST7W.gwEdges, gLt = GWE[0][GWE[0].length - 1], FS = FSF.filter(([x]) => x < gLt[0] - 0.5).concat([[gLt[0], ST.frontY(gLt[0])]]);
+      const GWE = SIM.ST7W.gwEdges, gLt = GWE[0][GWE[0].length - 1], FS = FSF.filter(([x]) => x < gLt[0]);
       const sweepProf = (P, prof, mat, part) => gbm((g) => { const N = P.length, rows = []; g.c = [{ k: 'sweep', P: P.map((p) => [p[0], 0, p[1]]) }];
         P.forEach((p, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l];
           rows.push(prof.map(([o, z, no, nz]) => g.v(WX(p[0] + n[0] * o), z, WZ(Y(p[1] + n[1] * o)), n[0] * no, nz, n[1] * no))); });
@@ -11765,7 +11778,7 @@ function* createGen(o, CS) {
         // ride the walls' rise; the wire ends where the rise begins, on a post)
         const offH = (E, F, k, dz) => off(E, F, k, 0).map((p, i) => [p[0], p[1], p[2] + WH7(i) - 10 + dz]), NW = DP.findIndex((_, i) => RT7(i) > 0);
         for (const [E, F] of [[L, R], [R, L]]) { gbm((g) => tube3(g, off(E, F, -2.6, 2.6).slice(0, NW + 1), 2.8, 8, { caps: true }), cob, 'docking ramp cove');
-          gbm((g) => tube3(g, offH(E, F, -1.6, 10.4), 2.2, 10, { caps: true }), cob, 'docking ramp wall top');
+          gbm((g) => tube3(g, fair3(offH(E, F, -1.6, 10.4), 1, 20, 0.15), 2.2, 16, { caps: true }), cob, 'docking ramp wall top');      // (pass F round 2: faired through the rise)
           const W8 = offH(E, F, -1.6, 19.5).slice(0, NW); gbm((g) => tube3(g, W8, 0.85, 8, { caps: true }), MS.chrome, 'docking ramp wire'); if (W8.length % 3 !== 1) { const p = W8[W8.length - 1]; at(add(new CylinderGeometry(0.7, 0.7, 7, 8), MS.chrome, 'docking ramp post'), p[0], p[2] - 4.3, p[1] - y0); }
           for (let i = 0; i < W8.length; i += 3) { const p = W8[i]; at(add(new CylinderGeometry(0.7, 0.7, 7, 8), MS.chrome, 'docking ramp post'), p[0], p[2] - 4.3, p[1] - y0); } }
         { const a = L[0], b = R[0], l = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, nx = -uy, ny = ux, m = (k) => [a[0] + ux * k + nx * 0, a[1] + uy * k + ny * 0];
@@ -11941,7 +11954,7 @@ function* createGen(o, CS) {
     // THE CAPSULE'S WAY UP: its orbit lane runs on as one piece (the orbit's blue, its orange rails) from the capsule's top, under
     // room 7's left plate, to the way-in lid; chevrons along it lit once the gate is open. THE GATE across it at the capsule's top:
     // a striped barrier, three red-and-white bars on two posts, and a red lamp on its post (green open, the bars gone)
-    { const c0 = SIM.ROOMS[5].y0, G7 = ST.gate, cy = 1000 + G7.y, RT = dens([[70, cy + 30, 0.25], [70, 1000, 0.25], [74, 960, 0.25], [86, 900, 0.25], [102, 852, 0.25], [114, 818, 0.25], [118, 806, 0.25]], 5);
+    { const c0 = SIM.ROOMS[5].y0, G7 = ST.gate, cy = 1000 + G7.y, RT = crs([[70, cy + 30, 0.25], [70, 1000, 0.25], [74, 960, 0.25], [86, 900, 0.25], [102, 852, 0.25], [114, 818, 0.25], [118, 806, 0.25]], 1.5);      // (pass F round 2: a spline)
       sweepCh(RT, 21, 5, MS.orbit, MS.rail, 'way up', false, null);
       ST7GATE.cm = new MeshBasicMaterial({ color: 0x1A4A30, toneMapped: false });
       for (let k = 2; k < RT.length - 2; k += 5) { const a = RT[k - 1], b = RT[k + 1], ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
