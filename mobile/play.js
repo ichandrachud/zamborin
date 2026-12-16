@@ -943,6 +943,101 @@
          minGap       closest any two spares come, in canvas px
          helpGap      closest any spare comes to the "?" hit box (negative = on it)
          offShelf     spares reaching outside the shelf or the canvas */
+    /* Does the sculpture, AS DRAWN, foul itself at rest? Rebuilt line for line
+       from drawSculpture: each rod is the arc it is drawn as, each string ends
+       where it is drawn to end, each hung shape is its real outline at its real
+       size. A shape may touch only its own string. Clearances are in px: 0 or
+       less is a foul, and depth says how far the other thing goes into it. */
+    restFit() {
+      const s = scene();
+      const liftOf = {};
+      for (const r of s.rods) {
+        const span = Math.hypot(r.rx - r.lx, r.ry - r.ly), dx = r.rx - r.lx;
+        const t = Math.abs(dx) < 0.001 ? 0.5 : (r.x - r.lx) / dx;
+        liftOf[r.node.id] = 2 * (1 - t) * t * span * 0.11;
+      }
+      const kidLift = (n) => (n && !n.hook && liftOf[n.id]) || 0;
+      const lines = [{ a: [anchorX, 6], b: [anchorX, anchorY - (s.rods.length ? liftOf[s.rods[0].node.id] : 0)], kind: 'string', own: null }];
+      for (const r of s.rods) {
+        const span = Math.hypot(r.rx - r.lx, r.ry - r.ly);
+        const mx = (r.lx + r.rx) / 2, my = (r.ly + r.ry) / 2 - span * 0.11;
+        let prev = [r.lx, r.ly];
+        for (let k = 1; k <= 24; k++) {
+          const t = k / 24, u = 1 - t;
+          const q = [u * u * r.lx + 2 * u * t * mx + t * t * r.rx, u * u * r.ly + 2 * u * t * my + t * t * r.ry];
+          lines.push({ a: prev, b: q, kind: 'rod', own: null }); prev = q;
+        }
+        lines.push({ a: [r.lx, r.ly], b: [r.lx, r.ly + r.node.dropL * unit - kidLift(r.node.left)], kind: 'string', own: r.node.left.hook ? r.node.left.id : null });
+        lines.push({ a: [r.rx, r.ry], b: [r.rx, r.ry + r.node.dropR * unit - kidLift(r.node.right)], kind: 'string', own: r.node.right.hook ? r.node.right.id : null });
+      }
+      const shapes = board.hooks.filter(id => on[id] != null).map((id) => {
+        const i = on[id], w = board.shapes[i], k = shapeK(i, w), p = s.hooks[id];
+        const cy = p.y + shapeDrop(i, w);
+        return { id, i, w, pts: shapeOf(i).pts.map(([x, y]) => [p.x + x * k, cy + y * k]) };
+      });
+      const inside = (q, pts) => {
+        let c = false;
+        for (let a = 0, b = pts.length - 1; a < pts.length; b = a++) {
+          const [xa, ya] = pts[a], [xb, yb] = pts[b];
+          if ((ya > q[1]) !== (yb > q[1]) && q[0] < (xb - xa) * (q[1] - ya) / (yb - ya) + xa) c = !c;
+        }
+        return c;
+      };
+      const segD = (q, a, b) => {
+        const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / L));
+        return Math.hypot(q[0] - a[0] - t * dx, q[1] - a[1] - t * dy);
+      };
+      const polyD = (q, pts) => { let m = Infinity; for (let a = 0, b = pts.length - 1; a < pts.length; b = a++) m = Math.min(m, segD(q, pts[a], pts[b])); return m; };
+      const cross = (a, b, c, d) => {
+        const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+        return (o(a, b, c) > 0) !== (o(a, b, d) > 0) && (o(c, d, a) > 0) !== (o(c, d, b) > 0);
+      };
+      // clearance between a shape and a line, and how deep the line runs into it
+      const lineGap = (P, L) => {
+        let depth = 0;
+        for (let k = 0; k <= 20; k++) {
+          const q = [L.a[0] + (L.b[0] - L.a[0]) * k / 20, L.a[1] + (L.b[1] - L.a[1]) * k / 20];
+          if (inside(q, P.pts)) depth = Math.max(depth, polyD(q, P.pts));
+        }
+        if (depth > 0) return -depth;
+        let m = Infinity;
+        for (let a = 0, b = P.pts.length - 1; a < P.pts.length; b = a++) {
+          if (cross(P.pts[a], P.pts[b], L.a, L.b)) return 0;
+          m = Math.min(m, segD(P.pts[a], L.a, L.b));
+        }
+        return Math.min(m, polyD(L.a, P.pts), polyD(L.b, P.pts));
+      };
+      const shapeGap = (A, B) => {
+        let depth = 0;
+        for (const q of A.pts) if (inside(q, B.pts)) depth = Math.max(depth, polyD(q, B.pts));
+        for (const q of B.pts) if (inside(q, A.pts)) depth = Math.max(depth, polyD(q, A.pts));
+        if (depth > 0) return -depth;
+        let m = Infinity;
+        for (const q of A.pts) m = Math.min(m, polyD(q, B.pts));
+        return m;
+      };
+      const fouls = [];
+      let minClear = Infinity;
+      for (const P of shapes) {
+        let worstRod = Infinity, worstString = Infinity;
+        for (const L of lines) {
+          if (L.own === P.id) continue;
+          const g = lineGap(P, L);
+          if (L.kind === 'rod') worstRod = Math.min(worstRod, g); else worstString = Math.min(worstString, g);
+        }
+        if (worstRod <= 0) fouls.push({ shape: P.i, w: P.w, with: 'rod', depth: +(-worstRod).toFixed(1) });
+        if (worstString <= 0) fouls.push({ shape: P.i, w: P.w, with: 'string', depth: +(-worstString).toFixed(1) });
+        minClear = Math.min(minClear, worstRod, worstString);
+      }
+      for (let a = 0; a < shapes.length; a++)
+        for (let b = a + 1; b < shapes.length; b++) {
+          const g = shapeGap(shapes[a], shapes[b]);
+          if (g <= 0) fouls.push({ shape: shapes[a].i, w: shapes[a].w, with: 'shape ' + shapes[b].i, depth: +(-g).toFixed(1) });
+          minClear = Math.min(minClear, g);
+        }
+      return { level, LW, LH, unit: +unit.toFixed(2), hung: shapes.length, fouls, minClear: +minClear.toFixed(1) };
+    },
     trayFit() {
       render(0);
       const polys = Object.keys(trayAt).map((key) => {
