@@ -11794,8 +11794,12 @@ function* createGen(o, CS) {
     // THE DOCKING PORT, a deep round port: the adapter out of the module (r 35), a thick ring (r 42.5, gold-anodised at both edges,
     // twelve bolts on its face), the neck (r 31) in three segments, its middle one gold, its lip turned in to the iris with a lit
     // rim round it; dark inside. The iris, its eight lamps and the docking ramp's collar as before
-    { const P = ST.port, PZ = P.z + ST7B.pz, PR = [[33.6, 100], [33.6, 102.6], [31.2, 104.6], [31.2, 111.2], [32.2, 112.2], [32.2, 116.8], [31.2, 117.8],
-        [31.2, 124.6], [33.6, 125.8], [33.6, 128.4], [32.2, 129.6], [27, 129.8], [24.6, 128.4], [23.8, 126]];
+    // (owner notes 3, 2: "make all the rings in one plane". The mouth's front is ONE flat face, upright to the deck, at FY: the
+    // tube's lip, the lit cream rim, the gold ring and the pink edge all have their fronts on it, so the deck cuts them on one
+    // straight line and the tunnel's floor ends on that line. The tube, the docking ring, the latches and the lamps behind or on it)
+    { const P = ST.port, PZ = P.z + ST7B.pz, FY = P.y2 + 1, PR = [[33.6, 100], [33.6, 102.6], [31.2, 104.6], [31.2, 111.2], [32.2, 112.2], [32.2, 116.8], [31.2, 117.8],
+        [31.2, 124.6], [33.6, 125.8], [33.6, FY - 0.5], [33.1, FY], [25.4, FY], [25.4, FY - 0.7]];      // (its front the face: r 25.4-33.1 flat on FY)
+      ST7B.portFY = FY;
       const geo = new LatheGeometry(PR.map(([r, h]) => new Vector2(r, h)), 96).rotateX(Math.PI / 2), pn = geo.attributes.normal, uv = geo.attributes.uv, cl = [];
       for (let i = 0; i < pn.count; i++) { const c = tone([pn.getX(i), pn.getY(i), pn.getZ(i)], 1); cl.push(c[0], c[1], c[2]); uv.setXY(i, uv.getX(i) * 2.1, uv.getY(i) * 0.85); }
       geo.setAttribute('color', new Float32BufferAttribute(cl, 3)); at(add(geo, hullM, 'docking port'), P.x, PZ, 0);
@@ -11808,11 +11812,11 @@ function* createGen(o, CS) {
         at(add(new CylinderGeometry(34.2, 34.2, 19, 64, 1, true).rotateX(Math.PI / 2), std({ color: 0x2A2E35, roughness: 0.9, side: DoubleSide }), 'docking port ring seam'), P.x, PZ, 93.5); }
       for (const [r, ly, tb] of [[42.6, 89, 0.9], [42.6, 99.5, 0.9], [32.4, 114.5, 2.4]]) at(add(new TorusGeometry(r, tb, 10, 96), goldA, 'docking port gold'), P.x, PZ, ly);
       // (pass F, the port open: a tunnel, not a ring on the floor) its throat dark and matte, running back from the lip into the module
-      at(add(new CylinderGeometry(24, 24, 48, 64, 1, true).rotateX(Math.PI / 2), std({ color: 0x07090C, roughness: 1, metalness: 0, side: DoubleSide }), 'docking port inside'), P.x, PZ, P.y2 - 1 - 24);
-      at(add(new TorusGeometry(32.6, 0.75, 8, 128), new MeshBasicMaterial({ color: 0xFFD08A, toneMapped: false }), 'docking port lit rim'), P.x, PZ, 129.4);
+      at(add(new CylinderGeometry(24, 24, 48, 64, 1, true).rotateX(Math.PI / 2), std({ color: 0x07090C, roughness: 1, metalness: 0, side: DoubleSide }), 'docking port inside'), P.x, PZ, FY - 3 - 24);
+      at(add(new RingGeometry(31.9, 32.7, 128), new MeshBasicMaterial({ color: 0xFFD08A, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), 'docking port lit rim'), P.x, PZ, FY + 0.01);      // (inlaid in the face, not a torus standing off it)
       for (let k = 0; k < 12; k++) { const a = (k + 0.5) / 12 * Math.PI * 2; at(add(new CylinderGeometry(1.3, 1.3, 1.2, 8).rotateX(Math.PI / 2), greyM, 'port bolt'), P.x + 36 * Math.cos(a), PZ + 36 * Math.sin(a), P.y1 + 0.9); }
       // (pass G) the eight lamps on the lip's face (they stood on the docking ramp's collar, gone); the two lowest under the deck
-      ST7B.portL = Array.from({ length: 8 }, (_, k) => { const a = (k + 0.5) / 8 * Math.PI * 2, lm = new MeshBasicMaterial({ color: 0x1A2A3A, toneMapped: false }); at(add(new SphereGeometry(1.5, 12, 8), lm, 'port lamp'), P.x + 29.6 * Math.cos(a), PZ + 29.6 * Math.sin(a), P.y2 + 0.2); return lm; });
+      ST7B.portL = Array.from({ length: 8 }, (_, k) => { const a = (k + 0.5) / 8 * Math.PI * 2, lm = new MeshBasicMaterial({ color: 0x1A2A3A, toneMapped: false }); at(add(new SphereGeometry(1.5, 12, 8).scale(1, 1, 0.4), lm, 'port lamp'), P.x + 28.6 * Math.cos(a), PZ + 28.6 * Math.sin(a), FY); return lm; });      // (lenses set in the face)
       // (pass G) WHERE THE SUNK PORT MEETS THE DECK. The deck's plane cuts every part of it; its footprint on the deck (each part's
       // half-width where the plane cuts its round section, sqrt(r^2 - h^2), h = the axis over the deck) grown 1.4 all round, its
       // inside corners eased: inside that line a dark recess (the tube going on down, and the mouth's own floor), round it a gold
@@ -11820,9 +11824,9 @@ function* createGen(o, CS) {
       { const h = PZ - DZ, lerpR = (Q, y) => { let r = 0; for (let i = 0; i < Q.length - 1; i++) { const [ra, ya] = Q[i], [rb, yb] = Q[i + 1], lo = Math.min(ya, yb), hi = Math.max(ya, yb); if (y < lo || y > hi) continue; r = Math.max(r, hi - lo < 1e-6 ? Math.max(ra, rb) : ra + (rb - ra) * (y - ya) / (yb - ya)); } return r; };
         const tor = (R, t, y0, y) => (Math.abs(y - y0) <= t ? R + Math.sqrt(t * t - (y - y0) ** 2) : 0);
         const RP0 = [[34, 84.2], [41.4, 85.4], [42.6, 88], [42.6, 99.5], [41.2, 101.6], [38, 102.5], [34, 102.6]];
-        const rAt = (y) => Math.max(lerpR(PR, y), lerpR(RP0, y), tor(42.6, 0.9, 89, y), tor(42.6, 0.9, 99.5, y), tor(32.4, 2.4, 114.5, y), tor(23.4, 1.4, P.y2 + 0.5, y), y >= P.y2 + 0.8 && y <= P.y2 + 0.9 ? 22 : 0);
+        const rAt = (y) => Math.max(lerpR(PR, y), lerpR(RP0, y), tor(42.6, 0.9, 89, y), tor(42.6, 0.9, 99.5, y), tor(32.4, 2.4, 114.5, y), y >= FY - 3 && y <= FY ? 25.4 : 0);
         const hwAt = (y) => { const r = rAt(y); return r > h ? Math.sqrt(r * r - h * h) : 0; };
-        const yB = 84, yF = P.y2 + 0.5 + 1.4, d = 1.4, st = 0.25, YS = []; for (let y = yB; y <= yF + 1e-6; y += st) YS.push(y);
+        const yB = 84, yF = FY, d = 1.4, st = 0.25, YS = []; for (let y = yB; y <= yF + 1e-6; y += st) YS.push(y);
         const D = YS.map((y) => { let m = 0; for (let t = -d; t <= d + 1e-6; t += st) { const q = hwAt(y + t); if (q > 0) m = Math.max(m, q + Math.sqrt(Math.max(0, d * d - t * t))); } return m; });
         const E = D.map((v, i) => { let a = 0, n = 0; for (let j = Math.max(0, i - 8); j <= Math.min(D.length - 1, i + 8); j++) { a += D[j]; n++; } return Math.max(v, a / n); });
         // the line, right side back to front, round the front corner (radius d), across the mouth's foot, and back down the left
@@ -11836,10 +11840,12 @@ function* createGen(o, CS) {
         // up to where the port's parts meet it, and every part of the port is clipped at the deck's plane (below, after the iris)
         // (pass F) the tunnel's floor: behind the mouth's plane only, inside the tube's chord on the deck, a hair over the plating,
         // near-black at the mouth and black a short way in (no sill, no trim: it ends on the mouth's plane)
-        { const hw = Math.sqrt(Math.max(0, 24 * 24 - h * h)) - 0.3, yM = P.y2 - 0.6, yK = yM - 44, tf = cv(4, 64, (q, w, hh) => { const gr = q.createLinearGradient(0, hh, 0, 0); gr.addColorStop(0, '#0C1016'); gr.addColorStop(0.3, '#030405'); gr.addColorStop(1, '#000000'); q.fillStyle = gr; q.fillRect(0, 0, w, hh); });
+        { const hw = Math.sqrt(Math.max(0, 24 * 24 - h * h)) - 0.3, yM = FY, yK = yM - 44, tf = cv(4, 64, (q, w, hh) => { const gr = q.createLinearGradient(0, hh, 0, 0); gr.addColorStop(0, '#0C1016'); gr.addColorStop(0.3, '#030405'); gr.addColorStop(1, '#000000'); q.fillStyle = gr; q.fillRect(0, 0, w, hh); });
           const fl = gbm((g) => { const v = (x, ly, t) => g.v(WX(P.x + x), DZ + 0.03, WZ(Y(ly)), 0, 1, 0, 0.5, t); g.quad(v(-hw, yM, 0), v(hw, yM, 0), v(hw, yK, 1), v(-hw, yK, 1)); }, new MeshBasicMaterial({ map: tf, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }), 'docking port tunnel floor'); fl.renderOrder = 2; }
         ST7B.portJoin = { h: +h.toFixed(2), mouthChord: +(2 * Math.sqrt(Math.max(0, 24 * 24 - h * h))).toFixed(1), back: E[0].toFixed(1), front: yF.toFixed(1) }; }
-      at(add(new TorusGeometry(23.4, 1.4, 10, 64), goldA, 'iris ring'), P.x, PZ, P.y2 + 0.5);
+      // the gold ring round the mouth, its front on the face (r 23.5-24.9), bevelled back at both edges, its inside running back
+      // into the throat (a lathe: back to front outside, across, front to back inside, so each face's normal looks out)
+      at(add(new LatheGeometry([[25.4, FY - 0.7], [24.9, FY], [23.5, FY], [23, FY - 0.7], [23, FY - 3]].map(([r, h]) => new Vector2(r, h)), 128).rotateX(Math.PI / 2), goldA, 'iris ring'), P.x, PZ, 0);
       ST7B.clipPort = () => { const cp = [{ normal: new Vector3(0, 1, 0), constant: -DZ }]; scene.traverse((o) => { if (!o.isMesh) return; let pt = o.userData.part; for (let q = o.parent; !pt && q; q = q.parent) pt = q.userData && q.userData.part; if (!/^docking port|^port |^iris|docking ring/.test(pt || '')) return;
         const cl = (m) => { const c = m.clone(); c.clippingPlanes = cp; c.clipShadows = true; return c; }; o.material = Array.isArray(o.material) ? o.material.map(cl) : cl(o.material); }); };      // (pass F: nothing of the port below the deck, open or shut, from any camera)
       // (pass G) open, the iris is drawn back into its ring: a lit magenta edge on it, the tunnel dark behind (was a magenta disc
@@ -11853,7 +11859,7 @@ function* createGen(o, CS) {
         for (let k = 0; k < 8; k++) for (const [o, col, lw] of [[0, 'rgba(22,26,34,0.85)', 3], [2.2, 'rgba(236,240,246,0.45)', 1.4]]) { g.beginPath(); for (let r = 6; r <= c * 1.05; r += 4) { const q = sp(k, r), a = k * Math.PI / 4 + 1.15 * (r / c); g.lineTo(q[0] - o * Math.sin(a), q[1] + o * Math.cos(a)); } g.strokeStyle = col; g.lineWidth = lw; g.stroke(); }
         const hub = g.createRadialGradient(c, c, 0, c, c, 14); hub.addColorStop(0, '#2A2F37'); hub.addColorStop(1, 'rgba(42,47,55,0)'); g.fillStyle = hub; g.fillRect(c - 14, c - 14, 28, 28); });
       const irisM = std({ map: irisT, roughness: 0.38, metalness: 0.55, envMapIntensity: 0.6 }), cut = Math.acos(Math.min(1, (PZ - DZ - 1) / 20.8));
-      ST7B.iris = [at(add(new CircleGeometry(22, 64), irisM, 'iris'), P.x, PZ, P.y2 + 0.8), at(add(new RingGeometry(20.8, 23, 64, 1, -Math.PI / 2 + cut, 2 * Math.PI - 2 * cut), MS.magenta, 'iris open'), P.x, PZ, P.y2 + 0.9)];      // (shut, open: shown in turn, never a material swapped)
+      ST7B.iris = [at(add(new CircleGeometry(23, 64), irisM, 'iris'), P.x, PZ, FY - 0.05), at(add(new RingGeometry(20.8, 23, 64, 1, -Math.PI / 2 + cut, 2 * Math.PI - 2 * cut), MS.magenta, 'iris open'), P.x, PZ, FY + 0.01)];      // (shut, open: shown in turn, never a material swapped)
       ST7B.iris[1].visible = IRIS_OPEN;
       // THE 4 CLAMPS as mechanical latches round the neck's upper half (CAPTURE: one closes per latch hit; st7Update moves them as
       // before): a grey foot on the ring, a gold hinge, a white arm, a gold knuckle, a grey jaw hooked forward, a status lamp on the
