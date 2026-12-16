@@ -92,7 +92,7 @@ FLOOR_ART[4] = '45aa57cb';      // (the tanks rebuild: rebuild/tanks-tools/floor
 // (the capsule's: room 5)
 FLOOR_ART[5] = '8190de5d';
 // (the station's: room 7, built only on ?start=station; composited from the station art set, room7-restart/build1)
-FLOOR_ART[6] = '47e8ed83';      // (Stage B: the night floor, build3/art/stageb_art.py)      // (pass 2: painted in Figma, gpt-image-2.5-flare, its areas moved to the parts: build2/art/floor7.py)
+FLOOR_ART[6] = 'fa3b47ff';      // (Stage B: the night floor, build3/art/stageb_art.py)      // (pass 2: painted in Figma, gpt-image-2.5-flare, its areas moved to the parts: build2/art/floor7.py)
 // (the size every drawn floor is exported at: the painted floors' canvas, so it is laid on with no resampling)
 // (the capsule's floor under the station, floor-capsule-st.jpg: its own version; pass 2 repainted its top, build2/art/captop7.py)
 const FLOOR_CST = '4abacb5f';      // (pass B2: the ghost hatch painted out, build3/art/stageb2_art.py)
@@ -9998,9 +9998,9 @@ function* createGen(o, CS) {
       const x0 = L.align === 'right' ? L.x - w : L.align === 'left' ? L.x : L.x - w / 2, y0 = L.y - GY0 - h / 2;
       L.box = [x0 - 3, y0 - 2.6, w + 6, h + 5.2];
       g.setTransform(k, 0, 0, k, 0, 0);
-      g.save(); g.shadowColor = 'rgba(7,10,19,0.7)'; g.shadowBlur = 2.5 * k; g.fillStyle = BAND; g.beginPath(); g.roundRect(...L.box, 2.6); g.fill(); g.restore();
+      if (!L.noBand) { g.save(); g.shadowColor = 'rgba(7,10,19,0.7)'; g.shadowBlur = 2.5 * k; g.fillStyle = BAND; g.beginPath(); g.roundRect(...L.box, 2.6); g.fill(); g.restore(); }      // (pass D2: a word printed on a plate needs no band of its own)
       if (NOWORDS) return;
-      g.fillStyle = INK;
+      g.fillStyle = L.ink || INK;
       lines.forEach((t, i) => textAt(g, t, (L.align === 'right' ? L.x - ws[i] : L.align === 'left' ? L.x : L.x - ws[i] / 2), y0 + L.cap / 2 + i * lh, L.cap));
     }
     function paint() {
@@ -11296,13 +11296,15 @@ function* createGen(o, CS) {
     { const st = S.hard || E >= 0 ? 2 : S.dock === 'run' || S.dock === 'call' || S.dock === 'lit' ? 1 : 0, n = ST7B.seals.length;
       ST7B.seals.forEach((L, k) => { const on = st === 2 ? true : st === 1 ? ((k + Math.floor(t * 8)) % 3 !== 0) : ((k + Math.floor(t * 2)) % n < n / 2); L.forEach((m, j) => { m.visible = on && j === st; }); }); }
     ST7B.lamps.forEach(([x, lm, off]) => { const on = E >= 0 && E > 2 + (x - 70) / 460 * 3; lm.color.setHex(on ? 0xFFE7A0 : off); });
+    if (ST7B.houseL && ST7B.houseL.length) { const left = S.dock === 'run' ? Math.max(0, S.until - w.t) : 0, n = Math.ceil(left / 10);
+      ST7B.houseL.forEach((L, i) => { const k = i % 6; L.set(E >= 0 ? 0.35 + 0.65 * Math.max(0, Math.sin(t * 7 - k * 0.9)) : S.dock === 'run' ? (k < n - 1 ? 1 : k === n - 1 ? (left - 10 * (n - 1) < 5 ? 0.5 + 0.5 * Math.sin(t * 9) : 1) : 0) : 0); }); }
     ST7B.wings.forEach(({ piv, sd }) => { piv.visible = E >= 0; if (E >= 0) { const u = Math.min(1, Math.max(0, (E - 3) / 4)), k = u * u * (3 - 2 * u); piv.rotation.z = sd * -1.45 * (1 - k); } });
   }
   // the station's six shots: name, [x, ly, dx, dy] (the arrow's head 16 short of x, ly, pointing dx, dy up the shot), colour.
   // (pass D, note 4c) the LATCHES' arrow square to the four latches (their row's middle 434, 366), its head 24 in front of them
   const ST7SHOTS = (ST) => [['PUMP', ST.arrows[0], '#FFB238', 0], ['AIRLOCK', [312, 528, 0, -1], '#46E08A', 0], ['GANGWAY', [397, 617, 0.576, -0.818], '#5FE3FF', 0],
     ['LATCHES', [434 + 0.296 * 8, 366 + 0.955 * 8, -0.296, -0.955], '#FF6A3C', 0], ['VALVES', [153, 602, -0.551, -0.834], '#FF4E6A', 0], ['VENT', [97, 719, -0.619, -0.786], '#B88CFF', 0]];
-  function buildStationIns({ add, label, G }) {
+  function buildStationIns({ add, label, G, STRIPS }) {
     const ST = SIM.ST7, y0 = SIM.ROOMS[6].y0;
     // (pass 2) every shot's named arrow insert, the game's own (as the capsule's ORBIT): its head 12 in front of the shot's mouth,
     // pointing up the shot; the valves' and the vent's on the lines from the flippers that make them
@@ -11323,12 +11325,25 @@ function* createGen(o, CS) {
     // lamps in a column beside the arrow, more split either side; dark until lit, breathing while the shot is next
     const VIDS = ((SIM.BANKS || []).find((b) => b.key === 'valve7') || { ids: [] }).ids;
     const ROWS = [[3, 1, 'S U N'], [6, 0, 'DOCK'], [3, -1, 'J E T'], [4, 0, 'LATCHED'], [3, -1, 'OPEN'], [4, 0, 'AIR']];
-    G.rows = SHOTS.map(([name, [x, ly, dx, dy], col], k) => { const [n, sd, word] = ROWS[k], px = -dy, py = dx, [ox, oy] = name === 'PUMP' ? [-26, -6] : [0, 0];
-      label(word, x - dx * 59 + ox, y0 + ly - dy * 59 + oy, 3.6, 'center');
-      return Array.from({ length: n }, (_, j) => { const two = n > 3, side = two ? (j < n / 2 ? -1 : 1) : sd, i = two ? j % Math.ceil(n / 2) : j, o = 14 + 12 * i;
-        return add({ shape: 'dot', x: x - dx * o + px * side * 17, y: y0 + ly - dy * o + py * side * 17, r: 5, col: k === 1 ? ST.ROOMC[j] : col, light: 24, key: 'st7 row', rest: 0.08 }); }); });
+    // (pass D2, 2 and 3) not scattered dots: ONE DESIGNED INSERT GROUP A SHOT, by its arrow. A printed plate (the room's dark strip,
+    // STRIPS: a soft shadow, its edges made of value), the shot's NAME on it in the shot's colour at the capsule's DOCKING PORT size
+    // (cap 6.4), its lamps in one straight row of equal lenses at the capsule's insert size (r 6.2), and under them what they count
+    // at the capsule's EXTRA BALL size (cap 5.4). The three on the left (PUMP, VALVES, VENT) stand in one column, right edges at 228,
+    // clear of the medallion; AIRLOCK under its arrow; GANGWAY behind its arrow's tail; LATCHES under its arrow, clear of the gangway
+    const PL = [[199, 590, 58, 15], [312, 582, 86, 13], [406, 684, 62, 15], [412, 432, 66, 14], [199, 652, 58, 15], [196, 714, 64, 14]];
+    const tint = (hex) => '#' + new Color(hex).lerp(new Color('#FFFFFF'), 0.25).getHexString();
+    G.rows = SHOTS.map(([name, , col], k) => { const [n, , word] = ROWS[k], [cx, cy, pw, sp] = PL[k], ph = 38.2, top = cy - ph / 2;
+      STRIPS.push({ box: [cx - pw / 2, y0 + top, pw, ph], items: [] });
+      label(name, cx, y0 + top + 6.7, 6.4, 'center', { ink: tint(col), noBand: true });
+      label(word, cx, y0 + top + ph - 6.2, 5.4, 'center', { noBand: true });
+      return Array.from({ length: n }, (_, j) => add({ shape: 'dot', x: cx + (j - (n - 1) / 2) * sp, y: y0 + top + 19.6, r: 6.2, col: k === 1 ? ST.ROOMC[j] : col, light: 26, key: 'st7 row', rest: 0.08 })); });
     // (h) a lamp in each kicker's triangle, flashing when it kicks
-    G.kick = [[150, 790], [450, 790]].map(([x, ly], k) => add({ shape: 'tri', x, y: y0 + ly, ang: k ? Math.PI * 0.85 : Math.PI * 0.15, sz: 7, col: '#FFB238', light: 24, key: 'st7 kick', rest: 0.1 }));
+    // (pass D2, 5: that lamp lay under the kickback lip and could not be seen) PRINTED ARROW INSERTS in front of each kicker's face,
+    // two chevron inserts pointing the way it kicks (square to its face, (0.908, -0.419) on the left), flashing when it kicks; a small
+    // stencil (RCS 1 / RCS 2: the station's reaction-control thrusters) beside them
+    G.kick = [0, 1].flatMap((k) => { const sd = k ? -1 : 1, nx = 0.908 * sd, ny = -0.419, mx = k ? 442 : 158, my = 777;
+      label(k ? 'RCS 2' : 'RCS 1', mx + nx * 22 + (k ? -10 : 10), y0 + my - ny * 22 + 14, 4.2, 'center', { noBand: true });
+      return [15, 27].map((o) => add({ shape: 'chev', x: mx + nx * o, y: y0 + my + ny * o, ang: Math.atan2(ny, nx), sz: 7, col: '#FFB238', light: 26, key: 'st7 kick', rest: 0.1 })); });      // (chevrons: a near-equilateral triangle turned 25 degrees read as pointing down)
     // (b) the airlock's hatch plate's lamps (the painted ones made real): lit once the tank's badge is, chasing while the airlock
     // is the shot in the docking
     G.lock = [[267.5, 452], [267.5, 472], [267.5, 492], [357.5, 452], [357.5, 472], [357.5, 492], [287, 508], [312.5, 508], [338, 508]].map(([x, ly]) => add({ shape: 'dot', x, y: y0 + ly, r: 3.2, col: '#46E08A', light: 18, key: 'st7 lock', rest: 0.08 }));
@@ -11344,7 +11359,7 @@ function* createGen(o, CS) {
       if (S) { const want = (k) => nx.includes(k), br = 0.3 + 0.3 * Math.sin(t * 6), o2 = w.g.o2 != null ? w.g.o2 / SIM.K.O2_MAX : 1;
         const st = [(j) => S.sun[j], (j) => S.badge[j], (j) => S.jet[j], (j) => (S.dock === 'run' ? j < S.clamps : S.dock === 'aboard' || S.latch[j]), (j) => w.drops && w.drops[VIDS[j]], (j) => o2 > (j + 0.5) / 4];
         G.rows.forEach((R, k) => R.forEach((o, j) => set(o, st[k](j) ? 1 : want(k) ? br : 0.08)));
-        G.kick.forEach((o, k) => { const a = w.slingT ? w.t - (w.slingT[12 + k] != null ? w.slingT[12 + k] : -9) : 9; set(o, a >= 0 && a < 0.3 ? 1 : 0.12); });
+        G.kick.forEach((o, k) => { const si = 12 + (k >> 1), a = w.slingT ? w.t - (w.slingT[si] != null ? w.slingT[si] : -9) : 9; set(o, a >= 0 && a < 0.3 ? 1 : 0.12); });
         const lk = S.dock === 'lit' || (S.dock === 'run' && S.clamps >= 4 && !S.hard); G.lock.forEach((o, k) => set(o, lk ? 0.25 + 0.75 * Math.max(0, Math.sin(t * 7 - k * 0.7)) : S.badge[1] ? 0.85 : 0.08)); }
       G.steps.forEach((o, k) => set(o, done[k] ? 1 : on && (k === 0 || done[k - 1]) ? 0.55 + 0.45 * Math.sin(t * 6) : 0.12));
       if (S) st7Update(w, S, t, nx);
@@ -11462,7 +11477,7 @@ function* createGen(o, CS) {
   }
   function buildStation3D() {
     const ST = SIM.ST7, y0 = SIM.ROOMS[6].y0, DZ = ST.DZ, Y = (ly) => y0 + ly, IRIS_OPEN = /[?&]irisopen=1(&|$)/.test(location.search);
-    const phys = (o) => new MeshPhysicalMaterial(o), art = (name) => { const im = ARTIMG(name + '?v=sb14'), t = ctex(im); t.anisotropy = maxAniso; whenLoaded(im, () => { t.needsUpdate = true; }); return t; };
+    const phys = (o) => new MeshPhysicalMaterial(o), art = (name) => { const im = ARTIMG(name + '?v=sb15'), t = ctex(im); t.anisotropy = maxAniso; whenLoaded(im, () => { t.needsUpdate = true; }); return t; };
     const cv = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); const t = ctex(c); t.anisotropy = maxAniso; return t; };
     // the hull's blankets: matte white, a few big calm panels, their seams soft grey; the solar arrays' cells cobalt
     // (Stage B, note 2: the hull in the room's boldest colour: vermilion enamel panels, their seams darker, cream and gold bands)
@@ -11672,7 +11687,7 @@ function* createGen(o, CS) {
       for (const [a, b] of [[A0, A1], [B0, B1]]) gbm((g) => filletPrism(g, bar(a, b, 2.5), 0, 14, 1.2, { steps: 3, dome: 0.5 }), MS.enamel, 'mouth side'); }
     // (build 3) THE MEDALLION's words: FINAL MISSION, and its three lamps' names; the sunrise over the Earth on the floor (the ending)
     // (pass D, note 4a) every shot's printed name beside its arrow's tail, as every other room's (the capsule's label size)
-    for (const [name, [x, ly, dx, dy]] of ST7SHOTS(ST)) { const o = 16 + 26 + 8, [ox, oy] = name === 'PUMP' ? [-26, -6] : [0, 0]; FND.label(name, x - dx * o + ox, Y(ly - dy * o + oy), 0.4, { cap: 5.2, band: 'rgba(10,18,44,0.88)', ink: '#F6F2EA' }); }
+    // (pass D2, 3: each shot's name is printed on its insert group's plate, buildStationIns, at the capsule's label size)
     { const [mx, my] = ST.medal; FND.label('FINAL MISSION', mx, Y(my - 76), 0.4, { cap: 9, band: 'rgba(16,30,70,0.92)', ink: '#F6F2EA' });      // (pass B2: over the patch's ring)
       // (pass D step 3, f) an icon in each of the three lamps: CAPTURE a clamp, HARD DOCK the hatch, BOARD the crew
       [140, 90, 40].forEach((a, k) => { const ic = cv(64, 64, (g) => { g.fillStyle = g.strokeStyle = '#F6F2EA'; g.lineWidth = 6; g.lineCap = 'round';
@@ -11752,6 +11767,33 @@ function* createGen(o, CS) {
       { const r = add(flat(new PlaneGeometry(96, 70)), glowMat('#FF3A2A', 0.42), 'gate glow'); r.position.set(WX(70), 0.7, WZ(c0 + G7.y + 6)); r.renderOrder = 2; ST7GATE.bars.push(r);
         for (const [x, ty] of [[70, c0 + G7.y + 6], [ST.wayIn[0], Y(ST.wayIn[1])]]) { const q = add(flat(new PlaneGeometry(90, 90)), glowMat('#46E08A', 0.4), 'gate glow open'); q.position.set(WX(x), 0.7, WZ(ty)); q.renderOrder = 2; q.visible = false; ST7GATE.greens.push(q); } }
       castShadow((cg) => { cg.fillRect(40, c0 + G7.y - 4, 60, 8); }, 34, 0.35, null, y0 + 900); }
+    // (pass D2, 4) THE FLIPPER HOUSES' TOPS (room 7's only): along each house's top edge, the long edge down its inlane from under
+    // the kickback lip to the flipper, a chrome rail capping the vermilion rim (the base's top, 26 high, 3.5 in from its edge), a
+    // row of six small lamps in chrome bezels on the plastic (10 high over it, 13 in), domed chrome screws between them. The lamps
+    // have a job: THE DOCKING's CLOCK, the same on both houses, one lamp for each 10 s left (the last one blinking), dark until the
+    // docking starts, chasing in the ending
+    ST7B.houseL = []; const HBASE = 26, HTOP = 36;      // (the house's base top and its plastic's top: HS.H, HS.H + HS.lift)
+    for (const Hs of HOUSEB.info.houses.filter((q) => q.room === 6)) {
+      const P = Hs.P, cxH = Hs.side ? 470 : 130, cyH = Y(930);
+      const C = P.filter(([x, y]) => y >= Y(815) && y <= Y(876) && (Hs.side ? x < 505 : x > 95)).sort((a, b) => a[1] - b[1]);
+      if (C.length < 4) continue;
+      const S0 = [0]; for (let i = 1; i < C.length; i++) S0.push(S0[i - 1] + Math.hypot(C[i][0] - C[i - 1][0], C[i][1] - C[i - 1][1]));
+      const Ltot = S0[S0.length - 1], at2 = (s, off) => { let i = 1; while (i < C.length - 1 && S0[i] < s) i++; const a = C[i - 1], b = C[i], u = (s - S0[i - 1]) / ((S0[i] - S0[i - 1]) || 1), tx = b[0] - a[0], ty = b[1] - a[1], l = Math.hypot(tx, ty) || 1;
+        let nx = -ty / l, ny = tx / l; const px = a[0] + tx * u, py = a[1] + ty * u; if ((cxH - px) * nx + (cyH - py) * ny < 0) { nx = -nx; ny = -ny; } return [px + nx * off, py + ny * off]; };
+      const rail = []; for (let s = 2; s <= Ltot - 2; s += 3) { const [x, y] = at2(s, 3.5); rail.push([x, y, HBASE + 1.25]); }
+      if (rail.length > 2) { const gb = new GB(); tube3(gb, rail, 1.25, 8, { dome: true }); add(gb.geo(), MS.chrome, 'house top rail'); }
+      for (let k = 0; k < 6; k++) { const s = Ltot * (0.12 + 0.76 * k / 5), [x, y] = at2(s, 10);
+        ST7B.houseL.push(FND.lamp(x, y, HTOP + 0.05, { r: 2.4, col: '#FFB238', bezel: 1.0, metal: 'chrome', halo: 0.6, what: 'house top lamp (docking clock)' }));
+        if (k < 5) { const [sx, sy] = at2(Ltot * (0.12 + 0.76 * (k + 0.5) / 5), 10); add(new SphereGeometry(1.15, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), MS.chrome, 'house top screw').position.set(WX(sx), HTOP + 0.05, WZ(sy)); } }
+    }
+    // (pass D2, 5) THE KICKERS (room 7's only): a chrome post with a rubber ring at each corner the kickback lip leaves in sight (the
+    // apex and the outer foot): a chrome post up through the plastic, a domed nut on it, a black rubber O-ring round its foot on the
+    // plastic. (Their printed arrows and stencil are on the floor in front of them: buildStationIns)
+    for (const Sl of SIM.SLINGS.filter((q) => q.room === 6)) { const [A0, , C0] = Sl.pts;
+      for (const [px, py] of [[A0[0], A0[1] + 3], [C0[0] + (Sl.side ? 9 : -9), C0[1] - 7]]) {
+        add(new CylinderGeometry(1.6, 1.6, 27, 14), MS.chrome, 'kicker post').position.set(WX(px), 13.5, WZ(py));
+        add(new SphereGeometry(2.4, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), MS.chrome, 'kicker post nut').position.set(WX(px), 27, WZ(py));
+        add(flat(new TorusGeometry(2.9, 0.95, 8, 24)), std({ color: 0x15171C, roughness: 0.75 }), 'kicker post rubber').position.set(WX(px), 23.9, WZ(py)); } }
   }
 
   function buildCapsule({ add: add0, label: label0, G, CRM }) {
