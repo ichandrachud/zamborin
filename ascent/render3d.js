@@ -12081,16 +12081,17 @@ function* createGen(o, CS) {
     // railing's end post); the flap flush, its plate's dots continuing the bed's; the bed run on 7 past the lip onto the deck as a
     // threshold plate, flush (0.1 over the plating); the strip between its right side and the wall filled at the bed's height
     // (pass F, the owner's 2nd note on the top, "still broken, it should be seamless") no threshold plate. The bed's last 12 are level
-    // with the deck (play.js GZ), so it meets the deck's surface exactly where it crosses the lip, and runs on 9 onto the deck as a
-    // flap lying in its plane (drawn in front of it), ending in nothing. Each wall, rail and gold line stops where its own edge
+    // with the deck (play.js GZ), so it meets the deck's surface exactly where it crosses the lip, and ends on that line (its last
+    // rows clipped onto it): the deck begins where the bed stops, nothing of the ramp lies on the deck. Each wall, rail and gold line stops where its own edge
     // crosses the lip; each rail ends in a capped post there; the fascia turns the corner at the left edge and runs down the ramp's
     // side; the strip to the wall is filled up to the lip's line at the bed's height
     { const N0 = ST.GW.length, uvb = [40, y0, 520, 411], G = ST.GW, tg = (() => { const a = G[N0 - 3], b = G[N0 - 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; })();
       const GX = G.map(([x, ly], i) => [x, ly, ST.GZ[i] + 0.4 * Math.max(0, 1 - i / (N0 - 6))]).concat([3, 6, 9].map((d) => [G[N0 - 1][0] + tg[0] * d, G[N0 - 1][1] + tg[1] * d, DZ])), N = GX.length;
-      gwMat.polygonOffset = true; gwMat.polygonOffsetFactor = -1; gwMat.polygonOffsetUnits = -4;
-      const { L: gL, R: gR } = sweepCh(GX, 25, 0, gwMat, MS.face, 'gangway', true, null, uvb);
+      const edgeY = (x) => { for (let i = 1; i < FSF.length; i++) if (FSF[i][0] >= x && FSF[i - 1][0] <= x) { const a = FSF[i - 1], b = FSF[i]; return a[1] + (b[1] - a[1]) * (x - a[0]) / ((b[0] - a[0]) || 1); } return ST.frontY(x); };      // (the deck's drawn edge, FSF)
+      // (the owner, 12-16: the ramp ends where the ledge begins: its bed clipped to the lip's line, level with the deck there; nothing of it on the deck)
+      const { L: gL, R: gR } = sweepCh(GX, 25, 0, gwMat, MS.face, 'gangway', true, null, uvb, (p) => { const f = edgeY(p[0]) - 0.5; if (p[1] - y0 < f) { p[1] = y0 + f; p[2] = DZ - 0.012; } });      // (the dotted bed ends on the deck's drawn edge, tucked 0.5 under its plating: the deck covers it, it covers the deck's face)
       // where each edge crosses the lip (world [x, Y, z]), and its index
-      const cross = (E) => { const c = E.findIndex((p) => p[1] - y0 < ST.frontY(p[0])); const a = E[c - 1], b = E[c], fa = a[1] - y0 - ST.frontY(a[0]), fb = b[1] - y0 - ST.frontY(b[0]), u = fa / (fa - fb); return { c, p: a.map((v, j) => v + (b[j] - v) * u) }; };
+      const cross = (E) => { const c = E.findIndex((p) => p[1] - y0 <= edgeY(p[0]) - 0.5 + 1e-6); const a = E[c - 1], b = E[c], fa = a[1] - y0 - edgeY(a[0]), fb = b[1] - y0 - edgeY(b[0]), u = fa / (fa - fb); return { c, p: a.map((v, j) => v + (b[j] - v) * u) }; };
       const XL = cross(gL), XR = cross(gR), eL = gL.slice(0, XL.c).concat([XL.p]), eR = gR.slice(0, XR.c).concat([XR.p]);
       ST7B.gwJoin = { L: XL.p, R: XR.p };
       for (const E of [eL, eR]) gbm((g) => { for (let i = 0; i < E.length - 1; i++) { const a = E[i], b = E[i + 1], v = (p, h) => g.v(WX(p[0]), p[2] + h, WZ(p[1]), 0, 1, 0); g.quad(v(a, 0), v(b, 0), v(b, 7), v(a, 7)); } }, MS.face, 'gangway wall');
