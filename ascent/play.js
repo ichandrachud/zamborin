@@ -495,7 +495,7 @@ const SIM = (function () {
   // game and the six rooms are exactly as they were. Room-local: x 40-560, y 0 at the top to 1000; the capsule below it. ST7
   const STATION = typeof location !== 'undefined' && location && location.search != null ? /[?&]start=station(&|$)/.test(location.search)
     : !!(typeof process !== 'undefined' && process.env && process.env.ASCENT_STATION);
-  if (STATION) ROOMS.push({ key: 'station', name: 'The station', y0: -4000, xl: 40, xr: 560, stage: 1 });
+  if (STATION) ROOMS.push({ key: 'station', name: 'Enemy HQ', low: 'the enemy HQ', y0: -4000, xl: 40, xr: 560, stage: 1 });
   // (a test switch: &k=v on the page's address; in node ASCENT_<K>=v)
   const TESTSW = (k, v) => (typeof location !== 'undefined' && location && location.search != null ? new RegExp('[?&]' + k + '=' + v + '(&|$)').test(location.search) : !!(typeof process !== 'undefined' && process.env && process.env['ASCENT_' + k.toUpperCase()] === v));
   const ST7 = (() => {
@@ -558,7 +558,7 @@ const SIM = (function () {
       gate: { y: 36, xs: [52, 70, 88], lamp: [70, 66] }, pumpOut: 560 };
   })();
   // (build 3) the final mission's times: the docking's clock, its ball save, the crew's call, the ride home's speed, the ending
-  const S7K = { DOCK_T: 60, SAVE_T: 10, CALL_MAX: 9, CREW_GAP: 1.1, RIDE_V: 210, ENDING_T: 17, AP_T: 0.5 };      // (AP_T, owner notes 3: the port's aperture, shut to open in 0.5 s)
+  const S7K = { DOCK_T: 60, SAVE_T: 10, CALL_MAX: 9, CREW_GAP: 1.1, RIDE_V: 210, ENDING_T: 17, AP_T: 0.5, AP_STEP: 0.4, AP_STEPS: 11 };      // (pass H: AP_STEP, each task's step of the aperture turns in 0.4 s; AP_STEPS, six badges, four clamps, the hard dock)      // (AP_T, owner notes 3: the port's aperture, shut to open in 0.5 s)
   const TOP_Y = 0, FOOT_Y = 3000, ROCKET_TOP = -3000;
   // THE ENGINES' parts (room 3), room-local x and y. First drawn over the painting (the brief, Update 41-42); then placed
   // where each flipper's shots really go (2026-11-29): from the left cradle the shots fan up the centre and out to the
@@ -5734,7 +5734,7 @@ const SIM = (function () {
   // BOARD: the iris is open, the docking ramp. Clock out, or down to one ball: the clamps open, the airlock lit DOCK again; the
   // badges stay. A ball lost while two or more are in play costs nothing. Oxygen does not run while more than one ball is in play
   // (or while the crew are called). COMING ABOARD: the ball rides through the iris and along the hull past the badges; the ending.
-  function newS7() { return { badge: [0, 0, 0, 0, 0, 0], jet: [0, 0, 0], sun: [0, 0, 0], latch: [0, 0, 0, 0], dock: 'idle', clamps: 0, hard: false, until: -1, saveUntil: -1, callT: -1, crewDue: [], fails: 0, docks: 0, aboardT: -1, badgeT: [-1, -1, -1, -1, -1, -1], crewIn: 0, ap: 0, apT: null }; }
+  function newS7() { return { badge: [0, 0, 0, 0, 0, 0], jet: [0, 0, 0], sun: [0, 0, 0], latch: [0, 0, 0, 0], dock: 'idle', clamps: 0, hard: false, until: -1, saveUntil: -1, callT: -1, crewDue: [], fails: 0, docks: 0, aboardT: -1, badgeT: [-1, -1, -1, -1, -1, -1], crewIn: 0, ap: 0, apT: null, apB: 0, apV: 1 / S7K.AP_T, apFl: -9, boardT: -1 }; }
   const SIX_NAMES = ['The gym', 'The tank', 'The simulator hall', 'The engines', 'The fuel tanks', 'The capsule'];
   // the fields that are one ball's own (a ball in play besides the world's own is a record of these, stepped by swapping it in)
   const BALLF = ['x', 'y', 'vx', 'vy', 'z', 'fl', 'rail', 'rs_', 'rv', 'railT', 'rlat', 'rlm', 'hold', 'holdT', 'trap', 'trapT', 'trapX', 'trapY', 'px', 'py', 'ax', 'ay', 'at', 'room', 'onFlip', 'box', 'lastTouch',
@@ -5750,7 +5750,7 @@ const SIM = (function () {
     S.badge[k] = 1; S.badgeT[k] = w.t; score(w, 25000); ev(w, 'six'); ev(w, 'S:six' + k);
     const n = S.badge.reduce((a, b) => a + b, 0);
     if (n < 6) { note(w, SIX_NAMES[k] + '\'s badge  ' + n + ' of 6', 'big'); return; }
-    note(w, 'All six badges: shoot the airlock to dock', 'big'); if (S.dock === 'idle') S.dock = 'lit'; ev(w, 'dockLit');
+    note(w, 'All six badges: shoot the airlock to start the assault', 'big'); if (S.dock === 'idle') S.dock = 'lit'; ev(w, 'dockLit');
   }
   function st7Latch(w, k) {
     const S = w.g.S7; score(w, 1000); shot(w, 'latch7'); if (!S) return;
@@ -5761,13 +5761,13 @@ const SIM = (function () {
   function st7Airlock(w) {
     const S = w.g.S7; if (!S) return;
     if (S.dock === 'lit' && ballsIn(w) === 1) { S.dock = 'call'; S.callT = w.t; S.clamps = 0; S.hard = false; S.crewIn = 0; S.docks++; w.mb = w.mb || [];
-      w.mb.push(crewBall({})); S.crewDue = [w.t + S7K.CREW_GAP]; note(w, 'Docking: the crew are coming up', 'big'); ev(w, 'dockCall'); return; }
-    if (S.dock === 'run' && S.clamps >= 4 && !S.hard) { S.hard = true; score(w, 50000); note(w, 'HARD DOCK: the iris is open. Board!', 'big'); ev(w, 'hardDock'); return; }
+      w.mb.push(crewBall({})); S.crewDue = [w.t + S7K.CREW_GAP]; note(w, 'Assault: the crew are coming up', 'big'); ev(w, 'dockCall'); return; }
+    if (S.dock === 'run' && S.clamps >= 4 && !S.hard) { S.hard = true; score(w, 50000); note(w, 'HARD DOCK: the door is open. Board!', 'big'); ev(w, 'hardDock'); return; }
     st7Six(w, 1);
   }
   function st7Fail(w, why) {
     const S = w.g.S7; S.dock = 'lit'; S.clamps = 0; S.hard = false; S.until = -1; S.saveUntil = -1; S.fails++;
-    note(w, (why === 'clock' ? 'Out of time' : 'Down to one ball') + ': the clamps open. Shoot the airlock to dock again', 'warn'); ev(w, 'dockFail');
+    note(w, (why === 'clock' ? 'Out of time' : 'Down to one ball') + ': the clamps open. Shoot the airlock to start the assault again', 'warn'); ev(w, 'dockFail');
   }
   // the lanes on the deck: S U N (all three: air) and J E T (all three: the engines' badge); a ball crossing a lane's middle
   function st7Lanes(w) {
@@ -5784,8 +5784,15 @@ const SIM = (function () {
     // (owner notes 3) THE PORT'S APERTURE: how far open, 0 shut to 1 open, run toward its target at 1 / AP_T a second. The target
     // is apT when something sets it (any fraction 0..1: the place for one step per task later), else open from BOARD lit (hard
     // dock) through the boarding ride's first 1.2 s, or the test switch; shut otherwise. The door is a wall until ap is 1
-    const E = S.aboardT >= 0 ? w.t - S.aboardT : -1, want = S.apT != null ? Math.max(0, Math.min(1, S.apT)) : (S.hard && S.dock !== 'lit' && E <= 1.2) || (w.g.iris7 && E < 0) ? 1 : 0;
-    S.ap = want > S.ap ? Math.min(want, S.ap + DT / S7K.AP_T) : Math.max(want, S.ap - DT / S7K.AP_T);
+    // (pass H) ONE STEP A TASK: open = steps done / AP_STEPS (the six badges, the four clamps, the hard dock), so fully open exactly
+    // when BOARD lights; a failed assault takes the clamps and the hard dock back, so it closes to the badges' level; the badges
+    // are kept between balls, so is it. Each change turns the blades over AP_STEP s (apV, set when the target moves) and stamps
+    // apFl, the ring's lamps' flash
+    const E = S.aboardT >= 0 ? w.t - S.aboardT : -1, nb = S.badge.reduce((a, b) => a + b, 0), run = S.dock === 'run' || S.dock === 'aboard',
+      steps = nb + (run ? S.clamps + (S.hard ? 1 : 0) : 0),
+      want = S.apT != null ? Math.max(0, Math.min(1, S.apT)) : S.dock === 'aboard' ? (E <= 1.2 ? 1 : 0) : (w.g.iris7 && E < 0) ? 1 : Math.min(1, steps / S7K.AP_STEPS);
+    if (want !== S.apB) { if (S.dock !== 'aboard') S.apFl = w.t; S.apB = want; S.apV = Math.max(0.02, Math.abs(want - S.ap)) / S7K.AP_STEP; }
+    S.ap = want > S.ap ? Math.min(want, S.ap + DT * S.apV) : Math.max(want, S.ap - DT * S.apV);
   }
   // every ball in play, the world's own and the others: each stepped in turn; two balls that touch bounce apart
   function stepMulti(w) {
@@ -5813,12 +5820,12 @@ const SIM = (function () {
   }
   // BOARD: off the deck into the sunk docking port's open iris (pass G; it was a short ramp), the ride home along the hull; the others are taken off the table
   function st7Board(w) {
-    const S = w.g.S7; S.dock = 'aboard'; S.until = -1; score(w, 250000); note(w, 'BOARD: coming aboard', 'big'); ev(w, 'board');
+    const S = w.g.S7; S.dock = 'aboard'; S.until = -1; score(w, 250000); note(w, 'BOARD: charges set. Get out!', 'big'); ev(w, 'board');
     if (w.mb) w.boardNow = true; S.crewDue = []; enterRail(w, RIDE7, S7K.RIDE_V); w.rs_ = 0.5;
   }
   function st7Aboard(w) {
     const S = w.g.S7, g = w.g; S.aboardT = w.t; w.phase = 'won'; w.rail = -1; g.o2 = K.O2_MAX; w.stats.end = 'aboard'; w.stats.aboardT = w.stats.ballTime;
-    note(w, 'Welcome aboard, Commander', 'big'); ev(w, 'win'); ev(w, 'aboard');
+    note(w, 'HQ destroyed, Commander', 'big'); ev(w, 'win'); ev(w, 'aboard');
   }
   function stepOnce(w) {
     w.t += DT;
@@ -5953,7 +5960,7 @@ const SIM = (function () {
       if (r < w.room && w.rail < 0) {
         // a fall: out of the chute and into the room below (it can cascade)
         w.stats.falls++; w.stats.roomsLost += w.room - r; ev(w, 'fall'); shot(w, 'fall');
-        note(w, 'Fell into ' + ROOMS[r].name.toLowerCase(), 'warn');
+        note(w, 'Fell into ' + (ROOMS[r].low || ROOMS[r].name.toLowerCase()), 'warn');
         w.vx += (rng(w) - 0.5) * 60;          // the chute's lip: no two falls land alike
       }
       // (a fall from the hall lands on the tank's gantry, through its A I R lanes; every other room has one floor)
@@ -6089,7 +6096,7 @@ const SIM = (function () {
 
   // The story beat line and the room line.
   function beatText(w) {
-    if (w.phase === 'won') return w.g.stage === 0 ? 'Training complete' : w.g.S7 && w.g.S7.aboardT >= 0 ? 'Welcome aboard' : 'Orbit';
+    if (w.phase === 'won') return w.g.stage === 0 ? 'Training complete' : w.g.S7 && w.g.S7.aboardT >= 0 ? 'HQ destroyed' : 'Orbit';
     // while it spins the catch is announced once, on the board's own line, not here too (no second place to look)
     if (w.phase === 'over') return 'Game over';
     if (w.phase === 'held') return 'Flip to start';
@@ -6108,10 +6115,10 @@ const SIM = (function () {
       return rocketOpen(w, 2) && K.ORBIT_WIN === 'way' ? 'Ride into orbit' : rocketOpen(w, 2) ? 'Life support ramp: choose Orbit' : 'Shoot the life support ramp'; }
     if (w.room === 6 && w.g.S7) { const S = w.g.S7, n = S.badge.reduce((a, b) => a + b, 0), left = Math.max(0, Math.ceil(S.until - w.t));      // (build 3: the final mission)
       if (S.dock === 'idle') return 'Final mission: light the six badges';
-      if (S.dock === 'lit') return 'Shoot the airlock to dock';
+      if (S.dock === 'lit') return 'Shoot the airlock to attack';
       if (S.dock === 'call') return 'The crew are coming up';
-      if (S.dock === 'run') return S.clamps < 4 ? 'Hit the latches' : !S.hard ? 'Shoot the airlock' : 'Shoot the docking port';
-      return 'Coming aboard'; }
+      if (S.dock === 'run') return S.clamps < 4 ? 'Hit the latches' : !S.hard ? 'Shoot the airlock' : 'Shoot the open door';
+      return 'Getaway'; }
     // the training rooms: the menu, the mission running and its part, else the start shot or the way up
     const M = w.g.M[w.room];
     if (M && M.menu) return 'Choose: ' + MISSIONS[w.room][M.sel].name;
@@ -6692,7 +6699,7 @@ function storyForms(w) {
     if (w.phase === 'won') return { beat, forms: ['Rank: Commander', 'Commander'] };
     if (S.dock === 'run') { const k = S.clamps < 4 ? 0 : !S.hard ? 1 : 2, part = ['Capture', 'Hard dock', 'Board'][k] + ', part ' + (k + 1) + ' of 3', cnt = k === 0 ? S.clamps + ' of 4' : '', clk = left + ' s left';
       return { beat, forms: [[part, cnt, clk], [cnt || part, clk], [clk]].map((a) => a.filter(Boolean).join(', ')), live: true }; }
-    if (S.dock === 'call' || S.dock === 'aboard') return { beat, forms: ['Docking', 'Docking'] };
+    if (S.dock === 'call' || S.dock === 'aboard') return { beat, forms: ['Assault', 'Assault'] };
     return { beat, forms: ['Badges lit: ' + n + ' of 6', n + ' of 6 badges', n + ' of 6'] }; }
   // the training rooms: the menu's buttons; the mission running, its part, its count and its clock; else the missions
   // passed toward the way up (two, or the exam)
@@ -7020,22 +7027,22 @@ function rulesCopy() {
     'In the fuel tanks, shoot the pump: while it holds the ball, the flipper buttons choose a mission: Chill-down, Pressurise, Leak hunt, or Staging, the exam. The sinkhole in the glass over the well takes a soft shot; hit it hard and the ball flies over it. Each gauge bumper goes into the red after ' + K.GAUGE_N + ' hits. One of the three leak targets on the left wall is lit: that one is the leak, and it moves when you find it.',
     'In flight the ball is heavier while the first stage burns. Going up into the capsule is staging: the ball floats for three seconds, and after that it is lighter. Loop the capsule\'s orbit ramp round the window to reach orbit.' + (SIM.DPORT >= 0   // (trio-div: the capsule's model)
       ? ' The docking port, a hole in the capsule\'s floor on the right flipper\'s shot, kicks the ball up the left orbit and over the top into the D O C K lanes: light all four to arm both kickbacks again. Light all three C O 2 lanes in the bay for air.' : ''),
-    ...(SIM.STATION ? ['The station is the final mission. Make one shot from each room you climbed, in any order: the gangway (the gym), the airlock (the tank), the pump (the simulator hall), all three J E T lanes (the engines), the three valves (the fuel tanks) and the four latches (the capsule). Each lights its badge on the station, and badges stay lit for the balls after. With all six lit, shoot the airlock to dock: the crew\'s two balls come up from the capsule and a clock starts. Hit the four latches to close the clamps, shoot the airlock to hard dock, then shoot the docking port to board. Lose a ball while others are still in play and it costs you nothing. If the clock runs out, or you are down to one ball, the clamps open and the airlock starts the docking again.'] : []),
+    ...(SIM.STATION ? ['The enemy HQ is the final mission. Make one shot from each room you climbed, in any order: the gangway (the gym), the airlock (the tank), the pump (the simulator hall), all three J E T lanes (the engines), the three valves (the fuel tanks) and the four latches (the capsule). Each lights its badge on the HQ, and badges stay lit for the balls after. Its door opens a step for each badge, clamp and the hard dock. With all six lit, shoot the airlock to start the assault: the crew\'s two balls come up from the capsule and a clock starts. Hit the four latches to close the clamps, shoot the airlock to hard dock, then shoot the open door to board. Lose a ball while others are still in play and it costs you nothing. If the clock runs out, or you are down to one ball, the clamps open and the airlock starts the assault again.'] : []),
     'In the rocket there is no room below. A ball past the flippers is lost, and the next one waits on that room\'s left flipper: flip to start it. Game over starts the rocket again from the pad, not the climb.',
   ];
 }
 const dur = (sec) => { const m = Math.floor(sec / 60), q = Math.round(sec - m * 60); return (m ? m + (m === 1 ? ' minute ' : ' minutes ') : '') + q + (q === 1 ? ' second' : ' seconds'); };
 function endCopy(kind) {
   const w = world, s = w.stats;
-  const where = SIM.ROOMS[s.maxRoom].name.toLowerCase();
+  const where = SIM.ROOMS[s.maxRoom].low || SIM.ROOMS[s.maxRoom].name.toLowerCase();
   if (kind === 'won' && w.g.stage === 0) return [
     (SIM.GUP ? 'The launch channel took you up through the roof:' : 'The centrifuge threw you up through the roof:') + ' you are an astronaut, and that rank is yours to keep. The rocket stands on its pad right above you, three rooms from the ground to orbit.',
     'You climbed the gym, the tank and the simulator hall in ' + dur(s.gradT) + '.',
     'Balls lost ' + s.ballsLost + (s.extraBalls ? ', extra balls ' + s.extraBalls : '') + ', canisters used ' + s.cans + ', falls ' + s.falls + '.',
   ];
   if (kind === 'aboard') return [      // (build 3: the flight log)
-    'You docked with the station and came aboard: you are a commander, the last rank there is.',
-    (START_ROOM === 6 ? 'You started at the station, so there was no climb to time.' : 'From the gym to the station in ' + dur(s.aboardT || s.ballTime) + '.') + ' Balls lost ' + s.ballsLost + ', canisters used ' + s.cans + '.',
+    'You got inside their HQ and brought it down: you are a commander, the last rank there is.',
+    (START_ROOM === 6 ? 'You started at the HQ, so there was no climb to time.' : 'From the gym to the HQ in ' + dur(s.aboardT || s.ballTime) + '.') + ' Balls lost ' + s.ballsLost + ', canisters used ' + s.cans + '.',
     'Six badges: gym, tank, simulator hall, engines, fuel tanks, capsule.',
   ];
   if (kind === 'won') return [
@@ -7044,7 +7051,7 @@ function endCopy(kind) {
     'Balls lost ' + s.ballsLost + ', canisters used ' + s.cans + '.',
   ];
   if (w.g.stage === 1) return [
-    (s.end === 'oxygen' ? 'Your last ball ran out of oxygen' : 'Your last ball fell past the flippers') + ' in ' + SIM.ROOMS[w.room].name.toLowerCase() + '. The highest you got was ' + fmtH(hM(w)) + '.',
+    (s.end === 'oxygen' ? 'Your last ball ran out of oxygen' : 'Your last ball fell past the flippers') + ' in ' + (SIM.ROOMS[w.room].low || SIM.ROOMS[w.room].name.toLowerCase()) + '. The highest you got was ' + fmtH(hM(w)) + '.',
     'Try again starts the rocket from the pad. Your astronaut rank stays yours.',
     'Balls lost past the flippers ' + (s.ballsLost - s.lostAir) + ', to an empty tank ' + s.lostAir + '. Canisters used ' + s.cans + '.',
   ];
@@ -7055,9 +7062,9 @@ function endCopy(kind) {
   ];
 }
 function cardText(kind) {
-  if (kind === 'rules') return { title: 'How to play', titles: ['How to play', 'Rules'], sub: world.g.stage === 0 ? (SIM.GUP ? 'Climb the training centre to the launch pad.' : 'Climb the training centre and ride the centrifuge.') : 'Fly the rocket from its pad to orbit.', copy: rulesCopy(), cta: 'PLAY' };
+  if (kind === 'rules') return { title: 'How to play', titles: ['How to play', 'Rules'], sub: world.g.stage === 0 ? (SIM.GUP ? 'Climb the training centre to the launch pad.' : 'Climb the training centre and ride the centrifuge.') : START_ROOM === 6 ? 'This is their HQ. Light the six badges, latch on, and get the ball inside to bring it down.' : 'Fly the rocket from its pad to orbit.', copy: rulesCopy(), cta: 'PLAY' };
   if (kind === 'won' && world.g.stage === 0) return { title: 'Training complete', titles: ['Training complete', 'Graduated'], sub: 'Rank: Astronaut   ·   ' + SIM.fmt(world.g.points) + ' points', copy: endCopy('won'), cta: START_ROOM < 0 ? 'CONTINUE' : 'PLAY AGAIN' };
-  if (kind === 'won' && world.g.S7 && world.g.S7.aboardT >= 0) return { title: 'Welcome aboard, Commander', titles: ['Welcome aboard, Commander', 'Welcome aboard'], sub: 'Rank: Commander   ·   ' + SIM.fmt(world.g.points) + ' points', copy: endCopy('aboard'), cta: 'PLAY AGAIN' };
+  if (kind === 'won' && world.g.S7 && world.g.S7.aboardT >= 0) return { title: 'HQ DESTROYED', titles: ['HQ DESTROYED'], sub: 'Rank: Commander   ·   ' + SIM.fmt(world.g.points) + ' points', copy: endCopy('aboard'), cta: 'PLAY AGAIN' };
   if (kind === 'won') return { title: 'In orbit', titles: ['In orbit', 'Orbit'], sub: 'Rank: Pilot   ·   ' + SIM.fmt(world.g.points) + ' points', copy: endCopy('won'), cta: 'PLAY AGAIN' };
   return { title: 'Game over', titles: ['Game over'], sub: 'Height ' + fmtH(hM(world)) + '   ·   ' + SIM.fmt(world.g.points) + ' points', copy: endCopy('over'), cta: 'TRY AGAIN' };
 }

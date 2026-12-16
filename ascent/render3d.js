@@ -11318,7 +11318,14 @@ function* createGen(o, CS) {
       ST7B.jetL.forEach((m, k) => { const on = !!S.jet[k]; const want = on ? 1 : 0; if (m.userData.lit !== want) { m.map = want ? m.userData.tL : m.userData.tU; m.userData.lit = want; } m.userData.halo.visible = on; });      // (pass F: the J E T lenses on the block's face)
       const ds = [S.dock !== 'idle', S.clamps >= 4 || S.dock === 'aboard', S.hard || S.dock === 'aboard', S.dock === 'aboard'];
       ST7B.deckL.forEach((m, k) => m.color.setHex(ds[k] ? 0x8FF4FF : 0x1C3060));
-      const pl = S.dock === 'run' && S.hard; ST7B.portL.forEach((m, k) => { const b = pl ? 0.3 + 0.7 * Math.max(0, Math.sin(t * 7 - k * 0.8)) : S.dock === 'aboard' ? 1 : 0.06; m.color.setRGB(0.1 + 0.9 * b, 0.16 + 0.75 * b, 0.22 + 0.6 * b); }); }
+      // (pass H) THE ALARM: from the crew's call through the assault, the HQ's own lamps (the port's ring, the hull's portholes, the
+      // block's and the end's lamps, the corner bay's light) red, pulsing slowly; back as they were if it fails. A step of the
+      // aperture flashes the ring's lamps once (0.3 s)
+      const pl = S.dock === 'run' && S.hard, al = S.dock === 'call' || (S.dock === 'run' && !S.hard), ap = Math.max(0, 1 - (w.t - (S.apFl != null ? S.apFl : -9)) / 0.3), rp = 0.5 + 0.5 * Math.sin(t * 3.4);
+      ST7B.alarmOn = al || (S.dock === 'run'); ST7B.alarmP = rp;
+      ST7B.portL.forEach((m, k) => { const b = pl ? 0.3 + 0.7 * Math.max(0, Math.sin(t * 7 - k * 0.8)) : S.dock === 'aboard' ? 1 : 0.06;
+        if (al) m.color.setRGB(0.25 + 0.75 * rp, 0.03, 0.02); else m.color.setRGB(0.1 + 0.9 * b, 0.16 + 0.75 * b, 0.22 + 0.6 * b);
+        if (ap > 0) m.color.lerp(ST7B.white || (ST7B.white = new Color(1, 1, 1)), ap); }); }
     { const on = S.dock === 'run' || S.dock === 'aboard', hot = on && S.hard; ST7B.chev.forEach((m, k) => { const b = !on ? 0.03 : hot ? 0.35 + 0.65 * Math.max(0, Math.sin(t * 7 - k * 1.1)) : 0.5; m.color.setRGB(0.18 + 0.82 * b, 0.42 + 0.5 * b, 0.62 + 0.38 * b); }); }
     if (ST7B.insOv) { const v = E >= 0; ST7B.insOv.visible = v; if (v && !ST7B.insOv.userData.up) { ST7B.insOv.userData.tex.needsUpdate = true; ST7B.insOv.userData.up = true; } if (ST7B.sun) ST7B.insOv.material.opacity = ST7B.sun.material.opacity; }
     if (ST7B.endL) ST7B.endL.visible = E >= 0;
@@ -11326,7 +11333,9 @@ function* createGen(o, CS) {
     // (Stage B, note 10) the airlock's seal lamps: amber at rest, red while the docking runs, green from HARD DOCK, running round once
     { const st = S.hard || E >= 0 ? 2 : S.dock === 'run' || S.dock === 'call' || S.dock === 'lit' ? 1 : 0, n = ST7B.seals.length;
       ST7B.seals.forEach((L, k) => { const on = st === 2 ? true : st === 1 ? ((k + Math.floor(t * 8)) % 3 !== 0) : ((k + Math.floor(t * 2)) % n < n / 2); L.forEach((m, j) => { m.visible = on && j === st; }); }); }
-    ST7B.lamps.forEach(([x, lm, off]) => { const on = E >= 0 && E > 2 + (x - 70) / 460 * 3; lm.color.setHex(on ? 0xFFE7A0 : off); });
+    ST7B.lamps.forEach(([x, lm, off]) => { const on = E >= 0 && E > 2 + (x - 70) / 460 * 3; if (ST7B.alarmOn && E < 0) lm.color.setRGB(0.2 + 0.8 * ST7B.alarmP, 0.02, 0.02); else lm.color.setHex(on ? 0xFFE7A0 : off); });
+    if (!ST7B.alarm) { ST7B.alarm = []; scene.traverse((o) => { if (o.isMesh && /^(hatch lamp|end control lamp|bay light|running light channel)$/.test(o.userData.part || '')) { o.material = o.material.clone(); ST7B.alarm.push([o.material, o.material.color.clone()]); } }); }
+    ST7B.alarm.forEach(([m, c0]) => { if (ST7B.alarmOn && E < 0) m.color.setRGB(0.3 + 0.7 * ST7B.alarmP, 0.03, 0.02); else m.color.copy(c0); });
     if (ST7B.houseL && ST7B.houseL.length) { const left = S.dock === 'run' ? Math.max(0, S.until - w.t) : 0, n = Math.ceil(left / 10);
       ST7B.houseL.forEach((L, i) => { const k = i % 6; L.set(E >= 0 ? 0.35 + 0.65 * Math.max(0, Math.sin(t * 7 - k * 0.9)) : S.dock === 'run' ? (k < n - 1 ? 1 : k === n - 1 ? (left - 10 * (n - 1) < 5 ? 0.5 + 0.5 * Math.sin(t * 9) : 1) : 0) : 0); }); }
     if (ST7B.folded) ST7B.folded.forEach((g) => { g.visible = !(E >= 3); });
@@ -11359,7 +11368,7 @@ function* createGen(o, CS) {
     // the four latches (in the docking the clamps), VALVES the three valves down, VENT the air left (4 quarters of O2). Up to 3
     // lamps in a column beside the arrow, more split either side; dark until lit, breathing while the shot is next
     const VIDS = ((SIM.BANKS || []).find((b) => b.key === 'valve7') || { ids: [] }).ids;
-    const ROWS = [[3, 1, 'S U N'], [6, 0, 'DOCK'], [3, -1, 'J E T'], [4, 0, 'LATCHED'], [3, -1, 'OPEN'], [4, 0, 'AIR']];
+    const ROWS = [[3, 1, 'S U N'], [6, 0, 'ASSAULT'], [3, -1, 'J E T'], [4, 0, 'LATCHED'], [3, -1, 'OPEN'], [4, 0, 'AIR']];
     // (pass D2, 2 and 3) not scattered dots: ONE DESIGNED INSERT GROUP A SHOT, by its arrow. A printed plate (the room's dark strip,
     // STRIPS: a soft shadow, its edges made of value), the shot's NAME on it in the shot's colour at the capsule's DOCKING PORT size
     // (cap 6.4), its lamps in one straight row of equal lenses at the capsule's insert size (r 6.2), and under them what they count
@@ -11866,12 +11875,15 @@ function* createGen(o, CS) {
           g.save(); g.beginPath(); g.arc(c, c, AR * k, 0, Math.PI * 2); g.clip(); g.beginPath(); path(A.pts); g.closePath(); g.clip();
           g.beginPath(); g.rect(-8, -8, 528, 528); path(Bo.pts); g.closePath(); g.clip('evenodd');
           const m = [c + A.n[0] * (a + 12) * k, c - A.n[1] * (a + 12) * k], gr = g.createLinearGradient(m[0] - A.u[0] * 22 * k, m[1] + A.u[1] * 22 * k, m[0] + A.u[0] * 22 * k, m[1] - A.u[1] * 22 * k);
-          gr.addColorStop(0, j % 2 ? '#B4BCC6' : '#A5AEB9'); gr.addColorStop(1, j % 2 ? '#6C7580' : '#79828D'); g.fillStyle = gr; g.fillRect(0, 0, 512, 512);
+          gr.addColorStop(0, j % 2 ? '#B9C0C8' : '#ADB4BD'); gr.addColorStop(1, j % 2 ? '#848C96' : '#8E959F'); g.fillStyle = gr; g.fillRect(0, 0, 512, 512);
+          // (pass H) brushed: fine streaks along the blade's length, a shade either side of its own value
+          for (let q = 0; q < 70; q++) { const o = (q * 37 % 70 - 35) * 0.6 * k, L = (8 + (q * 13) % 22) * k, s0 = ((q * 29) % 40 - 20) * k, cx = m[0] + A.n[0] * o + A.u[0] * s0, cy = m[1] - A.n[1] * o - A.u[1] * s0;
+            g.beginPath(); g.moveTo(cx - A.u[0] * L, cy + A.u[1] * L); g.lineTo(cx + A.u[0] * L, cy - A.u[1] * L); g.strokeStyle = q % 2 ? 'rgba(255,255,255,0.10)' : 'rgba(20,26,34,0.10)'; g.lineWidth = 0.35 * k; g.stroke(); }
           const top = g.createLinearGradient(0, 0, 0, 512); top.addColorStop(0, 'rgba(255,255,255,0.12)'); top.addColorStop(1, 'rgba(0,0,0,0.16)'); g.fillStyle = top; g.fillRect(0, 0, 512, 512);
-          g.lineJoin = 'round'; for (const [col, w] of [['rgba(8,12,18,0.28)', 3.2], ['rgba(8,12,18,0.42)', 1.4]]) { g.beginPath(); path(Bo.pts); g.strokeStyle = col; g.lineWidth = w * k; g.stroke(); }
-          g.beginPath(); path(A.pts); g.strokeStyle = 'rgba(238,243,250,0.75)'; g.lineWidth = 0.9 * k; g.stroke(); g.restore(); }
+          g.lineJoin = 'round'; for (const [col, w] of [['rgba(10,14,20,0.30)', 4.6], ['rgba(10,14,20,0.55)', 1.8]]) { g.beginPath(); path(Bo.pts); g.strokeStyle = col; g.lineWidth = w * k; g.stroke(); }      // (pass H: the overlap darker)
+          g.beginPath(); path(A.pts); g.strokeStyle = 'rgba(250,252,255,0.95)'; g.lineWidth = 1.3 * k; g.stroke(); g.restore(); }      // (pass H: each blade's lit edge)
         apT.needsUpdate = true; };
-      const irisM = std({ map: apT, transparent: true, roughness: 0.42, metalness: 0.25, envMapIntensity: 0.9 }), cut = Math.acos(Math.min(1, (PZ - DZ - 1) / 20.8));      // (the blades steel that reads as steel, not near-black)
+      const irisM = std({ map: apT, emissive: 0xFFFFFF, emissiveMap: apT, emissiveIntensity: 0.34, transparent: true, roughness: 0.42, metalness: 0.25, envMapIntensity: 0.9 }), cut = Math.acos(Math.min(1, (PZ - DZ - 1) / 20.8));      // (the blades steel that reads as steel, not near-black)
       ST7B.iris = [at(add(new CircleGeometry(AR, 96), irisM, 'iris'), P.x, PZ, FY - 0.08), at(add(new RingGeometry(20.8, 23, 64, 1, -Math.PI / 2 + cut, 2 * Math.PI - 2 * cut), MS.magenta, 'iris open'), P.x, PZ, FY + 0.01)];
       // (the opening to the nearest 0.5%: the picture is drawn again only when that changes)
       ST7B.apSet = (f) => { const q = Math.round(Math.max(0, Math.min(1, f)) * 200) / 200; if (q === ST7B.apF) return; ST7B.apF = q; if (q < 1) drawAp(q); ST7B.iris[0].visible = q < 1; ST7B.iris[1].visible = q >= 1; };
