@@ -4134,6 +4134,19 @@ function* createGen(o, CS) {
     // rad 4 thick: 7 out at most), a ball's height up the face; the lens lit while it is the lit bolt, steady once struck this round
     // (the fuel tanks' leak targets, option B: built with the room on their bank, TNKB; lit by g.F.leak)
     if (TNKm && kind === 'leak') return { faceMat: std({ color: 0x1A4A60, map: LEAK_ICON, emissive: 0xFFFFFF, emissiveMap: LEAK_ICON, emissiveIntensity: 0.22, roughness: 0.25 }), base: 0.22, gain: 0.9, leak: (SIM.LEAKS || []).indexOf(si), glow: null };
+    // (pass D, note 4b) THE STATION's FOUR LATCHES: four separate standup targets, each a navy plate on a steel post with a chrome
+    // bezel and an orange lamp in it, lit when that latch is hit (in the docking, one per clamp closed); dark plates between
+    if (kind === 'latch7') {
+      const [, , , , , nx, ny] = T, g = new Group(); g.position.set(WX(x - nx * 2), 0, WZ(y - ny * 2)); g.rotation.y = Math.atan2(nx, ny); scene.add(g);
+      g.add(atPos(new Mesh(new RoundedBoxGeometry(19, 24, 3.2, 2, 1.4), std({ color: 0x1C2B52, roughness: 0.4, metalness: 0.35 })), 0, 15, 2.2));
+      g.add(atPos(new Mesh(new BoxGeometry(6, 4, 3), M.steel), 0, 2, 1.6));
+      g.add(atPos(new Mesh(new TorusGeometry(6.4, 1.1, 8, 28), M.chrome), 0, 16, 3.9));
+      for (const [u, v] of [[-7, 5.5], [7, 5.5]]) g.add(atPos(new Mesh(new CylinderGeometry(0.9, 0.9, 0.6, 8).rotateX(Math.PI / 2), M.chrome), u, v, 3.9));
+      const lens = std({ color: 0x5A1A08, emissive: new Color('#FF6A3C'), emissiveIntensity: 0.1, roughness: 0.18 });
+      const d = new Mesh(new SphereGeometry(5.6, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2), lens); d.scale.z = 0.3; d.position.set(0, 16, 3.9); g.add(d);
+      inv('moving', x, y, 'latch');
+      return { faceMat: lens, base: 0.1, gain: 1.6, latch7: (SIM.ST7.latches || []).findIndex((q) => Math.abs(q[0] - x) < 1) };
+    }
     if (TNKm && kind === 'bolt') {
       const [, , , , , nx, ny] = T, g = new Group(); g.name = 'bolt' + (SIM.BOLTS || []).indexOf(si); g.position.set(WX(x - nx * 3), 0, WZ(y - ny * 3)); g.rotation.y = Math.atan2(nx, ny); scene.add(g);
       g.add(atPos(new Mesh(new RoundedBoxGeometry(34, 30, 0.6, 2, 0.25), std({ color: 0x1A2430, roughness: 0.45, metalness: 0.5 })), 0, 22, 3.0));
@@ -11241,7 +11254,7 @@ function* createGen(o, CS) {
   const ST7GATE = { bars: [], red: null, green: null, greens: [], chev: [], cm: null };
   // (build 3) the final mission's moving parts (built by buildStation3D): badges, clamps, the iris, the station's lamps, its wings,
   // the sunrise over the floor; the extra balls of the docking
-  const ST7B = { badges: [], clamps: [], iris: null, lamps: [], wings: [], sun: null, balls: [], seals: [], steps: [], pz: 17 };
+  const ST7B = { badges: [], clamps: [], iris: null, lamps: [], wings: [], sun: null, balls: [], seals: [], steps: [], chev: [], pz: 17 };
   function st7Update(w, S, t, nx) {
     const E = S.aboardT >= 0 ? w.t - S.aboardT : -1;
     // (pass C, note 6) the badges as lamps under glass (the game's own means: the face's brightness, its halo). Unlit: dim, a slow
@@ -11265,6 +11278,7 @@ function* createGen(o, CS) {
     const open = (S.hard && S.dock !== 'lit') || (w.g.iris7 && E < 0); if (ST7B.iris) { const o = open && !(E > 1.2); ST7B.iris[1].visible = o; ST7B.iris[0].visible = !o; }
     // the ending: sunrise over the floor (0.5-6 s), the lamps end to end (2-5 s), the wings unfold (3-7 s)
     { const done = [S.clamps >= 4 || E >= 0, S.hard || E >= 0, E >= 0]; ST7B.steps.forEach((g, k) => { g.visible = !!done[k]; }); }
+    { const on = S.dock === 'run' || S.dock === 'aboard', hot = on && S.hard; ST7B.chev.forEach((m, k) => { const b = !on ? 0.03 : hot ? 0.35 + 0.65 * Math.max(0, Math.sin(t * 7 - k * 1.1)) : 0.5; m.color.setRGB(0.18 + 0.82 * b, 0.42 + 0.5 * b, 0.62 + 0.38 * b); }); }
     if (ST7B.sun) { ST7B.sun.visible = E >= 0; if (E >= 0) { const u = Math.min(1, Math.max(0, (E - 0.5) / 5)); ST7B.sun.material.opacity = u * u * (3 - 2 * u); } }
     // (Stage B, note 10) the airlock's seal lamps: amber at rest, red while the docking runs, green from HARD DOCK, running round once
     { const st = S.hard || E >= 0 ? 2 : S.dock === 'run' || S.dock === 'call' || S.dock === 'lit' ? 1 : 0, n = ST7B.seals.length;
@@ -11272,12 +11286,15 @@ function* createGen(o, CS) {
     ST7B.lamps.forEach(([x, lm]) => { const on = E >= 0 && E > 2 + (x - 70) / 460 * 3; lm.color.setHex(on ? 0xFFE7A0 : 0x302A1C); });
     ST7B.wings.forEach(({ piv, sd }) => { piv.visible = E >= 0; if (E >= 0) { const u = Math.min(1, Math.max(0, (E - 3) / 4)), k = u * u * (3 - 2 * u); piv.rotation.z = sd * -1.45 * (1 - k); } });
   }
+  // the station's six shots: name, [x, ly, dx, dy] (the arrow's head 16 short of x, ly, pointing dx, dy up the shot), colour.
+  // (pass D, note 4c) the LATCHES' arrow square to the four latches (their row's middle 434, 366), its head 24 in front of them
+  const ST7SHOTS = (ST) => [['PUMP', ST.arrows[0], '#FFB238', 0], ['AIRLOCK', [312, 528, 0, -1], '#46E08A', 0], ['GANGWAY', [397, 617, 0.576, -0.818], '#5FE3FF', 0],
+    ['LATCHES', [434 + 0.296 * 8, 366 + 0.955 * 8, -0.296, -0.955], '#FF6A3C', 0], ['VALVES', [153, 602, -0.551, -0.834], '#FF4E6A', 0], ['VENT', [97, 719, -0.619, -0.786], '#B88CFF', 0]];
   function buildStationIns({ add, label, G }) {
     const ST = SIM.ST7, y0 = SIM.ROOMS[6].y0;
     // (pass 2) every shot's named arrow insert, the game's own (as the capsule's ORBIT): its head 12 in front of the shot's mouth,
     // pointing up the shot; the valves' and the vent's on the lines from the flippers that make them
-    const SHOTS = [['PUMP', ST.arrows[0], '#FFB238', 0], ['AIRLOCK', [312, 528, 0, -1], '#46E08A', 0], ['GANGWAY', [397, 617, 0.576, -0.818], '#5FE3FF', 0],
-      ['LATCHES', ST.arrows[3], '#FF6A3C', 0], ['VALVES', [153, 602, -0.551, -0.834], '#FF4E6A', 0], ['VENT', [97, 719, -0.619, -0.786], '#B88CFF', 0]];
+    const SHOTS = ST7SHOTS(ST);
     // (Stage B, note 1) not big named pills: two small arrows a shot, the cue arrows of rooms 1-5 (CUE_LEN x CUE_W), lit and
     // chasing up the shot only when it is the next thing to do; dark otherwise
     // (pass C, note 4) ONE arrow a shot, blinking when its shot is next. (Note 5) the gangway's in front of its mouth's apron (its
@@ -11324,13 +11341,38 @@ function* createGen(o, CS) {
     const arcLine = (r, z, t) => gbm((g) => tube3(g, arc(r, A0 + 1, A1 - 1, 40).map(([x, ly]) => [x, Y(ly), z]), t, 8, { caps: true }), gold, 'dais rim');
     // THE SLOPE (the old base, to the toe wall): the deck's plating going down, cream with cobalt seams, matte, its height falling
     // off from the dais to the wall as before
-    const plate = cv(512, 512, (g, w, h) => { g.fillStyle = '#E6E1D6'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(70,80,110,0.28)'; g.lineWidth = 3;
-      for (let k = 0; k <= 4; k++) { g.beginPath(); g.moveTo(0, k * h / 4); g.lineTo(w, k * h / 4); g.stroke(); } for (let k = 0; k <= 3; k++) { g.beginPath(); g.moveTo(k * w / 3 + (k % 2) * 20, 0); g.lineTo(k * w / 3 + (k % 2) * 20, h); g.stroke(); }
-      g.fillStyle = '#1D4FB4'; g.fillRect(w * 0.42, 0, 14, h); g.fillRect(0, h * 0.62, w, 12); });
+    // (pass D, note 6) STATION HARDWARE on it: cream plating with inset panels (each recess's upper and left edges in shadow, its
+    // lower and right lit: value), screws at their corners, a vent grille, an access hatch with its handle, stencils, the cobalt
+    // seam kept as a trim; drawn in table units (the uv box x 30-180, ly 410-630)
+    const plate = cv(1024, 1024, (g, w, h) => { g.fillStyle = '#E6E1D6'; g.fillRect(0, 0, w, h); g.scale(w / 150, h / 220); g.translate(-30, -410);
+      for (let k = 0; k < 900; k++) { g.fillStyle = k % 2 ? 'rgba(255,255,255,0.05)' : 'rgba(80,70,50,0.04)'; g.fillRect(30 + (k * 37 % 150), 410 + (k * 53 % 220), 6, 0.4); }
+      const inset = (x, y, ww, hh, r) => { g.fillStyle = '#D8D2C4'; g.beginPath(); g.roundRect(x, y, ww, hh, r); g.fill(); g.lineWidth = 1.1;
+        g.strokeStyle = 'rgba(70,62,48,0.55)'; g.beginPath(); g.moveTo(x, y + hh - r); g.lineTo(x, y + r); g.arcTo(x, y, x + r, y, r); g.lineTo(x + ww - r, y); g.stroke();
+        g.strokeStyle = 'rgba(255,255,255,0.85)'; g.beginPath(); g.moveTo(x + ww, y + r); g.lineTo(x + ww, y + hh - r); g.arcTo(x + ww, y + hh, x + ww - r, y + hh, r); g.lineTo(x + r, y + hh); g.stroke();
+        for (const [sx, sy] of [[x + 2.6, y + 2.6], [x + ww - 2.6, y + 2.6], [x + 2.6, y + hh - 2.6], [x + ww - 2.6, y + hh - 2.6]]) { g.fillStyle = '#8C8678'; g.beginPath(); g.arc(sx, sy, 1.1, 0, 7); g.fill(); g.fillStyle = '#F8F4EA'; g.beginPath(); g.arc(sx - 0.3, sy - 0.3, 0.5, 0, 7); g.fill(); } };
+      const sten = (t, x, y, px, col, a) => { g.save(); g.translate(x, y); g.rotate(a || 0); g.font = '800 ' + px + 'px AscentInter, Inter, sans-serif'; g.fillStyle = col; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 0, 0); g.restore(); };
+      g.fillStyle = '#1D4FB4'; g.beginPath(); g.arc(155, 470, 121, 0, 7); g.arc(155, 470, 116, 0, 7, true); g.fill();      // the cobalt seam, a trim ring
+      inset(45, 440, 30, 62, 3); inset(44, 512, 52, 34, 3); inset(84, 556, 46, 26, 3);
+      // the vent grille: eight slots, each a dark slot with a lit lower lip
+      for (let k = 0; k < 8; k++) { const y = 517 + k * 3.4; g.fillStyle = '#2A3352'; g.fillRect(50, y, 40, 1.6); g.fillStyle = 'rgba(255,255,255,0.8)'; g.fillRect(50, y + 1.6, 40, 0.5); }
+      // the access hatch: a rounded door in the tall panel, its seam a groove (dark over light), a recessed handle
+      g.strokeStyle = 'rgba(60,54,42,0.7)'; g.lineWidth = 1; g.beginPath(); g.roundRect(49, 447, 22, 40, 4); g.stroke(); g.strokeStyle = 'rgba(255,255,255,0.8)'; g.beginPath(); g.roundRect(49.8, 447.8, 22, 40, 4); g.stroke();
+      g.fillStyle = '#5A5446'; g.beginPath(); g.roundRect(56, 476, 8, 3, 1.5); g.fill(); g.fillStyle = '#F6F2EA'; g.fillRect(57, 478.4, 6, 0.6);
+      sten('ACCESS 7', 60, 494, 4.2, '#1D3F86'); sten('LOX FEED', 107, 569, 4.4, '#1D3F86'); sten('NO STEP', 70, 552, 3.6, '#B0402A');
+      // the hazard tick on the panel's corner, and the panel numbers
+      sten('P-07', 118, 560, 3, '#6A6252'); sten('V-3', 90, 515, 3, '#6A6252'); });
     const slope = rimShade(phys({ map: plate, roughness: 0.86, clearcoat: 0, envMapIntensity: 0.3 }), 0.35);
     { const m = gbm((g) => filletPrism(g, W(ST.BASE), 0, 12, 6, { steps: 6, dome: 1, uvBox: [30, Y(410), 150, 220] }), slope, 'pump slope'), pa = m.geometry.attributes.position;
       for (let i = 0; i < pa.count; i++) { const x = pa.getX(i) + 300, z = pa.getZ(i) + 1500, d = Math.hypot(x - px, z - Y(py)), f = Math.max(0.12, Math.min(1, 1 - (d - ST.PO - 4) / 70)); pa.setY(i, pa.getY(i) * f); }
       pa.needsUpdate = true; m.geometry.computeVertexNormals(); }
+    // (pass D, note 6) status lamps in chrome bezels along an arc of it (green, one amber), and a gold handrail on three posts
+    { const hS = (x, ly) => 12 * Math.max(0.12, Math.min(1, 1 - (Math.hypot(x - px, ly - py) - ST.PO - 4) / 70)), q = (d, a) => [px + d * Math.cos(a * Math.PI / 180), py + d * Math.sin(a * Math.PI / 180)];
+      [140, 151, 162, 173, 184, 195].forEach((a, k) => { const [x, ly] = q(100, a), h = hS(x, ly);
+        at(add(flat(new TorusGeometry(2.6, 0.8, 8, 20)), MS.chrome, 'slope lamp bezel'), x, h + 0.5, ly);
+        at(add(new SphereGeometry(2.2, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), new MeshBasicMaterial({ color: k === 3 ? 0xFFB040 : 0x58F0A0, toneMapped: false }), 'slope lamp'), x, h + 0.3, ly); });
+      const HR = [133, 141, 150, 160].map((a) => q(118, a));
+      gbm((g) => tube3(g, HR.map(([x, ly]) => [x, Y(ly), hS(x, ly) + 6.5]), 0.95, 8, { caps: true }), gold, 'slope handrail');
+      for (const [x, ly] of [HR[0], HR[2], HR[3]]) at(add(new CylinderGeometry(0.8, 1.1, 6.5, 10), gold, 'slope handrail post'), x, hS(x, ly) + 3.25, ly); }
     // THE DAIS: two steps (vermilion 0-7 to r 76, a cream band 7-9, vermilion 9-15 to r 60), gold rims, lamps round the top step
     gbm((g) => filletPrism(g, W(pie(76, A0, A1)), 0, 7, 2.5, { steps: 4, dome: 1 }), verm, 'dais');
     gbm((g) => filletPrism(g, W(pie(71, A0 + 2, A1 - 2)), 7, 9, 1, { steps: 2, dome: 0.6 }), cream, 'dais band');
@@ -11373,20 +11415,22 @@ function* createGen(o, CS) {
       for (let k = 0; k < 10; k++) { const a = (k + 0.5) / 10 * Math.PI * 2, L = new Mesh(new SphereGeometry(3.3, 12, 8), lampW); L.position.set((RG + 0.5) * Math.cos(a), 2.4, (RG + 0.5) * Math.sin(a)); L.userData.part = 'armillary lamp'; eq.add(L); } }
     { const o = new Mesh(new SphereGeometry(13, 28, 18), new MeshBasicMaterial({ color: 0xFFA020, toneMapped: false })); o.userData.part = 'armillary orb'; G0.add(o);
       for (const [r, op] of [[16.5, 0.45], [21, 0.25], [27, 0.12]]) { const m = new Mesh(new SphereGeometry(r, 24, 16), new MeshBasicMaterial({ color: 0xFF8A18, transparent: true, opacity: op, blending: AdditiveBlending, depthWrite: false, toneMapped: false })); m.renderOrder = 5; m.userData.part = 'armillary bloom'; G0.add(m); } }
-    // (pass C round 2) the chute: a SOLID violet open trough (clear glass on the white deck failed contrast, as note 2's ramp did),
-    // the chrome rails kept, a light violet band beside each; opaque, so it casts its shadow on the deck
-    { const vt = rimShade(std({ color: 0x5A1AC0, roughness: 0.6, envMapIntensity: 0.25, side: DoubleSide }), 0.45);
-      const band = std({ color: 0xD2B4FF, roughness: 0.3, emissive: 0x6A3AC0, emissiveIntensity: 0.45 }), { L, R } = sweepCh(ST.CH, 18, 10, vt, vt, 'crown chute', false, MS.chrome);
-      for (const [E, F] of [[L, R], [R, L]]) gbm((g) => tube3(g, E.map((p, i) => { const q = F[i], d = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, u = 1.9 / d; return [p[0] + (p[0] - q[0]) * u, p[1] + (p[1] - q[1]) * u, p[2] + 8.6]; }), 1.9, 8, { caps: true }), band, 'crown chute band');
+    // (pass D, note 2) the chute in the pump's own aqua glass (MS.clear, the spiral's), its walls deeper aqua with thickness (>= 3:1
+    // on the white deck), rolled lips with a light band along them, small gold clips over the lips every few steps
+    { const aqW = rimShade(phys({ color: 0x0E8FA6, roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.1, transparent: true, opacity: 0.9, emissive: 0x05505E, emissiveIntensity: 0.35, side: DoubleSide }), 0.4);
+      const lipM = phys({ color: 0x28B4C8, roughness: 0.12, clearcoat: 1, emissive: 0x0B6A7A, emissiveIntensity: 0.3 }), band = std({ color: 0xC8F6FF, roughness: 0.25, emissive: 0x6FD8EC, emissiveIntensity: 0.55 });
+      const { L, R } = sweepCh(ST.CH, 18, 10, MS.clear, aqW, 'crown chute', false, lipM);
+      for (const [E, F] of [[L, R], [R, L]]) gbm((g) => tube3(g, E.map((p, i) => { const q = F[i], d = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, u = 0.9 / d; return [p[0] + (p[0] - q[0]) * u, p[1] + (p[1] - q[1]) * u, p[2] + 11.2]; }), 0.75, 6, { caps: true }), band, 'crown chute band');
+      for (const E of [L, R]) for (let i = 2; i < E.length - 1; i += 4) { const a = E[i], b = E[i + 1], m = add(new TorusGeometry(2.5, 0.75, 6, 14), gold, 'crown chute clip'); m.position.set(WX(a[0]), a[2] + 10, WZ(a[1])); m.lookAt(WX(b[0]), b[2] + 10, WZ(b[1])); }
       // its soft shadow on the deck, under the part of it over the deck, a little down and right as the room's light falls
-      const P = ST.CH, sh = cv(16, 64, (g, w, h) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, 'rgba(20,8,48,0)'); gr.addColorStop(0.3, 'rgba(20,8,48,0.5)'); gr.addColorStop(0.7, 'rgba(20,8,48,0.5)'); gr.addColorStop(1, 'rgba(20,8,48,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+      const P = ST.CH, sh = cv(16, 64, (g, w, h) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, 'rgba(6,30,40,0)'); gr.addColorStop(0.3, 'rgba(6,30,40,0.42)'); gr.addColorStop(0.7, 'rgba(6,30,40,0.42)'); gr.addColorStop(1, 'rgba(6,30,40,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
       const m = gbm((g) => { let k0 = -1; for (let i = 12; i < P.length; i++) { const a = P[Math.max(12, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l], o = 3 + (P[i][2] - ST.DZ) * 0.06, w = 27, c = [P[i][0] + o, P[i][1] + o];
           const i0 = g.v(WX(c[0] + n[0] * w), ST.DZ + 0.35, WZ(Y(c[1] + n[1] * w)), 0, 1, 0, 0, i / P.length), i1 = g.v(WX(c[0] - n[0] * w), ST.DZ + 0.35, WZ(Y(c[1] - n[1] * w)), 0, 1, 0, 1, i / P.length); if (k0 >= 0) { g.tri(k0, k0 + 1, i1); g.tri(k0, i1, i0); } k0 = i0; } },
         new MeshBasicMaterial({ map: sh, transparent: true, depthWrite: false, toneMapped: false, side: DoubleSide }), 'crown chute shadow'); m.renderOrder = 2; }
   }
   function buildStation3D() {
     const ST = SIM.ST7, y0 = SIM.ROOMS[6].y0, DZ = ST.DZ, Y = (ly) => y0 + ly, IRIS_OPEN = /[?&]irisopen=1(&|$)/.test(location.search);
-    const phys = (o) => new MeshPhysicalMaterial(o), art = (name) => { const im = ARTIMG(name + '?v=sb11'), t = ctex(im); t.anisotropy = maxAniso; whenLoaded(im, () => { t.needsUpdate = true; }); return t; };
+    const phys = (o) => new MeshPhysicalMaterial(o), art = (name) => { const im = ARTIMG(name + '?v=sb12'), t = ctex(im); t.anisotropy = maxAniso; whenLoaded(im, () => { t.needsUpdate = true; }); return t; };
     const cv = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); const t = ctex(c); t.anisotropy = maxAniso; return t; };
     // the hull's blankets: matte white, a few big calm panels, their seams soft grey; the solar arrays' cells cobalt
     // (Stage B, note 2: the hull in the room's boldest colour: vermilion enamel panels, their seams darker, cream and gold bands)
@@ -11413,12 +11457,13 @@ function* createGen(o, CS) {
     // (Stage B, note 6) THE GANGWAY's own pattern, in no other room: a gold Warren truss on navy, cyan running lights at its nodes
     // (pass C, note 7) a fine honeycomb plate, tone on tone on the navy (its cells' edges about 1.3:1 to it), no truss, no node
     // lamps; each cell's upper edge a touch lighter, its lower a touch darker (value). No other room's ramp has it
-    const gwTex = cv(512, 512, (g, w, h) => { g.fillStyle = '#122255'; g.fillRect(0, 0, w, h); const nx = 30, ny = 18, hr = w / nx / Math.sqrt(3), sy = h / (ny * 3 * hr);
-      const hex = (cx, cy) => { g.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; g.lineTo(cx + hr * 0.86 * Math.cos(a), cy + hr * 0.86 * Math.sin(a) * sy); } g.closePath(); };
-      for (let j = -1; j <= ny * 2 + 1; j++) for (let i = -1; i <= nx + 1; i++) { const cx = (i + (j % 2 ? 0.5 : 0)) * w / nx, cy = j * 1.5 * hr * sy;
-        hex(cx, cy); g.fillStyle = '#16296A'; g.fill(); g.lineWidth = 1.6; g.strokeStyle = '#1E3577'; g.stroke();
-        g.beginPath(); g.moveTo(cx - hr * 0.74, cy - hr * 0.43 * sy); g.lineTo(cx, cy - hr * 0.86 * sy); g.lineTo(cx + hr * 0.74, cy - hr * 0.43 * sy); g.strokeStyle = '#22397E'; g.lineWidth = 1.2; g.stroke(); } });
-    const gwMat = (() => { const t = gwTex; t.wrapS = t.wrapT = 1002; t.repeat.set(1.6, 1.6); return std({ map: t, roughness: 0.42, metalness: 0.2, emissive: 0x16285A, emissiveIntensity: 0.3, side: DoubleSide }); })();
+    // (pass D, note 1) a PERFORATED plate: a fine grid of small pale dots in offset rows (every 8, 3 across), each with a dark
+    // crescent under it (the hole's depth, value), calm on the navy; a 256-unit tile, square on the deck's uv box
+    const gwTex = cv(512, 512, (g, w, h) => { g.fillStyle = '#122255'; g.fillRect(0, 0, w, h); const nx = 32, ny = 36, qx = w / nx, qy = h / ny;
+      for (let j = 0; j < ny; j++) for (let i = -1; i <= nx; i++) { const cx = (i + (j % 2 ? 0.5 : 0)) * qx, cy = (j + 0.5) * qy;
+        g.beginPath(); g.ellipse(cx, cy + 1.1, 3.3, 3.3 * 1.27, 0, 0, 7); g.fillStyle = '#0B163C'; g.fill();
+        g.beginPath(); g.ellipse(cx, cy, 3.0, 3.0 * 1.27, 0, 0, 7); g.fillStyle = '#3B4F94'; g.fill(); } });
+    const gwMat = (() => { const t = gwTex; t.wrapS = t.wrapT = 1002; t.repeat.set(520 / 256, 411 / 256 * 1.27); return std({ map: t, roughness: 0.42, metalness: 0.2, emissive: 0x16285A, emissiveIntensity: 0.3, side: DoubleSide }); })();
     const gbm = (fn, mat, part) => { const g = new GB(); fn(g); return add(g.geo(), mat, part); };
     const at = (m, x, h, ly) => { m.position.set(WX(x), h, WZ(Y(ly))); return m; };
     const W = (P) => P.map(([x, ly]) => [x, Y(ly)]);
@@ -11459,18 +11504,53 @@ function* createGen(o, CS) {
       const cy = (ya + yb) / 2, aB = 0.62, aG = 0.42, badgeGlow = cv(128, 128, (g, w, h) => { const gr = g.createRadialGradient(w / 2, h / 2, w * 0.2, w / 2, h / 2, w / 2); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
       // (pass B2) each badge a mission patch (art/st7-badges.png, build3/art/stageb2_art.py): its room's colour ring and emblem, dark
       // until lit; stood 3 proud of the hull, in front of the ride's glass; its cell of the strip turned upright on the cap
+      const bezelM = std({ color: 0xD6DAE0, roughness: 0.36, metalness: 0.5 }), screwM = std({ color: 0x59606C, roughness: 0.35, metalness: 0.8 });
+      // (pass D, note 7) THE INSTRUMENT PANEL the badges are set in: dark anodised metal round the hull from under the badges to over
+      // them, x 50-310, a lighter bevel along its edges (value), a screw in each corner, each room's name engraved under its badge
+      { const t0 = -0.12, t1 = 1.16, x0 = 50, x1 = 310, rp = R + 1.9, tx = cv(1024, 256, (g, w, h) => { g.fillStyle = '#1E2638'; g.fillRect(0, 0, w, h);
+          const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,0.10)'); gr.addColorStop(0.5, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.18)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+          g.fillStyle = 'rgba(160,176,206,0.55)'; g.fillRect(0, 0, w, 3); g.fillRect(0, 0, 3, h); g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(0, h - 3, w, 3); g.fillRect(w - 3, 0, 3, h);
+          for (const [sx, sy] of [[12, 12], [w - 12, 12], [12, h - 12], [w - 12, h - 12]]) { g.fillStyle = '#7A8292'; g.beginPath(); g.arc(sx, sy, 5, 0, 7); g.fill(); g.fillStyle = '#2A303C'; g.fillRect(sx - 4, sy - 0.8, 8, 1.6); }
+          g.font = '800 27px AscentInter, Inter, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+          ['GYM', 'TANK', 'SIM HALL', 'ENGINES', 'FUEL TANKS', 'CAPSULE'].forEach((nm, k) => { const u = (ST.badges[k] - x0) / (x1 - x0) * w, v = h * (1 - (0.055 - t0) / (t1 - t0));
+            g.fillStyle = 'rgba(0,0,0,0.75)'; g.fillText(nm, u, v - 1.2); g.fillStyle = '#C8D2E4'; g.fillText(nm, u, v); }); });
+        const pm = std({ map: tx, roughness: 0.4, metalness: 0.55 }), gb = new GB(), N = 24;
+        for (let i = 0; i <= N; i++) { const th = t0 + (t1 - t0) * i / N; for (const x of [x0, x1]) gb.v(WX(x), DZ + R + rp * Math.sin(th), WZ(Y(cy + rp * Math.cos(th))), 0, Math.sin(th), Math.cos(th), (x - x0) / (x1 - x0), i / N); }
+        for (let i = 0; i < N; i++) { gb.tri(2 * i, 2 * i + 1, 2 * i + 3); gb.tri(2 * i, 2 * i + 3, 2 * i + 2); }
+        add(gb.geo(), pm, 'badge panel'); }
       ST7B.badges = ST.badges.map((x, k) => { const c = new Color(ST.ROOMC[k]), side = new MeshStandardMaterial({ color: c.clone().multiplyScalar(0.5), roughness: 0.4, metalness: 0.3 });
         const cell = (f) => { const tx = art(f); tx.repeat.set(1 / 6, 1); tx.center.set(0.5, 0.5); tx.rotation = Math.PI / 2; tx.offset.set((k + 0.5) / 6 - 0.5, 0); return tx; };
         const mat = new MeshBasicMaterial({ map: cell('st7-badges.png'), color: 0xD8D8D8, toneMapped: false }); mat.userData = { tU: mat.map, tL: cell('st7-badges-lit.png'), lit: 0 };      // (pass B3: an unlit and a lit face, swapped)
         const m = add(new CylinderGeometry(15, 15, 3, 40), [side, mat, side], 'badge'); m.position.set(WX(x), DZ + R + (R + 3.2) * Math.sin(aB), WZ(Y(cy + (R + 3.2) * Math.cos(aB)))); m.rotation.x = Math.PI / 2 - aB;
-        const ring = add(new TorusGeometry(15, 1.6, 8, 40), MS.chrome, 'badge ring'); ring.position.copy(m.position); ring.rotation.x = -aB;
+        // (pass D, note 7) a machined brushed-steel bezel (a stepped ring, 15 to 20, its face 1.1 proud of the glass) and four screws
+        const bz = add(new LatheGeometry([[15, -1.6], [15, 2.4], [15.8, 2.7], [19, 2.7], [20.2, 1.8], [20.6, -1.6]].map(([r, h]) => new Vector2(r, h)), 48), bezelM, 'badge bezel'); bz.position.copy(m.position); bz.rotation.x = Math.PI / 2 - aB;
+        for (let q = 0; q < 4; q++) { const sa = Math.PI / 4 + q * Math.PI / 2, sc = add(new CylinderGeometry(1.05, 1.05, 0.7, 10), screwM, 'badge screw'); sc.position.set(17.6 * Math.cos(sa), 2.9, 17.6 * Math.sin(sa)); bz.add(sc); }
         // (pass B3) its glow when lit: a soft halo in the room's colour round the patch, as the game's lit lamps glow
         const hm = new MeshBasicMaterial({ map: badgeGlow, color: c, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
         const halo = add(new CircleGeometry(27, 40), hm, 'badge glow'); halo.position.set(WX(x), DZ + R + (R + 1.8) * Math.sin(aB), WZ(Y(cy + (R + 1.8) * Math.cos(aB)))); halo.rotation.x = -aB; halo.renderOrder = 5; halo.visible = false; mat.userData.halo = halo;
         // (pass C, note 6a) the glass over it: a small soft glint up and left on its face, always there
-        const gl = add(new CircleGeometry(1, 24).scale(5.5, 2.6, 1), new MeshBasicMaterial({ map: badgeGlow, color: 0xFFFFFF, transparent: true, opacity: 0.55, blending: AdditiveBlending, depthWrite: false, toneMapped: false }), 'badge glint');
+        const gl = add(new CircleGeometry(1, 24).scale(5.5, 2.6, 1), new MeshBasicMaterial({ map: badgeGlow, color: 0xFFFFFF, transparent: true, opacity: 0.32, blending: AdditiveBlending, depthWrite: false, toneMapped: false }), 'badge glint');
         const rr = R + 4.9, up = 7.5; gl.position.set(WX(x - 5.5), DZ + R + rr * Math.sin(aB) + up * Math.cos(aB), WZ(Y(cy + rr * Math.cos(aB) - up * Math.sin(aB)))); gl.rotation.x = -aB; gl.rotation.z = 0.35; gl.renderOrder = 6; return mat; });
-      { const gl = add(new CylinderGeometry(R + 1.2, R + 1.2, 290, 32, 1, true, Math.PI / 2 - aG - 0.12, 0.24).rotateZ(Math.PI / 2), MS.clear, 'ride glass'); gl.position.set(WX(192), DZ + R, WZ(Y(cy))); gl.renderOrder = 3; }
+      // (pass D, note 7) the ride's glass: a glass TUBE (r 6.5) lying along the hull over the badges, a light line along its top (the
+      // glass's highlight), chrome end caps, and chrome brackets (a band round it on a foot) every 48
+      { const ta = Math.PI / 2 - aG, tr = R + 6.2, ty = DZ + R + tr * Math.sin(ta), tz = cy + tr * Math.cos(ta);
+        const gl = add(new CylinderGeometry(6.5, 6.5, 290, 32, 1, true).rotateZ(Math.PI / 2), MS.clear, 'ride glass'); gl.position.set(WX(192), ty, WZ(Y(tz))); gl.renderOrder = 3;
+        const hl = add(new CylinderGeometry(0.55, 0.55, 286, 8).rotateZ(Math.PI / 2), new MeshBasicMaterial({ color: 0xE8FBFF, transparent: true, opacity: 0.7, toneMapped: false }), 'ride glass light'); hl.position.set(WX(192), ty + 5.6 * Math.sin(ta + 0.5), WZ(Y(tz + 5.6 * Math.cos(ta + 0.5))));
+        for (const x of [47, 337]) { const cap = add(new CylinderGeometry(7.6, 7.6, 4, 28).rotateZ(Math.PI / 2), MS.chrome, 'ride glass cap'); cap.position.set(WX(x), ty, WZ(Y(tz))); }
+        for (let x = 71; x < 337; x += 48) { const b = add(new TorusGeometry(7.1, 0.9, 8, 28).rotateY(Math.PI / 2), MS.chrome, 'ride glass bracket'); b.position.set(WX(x), ty, WZ(Y(tz)));
+          const ft = add(new BoxGeometry(2.4, 3.2, 5), MS.chrome, 'ride glass bracket'); ft.position.set(WX(x), DZ + R + (R + 1.2) * Math.sin(ta), WZ(Y(cy + (R + 1.2) * Math.cos(ta)))); ft.rotation.x = -(Math.PI / 2 - ta); } }
+      // (pass D, note 7) THE HULL's detail: panel seams round it (a dark groove, a lit edge beside it), a gold handrail along its top on
+      // posts, a grapple fixture by the port, small stencils
+      { const sm = std({ color: 0x6A1C10, roughness: 0.6 }), lm = std({ color: 0xFF9A80, roughness: 0.5 });
+        for (const x of [100, 170, 240, 395, 460]) { const a = add(new TorusGeometry(R + 0.12, 0.45, 6, 64).rotateY(Math.PI / 2), sm, 'hull seam'); a.position.set(WX(x), DZ + R, WZ(Y(cy))); const b = add(new TorusGeometry(R + 0.1, 0.3, 6, 64).rotateY(Math.PI / 2), lm, 'hull seam'); b.position.set(WX(x + 0.9), DZ + R, WZ(Y(cy))); }
+        const hy = (th, rr) => [DZ + R + rr * Math.sin(th), cy + rr * Math.cos(th)], th = 1.42, [py1, pz1] = hy(th, R + 5);
+        gbm((g) => tube3(g, [[116, Y(pz1), py1], [232, Y(pz1), py1]], 1.0, 8, { caps: true }), MS.gold, 'hull handrail');
+        for (const x of [120, 174, 228]) { const [a, b] = hy(th, R + 2.5), p2 = add(new CylinderGeometry(0.8, 0.8, 5, 8), MS.gold, 'hull handrail post'); p2.position.set(WX(x), a, WZ(Y(b))); p2.rotation.x = -(Math.PI / 2 - th); }
+        { const [a, b] = hy(1.47, R + 1.5), gf = add(new CylinderGeometry(4.5, 5.5, 3, 24), MS.grey, 'grapple fixture'); gf.position.set(WX(478), a, WZ(Y(b))); gf.rotation.x = Math.PI / 2 - 1.47;
+          const [a2, b2] = hy(1.47, R + 5), pin = add(new CylinderGeometry(2.2, 2.2, 6, 14), MS.chrome, 'grapple fixture'); pin.position.set(WX(478), a2, WZ(Y(b2))); pin.rotation.x = Math.PI / 2 - 1.47;
+          const [a3, b3] = hy(1.47, R + 8.2), rg = add(new TorusGeometry(4.2, 1.2, 8, 24), MS.chrome, 'grapple fixture'); rg.position.set(WX(478), a3, WZ(Y(b3))); rg.rotation.x = -1.47; }
+        for (const [t, x, th2, w2] of [['MODULE 7', 300, 1.47, 24], ['GRAPPLE', 446, 1.47, 20], ['NO PUSH', 506, 1.47, 18]]) { const c = cv(256, 48, (g, w, h) => { g.font = '800 34px AscentInter, Inter, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,240,225,0.82)'; g.fillText(t, w / 2, h / 2 + 2); });
+          const [a, b] = hy(th2, R + 0.25), d = add(new PlaneGeometry(w2, w2 * 48 / 256), new MeshBasicMaterial({ map: c, transparent: true, depthWrite: false, color: 0xDDDDDD, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 }), 'hull stencil'); d.position.set(WX(x), a, WZ(Y(b))); d.rotation.x = -th2; d.renderOrder = 5; } }
       ST7B.lamps = []; for (let x = 70; x <= 530; x += 23) { const lm = new MeshBasicMaterial({ color: 0x302A1C, toneMapped: false }); const m = add(new SphereGeometry(3, 12, 8), lm, 'station lamp'); m.position.set(WX(x), DZ + 2 * R + 1, WZ(Y(cy))); ST7B.lamps.push([x, lm]); }
       ST7B.wings = [-1, 1].map((sd) => { const piv = new Group(); piv.position.set(WX(sd < 0 ? 48 : 552), DZ + R + 10, WZ(Y(cy - 20))); scene.add(piv);
         const pan = new Mesh(new BoxGeometry(150, 2, 46), MS.solar); pan.position.set(sd * 76, 0, 0); pan.userData.organic = true; piv.add(pan); piv.rotation.z = sd * -1.45; piv.visible = false; return { piv, sd }; }); }
@@ -11492,10 +11572,29 @@ function* createGen(o, CS) {
     // THE SHORT DOCKING RAMP: clear, 44 wide, chrome rails, from the deck up into the iris
     // (pass C, note 2) SOLID cobalt enamel (the deck's seam blue), the chrome rails kept, a light band along each wall's top
     { const cob = rimShade(phys({ color: 0x1450B8, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.15, side: DoubleSide }), 0.45), lit = std({ color: 0x8FB6F4, roughness: 0.3, emissive: 0x2A56B0, emissiveIntensity: 0.35 });
-      const { L, R } = sweepCh(dens(ST.dramp, 6), ST.drampW / 2, 10, cob, cob, 'docking ramp', false, MS.chrome);
+      const { L, R } = sweepCh(dens(ST.dramp, 6), ST.drampW / 2, 10, cob, cob, 'docking ramp', false, null);
+      // (pass D, note 8) MOULDED: a cove inside each wall's foot (the floor curving up into it), thick rolled wall tops in the cobalt,
+      // gold piping along their outer edge, chrome wire rails 8 over them on posts, a chrome entry lip at its foot, a line of chevron
+      // lamps up its middle (lit through the docking), a machined steel collar where it meets the port
+      { const off = (E, F, k, dz) => E.map((p, i) => { const q = F[i], d = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, u = k / d; return [p[0] + (p[0] - q[0]) * u, p[1] + (p[1] - q[1]) * u, p[2] + dz]; }), gm = MS.gold;
+        for (const [E, F] of [[L, R], [R, L]]) { gbm((g) => tube3(g, off(E, F, -2.6, 2.6), 2.8, 8, { caps: true }), cob, 'docking ramp cove');
+          gbm((g) => tube3(g, off(E, F, -0.4, 10.4), 3.1, 10, { caps: true }), cob, 'docking ramp wall top');
+          gbm((g) => tube3(g, off(E, F, 2.5, 11.6), 1.3, 8, { caps: true }), gm, 'docking ramp piping');
+          const W8 = off(E, F, -0.4, 19.5); gbm((g) => tube3(g, W8, 0.85, 8, { caps: true }), MS.chrome, 'docking ramp wire');
+          for (let i = 0; i < W8.length; i += 3) { const p = W8[i]; at(add(new CylinderGeometry(0.7, 0.7, 7, 8), MS.chrome, 'docking ramp post'), p[0], p[2] - 4.3, p[1] - y0); } }
+        { const a = L[0], b = R[0], l = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, nx = -uy, ny = ux, m = (k) => [a[0] + ux * k + nx * 0, a[1] + uy * k + ny * 0];
+          gbm((g) => tube3(g, [[a[0] - ux * 3, a[1] - uy * 3, a[2] + 1.2], [b[0] + ux * 3, b[1] + uy * 3, b[2] + 1.2]], 1.6, 10, { caps: true }), MS.chrome, 'docking ramp lip'); }
+        const P = ST.dramp, A = P[0], Bp = P[P.length - 1], len = Math.hypot(Bp[0] - A[0], Bp[1] - A[1]), ax = (Bp[0] - A[0]) / len, ay = (Bp[1] - A[1]) / len, sz = (Bp[2] - A[2]) / len;
+        for (let k = 0; k < 4; k++) { const d0 = 12 + k * 14, cx = A[0] + ax * d0, cy2 = A[1] + ay * d0, cz = A[2] + sz * d0 + 0.5, V = [[-9, 0], [0, 7], [9, 0], [9, -4.5], [0, 2.5], [-9, -4.5]];
+          const mat = new MeshBasicMaterial({ color: 0x1A2A50, toneMapped: false }), gb = new GB();
+          const ids = V.map(([u, v]) => gb.v(WX(cx + -ay * u + ax * v), cz + sz * v, WZ(Y(cy2 + ax * u + ay * v)), 0, 1, 0)); for (const [i0, i1, i2] of [[0, 1, 4], [0, 4, 5], [1, 2, 3], [1, 3, 4]]) gb.tri(ids[i0], ids[i1], ids[i2]);
+          const m = add(gb.geo(), mat, 'docking ramp chevron'); m.material.side = DoubleSide; m.renderOrder = 4; ST7B.chev.push(mat); }
+        { const Pt = ST.port, PZ = Pt.z + ST7B.pz, col = add(new LatheGeometry([[25.5, -3], [29.5, -3], [30.5, -1.5], [30.5, 1.8], [28.5, 3.2], [25.5, 3.2]].map(([r, h]) => new Vector2(r, h)), 64), std({ color: 0xC4CAD3, roughness: 0.28, metalness: 0.9 }), 'docking ramp collar');
+          col.rotation.x = Math.PI / 2; col.position.set(WX(Pt.x), PZ, WZ(Y(Pt.y2 + 2)));
+          for (let k = 0; k < 10; k++) { const a = (k + 0.5) / 10 * Math.PI * 2, b = add(new CylinderGeometry(1.1, 1.1, 1.2, 8).rotateX(Math.PI / 2), MS.grey, 'docking ramp collar bolt'); b.position.set(WX(Pt.x + 28 * Math.cos(a)), PZ + 28 * Math.sin(a), WZ(Y(Pt.y2 + 5.4))); } } }
       // (pass C review) the light band beside each rail, outside the wall, where the game's camera sees it; and a soft shadow on
       // the deck under the ramp, so it reads as a raised piece over the deck's cobalt stripe all the way down
-      for (const [E, F] of [[L, R], [R, L]]) gbm((g) => tube3(g, E.map((p, i) => { const q = F[i], d = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, u = 1.9 / d; return [p[0] + (p[0] - q[0]) * u, p[1] + (p[1] - q[1]) * u, p[2] + 8.6]; }), 1.9, 8, { caps: true }), lit, 'docking ramp band');
+      for (const [E, F] of [[L, R], [R, L]]) gbm((g) => tube3(g, E.map((p, i) => { const q = F[i], d = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, u = 1.9 / d; return [p[0] + (p[0] - q[0]) * u, p[1] + (p[1] - q[1]) * u, p[2] + 8.6]; }), 1.9, 8, { caps: true }), lit, 'docking ramp band').visible = false;
       { const P = dens(ST.dramp, 6), sh = cv(16, 64, (g, w, h) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, 'rgba(8,16,40,0)'); gr.addColorStop(0.3, 'rgba(8,16,40,0.55)'); gr.addColorStop(0.7, 'rgba(8,16,40,0.55)'); gr.addColorStop(1, 'rgba(8,16,40,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
         const a = P[0], b = P[P.length - 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]), m = add(flat(new PlaneGeometry(ST.drampW + 16, len + 6)), new MeshBasicMaterial({ map: sh, transparent: true, depthWrite: false, toneMapped: false }), 'docking ramp shadow');
         m.position.set(WX((a[0] + b[0]) / 2 + 5), DZ + 0.3, WZ(Y((a[1] + b[1]) / 2 + 4))); m.rotation.y = -Math.atan2(b[0] - a[0], -(b[1] - a[1])); m.renderOrder = 2; } }
@@ -11512,9 +11611,19 @@ function* createGen(o, CS) {
     // CROWN, a glass ring round a core, where the ball whirls twice; a clear chute off its left runs down the left wall onto the deck)
     buildPump({ ST, Y, W, add, at, gbm, sweepCh, MS, phys, cv });      // (pass C, note 9: the armillary, VP21's pick)
     // THE FLARED MOUTHS: a dark apron in front of each, its two sides chrome-capped enamel 14 high
-    for (const [key, [A0, A1, B1, B0]] of Object.entries(SIM.ST7W.flare)) { gbm((g) => filletPrism(g, W([A0, A1, B1, B0]), 0, 1.6, 0.8, { steps: 3, dome: 0.5 }), key === 'pump' ? pumpFoot : gwMat, 'mouth apron');
+    // (pass D, note 3) the pump's: ONE piece with its spiral. The spiral's aqua glass runs on over the apron to a gold lip flush on
+    // the floor; its sides aqua glass walls under gold rails (the spiral's own) that end in gold posts; no plank, no white blocks
+    for (const [key, [A0, A1, B1, B0]] of Object.entries(SIM.ST7W.flare)) { if (key === 'pump') { const S0 = ST.SP[0], S1 = ST.SP[1], l = Math.hypot(S1[0] - S0[0], S1[1] - S0[1]), nn = [-(S1[1] - S0[1]) / l * 22, (S1[0] - S0[0]) / l * 22], L0 = [S0[0] + nn[0], S0[1] + nn[1]];
+        gbm((g) => filletPrism(g, W([A0, A1, L0, B1, B0]), 0, 1.2, 0.6, { steps: 3, dome: 0.5 }), MS.clear, 'mouth apron').renderOrder = 3;
+        for (const P of [[A0, A1, L0], [B0, B1]]) { gbm((g) => { for (let i = 0; i < P.length - 1; i++) filletPrism(g, bar(P[i], P[i + 1], 1.6), 0, 12, 0.6, { steps: 2, dome: 0.5 }); }, MS.clear, 'mouth side').renderOrder = 3;
+          gbm((g) => tube3(g, P.map(([x, ly]) => [x, Y(ly), 13]), 1.7, 8, { caps: true }), MS.gold, 'mouth rail');
+          at(add(new CylinderGeometry(2.4, 2.8, 14, 16), MS.gold, 'mouth post'), P[0][0], 7, P[0][1]); at(add(new SphereGeometry(2.6, 14, 10), MS.gold, 'mouth post'), P[0][0], 14.2, P[0][1]); }
+        gbm((g) => filletPrism(g, bar(A0, B0, 3.2), 0, 1.6, 0.8, { steps: 3, dome: 1 }), MS.gold, 'mouth lip'); continue; }
+      gbm((g) => filletPrism(g, W([A0, A1, B1, B0]), 0, 1.6, 0.8, { steps: 3, dome: 0.5 }), key === 'pump' ? pumpFoot : gwMat, 'mouth apron');
       for (const [a, b] of [[A0, A1], [B0, B1]]) gbm((g) => filletPrism(g, bar(a, b, 2.5), 0, 14, 1.2, { steps: 3, dome: 0.5 }), MS.enamel, 'mouth side'); }
     // (build 3) THE MEDALLION's words: FINAL MISSION, and its three lamps' names; the sunrise over the Earth on the floor (the ending)
+    // (pass D, note 4a) every shot's printed name beside its arrow's tail, as every other room's (the capsule's label size)
+    for (const [name, [x, ly, dx, dy]] of ST7SHOTS(ST)) { const o = 16 + 26 + 8, [ox, oy] = name === 'PUMP' ? [-26, -6] : [0, 0]; FND.label(name, x - dx * o + ox, Y(ly - dy * o + oy), 0.4, { cap: 5.2, band: 'rgba(10,18,44,0.88)', ink: '#F6F2EA' }); }
     { const [mx, my] = ST.medal; FND.label('FINAL MISSION', mx, Y(my - 76), 0.4, { cap: 9, band: 'rgba(16,30,70,0.92)', ink: '#F6F2EA' });      // (pass B2: over the patch's ring)
       [['CAPTURE', 140], ['HARD DOCK', 90], ['BOARD', 40]].forEach(([t, a]) => FND.label(t, mx + 84 * Math.cos(a * Math.PI / 180), Y(my + 84 * Math.sin(a * Math.PI / 180) + 19), 0.4, { cap: 7, band: 'rgba(16,30,70,0.9)', ink: '#F6F2EA' }));
       // (Stage B, note 7) THE DAY PAINTING: the same floor under the sunrise (build3/art/stageb_art.py), over the night floor, faded in
@@ -12702,6 +12811,8 @@ function* createGen(o, CS) {
       let b2 = base;
       // (the fuel tanks': the lit bolt breathes red, those struck this round steady; the boil-off vent while it is the step)
       if (S.bolt != null && S.bolt >= 0 && g.F) b2 = w.phase === 'won' ? 0.1 : SIM.boltLit(w) === S.bolt ? 0.55 + 0.9 * faceBr : g.F.round[S.bolt] ? 0.5 : 0.1;
+      if (S.latch7 != null && S.latch7 >= 0 && g.S7) { const S7 = g.S7, lit = S7.dock === 'run' ? S.latch7 < S7.clamps : S7.dock === 'aboard' || !!S7.latch[S.latch7], want = (S7.dock === 'run' && S7.clamps < 4) || (S7.dock === 'idle' && !S7.badge[5]);
+        b2 = lit ? 1.25 : want ? 0.18 + 0.4 * faceBr : 0.1; }
       if (S.vent4) { const st4 = SIM.misStep ? SIM.misStep(w, 4) : null; b2 = st4 && st4.part === 'vent' ? 0.3 + 0.6 * faceBr : S.base; }
       // (the fuel tanks' leak targets: the lit one (g.F.leak) lit, its light on the floor, breathing while Leak hunt wants it; the
       // two dark ones dim)
