@@ -11831,14 +11831,12 @@ function* createGen(o, CS) {
         // (the outward normal: the line runs back to front on the right (+x), across, front to back on the left)
         const N = line.map((_, i) => nrm(i)); if (N[0][0] < 0) N.forEach((n) => { n[0] = -n[0]; n[1] = -n[1]; });
         const V3 = (g, x, ly, z, nx = 0, ny = 1, nz = 0) => g.v(WX(P.x + x), DZ + z, WZ(Y(ly)), nx, ny, nz);
-        // the recess: the whole inside of the line, dark, a hair over the plating (the tube's parts stand in it)
-        gbm((g) => { const c = V3(g, 0, (yB + yF) / 2, 0.05), ids = line.map(([x, y]) => V3(g, x, y, 0.05)); for (let i = 0; i < ids.length - 1; i++) g.tri(c, ids[i + 1], ids[i]); const b0 = V3(g, line[line.length - 1][0], yB - 0.5, 0.05), b1 = V3(g, line[0][0], yB - 0.5, 0.05); g.tri(c, b1, b0); }, std({ color: 0x0C0F14, roughness: 0.95, metalness: 0, side: DoubleSide }), 'docking port deck recess');
-        // the trim: a profile across it (out from the line), swept along the line; gold, flush
-        const PF = [[0, 0.02, -0.7, 0.7], [0.5, 0.42, -0.3, 0.95], [1.0, 0.55, 0, 1], [2.0, 0.55, 0, 1], [2.5, 0.42, 0.3, 0.95], [3.0, 0.02, 0.7, 0.7]];
-        gbm((g) => { const rows = line.map(([x, y], i) => { const n = N[i]; return PF.map(([o, z, no, nz]) => V3(g, x + n[0] * o, y + n[1] * o, z, n[0] * no, nz, n[1] * no)); });
-          for (let i = 1; i < rows.length; i++) for (let k = 0; k < PF.length - 1; k++) g.quad(rows[i - 1][k], rows[i][k], rows[i][k + 1], rows[i - 1][k + 1]); }, goldA, 'docking port deck trim');
+        // (pass F, the owner 12-16: "nothing should be visible past the ground") no recess, no trim, no sill: the deck's own plating runs
+        // up to where the port's parts meet it, and every part of the port is clipped at the deck's plane (below, after the iris)
         ST7B.portJoin = { h: +h.toFixed(2), mouthChord: +(2 * Math.sqrt(Math.max(0, 24 * 24 - h * h))).toFixed(1), back: E[0].toFixed(1), front: yF.toFixed(1) }; }
       at(add(new TorusGeometry(23.4, 1.4, 10, 64), goldA, 'iris ring'), P.x, PZ, P.y2 + 0.5);
+      ST7B.clipPort = () => { const cp = [{ normal: new Vector3(0, 1, 0), constant: -DZ }]; scene.traverse((o) => { if (!o.isMesh) return; let pt = o.userData.part; for (let q = o.parent; !pt && q; q = q.parent) pt = q.userData && q.userData.part; if (!/^docking port|^port |^iris|docking ring/.test(pt || '')) return;
+        const cl = (m) => { const c = m.clone(); c.clippingPlanes = cp; c.clipShadows = true; return c; }; o.material = Array.isArray(o.material) ? o.material.map(cl) : cl(o.material); }); };      // (pass F: nothing of the port below the deck, open or shut, from any camera)
       // (pass G) open, the iris is drawn back into its ring: a lit magenta edge on it, the tunnel dark behind (was a magenta disc
       // across the mouth, which the ball now rolls through)
       // and shut it is a door that reads as one: eight brushed steel blades turning in to the middle, each a shade off its
@@ -12298,6 +12296,7 @@ function* createGen(o, CS) {
   // (the foundation's lamps, once every room has made its own: instanced, one draw call a lamp shape; ?fnd=demo one of each)
   if (typeof location !== 'undefined' && /[?&]fnd=demo(&|$)/.test(location.search)) FND.demo();
   if (SIM.STATION) buildStation3D();
+  if (SIM.STATION && ST7B.clipPort) ST7B.clipPort();      // (pass F: the port cut by the deck's plane)
   FND.finish();
 
   yield 0.974;
