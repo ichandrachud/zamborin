@@ -11304,6 +11304,7 @@ function* createGen(o, CS) {
     ST7B.lamps.forEach(([x, lm, off]) => { const on = E >= 0 && E > 2 + (x - 70) / 460 * 3; lm.color.setHex(on ? 0xFFE7A0 : off); });
     if (ST7B.houseL && ST7B.houseL.length) { const left = S.dock === 'run' ? Math.max(0, S.until - w.t) : 0, n = Math.ceil(left / 10);
       ST7B.houseL.forEach((L, i) => { const k = i % 6; L.set(E >= 0 ? 0.35 + 0.65 * Math.max(0, Math.sin(t * 7 - k * 0.9)) : S.dock === 'run' ? (k < n - 1 ? 1 : k === n - 1 ? (left - 10 * (n - 1) < 5 ? 0.5 + 0.5 * Math.sin(t * 9) : 1) : 0) : 0); }); }
+    if (ST7B.folded) ST7B.folded.forEach((g) => { g.visible = !(E >= 3); });      // (pass E: the folded arrays give way as the wings unfold)
     ST7B.wings.forEach(({ piv, sd }) => { piv.visible = E >= 0; if (E >= 0) { const u = Math.min(1, Math.max(0, (E - 3) / 4)), k = u * u * (3 - 2 * u); piv.rotation.z = sd * -1.45 * (1 - k); } });
   }
   // the station's six shots: name, [x, ly, dx, dy] (the arrow's head 16 short of x, ly, pointing dx, dy up the shot), colour.
@@ -11553,9 +11554,28 @@ function* createGen(o, CS) {
           add(new SphereGeometry(2.4, 12, 8).scale(1, 1, 0.6), lm, 'deck lip lamp').position.set(WX(a[0] + (b[0] - a[0]) * u + nx * 1.2), DZ - 8, WZ(Y(a[1] + (b[1] - a[1]) * u + ny * 1.2))); } } }
     // THE HULL: the station's module lying across the whole top, wall to wall (matte white blankets, grey end rings), and its two
     // cobalt solar arrays laid along its front
-    { const [ya, yb, R] = ST.hull, m = add(new CylinderGeometry(R, R, 520, 64, 1, false).rotateZ(Math.PI / 2), MS.hull, 'station hull'); m.position.set(WX(300), DZ + R, WZ(Y((ya + yb) / 2)));
-      for (const x of [78, 522]) at(add(new CylinderGeometry(R + 1.5, R + 1.5, 8, 48).rotateZ(Math.PI / 2), MS.grey, 'hull ring'), x, DZ + R, (ya + yb) / 2);
-      for (const [xa, xb] of [[96, 236], [404, 512]]) at(add(new CylinderGeometry(R + 0.7, R + 0.7, xb - xa, 32, 1, true, 0.12, 1.25).rotateZ(Math.PI / 2), MS.solar, 'solar array'), (xa + xb) / 2, DZ + R, (ya + yb) / 2);
+    // (pass E, note 2) THE HULL REBUILT in the references' language: big quilted white panels in three whites and pale greys, soft
+    // seams; its underside darker (shaded by the normal, so it parts from the white deck); domed white ends with a gold ring; segment
+    // rings with gold trim; gold foil round the windows; fittings on its top; folded cobalt arrays on short arms at its ends
+    const quilt = cv(1024, 1024, (g, w, h) => { g.fillStyle = '#C9CED6'; g.fillRect(0, 0, w, h); const nu = 12, nv = 13, pw = w / nu, ph = h / nv, tones = ['#F4F5F6', '#E2E6EB', '#D5DAE1', '#EDEEEB'];
+        for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const x = i * pw, y = j * ph, t = tones[(i * 7 + j * 3 + ((i * j) % 3)) % 4]; g.fillStyle = t; g.beginPath(); g.roundRect(x + 2, y + 2, pw - 4, ph - 4, 6); g.fill();
+          const gr = g.createRadialGradient(x + pw * 0.45, y + ph * 0.42, 2, x + pw / 2, y + ph / 2, Math.max(pw, ph) * 0.62); gr.addColorStop(0, 'rgba(255,255,255,0.35)'); gr.addColorStop(0.7, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(60,70,90,0.16)'); g.fillStyle = gr; g.fillRect(x + 2, y + 2, pw - 4, ph - 4);
+          g.fillStyle = 'rgba(70,80,100,0.10)'; for (let q = 1; q < 3; q++) g.fillRect(x + 6, y + q * ph / 3, pw - 12, 1.2); g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillRect(x + 3, y + 3, pw - 6, 1.5); }
+        g.fillStyle = 'rgba(40,50,70,0.5)'; for (let i = 0; i <= nu; i++) g.fillRect(i * pw - 1.5, 0, 3, h); for (let j = 0; j <= nv; j++) g.fillRect(0, j * ph - 1.5, w, 3); });
+    const FOIL = std({ map: cv(128, 128, (g, w, h) => { g.fillStyle = '#B27618'; g.fillRect(0, 0, w, h); for (let k = 0; k < 160; k++) { const x = (k * 37) % w, y = (k * 61) % h, r = 4 + (k * 13) % 10; g.fillStyle = k % 3 ? 'rgba(255,226,140,0.35)' : 'rgba(90,50,8,0.35)'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + r, y + r * 0.4); g.lineTo(x + r * 0.3, y + r); g.closePath(); g.fill(); } }), roughness: 0.4, metalness: 0.7, emissive: 0x5A3606, emissiveIntensity: 0.45 });
+    ST7B.foil = FOIL;
+    { const [ya, yb, R] = ST.hull, hg = new CylinderGeometry(R, R, 520, 64, 1, false).rotateZ(Math.PI / 2), pn = hg.attributes.normal, cl = new Float32Array(pn.count * 3);
+      for (let i = 0; i < pn.count; i++) { const ny = pn.getY(i), t = Math.min(1, Math.max(0, (ny + 0.15) / 0.95)), v = 0.5 + 0.5 * t * t * (3 - 2 * t); cl[i * 3] = v; cl[i * 3 + 1] = v * 1.01; cl[i * 3 + 2] = v * 1.04; }
+      hg.setAttribute('color', new pn.constructor(cl, 3)); const qt = quilt; qt.anisotropy = maxAniso;
+      const m = add(hg, rimShade(phys({ map: qt, vertexColors: true, roughness: 0.62, clearcoat: 0.12 }), 0.3), 'station hull'); m.position.set(WX(300), DZ + R, WZ(Y((ya + yb) / 2)));
+      for (const sd of [-1, 1]) { const xe = sd < 0 ? 40 : 560, dome = add(new SphereGeometry(R, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.42, 1).rotateZ(-sd * Math.PI / 2), MS.white, 'hull dome'); at(dome, xe, DZ + R, (ya + yb) / 2);
+        at(add(new TorusGeometry(R + 0.4, 1.5, 10, 64).rotateY(Math.PI / 2), FOIL, 'hull dome ring'), xe, DZ + R, (ya + yb) / 2);
+        at(add(new TorusGeometry(R * 0.42, 1.1, 8, 40).rotateY(Math.PI / 2), FOIL, 'hull dome ring'), xe + sd * R * 0.36, DZ + R, (ya + yb) / 2); }
+      for (const x of [52, 306, 400, 470, 548]) { at(add(new CylinderGeometry(R + 2.6, R + 2.6, 9, 64).rotateZ(Math.PI / 2), MS.white, 'hull segment ring'), x, DZ + R, (ya + yb) / 2);
+        for (const dx of [-5, 5]) at(add(new TorusGeometry(R + 2.4, 1.0, 6, 64).rotateY(Math.PI / 2), FOIL, 'hull segment gold'), x + dx, DZ + R, (ya + yb) / 2); }
+      // its cast shadow on the deck in front of it, soft, so the white hull parts from the white deck
+      { const sh = cv(16, 64, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(10,16,34,0.62)'); gr.addColorStop(0.45, 'rgba(10,16,34,0.28)'); gr.addColorStop(1, 'rgba(10,16,34,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+        const m2 = add(flat(new PlaneGeometry(520, 26)), new MeshBasicMaterial({ map: sh, transparent: true, depthWrite: false, toneMapped: false }), 'hull shadow'); m2.position.set(WX(300), DZ + 0.35, WZ(Y(yb + 12))); m2.renderOrder = 2; }
       // (build 3) THE SIX BADGES on the hull's face, gym to capsule left to right, each in its room's colour (dark until lit), and
       // the glass strip the ride home runs behind; the station's lamps along its top (lit end to end in the ending); its wings,
       // folded flat against its back, that unfold in the ending
@@ -11565,28 +11585,35 @@ function* createGen(o, CS) {
       const bezelM = std({ map: cv(256, 16, (g, w, h) => { g.fillStyle = '#B9BEC6'; g.fillRect(0, 0, w, h); for (let k = 0; k < 220; k++) { g.fillStyle = k % 2 ? 'rgba(255,255,255,0.22)' : 'rgba(60,66,76,0.18)'; g.fillRect((k * 53) % w, 0, 1, h); } }), roughness: 0.42, metalness: 0.35 }), screwM = std({ color: 0x9AA2AE, roughness: 0.35, metalness: 0.5 });
       // (pass D, note 7) THE INSTRUMENT PANEL the badges are set in: dark anodised metal round the hull from under the badges to over
       // them, x 50-310, a lighter bevel along its edges (value), a screw in each corner, each room's name engraved under its badge
-      { const t0 = -0.12, t1 = 1.16, x0 = 50, x1 = 310, rp = R + 1.9, tx = cv(1024, 256, (g, w, h) => { g.fillStyle = '#434A5A'; g.fillRect(0, 0, w, h); for (let k = 0; k < 900; k++) { g.fillStyle = k % 3 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.12)'; g.fillRect((k * 131) % w, (k * 37) % h, 40 + (k * 17) % 120, 1); }
-          const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,0.10)'); gr.addColorStop(0.5, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.18)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
-          g.fillStyle = 'rgba(160,176,206,0.55)'; g.fillRect(0, 0, w, 3); g.fillRect(0, 0, 3, h); g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(0, h - 3, w, 3); g.fillRect(w - 3, 0, 3, h);
-          for (const [sx, sy] of [[12, 12], [w - 12, 12], [12, h - 12], [w - 12, h - 12]]) { g.fillStyle = '#7A8292'; g.beginPath(); g.arc(sx, sy, 5, 0, 7); g.fill(); g.fillStyle = '#2A303C'; g.fillRect(sx - 4, sy - 0.8, 8, 1.6); }
+      { const t0 = -0.12, t1 = 1.16, x0 = 50, x1 = 310, rp = R + 1.9, tx = cv(1024, 256, (g, w, h) => { if (0) { g.fillStyle = '#434A5A'; g.fillRect(0, 0, w, h); } 
           g.font = '800 27px AscentInter, Inter, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
           ['GYM', 'TANK', 'SIM HALL', 'ENGINES', 'FUEL TANKS', 'CAPSULE'].forEach((nm, k) => { const u = (ST.badges[k] - x0) / (x1 - x0) * w, v = h * (1 - (0.055 - t0) / (t1 - t0));
-            g.fillStyle = 'rgba(0,0,0,0.75)'; g.fillText(nm, u, v - 1.2); g.fillStyle = '#C8D2E4'; g.fillText(nm, u, v); }); });
-        const pm = std({ map: tx, roughness: 0.5, metalness: 0.45 }), gb = new GB(), N = 24;
+            g.fillStyle = 'rgba(255,255,255,0.8)'; g.fillText(nm, u, v + 1.2); g.fillStyle = '#334058'; g.fillText(nm, u, v); }); });
+        const pm = std({ map: tx, transparent: true, depthWrite: false, roughness: 0.6, metalness: 0 }), gb = new GB(), N = 24;
         for (let i = 0; i <= N; i++) { const th = t0 + (t1 - t0) * i / N; for (const x of [x0, x1]) gb.v(WX(x), DZ + R + rp * Math.sin(th), WZ(Y(cy + rp * Math.cos(th))), 0, Math.sin(th), Math.cos(th), (x - x0) / (x1 - x0), i / N); }
         for (let i = 0; i < N; i++) { gb.tri(2 * i, 2 * i + 1, 2 * i + 3); gb.tri(2 * i, 2 * i + 3, 2 * i + 2); }
         add(gb.geo(), pm, 'badge panel'); }
       ST7B.badges = ST.badges.map((x, k) => { const c = new Color(ST.ROOMC[k]), side = new MeshStandardMaterial({ color: c.clone().multiplyScalar(0.5), roughness: 0.4, metalness: 0.3 });
         const cell = (f) => { const tx = art(f); tx.repeat.set(1 / 6, 1); tx.center.set(0.5, 0.5); tx.rotation = Math.PI / 2; tx.offset.set((k + 0.5) / 6 - 0.5, 0); return tx; };
-        const mat = new MeshBasicMaterial({ map: cell('st7-badges.png'), color: 0xD8D8D8, toneMapped: false }); mat.userData = { tU: mat.map, tL: cell('st7-badges-lit.png'), lit: 0 };      // (pass B3: an unlit and a lit face, swapped)
-        const m = add(new CylinderGeometry(15, 15, 3, 40), [side, mat, side], 'badge'); m.position.set(WX(x), DZ + R + (R + 2.0) * Math.sin(aB), WZ(Y(cy + (R + 2.0) * Math.cos(aB)))); m.rotation.x = Math.PI / 2 - aB;      // (pass D step 3: a FLAT lens recessed 2.4 in its bezel)
+        // (pass E, note 2) a big window: unlit, deep dark glass, a faint warm interior low in it, a soft reflection; lit, its room's
+        // colour glowing out of it, a warm-white core (the six stay the only big windows on the hull)
+        const win = (lit) => cv(128, 128, (g, w, h) => { if (!lit) { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#0B1120'); gr.addColorStop(0.65, '#0E1220'); gr.addColorStop(1, '#2A1A0E'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+            const wr = g.createRadialGradient(w / 2, h * 0.92, 2, w / 2, h * 0.92, w * 0.5); wr.addColorStop(0, 'rgba(255,160,70,0.3)'); wr.addColorStop(1, 'rgba(255,160,70,0)'); g.fillStyle = wr; g.fillRect(0, 0, w, h); }
+          else { const L = c.clone().lerp(new Color(0xFFFFFF), 0.3), gr = g.createRadialGradient(w / 2, h * 0.55, 4, w / 2, h / 2, w * 0.5); gr.addColorStop(0, '#' + L.getHexString()); gr.addColorStop(0.55, '#' + c.getHexString()); gr.addColorStop(0.75, '#' + c.getHexString()); gr.addColorStop(1, '#' + c.clone().multiplyScalar(0.6).getHexString()); g.fillStyle = gr; g.fillRect(0, 0, w, h); }
+          g.fillStyle = lit ? 'rgba(255,255,255,0.18)' : 'rgba(170,190,230,0.16)'; g.beginPath(); g.moveTo(w * 0.15, 0); g.lineTo(w * 0.42, 0); g.lineTo(w * 0.12, h); g.lineTo(0, h); g.lineTo(0, h * 0.4); g.closePath(); g.fill();
+          g.fillStyle = lit ? 'rgba(0,0,0,0.12)' : 'rgba(0,0,0,0.35)'; g.fillRect(0, h * 0.5 - 1.5, w, 3);
+          // the frame: gold foil round a rounded-rect pane (the references' tall windows), a darker inner lip (value, no line)
+          g.save(); g.beginPath(); g.rect(0, 0, w, h); g.roundRect(w * 0.17, h * 0.11, w * 0.66, h * 0.78, 16); const fr = g.createLinearGradient(0, 0, w, h); fr.addColorStop(0, '#E2B252'); fr.addColorStop(0.5, '#B27618'); fr.addColorStop(1, '#6E4508'); g.fillStyle = fr; g.fill('evenodd');
+          g.beginPath(); g.roundRect(w * 0.17, h * 0.11, w * 0.66, h * 0.78, 16); g.lineWidth = 5; g.strokeStyle = 'rgba(30,18,4,0.55)'; g.stroke(); g.restore(); });
+        const mat = new MeshBasicMaterial({ map: win(0), color: 0xD8D8D8, toneMapped: false }); mat.userData = { tU: mat.map, tL: win(1), lit: 0 };      // (pass B3: an unlit and a lit face, swapped)
+        const m = add(new CylinderGeometry(15, 15, 3, 40).scale(0.82, 1, 1.15), [side, mat, side], 'badge'); m.position.set(WX(x), DZ + R + (R + 2.0) * Math.sin(aB), WZ(Y(cy + (R + 2.0) * Math.cos(aB)))); m.rotation.x = Math.PI / 2 - aB;      // (pass D step 3: a FLAT lens recessed 2.4 in its bezel)
         // (pass D, note 7) a machined brushed-steel bezel (a stepped ring, 15 to 20, its face 1.1 proud of the glass) and four screws
-        const bz = add(new LatheGeometry([[15, -1.6], [15, 2.4], [15.8, 2.7], [19, 2.7], [20.2, 1.8], [20.6, -1.6]].map(([r, h]) => new Vector2(r, h)), 48), bezelM, 'badge bezel'); bz.position.set(WX(x), DZ + R + (R + 3.2) * Math.sin(aB), WZ(Y(cy + (R + 3.2) * Math.cos(aB)))); bz.rotation.x = Math.PI / 2 - aB;
-        { const lb = add(new TorusGeometry(17.4, 0.3, 6, 48).rotateX(Math.PI / 2), new MeshBasicMaterial({ color: 0xC9CFD8, toneMapped: false }), 'badge bezel band'); lb.position.set(0, 2.75, 0); bz.add(lb); }
-        for (let q = 0; q < 4; q++) { const sa = Math.PI / 4 + q * Math.PI / 2, sc = add(new CylinderGeometry(1.05, 1.05, 0.7, 10), screwM, 'badge screw'); sc.position.set(17.6 * Math.cos(sa), 2.9, 17.6 * Math.sin(sa)); bz.add(sc); }
+        const bz = add(new LatheGeometry([[15, -1.6], [15, 2.4], [15.8, 2.7], [19, 2.7], [20.2, 1.8], [20.6, -1.6]].map(([r, h]) => new Vector2(r, h)), 48).scale(0.82, 1, 1.15), FOIL, 'badge bezel'); bz.position.set(WX(x), DZ + R + (R + 3.2) * Math.sin(aB), WZ(Y(cy + (R + 3.2) * Math.cos(aB)))); bz.rotation.x = Math.PI / 2 - aB;
+        { const lb = add(new TorusGeometry(17.4, 0.3, 6, 48).rotateX(Math.PI / 2).scale(0.82, 1, 1.15), new MeshBasicMaterial({ color: 0xC9CFD8, toneMapped: false }), 'badge bezel band'); lb.position.set(0, 2.75, 0); bz.add(lb); }
+        for (let q = 0; q < 4; q++) { const sa = Math.PI / 4 + q * Math.PI / 2, sc = add(new CylinderGeometry(1.05, 1.05, 0.7, 10), screwM, 'badge screw'); sc.position.set(17.6 * 0.82 * Math.cos(sa), 2.9, 17.6 * 1.15 * Math.sin(sa)); bz.add(sc); }
         // (pass B3) its glow when lit: a soft halo in the room's colour round the patch, as the game's lit lamps glow
         const hm = new MeshBasicMaterial({ map: badgeGlow, color: c, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
-        const halo = add(new CircleGeometry(27, 40), hm, 'badge glow'); halo.position.set(WX(x), DZ + R + (R + 1.8) * Math.sin(aB), WZ(Y(cy + (R + 1.8) * Math.cos(aB)))); halo.rotation.x = -aB; halo.renderOrder = 5; halo.visible = false; mat.userData.halo = halo;
+        const halo = add(new CircleGeometry(27, 40).scale(0.86, 1.15, 1), hm, 'badge glow'); halo.position.set(WX(x), DZ + R + (R + 1.8) * Math.sin(aB), WZ(Y(cy + (R + 1.8) * Math.cos(aB)))); halo.rotation.x = -aB; halo.renderOrder = 5; halo.visible = false; mat.userData.halo = halo;
         // (pass C, note 6a) the glass over it: a small soft glint up and left on its face, always there
         const gl = add(new CircleGeometry(1, 24).scale(2.3, 1.0, 1), new MeshBasicMaterial({ map: badgeGlow, color: 0xFFFFFF, transparent: true, opacity: 0.6, blending: AdditiveBlending, depthWrite: false, toneMapped: false }), 'badge glint');
         const rr = R + 3.7, up = 8.5; gl.position.set(WX(x - 6.5), DZ + R + rr * Math.sin(aB) + up * Math.cos(aB), WZ(Y(cy + rr * Math.cos(aB) - up * Math.sin(aB)))); gl.rotation.x = -aB; gl.rotation.z = 0.35; gl.renderOrder = 6; return mat; });
@@ -11601,7 +11628,7 @@ function* createGen(o, CS) {
       // (pass D, note 7) THE HULL's detail: panel seams round it (a dark groove, a lit edge beside it), a gold handrail along its top on
       // posts, a grapple fixture by the port, small stencils
       { const sm = std({ color: 0x6A1C10, roughness: 0.6 }), lm = std({ color: 0xFF9A80, roughness: 0.5 });
-        for (const x of [100, 170, 240, 395, 460]) { const a = add(new TorusGeometry(R + 0.12, 0.45, 6, 64).rotateY(Math.PI / 2), sm, 'hull seam'); a.position.set(WX(x), DZ + R, WZ(Y(cy))); const b = add(new TorusGeometry(R + 0.1, 0.3, 6, 64).rotateY(Math.PI / 2), lm, 'hull seam'); b.position.set(WX(x + 0.9), DZ + R, WZ(Y(cy))); }
+        for (const x of []) { const a = add(new TorusGeometry(R + 0.12, 0.45, 6, 64).rotateY(Math.PI / 2), sm, 'hull seam'); a.position.set(WX(x), DZ + R, WZ(Y(cy))); const b = add(new TorusGeometry(R + 0.1, 0.3, 6, 64).rotateY(Math.PI / 2), lm, 'hull seam'); b.position.set(WX(x + 0.9), DZ + R, WZ(Y(cy))); }
         const hy = (th, rr) => [DZ + R + rr * Math.sin(th), cy + rr * Math.cos(th)], th = 1.42, [py1, pz1] = hy(th, R + 5);
         gbm((g) => tube3(g, [[116, Y(pz1), py1], [232, Y(pz1), py1]], 1.0, 8, { caps: true }), MS.gold, 'hull handrail');
         for (const x of [120, 174, 228]) { const [a, b] = hy(th, R + 2.5), p2 = add(new CylinderGeometry(0.8, 0.8, 5, 8), MS.gold, 'hull handrail post'); p2.position.set(WX(x), a, WZ(Y(b))); p2.rotation.x = -(Math.PI / 2 - th); }
@@ -11613,13 +11640,33 @@ function* createGen(o, CS) {
       ST7B.lamps = []; for (let x = 70; x <= 530; x += 23) { const off = [93, 254, 415].includes(x) ? 0xB8864A : 0x1A2638, lm = new MeshBasicMaterial({ color: off, toneMapped: false }); const m = add(flat(new CircleGeometry(3.1, 20)), lm, 'station porthole'); m.position.set(WX(x), DZ + 2 * R + 0.35, WZ(Y(cy)));
         at(add(flat(new TorusGeometry(3.6, 0.85, 8, 24)), MS.chrome, 'station porthole rim'), x, DZ + 2 * R + 0.3, cy); at(add(flat(new CircleGeometry(0.8, 10)), new MeshBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.75, toneMapped: false }), 'station porthole glint'), x - 1.2, DZ + 2 * R + 0.45, cy - 1.2); ST7B.lamps.push([x, lm, off]); }
       ST7B.wings = [-1, 1].map((sd) => { const piv = new Group(); piv.position.set(WX(sd < 0 ? 48 : 552), DZ + R + 10, WZ(Y(cy - 20))); scene.add(piv);
-        const pan = new Mesh(new BoxGeometry(150, 2, 46), MS.solar); pan.position.set(sd * 76, 0, 0); pan.userData.organic = true; piv.add(pan); piv.rotation.z = sd * -1.45; piv.visible = false; return { piv, sd }; }); }
+        const pan = new Mesh(new BoxGeometry(150, 2, 46), MS.solar); pan.position.set(sd * 76, 0, 0); pan.userData.organic = true; piv.add(pan); piv.rotation.z = sd * -1.45; piv.visible = false; return { piv, sd }; });
+      // (pass E, note 2) ON ITS TOP, as the references: two spheres, a tank banded in gold foil, gold-wrapped boxes, two short
+      // antennas, a small ribbed radiator; and THE FOLDED ARRAYS, cobalt, on short arms out of the domes (gone as the wings unfold)
+      { const top = DZ + 2 * R;
+        for (const [x, z, r] of [[178, cy - 8, 6.5], [196, cy + 2, 5]]) at(add(new SphereGeometry(r, 20, 14), MS.white, 'hull sphere'), x, top + r * 0.7, z);
+        { const tk = add(new CylinderGeometry(5.5, 5.5, 26, 24).rotateZ(Math.PI / 2), MS.white, 'hull tank'); at(tk, 478, top + 4.5, cy - 6);
+          for (const dx of [-8, 8]) at(add(new TorusGeometry(5.7, 0.7, 6, 24).rotateY(Math.PI / 2), FOIL, 'hull tank band'), 478 + dx, top + 4.5, cy - 6);
+          for (const dx of [-13, 13]) at(add(new SphereGeometry(5.5, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2).rotateZ(dx < 0 ? Math.PI / 2 : -Math.PI / 2).scale(0.5, 1, 1), MS.white, 'hull tank'), 478 + dx, top + 4.5, cy - 6); }
+        for (const [x, z, w2, h2, d2] of [[138, cy - 6, 14, 9, 12], [430, cy - 10, 12, 8, 10], [512, cy + 4, 9, 7, 9]]) at(add(new BoxGeometry(w2, h2, d2), FOIL, 'hull gold box'), x, top + h2 / 2 - 1, z);
+        for (const [x, h2] of [[118, 26], [502, 18]]) { at(add(new CylinderGeometry(1.6, 2.2, 3, 12), MS.grey, 'hull antenna'), x, top + 1, cy); at(add(new CylinderGeometry(0.5, 0.5, h2, 8), MS.chrome, 'hull antenna'), x, top + h2 / 2, cy); at(add(new SphereGeometry(1.3, 10, 8), MS.white, 'hull antenna'), x, top + h2, cy); }
+        { const rt = cv(128, 64, (g, w, h) => { g.fillStyle = '#D9DEE6'; g.fillRect(0, 0, w, h); for (let k = 0; k < w; k += 8) { g.fillStyle = 'rgba(80,90,110,0.35)'; g.fillRect(k, 0, 2, h); } });
+          at(add(new CylinderGeometry(0.9, 0.9, 10, 8), MS.grey, 'hull radiator'), 250, top + 5, cy - 10); at(add(new BoxGeometry(36, 13, 1.2), std({ map: rt, roughness: 0.5 }), 'hull radiator'), 250, top + 14, cy - 10); }
+        ST7B.folded = [-1, 1].map((sd) => { const g = new Group(); g.position.set(WX(sd < 0 ? 40 - R * 0.42 - 2 : 560 + R * 0.42 + 2), DZ + R, WZ(Y(cy))); scene.add(g);
+          const arm = new Mesh(new CylinderGeometry(1.4, 1.4, 14, 10).rotateZ(Math.PI / 2), MS.chrome); arm.position.x = sd * 7; g.add(arm);
+          for (let q = 0; q < 4; q++) { const pn = new Mesh(new BoxGeometry(1.4, 34, 26), MS.solar); pn.position.set(sd * (15 + q * 3.4), 0, 0); pn.rotation.z = q % 2 ? 0.24 : -0.24; g.add(pn); }
+          return g; }); } }
     // THE DOCKING PORT: an adapter out of the hull at x 352 (r 40, then r 31), the iris at its end (shut; ?irisopen=1 open)
     // (pass C, note 2) drawn ST7B.pz higher than the physics' port: the iris's foot meets the ramp's bed (z 94 at its end), so
     // the ramp runs in at the bottom of the hole and the mouth reads as a whole circle; the ball (r 15) passes inside the iris
     { const P = ST.port, PZ = P.z + ST7B.pz; at(add(new CylinderGeometry(P.r0, P.r0, P.y1 - P.y0, 48).rotateX(Math.PI / 2), MS.white, 'docking port'), P.x, PZ, (P.y0 + P.y1) / 2);
-      at(add(new CylinderGeometry(P.r1, P.r1, P.y2 - P.y1, 48).rotateX(Math.PI / 2), MS.grey, 'docking port'), P.x, PZ, (P.y1 + P.y2) / 2);
-      at(add(new TorusGeometry(24, 2.6, 10, 48), MS.chrome, 'iris ring'), P.x, PZ, P.y2 + 0.5);
+      at(add(new CylinderGeometry(P.r1, P.r1, P.y2 - P.y1, 48).rotateX(Math.PI / 2), MS.white, 'docking port'), P.x, PZ, (P.y1 + P.y2) / 2);
+      at(add(new TorusGeometry(24, 2.6, 10, 48), FOIL, 'iris ring'), P.x, PZ, P.y2 + 0.5);
+      // (pass E, note 2) the references' docking ring: the adapter white with gold foil rings at its face and its step, and a warm light
+      // from inside round the iris
+      at(add(new TorusGeometry(P.r0 - 0.6, 1.7, 10, 64), FOIL, 'docking port gold'), P.x, PZ, P.y1 - 0.2); at(add(new TorusGeometry(P.r1 + 0.2, 1.1, 8, 64), FOIL, 'docking port gold'), P.x, PZ, (P.y1 + P.y2) / 2);
+      { const wm = new MeshBasicMaterial({ map: cv(64, 64, (g, w, h) => { const gr = g.createRadialGradient(w / 2, h / 2, w * 0.3, w / 2, h / 2, w / 2); gr.addColorStop(0, 'rgba(255,190,100,0.25)'); gr.addColorStop(0.7, 'rgba(255,176,80,1)'); gr.addColorStop(0.82, 'rgba(255,150,60,0.6)'); gr.addColorStop(1, 'rgba(255,150,60,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }), transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+        at(add(new CircleGeometry(31, 48), wm, 'docking port warm light'), P.x, PZ, P.y2 + 1.6).renderOrder = 7; }
       // (pass D step 3, n) the adapter's face: twelve bolts round it; eight lamps in the collar round the iris, dark until the docking
       for (let k = 0; k < 12; k++) { const a = (k + 0.5) / 12 * Math.PI * 2; at(add(new CylinderGeometry(1.3, 1.3, 1.2, 8).rotateX(Math.PI / 2), MS.grey, 'port bolt'), P.x + 36 * Math.cos(a), PZ + 36 * Math.sin(a), P.y1 + 0.6); }
       ST7B.portL = Array.from({ length: 8 }, (_, k) => { const a = (k + 0.5) / 8 * Math.PI * 2, lm = new MeshBasicMaterial({ color: 0x1A2A3A, toneMapped: false }); at(add(new SphereGeometry(1.7, 10, 8), lm, 'port lamp'), P.x + 32.5 * Math.cos(a), PZ + 32.5 * Math.sin(a), P.y2 + 4.5); return lm; });
@@ -11662,7 +11709,7 @@ function* createGen(o, CS) {
           const mat = new MeshBasicMaterial({ color: 0x1A2A50, toneMapped: false }), gb = new GB();
           const ids = V.map(([u, v]) => gb.v(WX(cx + -ay * u + ax * v), cz + sz * v, WZ(Y(cy2 + ax * u + ay * v)), 0, 1, 0)); for (const [i0, i1, i2] of [[0, 1, 4], [0, 4, 5], [1, 2, 3], [1, 3, 4]]) gb.tri(ids[i0], ids[i1], ids[i2]);
           const m = add(gb.geo(), mat, 'docking ramp chevron'); m.material.side = DoubleSide; m.renderOrder = 4; ST7B.chev.push(mat); }
-        { const Pt = ST.port, PZ = Pt.z + ST7B.pz, col = add(new LatheGeometry([[25.5, -3], [29.5, -3], [30.5, -1.5], [30.5, 1.8], [28.5, 3.2], [25.5, 3.2]].map(([r, h]) => new Vector2(r, h)), 64), std({ color: 0xC4CAD3, roughness: 0.28, metalness: 0.9 }), 'docking ramp collar');
+        { const Pt = ST.port, PZ = Pt.z + ST7B.pz, col = add(new LatheGeometry([[25.5, -3], [29.5, -3], [30.5, -1.5], [30.5, 1.8], [28.5, 3.2], [25.5, 3.2]].map(([r, h]) => new Vector2(r, h)), 64), MS.enamel, 'docking ramp collar');      // (pass E, note 2: white, with a gold ring)
           col.rotation.x = Math.PI / 2; col.position.set(WX(Pt.x), PZ, WZ(Y(Pt.y2 + 2)));
           for (let k = 0; k < 10; k++) { const a = (k + 0.5) / 10 * Math.PI * 2, b = add(new CylinderGeometry(1.1, 1.1, 1.2, 8).rotateX(Math.PI / 2), MS.grey, 'docking ramp collar bolt'); b.position.set(WX(Pt.x + 28 * Math.cos(a)), PZ + 28 * Math.sin(a), WZ(Y(Pt.y2 + 5.4))); } } }
       // (pass C review) the light band beside each rail, outside the wall, where the game's camera sees it; and a soft shadow on
