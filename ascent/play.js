@@ -558,7 +558,7 @@ const SIM = (function () {
       gate: { y: 36, xs: [52, 70, 88], lamp: [70, 66] }, pumpOut: 560 };
   })();
   // (build 3) the final mission's times: the docking's clock, its ball save, the crew's call, the ride home's speed, the ending
-  const S7K = { DOCK_T: 60, SAVE_T: 10, CALL_MAX: 9, CREW_GAP: 1.1, RIDE_V: 210, ENDING_T: 17 };
+  const S7K = { DOCK_T: 60, SAVE_T: 10, CALL_MAX: 9, CREW_GAP: 1.1, RIDE_V: 210, ENDING_T: 17, AP_T: 0.5 };      // (AP_T, owner notes 3: the port's aperture, shut to open in 0.5 s)
   const TOP_Y = 0, FOOT_Y = 3000, ROCKET_TOP = -3000;
   // THE ENGINES' parts (room 3), room-local x and y. First drawn over the painting (the brief, Update 41-42); then placed
   // where each flipper's shots really go (2026-11-29): from the left cradle the shots fan up the centre and out to the
@@ -2562,7 +2562,7 @@ const SIM = (function () {
   // ball meets the iris (the wall). Its end: BOARD (st7Board), or with only the test switch on, it rolls back out
   const PORT7 = STATION ? rail({ name: 'port7', flat: true, mouth: ST7.pmouth.hw, fl0: 1, fl1: 1, smooth: false, pts: [[ST7.port.x, ST7.pmouth.y, ST7.DZ], [ST7.port.x, 150, ST7.DZ], [ST7.port.x, 128, ST7.DZ], [ST7.port.x, ST7.ride[0][1], ST7.DZ]].map(([x, ly, z]) => [x, ROOMS[6].y0 + ly, z]) }) : null;
   if (PORT7) PORT7.liftAt = (s, w) => (s >= ST7.pmouth.take && w.g.S7 && w.g.S7.hard && w.g.S7.dock === 'run' ? S7K.RIDE_V : 0);
-  const portOpen7 = (w) => !!(w.g.S7 && ((w.g.S7.hard && w.g.S7.dock === 'run') || w.g.iris7));
+  const portOpen7 = (w) => !!(w.g.S7 && w.g.S7.ap >= 1 && ((w.g.S7.hard && w.g.S7.dock === 'run') || w.g.iris7));      // (owner notes 3: a wall until the aperture is FULLY open)
   // (build 3) THE RIDE HOME: from the docking ramp's top through the iris, into the hull and along its front behind a glass strip
   // past the six badges, to the gym's end (its line just inside the hull's skin: ST7.ride)
   const RIDE7 = STATION ? rail({ name: 'ride7', flat: true, lift: S7K.RIDE_V, fl0: 1, fl1: 1, pts: ST7.ride.map(([x, ly, z]) => [x, ROOMS[6].y0 + ly, z]) }) : null;
@@ -5734,7 +5734,7 @@ const SIM = (function () {
   // BOARD: the iris is open, the docking ramp. Clock out, or down to one ball: the clamps open, the airlock lit DOCK again; the
   // badges stay. A ball lost while two or more are in play costs nothing. Oxygen does not run while more than one ball is in play
   // (or while the crew are called). COMING ABOARD: the ball rides through the iris and along the hull past the badges; the ending.
-  function newS7() { return { badge: [0, 0, 0, 0, 0, 0], jet: [0, 0, 0], sun: [0, 0, 0], latch: [0, 0, 0, 0], dock: 'idle', clamps: 0, hard: false, until: -1, saveUntil: -1, callT: -1, crewDue: [], fails: 0, docks: 0, aboardT: -1, badgeT: [-1, -1, -1, -1, -1, -1], crewIn: 0 }; }
+  function newS7() { return { badge: [0, 0, 0, 0, 0, 0], jet: [0, 0, 0], sun: [0, 0, 0], latch: [0, 0, 0, 0], dock: 'idle', clamps: 0, hard: false, until: -1, saveUntil: -1, callT: -1, crewDue: [], fails: 0, docks: 0, aboardT: -1, badgeT: [-1, -1, -1, -1, -1, -1], crewIn: 0, ap: 0, apT: null }; }
   const SIX_NAMES = ['The gym', 'The tank', 'The simulator hall', 'The engines', 'The fuel tanks', 'The capsule'];
   // the fields that are one ball's own (a ball in play besides the world's own is a record of these, stepped by swapping it in)
   const BALLF = ['x', 'y', 'vx', 'vy', 'z', 'fl', 'rail', 'rs_', 'rv', 'railT', 'rlat', 'rlm', 'hold', 'holdT', 'trap', 'trapT', 'trapX', 'trapY', 'px', 'py', 'ax', 'ay', 'at', 'room', 'onFlip', 'box', 'lastTouch',
@@ -5781,6 +5781,11 @@ const SIM = (function () {
     const S = w.g.S7;
     if (S.crewDue.length && w.t >= S.crewDue[0]) { S.crewDue.shift(); (w.mb = w.mb || []).push(crewBall({})); }
     if (S.dock === 'run') { if (w.t > S.until) st7Fail(w, 'clock'); else if (ballsIn(w) < 2) st7Fail(w, 'balls'); }
+    // (owner notes 3) THE PORT'S APERTURE: how far open, 0 shut to 1 open, run toward its target at 1 / AP_T a second. The target
+    // is apT when something sets it (any fraction 0..1: the place for one step per task later), else open from BOARD lit (hard
+    // dock) through the boarding ride's first 1.2 s, or the test switch; shut otherwise. The door is a wall until ap is 1
+    const E = S.aboardT >= 0 ? w.t - S.aboardT : -1, want = S.apT != null ? Math.max(0, Math.min(1, S.apT)) : (S.hard && S.dock !== 'lit' && E <= 1.2) || (w.g.iris7 && E < 0) ? 1 : 0;
+    S.ap = want > S.ap ? Math.min(want, S.ap + DT / S7K.AP_T) : Math.max(want, S.ap - DT / S7K.AP_T);
   }
   // every ball in play, the world's own and the others: each stepped in turn; two balls that touch bounce apart
   function stepMulti(w) {

@@ -11310,7 +11310,7 @@ function* createGen(o, CS) {
       m.position.set(WX(P.x + r * Math.cos(a)), P.z + ST7B.pz + r * Math.sin(a), WZ(SIM.ROOMS[6].y0 + (shut ? 112 : 104)));
       m.rotation.set(shut ? 0 : -0.5, 0, a - Math.PI / 2 + (shut ? 0 : 0.0)); m.scale.setScalar(shut ? 0.9 : 1);
       m.userData.lamps[0].visible = !shut; m.userData.lamps[1].visible = shut; });
-    const open = (S.hard && S.dock !== 'lit') || (w.g.iris7 && E < 0); if (ST7B.iris) { const o = open && !(E > 1.2); ST7B.iris[1].visible = o; ST7B.iris[0].visible = !o; }
+    if (ST7B.apSet) ST7B.apSet(S.ap != null ? S.ap : 0);      // (owner notes 3: the aperture as open as the game says, S7.ap)
     // the ending: sunrise over the floor (0.5-6 s), the lamps end to end (2-5 s), the wings unfold (3-7 s)
     { const done = [S.clamps >= 4 || E >= 0, S.hard || E >= 0, E >= 0]; ST7B.steps.forEach((g, k) => { g.visible = !!done[k]; }); }
     { const o2 = w.g.o2 != null ? w.g.o2 / SIM.K.O2_MAX : 1; if (ST7B.needle) { const a = Math.PI * (0.75 + 1.5 * Math.max(0, Math.min(1, o2))); ST7B.needle.rotation.y = Math.atan2(-Math.cos(a), -Math.sin(a)); }
@@ -11848,19 +11848,34 @@ function* createGen(o, CS) {
       at(add(new LatheGeometry([[25.4, FY - 0.7], [24.9, FY], [23.5, FY], [23, FY - 0.7], [23, FY - 3]].map(([r, h]) => new Vector2(r, h)), 128).rotateX(Math.PI / 2), goldA, 'iris ring'), P.x, PZ, 0);
       ST7B.clipPort = () => { const cp = [{ normal: new Vector3(0, 1, 0), constant: -DZ }]; scene.traverse((o) => { if (!o.isMesh) return; let pt = o.userData.part; for (let q = o.parent; !pt && q; q = q.parent) pt = q.userData && q.userData.part; if (!/^docking port|^port |^iris|docking ring/.test(pt || '')) return;
         const cl = (m) => { const c = m.clone(); c.clippingPlanes = cp; c.clipShadows = true; return c; }; o.material = Array.isArray(o.material) ? o.material.map(cl) : cl(o.material); }); };      // (pass F: nothing of the port below the deck, open or shut, from any camera)
-      // (pass G) open, the iris is drawn back into its ring: a lit magenta edge on it, the tunnel dark behind (was a magenta disc
-      // across the mouth, which the ball now rolls through)
-      // and shut it is a door that reads as one: eight brushed steel blades turning in to the middle, each a shade off its
-      // neighbour, a dark groove and a lit edge where they overlap (value, no lines drawn round them). The lit edge's bottom arc,
-      // where it would lie along the deck under the mouth, is left out: the deck cuts it as it cuts the ring
-      const irisT = cv(256, 256, (g, w, h) => { const c = w / 2, sp = (k, r) => { const a = k * Math.PI / 4 + 1.15 * (r / c); return [c + r * Math.cos(a), c + r * Math.sin(a)]; };
-        for (let k = 0; k < 8; k++) { g.beginPath(); for (let r = 0; r <= c * 1.05; r += 4) g.lineTo(...sp(k, r)); for (let r = c * 1.05; r >= 0; r -= 4) g.lineTo(...sp(k + 1, r)); g.closePath();
-          const gr = g.createRadialGradient(c, c, 4, c, c, c); gr.addColorStop(0, k % 2 ? '#9AA3AE' : '#A9B1BB'); gr.addColorStop(1, k % 2 ? '#6E7782' : '#7C8590'); g.fillStyle = gr; g.fill(); }
-        for (let k = 0; k < 8; k++) for (const [o, col, lw] of [[0, 'rgba(22,26,34,0.85)', 3], [2.2, 'rgba(236,240,246,0.45)', 1.4]]) { g.beginPath(); for (let r = 6; r <= c * 1.05; r += 4) { const q = sp(k, r), a = k * Math.PI / 4 + 1.15 * (r / c); g.lineTo(q[0] - o * Math.sin(a), q[1] + o * Math.cos(a)); } g.strokeStyle = col; g.lineWidth = lw; g.stroke(); }
-        const hub = g.createRadialGradient(c, c, 0, c, c, 14); hub.addColorStop(0, '#2A2F37'); hub.addColorStop(1, 'rgba(42,47,55,0)'); g.fillStyle = hub; g.fillRect(c - 14, c - 14, 28, 28); });
-      const irisM = std({ map: irisT, roughness: 0.38, metalness: 0.55, envMapIntensity: 0.6 }), cut = Math.acos(Math.min(1, (PZ - DZ - 1) / 20.8));
-      ST7B.iris = [at(add(new CircleGeometry(23, 64), irisM, 'iris'), P.x, PZ, FY - 0.05), at(add(new RingGeometry(20.8, 23, 64, 1, -Math.PI / 2 + cut, 2 * Math.PI - 2 * cut), MS.magenta, 'iris open'), P.x, PZ, FY + 0.01)];      // (shut, open: shown in turn, never a material swapped)
-      ST7B.iris[1].visible = IRIS_OPEN;
+      // (owner notes 3, 3: "add an aperture to this door. The centre of the aperture will be centred in the middle of the entire
+      // circle") THE APERTURE, the door: a camera's diaphragm of nine curved steel blades round the port's axis (the whole circle's
+      // centre, 21 over the deck, not the middle of the D the deck leaves), drawn for any opening f 0..1 (SIM: S7.ap, toward
+      // S7.apT when that is set). Shut, the blades meet in the middle; opening, they turn and draw back; open, they are past r 23.6,
+      // behind the gold ring, and the lit pink edge shows. Each blade a shade off its neighbour, lit along its own edge, shadowed
+      // under the blade over it (value; no lines round them). Its disc is clipped at the deck as every part of the port is
+      const apC = document.createElement('canvas'); apC.width = apC.height = 512; const apT = ctex(apC); apT.anisotropy = maxAniso;
+      const AR = 25.4, NB = 9, drawAp = (f) => { const g = apC.getContext('2d'), c = 256, k = c / AR, a = f * 23.6, rho = -0.9 * f, kap = 0.022;
+        g.clearRect(0, 0, 512, 512);
+        // blade j's edge: the curve through T = a n, along u, bending away from the middle (a parabola, so the blades are curved);
+        // blade j covers what lies beyond its edge, except where blade j-1, over it, does
+        const C = Array.from({ length: NB }, (_, j) => { const p = j * 2 * Math.PI / NB + rho, n = [Math.cos(p), Math.sin(p)], u = [-n[1], n[0]], pts = [];
+          for (let t = -64; t <= 64; t += 1) pts.push([c + (a * n[0] + t * u[0] + kap * t * t * n[0]) * k, c - (a * n[1] + t * u[1] + kap * t * t * n[1]) * k]); return { pts, n, u }; });
+        const path = (P) => { P.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); };
+        for (let j = 0; j < NB; j++) { const A = C[j], Bo = C[(j + NB - 1) % NB];
+          g.save(); g.beginPath(); g.arc(c, c, AR * k, 0, Math.PI * 2); g.clip(); g.beginPath(); path(A.pts); g.closePath(); g.clip();
+          g.beginPath(); g.rect(-8, -8, 528, 528); path(Bo.pts); g.closePath(); g.clip('evenodd');
+          const m = [c + A.n[0] * (a + 12) * k, c - A.n[1] * (a + 12) * k], gr = g.createLinearGradient(m[0] - A.u[0] * 22 * k, m[1] + A.u[1] * 22 * k, m[0] + A.u[0] * 22 * k, m[1] - A.u[1] * 22 * k);
+          gr.addColorStop(0, j % 2 ? '#B4BCC6' : '#A5AEB9'); gr.addColorStop(1, j % 2 ? '#6C7580' : '#79828D'); g.fillStyle = gr; g.fillRect(0, 0, 512, 512);
+          const top = g.createLinearGradient(0, 0, 0, 512); top.addColorStop(0, 'rgba(255,255,255,0.12)'); top.addColorStop(1, 'rgba(0,0,0,0.16)'); g.fillStyle = top; g.fillRect(0, 0, 512, 512);
+          g.lineJoin = 'round'; for (const [col, w] of [['rgba(8,12,18,0.28)', 3.2], ['rgba(8,12,18,0.42)', 1.4]]) { g.beginPath(); path(Bo.pts); g.strokeStyle = col; g.lineWidth = w * k; g.stroke(); }
+          g.beginPath(); path(A.pts); g.strokeStyle = 'rgba(238,243,250,0.75)'; g.lineWidth = 0.9 * k; g.stroke(); g.restore(); }
+        apT.needsUpdate = true; };
+      const irisM = std({ map: apT, transparent: true, roughness: 0.42, metalness: 0.25, envMapIntensity: 0.9 }), cut = Math.acos(Math.min(1, (PZ - DZ - 1) / 20.8));      // (the blades steel that reads as steel, not near-black)
+      ST7B.iris = [at(add(new CircleGeometry(AR, 96), irisM, 'iris'), P.x, PZ, FY - 0.08), at(add(new RingGeometry(20.8, 23, 64, 1, -Math.PI / 2 + cut, 2 * Math.PI - 2 * cut), MS.magenta, 'iris open'), P.x, PZ, FY + 0.01)];
+      // (the opening to the nearest 0.5%: the picture is drawn again only when that changes)
+      ST7B.apSet = (f) => { const q = Math.round(Math.max(0, Math.min(1, f)) * 200) / 200; if (q === ST7B.apF) return; ST7B.apF = q; if (q < 1) drawAp(q); ST7B.iris[0].visible = q < 1; ST7B.iris[1].visible = q >= 1; };
+      ST7B.apSet(IRIS_OPEN ? 1 : 0);
       // THE 4 CLAMPS as mechanical latches round the neck's upper half (CAPTURE: one closes per latch hit; st7Update moves them as
       // before): a grey foot on the ring, a gold hinge, a white arm, a gold knuckle, a grey jaw hooked forward, a status lamp on the
       // arm (red open, green shut)
