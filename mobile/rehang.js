@@ -25,6 +25,13 @@
    little as possible; the sculpture no taller than it was. Levels that are
    already clear are not touched.
 
+   Level 11 could not be cleared by strings: rod r274 hung two strings one
+   unit apart under pieces wider than that. On 2026-12-16 r274 was lengthened
+   by hand from arms 4:3 to 7:5.25, the same ratio, and r274.dropR re-hung
+   4 -> 7. Scaling both arms of a rod scales its torque error and play.js's
+   lean scale alike, so the winning arrangements (36 of 93,289, checked) and
+   every lean are exactly as before. Only the width changed.
+
    Run:  node mobile/rehang.js          (writes mobile/levels-pack.js)
          node mobile/rehang.js --dry    (reports only) */
 'use strict';
