@@ -351,6 +351,8 @@ function create(sfx, opts) {
       case 'fall': bells(t, [1, 0.75], 0.24, CUE.fall); break;
       case 'drain': trough(); bells(t + 0.22, [1, 0.75], 0.26, CUE.drain); break;
       case 'trough': trough(); break;
+      // (pass H) the HQ's blasts: the trough's thud, deeper (half the rate, the low pass lower); the last one deeper again
+      case 'blast': case 'blastBig': { level('hit'); const k = kind === 'blastBig' ? 0.75 : 1; clip(take('soft', 4), t, CUE.thud * 1.3, 0.42 * k, 900 * k, pan); clip(take('wall', 4), t + 0.05, CUE.thud * 0.9, 0.36 * k, 650 * k, pan); clip(take('soft', 4), t + 0.16, CUE.thud * 0.6, 0.3 * k, 500, pan); break; }
       case 'over': bells(t + 0.1, [1, 0.841, 0.667], 0.3, CUE.over); break;
       case 'low': bells(t, [0.707, 0.707], 0.32, CUE.low); break;
       case 'feed': level('hit'); clip(take('bumper', 4), t, CUE.feed, 0.7, 1600, 0.4); clip(take('soft', 4), t + 0.12, CUE.feed * 1.6, 0.9, 2400, 0.4); break;

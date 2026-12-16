@@ -56,7 +56,7 @@ import {
   CylinderGeometry, SphereGeometry, TorusGeometry, BoxGeometry, RoundedBoxGeometry, PlaneGeometry, CircleGeometry, RingGeometry, LatheGeometry,
   MeshStandardMaterial, MeshBasicMaterial, CanvasTexture, Color, Vector2, Vector3, Matrix4, Quaternion,
   DirectionalLight, HemisphereLight, PMREMGenerator, SRGBColorSpace, AdditiveBlending, MeshPhysicalMaterial,
-  DoubleSide, BackSide, RepeatWrapping, DynamicDrawUsage, ShaderMaterial, WebGLRenderTarget, DataTexture, PCFShadowMap,
+  DoubleSide, BackSide, RepeatWrapping, DynamicDrawUsage, ShaderMaterial, WebGLRenderTarget, DataTexture, PCFShadowMap, Euler, Object3D,
 } from './assets/three-r186.min.js';
 // (junction-organic, 2026-12-11) the rooms' joins as the owner approved them: the gym / pool join and its way up, the left ramp
 // (2026-12-11) and the pool / hall join: the escape chute's red channel on up into the hall, locked at the chute's top
@@ -11290,8 +11290,163 @@ function* createGen(o, CS) {
   // (build 3) the final mission's moving parts (built by buildStation3D): badges, clamps, the iris, the station's lamps, its wings,
   // the sunrise over the floor; the extra balls of the docking
   const ST7B = { badges: [], clamps: [], iris: null, lamps: [], wings: [], sun: null, balls: [], seals: [], steps: [], chev: [], jetL: [], ventL: [], portL: [], deckL: [], needle: null, pz: -17 }      // (pass G: the port's axis 21 over the deck, was 55: sunk until the deck cuts its mouth);
+  // ===== (pass H) THE FINALE: the HQ blown up behind the getaway (built by buildFin7 with the station; run by fin7 each frame) =====
+  // Pooled billboards (two instanced draws, additive and alpha, 300 at most live; one 512 atlas: glow, fire billow, smoke billow,
+  // spark), instanced debris that casts shadows, one flash light (a point light made at build, so no shader is built mid-game),
+  // and for each building: its parts hidden at its blast (a part spanning two buildings drawn as clipped copies from the entry),
+  // its wreck shown (scorched slabs, bent struts on the same footprint), embers and a thin smoke column that keeps going.
+  const FIN7 = { built: false };
+  function buildFin7() {
+    const y0 = SIM.ROOMS[6].y0, DZ = SIM.ST7.DZ, FN = SIM.S7K.FIN, X = (x) => WX(x), Zp = (ly) => WZ(y0 + ly);
+    const mul = (a) => () => { a = (a + 0x6D2B79F5) | 0; let q = Math.imul(a ^ (a >>> 15), 1 | a); q = (q + Math.imul(q ^ (q >>> 7), 61 | q)) ^ q; return ((q ^ (q >>> 14)) >>> 0) / 4294967296; };
+    const R = mul(17); FIN7.R = R;
+    // the atlas: 0 glow, 1 fire billow (blobs lit from the upper left, a darker rim), 2 smoke billow (softer), 3 spark
+    const C = document.createElement('canvas'); C.width = C.height = 512; const g = C.getContext('2d'), RA = mul(5);
+    { const gr = g.createRadialGradient(128, 128, 0, 128, 128, 126); [[0, 1], [0.2, 0.85], [0.5, 0.3], [1, 0]].forEach(([u, a]) => gr.addColorStop(u, 'rgba(255,255,255,' + a + ')')); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); }
+    const puff = (ox, oy, n, al, lo, spread) => { g.save(); g.beginPath(); g.rect(ox, oy, 256, 256); g.clip();
+      for (let i = 0; i < n; i++) { const a = RA() * 6.283, r = Math.sqrt(RA()) * spread, cx = ox + 128 + Math.cos(a) * r, cy = oy + 128 + Math.sin(a) * r * 0.9, rr = 30 + RA() * 36, d = Math.round(255 * lo), m = Math.round((255 + d) / 2);
+        const gr = g.createRadialGradient(cx - rr * 0.32, cy - rr * 0.36, rr * 0.04, cx, cy, rr); gr.addColorStop(0, 'rgba(255,255,255,' + al + ')'); gr.addColorStop(0.5, 'rgba(' + m + ',' + m + ',' + m + ',' + al * 0.9 + ')'); gr.addColorStop(0.82, 'rgba(' + d + ',' + d + ',' + d + ',' + al * 0.55 + ')'); gr.addColorStop(1, 'rgba(' + d + ',' + d + ',' + d + ',0)');
+        g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, rr, 0, 7); g.fill(); } g.restore(); };
+    puff(256, 0, 16, 0.95, 0.38, 60); puff(0, 256, 14, 0.7, 0.45, 58);
+    { const gr = g.createRadialGradient(384, 384, 0, 384, 384, 60); [[0, 1], [0.15, 0.9], [0.4, 0.25], [1, 0]].forEach(([u, a]) => gr.addColorStop(u, 'rgba(255,255,255,' + a + ')')); g.fillStyle = gr; g.fillRect(256, 256, 256, 256); }
+    const tex = new CanvasTexture(C);
+    const VS = 'varying vec2 vUv; varying vec4 vCol;\nvoid main() { vec4 P = instanceMatrix[3], A = instanceMatrix[0];\n vec3 r = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), u = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);\n float c = cos(A.y), s = sin(A.y); vec2 q = vec2(c * position.x - s * position.y, s * position.x + c * position.y) * A.x;\n gl_Position = projectionMatrix * viewMatrix * vec4(P.xyz + r * q.x + u * q.y, 1.0);\n vUv = uv * 0.5 + vec2(mod(A.w, 2.0) * 0.5, (1.0 - floor(A.w * 0.5 + 0.01)) * 0.5); vCol = vec4(instanceColor, A.z); }';
+    const FS = 'uniform sampler2D map; varying vec2 vUv; varying vec4 vCol;\nvoid main() { vec4 t = texture2D(map, vUv); vec3 c = pow(max(vCol.rgb, vec3(0.0)), vec3(2.2)) * t.rgb; gl_FragColor = linearToOutputTexel(vec4(c, t.a * vCol.a)); }';
+    const pool = (n, add, ro) => { const mat = new ShaderMaterial({ uniforms: { map: { value: tex } }, vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false });
+      if (add) mat.blending = AdditiveBlending; const m = new InstancedMesh(new PlaneGeometry(1, 1), mat, n); m.frustumCulled = false; m.renderOrder = ro; m.setColorAt(0, new Color(0, 0, 0)); m.count = 1;
+      m.instanceMatrix.setUsage(DynamicDrawUsage); m.instanceColor.setUsage(DynamicDrawUsage); m.userData.part = 'finale fx'; scene.add(m); return { m, n, L: [] }; };
+    FIN7.P = { a: pool(120, true, 13), s: pool(180, false, 12) };
+    // the debris: one instanced box, its colour a piece, shadows cast
+    const DN = 160, deb = new InstancedMesh(new BoxGeometry(1, 1, 1), std({ roughness: 0.72, metalness: 0.18 }), DN); deb.castShadow = true; deb.frustumCulled = false; deb.userData.part = 'finale debris';
+    const O = new Object3D(); O.scale.setScalar(0); O.updateMatrix(); for (let i = 0; i < DN; i++) { deb.setMatrixAt(i, O.matrix); deb.setColorAt(i, new Color(1, 1, 1)); } deb.instanceMatrix.setUsage(DynamicDrawUsage); scene.add(deb);
+    FIN7.deb = deb; FIN7.D = []; FIN7.O = O;
+    // the flash: one point light, made from the bundle's Object3D (it has no PointLight); at 0 until a blast
+    const L = new Object3D(); Object.assign(L, { isLight: true, isPointLight: true, type: 'PointLight', color: new Color(1, 0.86, 0.62), intensity: 0, distance: 520, decay: 0, castShadow: false });
+    L.shadow = { camera: { near: 1, far: 500 }, bias: 0, normalBias: 0, radius: 1, mapSize: new Vector2(1, 1) }; L.position.set(0, -500, Zp(100)); scene.add(L); FIN7.L = L;
+    // the escape pods: white capsules, a dark window band, the thruster's glow a billboard
+    const prof = []; for (let i = 0; i <= 8; i++) { const a = -Math.PI / 2 + i / 8 * Math.PI / 2; prof.push(new Vector2(Math.cos(a) * 3.2 + 0.001, -4.5 + Math.sin(a) * 3.2)); } for (let i = 0; i <= 8; i++) { const a = i / 8 * Math.PI / 2; prof.push(new Vector2(Math.cos(a) * 3.2 + 0.001, 4.5 + Math.sin(a) * 3.2)); }
+    const podM = std({ color: 0xF4F2EC, roughness: 0.38, metalness: 0.05 }), bandM = std({ color: 0x1E2630, roughness: 0.3, metalness: 0.3 });
+    FIN7.pods = [[140, 14], [262, 10], [496, 26]].map(([x, ly], k) => { const gp = new Group(); const body = new Mesh(new LatheGeometry(prof, 20).rotateX(-Math.PI / 2), podM); body.castShadow = true; gp.add(body);
+      const band = new Mesh(new CylinderGeometry(3.35, 3.35, 1.6, 20, 1, true).rotateX(-Math.PI / 2), bandM); band.position.z = -2.2; gp.add(band);
+      gp.scale.setScalar(1.7); gp.position.set(X(x), 170, Zp(ly)); gp.visible = false; gp.userData = { part: 'escape pod', x, ly, k }; scene.add(gp); return gp; });
+    // THE BUILDINGS: which parts each is, by name and where they stand (x ranges along the hull: crewL < 190 <= crewR < 300 <= port < 430 <= jet)
+    const keep = /^(jet tunnel|lane guide|pop bumper|deck |station deck|sunrise|ending inserts|finale|escape pod|way up|gate glow)/, pumpRe = /^(pump column|column rib|pump trim|crown glass|crown floor|crown core|crown lamp|armillary )/;
+    const B = {}, KEYS = ['crewL', 'crewR', 'port', 'jet', 'arrayL', 'arrayR', 'pump'], CUT = [-1e9, 190, 300, 430, 1e9]; KEYS.forEach((k) => (B[k] = { meshes: [], clones: [] }));
+    const rangeOf = (x) => (x < 190 ? 'crewL' : x < 300 ? 'crewR' : x < 430 ? 'port' : 'jet');
+    const inFold = new Set(); (ST7B.folded || []).forEach((gr, i) => gr.traverse((o) => { if (o.isMesh) { inFold.add(o); B[i ? 'arrayR' : 'arrayL'].meshes.push(o); } }));
+    (ST7B.wings || []).forEach(({ piv }) => piv.traverse((o) => inFold.add(o)));
+    const clipG = new Group(); clipG.visible = false; scene.add(clipG); scene.updateMatrixWorld(true); const bb = (o) => { o.geometry.computeBoundingBox(); return o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld); };
+    scene.traverse((o) => { if (!o.isMesh || inFold.has(o) || o.parent === clipG) return; let pt = o.userData.part; for (let q = o.parent; !pt && q; q = q.parent) pt = q.userData && q.userData.part; if (!pt || keep.test(pt)) return;
+      const b = bb(o), x0 = b.min.x + 300, x1 = b.max.x + 300, ly0 = b.min.z + 1500 - y0, ly1 = b.max.z + 1500 - y0, cx = (x0 + x1) / 2;
+      if (pumpRe.test(pt)) { if (ly0 > 380 && ly1 < 560) B.pump.meshes.push(o); return; }
+      if (!((ly1 <= 200 && b.max.y > 62 && ly0 > -40 && x1 > 30 && x0 < 570) || /^(bay light|hull shadow|docking port tunnel floor)$/.test(pt))) return;
+      const span = CUT.slice(1, 4).some((c) => x0 < c - 2 && x1 > c + 2);
+      if (!span || o.isInstancedMesh) { B[rangeOf(cx)].meshes.push(o); return; }
+      // spanning: one clipped copy for each range it crosses (shown from the entry, the original hidden)
+      for (let k = 0; k < 4; k++) { const a = CUT[k], z = CUT[k + 1]; if (x1 <= a || x0 >= z) continue;
+        const pl = [{ normal: new Vector3(1, 0, 0), constant: -WX(a) }, { normal: new Vector3(-1, 0, 0), constant: WX(z) }], cl = (m) => { const cp = m.clippingPlanes; m.clippingPlanes = null; const c = m.clone(); m.clippingPlanes = cp; c.clippingPlanes = (cp || []).concat(pl); return c; };      // (the port's planes are plain objects: Material.clone cannot copy them)
+        const c = new Mesh(o.geometry, Array.isArray(o.material) ? o.material.map(cl) : cl(o.material)); c.matrixAutoUpdate = false; c.matrix.copy(o.matrixWorld); c.castShadow = o.castShadow; c.receiveShadow = o.receiveShadow; c.renderOrder = o.renderOrder; c.userData.part = pt;
+        clipG.add(c); B[rangeOf((Math.max(a, x0) + Math.min(z, x1)) / 2)].clones.push(c); FIN7.span = FIN7.span || []; if (!FIN7.span.includes(o)) FIN7.span.push(o); } });
+    (ST7B.clamps || []).forEach((m) => B.port.meshes.push(m));
+    try { clipG.visible = true; renderer.compile(clipG, camera, scene); } catch (_) {} clipG.visible = false; FIN7.clipG = clipG;
+    // THE WRECKS: the building's footprint (x, plan y), its floor and height, its colours; slabs, stubs and bent struts, scorched
+    const fold = (i) => { const gr = (ST7B.folded || [])[i]; if (!gr) return null; const b = new Box3Like(); gr.traverse((o) => { if (o.isMesh) b.add(bb(o)); }); return b; };
+    function Box3Like() { this.min = new Vector3(1e9, 1e9, 1e9); this.max = new Vector3(-1e9, -1e9, -1e9); this.add = (q) => { this.min.min(q.min); this.max.max(q.max); }; }
+    const fa = [fold(0), fold(1)].map((b) => b && { x0: b.min.x + 300, x1: b.max.x + 300, y0: b.min.z + 1500 - y0, y1: b.max.z + 1500 - y0, fl: b.min.y, H: b.max.y - b.min.y });
+    const W = { white: 0xE9E6DF, grey: 0x8B929B, gold: 0xC9A24E };
+    const DEF = { jet: { x0: 432, x1: 560, y0: 20, y1: 194, fl: DZ, H: 92, c: [495, 105, 132], S: 84, pal: [W.white, W.grey, W.gold, 0x2A8C93] },
+      port: { x0: 304, x1: 428, y0: 0, y1: 118, fl: DZ, H: 92, c: [352, 70, 122], S: 78, pal: [W.white, W.gold, W.grey, 0xD8479B] },
+      crewR: { x0: 192, x1: 298, y0: 0, y1: 86, fl: DZ, H: 92, c: [246, 46, 124], S: 78, pal: [W.white, W.gold, 0xE39A3B, W.grey] },
+      crewL: { x0: 42, x1: 188, y0: 0, y1: 86, fl: DZ, H: 92, c: [116, 46, 124], S: 80, pal: [W.white, W.gold, 0xE39A3B, W.grey] },
+      pump: { x0: 122, x1: 188, y0: 437, y1: 503, fl: 64, H: 110, c: [155, 470, 175], S: 62, pal: [0x7A44C6, 0xD8B055, W.grey, 0xBFE8FF] },
+      core: { c: [262, 46, 150], S: 120, pal: [W.white, W.gold, W.grey, 0xE39A3B] } };
+    fa.forEach((f, i) => { if (f) DEF[i ? 'arrayR' : 'arrayL'] = Object.assign(f, { c: [(f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2, f.fl + f.H * 0.5], S: 44, pal: [0x2B4C9A, W.grey, W.gold, 0x18284F] }); });
+    const wreckM = std({ vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 0.25 });
+    const wreck = (F) => { const parts = [], W0 = F.x1 - F.x0, D = F.y1 - F.y0, n = Math.max(7, Math.round(W0 / 10)), box = (w, h, d, x, y, z, rx, ry, rz, col) => {
+        const geo = new BoxGeometry(w, h, d); geo.applyMatrix4(new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromEuler(new Euler(rx, ry, rz)), new Vector3(1, 1, 1))); parts.push([geo, col]); };
+      const px = () => X(F.x0 + W0 * (0.08 + 0.84 * R())), pz = () => Zp(F.y0 + D * (0.15 + 0.7 * R())), scorch = () => new Color().setScalar(0.035 + R() * 0.05), rem = () => new Color(F.pal[Math.floor(R() * 3)]).multiplyScalar(0.1 + R() * 0.08);
+      for (let i = 0; i < n + 4; i++) { const h = F.H * (0.05 + R() * 0.15); box(W0 * (0.08 + R() * 0.14), h, Math.min(40, D * (0.12 + R() * 0.25)), px(), F.fl + h * 0.42, pz(), (R() - 0.5) * 0.24, (R() - 0.5) * 0.9, (R() - 0.5) * 0.7, R() < 0.35 ? rem() : scorch()); }
+      for (let i = 0; i < 2; i++) { const h = F.H * (0.2 + R() * 0.12); box(3 + R() * 4, h, 3 + R() * 5, px(), F.fl + h * 0.45, pz(), (R() - 0.5) * 1.1, R() * 3, (R() - 0.5) * 1.1, scorch()); }
+      for (let i = 0; i < 3; i++) { const l1 = F.H * (0.16 + R() * 0.1), l2 = F.H * (0.12 + R() * 0.1), x = px(), z = pz(), lean = (R() - 0.5) * 0.5, bend = (R() < 0.5 ? 1 : -1) * (0.9 + R() * 0.6), col = new Color(0x34373C);
+        box(1.6, l1, 1.6, x, F.fl + l1 / 2, z, 0, 0, lean, col); const tx = x - Math.sin(lean) * l1, ty = F.fl + Math.cos(lean) * l1, a = lean + bend; box(1.4, l2, 1.4, tx - Math.sin(a) * l2 / 2, ty + Math.cos(a) * l2 / 2, z, 0, 0, a, col); }
+      let nv = 0, ni = 0; parts.forEach(([q]) => { nv += q.attributes.position.count; ni += q.index.count; });
+      const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3), idx = new Uint32Array(ni); let vo = 0, io = 0;
+      parts.forEach(([q, c]) => { const k = q.attributes.position.count; pos.set(q.attributes.position.array, vo * 3); nor.set(q.attributes.normal.array, vo * 3);
+        for (let i = 0; i < k; i++) { const sh = 0.8 + 0.4 * R(); col.set([c.r * sh, c.g * sh, c.b * sh], (vo + i) * 3); } q.index.array.forEach((v, i) => { idx[io + i] = v + vo; }); vo += k; io += q.index.count; });
+      const geo = new BufferGeometry(); geo.setAttribute('position', new Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new Float32BufferAttribute(nor, 3)); geo.setAttribute('color', new Float32BufferAttribute(col, 3)); geo.setIndex(Array.from(idx));
+      const m = new Mesh(geo, wreckM); m.castShadow = m.receiveShadow = true; m.userData.part = 'wreck'; m.scale.setScalar(1e-4); scene.add(m); return m; };
+    Object.keys(DEF).forEach((k) => { const F = DEF[k]; F.key = k; F.meshes = (B[k] || { meshes: [] }).meshes; F.clones = (B[k] || { clones: [] }).clones;
+      if (F.x0 != null) { F.wreck = wreck(F); F.embers = Array.from({ length: 5 }, () => [X(F.x0 + (F.x1 - F.x0) * (0.12 + 0.76 * R())), F.fl + F.H * (0.12 + 0.2 * R()), Zp(F.y0 + (F.y1 - F.y0) * (0.2 + 0.6 * R()))]); } });
+    FIN7.DEF = DEF; FIN7.ORDER = FN.blasts; FIN7.built = true; FIN7.started = false;
+  }
+  // a billboard: pool 'a' (additive) or 's' (alpha); ramp = [[u, r, g, b, a], ...] over its life; delay = age starts below 0
+  function fx7(pool, o) { const P = FIN7.P[pool]; if (P.L.length >= P.n) { const i = P.L.findIndex((q) => q.life !== Infinity); if (i < 0) return; P.L.splice(i, 1); } P.L.push(Object.assign({ age: -(o.delay || 0), vx: 0, vy: 0, vz: 0, gr: 0, dr: 0, rot: FIN7.R() * 6.28, vr: (FIN7.R() - 0.5) * 1.2 }, o)); }
+  const RMP7 = { flash: [[0, 2.2, 2, 1.6, 0.9], [1, 1.6, 1.2, 0.7, 0]], core: [[0, 2.6, 2.4, 2, 1], [0.3, 2.2, 1.6, 0.6, 0.9], [1, 1.2, 0.4, 0.08, 0]],
+    fire: [[0, 1.5, 1.35, 0.9, 1], [0.14, 1.45, 0.95, 0.32, 1], [0.38, 1.2, 0.45, 0.1, 0.95], [0.65, 0.5, 0.13, 0.05, 0.85], [1, 0.1, 0.08, 0.07, 0]],
+    glow: [[0, 1.4, 0.6, 0.15, 0.6], [1, 0.6, 0.12, 0.03, 0]], smoke: [[0, 0.5, 0.28, 0.12, 0], [0.12, 0.3, 0.2, 0.13, 0.85], [0.4, 0.12, 0.11, 0.11, 0.8], [1, 0.08, 0.08, 0.08, 0]],
+    spark: [[0, 3, 2.4, 1.4, 1], [1, 1.6, 0.5, 0.1, 0]], column: [[0, 0.34, 0.3, 0.27, 0], [0.15, 0.27, 0.26, 0.25, 0.5], [1, 0.2, 0.2, 0.2, 0]], trail: [[0, 0.95, 0.95, 0.95, 0], [0.1, 0.9, 0.9, 0.9, 0.5], [1, 0.8, 0.8, 0.82, 0]] };
+  function blast7(F, big) {
+    const R = FIN7.R, [cx, cly, ch] = F.c, X = WX(cx), Z = WZ(SIM.ROOMS[6].y0 + cly), S = F.S, rs = () => (R() - 0.5) * 2;
+    FIN7.flashT = 0; FIN7.L.position.set(X, ch + S * 0.3, Z); FIN7.shakeT = 0; FIN7.shakeA = big ? 2 : 1.5;
+    fx7('a', { x: X, y: ch, z: Z, s0: S * 1.3, s1: S * 1.8, life: 0.15, cell: 0, ramp: RMP7.flash });
+    for (let i = 0; i < 2; i++) fx7('a', { x: X + rs() * S * 0.08, y: ch + rs() * S * 0.08, z: Z + rs() * S * 0.08, s0: S * 0.35, s1: S * 0.8, life: 0.4 + 0.1 * i, cell: 0, ramp: RMP7.core });
+    for (let i = 0; i < 4; i++) fx7('a', { x: X + rs() * S * 0.2, y: ch + R() * S * 0.2, z: Z + rs() * S * 0.2, vy: 30, s0: S * 0.7, s1: S * 1.2, life: 0.8 + 0.3 * R(), cell: 0, ramp: RMP7.glow, delay: 0.03 * i });
+    const nf = big ? 34 : 20; for (let i = 0; i < nf; i++) { const a = R() * 6.283, e = R() * 1.2 - 0.15, sp = S * (0.5 + R() * 0.9); fx7('s', { x: X + Math.cos(a) * S * 0.12, y: ch + R() * S * 0.1, z: Z + Math.sin(a) * S * 0.12,
+      vx: Math.cos(a) * Math.cos(e) * sp, vy: Math.abs(Math.sin(e)) * sp + S * 0.35, vz: Math.sin(a) * Math.cos(e) * sp, dr: 2.6, gr: -S * 0.25, s0: S * (0.22 + R() * 0.14), s1: S * (0.6 + R() * 0.3), life: 0.9 + R() * 0.6, cell: 1, ramp: RMP7.fire, delay: R() * 0.08 }); }
+    const ns = big ? 16 : 9; for (let i = 0; i < ns; i++) fx7('s', { x: X + rs() * S * 0.25, y: ch + S * (0.15 + R() * 0.3), z: Z + rs() * S * 0.25, vx: rs() * S * 0.15 + 6, vy: S * (0.4 + R() * 0.4), vz: rs() * S * 0.12, dr: 0.9,
+      s0: S * 0.5, s1: S * (1.3 + R() * 0.5), life: 2.4 + R() * 1.2, cell: 2, ramp: RMP7.smoke, delay: 0.18 + R() * 0.45 });
+    for (let i = 0; i < 12; i++) { const a = R() * 6.283, sp = S * (1.4 + R() * 1.6); fx7('a', { x: X, y: ch, z: Z, vx: Math.cos(a) * sp, vy: S * (1 + R() * 1.6), vz: Math.sin(a) * sp * 0.7, gr: 420, dr: 1.2, s0: 3.2, s1: 1.4, life: 0.45 + R() * 0.4, cell: 3, ramp: RMP7.spark }); }
+    // the debris: 12-20 pieces in the building's colours, flung up and out; they land, rest and shrink away
+    const nd = big ? 20 : 12 + Math.floor(R() * 6); for (let i = 0; i < nd; i++) { if (FIN7.D.length >= FIN7.deb.count) FIN7.D.shift(); const a = R() * 6.283, sp = 30 + R() * 70, sz = S * (0.05 + R() * 0.08), c = new Color(F.pal[Math.floor(R() * F.pal.length)]).multiplyScalar(R() < 0.3 ? 0.3 : 0.75 + 0.25 * R());
+      FIN7.D.push({ x: X + rs() * S * 0.2, y: ch, z: Z + rs() * S * 0.2, vx: Math.cos(a) * sp, vy: 120 + R() * 150, vz: Math.sin(a) * sp * 0.8, rx: R() * 6, ry: R() * 6, rz: R() * 6, wx: rs() * 9, wy: rs() * 9, wz: rs() * 9, sx: sz * (0.6 + R()), sy: sz * (0.3 + R() * 0.5), sz: sz * (0.6 + R()), c, age: 0, rest: -1 }); }
+    if (F.wreck) { F.wreck.scale.setScalar(1); F.gone = true; F.nextCol = 0.5; }
+  }
+  function fin7Reset() {
+    const P = FIN7.P; P.a.L.length = 0; P.s.L.length = 0; FIN7.D.length = 0; FIN7.L.intensity = 0; FIN7.pods.forEach((p) => (p.visible = false)); FIN7.clipG.visible = false;
+    (FIN7.span || []).forEach((o) => (o.visible = o.userData.v7 !== false)); Object.values(FIN7.DEF).forEach((F) => { F.gone = false; F.emb = false; if (F.wreck) F.wreck.scale.setScalar(1e-4); F.meshes.forEach((m) => (m.visible = m.userData.v7 !== false)); F.clones.forEach((m) => (m.visible = true)); });
+    FIN7.fired = 0; FIN7.started = false; FIN7.lastT = null; if (FIN7.vo) { camera.clearViewOffset(); FIN7.vo = false; }
+  }
+  function fin7(w, F) {
+    if (!FIN7.built) return;
+    if (F < 0) { if (FIN7.started) fin7Reset(); return; }
+    if (!FIN7.started) { FIN7.started = true; FIN7.fired = 0; FIN7.lastT = w.t; FIN7.clipG.visible = true; (FIN7.span || []).forEach((o) => { o.userData.v7 = o.visible; }); Object.values(FIN7.DEF).forEach((D) => D.meshes.forEach((m) => { m.userData.v7 = m.visible; })); }
+    (FIN7.span || []).forEach((o) => (o.visible = false));
+    const dt = Math.max(0, Math.min(0.1, w.t - FIN7.lastT)); FIN7.lastT = w.t; const FN = SIM.S7K.FIN, R = FIN7.R, y0 = SIM.ROOMS[6].y0;
+    while (FIN7.fired < FN.blasts.length && F >= FN.blasts[FIN7.fired][1]) { const [k] = FN.blasts[FIN7.fired]; if (FIN7.DEF[k]) blast7(FIN7.DEF[k], k === 'core'); FIN7.fired++; }
+    // the pods: up off the hull's top edge and away off the top of the table, a thruster's glow and a faint trail behind each
+    FIN7.pods.forEach((p) => { const u = (F - FN.pods[p.userData.k]) / FN.podT; p.visible = u >= 0 && u < 1;
+      if (!p.visible) return; const e = u * u, x = WX(p.userData.x) + (p.userData.k - 1) * 30 * e, y = 168 + 18 * u + 110 * e, z = WZ(y0 + p.userData.ly) - 380 * e; p.position.set(x, y, z); p.rotation.set(-0.35 - 0.5 * u, (p.userData.k - 1) * 0.15, 0);
+      const tz = z + 7 * Math.cos(0.35 + 0.5 * u), ty = y - 7 * Math.sin(0.35 + 0.5 * u); fx7('a', { x, y: ty, z: tz, s0: 10 + 4 * R(), s1: 6, life: 0.06, cell: 0, ramp: [[0, 2.2, 1.1, 0.35, 0.95], [1, 1.6, 0.5, 0.1, 0]] });
+      if (R() < 0.5) fx7('s', { x, y: ty, z: tz + 2, vy: 4, s0: 3, s1: 9, life: 0.55, cell: 2, ramp: RMP7.trail }); });
+    // the flash's light and the shake (at most 2 px, 0.2 s)
+    if (FIN7.flashT != null) { FIN7.flashT += dt; const u = FIN7.flashT / 0.15; FIN7.L.intensity = u < 1 ? 9 * (u < 0.15 ? u / 0.15 : 1 - (u - 0.15) / 0.85) : 0; if (u >= 1) FIN7.flashT = null; }
+    if (FIN7.shakeT != null) { FIN7.shakeT += dt; const v = new Vector2(); renderer.getSize(v); if (FIN7.shakeT < 0.2) { const a = FIN7.shakeA * (1 - FIN7.shakeT / 0.2); camera.setViewOffset(v.x, v.y, Math.sin(FIN7.shakeT * 90) * a, Math.cos(FIN7.shakeT * 73) * a, v.x, v.y); FIN7.vo = true; }
+      else { FIN7.shakeT = null; if (FIN7.vo) { camera.clearViewOffset(); FIN7.vo = false; } } }
+    // the wrecks: embers that flicker, a thin smoke column each
+    Object.values(FIN7.DEF).forEach((D) => { if (!D.gone) return; D.meshes.forEach((m) => (m.visible = false)); D.clones.forEach((m) => (m.visible = false));
+      if (!D.embers) return; D.nextCol -= dt; if (D.nextCol <= 0) { D.nextCol = 0.3; const [ex, , ez] = D.embers[0]; fx7('s', { x: WX((D.x0 + D.x1) / 2) + (R() - 0.5) * 6, y: D.fl + D.H * 0.32, z: WZ(y0 + (D.y0 + D.y1) / 2) + (R() - 0.5) * 6, vx: 5, vy: 24 + R() * 8, s0: 7, s1: 26, life: 3.4, cell: 2, ramp: RMP7.column }); }
+      if (!D.emb) { D.emb = true; D.embers.forEach(([x, y, z], i) => fx7('a', { x, y, z, s0: 4.5, s1: 4.5, life: Infinity, cell: 3, flick: i * 1.7, ramp: [[0, 1.8, 0.6, 0.14, 1], [1, 1.8, 0.6, 0.14, 1]] })); } });
+    // write the billboards
+    const now = w.t, M = FIN7.P; for (const k of ['a', 's']) { const P = M[k], A = P.m.instanceMatrix.array, CL = P.m.instanceColor.array; let n = 0;
+      P.L = P.L.filter((q) => { q.age += dt; if (q.age < 0) return true; if (q.life !== Infinity && q.age >= q.life) return false;
+        const d = Math.exp(-q.dr * dt); q.vx *= d; q.vz *= d; q.vy = q.vy * d - q.gr * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.rot += q.vr * dt;
+        const u = q.life === Infinity ? 0 : q.age / q.life, sz = q.s0 + (q.s1 - q.s0) * (1 - (1 - u) * (1 - u)), rp = q.ramp; let j = 0; while (j < rp.length - 2 && u > rp[j + 1][0]) j++;
+        const a0 = rp[j], a1 = rp[Math.min(j + 1, rp.length - 1)], f = a1[0] > a0[0] ? Math.min(1, Math.max(0, (u - a0[0]) / (a1[0] - a0[0]))) : 0, c = (i) => a0[i] + (a1[i] - a0[i]) * f;
+        let al = c(4); if (q.flick != null) al *= 0.45 + 0.55 * Math.abs(Math.sin(now * 9 + q.flick) * Math.sin(now * 5.3 + q.flick * 2));
+        if (n < P.n) { const o = n * 16; A[o] = sz; A[o + 1] = q.rot; A[o + 2] = al; A[o + 3] = q.cell; A[o + 12] = q.x; A[o + 13] = q.y; A[o + 14] = q.z; A[o + 15] = 1; CL[n * 3] = c(1); CL[n * 3 + 1] = c(2); CL[n * 3 + 2] = c(3); n++; } return true; });
+      P.m.count = Math.max(1, n); if (!n) { A[2] = 0; } P.m.instanceMatrix.needsUpdate = true; P.m.instanceColor.needsUpdate = true; }
+    FIN7.live = M.a.L.length + M.s.L.length;
+    // the debris
+    const DB = FIN7.deb, O = FIN7.O, col = new Color(); FIN7.D.forEach((q, i) => { q.age += dt;
+      if (q.rest < 0) { q.vy -= 520 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.rx += q.wx * dt; q.ry += q.wy * dt; q.rz += q.wz * dt;
+        const lx = q.x + 300, ly = q.z + 1500 - y0, fl = lx > 40 && lx < 560 && ly > 0 && ly < 441 ? SIM.ST7.DZ : 0; if (q.y - q.sy / 2 <= fl && q.vy < 0) { q.y = fl + q.sy / 2; if (q.vy < -90) { q.vy *= -0.28; q.vx *= 0.5; q.vz *= 0.5; q.wx *= 0.4; q.wy *= 0.4; q.wz *= 0.4; } else { q.rest = 0; q.rx = Math.round(q.rx / 1.5708) * 1.5708; q.rz = Math.round(q.rz / 1.5708) * 1.5708; } } }
+      else q.rest += dt;
+      const k = q.rest > 1.6 ? Math.max(0, 1 - (q.rest - 1.6) / 0.6) : 1; O.position.set(q.x, q.y, q.z); O.rotation.set(q.rx, q.ry, q.rz); O.scale.set(q.sx * k, q.sy * k, q.sz * k); O.updateMatrix(); DB.setMatrixAt(i, O.matrix); DB.setColorAt(i, col.copy(q.c).multiplyScalar(q.age < 0.4 ? 1 + (0.4 - q.age) * 2 : 1)); });
+    FIN7.D = FIN7.D.filter((q) => !(q.rest > 2.2)); O.scale.setScalar(0); O.updateMatrix(); for (let i = FIN7.D.length; i < DB.count; i++) DB.setMatrixAt(i, O.matrix);
+    DB.instanceMatrix.needsUpdate = true; if (DB.instanceColor) DB.instanceColor.needsUpdate = true;
+  }
   function st7Update(w, S, t, nx) {
-    const E = S.aboardT >= 0 ? w.t - S.aboardT : -1;
+    const E = S.aboardT >= 0 ? w.t - S.aboardT : -1, F = S.boardT != null && S.boardT >= 0 ? w.t - S.boardT : -1, dk = F >= SIM.S7K.FIN.dark;      // (pass H: F from the ball's entry; dk, the windows dark)
     // (pass C, note 6) the badges as lamps under glass (the game's own means: the face's brightness, its halo). Unlit: dim, a slow
     // light sweeps across all six every 4 s, and a badge whose shot is lit now blinks with that shot's arrow. Earned: a flash
     // burst (0.6 s), then fully lit with its halo and a gentle pulse. All six lit, before the docking is called: a fast chase.
@@ -11304,6 +11459,7 @@ function* createGen(o, CS) {
         else if (since >= 0 && since < 0.6) { const u = 1 - since / 0.6; face = 1 + 0.6 * u; op = 1; sc = 1 + 1.1 * u; }
         else if (chase) { const d = Math.min(Math.abs(k - ch), 6 - Math.abs(k - ch)), pk = Math.max(0, 1 - d / 1.4); face = 0.9 + 0.45 * pk; op = 0.3 + 0.7 * pk; sc = 1 + 0.25 * pk; }
         else { const pl = Math.sin(t * 2.4 + k * 0.9); face = 1.02 + 0.08 * pl; op = 0.6 + 0.15 * pl; }
+        if (dk) { face = 0.1; op = 0; showLit = false; sc = 1; }      // (pass H: the getaway, the HQ's windows dark)
         const want = showLit ? 1 : 0; if (m.userData.lit !== want) { m.map = want ? m.userData.tL : m.userData.tU; m.userData.lit = want; }
         m.color.setScalar(face); h.visible = op > 0.02; h.material.opacity = Math.min(1, op); h.scale.setScalar(sc); }); }
     ST7B.clamps.forEach((m, k) => { const shut = k < S.clamps, P = SIM.ST7.port, a = m.userData.a, r = shut ? P.r1 - 2 : P.r1 + 10;
@@ -11329,18 +11485,21 @@ function* createGen(o, CS) {
     { const on = S.dock === 'run' || S.dock === 'aboard', hot = on && S.hard; ST7B.chev.forEach((m, k) => { const b = !on ? 0.03 : hot ? 0.35 + 0.65 * Math.max(0, Math.sin(t * 7 - k * 1.1)) : 0.5; m.color.setRGB(0.18 + 0.82 * b, 0.42 + 0.5 * b, 0.62 + 0.38 * b); }); }
     if (ST7B.insOv) { const v = E >= 0; ST7B.insOv.visible = v; if (v && !ST7B.insOv.userData.up) { ST7B.insOv.userData.tex.needsUpdate = true; ST7B.insOv.userData.up = true; } if (ST7B.sun) ST7B.insOv.material.opacity = ST7B.sun.material.opacity; }
     if (ST7B.endL) ST7B.endL.visible = E >= 0;
-    if (ST7B.sun) { ST7B.sun.visible = E >= 0; if (E >= 0) { const u = Math.min(1, Math.max(0, (E - 0.5) / 5)); ST7B.sun.material.opacity = u * u * (3 - 2 * u); } }
+    if (ST7B.sun) { ST7B.sun.visible = E >= 0; if (E >= 0) { const u = Math.min(1, Math.max(0, (F - SIM.S7K.FIN.sun) / 5)); ST7B.sun.material.opacity = u * u * (3 - 2 * u); } }
     // (Stage B, note 10) the airlock's seal lamps: amber at rest, red while the docking runs, green from HARD DOCK, running round once
     { const st = S.hard || E >= 0 ? 2 : S.dock === 'run' || S.dock === 'call' || S.dock === 'lit' ? 1 : 0, n = ST7B.seals.length;
       ST7B.seals.forEach((L, k) => { const on = st === 2 ? true : st === 1 ? ((k + Math.floor(t * 8)) % 3 !== 0) : ((k + Math.floor(t * 2)) % n < n / 2); L.forEach((m, j) => { m.visible = on && j === st; }); }); }
-    ST7B.lamps.forEach(([x, lm, off]) => { const on = E >= 0 && E > 2 + (x - 70) / 460 * 3; if (ST7B.alarmOn && E < 0) lm.color.setRGB(0.2 + 0.8 * ST7B.alarmP, 0.02, 0.02); else lm.color.setHex(on ? 0xFFE7A0 : off); });
-    if (!ST7B.alarm) { ST7B.alarm = []; scene.traverse((o) => { if (o.isMesh && /^(hatch lamp|end control lamp|bay light|running light channel)$/.test(o.userData.part || '')) { o.material = o.material.clone(); ST7B.alarm.push([o.material, o.material.color.clone()]); } }); }
+    ST7B.lamps.forEach(([x, lm, off]) => { const on = false; if (ST7B.alarmOn && E < 0) lm.color.setRGB(0.2 + 0.8 * ST7B.alarmP, 0.02, 0.02); else lm.color.setHex(on ? 0xFFE7A0 : off); });      // (pass H: no lights end to end: the HQ is dark, then gone)
+    if (!ST7B.alarm) { ST7B.alarm = []; scene.traverse((o) => { if (o.isMesh && /^(hatch lamp|end control lamp|bay light|running light channel)$/.test(o.userData.part || '')) { const cp = o.material.clippingPlanes; o.material.clippingPlanes = null; const m = o.material.clone(); o.material.clippingPlanes = cp; m.clippingPlanes = cp; o.material = m; ST7B.alarm.push([m, m.color.clone()]); } }); }
     ST7B.alarm.forEach(([m, c0]) => { if (ST7B.alarmOn && E < 0) m.color.setRGB(0.3 + 0.7 * ST7B.alarmP, 0.03, 0.02); else m.color.copy(c0); });
     if (ST7B.houseL && ST7B.houseL.length) { const left = S.dock === 'run' ? Math.max(0, S.until - w.t) : 0, n = Math.ceil(left / 10);
       ST7B.houseL.forEach((L, i) => { const k = i % 6; L.set(E >= 0 ? 0.35 + 0.65 * Math.max(0, Math.sin(t * 7 - k * 0.9)) : S.dock === 'run' ? (k < n - 1 ? 1 : k === n - 1 ? (left - 10 * (n - 1) < 5 ? 0.5 + 0.5 * Math.sin(t * 9) : 1) : 0) : 0); }); }
-    if (ST7B.folded) ST7B.folded.forEach((g) => { g.visible = !(E >= 3); });
+    if (ST7B.folded) ST7B.folded.forEach((g) => { g.visible = true; });      // (pass H: the folded arrays blow with the rest, fin7 hides them)
     if (ST7B.rideL) ST7B.rideL.visible = !!(SIM.RIDE7 && w.rail === SIM.RIDE7.id) || E >= 0;      // (pass E round 2: the ride glass's light line, only while the ride home uses it)      // (pass E: the folded arrays give way as the wings unfold)
-    ST7B.wings.forEach(({ piv, sd }) => { piv.visible = E >= 0; if (E >= 0) { const u = Math.min(1, Math.max(0, (E - 3) / 4)), k = u * u * (3 - 2 * u); piv.rotation.z = sd * -1.45 * (1 - k); } });
+    ST7B.wings.forEach(({ piv, sd }) => { piv.visible = false;      // (pass H: the arrays no longer unfold)
+      if (E >= 0) { const u = Math.min(1, Math.max(0, (E - 3) / 4)), k = u * u * (3 - 2 * u); piv.rotation.z = sd * -1.45 * (1 - k); } });
+
+    fin7(w, F);      // (pass H: the finale)
   }
   // the station's six shots: name, [x, ly, dx, dy] (the arrow's head 16 short of x, ly, pointing dx, dy up the shot), colour.
   // (pass D, note 4c) the LATCHES' arrow square to the four latches (their row's middle 434, 366), its head 24 in front of them
@@ -12335,6 +12494,7 @@ function* createGen(o, CS) {
   if (typeof location !== 'undefined' && /[?&]fnd=demo(&|$)/.test(location.search)) FND.demo();
   if (SIM.STATION) buildStation3D();
   if (SIM.STATION && ST7B.clipPort) ST7B.clipPort();      // (pass F: the port cut by the deck's plane)
+  if (SIM.STATION) buildFin7();      // (pass H: the finale's pools, wrecks, pods and the clipped copies, after every station part)
   FND.finish();
 
   yield 0.974;
@@ -13751,6 +13911,7 @@ function* createGen(o, CS) {
   // HARNESS: what the measurements read (nothing here changes the look)
   // ============================================================
   const measure = {
+    fin7: () => (FIN7.built ? { fired: FIN7.fired || 0, wrecks: Object.keys(FIN7.DEF).filter((k) => FIN7.DEF[k].wreck && FIN7.DEF[k].gone && FIN7.DEF[k].wreck.scale.x === 1), shown: Object.keys(FIN7.DEF).filter((k) => FIN7.DEF[k].meshes.some((m) => m.visible) || FIN7.DEF[k].clones.some((m) => m.visible && m.parent.visible)), live: FIN7.live || 0 } : null),      // (pass H)
     // every part by kind and where it stands: the density detector counts these
     inventory: () => INV.map((p) => Object.assign({}, p)),
     // (the finishing kit) the steel ball: how many rooms' mirrors are made, their cost, each room's palette (sRGB hex, 3 x 4)
