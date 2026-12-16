@@ -3937,8 +3937,9 @@ function* createGen(o, CS) {
     // edge round its printed top. Seen from the tilted camera every one of them shows.
     const skirtMat = std({ color: B.skirt, roughness: 0.18, transparent: true, opacity: 0.88, emissive: new Color(B.skirt).multiplyScalar(0.4), emissiveIntensity: 0.6 });
     // (engines-1: in a soft room the scallops are a smooth wave, with no crease where each one meets the ring)
-    if (room === 6) g.add(new Mesh(new LatheGeometry(crs([[0.92 * r, 4], [1.08 * r, 4], [1.13 * r, 4.7], [1.15 * r, 6.2], [1.13 * r, 7.7], [1.08 * r, 8.5], [0.92 * r, 8.5]], 0.25).map(([q, h]) => new Vector2(q, h)), 128), skirtMat));      // (pass F round 2: the station's skirt a smooth round ring: no flutes, no wavy edge)
-    else { const N = 12, poly = []; for (let k = 0; k < N * 64; k++) { const a = k / (N * 64) * Math.PI * 2, rr = r * (1.06 + (SOFTR(room) || room === 6 ? 0.05 * (1 + Math.cos(a * N)) : 0.1 * Math.max(0, Math.cos(a * N)))); poly.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]); }
+    // (pass F, the owner 12-16: "you have also lost the crown like detail": the station's crown back, as every room's, drawn
+    // with 768 points round so its curves are smooth, not faceted)
+    { const N = 12, poly = []; for (let k = 0; k < N * 64; k++) { const a = k / (N * 64) * Math.PI * 2, rr = r * (1.06 + (SOFTR(room) ? 0.05 * (1 + Math.cos(a * N)) : 0.1 * Math.max(0, Math.cos(a * N)))); poly.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]); }
       const sg = new GB(); prism(sg, poly, 4, 8.5, { smooth: true }); const geo = sg.geo(); geo.translate(-WX(x), 0, -WZ(y)); g.add(new Mesh(geo, skirtMat)); }
     // (pass C, note 1) the station's: the hull's vermilion enamel, a light band at the top, shading darker down to the skirt
     const bodyMat = room === 6 ? std({ map: ST7BODY, emissiveMap: ST7BODY, color: 0xFFFFFF, emissive: 0xFFFFFF, emissiveIntensity: 0.22, roughness: 0.28 }) : std({ color: 0xFFF1DE, emissive: 0xFFC27A, emissiveIntensity: 1.2, roughness: 0.25 });
