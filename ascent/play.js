@@ -2864,6 +2864,13 @@ const SIM = (function () {
     SEG.push([ax, ay, bx, by, GATE, GATES.length, 2, fl == null ? -1 : fl]);
     GATES.push({ a: [ax, ay], b: [bx, by], n: [nx, ny], room });
   }
+  // (the station, the owner 12-16: "any ball going up the ramp is hitting the wall and coming right back down") THE GANGWAY'S
+  // TOP: the deck's lip goes on across the gangway's end as a one-way gate. Up the ramp the ball passes it (and the ball the
+  // gangway has just let out passes whichever way); a ball coming back down the deck (off the hull's wall at the J E T bays,
+  // straight down the line it went up) meets the deck's edge there as it does all along the front, and rolls on across the
+  // deck, not back down the ramp. Not drawn: it is the ledge's own line, where the bed ends
+  if (STATION) { const y0 = ROOMS[6].y0, [x0, x1] = ST7W.gwEnd, a = [x0, y0 + ST7.frontY(x0)], b = [x1, y0 + ST7.frontY(x1)], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
+    gate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, [dy / L, -dx / L], L / 2, 6, 1); GATES[GATES.length - 1].rail = GANGWAY.id; ST7W.gwGate = GATES.length - 1; }
   // KICKBACKS BEHIND GATES (trio-div, 2026-12-08, Space Cadet's lower third; the launch pad's model, pad-div, has the same): a
   // flap across each of a room's outlanes, ly down the room, between the side wall and the outlane's inner side (in a flipper
   // house its post, HOUSE_POST: the house's walls are not touched). It lets a ball in, and out again only the ball its kickback
@@ -5039,8 +5046,8 @@ const SIM = (function () {
   // (the station) a ball on the deck rolling into the gangway's end: it rides the gangway down to the floor
   function gwTop(w) {
     const r = GANGWAY, T = r.top, ly = w.y - ROOMS[6].y0, past = ly > ST7.frontY(w.x) && w.x > ST7W.gwEnd[0] - 4 && w.x < ST7W.gwEnd[1] + 4;      // (past: over the lip's open stretch, as it would be on its bed)
-    if (!past && !crossed(T[0][0], T[0][1], T[1][0], T[1][1], w.px, w.py, w.x, w.y)) return false;
-    const vin = -(w.vx * r.t1[0] + w.vy * r.t1[1]); if (vin <= 0 && !past) return false;
+    if (!past) return false;      // (12-16: the deck's edge across its end is a one-way gate now, so only a ball already over the bed rides it down)
+    const vin = -(w.vx * r.t1[0] + w.vy * r.t1[1]);
     enterRail(w, r, -Math.max(40, vin)); w.rs_ = past ? Math.min(r.L - 0.5, railNear(r, w.x, w.y)) : r.L - 0.5; const p = railPos(r, w.rs_); w.x = p[0]; w.y = p[1]; w.z = p[2]; shot(w, 'gangwayDown');
     return true;
   }
