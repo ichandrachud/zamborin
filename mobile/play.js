@@ -239,18 +239,22 @@
     ctx.closePath();
     return sh;
   }
-  // Draw a shape hanging from (hx, hy): its topmost point meets the string, and
-  // the string carries on into it and stops, which is what the reference does.
+  // Draw a shape hanging from (hx, hy): its topmost point meets the string.
+  // The string goes down first and the shape is painted over it, so the wire
+  // ends at the shape's edge. It used to be drawn on top, running on into the
+  // middle of the piece like a line drawn across it; the owner asked for it
+  // hidden (2026-12-16). Where the top of a shape is not straight above its
+  // hook, the short run of wire from the hook to the edge still shows.
   function drawHanging(i, w, hx, hy, alpha) {
     const sh = shapeOf(i);
     if (!sh) return;
     const cy = hy + shapeDrop(i, w);
     ctx.save();
     if (alpha != null) ctx.globalAlpha = alpha;
-    shapePath(i, w, hx, cy);
-    ctx.fillStyle = tint(i); ctx.fill();
     ctx.strokeStyle = WIRE; ctx.lineWidth = WIRE_W;
     ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx, cy); ctx.stroke();
+    shapePath(i, w, hx, cy);
+    ctx.fillStyle = tint(i); ctx.fill();
     ctx.restore();
   }
 
