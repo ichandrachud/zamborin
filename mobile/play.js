@@ -1036,7 +1036,9 @@
           if (g <= 0) fouls.push({ shape: shapes[a].i, w: shapes[a].w, with: 'shape ' + shapes[b].i, depth: +(-g).toFixed(1) });
           minClear = Math.min(minClear, g);
         }
-      return { level, LW, LH, unit: +unit.toFixed(2), hung: shapes.length, fouls, minClear: +minClear.toFixed(1) };
+      let bottom = 0; for (const P of shapes) for (const q of P.pts) bottom = Math.max(bottom, q[1]);
+      return { level, LW, LH, unit: +unit.toFixed(2), hung: shapes.length, fouls, minClear: +minClear.toFixed(1),
+               bottom: +bottom.toFixed(1), trayY: +trayY.toFixed(1) };
     },
     trayFit() {
       render(0);

@@ -20,62 +20,27 @@ function mulberry(seed) {
 
 /* Does the sculpture foul itself at rest?
 
-   Nothing checked this before, and it shows: rods crossed each other and shapes
-   hung straight through the rod below. A real mobile is built so it can turn
-   without touching, and a drawing of one has to read the same way.
+   A real mobile is built so it can turn without touching, and a drawing of one
+   has to read the same way. This used to be checked here with each shape stood
+   in as a circle, sized by a formula that claimed to match the renderer and was
+   a half to a third of it: it passed levels with shapes on rods and through
+   each other (19 of the 39 shipped, found 2026-12-16; rehang.js fixed them by
+   string length alone). fit.js now draws what play.js draws, real forms dealt
+   as play.js deals them, every piece that could hang on each string, rods as
+   the arcs they are, and also refuses a string through a rod.
 
-   Everything below is in model units, at rest, with a shape's radius taken as
-   the same proportion the renderer uses. */
-function fouls(b) {
-  const S = M.layout(b.tree, 0, 0, { hooks: {}, rods: [] }, {});
-  const heaviest = Math.max(...b.shapes);
-  const need = {}; M.demand(b.tree, need);
-  const rad = (w) => 1.02 * Math.sqrt(w / heaviest) * 0.62;   // matches AREA_K 2.05
-
-  // Every line in the drawing, as a segment. Rods run across; strings hang
-  // straight down from each rod end to whatever is below it. The first version
-  // of this only knew about rods, so strings went straight through shapes.
-  const segs = [];
-  for (const r of S.rods) {
-    segs.push({ x1: r.x - r.L, y1: r.y, x2: r.x + r.R, y2: r.y, id: null });
-    segs.push({ x1: r.x - r.L, y1: r.y, x2: r.x - r.L, y2: r.y + r.node.dropL, id: kidOf(r.node.left) });
-    segs.push({ x1: r.x + r.R, y1: r.y, x2: r.x + r.R, y2: r.y + r.node.dropR, id: kidOf(r.node.right) });
-  }
-  function kidOf(n) { return n.hook ? n.id : null; }
-
-  const hung = b.hooks.map(h => {
-    const w = need[h], r = rad(w);
-    return { id: h, x: S.hooks[h].x, y: S.hooks[h].y + r, r };
-  });
-
-  const distToSeg = (px, py, s) => {
-    const dx = s.x2 - s.x1, dy = s.y2 - s.y1;
-    const L2 = dx * dx + dy * dy;
-    let t = L2 ? ((px - s.x1) * dx + (py - s.y1) * dy) / L2 : 0;
-    t = Math.max(0, Math.min(1, t));
-    return Math.hypot(px - (s.x1 + t * dx), py - (s.y1 + t * dy));
-  };
-
-  // a shape may only touch the one string it hangs from
-  for (const sh of hung)
-    for (const s of segs) {
-      if (s.id === sh.id) continue;
-      if (distToSeg(sh.x, sh.y, s) < sh.r * 1.06) return true;
-    }
-  // shapes must clear each other
-  for (let i = 0; i < hung.length; i++)
-    for (let j = i + 1; j < hung.length; j++) {
-      const a = hung[i], c = hung[j];
-      if (Math.hypot(a.x - c.x, a.y - c.y) < (a.r + c.r) * 0.95) return true;
-    }
-  // and rods at the same height must not run over one another
-  for (let i = 0; i < S.rods.length; i++)
-    for (let j = i + 1; j < S.rods.length; j++) {
-      const a = S.rods[i], c = S.rods[j];
-      if (Math.abs(a.y - c.y) > 1.4) continue;
-      if (Math.min(a.x + a.R, c.x + c.R) > Math.max(a.x - a.L, c.x - c.L) - 0.5) return true;
-    }
-  return false;
+   NOTE: re-running this script builds a different pack from the shipped one,
+   because the check now refuses boards the old one let through. And it will
+   come up short: at the drawn size, raw boards from M.generate() nearly always
+   foul (measured 12-16: 177 of 200 at depth 4 have shapes touching even in one
+   arrangement with no margin; 1 of 200 passes everything). Before a rebuild,
+   re-hang each candidate with rehang.js's search instead of refusing it, or
+   give the generator longer, more varied drops. */
+const FIT = require('./fit.js');
+const MARGIN = 0.25;                        // model units, as in rehang.js
+function fouls(b, level) {
+  const lv = { tree: b.tree, hooks: b.hooks, shapes: b.shapes, need: b.hooks.map(h => b.need[h]), level };
+  return FIT.check(lv, { margin: MARGIN }).fouls.length > 0;
 }
 
 // strip the tree to plain data, with the ids the renderer needs
@@ -143,7 +108,7 @@ for (const stage of plan) {
     if (Math.max(...need) > 48) continue;
     // the answer must be unique, or "balanced" stops meaning "correct"
     if (b.solutions !== 1) continue;
-    if (fouls(b)) continue;
+    if (fouls(b, out.length + 1)) continue;
     // last, because it is the expensive one
     if (carelessWinRate(b) > stage.careless) continue;
     out.push({ tree: pure(b.tree), hooks: b.hooks, shapes: b.shapes,
