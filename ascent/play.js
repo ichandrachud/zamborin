@@ -552,7 +552,8 @@ const SIM = (function () {
       hull: [0, 84, 42], port: { x: 352, z: DZ + 38, r0: 40, r1: 31, y0: 78, y1: 102, y2: 130 }, dramp: [[342, 198, DZ], [347, 166, DZ + 18], [352, 134, DZ + 34]], drampW: 44,
       lanes: [80, 117, 154, 446, 483, 520], laneY: [96, 140], deckBumps: [[112, 214], [222, 150], [196, 250]], floorBumps: [[492, 661]],
       deckFlip: [[220, 326, 275.7, 363.6], [380, 326, 324.3, 363.6]], airlock: [312, 413, 32, 54], vent: [74, 690], wayIn: [118, 795], medal: [300, 694], gauge: [140, 668],
-      flares: { pump: [M, [-0.284, -0.959], 62, 44, 20, 96, 80], gangway: [[412, 596], [0.588, -0.809], 76, 50, 26] },      // (the pump's right side wider, 2026-12-15: it takes the right flipper's glancing shots)
+      flares: { pump: [M, [-0.284, -0.959], 60, 44, 15, 56, 44], gangway: [[412, 596], [0.588, -0.809], 68, 50, 21] },      // (pass E, note 1: the owner's marked mouths: the pump's ONE straight slanted mouth, its sides the spiral's own walls run on, no L foot; the gangway's mouth from rail foot to rail foot, no stub)
+           // (the pump's right side wider, 2026-12-15: it takes the right flipper's glancing shots)
       arrows: [[244, 568, -0.284, -0.959], [312, 494, 0, -1], [380, 632, 0.588, -0.809], [410, 452, 0.342, -0.94]],
       gate: { y: 36, xs: [52, 70, 88], lamp: [70, 66] }, pumpOut: 560 };
   })();

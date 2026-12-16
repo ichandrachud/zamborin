@@ -11528,9 +11528,10 @@ function* createGen(o, CS) {
     const capsule = (x, ya, yb, r) => { const P = []; for (let k = 0; k <= 8; k++) { const a = Math.PI + k * Math.PI / 8; P.push([x + r * Math.cos(a), Y(ya) + r * Math.sin(a)]); } for (let k = 0; k <= 8; k++) { const a = k * Math.PI / 8; P.push([x + r * Math.cos(a), Y(yb) + r * Math.sin(a)]); } return P; };
     // a channel swept along a path of [x, room y, z]: its bed, its two walls wh high (hw either side, a number or by point),
     // (skirt) its sides down to the floor, (rails) a rolled rail along each wall's top
-    const sweepCh = (P, hw, wh, bedMat, wallMat, part, skirt, railMat, uvb) => { const N = P.length, nrm = (i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
+    const sweepCh = (P, hw, wh, bedMat, wallMat, part, skirt, railMat, uvb, clip) => { const N = P.length, nrm = (i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
       const whF = typeof wh === 'function' ? wh : null; if (whF) wh = 0;      // (build 3: a wall height by point, the gangway's rail ending flush)
       const L = [], R = []; P.forEach((p, i) => { const n = nrm(i), w = typeof hw === 'function' ? hw(i) : hw; L.push([p[0] + n[0] * w, Y(p[1] + n[1] * w), p[2]]); R.push([p[0] - n[0] * w, Y(p[1] - n[1] * w), p[2]]); });
+      if (clip) { L.forEach(clip); R.forEach(clip); }      // (pass E: an edge point moved by the caller, the gangway's top onto the deck's lip)
       const V = (g, p) => g.v(WX(p[0]), p[2], WZ(p[1]), 0, 1, 0), quad = (g, a, b, c, d) => { const i0 = V(g, a), i1 = V(g, b), i2 = V(g, c), i3 = V(g, d); g.tri(i0, i1, i2); g.tri(i0, i2, i3); }, up = (p, h) => [p[0], p[1], p[2] + h];
       const Vb = (g, p) => (uvb ? g.v(WX(p[0]), p[2], WZ(p[1]), 0, 1, 0, (p[0] - uvb[0]) / uvb[2], 1 - (p[1] - uvb[1]) / uvb[3]) : V(g, p));
       gbm((g) => { for (let i = 0; i < N - 1; i++) { const i0 = Vb(g, L[i]), i1 = Vb(g, L[i + 1]), i2 = Vb(g, R[i + 1]), i3 = Vb(g, R[i]); g.tri(i0, i1, i2); g.tri(i0, i2, i3); } }, bedMat, part);
@@ -11634,15 +11635,25 @@ function* createGen(o, CS) {
     // THE SHORT DOCKING RAMP: clear, 44 wide, chrome rails, from the deck up into the iris
     // (pass C, note 2) SOLID cobalt enamel (the deck's seam blue), the chrome rails kept, a light band along each wall's top
     { const cob = rimShade(phys({ color: 0x1450B8, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.15, side: DoubleSide }), 0.45), lit = std({ color: 0x8FB6F4, roughness: 0.3, emissive: 0x2A56B0, emissiveIntensity: 0.35 });
-      const { L, R } = sweepCh(dens(ST.dramp, 6), ST.drampW / 2, 10, cob, cob, 'docking ramp', false, null);
+      // (pass E, note 1a) ITS TOP GROWS INTO THE COLLAR: over its last 16 the bed curves up into a trough whose section is the iris's
+      // collar's inner circle (r 25.5 round the port's centre), and its walls end on that circle, so bed and walls meet the collar as one moulding
+      const DP = dens(ST.dramp, 6), PZ7 = ST.port.z + ST7B.pz, SL = [0]; for (let i = 1; i < DP.length; i++) SL.push(SL[i - 1] + Math.hypot(DP[i][0] - DP[i - 1][0], DP[i][1] - DP[i - 1][1]));
+      const LT = SL[SL.length - 1], RT7 = (i) => { const t = Math.min(1, Math.max(0, (SL[i] - (LT - 16)) / 16)); return t * t * (3 - 2 * t); }, HW7 = ST.drampW / 2;
+      const RC7 = 25.5, ZT7 = (u) => Math.max(DP[DP.length - 1][2] - 0.5, PZ7 - Math.sqrt(Math.max(0, RC7 * RC7 - (u * HW7) ** 2))), WH7 = (i) => 10 + RT7(i) * (ZT7(1) + 1.5 - DP[i][2] - 10);      // (the collar's inner circle, r 25.5)
+      const { L, R } = sweepCh(DP, HW7, WH7, cob, cob, 'docking ramp', false, null);
+      gbm((g) => { const NU = 12, ids = []; for (let i = 0; i < DP.length; i++) { const row = []; for (let k = 0; k <= NU; k++) { const u = k / NU * 2 - 1, a = L[i], b = R[i], f = (u + 1) / 2;
+          const zt = ZT7(u), z = DP[i][2] + RT7(i) * (zt - DP[i][2]) + 0.15; row.push(g.v(WX(a[0] + (b[0] - a[0]) * f), z, WZ(a[1] + (b[1] - a[1]) * f), 0, 1, 0)); } ids.push(row); }
+        for (let i = 0; i < DP.length - 1; i++) { if (RT7(i + 1) <= 0) continue; for (let k = 0; k < NU; k++) { g.tri(ids[i][k], ids[i + 1][k], ids[i + 1][k + 1]); g.tri(ids[i][k], ids[i + 1][k + 1], ids[i][k + 1]); } } }, cob, 'docking ramp trough');
       // (pass D, note 8) MOULDED: a cove inside each wall's foot (the floor curving up into it), thick rolled wall tops in the cobalt,
       // gold piping along their outer edge, chrome wire rails 8 over them on posts, a chrome entry lip at its foot, a line of chevron
       // lamps up its middle (lit through the docking), a machined steel collar where it meets the port
       { const off = (E, F, k, dz) => E.map((p, i) => { const q = F[i], d = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, u = k / d; return [p[0] + (p[0] - q[0]) * u, p[1] + (p[1] - q[1]) * u, p[2] + dz]; }), gm = MS.gold;
-        for (const [E, F] of [[L, R], [R, L]]) { gbm((g) => tube3(g, off(E, F, -2.6, 2.6), 2.8, 8, { caps: true }), cob, 'docking ramp cove');
-          gbm((g) => tube3(g, off(E, F, -0.4, 10.4), 3.1, 10, { caps: true }), cob, 'docking ramp wall top');
-          gbm((g) => tube3(g, off(E, F, 2.5, 11.6), 1.3, 8, { caps: true }), gm, 'docking ramp piping');
-          const W8 = off(E, F, -0.4, 19.5); gbm((g) => tube3(g, W8, 0.85, 8, { caps: true }), MS.chrome, 'docking ramp wire');
+        // (pass E, 1a: the walls thin and flush, no piping outside them, the owner's marked width; the cove, wall tops and wires
+        // ride the walls' rise; the wire ends where the rise begins, on a post)
+        const offH = (E, F, k, dz) => off(E, F, k, 0).map((p, i) => [p[0], p[1], p[2] + WH7(i) - 10 + dz]), NW = DP.findIndex((_, i) => RT7(i) > 0);
+        for (const [E, F] of [[L, R], [R, L]]) { gbm((g) => tube3(g, off(E, F, -2.6, 2.6).slice(0, NW + 1), 2.8, 8, { caps: true }), cob, 'docking ramp cove');
+          gbm((g) => tube3(g, offH(E, F, -1.6, 10.4), 2.2, 10, { caps: true }), cob, 'docking ramp wall top');
+          const W8 = offH(E, F, -1.6, 19.5).slice(0, NW); gbm((g) => tube3(g, W8, 0.85, 8, { caps: true }), MS.chrome, 'docking ramp wire'); if (W8.length % 3 !== 1) { const p = W8[W8.length - 1]; at(add(new CylinderGeometry(0.7, 0.7, 7, 8), MS.chrome, 'docking ramp post'), p[0], p[2] - 4.3, p[1] - y0); }
           for (let i = 0; i < W8.length; i += 3) { const p = W8[i]; at(add(new CylinderGeometry(0.7, 0.7, 7, 8), MS.chrome, 'docking ramp post'), p[0], p[2] - 4.3, p[1] - y0); } }
         { const a = L[0], b = R[0], l = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, nx = -uy, ny = ux, m = (k) => [a[0] + ux * k + nx * 0, a[1] + uy * k + ny * 0];
           gbm((g) => tube3(g, [[a[0] - ux * 3, a[1] - uy * 3, a[2] + 1.2], [b[0] + ux * 3, b[1] + uy * 3, b[2] + 1.2]], 1.6, 10, { caps: true }), MS.chrome, 'docking ramp lip'); }
@@ -11688,8 +11699,8 @@ function* createGen(o, CS) {
     // (pass D, note 3) the pump's: ONE piece with its spiral. The spiral's aqua glass runs on over the apron to a gold lip flush on
     // the floor; its sides aqua glass walls under gold rails (the spiral's own) that end in gold posts; no plank, no white blocks
     for (const [key, [A0, A1, B1, B0]] of Object.entries(SIM.ST7W.flare)) { if (key === 'pump') { const S0 = ST.SP[0], S1 = ST.SP[1], l = Math.hypot(S1[0] - S0[0], S1[1] - S0[1]), nn = [-(S1[1] - S0[1]) / l * 22, (S1[0] - S0[0]) / l * 22], L0 = [S0[0] + nn[0], S0[1] + nn[1]];
-        gbm((g) => filletPrism(g, W([A0, A1, L0, B1, B0]), 0, 1.2, 0.6, { steps: 3, dome: 0.5 }), MS.clear, 'mouth apron').renderOrder = 3;
-        for (const P of [[A0, A1, L0], [B0, B1]]) { gbm((g) => { for (let i = 0; i < P.length - 1; i++) filletPrism(g, bar(P[i], P[i + 1], 1.6), 0, 12, 0.6, { steps: 2, dome: 0.5 }); }, MS.clear, 'mouth side').renderOrder = 3;
+        gbm((g) => filletPrism(g, W([A0, A1, B1, B0]), 0, 1.2, 0.6, { steps: 3, dome: 0.5 }), MS.clear, 'mouth apron').renderOrder = 3;      // (pass E, note 1b: no L foot; A1 is the spiral's right edge, L0)
+        for (const P of [[A0, A1], [B0, B1]]) { gbm((g) => { for (let i = 0; i < P.length - 1; i++) filletPrism(g, bar(P[i], P[i + 1], 1.6), 0, 12, 0.6, { steps: 2, dome: 0.5 }); }, MS.clear, 'mouth side').renderOrder = 3;
           gbm((g) => tube3(g, P.map(([x, ly]) => [x, Y(ly), 13]), 1.7, 8, { caps: true }), MS.gold, 'mouth rail');
           at(add(new CylinderGeometry(2.4, 2.8, 14, 16), MS.gold, 'mouth post'), P[0][0], 7, P[0][1]); at(add(new SphereGeometry(2.6, 14, 10), MS.gold, 'mouth post'), P[0][0], 14.2, P[0][1]); }
         gbm((g) => filletPrism(g, bar(A0, B0, 3.2), 0, 1.6, 0.8, { steps: 3, dome: 1 }), MS.gold, 'mouth lip'); continue; }
@@ -11769,7 +11780,7 @@ function* createGen(o, CS) {
         for (const a of [0, Math.PI / 2]) { const sp = new Mesh(new BoxGeometry(14, 1.4, 1.2), MS.chrome); sp.position.set(13, 0, 1.8); sp.rotation.z = a; sp.userData.organic = true; door.add(sp); } }
       const hr = new Mesh(new TorusGeometry(16, 1.6, 8, 32), MS.lamp(0x46E08A)); hr.scale.set(1, 1.1, 1); at(hr, ax, 17, ay + ar + 2); hr.userData.organic = true; scene.add(hr); }
     // THE GANGWAY: one cobalt sweep from its flared mouth up the right side, chrome rails, its sides navy down to the floor
-    { const N = ST.GW.length; const { L: gL, R: gR } = sweepCh(ST.GW.map(([x, ly], i) => [x, ly, ST.GZ[i] + 0.4]), 25, (i) => 7 * Math.min(1, Math.max(0, (N - 1 - i) / 6)) - 3.6 * Math.max(0, 1 - (N - 1 - i) / 6), gwMat, MS.face, 'gangway', true, MS.chrome, [40, y0, 520, 411]); 
+    { const N = ST.GW.length; const { L: gL, R: gR } = sweepCh(ST.GW.map(([x, ly], i) => [x, ly, ST.GZ[i] + 0.4]), 25, (i) => 7 * Math.min(1, Math.max(0, (N - 1 - i) / 6)) - 3.6 * Math.max(0, 1 - (N - 1 - i) / 6), gwMat, MS.face, 'gangway', true, MS.chrome, [40, y0, 520, 411], (p) => { const f = ST.frontY(p[0]) + 0.5; if (p[1] - y0 < f) p[1] = y0 + f; });      // (pass E, note 1c: its top cut to the lip's curve, flush on it) 
       // (pass C, note 7) gold only as a thin line along each side of the plate
       const gm = std({ color: 0xE8B64E, roughness: 0.25, metalness: 0.8, emissive: 0x5A3A08, emissiveIntensity: 0.4 });
       for (const [E, F] of [[gL, gR], [gR, gL]]) gbm((g) => tube3(g, E.map((p, i) => { const q = F[i], u = 2.2 / 50; return [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + 0.5]; }), 0.8, 6, { caps: true }), gm, 'gangway gold line'); }      // (build 3, note 3: its rails end flush in the deck's lip, no stub)
