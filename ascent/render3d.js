@@ -11289,7 +11289,7 @@ function* createGen(o, CS) {
   const ST7GATE = { bars: [], red: null, green: null, greens: [], chev: [], cm: null };
   // (build 3) the final mission's moving parts (built by buildStation3D): badges, clamps, the iris, the station's lamps, its wings,
   // the sunrise over the floor; the extra balls of the docking
-  const ST7B = { badges: [], clamps: [], iris: null, lamps: [], wings: [], sun: null, balls: [], seals: [], steps: [], chev: [], jetL: [], ventL: [], portL: [], deckL: [], needle: null, pz: 17 };
+  const ST7B = { badges: [], clamps: [], iris: null, lamps: [], wings: [], sun: null, balls: [], seals: [], steps: [], chev: [], jetL: [], ventL: [], portL: [], deckL: [], needle: null, pz: -17 }      // (pass G: the port's axis 21 over the deck, was 55: sunk until the deck cuts its mouth);
   function st7Update(w, S, t, nx) {
     const E = S.aboardT >= 0 ? w.t - S.aboardT : -1;
     // (pass C, note 6) the badges as lamps under glass (the game's own means: the face's brightness, its halo). Unlit: dim, a slow
@@ -11810,9 +11810,47 @@ function* createGen(o, CS) {
       at(add(new CylinderGeometry(24, 24, 26, 48, 1, true).rotateX(Math.PI / 2), std({ color: 0x1E2228, roughness: 0.9, side: DoubleSide }), 'docking port inside'), P.x, PZ, 116);
       at(add(new TorusGeometry(32.6, 0.75, 8, 128), new MeshBasicMaterial({ color: 0xFFD08A, toneMapped: false }), 'docking port lit rim'), P.x, PZ, 129.4);
       for (let k = 0; k < 12; k++) { const a = (k + 0.5) / 12 * Math.PI * 2; at(add(new CylinderGeometry(1.3, 1.3, 1.2, 8).rotateX(Math.PI / 2), greyM, 'port bolt'), P.x + 36 * Math.cos(a), PZ + 36 * Math.sin(a), P.y1 + 0.9); }
-      ST7B.portL = Array.from({ length: 8 }, (_, k) => { const a = (k + 0.5) / 8 * Math.PI * 2, lm = new MeshBasicMaterial({ color: 0x1A2A3A, toneMapped: false }); at(add(new SphereGeometry(1.7, 10, 8), lm, 'port lamp'), P.x + 32.5 * Math.cos(a), PZ + 32.5 * Math.sin(a), P.y2 + 4.5); return lm; });
+      // (pass G) the eight lamps on the lip's face (they stood on the docking ramp's collar, gone); the two lowest under the deck
+      ST7B.portL = Array.from({ length: 8 }, (_, k) => { const a = (k + 0.5) / 8 * Math.PI * 2, lm = new MeshBasicMaterial({ color: 0x1A2A3A, toneMapped: false }); at(add(new SphereGeometry(1.5, 12, 8), lm, 'port lamp'), P.x + 29.6 * Math.cos(a), PZ + 29.6 * Math.sin(a), P.y2 + 0.2); return lm; });
+      // (pass G) WHERE THE SUNK PORT MEETS THE DECK. The deck's plane cuts every part of it; its footprint on the deck (each part's
+      // half-width where the plane cuts its round section, sqrt(r^2 - h^2), h = the axis over the deck) grown 1.4 all round, its
+      // inside corners eased: inside that line a dark recess (the tube going on down, and the mouth's own floor), round it a gold
+      // trim set flush in the plating, a bevel to either side, and across the mouth's foot a sill the ball rolls over
+      { const h = PZ - DZ, lerpR = (Q, y) => { let r = 0; for (let i = 0; i < Q.length - 1; i++) { const [ra, ya] = Q[i], [rb, yb] = Q[i + 1], lo = Math.min(ya, yb), hi = Math.max(ya, yb); if (y < lo || y > hi) continue; r = Math.max(r, hi - lo < 1e-6 ? Math.max(ra, rb) : ra + (rb - ra) * (y - ya) / (yb - ya)); } return r; };
+        const tor = (R, t, y0, y) => (Math.abs(y - y0) <= t ? R + Math.sqrt(t * t - (y - y0) ** 2) : 0);
+        const RP0 = [[34, 84.2], [41.4, 85.4], [42.6, 88], [42.6, 99.5], [41.2, 101.6], [38, 102.5], [34, 102.6]];
+        const rAt = (y) => Math.max(lerpR(PR, y), lerpR(RP0, y), tor(42.6, 0.9, 89, y), tor(42.6, 0.9, 99.5, y), tor(32.4, 2.4, 114.5, y), tor(23.4, 1.4, P.y2 + 0.5, y), y >= P.y2 + 0.8 && y <= P.y2 + 0.9 ? 22 : 0);
+        const hwAt = (y) => { const r = rAt(y); return r > h ? Math.sqrt(r * r - h * h) : 0; };
+        const yB = 84, yF = P.y2 + 0.5 + 1.4, d = 1.4, st = 0.25, YS = []; for (let y = yB; y <= yF + 1e-6; y += st) YS.push(y);
+        const D = YS.map((y) => { let m = 0; for (let t = -d; t <= d + 1e-6; t += st) { const q = hwAt(y + t); if (q > 0) m = Math.max(m, q + Math.sqrt(Math.max(0, d * d - t * t))); } return m; });
+        const E = D.map((v, i) => { let a = 0, n = 0; for (let j = Math.max(0, i - 8); j <= Math.min(D.length - 1, i + 8); j++) { a += D[j]; n++; } return Math.max(v, a / n); });
+        // the line, right side back to front, round the front corner (radius d), across the mouth's foot, and back down the left
+        const rt = YS.map((y, i) => [E[i], y]), xc = E[E.length - 1] - d, arc = []; for (let k = 1; k <= 6; k++) { const a = k / 6 * Math.PI / 2; arc.push([xc + d * Math.cos(a), yF + d * Math.sin(a)]); }
+        const half = rt.concat(arc), line = half.concat(half.slice().reverse().map(([x, y]) => [-x, y]));
+        const nrm = (i) => { const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; };
+        // (the outward normal: the line runs back to front on the right (+x), across, front to back on the left)
+        const N = line.map((_, i) => nrm(i)); if (N[0][0] < 0) N.forEach((n) => { n[0] = -n[0]; n[1] = -n[1]; });
+        const V3 = (g, x, ly, z, nx = 0, ny = 1, nz = 0) => g.v(WX(P.x + x), DZ + z, WZ(Y(ly)), nx, ny, nz);
+        // the recess: the whole inside of the line, dark, a hair over the plating (the tube's parts stand in it)
+        gbm((g) => { const c = V3(g, 0, (yB + yF) / 2, 0.05), ids = line.map(([x, y]) => V3(g, x, y, 0.05)); for (let i = 0; i < ids.length - 1; i++) g.tri(c, ids[i + 1], ids[i]); const b0 = V3(g, line[line.length - 1][0], yB - 0.5, 0.05), b1 = V3(g, line[0][0], yB - 0.5, 0.05); g.tri(c, b1, b0); }, std({ color: 0x0C0F14, roughness: 0.95, metalness: 0, side: DoubleSide }), 'docking port deck recess');
+        // the trim: a profile across it (out from the line), swept along the line; gold, flush
+        const PF = [[0, 0.02, -0.7, 0.7], [0.5, 0.42, -0.3, 0.95], [1.0, 0.55, 0, 1], [2.0, 0.55, 0, 1], [2.5, 0.42, 0.3, 0.95], [3.0, 0.02, 0.7, 0.7]];
+        gbm((g) => { const rows = line.map(([x, y], i) => { const n = N[i]; return PF.map(([o, z, no, nz]) => V3(g, x + n[0] * o, y + n[1] * o, z, n[0] * no, nz, n[1] * no)); });
+          for (let i = 1; i < rows.length; i++) for (let k = 0; k < PF.length - 1; k++) g.quad(rows[i - 1][k], rows[i][k], rows[i][k + 1], rows[i - 1][k + 1]); }, goldA, 'docking port deck trim');
+        ST7B.portJoin = { h: +h.toFixed(2), mouthChord: +(2 * Math.sqrt(Math.max(0, 24 * 24 - h * h))).toFixed(1), back: E[0].toFixed(1), front: yF.toFixed(1) }; }
       at(add(new TorusGeometry(23.4, 1.4, 10, 64), goldA, 'iris ring'), P.x, PZ, P.y2 + 0.5);
-      ST7B.iris = [at(add(new CircleGeometry(22, 48), MS.dark, 'iris'), P.x, PZ, P.y2 + 0.8), at(add(new CircleGeometry(22, 48), MS.magenta, 'iris open'), P.x, PZ, P.y2 + 0.9)];      // (shut, open: shown in turn, never a material swapped)
+      // (pass G) open, the iris is drawn back into its ring: a lit magenta edge on it, the tunnel dark behind (was a magenta disc
+      // across the mouth, which the ball now rolls through)
+      // and shut it is a door that reads as one: eight brushed steel blades turning in to the middle, each a shade off its
+      // neighbour, a dark groove and a lit edge where they overlap (value, no lines drawn round them). The lit edge's bottom arc,
+      // where it would lie along the deck under the mouth, is left out: the deck cuts it as it cuts the ring
+      const irisT = cv(256, 256, (g, w, h) => { const c = w / 2, sp = (k, r) => { const a = k * Math.PI / 4 + 1.15 * (r / c); return [c + r * Math.cos(a), c + r * Math.sin(a)]; };
+        for (let k = 0; k < 8; k++) { g.beginPath(); for (let r = 0; r <= c * 1.05; r += 4) g.lineTo(...sp(k, r)); for (let r = c * 1.05; r >= 0; r -= 4) g.lineTo(...sp(k + 1, r)); g.closePath();
+          const gr = g.createRadialGradient(c, c, 4, c, c, c); gr.addColorStop(0, k % 2 ? '#9AA3AE' : '#A9B1BB'); gr.addColorStop(1, k % 2 ? '#6E7782' : '#7C8590'); g.fillStyle = gr; g.fill(); }
+        for (let k = 0; k < 8; k++) for (const [o, col, lw] of [[0, 'rgba(22,26,34,0.85)', 3], [2.2, 'rgba(236,240,246,0.45)', 1.4]]) { g.beginPath(); for (let r = 6; r <= c * 1.05; r += 4) { const q = sp(k, r), a = k * Math.PI / 4 + 1.15 * (r / c); g.lineTo(q[0] - o * Math.sin(a), q[1] + o * Math.cos(a)); } g.strokeStyle = col; g.lineWidth = lw; g.stroke(); }
+        const hub = g.createRadialGradient(c, c, 0, c, c, 14); hub.addColorStop(0, '#2A2F37'); hub.addColorStop(1, 'rgba(42,47,55,0)'); g.fillStyle = hub; g.fillRect(c - 14, c - 14, 28, 28); });
+      const irisM = std({ map: irisT, roughness: 0.38, metalness: 0.55, envMapIntensity: 0.6 }), cut = Math.acos(Math.min(1, (PZ - DZ - 1) / 20.8));
+      ST7B.iris = [at(add(new CircleGeometry(22, 64), irisM, 'iris'), P.x, PZ, P.y2 + 0.8), at(add(new RingGeometry(20.8, 23, 64, 1, -Math.PI / 2 + cut, 2 * Math.PI - 2 * cut), MS.magenta, 'iris open'), P.x, PZ, P.y2 + 0.9)];      // (shut, open: shown in turn, never a material swapped)
       ST7B.iris[1].visible = IRIS_OPEN;
       // THE 4 CLAMPS as mechanical latches round the neck's upper half (CAPTURE: one closes per latch hit; st7Update moves them as
       // before): a grey foot on the ring, a gold hinge, a white arm, a gold knuckle, a grey jaw hooked forward, a status lamp on the
@@ -11928,45 +11966,7 @@ function* createGen(o, CS) {
           add(new SphereGeometry(2.4, 16, 12).scale(1, 1, 0.6), lm, 'deck lip lamp').position.set(WX(a[0] + (b[0] - a[0]) * u + nx * 2.1), DZ - 7, WZ(Y(a[1] + (b[1] - a[1]) * u + ny * 2.1))); } } }
     // (pass F, part S) THE STATION AS AN L: the long module, the block over J E T, the windows, the bay, the port and its latches
     buildStationF({ ST, Y, W, add, at, gbm, MS, cv, DZ, IRIS_OPEN });
-    // THE SHORT DOCKING RAMP: clear, 44 wide, chrome rails, from the deck up into the iris
-    // (pass C, note 2) SOLID cobalt enamel (the deck's seam blue), the chrome rails kept, a light band along each wall's top
-    { const cob = rimShade(phys({ color: 0x1450B8, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.15, side: DoubleSide }), 0.45), lit = std({ color: 0x8FB6F4, roughness: 0.3, emissive: 0x2A56B0, emissiveIntensity: 0.35 });
-      // (pass E, note 1a) ITS TOP GROWS INTO THE COLLAR: over its last 16 the bed curves up into a trough whose section is the iris's
-      // collar's inner circle (r 25.5 round the port's centre), and its walls end on that circle, so bed and walls meet the collar as one moulding
-      const DP = dens(ST.dramp, 6), PZ7 = ST.port.z + ST7B.pz, SL = [0]; for (let i = 1; i < DP.length; i++) SL.push(SL[i - 1] + Math.hypot(DP[i][0] - DP[i - 1][0], DP[i][1] - DP[i - 1][1]));
-      const LT = SL[SL.length - 1], RT7 = (i) => { const t = Math.min(1, Math.max(0, (SL[i] - (LT - 16)) / 16)); return t * t * (3 - 2 * t); }, HW7 = ST.drampW / 2;
-      const RC7 = 25.5, ZT7 = (u) => Math.max(DP[DP.length - 1][2] - 0.5, PZ7 - Math.sqrt(Math.max(0, RC7 * RC7 - (u * HW7) ** 2))), WH7 = (i) => 10 + RT7(i) * (ZT7(1) + 1.5 - DP[i][2] - 10);      // (the collar's inner circle, r 25.5)
-      const { L, R } = sweepCh(DP, HW7, WH7, cob, cob, 'docking ramp', false, null);
-      gbm((g) => { const NU = 12, ids = []; for (let i = 0; i < DP.length; i++) { const row = []; for (let k = 0; k <= NU; k++) { const u = k / NU * 2 - 1, a = L[i], b = R[i], f = (u + 1) / 2;
-          const zt = ZT7(u), z = DP[i][2] + RT7(i) * (zt - DP[i][2]) + 0.15; row.push(g.v(WX(a[0] + (b[0] - a[0]) * f), z, WZ(a[1] + (b[1] - a[1]) * f), 0, 1, 0)); } ids.push(row); }
-        for (let i = 0; i < DP.length - 1; i++) { if (RT7(i + 1) <= 0) continue; for (let k = 0; k < NU; k++) { g.tri(ids[i][k], ids[i + 1][k], ids[i + 1][k + 1]); g.tri(ids[i][k], ids[i + 1][k + 1], ids[i][k + 1]); } } }, cob, 'docking ramp trough');
-      // (pass D, note 8) MOULDED: a cove inside each wall's foot (the floor curving up into it), thick rolled wall tops in the cobalt,
-      // gold piping along their outer edge, chrome wire rails 8 over them on posts, a chrome entry lip at its foot, a line of chevron
-      // lamps up its middle (lit through the docking), a machined steel collar where it meets the port
-      { const off = (E, F, k, dz) => E.map((p, i) => { const q = F[i], d = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, u = k / d; return [p[0] + (p[0] - q[0]) * u, p[1] + (p[1] - q[1]) * u, p[2] + dz]; }), gm = MS.gold;
-        // (pass E, 1a: the walls thin and flush, no piping outside them, the owner's marked width; the cove, wall tops and wires
-        // ride the walls' rise; the wire ends where the rise begins, on a post)
-        const offH = (E, F, k, dz) => off(E, F, k, 0).map((p, i) => [p[0], p[1], p[2] + WH7(i) - 10 + dz]), NW = DP.findIndex((_, i) => RT7(i) > 0);
-        for (const [E, F] of [[L, R], [R, L]]) { gbm((g) => tube3(g, off(E, F, -2.6, 2.6).slice(0, NW + 1), 2.8, 8, { caps: true }), cob, 'docking ramp cove');
-          gbm((g) => tube3(g, fair3(offH(E, F, -1.6, 10.4), 1, 20, 0.15), 2.2, 16, { caps: true }), cob, 'docking ramp wall top');      // (pass F round 2: faired through the rise)
-          const W8 = offH(E, F, -1.6, 19.5).slice(0, NW); gbm((g) => tube3(g, W8, 0.85, 8, { caps: true }), MS.chrome, 'docking ramp wire'); if (W8.length % 3 !== 1) { const p = W8[W8.length - 1]; at(add(new CylinderGeometry(0.7, 0.7, 7, 8), MS.chrome, 'docking ramp post'), p[0], p[2] - 4.3, p[1] - y0); }
-          for (let i = 0; i < W8.length; i += 3) { const p = W8[i]; at(add(new CylinderGeometry(0.7, 0.7, 7, 8), MS.chrome, 'docking ramp post'), p[0], p[2] - 4.3, p[1] - y0); } }
-        { const a = L[0], b = R[0], l = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, nx = -uy, ny = ux, m = (k) => [a[0] + ux * k + nx * 0, a[1] + uy * k + ny * 0];
-          gbm((g) => tube3(g, [[a[0] - ux * 3, a[1] - uy * 3, a[2] + 1.2], [b[0] + ux * 3, b[1] + uy * 3, b[2] + 1.2]], 1.6, 10, { caps: true }), MS.chrome, 'docking ramp lip'); }
-        const P = ST.dramp, A = P[0], Bp = P[P.length - 1], len = Math.hypot(Bp[0] - A[0], Bp[1] - A[1]), ax = (Bp[0] - A[0]) / len, ay = (Bp[1] - A[1]) / len, sz = (Bp[2] - A[2]) / len;
-        for (let k = 0; k < 4; k++) { const d0 = 12 + k * 14, cx = A[0] + ax * d0, cy2 = A[1] + ay * d0, cz = A[2] + sz * d0 + 0.5, V = [[-9, 0], [0, 7], [9, 0], [9, -4.5], [0, 2.5], [-9, -4.5]];
-          const mat = new MeshBasicMaterial({ color: 0x1A2A50, toneMapped: false }), gb = new GB();
-          const ids = V.map(([u, v]) => gb.v(WX(cx + -ay * u + ax * v), cz + sz * v, WZ(Y(cy2 + ax * u + ay * v)), 0, 1, 0)); for (const [i0, i1, i2] of [[0, 1, 4], [0, 4, 5], [1, 2, 3], [1, 3, 4]]) gb.tri(ids[i0], ids[i1], ids[i2]);
-          const m = add(gb.geo(), mat, 'docking ramp chevron'); m.material.side = DoubleSide; m.renderOrder = 4; ST7B.chev.push(mat); }
-        { const Pt = ST.port, PZ = Pt.z + ST7B.pz, col = add(new LatheGeometry([[25.5, -3], [29.5, -3], [30.5, -1.5], [30.5, 1.8], [28.5, 3.2], [25.5, 3.2]].map(([r, h]) => new Vector2(r, h)), 64), MS.enamel, 'docking ramp collar');      // (pass E, note 2: white, with a gold ring)
-          col.rotation.x = Math.PI / 2; col.position.set(WX(Pt.x), PZ, WZ(Y(Pt.y2 + 2)));
-          for (let k = 0; k < 10; k++) { const a = (k + 0.5) / 10 * Math.PI * 2, b = add(new CylinderGeometry(1.1, 1.1, 1.2, 8).rotateX(Math.PI / 2), MS.grey, 'docking ramp collar bolt'); b.position.set(WX(Pt.x + 28 * Math.cos(a)), PZ + 28 * Math.sin(a), WZ(Y(Pt.y2 + 5.4))); } } }
-      // (pass C review) the light band beside each rail, outside the wall, where the game's camera sees it; and a soft shadow on
-      // the deck under the ramp, so it reads as a raised piece over the deck's cobalt stripe all the way down
-      for (const [E, F] of [[L, R], [R, L]]) gbm((g) => tube3(g, E.map((p, i) => { const q = F[i], d = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, u = 1.9 / d; return [p[0] + (p[0] - q[0]) * u, p[1] + (p[1] - q[1]) * u, p[2] + 8.6]; }), 1.9, 8, { caps: true }), lit, 'docking ramp band').visible = false;
-      { const P = dens(ST.dramp, 6), sh = cv(16, 64, (g, w, h) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, 'rgba(8,16,40,0)'); gr.addColorStop(0.3, 'rgba(8,16,40,0.55)'); gr.addColorStop(0.7, 'rgba(8,16,40,0.55)'); gr.addColorStop(1, 'rgba(8,16,40,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
-        const a = P[0], b = P[P.length - 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]), m = add(flat(new PlaneGeometry(ST.drampW + 16, len + 6)), new MeshBasicMaterial({ map: sh, transparent: true, depthWrite: false, toneMapped: false }), 'docking ramp shadow');
-        m.position.set(WX((a[0] + b[0]) / 2 + 5), DZ + 0.3, WZ(Y((a[1] + b[1]) / 2 + 4))); m.rotation.y = -Math.atan2(b[0] - a[0], -(b[1] - a[1])); m.renderOrder = 2; } }
+    // (pass G) THE SHORT DOCKING RAMP is gone: the docking port is sunk into the deck (buildStationF), the middle lane plain up to it
     // S U N and J E T: solid low guides, white enamel (6 across: the physics' 3 either side of the line)
     for (const x of ST.lanes.slice(0, 3)) gbm((g) => filletPrism(g, capsule(x, ST.laneY[0], ST.laneY[1], 3), DZ, DZ + 13, 1.8, { steps: 3, dome: 0.6 }), MS.enamel, 'lane guide');
     // (j) S U N's and J E T's guides capped in gold, a chrome rim round each rollover's disc

@@ -548,8 +548,8 @@ const SIM = (function () {
     // hull down to y 190; the lanes keep 33 clear. jetLanes: each lane's clear x span (J, E, T)
     const jetBays = [[[428, 84], [448, 84], [448, 182], [443, 192], [434, 194], [428, 186]], [[481, 84], [485, 84], [485, 190], [481, 190]], [[518, 84], [522, 84], [522, 190], [518, 190]]];
     return { DZ, PU, PR, PW, TR, PO, FRONT, frontY, DECK: FRONT.concat([[560, 0], [40, 0]]), arcP, smooth, M, SP, CROWN, CH, HD, TOE, jetBays, jetLanes: [[448, 481], [485, 518], [522, 560]], sunLanes: [[40, 80], [80, 117], [117, 154]],
-      badges: [75, 117, 159, 201, 243, 285], ride: [[352, 134, DZ + 34], [352, 116, DZ + 38], [352, 98, DZ + 44], [344, 80, DZ + 58], [326, 70, DZ + 66], [300, 68, DZ + 68], [250, 68, DZ + 68], [200, 68, DZ + 68], [150, 68, DZ + 68], [100, 68, DZ + 68], [62, 68, DZ + 68]], ROOMC: ['#E8823A', '#1FA39C', '#E2B21E', '#D8443A', '#3F86DB', '#A94FC0'], TOE, TA, BASE, valves, latches, GW, GZ, FOOT7,
-      hull: [0, 84, 42], port: { x: 352, z: DZ + 38, r0: 40, r1: 31, y0: 78, y1: 102, y2: 130 }, dramp: [[342, 198, DZ], [347, 166, DZ + 18], [352, 134, DZ + 34]], drampW: 44,
+      badges: [75, 117, 159, 201, 243, 285], ride: [[352, 108, DZ], [352, 98, DZ + 1], [351, 90, DZ + 14], [345, 81, DZ + 40], [328, 71, DZ + 63], [300, 68, DZ + 68], [250, 68, DZ + 68], [200, 68, DZ + 68], [150, 68, DZ + 68], [100, 68, DZ + 68], [62, 68, DZ + 68]], ROOMC: ['#E8823A', '#1FA39C', '#E2B21E', '#D8443A', '#3F86DB', '#A94FC0'], TOE, TA, BASE, valves, latches, GW, GZ, FOOT7,
+      hull: [0, 84, 42], port: { x: 352, z: DZ + 38, r0: 40, r1: 31, y0: 78, y1: 102, y2: 130 }, pmouth: { y: 176, hw: 16, ease: 28, take: 34 },      // (pass G: the docking port sunk into the deck, no ramp: its mouth's gate line, half-width, the ease to its middle, where it is taken)
       lanes: [80, 117, 154, 446, 483, 520], laneY: [96, 140], deckBumps: [[112, 214], [222, 150], [196, 250]], floorBumps: [[492, 661]],
       deckFlip: [[220, 326, 275.7, 363.6], [380, 326, 324.3, 363.6]], airlock: [312, 413, 32, 54], vent: [74, 690], wayIn: [118, 795], medal: [300, 694], gauge: [140, 668],
       flares: { pump: [M, [-0.284, -0.959], 60, 44, 15, 56, 44], gangway: [[412, 596], [0.588, -0.809], 68, 50, 21] },      // (pass E, note 1: the owner's marked mouths: the pump's ONE straight slanted mouth, its sides the spiral's own walls run on, no L foot; the gangway's mouth from rail foot to rail foot, no stub)
@@ -1837,8 +1837,6 @@ const SIM = (function () {
     // (build 3) the crown's chute meets the deck by the left wall: its low end is a solid block to a ball on the deck
     { const C = ST7.CH, iL = C.findIndex((p) => p[2] < ST7.DZ + 26); const E = C.slice(Math.max(0, iL - 1)), Q = E.map(([x, ly]) => [x + 17, ly]).filter(([, ly]) => ly > 282);
       wall(PY(Q.concat([[Q[Q.length - 1][0], 278], [40, 262], [40, E[0][1]], Q[0]])), { fl: 1, draw: false, rad: 2 }); }      // (closed, its top sloping off to the right: nothing gets in under it or rests on it)
-    // the short docking ramp's two sides, on the deck, from its mouth to the port
-    { const [a, , b] = ST7.dramp, h = ST7.drampW / 2; for (const s of [-1, 1]) wall(PY([[a[0] + s * h, a[1]], [b[0] + s * h, ST7.port.y2]]), { fl: 1, draw: false, rad: 2 }); }
     // the deck's lip (the deck's floor): all along its front but where the gangway meets it (that is the deck's own surface)
     ST7W.gwEnd = [ST7.GW[ST7.GW.length - 1][0] - 27, ST7.GW[ST7.GW.length - 1][0] + 27];
     wall(PY(ST7.FRONT.filter(([x]) => x < ST7W.gwEnd[0]).concat([[ST7W.gwEnd[0], ST7.frontY(ST7W.gwEnd[0])]])), { fl: 1, draw: false, rad: 2 });
@@ -2557,7 +2555,14 @@ const SIM = (function () {
     const C = ST7.CROWN, sDoor = near(ST7.SP[ST7.SP.length - 1]), sTop = near(C[11]), sOut = near(C[C.length - 1], sTop + 200);
     r.sects = { door: sDoor, top: sTop, out: sOut }; r.liftAt = (s) => (s < sDoor ? K.PUMP_V : s < sTop ? 300 : s < sOut ? 330 : 560); }
   const GANGWAY = STATION ? rail({ name: 'gangway', flat: true, mouth: 25, fl0: 0, fl1: 1, pts: ST7.GW.map(([x, ly], i) => [x, ROOMS[6].y0 + ly, ST7.GZ[i]]) }) : null;
-  const DRAMP7 = STATION ? rail({ name: 'dramp7', flat: true, mouth: 22, fl0: 1, fl1: 1, pts: ST7.dramp.map(([x, ly, z]) => [x, ROOMS[6].y0 + ly, z]) }) : null;
+  // (pass G) THE DOCKING PORT, sunk into the deck: no ramp. Its tube lies on the deck, its mouth's floor the deck's own; the hull's
+  // wall (the port's outline) stands across it, the iris its face. Open (hard docked, the docking running; or &irisopen=1), a ball
+  // rolling up into the mouth (its gate line 46 in front of the iris, 16 either side of the middle) rolls straight in on the deck's
+  // level, eased to the middle before the mouth, and is taken in (RIDE_V) from just inside it; shut, the gate is not there and the
+  // ball meets the iris (the wall). Its end: BOARD (st7Board), or with only the test switch on, it rolls back out
+  const PORT7 = STATION ? rail({ name: 'port7', flat: true, mouth: ST7.pmouth.hw, fl0: 1, fl1: 1, smooth: false, pts: [[ST7.port.x, ST7.pmouth.y, ST7.DZ], [ST7.port.x, 150, ST7.DZ], [ST7.port.x, 128, ST7.DZ], [ST7.port.x, ST7.ride[0][1], ST7.DZ]].map(([x, ly, z]) => [x, ROOMS[6].y0 + ly, z]) }) : null;
+  if (PORT7) PORT7.liftAt = (s, w) => (s >= ST7.pmouth.take && w.g.S7 && w.g.S7.hard && w.g.S7.dock === 'run' ? S7K.RIDE_V : 0);
+  const portOpen7 = (w) => !!(w.g.S7 && ((w.g.S7.hard && w.g.S7.dock === 'run') || w.g.iris7));
   // (build 3) THE RIDE HOME: from the docking ramp's top through the iris, into the hull and along its front behind a glass strip
   // past the six badges, to the gym's end (its line just inside the hull's skin: ST7.ride)
   const RIDE7 = STATION ? rail({ name: 'ride7', flat: true, lift: S7K.RIDE_V, fl0: 1, fl1: 1, pts: ST7.ride.map(([x, ly, z]) => [x, ROOMS[6].y0 + ly, z]) }) : null;
@@ -2845,7 +2850,7 @@ const SIM = (function () {
   const trapOpen = (w, k) => !!K.TRAPDOOR && !kbReady(w, k);
   const RAMPS_SENSE = (CHAN ? [CHAN] : []).concat([RAMP_G, LOAD, RAMP_E, RAMP_T, RAMP_O, RAMP_F, LOOP, SIMR, PUMP, LIFE].concat(DOCKR ? [DOCKR] : []).concat(NOMOUTH ? [] : [HOIST, TUBES[0], TUBES[1], TRACK]));
   if (ORBL) RAMPS_SENSE.push(ORBL);      // (the capsule rebuild's raised channel)
-  if (STATION) RAMPS_SENSE.push(PUMP7, GANGWAY, DRAMP7);      // (the station's rides)
+  if (STATION) RAMPS_SENSE.push(PUMP7, GANGWAY, PORT7);      // (the station's rides)
   // one-way gates: a hinged flap the ball pushes through one way and bounces off the other.
   // The plunger lane's exit: out of the tube into the gym, never back up into its mouth.
   const GATES = [];
@@ -4819,6 +4824,7 @@ const SIM = (function () {
     }
     const p = railPos(r, w.rs_); w.x = p[0]; w.y = p[1]; w.z = p[2];
     if (r === LIFE && w.rlat) lifeLat(w, p[3]);
+    if (r === PORT7 && w.rlat) { const u = Math.min(1, w.rs_ / ST7.pmouth.ease); w.x += w.rlat * (1 - u * u * (3 - 2 * u)); }
     if (w.railT > 9) { w.stats.railNudges++; w.stats.pockets.push(['rail:' + r.name, Math.round(w.x), Math.round(w.y)]); w.rs_ = r.L + 1; w.rv = 200; }
     if (w.rs_ >= r.L) return railEnd(w, r);
     if (w.rs_ <= 0 && w.rv <= 0) return railBack(w, r);
@@ -4847,9 +4853,9 @@ const SIM = (function () {
     // up into J E T; the docking ramp's iris, shut, turns the ball back down the ramp)
     if (STATION && r === PUMP7) { shot(w, 'pump7'); st7Six(w, 2); const v = ST7.pumpOut, e = 18; release(w, r.X[r.n - 1] + ST7.HD[0] * e, r.Y[r.n - 1] + ST7.HD[1] * e, ST7.HD[0] * v, ST7.HD[1] * v, 1); return; }
     if (STATION && r === GANGWAY) { shot(w, 'gangway'); st7Six(w, 0); const v = Math.max(60, sp); release(w, r.X[r.n - 1] + r.t1[0] * 2, r.Y[r.n - 1] + r.t1[1] * 2, r.t1[0] * v, r.t1[1] * v, 1); return; }
-    if (STATION && r === DRAMP7 && g.S7 && g.S7.hard && g.S7.dock === 'run') { st7Board(w); return; }
+    if (STATION && r === PORT7 && g.S7 && g.S7.hard && g.S7.dock === 'run') { st7Board(w); return; }
     if (STATION && r === RIDE7) { st7Aboard(w); return; }
-    if (STATION && r === DRAMP7) { if (g.iris7) { note(w, 'Boarding', 'big'); ev(w, 'hole'); } else { shot(w, 'irisShut'); ev(w, 'rampFail'); } w.rv = -Math.max(40, sp * 0.4); w.rs_ = r.L - 0.5; return; }
+    if (STATION && r === PORT7) { if (g.iris7) { note(w, 'Boarding', 'big'); ev(w, 'hole'); } else { shot(w, 'irisShut'); ev(w, 'rampFail'); } w.rv = -Math.max(40, sp * 0.4); w.rs_ = r.L - 0.5; w.rlat = 0; return; }
     // (the station on: the capsule's left orbit runs straight up the wall to THE GATE. Shut, it turns the ball back down; open,
     // the ball runs on under room 7's left house plate and comes up through the way-in lid into room 7's left inlane)
     if (STATION && r === ORBL && w.crew) { w.crew = false; if (g.S7) g.S7.crewIn++; w.room = 6; release(w, ST7.wayIn[0], ROOMS[6].y0 + ST7.wayIn[1], 45, 140, 0); shot(w, 'crewIn'); ev(w, 'holeOut'); return; }      // (build 3: the crew pass the gate)
@@ -5503,6 +5509,7 @@ const SIM = (function () {
       if (r === RAMP_P && !hatchOpen(w)) continue;         // and the tank's hatch under this one
       if (r === LOAD && !hallOpen(w)) continue;            // and the hall's gate across the loading ramp
       if (r.rk >= 0 && !rocketOpen(w, r.rk)) continue;      // and the rocket's across theirs
+      if (r === PORT7 && !portOpen7(w)) continue;           // (pass G) the station's iris shut across the sunk port's mouth
       // (a preGate mouth, the LOX line's: the ball as it was before this step's collisions, so a wall's end just past the line
       // can not turn back a ball that crossed it)
       const pre = r.preGate && w.qx != null, x1 = pre ? w.qx : w.x, y1 = pre ? w.qy : w.y;
@@ -5526,6 +5533,7 @@ const SIM = (function () {
         if (r === RAMP_T || r.kicker) { w.feedHold = -1; w.feedDone = false; shot(w, r.kicker ? r.kicker.in : 'chuteIn'); }
         // (the crew couch: carried in along the line it crossed the mouth on, LIFE.lat)
         if (r === LIFE) { const nx = r.t0[1], ny = -r.t0[0]; w.rlat = (w.x - r.X[0]) * nx + (w.y - r.Y[0]) * ny; w.rlm = Math.max(-0.4, Math.min(0.4, (w.vx * nx + w.vy * ny) / Math.max(1, vin))); const p = railPos(r, w.rs_); w.x = p[0]; w.y = p[1]; w.z = p[2]; lifeLat(w, p[3]); }
+        if (r === PORT7) w.rlat = w.x - r.X[0];      // (pass G: where across the mouth it came, eased to the middle as it rolls in)
         if (TUBES.includes(r)) shot(w, 'tube' + r.chute);      // (pool-div: the chutes keep the tubes' shot names, tube0 the air line, tube1 the escape) (lacerta-div: TUBES, not any rail with a .chute: trio-div's feed chute and G-lane carry .chute = true)
         return true;
       }
@@ -5798,7 +5806,7 @@ const SIM = (function () {
       const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny; if (vn < 0) { const J = -vn * 0.95; a.vx -= nx * J; a.vy -= ny * J; b.vx += nx * J; b.vy += ny * J; ev(w, 'clack'); } }
     if (!w.mb.length && !S.crewDue.length) w.mb = null;
   }
-  // BOARD: off the docking ramp into the iris, the ride home along the hull; the others are taken off the table
+  // BOARD: off the deck into the sunk docking port's open iris (pass G; it was a short ramp), the ride home along the hull; the others are taken off the table
   function st7Board(w) {
     const S = w.g.S7; S.dock = 'aboard'; S.until = -1; score(w, 250000); note(w, 'BOARD: coming aboard', 'big'); ev(w, 'board');
     if (w.mb) w.boardNow = true; S.crewDue = []; enterRail(w, RIDE7, S7K.RIDE_V); w.rs_ = 0.5;
@@ -6097,7 +6105,7 @@ const SIM = (function () {
       if (S.dock === 'idle') return 'Final mission: light the six badges';
       if (S.dock === 'lit') return 'Shoot the airlock to dock';
       if (S.dock === 'call') return 'The crew are coming up';
-      if (S.dock === 'run') return S.clamps < 4 ? 'Hit the latches' : !S.hard ? 'Shoot the airlock' : 'Shoot the docking ramp';
+      if (S.dock === 'run') return S.clamps < 4 ? 'Hit the latches' : !S.hard ? 'Shoot the airlock' : 'Shoot the docking port';
       return 'Coming aboard'; }
     // the training rooms: the menu, the mission running and its part, else the start shot or the way up
     const M = w.g.M[w.room];
@@ -6141,7 +6149,7 @@ const SIM = (function () {
     EP, KIT, MULTS, LVL_PTS, SKILL_GAUGE, VALVES, PUMPS, UMB, THROTTLE, FREE_DROP, GAUGES, VENTS_E, RAMP_F, POSTS, pumpOn, stripLit, ventLit, ventTurn,
     ENG, RAMP_E2, CHUTE_E, STACK_HOLE, loxUp, STACK_UP, PIT_PIPE, HATCH_E, PIT_E,
     FP, TNK, CHUTE_ID, FEED_DOWN, PUMP, SPILLW, DRAINL, VALVE, BOLTS, VENT4, BOTTLES, FRAMES, boltLit, TGAUGES, LEAKS,
-    STATION, ST7, ST7W, ST7DB, ST7FB, VALVES7, LATCH7, GANGWAY, PUMP7, DRAMP7, RIDE7, S7K, ORBL_: ORBL, swapBall, crewBall, st7Six, ballsIn,
+    STATION, ST7, ST7W, ST7DB, ST7FB, VALVES7, LATCH7, GANGWAY, PUMP7, PORT7, RIDE7, S7K, ORBL_: ORBL, swapBall, crewBall, st7Six, ballsIn,
     CP, CAP, LIFE, VENTR, CLIP, VENT5, STARS, FANS, RADIO, starLit, ORB, THRUSTERS, DOCKR, dockLit, DIP, DPORT, ORBL, DRG, DROGUE,
     _rules: { refill, hitBumper, hitDrop, hitStand, catchBall, catchLow, graduate, letGo, hatchCatch, drogueCatch, drogueKick, cfGround, cfMap, cfNearest, cfPlan, cfClr, footDrain, railEnd, enterRail, completeDrill, passLane, completeDrillT, ride, loseBall, newBall, completeDrillH,
       completeDrillR, staging, orbit, roomDrain, armKick, fuelRide, bankE, gaugeE, ventE, laneSetE, stepKit,
@@ -7007,7 +7015,7 @@ function rulesCopy() {
     'In the fuel tanks, shoot the pump: while it holds the ball, the flipper buttons choose a mission: Chill-down, Pressurise, Leak hunt, or Staging, the exam. The sinkhole in the glass over the well takes a soft shot; hit it hard and the ball flies over it. Each gauge bumper goes into the red after ' + K.GAUGE_N + ' hits. One of the three leak targets on the left wall is lit: that one is the leak, and it moves when you find it.',
     'In flight the ball is heavier while the first stage burns. Going up into the capsule is staging: the ball floats for three seconds, and after that it is lighter. Loop the capsule\'s orbit ramp round the window to reach orbit.' + (SIM.DPORT >= 0   // (trio-div: the capsule's model)
       ? ' The docking port, a hole in the capsule\'s floor on the right flipper\'s shot, kicks the ball up the left orbit and over the top into the D O C K lanes: light all four to arm both kickbacks again. Light all three C O 2 lanes in the bay for air.' : ''),
-    ...(SIM.STATION ? ['The station is the final mission. Make one shot from each room you climbed, in any order: the gangway (the gym), the airlock (the tank), the pump (the simulator hall), all three J E T lanes (the engines), the three valves (the fuel tanks) and the four latches (the capsule). Each lights its badge on the station, and badges stay lit for the balls after. With all six lit, shoot the airlock to dock: the crew\'s two balls come up from the capsule and a clock starts. Hit the four latches to close the clamps, shoot the airlock to hard dock, then shoot the docking ramp to board. Lose a ball while others are still in play and it costs you nothing. If the clock runs out, or you are down to one ball, the clamps open and the airlock starts the docking again.'] : []),
+    ...(SIM.STATION ? ['The station is the final mission. Make one shot from each room you climbed, in any order: the gangway (the gym), the airlock (the tank), the pump (the simulator hall), all three J E T lanes (the engines), the three valves (the fuel tanks) and the four latches (the capsule). Each lights its badge on the station, and badges stay lit for the balls after. With all six lit, shoot the airlock to dock: the crew\'s two balls come up from the capsule and a clock starts. Hit the four latches to close the clamps, shoot the airlock to hard dock, then shoot the docking port to board. Lose a ball while others are still in play and it costs you nothing. If the clock runs out, or you are down to one ball, the clamps open and the airlock starts the docking again.'] : []),
     'In the rocket there is no room below. A ball past the flippers is lost, and the next one waits on that room\'s left flipper: flip to start it. Game over starts the rocket again from the pad, not the climb.',
   ];
 }
