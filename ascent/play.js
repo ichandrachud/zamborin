@@ -540,7 +540,7 @@ const SIM = (function () {
     let GW = resampleU(fairP(resampleU(smooth(GWC, 4), 4), 10), 6); const acc = [0];
     for (let i = 1; i < GW.length; i++) acc.push(acc[i - 1] + Math.hypot(GW[i][0] - GW[i - 1][0], GW[i][1] - GW[i - 1][1]));
     const iD = GW.findIndex((p) => p[1] < frontY(p[0])), ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-    GW = GW.slice(0, iD + 1); const GZ = acc.slice(0, iD + 1).map((s) => DZ * ss(0, acc[iD], s));
+    GW = GW.slice(0, iD + 1); const GZ = acc.slice(0, iD + 1).map((s) => DZ * ss(0, acc[iD] - 12, s));      // (pass F, the owner's 2nd note on its top: level with the deck for its last 12, so it meets the deck's surface exactly where it crosses the lip)
     // the flipper house's curved feet (left, right: world x), and the capsule's top they meet
     const FOOT7 = [smooth([[262, 990], [248, 1004], [206, 1010], [160, 1002], [124, 986], [100, 966]], 5).concat([[40, 966]]),
       smooth([[338, 990], [350, 1008], [386, 1024], [440, 1034], [496, 1032], [536, 1020], [560, 1012]], 5)];      // (build 3, v10 note 5: the right foot reaches further down, its own curve, not a mirror of the left)

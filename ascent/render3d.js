@@ -11948,7 +11948,8 @@ function* createGen(o, CS) {
         for (let i = 1; i < N; i++) for (let k = 0; k < prof.length - 1; k++) g.quad(rows[i - 1][k], rows[i][k], rows[i][k + 1], rows[i - 1][k + 1]); }, mat, part);
       const fasM = rimShade(phys({ color: 0xE4E8EC, roughness: 0.42, metalness: 0.12, clearcoat: 0.25, clearcoatRoughness: 0.35 }), 0.35);
       const nose = [90, 72, 54, 36, 18, 0].map((d) => { const a = d * Math.PI / 180; return [1.4 * Math.cos(a), DZ - 1.34 + 1.4 * Math.sin(a), Math.cos(a), Math.sin(a)]; });
-      sweepProf(FS, [[-3, DZ + 0.06, 0, 1], ...nose, [1.4, DZ - 12.6, 1, 0], [1.25, DZ - 13.6, 0.7, -0.7], [0.3, DZ - 14, 0, -1], [-0.6, DZ - 14, 0, -1]], fasM, 'deck fascia');
+      ST7B.sweepProf = sweepProf; ST7B.fasM = fasM; ST7B.FPROF = [[-3, DZ + 0.06, 0, 1], ...nose, [1.4, DZ - 12.6, 1, 0], [1.25, DZ - 13.6, 0.7, -0.7], [0.3, DZ - 14, 0, -1], [-0.6, DZ - 14, 0, -1]];
+      sweepProf(FS, ST7B.FPROF, fasM, 'deck fascia');
       gbm((g) => { const P = FS.map((p, i) => { const a = FS[Math.max(0, i - 1)], b = FS[Math.min(FS.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [p[0] - (b[1] - a[1]) / l * 1.45, Y(p[1] + (b[0] - a[0]) / l * 1.45), DZ - 12.9]; }); tube3(g, P, 0.42, 8, { dome: true }); }, MS.gold, 'deck fascia seam');      // (on the faired lip)
       { const i0 = FSF.findIndex(([x, ly], i) => i > 5 && x >= 232 && ly < 446), RP = fair3(FSF.slice(i0).filter(([x]) => x < gLt[0] - 2).concat([[gLt[0], gLt[1]]]).map(([x, ly]) => [x, ly, 0]), 1, 12, 0.3).map(([x, ly]) => [x, ly]);
         const Ls = [0]; for (let i = 1; i < RP.length; i++) Ls.push(Ls[i - 1] + Math.hypot(RP[i][0] - RP[i - 1][0], RP[i][1] - RP[i - 1][1])); const LT = Ls[Ls.length - 1], np = Math.round(LT / 13);
@@ -12079,27 +12080,37 @@ function* createGen(o, CS) {
     // wall, round the mouth (ST7B.mouthU) and up the right; each rail's top end in a capped post at the deck's edge (the left one the
     // railing's end post); the flap flush, its plate's dots continuing the bed's; the bed run on 7 past the lip onto the deck as a
     // threshold plate, flush (0.1 over the plating); the strip between its right side and the wall filled at the bed's height
-    { const N = ST.GW.length, uvb = [40, y0, 520, 411], bz = (i) => 0.4 - 0.3 * i / (N - 1);
-      const { L: gL, R: gR } = sweepCh(ST.GW.map(([x, ly], i) => [x, ly, ST.GZ[i] + bz(i)]), 25, 7, gwMat, MS.face, 'gangway', true, null, uvb, (p) => { const f = ST.frontY(p[0]) + 0.5; if (p[1] - y0 < f) p[1] = y0 + f; });
+    // (pass F, the owner's 2nd note on the top, "still broken, it should be seamless") no threshold plate. The bed's last 12 are level
+    // with the deck (play.js GZ), so it meets the deck's surface exactly where it crosses the lip, and runs on 9 onto the deck as a
+    // flap lying in its plane (drawn in front of it), ending in nothing. Each wall, rail and gold line stops where its own edge
+    // crosses the lip; each rail ends in a capped post there; the fascia turns the corner at the left edge and runs down the ramp's
+    // side; the strip to the wall is filled up to the lip's line at the bed's height
+    { const N0 = ST.GW.length, uvb = [40, y0, 520, 411], G = ST.GW, tg = (() => { const a = G[N0 - 3], b = G[N0 - 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; })();
+      const GX = G.map(([x, ly], i) => [x, ly, ST.GZ[i] + 0.4 * Math.max(0, 1 - i / (N0 - 6))]).concat([3, 6, 9].map((d) => [G[N0 - 1][0] + tg[0] * d, G[N0 - 1][1] + tg[1] * d, DZ])), N = GX.length;
+      gwMat.polygonOffset = true; gwMat.polygonOffsetFactor = -1; gwMat.polygonOffsetUnits = -4;
+      const { L: gL, R: gR } = sweepCh(GX, 25, 0, gwMat, MS.face, 'gangway', true, null, uvb);
+      // where each edge crosses the lip (world [x, Y, z]), and its index
+      const cross = (E) => { const c = E.findIndex((p) => p[1] - y0 < ST.frontY(p[0])); const a = E[c - 1], b = E[c], fa = a[1] - y0 - ST.frontY(a[0]), fb = b[1] - y0 - ST.frontY(b[0]), u = fa / (fa - fb); return { c, p: a.map((v, j) => v + (b[j] - v) * u) }; };
+      const XL = cross(gL), XR = cross(gR), eL = gL.slice(0, XL.c).concat([XL.p]), eR = gR.slice(0, XR.c).concat([XR.p]);
+      ST7B.gwJoin = { L: XL.p, R: XR.p };
+      for (const E of [eL, eR]) gbm((g) => { for (let i = 0; i < E.length - 1; i++) { const a = E[i], b = E[i + 1], v = (p, h) => g.v(WX(p[0]), p[2] + h, WZ(p[1]), 0, 1, 0); g.quad(v(a, 0), v(b, 0), v(b, 7), v(a, 7)); } }, MS.face, 'gangway wall');
       const fair = (P) => fair3(P, 1, 40, 0.1);
-      const GWE0 = SIM.ST7W.gwEdges[0][SIM.ST7W.gwEdges[0].length - 1], [A0, A1, B1, B0] = SIM.ST7W.flare.gangway, U = ST7B.mouthU(A0, A1, B1, B0, gL[0][2] + 7, -1.2);
+      const [A0, A1, B1, B0] = SIM.ST7W.flare.gangway, U = ST7B.mouthU(A0, A1, B1, B0, gL[0][2] + 7, -1.2);
       gbm((g) => filletPrism(g, W([A0, A1, B1, B0]), 0, 0.4, 0.2, { steps: 2, uvBox: uvb }), gwMat, 'mouth flap');
       mouthWall(U.slice(1, -1), 2.4, MS.face, 'mouth side');
       const up7 = (E) => E.map((p) => [p[0], p[1], p[2] + 7]);
-      gbm((g) => tube3(g, fair(up7(gL).reverse().concat(W3(U).slice(1, -1), up7(gR))), 1.7, 12, { dome: true }), MS.chrome, 'gangway rail');
-      ST7B.post(GWE0[0], GWE0[1], true); ST7B.post(gR[N - 1][0], gR[N - 1][1] - y0, true);
-      // the threshold: the lip's line moved 7 up the table, between the two posts
-      gbm((g) => { const P = [gL[N - 1], gR[N - 1]], uv = (x, yy) => [(x - uvb[0]) / uvb[2], 1 - (yy - uvb[1]) / uvb[3]], z = DZ + 0.1, v = (x, yy) => g.v(WX(x), z, WZ(yy), 0, 1, 0, ...uv(x, yy));
-        const n = 12, Q = Array.from({ length: n + 1 }, (_, k) => { const x = P[0][0] + (P[1][0] - P[0][0]) * k / n, yy = y0 + ST.frontY(x) + 0.5; return [x, yy]; });
-        for (let k = 0; k < n; k++) g.quad(v(Q[k][0], Q[k][1]), v(Q[k + 1][0], Q[k + 1][1]), v(Q[k + 1][0], Q[k + 1][1] - 7), v(Q[k][0], Q[k][1] - 7)); }, gwMat, 'gangway threshold');
-      gbm((g) => { const Q = Array.from({ length: 13 }, (_, k) => { const x = gL[N - 1][0] + (gR[N - 1][0] - gL[N - 1][0]) * k / 12; return [x, Y(ST.frontY(x) - 6.5), DZ + 0.35]; }); tube3(g, Q, 0.45, 8, { dome: true }); }, MS.gold, 'gangway threshold edge');
-      // the strip right of it, where it is narrower than a ball (the physics' wall across closes it): filled at the bed's height
-      { const k0 = gR.findIndex((p) => 560 - p[0] < 48); if (k0 > 0) gbm((g) => { const uv = (x, yy) => [(x - uvb[0]) / uvb[2], 1 - (yy - uvb[1]) / uvb[3]], v = (x, yy, z, nx, ny, nz) => g.v(WX(x), z, WZ(yy), nx, ny, nz, ...uv(x, yy));
+      gbm((g) => tube3(g, fair(up7(eL).reverse().concat(W3(U).slice(1, -1), up7(eR))), 1.7, 12, { dome: true }), MS.chrome, 'gangway rail');
+      ST7B.post(XR.p[0], XR.p[1] - y0, true);      // (the left rail ends in the railing's own end post)
+      // the fascia turned round the opening's left corner, down the ramp's side for 20
+      { const P = [[XL.p[0], XL.p[1] - y0]]; for (let i = XL.c - 1; i >= 0 && Math.hypot(gL[i][0] - P[0][0], gL[i][1] - y0 - P[0][1]) < 20; i--) P.push([gL[i][0], gL[i][1] - y0]); if (P.length > 1) ST7B.sweepProf(P, ST7B.FPROF, ST7B.fasM, 'deck fascia return'); }
+      // the strip right of it, where it is narrower than a ball (the physics' wall across closes it): filled at the bed's height up
+      // to the lip's line
+      { const k0 = gR.findIndex((p) => 560 - p[0] < 48); if (k0 > 0) gbm((g) => { const uv = (x, yy) => [(x - uvb[0]) / uvb[2], 1 - (yy - uvb[1]) / uvb[3]], cl = (x, yy) => Math.max(yy, y0 + ST.frontY(x)), v = (x, yy, z, nx, ny, nz) => g.v(WX(x), z, WZ(cl(x, yy)), nx, ny, nz, ...uv(x, cl(x, yy)));
           for (let i = k0 + 1; i < N; i++) { const a = gR[i - 1], b = gR[i]; g.quad(v(a[0], a[1], a[2], 0, 1, 0), v(b[0], b[1], b[2], 0, 1, 0), v(560, b[1], b[2], 0, 1, 0), v(560, a[1], a[2], 0, 1, 0)); }
           const a = gR[k0]; g.quad(v(a[0], a[1], 0, 0, 0, 1), v(560, a[1], 0, 0, 0, 1), v(560, a[1], a[2], 0, 0, 1), v(a[0], a[1], a[2], 0, 0, 1)); }, gwMat, 'gangway right fill'); }
       // (pass C, note 7) gold only as a thin line along each side of the plate
       const gm = std({ color: 0xE8B64E, roughness: 0.25, metalness: 0.8, emissive: 0x5A3A08, emissiveIntensity: 0.4 });
-      for (const [E, F] of [[gL, gR], [gR, gL]]) gbm((g) => tube3(g, fair(E.map((p, i) => { const q = F[i], u = 2.2 / 50; return [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + 0.5]; })), 0.8, 8, { caps: true }), gm, 'gangway gold line'); }
+      for (const [E, F] of [[eL, gR], [eR, gL]]) gbm((g) => tube3(g, fair(E.map((p, i) => { const q = F[Math.min(i, F.length - 1)], u = 2.2 / 50; return [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + 0.5]; })), 0.8, 8, { caps: true }), gm, 'gangway gold line'); }
     // THE WAY IN: a flush lid in the left inlane (the capsule's ball, and the vent's, come up through it)
     FND.hatch(ST.wayIn[0], Y(ST.wayIn[1]), 0, { rm: 11, ro: 15, metal: 'chrome', lid: { open: 0, hinge: 90, col: '#9AA4B0', metal: 'chrome' } });
     // THE CAPSULE'S WAY UP: its orbit lane runs on as one piece (the orbit's blue, its orange rails) from the capsule's top, under
