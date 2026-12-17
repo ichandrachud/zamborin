@@ -13364,6 +13364,7 @@ function* createGen(o, CS) {
       m.customProgramCacheKey = () => (pk ? pk.call(m) : '') + key; m.needsUpdate = true; }
     RLT.mats = mats.size;
   }
+  const ST7_CAST = QV('shmin', 8);      // (room 7: a part smaller than this every way casts no shadow into the map, below)
   function shadowSetup() {
     SHD.done = true; const mats = new Set(), t0 = performance.now();
     scene.updateMatrixWorld(true);
@@ -13376,6 +13377,14 @@ function* createGen(o, CS) {
       // (instanced parts cast too: the gym's chain-lift links, the capsule's rivets; not the instanced lamps, lit from inside)
       const lamp = o.isInstancedMesh && ms.some((m) => m.emissive && Math.max(m.emissive.r, m.emissive.g, m.emissive.b) * m.emissiveIntensity >= 0.05);
       if (!floor && !lamp && ms.every((m) => (!m.transparent || m.opacity >= 0.8) && m.depthWrite !== false)) o.castShadow = true;
+      // (2026-12-18, room 7's shadow pass, three times room 1's: a part of the station smaller than ST7_CAST every way (a bolt, a
+      // rivet, a lamp, a short post) casts nothing into the map. Its cast shadow was a smudge a texel or two across, under the
+      // map's softness; the dark contact shadow painted at its foot (14e77e4, 92ce70b) is what reads. ?shmin=N tries another size)
+      if (o.castShadow && SIM.STATION && !o.userData.shKeep && !o.isInstancedMesh) { const v = SHV.p, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+        if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox;
+        for (let k = 0; k < 8; k++) { v.set(k & 1 ? b.max.x : b.min.x, k & 2 ? b.max.y : b.min.y, k & 4 ? b.max.z : b.min.z).applyMatrix4(o.matrixWorld); const q = [v.x, v.y, v.z]; for (let j = 0; j < 3; j++) { lo[j] = Math.min(lo[j], q[j]); hi[j] = Math.max(hi[j], q[j]); } }
+        const ly = (lo[2] + hi[2]) / 2 + 1500 - SIM.ROOMS[6].y0;
+        if (ly > -80 && ly < 1100 && Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) < ST7_CAST) { o.castShadow = false; SHD.small = (SHD.small || 0) + 1; } }
       for (const m of ms) mats.add(m); });
     const coat = QV('shcoat', 1), wire = QV('shwire', 0); SHD.coated = []; SHD.chromed = [];
     for (const m of mats) { if (!m.isMeshStandardMaterial || m === M.ball || roomMats.includes(m) || m === TNKB.deckMat || m === CAPB.deckMat) continue;
@@ -14347,7 +14356,7 @@ function* createGen(o, CS) {
     // often it was regrown and moved), the setup's time; `probe` offsets the fit's view up the table (the edge-crawl test)
     feet: (room) => { const { F, D } = feetSegs(room); return { F, D, st7: ST7B.feet || null, jobs: shadowJobs.filter((j) => j.room === room).length }; },
     ladder: () => Object.assign({}, SLAD, { steps: SLAD.steps.slice(), lvl: SHD.lvl, dead: SHD.dead, glow: FX.glow, prDrop }),
-    shadows: (probe) => { if (probe != null) SHD.probe = probe; return SHD.on ? { on: true, lvl: SHD.lvl, dead: SHD.dead, every: SHD.every, map: SHD.ms.slice(), hw: SHD.hw, hh: SHD.hh, zr: SHD.zr, texel: [+(2 * SHD.hw / SHD.ms[0]).toFixed(3), +(2 * SHD.hh / SHD.ms[1]).toFixed(3)], radius: +key.shadow.radius.toFixed(2), bias: key.shadow.bias, fits: SHD.fits, moves: SHD.moves, setupMs: SHD.setupMs, key: +key.intensity.toFixed(3), coated: (SHD.coated || []).length, chromed: (SHD.chromed || []).length } : { on: false }; },
+    shadows: (probe) => { if (probe != null) SHD.probe = probe; return SHD.on ? { on: true, lvl: SHD.lvl, dead: SHD.dead, every: SHD.every, map: SHD.ms.slice(), hw: SHD.hw, hh: SHD.hh, zr: SHD.zr, texel: [+(2 * SHD.hw / SHD.ms[0]).toFixed(3), +(2 * SHD.hh / SHD.ms[1]).toFixed(3)], radius: +key.shadow.radius.toFixed(2), bias: key.shadow.bias, fits: SHD.fits, moves: SHD.moves, setupMs: SHD.setupMs, key: +key.intensity.toFixed(3), coated: (SHD.coated || []).length, small: SHD.small || 0, chromed: (SHD.chromed || []).length } : { on: false }; },
     shadowStep: () => (SHD.on ? shadowStep() : null),
     // every material a lit mesh wears, once: its colour, metal, roughness, map, clear coat, how many meshes, which rooms
     boot: () => ({ on: BOOT.on, ready: BOOT.ready, ext: BOOT.ext, goes: BOOT.goes, issueMs: +BOOT.issueMs.toFixed(1), issueMax: +BOOT.issueMax.toFixed(1), waitMs: +BOOT.waitMs.toFixed(1), linkN: BOOT.linkN, linkMs: +BOOT.linkMs.toFixed(1), linkMax: +BOOT.linkMax.toFixed(1), readyAt: +BOOT.readyAt.toFixed(1), forced: BOOT.forced, firstDraw: BOOT.firstDraw, programs: renderer.info.programs.length,
