@@ -13182,6 +13182,7 @@ function* createGen(o, CS) {
   let LW = 760, LH = 600, rect = { x: 0, y: 0, w: 760, h: 600 }, view = { cy: 2500, span: 900, cx: 300 };
   const FOV = 30 * Math.PI / 180;
   let prWant = 1, prDrop = 0, slow = 0, reSize = false;
+  const SLAD = { room: null, grace: 0, fast: 0, wait: 5000, upAt: -1e9, steps: [], ups: 0, downs: 0 };      // (the fairer ladder, in the frame loop)
   function sizeBuffer() { renderer.setPixelRatio(Math.max(1, prWant - prDrop)); renderer.setSize(canvas.clientWidth || LW, canvas.clientHeight || LH, false); sizeFX(); }
   function layout(lw, lh, r, dpr) { LW = lw; LH = lh; rect = r; prWant = Math.min(DPR_CAP, dpr || window.devicePixelRatio || 1); sizeBuffer(); placeCamera(); if (SHD.on) { SHD.hw = SHD.hh = 0; SHD.zr = null; } }
   const proj = new Matrix4();
@@ -13448,6 +13449,16 @@ function* createGen(o, CS) {
     else if (SHD.lvl === 3) SHD.dead = true;
     return SHD.lvl;
   }
+  // (2026-12-18: a step taken back, when the frames have run on time for a while: the map drawn again where the view is, at the
+  // size it had, every frame once more)
+  function shadowUp() {
+    if (SHD.lvl <= 0) return SHD.lvl;
+    if (SHD.lvl === 3) { SHD.dead = false; SHD.deadDone = false; SHD.hw = SHD.hh = 0; }
+    else if (SHD.lvl === 2) { SHD.ms = [SHD.ms[0] * 2, SHD.ms[1] * 2]; key.shadow.mapSize.set(SHD.ms[0], SHD.ms[1]); if (key.shadow.map) { key.shadow.map.dispose(); key.shadow.map = null; } SHD.hw = SHD.hh = 0; }
+    else if (SHD.lvl === 1) SHD.every = QV('shevery', 1);
+    SHD.lvl--; renderer.shadowMap.needsUpdate = true;
+    return SHD.lvl;
+  }
   function shadowView() {
     if (!SHD.done) shadowSetup();
     if (SHD.dead) { if (!SHD.deadDone) { SHD.deadDone = true; key.target.position.set(0, -1e5, 0); key.position.copy(key.target.position).addScaledVector(SHD.Z, 400); key.updateMatrixWorld(); key.target.updateMatrixWorld(); renderer.shadowMap.needsUpdate = true; } return; }
@@ -13464,6 +13475,7 @@ function* createGen(o, CS) {
   const still = (w) => w.phase !== 'play';
   function warmOne() {
     WARM.pending = false; const w = WARM.w; if (!w || !still(w) || lookAt || !WARM.left || !WARM.left.length) return;
+    SLAD.grace = performance.now() + 3000;      // (its frame builds shaders: not the machine's pace)
     const t0 = performance.now(), r = WARM.left.shift(), v0 = view;
     view = Object.assign({}, view, { cy: SIM.ROOMS[r].y0 + 500 }); placeCamera(); draw();
     view = v0; placeCamera(); draw();
@@ -13473,6 +13485,7 @@ function* createGen(o, CS) {
   function compileSome() {
     // (a branch that holds more than 24 materials but is itself a part: its own material only, the branch's children go on their own)
     WARM.pending = false; const w = WARM.w; if (!w || !still(w) || lookAt || !WARM.cl.length) return;
+    SLAD.grace = performance.now() + 3000;      // (its frame builds shaders: not the machine's pace)
     const t0 = performance.now(); renderer.setRenderTarget(FX.on ? FX.rt : null);
     do { const o = WARM.cl.shift(); if (o.children.length && cnt24(o)) { const kids = o.children; o.children = []; WARM.cps.push(renderer.compileAsync(o, camera, scene)); o.children = kids; } else WARM.cps.push(renderer.compileAsync(o, camera, scene)); WARM.cpN++; }
     while (WARM.cl.length && performance.now() - t0 < 6);
@@ -14123,16 +14136,31 @@ function* createGen(o, CS) {
     st.frames++; st.cpu += cpu; st.cpuMax = Math.max(st.cpuMax, cpu);
     if (st.tPrev) {
       const gap = c1 - st.tPrev; st.gaps.push(gap); if (st.gaps.length > 600) st.gaps.shift();
-      if (gap > 19.5 && gap < 80) slow++; else if (gap < 17.5 && slow > 0) slow--;
-      // (the ladder, a step each time the frames have run slow for a while: the shadows drawn every second frame; the glow off;
-      // the shadows' map halved; the picture a quarter less sharp, as often as it can; then no shadows. With ?shadows=0 the glow,
-      // then the picture, as before)
-      if (slow > 90 && !FX.hold) {
-        if (SHD.on && SHD.lvl === 0) { shadowStep(); slow = 0; }
-        else if (FX.glow) { FX.glow = false; slow = 0; }
-        else if (SHD.on && SHD.lvl === 1) { shadowStep(); slow = 0; }
-        else if (prWant - prDrop > 1) { prDrop += 0.25; slow = 0; reSize = true; }
-        else if (SHD.on && SHD.lvl === 2) { shadowStep(); slow = 0; }
+      // (2026-12-18, A FAIRER LADDER: the owner's own machine read "shadows off" in room 7. Nothing is counted for 3 s after the
+      // table is first drawn, after the ball changes rooms, or after an idle warm-up drew a room or compiled its shaders: those
+      // frames build shaders and send shapes, once. Every step down is kept in SLAD.steps, and after SLAD.wait of frames on time
+      // (5 s) the last one is taken back; a step taken back and then needed again within 10 s doubles the wait, up to a minute,
+      // so a machine on the edge settles instead of flickering. Off is a step like the others: never for the session)
+      if (w.room !== SLAD.room) { SLAD.room = w.room; SLAD.grace = c1 + 3000; }
+      if (c1 < SLAD.grace) { slow = 0; SLAD.fast = 0; }
+      else {
+        if (gap > 19.5 && gap < 80) { slow++; SLAD.fast = 0; } else if (gap < 17.5) { if (slow > 0) slow--; SLAD.fast += gap; }
+        // (the ladder, a step each time the frames have run slow for a while: the shadows drawn every second frame; the glow off;
+        // the shadows' map halved; the picture a quarter less sharp, as often as it can; then no shadows. With ?shadows=0 the glow,
+        // then the picture, as before)
+        if (slow > 90 && !FX.hold) {
+          const n0 = SLAD.steps.length;
+          if (SHD.on && SHD.lvl === 0) { shadowStep(); SLAD.steps.push('sh'); }
+          else if (FX.glow) { FX.glow = false; SLAD.steps.push('glow'); }
+          else if (SHD.on && SHD.lvl === 1) { shadowStep(); SLAD.steps.push('sh'); }
+          else if (prWant - prDrop > 1) { prDrop += 0.25; reSize = true; SLAD.steps.push('pr'); }
+          else if (SHD.on && SHD.lvl === 2) { shadowStep(); SLAD.steps.push('sh'); }
+          slow = 0; SLAD.fast = 0;
+          if (SLAD.steps.length > n0) { if (c1 - SLAD.upAt < 10000) SLAD.wait = Math.min(60000, SLAD.wait * 2); SLAD.downs++; }
+        } else if (SLAD.fast > SLAD.wait && SLAD.steps.length && !FX.hold) {
+          const k = SLAD.steps.pop(); SLAD.fast = 0; SLAD.upAt = c1; SLAD.ups++;
+          if (k === 'sh') shadowUp(); else if (k === 'glow') FX.glow = true; else if (k === 'pr') { prDrop = Math.max(0, prDrop - 0.25); reSize = true; }
+        }
       }
     }
     st.tPrev = c1;
@@ -14318,6 +14346,7 @@ function* createGen(o, CS) {
     // the shadows as set: on, their step down the slow machine's ladder, the fit (its size in the light's frame, its texel, how
     // often it was regrown and moved), the setup's time; `probe` offsets the fit's view up the table (the edge-crawl test)
     feet: (room) => { const { F, D } = feetSegs(room); return { F, D, st7: ST7B.feet || null, jobs: shadowJobs.filter((j) => j.room === room).length }; },
+    ladder: () => Object.assign({}, SLAD, { steps: SLAD.steps.slice(), lvl: SHD.lvl, dead: SHD.dead, glow: FX.glow, prDrop }),
     shadows: (probe) => { if (probe != null) SHD.probe = probe; return SHD.on ? { on: true, lvl: SHD.lvl, dead: SHD.dead, every: SHD.every, map: SHD.ms.slice(), hw: SHD.hw, hh: SHD.hh, zr: SHD.zr, texel: [+(2 * SHD.hw / SHD.ms[0]).toFixed(3), +(2 * SHD.hh / SHD.ms[1]).toFixed(3)], radius: +key.shadow.radius.toFixed(2), bias: key.shadow.bias, fits: SHD.fits, moves: SHD.moves, setupMs: SHD.setupMs, key: +key.intensity.toFixed(3), coated: (SHD.coated || []).length, chromed: (SHD.chromed || []).length } : { on: false }; },
     shadowStep: () => (SHD.on ? shadowStep() : null),
     // every material a lit mesh wears, once: its colour, metal, roughness, map, clear coat, how many meshes, which rooms
