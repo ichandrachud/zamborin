@@ -11290,6 +11290,48 @@ function* createGen(o, CS) {
   // (build 3) the final mission's moving parts (built by buildStation3D): badges, clamps, the iris, the station's lamps, its wings,
   // the sunrise over the floor; the extra balls of the docking
   const ST7B = { badges: [], clamps: [], iris: null, lamps: [], wings: [], sun: null, balls: [], seals: [], steps: [], chev: [], jetL: [], ventL: [], portL: [], deckL: [], needle: null, pz: -17 }      // (pass G: the port's axis 21 over the deck, was 55: sunk until the deck cuts its mouth);
+  // (shadows pass, 2026-12-17) ROOM 7's CONTACT SHADOWS. The owner: "this room has no cast shadows or the dark contact shadows";
+  // it had one painted job against 114 for rooms 0-5. Found from the parts themselves, not listed by hand: every lit, shown
+  // part in the room, each edge that runs along its foot (both ends within 1.5 of the surface it stands on, in a face that
+  // rises off it): the hull, the J E T block, the port, the bumpers, posts, slings, the flipper houses, the guides, the pump's
+  // dais and tower, the armillary's stem, the gangway's posts and walls, the airlock, the latches. On the lower field (h 0) a
+  // painted job, as rooms 0-5. On the deck (h DZ, its own plate over the painting) the same shadow painted into a decal lying
+  // on the deck. ?shjobs=0 leaves every painted contact shadow off (the harness's "off", for the feet detector)
+  function feetSegs(room) {
+    const DZ = SIM.ST7 ? SIM.ST7.DZ : -99, F = [], D = [], v = new Vector3(), Ss = [0, DZ], skip = /^(station deck$|finale|escape pod|sunrise|ending|deck contact)/;
+    scene.updateMatrixWorld(true);
+    scene.traverse((o) => { if (!o.isMesh || o.isInstancedMesh || o === ball) return; for (let q = o; q; q = q.parent) if (!q.visible) return;
+      const ms = Array.isArray(o.material) ? o.material : [o.material]; if (!ms.every((m) => m && (m.isMeshStandardMaterial || m.isMeshLambertMaterial) && !(m.transparent && m.opacity < 0.6))) return;
+      let pt = o.userData.part; for (let q = o.parent; !pt && q; q = q.parent) pt = q.userData && q.userData.part; if (skip.test(pt || '')) return;
+      const g = o.geometry, P = g && g.attributes && g.attributes.position; if (!P) return; if (!g.boundingBox) g.computeBoundingBox();
+      const b = g.boundingBox.clone().applyMatrix4(o.matrixWorld); if (b.min.y > DZ + 1.5 || b.max.y < 3) return;
+      if (SIM.roomOf((b.min.z + b.max.z) / 2 + 1500) !== room) return;
+      const n = P.count, W = new Float32Array(n * 3); for (let i = 0; i < n; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); W[3 * i] = v.x; W[3 * i + 1] = v.y; W[3 * i + 2] = v.z; }
+      const I = g.index ? g.index.array : null, nt = I ? I.length / 3 : n / 3, id = o.id;
+      for (const S of Ss) { const h = S + 0.6; if (b.min.y > h || b.max.y < S + 3) continue; const out = S ? D : F;
+        for (let t = 0; t < nt; t++) { const T = I ? [I[3 * t], I[3 * t + 1], I[3 * t + 2]] : [3 * t, 3 * t + 1, 3 * t + 2], P2 = [];
+          for (let e = 0; e < 3; e++) { const a = T[e], c = T[(e + 1) % 3], ya = W[3 * a + 1] - h, yc = W[3 * c + 1] - h; if ((ya < 0) === (yc < 0)) continue;
+            const u = ya / (ya - yc); P2.push(W[3 * a] + (W[3 * c] - W[3 * a]) * u + 300, W[3 * a + 2] + (W[3 * c + 2] - W[3 * a + 2]) * u + 1500); }
+          if (P2.length === 4) out.push([P2[0], P2[1], P2[2], P2[3], id, pt || '']); } } });
+    return { F, D };
+  }
+  function feet7() {
+    // (the deck's are kept only over the deck: its front is ST.FRONT, the deck lying behind it, from the hull's line down to it; a
+    // ramp that passes the deck's height out over the field would leave a line in the air)
+    const y0 = SIM.ROOMS[6].y0, FR = SIM.ST7.FRONT, over = (x, ly) => { for (let i = 0; i < FR.length - 1; i++) { const [ax, ay] = FR[i], [bx, by] = FR[i + 1]; if ((ax - x) * (bx - x) <= 0 && ax !== bx) return ly < ay + (by - ay) * (x - ax) / (bx - ax) - 1; } return false; };
+    const all = feetSegs(6), F = all.F, D = all.D.filter((s) => over(s[0], s[1] - y0) && over(s[2], s[3] - y0)), stroke = (cg, L) => { cg.lineWidth = 2.4; cg.lineCap = 'round'; cg.beginPath(); for (const s of L) { cg.moveTo(s[0], s[1]); cg.lineTo(s[2], s[3]); } cg.stroke(); };
+    if (F.length) castShadow((cg) => stroke(cg, F), 1.5, 0.62, 2.2, y0 + 600);
+    ST7B.feet = { floor: F.length, deck: D.length };
+    if (!D.length || QV('shjobs', 1) === 0) return;
+    // (the deck's decal: x 40-560, y 0-411 of the room, 2 px a unit; the shadow drawn as the painting draws one: the shape off
+    // the canvas, its shadow brought back on, 1.5 along the light, blurred 2.2)
+    const k = 2, BIGd = 4000, c = document.createElement('canvas'); c.width = 520 * k; c.height = 411 * k; const g = c.getContext('2d');
+    g.setTransform(k, 0, 0, k, -(BIGd + 40) * k, -y0 * k); g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 2.2 * k; g.shadowOffsetX = (BIGd + LX * 1.5) * k; g.shadowOffsetY = LY * 1.5 * k;
+    g.strokeStyle = '#000000'; stroke(g, D);
+    const tex = new CanvasTexture(c); tex.colorSpace = SRGBColorSpace; tex.anisotropy = 4;
+    const m = new Mesh(new PlaneGeometry(520, 411).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    m.position.set(WX(300), SIM.ST7.DZ + 0.05, WZ(y0 + 205.5)); m.userData.part = 'deck contact shadows'; m.renderOrder = 1; scene.add(m);
+  }
   // ===== (pass H) THE FINALE: the HQ blown up behind the getaway (built by buildFin7 with the station; run by fin7 each frame) =====
   // Pooled billboards (two instanced draws, additive and alpha, 300 at most live; one 512 atlas: glow, fire billow, smoke billow,
   // spark), instanced debris that casts shadows, one flash light (a point light made at build, so no shader is built mid-game),
@@ -12558,6 +12600,7 @@ function* createGen(o, CS) {
   if (SIM.STATION) buildStation3D();
   if (SIM.STATION && ST7B.clipPort) ST7B.clipPort();      // (pass F: the port cut by the deck's plane)
   if (SIM.STATION) buildFin7();      // (pass H: the finale's pools, wrecks, pods and the clipped copies, after every station part)
+  if (SIM.STATION) feet7();      // (shadows pass: room 7's contact shadows, off every part's foot as it now stands)
   FND.finish();
 
   yield 0.974;
@@ -12598,8 +12641,8 @@ function* createGen(o, CS) {
     const mine = shadowJobs.filter((s) => s.room === room);
     // (SHADOWS, every room: the shadow map casts them; painted, only the contact at each part's foot, tight and dark)
     if (SHD.on) {
-      for (const s of mine) job(s.fn, 1.5, Math.min(0.6, s.alpha * 0.95), 2.2);
-      for (const [x0, y0s, x1, y1, , w, a] of shadowSeg) if (SIM.roomOf((y0s + y1) / 2) === room) job((cc) => { cc.lineWidth = w; cc.lineCap = 'round'; cc.beginPath(); cc.moveTo(x0, y0s); cc.lineTo(x1, y1); cc.stroke(); }, 1.5, a * 0.6, 2.5);
+      if (QV('shjobs', 1) !== 0) for (const s of mine) job(s.fn, 1.5, Math.min(0.6, s.alpha * 0.95), 2.2);
+      if (QV('shjobs', 1) !== 0) for (const [x0, y0s, x1, y1, , w, a] of shadowSeg) if (SIM.roomOf((y0s + y1) / 2) === room) job((cc) => { cc.lineWidth = w; cc.lineCap = 'round'; cc.beginPath(); cc.moveTo(x0, y0s); cc.lineTo(x1, y1); cc.stroke(); }, 1.5, a * 0.6, 2.5);
       return c;
     }
     for (const s of mine) job(s.fn, 3, Math.min(0.5, s.alpha * 0.8), 3);
@@ -14141,6 +14184,7 @@ function* createGen(o, CS) {
       for (const m of C.mats) { m.clippingPlanes = side ? [pl] : null; m.clipShadows = false; m.needsUpdate = true; } return true; },
     // the shadows as set: on, their step down the slow machine's ladder, the fit (its size in the light's frame, its texel, how
     // often it was regrown and moved), the setup's time; `probe` offsets the fit's view up the table (the edge-crawl test)
+    feet: (room) => { const { F, D } = feetSegs(room); return { F, D, st7: ST7B.feet || null, jobs: shadowJobs.filter((j) => j.room === room).length }; },
     shadows: (probe) => { if (probe != null) SHD.probe = probe; return SHD.on ? { on: true, lvl: SHD.lvl, dead: SHD.dead, every: SHD.every, map: SHD.ms.slice(), hw: SHD.hw, hh: SHD.hh, zr: SHD.zr, texel: [+(2 * SHD.hw / SHD.ms[0]).toFixed(3), +(2 * SHD.hh / SHD.ms[1]).toFixed(3)], radius: +key.shadow.radius.toFixed(2), bias: key.shadow.bias, fits: SHD.fits, moves: SHD.moves, setupMs: SHD.setupMs, key: +key.intensity.toFixed(3), coated: (SHD.coated || []).length, chromed: (SHD.chromed || []).length } : { on: false }; },
     shadowStep: () => (SHD.on ? shadowStep() : null),
     // every material a lit mesh wears, once: its colour, metal, roughness, map, clear coat, how many meshes, which rooms
