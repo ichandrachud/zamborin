@@ -12412,20 +12412,66 @@ function* createGen(o, CS) {
       const hz = cv(128, 128, (g) => { g.fillStyle = '#E2AE22'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#1B1C20';
         for (let k = -2; k < 4; k++) { g.beginPath(); g.moveTo(k * 64, 128); g.lineTo(k * 64 + 32, 128); g.lineTo(k * 64 + 160, 0); g.lineTo(k * 64 + 128, 0); g.closePath(); g.fill(); } }); hz.wrapS = hz.wrapT = RepeatWrapping;
       gbm((g) => filletPrism(g, W(HZP), DZ, DZ + 0.25, 0.1, { steps: 1, uvBox: [0, y0, 26, 26] }), std({ map: hz, roughness: 0.62, metalness: 0.05 }), 'deck hazard plate');
-      // THE MACHINE on it (the station's art: matte white, grey, cobalt, amber lamps), in the fenced ground's open corner in front
-      // of the left flipper's tail, where the pump's crown does not hide it: a coolant tank on two cradles, a pump housing piped
-      // to it, a vent stack; 13 high at most, so it hides none of the flipper
-      { const mz = DZ + 0.25, Wm = MS.white, cx = 232, cy = 401;
-        gbm((g) => filletPrism(g, W([[211, 389], [253, 389], [251, 413], [213, 413]]), mz, mz + 2.5, 1.2, { steps: 2 }), MS.grey, 'machine plinth');
-        at(add(new CylinderGeometry(4.6, 4.6, 18, 28).rotateZ(Math.PI / 2), Wm, 'machine tank'), cx - 7, mz + 2.5 + 5.6, cy - 4);
-        for (const sg of [-1, 1]) at(add(new SphereGeometry(4.6, 24, 12).scale(0.45, 1, 1), MS.cobalt, 'machine tank cap'), cx - 7 + sg * 9, mz + 2.5 + 5.6, cy - 4);
-        for (const dx of [-5, 5]) at(add(new BoxGeometry(3, 3, 10), MS.cobalt, 'machine cradle'), cx - 7 + dx, mz + 2.5 + 1.5, cy - 4);
-        at(add(new BoxGeometry(11, 9, 10), MS.cobalt, 'machine housing'), cx + 12, mz + 2.5 + 4.5, cy + 3);
-        at(add(new BoxGeometry(12, 1.4, 11), Wm, 'machine housing cap'), cx + 12, mz + 2.5 + 9.7, cy + 3);
-        gbm((g) => tube3(g, [[cx + 2, Y(cy - 4), mz + 9], [cx + 5, Y(cy - 3), mz + 11.6], [cx + 9, Y(cy), mz + 11.8], [cx + 11, Y(cy + 1), mz + 10.5]], 1.2, 10, { caps: true }), MS.chrome, 'machine pipe');
-        gbm((g) => tube3(g, [[cx + 2, Y(cy - 1), mz + 6], [cx + 4, Y(cy + 2), mz + 5], [cx + 6.5, Y(cy + 4), mz + 5]], 0.9, 10, { caps: true }), MS.grey, 'machine pipe');
-        at(add(new CylinderGeometry(2.4, 2.8, 8, 20), MS.grey, 'machine vent'), cx - 14, mz + 2.5 + 4, cy + 7); at(add(new CylinderGeometry(1.7, 1.7, 0.3, 20), MS.dark, 'machine vent mouth'), cx - 14, mz + 10.7, cy + 7);
-        const lmA = MS.lamp(new Color('#FFB238')); for (const k of [-1, 0, 1]) at(add(new SphereGeometry(1.1, 12, 8), lmA, 'machine lamp'), cx + 12 + k * 3.2, mz + 2.5 + 5, cy + 8.1); }
+      // THE MACHINE on it (VP22 MACHINE.md): a pressure tank and its compressor on a bolted skid, the station's own hardware.
+      // Matte white and grey, cobalt, the deck trims' gold as its one warm accent; every edge moulded (lathes, fillets, tori),
+      // no outlines. In the fenced ground's open corner between the pump's crown and the left flipper's tail, clear of the tail's
+      // kerb and the pump's lip; 15 high at most (the tank, farthest from the bat), so it hides none of the flipper or the ball.
+      { const mz = DZ + 0.25, sk = mz + 3, Wm = MS.white, gold = MS.gold, V2 = (r, h) => new Vector2(r, h);
+        const SK = [[210, 380], [220, 373], [240, 369], [259, 376], [263, 398], [252, 405], [221, 405], [210, 397]];
+        const cxs = SK.reduce((s, p) => s + p[0], 0) / SK.length, cys = SK.reduce((s, p) => s + p[1], 0) / SK.length, ins = (k) => SK.map(([x, y]) => [cxs + (x - cxs) * k, cys + (y - cys) * k]);
+        const lathe = (prof, mat, part, x, h, ly, seg = 48) => at(add(new LatheGeometry(prof.map(([r, z]) => V2(r, z)), seg), mat, part), x, h, ly);
+        gbm((g) => filletPrism(g, W(SK), mz, sk, 1.4, { steps: 3 }), MS.cobalt, 'machine skid');
+        gbm((g) => filletPrism(g, W(ins(0.92)), sk - 0.2, sk + 0.5, 0.5, { steps: 2 }), MS.grey, 'machine skid top');
+        // bolted feet: a grey pad at each corner of the skid, a chrome bolt head on it
+        for (const [x, y] of SK.filter((_, i) => i !== 1)) { const fx = cxs + (x - cxs) * 1.06, fy = cys + (y - cys) * 1.06;
+          lathe([[0, 0], [2.6, 0], [2.7, 0.5], [2.4, 1.3], [0, 1.4]], MS.grey, 'machine foot', fx, mz, fy, 24);
+          lathe([[0, 0], [0.95, 0], [0.95, 0.5], [0.6, 0.85], [0, 0.9]], MS.chrome, 'machine bolt', fx, mz + 1.3, fy, 12); }
+        // THE PRESSURE TANK: a white drum with a domed head, a cobalt band, the gold trim where the dome meets it, a relief valve
+        const tx = 224.5, ty = 389, TR = 10.5, body = [[0, 0], [TR - 0.6, 0], [TR, 0.6], [TR, 6]], dome = [];
+        for (let k = 0; k <= 12; k++) { const a = (k / 12) * Math.PI / 2; dome.push([Math.max(0.01, TR * Math.cos(a)), 6 + 6 * Math.sin(a)]); }
+        lathe([[0, 0], [4.2, 0], [4.4, 0.5], [4.0, 1.1], [0, 1.1]], MS.cobalt, 'machine tank manway', tx, sk + 11.6, ty, 32);
+        lathe([...body, ...dome], Wm, 'machine tank', tx, sk, ty);
+        lathe([[TR - 0.05, 0], [TR + 0.45, 0.25], [TR + 0.7, 1.1], [TR + 0.45, 1.95], [TR - 0.05, 2.2]], MS.cobalt, 'machine tank band', tx, sk + 1.6, ty);
+        at(add(new TorusGeometry(TR - 0.1, 0.42, 10, 56).rotateX(Math.PI / 2), gold, 'machine tank trim'), tx, sk + 6, ty);
+        lathe([[0, 0], [1.6, 0], [1.6, 0.6], [1.0, 1.0], [1.0, 2.4], [1.5, 2.7], [1.5, 3.3], [0, 3.5]], MS.chrome, 'machine relief valve', tx, sk + 12.4, ty, 20);
+        at(add(new TorusGeometry(1.25, 0.3, 8, 24).rotateX(Math.PI / 2), gold, 'machine valve trim'), tx, sk + 15.2, ty);
+        // the gauge on the tank's front, tilted up to the player: a chrome bezel, a white dial, cobalt ticks, a gold needle
+        const dial = cv(128, 128, (g) => { g.fillStyle = '#9AA4B0'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#F4F5F2'; g.beginPath(); g.arc(64, 64, 60, 0, 7); g.fill();
+          g.strokeStyle = '#23469A'; g.lineCap = 'round'; for (let k = 0; k <= 8; k++) { const a = Math.PI * (0.75 + 1.5 * k / 8); g.lineWidth = k % 4 ? 5 : 8; g.beginPath(); g.moveTo(64 + Math.cos(a) * 40, 64 + Math.sin(a) * 40); g.lineTo(64 + Math.cos(a) * 54, 64 + Math.sin(a) * 54); g.stroke(); }
+          g.strokeStyle = '#D8432A'; g.lineWidth = 8; g.beginPath(); g.arc(64, 64, 47, Math.PI * 1.95, Math.PI * 2.25); g.stroke();
+          g.strokeStyle = '#C8902A'; g.lineWidth = 7; g.beginPath(); g.moveTo(64, 64); g.lineTo(64 + Math.cos(-0.5) * 44, 64 + Math.sin(-0.5) * 44); g.stroke(); g.fillStyle = '#1B2A4A'; g.beginPath(); g.arc(64, 64, 8, 0, 7); g.fill(); });
+        const gq = (geo) => at(geo, tx + 2, sk + 4.6, ty + TR + 1.6), tilt = (geo) => geo.rotateX(0.5);
+        gq(add(tilt(new CylinderGeometry(2.9, 2.9, 0.5, 40)), std({ map: dial, roughness: 0.35, metalness: 0 }), 'machine gauge'));
+        gq(add(tilt(new TorusGeometry(3.05, 0.55, 10, 40).rotateX(Math.PI / 2)), MS.chrome, 'machine gauge bezel'));
+        at(add(new BoxGeometry(1.6, 4.4, 1.6), MS.grey, 'machine gauge stem'), tx + 2, sk + 2.2, ty + TR + 1.2);
+        // THE COMPRESSOR: a moulded white housing on a cobalt base, its fan's round grille in the lid, a grille on its face,
+        // three lamps along the lid's front edge
+        const HX = [[238, 375], [257, 382], [258, 398], [239, 398]];
+        gbm((g) => filletPrism(g, W(HX), sk - 0.2, sk + 8, 2.2, { steps: 3 }), Wm, 'machine compressor');
+        gbm((g) => filletPrism(g, W(HX.map(([x, y]) => [x + (x < 248 ? -0.6 : 0.6), y + (y < 390 ? -0.6 : 0.6)])), sk + 8, sk + 9.4, 1.2, { steps: 3 }), MS.enamel, 'machine compressor lid');
+        gbm((g) => filletPrism(g, W(HX.map(([x, y]) => [x + (x < 248 ? -0.9 : 0.9), y + (y < 390 ? -0.9 : 0.9)])), sk - 0.2, sk + 1.6, 0.6, { steps: 2 }), MS.cobalt, 'machine compressor base');
+        { const fx = 248, fy = 386.5; lathe([[0, 0], [5.6, 0], [5.6, 0.2], [0, 0.2]], MS.dark, 'machine fan', fx, sk + 9.35, fy, 40);
+          for (const r of [1.7, 3.1, 4.5, 5.6]) at(add(new TorusGeometry(r, r > 5 ? 0.5 : 0.32, 8, 40).rotateX(Math.PI / 2), r > 5 ? MS.cobalt : MS.grey, 'machine fan grille'), fx, sk + 9.6, fy);
+          for (let k = 0; k < 4; k++) at(add(new BoxGeometry(11, 0.5, 0.6).rotateY(k * Math.PI / 4), MS.grey, 'machine fan grille'), fx, sk + 9.6, fy);
+          lathe([[0, 0], [1.1, 0], [1.1, 0.5], [0.7, 0.9], [0, 0.95]], MS.chrome, 'machine fan hub', fx, sk + 9.6, fy, 16); }
+        gbm((g) => filletPrism(g, W([[240.5, 398.3], [256, 398.3], [256, 399], [240.5, 399]]), sk + 1.6, sk + 6.6, 0.3, { steps: 1 }), MS.dark, 'machine grille');
+        for (let k = 0; k < 4; k++) gbm((g) => filletPrism(g, W([[240.2, 398.2], [256.3, 398.2], [256.3, 399.5], [240.2, 399.5]]), sk + 2 + k * 1.25, sk + 2.6 + k * 1.25, 0.25, { steps: 1 }), MS.grey, 'machine grille slat');
+        [new Color('#FFB238'), new Color(0x46E08A), new Color('#FFB238')].forEach((c, k) => { const lx = 242.5 + k * 5.5;
+          lathe([[0, 0], [1.9, 0], [1.9, 0.7], [1.55, 1.0], [0, 1.0]], MS.chrome, 'machine lamp bezel', lx, sk + 9.3, 396.4, 20);
+          at(add(new SphereGeometry(1.4, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), MS.lamp(c), 'machine lamp'), lx, sk + 10.2, 396.4); });
+        // the pipes: chrome from the tank's shoulder over to the compressor, grey from each down through the plate into the deck,
+        // a gold flange where every pipe meets a part or the deck
+        const flange = (x, h, ly, r, ax) => { const t = add(new TorusGeometry(r, 0.42, 8, 28), gold, 'machine flange'); if (ax === 'y') t.geometry.rotateX(Math.PI / 2); else t.geometry.rotateY(Math.PI / 2); return at(t, x, h, ly); };
+        gbm((g) => tube3(g, [[tx + TR - 0.5, Y(ty - 3), sk + 6.5], [tx + TR + 3, Y(ty - 4), sk + 9.5], [238, Y(ty - 4.5), sk + 10.5], [241, Y(383), sk + 9.6], [242.5, Y(383.5), sk + 8.2]], 1.05, 16, { caps: true }), MS.chrome, 'machine pipe');
+        flange(tx + TR - 0.3, sk + 6.4, ty - 3, 1.5, 'x'); flange(242.5, sk + 8.3, 383.5, 1.5, 'y');
+        gbm((g) => tube3(g, [[tx - TR + 0.4, Y(ty - 4), sk + 3.5], [tx - TR - 3, Y(ty - 7), sk + 3.2], [205, Y(373), sk + 1], [203.5, Y(371), DZ - 2]], 1.45, 16, { caps: true }), MS.grey, 'machine pipe');
+        flange(tx - TR + 0.2, sk + 3.5, ty - 4, 1.6, 'x'); flange(203.5, DZ + 0.6, 371, 2.1, 'y');
+        gbm((g) => tube3(g, [[257.5, Y(389), sk + 4], [261, Y(389), sk + 4], [265, Y(387), sk + 1.5], [266, Y(386.5), DZ - 2]], 1.3, 16, { caps: true }), MS.grey, 'machine pipe');
+        flange(258, sk + 4, 389, 1.45, 'x'); flange(266, DZ + 0.6, 386.5, 1.9, 'y');
+        // the cable run: from the compressor's back down to the plate, along it to the tail's kerb, two clips holding it down
+        const cab = MS.cobalt;
+        gbm((g) => tube3(g, [[249, Y(376.5), sk + 4], [249, Y(373), sk + 1.5], [247, Y(369), mz + 0.7], [240, Y(366), mz + 0.65], [233, Y(361), mz + 0.65], [229, Y(352.6), mz + 0.65]], 0.9, 22, { caps: true }), cab, 'machine cable');
+        for (const [x, y, r] of [[243.5, 367.5, 0.4], [234.5, 362, 0.9]]) at(add(new BoxGeometry(1.4, 1.1, 2.4).rotateY(r), MS.grey, 'machine cable clip'), x, mz + 0.9, y); }
       // THE BANK: a grid over the corner above the right inlane, at the deck's height plus ST.bankH, the deck's own map
       { const NX = 48, NY = 24, x0 = 366, x1 = 560, lowY = (x) => (x <= ST.inlane.R[1][0] ? ST.inlane.R[1][1] : x <= ST.inlane.R[0][0] ? ST.inlane.R[1][1] + (ST.inlane.R[0][1] - ST.inlane.R[1][1]) * (x - ST.inlane.R[1][0]) / (ST.inlane.R[0][0] - ST.inlane.R[1][0]) : ST.frontY(x));
         const top = 220, uvb = [40, y0, 520, 411];
