@@ -13094,6 +13094,14 @@ function* createGen(o, CS) {
   // BLOOM: a bright pass at half size, separable blurs, added back (climb's)
   // ============================================================
   const FX = { on: true, glow: true, rt: null, h1: null, h2: null, q1: null, q2: null };
+  // (?shdinfo=1, for the owner: the shadows' level, full, half or off, and the frame's draw calls in a small corner label. Off
+  // by default; it changes nothing else)
+  if (typeof document !== 'undefined' && /[?&]shdinfo=1(&|$)/.test(location.search)) {
+    const el = document.createElement('div'); el.id = 'shdinfo';
+    el.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:99999;padding:3px 8px;border-radius:6px;background:rgba(0,0,0,0.7);color:#fff;font:600 12px/1.4 system-ui,sans-serif;pointer-events:none';
+    document.body.appendChild(el);
+    setInterval(() => { el.textContent = 'shadows ' + (!SHD.on || SHD.dead ? 'off' : SHD.lvl >= 2 ? 'half' : SHD.lvl === 1 ? 'full (every 2nd frame)' : 'full') + ' - ' + (FX.calls || 0) + ' draw calls'; }, 500);
+  }
   {
     const fsGeo = new BufferGeometry();
     fsGeo.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
