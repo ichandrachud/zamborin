@@ -1720,19 +1720,49 @@ export function buildCapsuleStation(scene, SIM) {
   const cut = [carve(scene, (x, y, h) => y > Ya && y < Yb && h > -1.5 && h < 66 && y - y0 > footAt(x) + 1, mine, [-60, 660, Ya - 1, Yb + 1]),
     carve(scene, (x, y, h) => (x < 41 || x > 559) && y > Ya - 1 && y < Yb + 1 && h > 40 && h < 90, mine, [-80, 680, Ya - 2, Yb + 2])];
   const G = new T.Group(); G.userData.organic = true; G.name = 'junctionCapsuleStation'; scene.add(G);
-  // the floor strip: the two rooms' floor pictures, cut from their files and met along a wave
-  const X0 = 40, X1 = 560, S0 = y0 + 970, S1 = y0 + 1030, k = 2, c = document.createElement('canvas'); c.width = (X1 - X0) * k; c.height = (S1 - S0) * k;
+  // the floor strip (VP22 JUNCTION.md, 2026-12-17): the climb's own transition painted across the join, not a grey band. The
+  // grey was the top of the capsule's station picture (floor-capsule-st.jpg, local 0 to about 80: a plain dark teal grid
+  // blurring into its sky), mirrored into this strip's lower half. Now, from the capsule's warm sky up: the sky darkening to
+  // dusk, the Earth's limb (a thin cyan-blue glow on a gentle curve, lowest at the middle), and above it the night side of the
+  // Earth, the station's own picture carried down past its edge. Registered pixel for pixel on both pictures and mixed into
+  // them at both edges, so neither edge has a line.
+  const X0 = 40, X1 = 560, S0 = y0 + 962, S1 = y0 + 1086, k = 2, c = document.createElement('canvas'); c.width = (X1 - X0) * k; c.height = (S1 - S0) * k;
   const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
   const load = (src) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = new URL(src, import.meta.url).href; });
   Promise.all([load('./art/floor-station.jpg?v=47e8ed83'), load('./art/floor-capsule-st.jpg?v=4abacb5f')]).then(([st, cp]) => {
+    if (!st || !cp) return;
     const g = c.getContext('2d'), sx = 1117 / 600, w = c.width, h = c.height;
-    // the capsule's top 30 in the strip's lower half, where the capsule's floor is (pass 4: it was its top 60 squeezed into the
-    // whole strip, 30 too high, so its hatch showed twice), and the same 30 mirrored above its edge, under the wave
-    if (cp) { g.drawImage(cp, X0 * sx, 0, (X1 - X0) * sx, 30 * sx, 0, h / 2, w, h / 2);
-      g.save(); g.translate(0, h / 2); g.scale(1, -1); g.drawImage(cp, X0 * sx, 0, (X1 - X0) * sx, 30 * sx, 0, 0, w, h / 2); g.restore(); }
-    if (st) { g.save(); g.beginPath(); g.moveTo(0, 0); for (let x = 0; x <= w; x += 8) g.lineTo(x, h * 0.5 + Math.sin(x / w * 9.4) * h * 0.18 + Math.sin(x / w * 23) * h * 0.06); g.lineTo(w, 0); g.closePath(); g.clip();
-      g.drawImage(st, X0 * sx, 940 * sx, (X1 - X0) * sx, 60 * sx, 0, 0, w, h); g.restore(); }      // the station's 940-1000 over its top half, to the wave
-    tex.needsUpdate = true; });
+    // each picture's rows at this strip's own scale: the station's local 940-1000, the capsule's 0-100
+    const grab = (im, v0, v1) => { const q = document.createElement('canvas'); q.width = w; q.height = (v1 - v0) * k; const qg = q.getContext('2d');
+      qg.drawImage(im, X0 * sx, v0 * sx, (X1 - X0) * sx, (v1 - v0) * sx, 0, 0, q.width, q.height); return qg.getImageData(0, 0, q.width, q.height).data; };
+    const SP = grab(st, 940, 1000), CP = grab(cp, 0, 100);
+    const px = (D, i, row) => 4 * (row * w + i);
+    const hash = (x, y) => { const t = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return t - Math.floor(t); };
+    const vn = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, sx2 = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+      const a = hash(xi, yi), b = hash(xi + 1, yi), c2 = hash(xi, yi + 1), d = hash(xi + 1, yi + 1); return a + (b - a) * sx2 + (c2 - a) * sy + (a - b - c2 + d) * sx2 * sy; };
+    const sm = (e0, e1, t) => { const u = Math.min(1, Math.max(0, (t - e0) / (e1 - e0))); return u * u * (3 - 2 * u); };
+    // the capsule's sky colour per column, taken under the grid's blur (local 90-96), smoothed 14 units each way
+    const WARM = []; { const raw = []; for (let i = 0; i < w; i++) { let r = 0, gg = 0, b = 0; for (let row = 180; row < 192; row++) { const o = px(CP, i, row); r += CP[o]; gg += CP[o + 1]; b += CP[o + 2]; } raw.push([r / 12, gg / 12, b / 12]); }
+      for (let i = 0; i < w; i++) { let r = 0, gg = 0, b = 0, n = 0; for (let j = Math.max(0, i - 28); j <= Math.min(w - 1, i + 28); j++) { r += raw[j][0]; gg += raw[j][1]; b += raw[j][2]; n++; } WARM.push([r / n, gg / n, b / n]); } }
+    const out = g.createImageData(w, h), O = out.data, DUSK = [18, 22, 56], VIOL = [64, 40, 104], ROSE = [168, 84, 112], ORNG = [226, 122, 66], CORE = [196, 240, 255], HALO = [60, 165, 255];
+    for (let j = 0; j < h; j++) { const v = 962 + j / k;
+      for (let i = 0; i < w; i++) { const x = X0 + i / k, u = (x - 300) / 300, L = 1014 + 24 * (1 - u * u), d = v - L, side = sm(0.3, 0.95, Math.abs(u));
+        // the Earth: the station's own pixels, carried past its edge by a mirror and darkening into the limb
+        const sr = v < 1000 ? Math.round((v - 940) * k) : Math.max(0, Math.round((1000 - (v - 1000) - 940) * k) - 1), so = px(SP, i, Math.min(119, Math.max(0, sr)));
+        const dk = 1 - 0.6 * sm(-16, 0, d), E = [SP[so] * dk, SP[so + 1] * dk, SP[so + 2] * (dk * 0.85 + 0.15)];
+        // the sky under the limb: dusk at the glow, the capsule's warm colour rising from below, soft brushed streaks
+        const n1 = vn(x / 22, v / 5), n2 = vn(x / 7 + 40, v / 2.2), wv = 0.86 + 0.14 * n1 + 0.06 * (n2 - 0.5), tS = Math.pow(sm(3, 1080 - L, d), 0.8), tV = sm(1, 14, d) * (1 - tS);
+        const Wc = [0, 1, 2].map((q) => ROSE[q] + (ORNG[q] - ROSE[q]) * (side * 0.8 + 0.2 * n1)), S = [0, 1, 2].map((q) => (DUSK[q] + (Wc[q] - DUSK[q]) * tS + (VIOL[q] - DUSK[q]) * tV * 0.6) * wv);
+        let col = d < 0 ? E : S;
+        // the atmosphere's glow along the limb: a thin bright core, a cyan-blue halo spreading into the sky and a little over the Earth
+        const core = Math.exp(-(d * d) / 0.45) * 0.8, halo = (d > 0 ? Math.exp(-d / 5) : Math.exp(d / 1.6)) * 0.55 * (0.9 + 0.2 * n1);
+        col = col.map((cq, q) => cq + HALO[q] * halo + (CORE[q] - cq) * core);
+        // mixed into each picture at its edge: the station's pixels at the top (962-970), the capsule's at the bottom (72-86)
+        const fT = 1 - sm(962, 971, v), fB = sm(1070, 1085.5, v);
+        if (fT > 0 && v < 1000) { const o2 = px(SP, i, Math.min(119, Math.round((v - 940) * k))); col = col.map((cq, q) => cq + (SP[o2 + q] - cq) * fT); }
+        if (fB > 0) { const o3 = px(CP, i, Math.min(199, Math.round((v - 1000) * k))); col = col.map((cq, q) => cq + (CP[o3 + q] - cq) * fB); }
+        const o = 4 * (j * w + i); O[o] = col[0]; O[o + 1] = col[1]; O[o + 2] = col[2]; O[o + 3] = 255; } }
+    g.putImageData(out, 0, 0); tex.needsUpdate = true; if (/[?&]harness=1(&|$)/.test(location.search)) window.__joinStrip = { c, S0: S0 - y0, S1: S1 - y0 }; });      // (the seam detector reads it)
   const pg = new T.PlaneGeometry(X1 - X0, S1 - S0).rotateX(-Math.PI / 2), strip = new T.Mesh(pg, new T.MeshStandardMaterial({ map: tex, roughness: 0.6, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
   strip.position.set(WX((X0 + X1) / 2), 0.08, WZ((S0 + S1) / 2)); strip.receiveShadow = true; G.add(strip);
   // the border's things: the station's solar wing (right corner, under the right plate's raised foot), bolts either side of the
