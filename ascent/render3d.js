@@ -11319,18 +11319,23 @@ function* createGen(o, CS) {
     // (the deck's are kept only over the deck: its front is ST.FRONT, the deck lying behind it, from the hull's line down to it; a
     // ramp that passes the deck's height out over the field would leave a line in the air)
     const y0 = SIM.ROOMS[6].y0, FR = SIM.ST7.FRONT, over = (x, ly) => { for (let i = 0; i < FR.length - 1; i++) { const [ax, ay] = FR[i], [bx, by] = FR[i + 1]; if ((ax - x) * (bx - x) <= 0 && ax !== bx) return ly < ay + (by - ay) * (x - ax) / (bx - ax) - 1; } return false; };
-    const all = feetSegs(6), F = all.F, D = all.D.filter((s) => over(s[0], s[1] - y0) && over(s[2], s[3] - y0)), stroke = (cg, L) => { cg.lineWidth = 2.4; cg.lineCap = 'round'; cg.beginPath(); for (const s of L) { cg.moveTo(s[0], s[1]); cg.lineTo(s[2], s[3]); } cg.stroke(); };
-    if (F.length) castShadow((cg) => stroke(cg, F), 1.5, 0.62, 2.2, y0 + 600);
+    const all = feetSegs(6), F = all.F, D = all.D.filter((s) => over(s[0], s[1] - y0) && over(s[2], s[3] - y0)), stroke = (cg, L, w) => { cg.lineWidth = w || 2.4; cg.lineCap = 'round'; cg.beginPath(); for (const s of L) { cg.moveTo(s[0], s[1]); cg.lineTo(s[2], s[3]); } cg.stroke(); };
+    // (round 2, the coordinator at 2x: "nearly identical" before and after; the gym's are dark, tight halos. Two layers, as the
+    // gym's foot reads: a near-black core hard on the foot, then a softer halo along the light. The floor's job draws each at
+    // 0.57, so three of them, two thin and a wide, give 0.92 at the foot)
+    if (F.length) { for (const w of [4, 4, 7]) castShadow((cg) => stroke(cg, F, w), 1.5, 0.62, 2.2, y0 + 600); }
     ST7B.feet = { floor: F.length, deck: D.length };
     if (!D.length || QV('shjobs', 1) === 0) return;
-    // (the deck's decal: x 40-560, y 0-411 of the room, 2 px a unit; the shadow drawn as the painting draws one: the shape off
-    // the canvas, its shadow brought back on, 1.5 along the light, blurred 2.2)
-    const k = 2, BIGd = 4000, c = document.createElement('canvas'); c.width = 520 * k; c.height = 411 * k; const g = c.getContext('2d');
-    g.setTransform(k, 0, 0, k, -(BIGd + 40) * k, -y0 * k); g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 2.2 * k; g.shadowOffsetX = (BIGd + LX * 1.5) * k; g.shadowOffsetY = LY * 1.5 * k;
-    g.strokeStyle = '#000000'; stroke(g, D);
+    // (the deck's decal: x 40-560, y 0-411 of the room, 3 px a unit; the shadow drawn as the painting draws one: the shape off
+    // the canvas, its shadow brought back on. The core: 0.95 black, 8 wide, blurred 1.5, 0.6 along the light; the halo: 0.55,
+    // 14 wide, blurred 4, 2 along it. A unit is half a pixel on the desktop: a 2-wide ring was one pixel and did not read)
+    const k = 3, BIGd = 4000, c = document.createElement('canvas'); c.width = 520 * k; c.height = 411 * k; const g = c.getContext('2d');
+    g.setTransform(k, 0, 0, k, -(BIGd + 40) * k, -y0 * k); g.strokeStyle = '#000000';
+    for (const [a, bl, off, w] of [[QV('shfa', 0.55), 4, 2, 14], [QV('shfc', 0.95), 1.5, 0.6, 8]]) {
+      g.shadowColor = 'rgba(0,0,0,' + a + ')'; g.shadowBlur = bl * k; g.shadowOffsetX = (BIGd + LX * off) * k; g.shadowOffsetY = LY * off * k; stroke(g, D, w); }
     const tex = new CanvasTexture(c); tex.colorSpace = SRGBColorSpace; tex.anisotropy = 4;
     const m = new Mesh(new PlaneGeometry(520, 411).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-    m.position.set(WX(300), SIM.ST7.DZ + 0.05, WZ(y0 + 205.5)); m.userData.part = 'deck contact shadows'; m.renderOrder = 1; scene.add(m);
+    m.position.set(WX(300), SIM.ST7.DZ + 0.05, WZ(y0 + 205.5)); m.userData.part = 'deck contact shadows'; m.renderOrder = -1; scene.add(m);      // (-1: drawn before the bumpers' glow discs, h 0.6 over the deck, which write depth and hid it)
   }
   // ===== (pass H) THE FINALE: the HQ blown up behind the getaway (built by buildFin7 with the station; run by fin7 each frame) =====
   // Pooled billboards (two instanced draws, additive and alpha, 300 at most live; one 512 atlas: glow, fire billow, smoke billow,
