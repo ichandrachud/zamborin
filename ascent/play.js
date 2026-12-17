@@ -540,7 +540,13 @@ const SIM = (function () {
     let GW = resampleU(fairP(resampleU(smooth(GWC, 4), 4), 10), 6); const acc = [0];
     for (let i = 1; i < GW.length; i++) acc.push(acc[i - 1] + Math.hypot(GW[i][0] - GW[i - 1][0], GW[i][1] - GW[i - 1][1]));
     const iD = GW.findIndex((p) => p[1] < frontY(p[0])), ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-    GW = GW.slice(0, iD + 1); const GZ = acc.slice(0, iD + 1).map((s) => DZ * ss(0, acc[iD] - 12, s));      // (pass F, the owner's 2nd note on its top: level with the deck for its last 12, so it meets the deck's surface exactly where it crosses the lip)
+    // (VP23 DECK.md, 2026-12-17) THE BANK: the deck's corner right of the right flipper (between the gangway's top, the right wall
+    // and the flipper's inlane) rises off the deck, BH at the gangway, so every point of it runs down to the inlane (the floor's
+    // slope pulls k times the table's own tilt a unit, as the capsule's dip: play.js DIP). Its height: from 0 at x 366 to BH at
+    // x 500 (on across the gangway to the wall), faded in from ly 220 to 306; the gangway's top ends at its height, level with it
+    const BH = 8, bankH = (x, ly) => BH * Math.max(0, Math.min(1, (x - 366) / 134)) * Math.max(0, Math.min(1, (ly - 220) / 86));
+    const bankG = (x, ly) => (x > 366 && ly > 220 && ly < 420 ? [(bankH(x + 1, ly) - bankH(x - 1, ly)) / 2, (bankH(x, ly + 1) - bankH(x, ly - 1)) / 2] : null);
+    GW = GW.slice(0, iD + 1); const GZ = acc.slice(0, iD + 1).map((s) => (DZ + BH) * ss(0, acc[iD] - 12, s));      // (pass F, the owner's 2nd note on its top: level with the deck for its last 12, so it meets the deck's surface exactly where it crosses the lip)
     // the flipper house's curved feet (left, right: world x), and the capsule's top they meet
     const FOOT7 = [smooth([[262, 990], [248, 1004], [206, 1010], [160, 1002], [124, 986], [100, 966]], 5).concat([[40, 966]]),
       smooth([[338, 990], [350, 1008], [386, 1024], [440, 1034], [496, 1032], [536, 1020], [560, 1012]], 5)];      // (build 3, v10 note 5: the right foot reaches further down, its own curve, not a mirror of the left)
@@ -551,7 +557,12 @@ const SIM = (function () {
       badges: [75, 117, 159, 201, 243, 285], ride: [[352, 108, DZ], [352, 98, DZ + 1], [351, 90, DZ + 14], [345, 81, DZ + 40], [328, 71, DZ + 63], [300, 68, DZ + 68], [250, 68, DZ + 68], [200, 68, DZ + 68], [150, 68, DZ + 68], [100, 68, DZ + 68], [62, 68, DZ + 68]], ROOMC: ['#E8823A', '#1FA39C', '#E2B21E', '#D8443A', '#3F86DB', '#A94FC0'], TOE, TA, BASE, valves, latches, GW, GZ, FOOT7,
       hull: [0, 84, 42], port: { x: 352, z: DZ + 38, r0: 40, r1: 31, y0: 78, y1: 102, y2: 130 }, pmouth: { y: 176, hw: 16, ease: 28, take: 34 },      // (pass G: the docking port sunk into the deck, no ramp: its mouth's gate line, half-width, the ease to its middle, where it is taken)
       lanes: [80, 117, 154, 446, 483, 520], laneY: [96, 140], deckBumps: [[112, 214], [222, 150], [196, 250]], floorBumps: [[492, 661]],
-      deckFlip: [[220, 326, 275.7, 363.6], [380, 326, 324.3, 363.6]], airlock: [312, 413, 32, 54], vent: [74, 690], wayIn: [118, 795], medal: [300, 694], gauge: [140, 668],
+      deckFlip: [[220, 326, 275.7, 363.6], [380, 326, 324.3, 363.6]],
+      // (VP23 DECK.md) the deck's only way off is between its flippers: each flipper's INLANE rail (left: from the chute's block to the
+      // pivot; right: from the gangway's top corner to the pivot, over the bank) and its TAIL, a low wall under the bat at rest
+      // from the pivot down to the lip; behind them is fenced
+      inlane: { L: [[76.5, 292], [219, 313]], R: [[500, 336.3], [381, 313]] }, tail: { L: [[211.6, 338.4], [271.4, 369.9], [276, 392.2]], R: [[388.4, 338.4], [328.6, 369.9], [324, 381.7]] },
+      BH, bankH, bankG, bankK: 8.64, drain: [303, 374, 28], airlock: [312, 413, 32, 54], vent: [74, 690], wayIn: [118, 795], medal: [300, 694], gauge: [140, 668],
       flares: { pump: [M, [-0.284, -0.959], 60, 44, 15, 56, 44], gangway: [[412, 596], [0.588, -0.809], 68, 50, 21] },      // (pass E, note 1: the owner's marked mouths: the pump's ONE straight slanted mouth, its sides the spiral's own walls run on, no L foot; the gangway's mouth from rail foot to rail foot, no stub)
            // (the pump's right side wider, 2026-12-15: it takes the right flipper's glancing shots)
       arrows: [[244, 568, -0.284, -0.959], [312, 494, 0, -1], [380, 632, 0.588, -0.809], [410, 452, 0.342, -0.94]],
@@ -1845,6 +1856,8 @@ const SIM = (function () {
     ST7W.gwEnd = [ST7.GW[ST7.GW.length - 1][0] - 27, ST7.GW[ST7.GW.length - 1][0] + 27];
     wall(PY(ST7.FRONT.filter(([x]) => x < ST7W.gwEnd[0]).concat([[ST7W.gwEnd[0], ST7.frontY(ST7W.gwEnd[0])]])), { fl: 1, draw: false, rad: 2 });
     wall(PY([[ST7W.gwEnd[1], ST7.frontY(ST7W.gwEnd[1])]].concat(ST7.FRONT.filter(([x]) => x > ST7W.gwEnd[1]))), { fl: 1, draw: false, rad: 2 });
+    // (VP23 DECK.md) the inlane rails and the tails under the flippers (the rails' kerb and railing are drawn: render3d)
+    for (const k of ['L', 'R']) { wall(PY(ST7.inlane[k]), { fl: 1, draw: false, rad: 2 }); wall(PY(ST7.tail[k]), { fl: 1, draw: false, rad: 2 }); }
     // ON THE FLOOR: the deck's face, all along its front
     wall(PY(ST7.FRONT), { fl: 0, draw: false, rad: 2 });
     // THE PUMP: its spiral's outer edge from the deck's face round the right and the bottom (its base takes the rest), and the
@@ -2298,10 +2311,9 @@ const SIM = (function () {
   // takes a ball shot up into it. The deck's drain (the gap between its flippers, over the airlock's roof) and the low corner of
   // its lip either side of the pump all come out of the airlock's hatch; the vent comes up through the way-in lid into the left inlane
   if (STATION) { const y0 = ROOMS[6].y0, [ax, ay, ar] = ST7.airlock, AOUT = [ax - 6, ay + ar + 22, -70, 240, 0], st = (x, ly, cap, sink, fl, out, name) => SAUCERS.push({ x, y: y0 + ly, cap, kick: [0, 0], kind: 'st7', name, sink, room: 6, noTank: true, noHood: true, fl, out: [out[0], y0 + out[1], out[2], out[3], out[4]] });
-    st(305, 368, 18, true, 1, AOUT, 'deck drain');
-    st(237, 427, 16, true, 1, AOUT, 'deck corner');
-    st(79, 416, 16, true, 1, AOUT, 'deck left corner');
-    st(384, 356, 16, true, 1, AOUT, 'deck right corner');      // (under the right deck flipper's bat the lip leaves less than a ball: there the lip drains too)
+    // (VP23 DECK.md: the three corner holes are gone; the inlanes and tails fence the deck, so the drain between its flippers is
+    // its one way off. The ball drops off the lip into the airlock's drum and out of its door: render3d ST7B.ballAt)
+    st(ST7.drain[0], ST7.drain[1], ST7.drain[2], true, 1, AOUT, 'deck drain');
     st(ST7.vent[0], ST7.vent[1], 14, true, 0, [ST7.wayIn[0], ST7.wayIn[1], 45, 140, 0], 'vent');
     st(ax, ay + ar + 8, 15, false, 0, AOUT, 'airlock hatch'); }
   // Each is a cup that faces down: it takes a ball shot up into it, and the
@@ -5903,6 +5915,8 @@ const SIM = (function () {
     // (pass 5: in the capsule's window, on the cabin floor, the dish's slope pulls the ball down into it: k times the
     // table's own pull for each unit of slope)
     if (DIP && w.fl === 0) { const ly = w.y - ROOMS[5].y0; if (ly > 0 && ly < 1000 && DIP.inside(w.x, ly)) { const gd = DIP.grad(w.x, ly), ak = K.G * gk * weight(w) * DIP.k * DT; w.vx += ak * gd[0]; w.vy += ak * gd[1]; } }
+    // (VP23 DECK.md: on the station's deck, the bank's slope pulls the ball down it, toward the right flipper's inlane)
+    if (STATION && w.fl === 1 && w.room === 6) { const g = ST7.bankG(w.x, w.y - ROOMS[6].y0); if (g) { const ak = K.G * gk * weight(w) * ST7.bankK * DT; w.vx -= ak * g[0]; w.vy -= ak * g[1]; } }
     const a = 1 - K.AIR * DT; w.vx *= a; w.vy *= a;
     const sp = Math.hypot(w.vx, w.vy);
     if (sp > K.VMAX) { w.vx *= K.VMAX / sp; w.vy *= K.VMAX / sp; }

@@ -11298,7 +11298,7 @@ function* createGen(o, CS) {
   // painted job, as rooms 0-5. On the deck (h DZ, its own plate over the painting) the same shadow painted into a decal lying
   // on the deck. ?shjobs=0 leaves every painted contact shadow off (the harness's "off", for the feet detector)
   function feetSegs(room) {
-    const DZ = SIM.ST7 ? SIM.ST7.DZ : -99, F = [], D = [], v = new Vector3(), Ss = [0, DZ], skip = /^(station deck$|finale|escape pod|sunrise|ending|deck contact)/;
+    const DZ = SIM.ST7 ? SIM.ST7.DZ : -99, F = [], D = [], v = new Vector3(), Ss = [0, DZ], skip = /^(station deck( bank)?$|deck hazard plate|finale|escape pod|sunrise|ending|deck contact)/;
     scene.updateMatrixWorld(true);
     scene.traverse((o) => { if (!o.isMesh || o.isInstancedMesh || o === ball) return; for (let q = o; q; q = q.parent) if (!q.visible) return;
       const ms = Array.isArray(o.material) ? o.material : [o.material]; if (!ms.every((m) => m && (m.isMeshStandardMaterial || m.isMeshLambertMaterial) && !(m.transparent && m.opacity < 0.6))) return;
@@ -11551,6 +11551,10 @@ function* createGen(o, CS) {
     DB.instanceMatrix.needsUpdate = true; if (DB.instanceColor) DB.instanceColor.needsUpdate = true;
   }
   function st7Update(w, S, t, nx) {
+    // (VP23 DECK.md) the airlock's door: shut; it swings open for a ball about to leave the drum, and for one coming at it
+    if (ST7B.door && ST7B.drumBusy) { const dd = Math.min(0.05, Math.max(0, t - (ST7B.doorT == null ? t : ST7B.doorT))); ST7B.doorT = t;
+      const open = [w].concat(w.mb || []).some((b) => b && ST7B.drumBusy(b, w.t)); ST7B.doorF = Math.max(0, Math.min(1, ST7B.doorF + (open ? 1 : -1) * dd / 0.16));
+      ST7B.door.rotation.y = -Math.PI + (Math.PI - 1.9) * ST7B.doorF; }
     const E = S.aboardT >= 0 ? w.t - S.aboardT : -1, F = S.boardT != null && S.boardT >= 0 ? w.t - S.boardT : -1, dk = F >= SIM.S7K.FIN.dark;      // (pass H: F from the ball's entry; dk, the windows dark)
     // (pass C, note 6) the badges as lamps under glass (the game's own means: the face's brightness, its halo). Unlit: dim, a slow
     // light sweeps across all six every 4 s, and a badge whose shot is lit now blinks with that shot's arrow. Earned: a flash
@@ -12253,13 +12257,19 @@ function* createGen(o, CS) {
       gbm((g) => { const P = FS.map((p, i) => { const a = FS[Math.max(0, i - 1)], b = FS[Math.min(FS.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [p[0] - (b[1] - a[1]) / l * 1.45, Y(p[1] + (b[0] - a[0]) / l * 1.45), DZ - 12.9]; }); tube3(g, P, 0.42, 8, { dome: true }); }, MS.gold, 'deck fascia seam');      // (on the faired lip)
       { const i0 = FSF.findIndex(([x, ly], i) => i > 5 && x >= 232 && ly < 446), RP = fair3(FSF.slice(i0).filter(([x]) => x < gLt[0] - 2).concat([[gLt[0], gLt[1]]]).map(([x, ly]) => [x, ly, 0]), 1, 12, 0.3).map(([x, ly]) => [x, ly]);
         const Ls = [0]; for (let i = 1; i < RP.length; i++) Ls.push(Ls[i - 1] + Math.hypot(RP[i][0] - RP[i - 1][0], RP[i][1] - RP[i - 1][1])); const LT = Ls[Ls.length - 1], np = Math.round(LT / 13);
-        const atS = (s) => { let j = 1; while (j < RP.length - 1 && Ls[j] < s) j++; const u = (s - Ls[j - 1]) / ((Ls[j] - Ls[j - 1]) || 1); return [RP[j - 1][0] + (RP[j][0] - RP[j - 1][0]) * u, RP[j - 1][1] + (RP[j][1] - RP[j - 1][1]) * u]; };
         const HR = DZ + 11.5, MR = DZ + 7.1, steelG = std({ color: 0x8E98A6, roughness: 0.35, metalness: 0.7 });
-        for (const [h, r, part] of [[HR, 0.95, 'deck railing handrail'], [MR, 0.62, 'deck railing mid-rail']]) gbm((g) => tube3(g, RP.map(([x, ly]) => [x, Y(ly), h]), r, 12, { dome: true }), MS.chrome, part);
-        ST7B.post = (x, ly, end) => { at(add(new CylinderGeometry(end ? 1.0 : 0.7, end ? 1.0 : 0.7, HR - DZ + (end ? 1.2 : 0), 16), MS.chrome, 'deck railing post'), x, (DZ + HR + (end ? 1.2 : 0)) / 2, ly);
-          at(add(new CylinderGeometry(end ? 1.9 : 1.4, end ? 2.2 : 1.7, 0.9, 24), steelG, 'deck railing flange'), x, DZ + 0.45, ly);
-          if (end) at(add(new SphereGeometry(1.3, 24, 16), MS.gold, 'deck railing cap'), x, HR + 1.5, ly); };
-        for (let k = 0; k <= np; k++) { const [x, ly] = atS(k * LT / np); ST7B.post(x, ly, k === 0 || k === np); } }
+        // (VP23 DECK.md: dz lifts a post onto the bank or a kerb)
+        ST7B.post = (x, ly, end, dz = 0) => { at(add(new CylinderGeometry(end ? 1.0 : 0.7, end ? 1.0 : 0.7, HR - DZ + (end ? 1.2 : 0), 16), MS.chrome, 'deck railing post'), x, dz + (DZ + HR + (end ? 1.2 : 0)) / 2, ly);
+          at(add(new CylinderGeometry(end ? 1.9 : 1.4, end ? 2.2 : 1.7, 0.9, 24), steelG, 'deck railing flange'), x, dz + DZ + 0.45, ly);
+          if (end) at(add(new SphereGeometry(1.3, 24, 16), MS.gold, 'deck railing cap'), x, dz + HR + 1.5, ly); };
+        // ST7B.railing(P, lift): the railing along P ([x, ly]), its handrail and mid-rail and posts each lifted lift(x, ly)
+        ST7B.railing = (P, lift = () => 0) => { const Ls = [0]; for (let i = 1; i < P.length; i++) Ls.push(Ls[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); const LT = Ls[Ls.length - 1], np = Math.max(1, Math.round(LT / 13));
+          const atS = (s) => { let j = 1; while (j < P.length - 1 && Ls[j] < s) j++; const u = (s - Ls[j - 1]) / ((Ls[j] - Ls[j - 1]) || 1); return [P[j - 1][0] + (P[j][0] - P[j - 1][0]) * u, P[j - 1][1] + (P[j][1] - P[j - 1][1]) * u]; };
+          const nf = Math.max(2, Math.round(LT / 3)), F = Array.from({ length: nf + 1 }, (_, i) => atS(i * LT / nf));
+          for (const [h, r, part] of [[HR, 0.95, 'deck railing handrail'], [MR, 0.62, 'deck railing mid-rail']]) gbm((g) => tube3(g, F.map(([x, ly]) => [x, Y(ly), h + lift(x, ly)]), r, 12, { dome: true }), MS.chrome, part);
+          for (let k = 0; k <= np; k++) { const [x, ly] = atS(k * LT / np); ST7B.post(x, ly, k === 0 || k === np, lift(x, ly)); } };
+        // (VP23 DECK.md: the lip's railing opens over the drain, between the tails' feet, so the ball drops off the lip into the drum)
+        ST7B.railing(RP.filter(([x]) => x < ST.tail.L[2][0] - 3)); ST7B.railing(RP.filter(([x]) => x > ST.tail.R[2][0] + 3)); }
       { const F = ST.FRONT, Ls = [0]; for (let i = 1; i < F.length; i++) Ls.push(Ls[i - 1] + Math.hypot(F[i][0] - F[i - 1][0], F[i][1] - F[i - 1][1]));
         const lm = MS.lamp(new Color('#FFC45A').multiplyScalar(1.15));
         for (let sv = 17, j = 0; sv < Ls[Ls.length - 1] - 8; sv += 34) { while (j < F.length - 2 && Ls[j + 1] < sv) j++; const a = F[j], b = F[j + 1], u = (sv - Ls[j]) / ((Ls[j + 1] - Ls[j]) || 1), tl = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -12359,22 +12369,85 @@ function* createGen(o, CS) {
       const nd = new Group(); nd.position.set(WX(gx), 1.9, WZ(Y(gy))); scene.add(nd); const nm = new Mesh(new BoxGeometry(1.4, 0.5, 11), new MeshBasicMaterial({ color: 0xFF7A3A, toneMapped: false })); nm.position.z = -4.5; nd.add(nm); ST7B.needle = nd;
       at(add(new CylinderGeometry(1.8, 1.8, 1, 12), MS.chrome, 'gauge hub'), gx, 2.2, gy); at(add(flat(new CircleGeometry(1, 16).scale(4, 1.6, 1)), new MeshBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.35, toneMapped: false }), 'gauge glint'), gx - 6, 2.4, gy - 7); }
     // (e) a lamp strip up the deck's right cobalt stripe: the docking's four steps (DOCK lit, CAPTURE, HARD DOCK, ABOARD), chrome cups
-    ST7B.deckL = [[384, 299], [386, 273], [387.5, 247], [388.5, 221]].map(([x, ly]) => { const lm = new MeshBasicMaterial({ color: 0x14244A, toneMapped: false }); at(add(flat(new TorusGeometry(4.2, 1.0, 6, 20)), MS.chrome, 'deck lamp rim'), x, DZ + 0.4, ly); at(add(flat(new CircleGeometry(3.6, 18)), lm, 'deck lamp'), x, DZ + 0.45, ly); return lm; });
+    ST7B.deckL = [[384, 299], [386, 273], [387.5, 247], [388.5, 221]].map(([x, ly]) => { const lm = new MeshBasicMaterial({ color: 0x14244A, toneMapped: false }); at(add(flat(new TorusGeometry(4.2, 1.0, 6, 20)), MS.chrome, 'deck lamp rim'), x, DZ + 0.4 + ST.bankH(x, ly), ly); at(add(flat(new CircleGeometry(3.6, 18)), lm, 'deck lamp'), x, DZ + 0.45 + ST.bankH(x, ly), ly); return lm; });
     // THE AIRLOCK under the deck's lip: white enamel, grey rings, its hatch toward the flippers lit green round its rim
     { const [ax, ay, ar] = ST.airlock, ah = 40; at(add(new CylinderGeometry(ar, ar, ah, 48), MS.emerald, 'airlock'), ax, ah / 2, ay);      // (pass B2: a short drum, 40 high)      // (Stage B, note 10: emerald, chrome, its seal lamps)
       for (const z of [8, 31]) at(add(new CylinderGeometry(ar + 0.9, ar + 0.9, 6, 48), MS.enamel, 'airlock band'), ax, z, ay);      // (pass B2: a drum, white bands, a white cap)
       at(add(new LatheGeometry([[0.01, 0], [ar + 1, 0], [ar + 1, 2], [ar - 2, 3.5], [0.01, 3.5]].map(([r, h]) => new Vector2(r, h)), 48), MS.emerald, 'airlock cap'), ax, ah, ay);
-      at(add(new CylinderGeometry(10, 11, 4, 32), MS.enamel, 'airlock hub'), ax, ah + 5, ay); at(add(new TorusGeometry(ar - 3, 1.4, 8, 48).rotateX(Math.PI / 2), MS.chrome, 'airlock lid ring'), ax, ah + 3.6, ay);
+      // (VP23 DECK.md: the drum takes the deck's drain in at its top: an open mouth there, chrome-rimmed, dark inside)
+      at(add(new CircleGeometry(17, 40).rotateX(-Math.PI / 2), MS.dark, 'airlock top mouth'), ax, ah + 3.56, ay); at(add(new TorusGeometry(17.6, 1.5, 10, 48).rotateX(Math.PI / 2), MS.chrome, 'airlock top rim'), ax, ah + 3.9, ay); at(add(new TorusGeometry(ar - 3, 1.4, 8, 48).rotateX(Math.PI / 2), MS.chrome, 'airlock lid ring'), ax, ah + 3.6, ay);
       { const LM = [MS.lamp(0xFFB238), MS.red, MS.green], n = 14, geo = new SphereGeometry(2.4, 12, 8);
         for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2, L = LM.map((mt) => { const m = add(geo, mt, 'airlock seal'); m.position.set(WX(ax + (ar + 1.2) * Math.cos(a)), ah + 2.5, WZ(Y(ay + (ar + 1.2) * Math.sin(a)))); m.visible = false; return m; }); ST7B.seals.push(L); } }
       { const hz = 17, fy = ay + ar + 0.6; const mo = add(new CircleGeometry(13, 40), MS.dark, 'airlock mouth'); mo.position.set(WX(ax), hz, WZ(Y(fy + 0.4)));
         const fr = add(new TorusGeometry(14.5, 2.4, 12, 48), MS.chrome, 'airlock hatch frame'); fr.position.set(WX(ax), hz, WZ(Y(fy + 0.8)));
         for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; add(new SphereGeometry(1.1, 8, 6), MS.grey, 'hatch bolt').position.set(WX(ax + 14.5 * Math.cos(a)), hz + 14.5 * Math.sin(a), WZ(Y(fy + 2.6))); }
         const door = new Group(); door.position.set(WX(ax + 15.5), hz, WZ(Y(fy + 1))); door.rotation.y = -1.9; scene.add(door);
-        const dd = new Mesh(new CylinderGeometry(13, 13, 2.6, 40).rotateX(Math.PI / 2), MS.enamel); dd.position.x = 13; dd.userData.organic = true; door.add(dd);
-        const wh = new Mesh(new TorusGeometry(7, 1.2, 8, 32), MS.chrome); wh.position.set(13, 0, 1.8); wh.userData.organic = true; door.add(wh);
-        for (const a of [0, Math.PI / 2]) { const sp = new Mesh(new BoxGeometry(14, 1.4, 1.2), MS.chrome); sp.position.set(13, 0, 1.8); sp.rotation.z = a; sp.userData.organic = true; door.add(sp); } }
+        const dd = new Mesh(new CylinderGeometry(15, 15, 2.6, 40).rotateX(Math.PI / 2), MS.enamel); dd.position.x = 15.5; dd.userData.organic = true; door.add(dd);
+        const wh = new Mesh(new TorusGeometry(7, 1.2, 8, 32), MS.chrome); wh.position.set(15.5, 0, -1.8); wh.userData.organic = true; door.add(wh);
+        for (const a of [0, Math.PI / 2]) { const sp = new Mesh(new BoxGeometry(14, 1.4, 1.2), MS.chrome); sp.position.set(15.5, 0, -1.8); sp.rotation.z = a; sp.userData.organic = true; door.add(sp); }
+        // (VP23 DECK.md: the door shut over the hatch (rotation -PI), swung out to -1.9 open; st7Update drives it: ST7B.doorF)
+        ST7B.door = door; door.rotation.y = -Math.PI; ST7B.doorF = 0; }
       const hr = new Mesh(new TorusGeometry(16, 1.6, 8, 32), MS.lamp(0x46E08A)); hr.scale.set(1, 1.1, 1); at(hr, ax, 17, ay + ar + 2); hr.userData.organic = true; scene.add(hr); }
+    // ======== (VP23 DECK.md, 2026-12-17) THE DECK RESHAPED: its only way off is between its flippers ========
+    // Each flipper's INLANE: a white enamel kerb, 4 wide, with the lip's railing on it (chrome on posts); the TAILS under the bats
+    // a lower kerb. LEFT, behind the inlane: the deck fenced, a yellow and black hazard plate over it and a small machine on it.
+    // RIGHT: THE BANK, the deck's own plating (its art, its uv) rising off the deck to BH at the gangway (play.js ST7.bankH).
+    { const kerb = (P, top, part, mat = MS.enamel, hw = 2) => gbm((g) => { const N = P.length, side = [[], []];
+        P.forEach((p, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l];
+          side[0].push([p[0] + n[0] * hw, p[1] + n[1] * hw, n]); side[1].push([p[0] - n[0] * hw, p[1] - n[1] * hw, n]); });
+        const v = (q, z, nx, ny, nz) => g.v(WX(q[0]), z, WZ(Y(q[1])), nx, ny, nz);
+        for (let i = 1; i < N; i++) { const a0 = side[0][i - 1], b0 = side[0][i], a1 = side[1][i - 1], b1 = side[1][i], ta = top(P[i - 1][0], P[i - 1][1]), tb = top(P[i][0], P[i][1]);
+          g.quad(v(a0, DZ, a0[2][0], 0, a0[2][1]), v(b0, DZ, b0[2][0], 0, b0[2][1]), v(b0, tb, b0[2][0], 0, b0[2][1]), v(a0, ta, a0[2][0], 0, a0[2][1]));
+          g.quad(v(b1, DZ, -b1[2][0], 0, -b1[2][1]), v(a1, DZ, -a1[2][0], 0, -a1[2][1]), v(a1, ta, -a1[2][0], 0, -a1[2][1]), v(b1, tb, -b1[2][0], 0, -b1[2][1]));
+          g.quad(v(a0, ta, 0, 1, 0), v(b0, tb, 0, 1, 0), v(b1, tb, 0, 1, 0), v(a1, ta, 0, 1, 0)); }
+        for (const [i, sg] of [[0, -1], [N - 1, 1]]) { const a = side[0][i], b = side[1][i], t = top(P[i][0], P[i][1]), d = P[Math.min(N - 1, i + 1)], c = P[Math.max(0, i - 1)], l = Math.hypot(d[0] - c[0], d[1] - c[1]) || 1, tx = sg * (d[0] - c[0]) / l, ty = sg * (d[1] - c[1]) / l;
+          g.quad(v(b, DZ, tx, 0, ty), v(a, DZ, tx, 0, ty), v(a, t, tx, 0, ty), v(b, t, tx, 0, ty)); } }, mat, part);
+      const fine = (P, st = 3) => { const o = []; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / st)); for (let k = i === 1 ? 0 : 1; k <= n; k++) o.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); } return o; };
+      const bh = (x, ly) => ST.bankH(x, ly - 2.5);      // (the bank's height on the inlane's own side of the rail)
+      for (const k of ['L', 'R']) { const P = fine(ST.inlane[k]), Pd = P.filter(([x]) => (k === 'L' ? x < 213 : x > 387));      // (drawn short of the pivot: the raised bat clears it)
+        kerb(Pd, (x, ly) => DZ + 4 + bh(x, ly), 'inlane kerb'); ST7B.railing(Pd, bh);
+        kerb(fine(ST.tail[k]), () => DZ + 5, 'flipper tail'); }
+      // the left's fenced ground: a hazard plate from the inlane and the tail to the lip, the pump's rim and the chute's block
+      const FR = ST.FRONT.filter(([x]) => x < ST.tail.L[2][0]).reverse(), HZP = [ST.inlane.L[0], ST.inlane.L[1], ...ST.tail.L, ...FR, [40, 348], [72.6, 348], [74.8, 311.8], [76.5, 292]];
+      const hz = cv(128, 128, (g) => { g.fillStyle = '#E2AE22'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#1B1C20';
+        for (let k = -2; k < 4; k++) { g.beginPath(); g.moveTo(k * 64, 128); g.lineTo(k * 64 + 32, 128); g.lineTo(k * 64 + 160, 0); g.lineTo(k * 64 + 128, 0); g.closePath(); g.fill(); } }); hz.wrapS = hz.wrapT = RepeatWrapping;
+      gbm((g) => filletPrism(g, W(HZP), DZ, DZ + 0.25, 0.1, { steps: 1, uvBox: [0, y0, 26, 26] }), std({ map: hz, roughness: 0.62, metalness: 0.05 }), 'deck hazard plate');
+      // THE MACHINE on it (the station's art: matte white, grey, cobalt, amber lamps), in the fenced ground's open corner in front
+      // of the left flipper's tail, where the pump's crown does not hide it: a coolant tank on two cradles, a pump housing piped
+      // to it, a vent stack; 13 high at most, so it hides none of the flipper
+      { const mz = DZ + 0.25, Wm = MS.white, cx = 232, cy = 401;
+        gbm((g) => filletPrism(g, W([[211, 389], [253, 389], [251, 413], [213, 413]]), mz, mz + 2.5, 1.2, { steps: 2 }), MS.grey, 'machine plinth');
+        at(add(new CylinderGeometry(4.6, 4.6, 18, 28).rotateZ(Math.PI / 2), Wm, 'machine tank'), cx - 7, mz + 2.5 + 5.6, cy - 4);
+        for (const sg of [-1, 1]) at(add(new SphereGeometry(4.6, 24, 12).scale(0.45, 1, 1), MS.cobalt, 'machine tank cap'), cx - 7 + sg * 9, mz + 2.5 + 5.6, cy - 4);
+        for (const dx of [-5, 5]) at(add(new BoxGeometry(3, 3, 10), MS.cobalt, 'machine cradle'), cx - 7 + dx, mz + 2.5 + 1.5, cy - 4);
+        at(add(new BoxGeometry(11, 9, 10), MS.cobalt, 'machine housing'), cx + 12, mz + 2.5 + 4.5, cy + 3);
+        at(add(new BoxGeometry(12, 1.4, 11), Wm, 'machine housing cap'), cx + 12, mz + 2.5 + 9.7, cy + 3);
+        gbm((g) => tube3(g, [[cx + 2, Y(cy - 4), mz + 9], [cx + 5, Y(cy - 3), mz + 11.6], [cx + 9, Y(cy), mz + 11.8], [cx + 11, Y(cy + 1), mz + 10.5]], 1.2, 10, { caps: true }), MS.chrome, 'machine pipe');
+        gbm((g) => tube3(g, [[cx + 2, Y(cy - 1), mz + 6], [cx + 4, Y(cy + 2), mz + 5], [cx + 6.5, Y(cy + 4), mz + 5]], 0.9, 10, { caps: true }), MS.grey, 'machine pipe');
+        at(add(new CylinderGeometry(2.4, 2.8, 8, 20), MS.grey, 'machine vent'), cx - 14, mz + 2.5 + 4, cy + 7); at(add(new CylinderGeometry(1.7, 1.7, 0.3, 20), MS.dark, 'machine vent mouth'), cx - 14, mz + 10.7, cy + 7);
+        const lmA = MS.lamp(new Color('#FFB238')); for (const k of [-1, 0, 1]) at(add(new SphereGeometry(1.1, 12, 8), lmA, 'machine lamp'), cx + 12 + k * 3.2, mz + 2.5 + 5, cy + 8.1); }
+      // THE BANK: a grid over the corner above the right inlane, at the deck's height plus ST.bankH, the deck's own map
+      { const NX = 48, NY = 24, x0 = 366, x1 = 560, lowY = (x) => (x <= ST.inlane.R[1][0] ? ST.inlane.R[1][1] : x <= ST.inlane.R[0][0] ? ST.inlane.R[1][1] + (ST.inlane.R[0][1] - ST.inlane.R[1][1]) * (x - ST.inlane.R[1][0]) / (ST.inlane.R[0][0] - ST.inlane.R[1][0]) : ST.frontY(x));
+        const top = 220, uvb = [40, y0, 520, 411];
+        gbm((g) => { const idx = []; for (let j = 0; j <= NY; j++) { idx.push([]); for (let i = 0; i <= NX; i++) { const x = x0 + (x1 - x0) * i / NX, ly = top + (lowY(x) - top) * j / NY, hgt = ST.bankH(x, ly), gx = (ST.bankH(x + 1, ly) - ST.bankH(x - 1, ly)) / 2, gy = (ST.bankH(x, ly + 1) - ST.bankH(x, ly - 1)) / 2, nl = Math.hypot(gx, gy, 1);
+            idx[j].push(g.v(WX(x), DZ + hgt + 0.02, WZ(Y(ly)), -gx / nl, 1 / nl, -gy / nl, (x - uvb[0]) / uvb[2], 1 - (Y(ly) - uvb[1]) / uvb[3])); } }
+          for (let j = 1; j <= NY; j++) for (let i = 1; i <= NX; i++) g.quad(idx[j - 1][i - 1], idx[j][i - 1], idx[j][i], idx[j - 1][i]); }, MS.deck, 'station deck bank'); }
+      // THE DRAIN, drawn (draw only: the physics holds the ball at the drain, play.js 'deck drain', then lets it out at the airlock's
+      // door): off the lip between the flippers, down into the drum's top mouth, out of sight; and out of the door when let go.
+      // ST7B.ballAt(b, t): [x, Y, h, the floor under it, hidden] for a ball the room draws its own way, or null. On the bank too.
+      { const [ax, ay, ar] = ST.airlock, RB = SIM.K.R, KF = [[0, 303, 374, DZ + RB], [0.1, 306, 388, DZ + RB - 1], [0.2, 309, 398, DZ + RB - 9], [0.28, 311, 406, DZ + RB - 19], [0.36, 312, 411, DZ + RB - 37], [0.45, 312, 414, DZ + RB - 55]];
+        const drumHole = (i) => i != null && i >= 0 && SIM.SAUCERS[i] && /^(deck drain|airlock hatch)$/.test(SIM.SAUCERS[i].name);
+        ST7B.drumBusy = (b, t) => b.room === 6 && ((b.hold >= 0 && drumHole(b.hold) && (b.holdT || 0) > 0.78) || (b.hold < 0 && drumHole(b.relS) && t - b.relST < 0.35) || (b.hold < 0 && b.rail < 0 && b.fl === 0 && b.vy < -20 && Math.hypot(b.x - ax, b.y - y0 - ay - ar - 8) < 80));
+        ST7B.ballAt = (b, t) => { if (b.room !== 6) return null;
+          if (b.hold >= 0) { const s = SIM.SAUCERS[b.hold]; if (!s) return null;
+            if (s.name === 'deck drain') { const ht = Math.min(b.holdT || 0, 0.45); let k = 1; while (k < KF.length - 1 && KF[k][0] < ht) k++; const A = KF[k - 1], B = KF[k], u = Math.max(0, Math.min(1, (ht - A[0]) / (B[0] - A[0])));
+              return [A[1] + (B[1] - A[1]) * u, y0 + A[2] + (B[2] - A[2]) * u, A[3] + (B[3] - A[3]) * u, ht < 0.1 ? DZ : 0, ht > 0.3]; }
+            if (s.name === 'airlock hatch') { const u = Math.min(1, (b.holdT || 0) / 0.15); return [ax, y0 + ay + ar + 8 - 30 * u, RB, 0, u > 0.6]; }
+            return null; }
+          if (b.rail >= 0) return null;
+          if (b.fl === 0 && drumHole(b.relS) && t - b.relST < 0.12) { const u = (t - b.relST) / 0.12, sx = ax, sy = y0 + ay + ar - 4; return [sx + (b.x - sx) * u, sy + (b.y - sy) * u, RB, 0, false]; }
+          if (b.fl === 1) { const hb = ST.bankH(b.x, b.y - y0); if (hb > 0) return [b.x, b.y, DZ + hb + RB, DZ + hb, false]; }
+          return null; }; } }
     // THE GANGWAY: one cobalt sweep from its flared mouth up the right side, chrome rails, its sides navy down to the floor
     // (pass F, notes 1 and 2) its walls 7 high all the way up (no drop into the lip); the rails built here as ONE line: down the left
     // wall, round the mouth (ST7B.mouthU) and up the right; each rail's top end in a capped post at the deck's edge (the left one the
@@ -12386,10 +12459,10 @@ function* createGen(o, CS) {
     // crosses the lip; each rail ends in a capped post there; the fascia turns the corner at the left edge and runs down the ramp's
     // side; the strip to the wall is filled up to the lip's line at the bed's height
     { const N0 = ST.GW.length, uvb = [40, y0, 520, 411], G = ST.GW, tg = (() => { const a = G[N0 - 3], b = G[N0 - 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; })();
-      const GX = G.map(([x, ly], i) => [x, ly, ST.GZ[i] + 0.4 * Math.max(0, 1 - i / (N0 - 6))]).concat([3, 6, 9].map((d) => [G[N0 - 1][0] + tg[0] * d, G[N0 - 1][1] + tg[1] * d, DZ])), N = GX.length;
+      const GX = G.map(([x, ly], i) => [x, ly, ST.GZ[i] + 0.4 * Math.max(0, 1 - i / (N0 - 6))]).concat([3, 6, 9].map((d) => [G[N0 - 1][0] + tg[0] * d, G[N0 - 1][1] + tg[1] * d, DZ + ST.BH])), N = GX.length;
       const edgeY = (x) => { for (let i = 1; i < FSF.length; i++) if (FSF[i][0] >= x && FSF[i - 1][0] <= x) { const a = FSF[i - 1], b = FSF[i]; return a[1] + (b[1] - a[1]) * (x - a[0]) / ((b[0] - a[0]) || 1); } return ST.frontY(x); };      // (the deck's drawn edge, FSF)
       // (the owner, 12-16: the ramp ends where the ledge begins: its bed clipped to the lip's line, level with the deck there; nothing of it on the deck)
-      const { L: gL, R: gR } = sweepCh(GX, 25, 0, gwMat, MS.face, 'gangway', true, null, uvb, (p) => { const f = edgeY(p[0]) - 0.5; if (p[1] - y0 < f) { p[1] = y0 + f; p[2] = DZ - 0.012; } });      // (the dotted bed ends on the deck's drawn edge, tucked 0.5 under its plating: the deck covers it, it covers the deck's face)
+      const { L: gL, R: gR } = sweepCh(GX, 25, 0, gwMat, MS.face, 'gangway', true, null, uvb, (p) => { const f = edgeY(p[0]) - 0.5; if (p[1] - y0 < f) { p[1] = y0 + f; p[2] = DZ + ST.BH - 0.012; } });      // (the dotted bed ends on the deck's drawn edge, tucked 0.5 under its plating: the deck covers it, it covers the deck's face)
       // where each edge crosses the lip (world [x, Y, z]), and its index
       const cross = (E) => { const c = E.findIndex((p) => p[1] - y0 <= edgeY(p[0]) - 0.5 + 1e-6); const a = E[c - 1], b = E[c], fa = a[1] - y0 - edgeY(a[0]), fb = b[1] - y0 - edgeY(b[0]), u = fa / (fa - fb); return { c, p: a.map((v, j) => v + (b[j] - v) * u) }; };
       const XL = cross(gL), XR = cross(gR), eL = gL.slice(0, XL.c).concat([XL.p]), eR = gR.slice(0, XR.c).concat([XR.p]);
@@ -12401,9 +12474,9 @@ function* createGen(o, CS) {
       mouthWall(U.slice(1, -1), 2.4, MS.face, 'mouth side');
       const up7 = (E) => E.map((p) => [p[0], p[1], p[2] + 7]);
       gbm((g) => tube3(g, fair(up7(eL).reverse().concat(W3(U).slice(1, -1), up7(eR))), 1.7, 12, { dome: true }), MS.chrome, 'gangway rail');
-      ST7B.post(XR.p[0], XR.p[1] - y0, true);      // (the left rail ends in the railing's own end post)
+      ST7B.post(XR.p[0], XR.p[1] - y0, true, ST.BH);      // (the left rail ends in the railing's own end post) (VP23: on the bank, BH up)
       // the fascia turned round the opening's left corner, down the ramp's side for 20
-      { const P = [[XL.p[0], XL.p[1] - y0]]; for (let i = XL.c - 1; i >= 0 && Math.hypot(gL[i][0] - P[0][0], gL[i][1] - y0 - P[0][1]) < 20; i--) P.push([gL[i][0], gL[i][1] - y0]); if (P.length > 1) ST7B.sweepProf(P, ST7B.FPROF, ST7B.fasM, 'deck fascia return'); }
+      { const P = [[XL.p[0], XL.p[1] - y0]]; for (let i = XL.c - 1; i >= 0 && Math.hypot(gL[i][0] - P[0][0], gL[i][1] - y0 - P[0][1]) < 20; i--) P.push([gL[i][0], gL[i][1] - y0]); if (P.length > 1) ST7B.sweepProf(P, ST7B.FPROF.map(([o, z, a, b]) => [o, z + ST.BH, a, b]), ST7B.fasM, 'deck fascia return'); }
       // the strip right of it, where it is narrower than a ball (the physics' wall across closes it): filled at the bed's height up
       // to the lip's line
       { const k0 = gR.findIndex((p) => 560 - p[0] < 48); if (k0 > 0) gbm((g) => { const uv = (x, yy) => [(x - uvb[0]) / uvb[2], 1 - (yy - uvb[1]) / uvb[3]], cl = (x, yy) => Math.max(yy, y0 + ST.frontY(x)), v = (x, yy, z, nx, ny, nz) => g.v(WX(x), z, WZ(cl(x, yy)), nx, ny, nz, ...uv(x, cl(x, yy)));
@@ -13536,6 +13609,7 @@ function* createGen(o, CS) {
       // (junction-organic, tanks/capsule: the ball past the diverter drawn up the red channel, into the manway and under the
       // capsule's floor to where the capsule's own drawing takes it; draw only)
       if (JUNC5 && w.rail >= 0 && w.rail === SIM.RAMP_T.id) { const q = JUNC5.ball(w.rs_); if (q) { bx = q.x; by = q.y; h = q.h; ballFall.h = h; under = !!q.sink; } }
+      if (SIM.STATION && ST7B.ballAt) { const q = ST7B.ballAt(w, w.t); if (q) { bx = q[0]; by = q[1]; h = q[2]; floorH = q[3]; ballFall.h = h; under = !!q[4]; } }      // (VP23 DECK.md)
       ball.position.set(WX(bx), h, WZ(by));
       const blobH = ENGm && w.room === 3 && floorH > 0 && floorH < deckOf(3) ? 0 : floorH;
       const up = Math.max(0, h - R - blobH), sz = 30 + up * 0.35;
@@ -13569,7 +13643,7 @@ function* createGen(o, CS) {
     // (build 3) THE DOCKING's other balls: each at its own place and height (on the station's deck, on a rail, on the floor)
     if (SIM.STATION) { const B = w.mb || [];
       while (ST7B.balls.length < B.length) { const m = new Mesh(ball.geometry, ball.material); scene.add(m); ST7B.balls.push(m); }
-      ST7B.balls.forEach((m, k) => { const b = B[k]; m.visible = !!b && w.phase === 'play'; if (!b) return; const hb = b.rail >= 0 ? (b.z || 0) + R : (b.room === 6 && b.fl === 1 ? SIM.ST7.DZ : 0) + R; m.position.set(WX(b.x), hb, WZ(b.y)); }); }
+      ST7B.balls.forEach((m, k) => { const b = B[k]; m.visible = !!b && w.phase === 'play'; if (!b) return; const hb = b.rail >= 0 ? (b.z || 0) + R : (b.room === 6 && b.fl === 1 ? SIM.ST7.DZ : 0) + R, q = ST7B.ballAt && ST7B.ballAt(b, w.t); if (q) m.position.set(WX(q[0]), q[2], WZ(q[1])); else m.position.set(WX(b.x), hb, WZ(b.y)); }); }
     // ---- flippers: the live ones a touch brighter ----
     for (let i = 0; i < flippers.length; i++) { const f = flippers[i]; f.g.rotation.y = -w.fa[i]; f.blob.rotation.y = -w.fa[i]; f.bodyMat.emissiveIntensity = w.fn[i] ? 0.08 : 0; }
     // ---- the gym's targets glow while they are the next shot (breathing with its chevrons): the plates while a plate is
