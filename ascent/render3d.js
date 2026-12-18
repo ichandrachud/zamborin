@@ -11343,6 +11343,34 @@ function* createGen(o, CS) {
   // and for each building: its parts hidden at its blast (a part spanning two buildings drawn as clipped copies from the entry),
   // its wreck shown (scorched slabs, bent struts on the same footprint), embers and a thin smoke column that keeps going.
   const FIN7 = { built: false };
+  // (2026-12-18, ROOM 7'S DRAW CALLS: the main pass drew ~1,630 meshes, 538 of them the helix's lamps. The station's static small
+  // parts named in MERGE7 become one mesh a material (and a shadow answer), each shape baked where it stands. Never merged: what
+  // the finale wrecks (FIN7.used, FIN7.span), what moves or the rules relight (not named), anything see-through, a mirrored part.
+  // A single material draws a geometry whole, so a cylinder's groups mean nothing here. ?merge7=0 leaves them all separate)
+  const MERGE7 = /^(helix lamp|deck railing (post|flange|cap)|block radiator fin|deck lip lamp|conduit bracket|crown chute clip|railing post|dais lamp|house top screw|tank rib|ribbed cap (base|boss)|black ribbed cap|hatch bolt|vent lamp rim|cable bracket|machine (foot|bolt|flange|grille slat)|slope lamp bezel|end control knob|plate rivet|block cable clip|kicker post nut)$/;
+  function merge7() {
+    if (QV('merge7', 1) === 0) return;
+    const y0 = SIM.ROOMS[6].y0, used = FIN7.used || new Set(), span = new Set(FIN7.span || []), groups = new Map(), cut = QV('shmin', 8), v = new Vector3();
+    scene.updateMatrixWorld(true);
+    for (const o of scene.children.slice()) {
+      if (!o.isMesh || o.isInstancedMesh || o.children.length || !o.visible || used.has(o) || span.has(o) || !MERGE7.test(o.userData.part || '')) continue;
+      const m = o.material, g = o.geometry, at = g.attributes;
+      if (Array.isArray(m) || m.transparent || m.vertexColors || g.morphAttributes.position || !at.normal || at.position.isInterleavedBufferAttribute || Object.keys(at).some((k) => !/^(position|normal|uv)$/.test(k)) || o.matrixWorld.determinant() < 0) continue;
+      // (shadowSetup's size test, on the part as it stands: the merged mesh keeps the answer, userData.shSmall)
+      if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+      for (let k = 0; k < 8; k++) { v.set(k & 1 ? b.max.x : b.min.x, k & 2 ? b.max.y : b.min.y, k & 4 ? b.max.z : b.min.z).applyMatrix4(o.matrixWorld); const q = [v.x, v.y, v.z]; for (let j = 0; j < 3; j++) { lo[j] = Math.min(lo[j], q[j]); hi[j] = Math.max(hi[j], q[j]); } }
+      const ly = (lo[2] + hi[2]) / 2 + 1500 - y0, small = !o.userData.shKeep && ly > -80 && ly < 1100 && Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) < cut;
+      const key = [m.uuid, o.castShadow, o.receiveShadow, small, o.renderOrder, o.frustumCulled, o.layers.mask, !!at.uv].join('|');
+      if (!groups.has(key)) groups.set(key, { list: [], small }); groups.get(key).list.push(o);
+    }
+    let n = 0;
+    for (const { list, small } of groups.values()) { if (list.length < 2) continue;
+      const o0 = list[0], mm = new Mesh(merge(list.map((o) => o.geometry.clone().applyMatrix4(o.matrixWorld))), o0.material);
+      mm.castShadow = o0.castShadow; mm.receiveShadow = o0.receiveShadow; mm.renderOrder = o0.renderOrder; mm.frustumCulled = o0.frustumCulled; mm.layers.mask = o0.layers.mask;
+      mm.userData = { part: 'merged ' + [...new Set(list.map((o) => o.userData.part))].join(', '), organic: true, shSmall: small, merged: list.length };
+      for (const o of list) scene.remove(o); scene.add(mm); n += list.length - 1; }
+    ST7B.merged = n;
+  }
   function buildFin7() {
     const y0 = SIM.ROOMS[6].y0, DZ = SIM.ST7.DZ, FN = SIM.S7K.FIN, X = (x) => WX(x), Zp = (ly) => WZ(y0 + ly);
     const mul = (a) => () => { a = (a + 0x6D2B79F5) | 0; let q = Math.imul(a ^ (a >>> 15), 1 | a); q = (q + Math.imul(q ^ (q >>> 7), 61 | q)) ^ q; return ((q ^ (q >>> 14)) >>> 0) / 4294967296; };
@@ -11397,6 +11425,7 @@ function* createGen(o, CS) {
         const c = new Mesh(o.geometry, Array.isArray(o.material) ? o.material.map(cl) : cl(o.material)); c.matrixAutoUpdate = false; c.matrix.copy(o.matrixWorld); c.castShadow = o.castShadow; c.receiveShadow = o.receiveShadow; c.renderOrder = o.renderOrder; c.userData.part = pt;
         clipG.add(c); B[rangeOf((Math.max(a, x0) + Math.min(z, x1)) / 2)].clones.push(c); FIN7.span = FIN7.span || []; if (!FIN7.span.includes(o)) FIN7.span.push(o); } });
     (ST7B.clamps || []).forEach((m) => B.port.meshes.push(m));
+    FIN7.used = new Set(); KEYS.forEach((k) => B[k].meshes.forEach((o) => o.traverse((q) => FIN7.used.add(q))));      // (merge7: the wrecks' own parts are never merged)
     try { clipG.visible = true; renderer.compile(clipG, camera, scene); } catch (_) {} clipG.visible = false; FIN7.clipG = clipG;
     // THE WRECKS: the building's footprint (x, plan y), its floor and height, its colours; slabs, stubs and bent struts, scorched
     const fold = (i) => { const gr = (ST7B.folded || [])[i]; if (!gr) return null; const b = new Box3Like(); gr.traverse((o) => { if (o.isMesh) b.add(bb(o)); }); return b; };
@@ -12725,6 +12754,7 @@ function* createGen(o, CS) {
   if (SIM.STATION && ST7B.clipPort) ST7B.clipPort();      // (pass F: the port cut by the deck's plane)
   if (SIM.STATION) buildFin7();      // (pass H: the finale's pools, wrecks, pods and the clipped copies, after every station part)
   if (SIM.STATION) feet7();      // (shadows pass: room 7's contact shadows, off every part's foot as it now stands)
+  if (SIM.STATION) merge7();      // (2026-12-18: room 7's static small parts, one mesh a material; after the finale and the feet have read them)
   FND.finish();
 
   yield 0.974;
@@ -13380,7 +13410,9 @@ function* createGen(o, CS) {
       // (2026-12-18, room 7's shadow pass, three times room 1's: a part of the station smaller than ST7_CAST every way (a bolt, a
       // rivet, a lamp, a short post) casts nothing into the map. Its cast shadow was a smudge a texel or two across, under the
       // map's softness; the dark contact shadow painted at its foot (14e77e4, 92ce70b) is what reads. ?shmin=N tries another size)
-      if (o.castShadow && SIM.STATION && !o.userData.shKeep && !o.isInstancedMesh) { const v = SHV.p, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+      // (merge7's meshes carry their parts' own answer: merged, the mesh is large every way)
+      if (o.userData.shSmall != null) { if (o.castShadow && o.userData.shSmall) { o.castShadow = false; SHD.small = (SHD.small || 0) + 1; } }
+      else if (o.castShadow && SIM.STATION && !o.userData.shKeep && !o.isInstancedMesh) { const v = SHV.p, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
         if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox;
         for (let k = 0; k < 8; k++) { v.set(k & 1 ? b.max.x : b.min.x, k & 2 ? b.max.y : b.min.y, k & 4 ? b.max.z : b.min.z).applyMatrix4(o.matrixWorld); const q = [v.x, v.y, v.z]; for (let j = 0; j < 3; j++) { lo[j] = Math.min(lo[j], q[j]); hi[j] = Math.max(hi[j], q[j]); } }
         const ly = (lo[2] + hi[2]) / 2 + 1500 - SIM.ROOMS[6].y0;
