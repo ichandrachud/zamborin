@@ -11,7 +11,7 @@ const K = S.K, HZ = K.HZ, R = S._rules;
 // (RULES_BREAK=div: the division's breaks alone, to see that each of its own checks fails for its own break)
 // (gym-div, 2026-12-08: the gym re-divided, S.GP.div: its own checks where today's gym's no longer apply; see 'the gym re-divided')
 const DIV = !!(S.GP && S.GP.div);
-if (BREAK && process.env.RULES_BREAK !== 'div') {
+if (BREAK && !['div', 'capb'].includes(process.env.RULES_BREAK)) {
   // each of these breaks one rule; the run must report a failure for each
   // the gym's gate: no door at all, the two banks lighting each other's lamp, and flips that no longer move the lanes
   K.DOOR = false; S.MISSIONS[0][0].steps[0].n = 3; S.MISSIONS[0][1].steps[1].clock = 1e9; K.EXAM_T_GYM = 1e9; S.STANDS[21][7] = 'mark';
@@ -99,7 +99,9 @@ if (BREAK && DIV) {
   for (const F of S.GP.v31 ? [S.GYM.faceFit, S.GYM.faceBay] : [S.GYM.left]) for (let i = S.GP.v31 ? 2 : 8; i < F.length - 1; i += 3) { const a = F[i - 1], b = F[i + 1], tx = b[0] - a[0], ty = b[1] - a[1], l = Math.hypot(tx, ty); let nx = ty / l, ny = -tx / l; if (nx < 0) { nx = -nx; ny = -ny; } S.CIRC.push([F[i][0] + nx * 26, F[i][1] + ny * 26 + 20, 8, 0, -1, 0]); }
 }
 let fails = 0, checks = 0;
-const ok = (c, m) => { checks++; if (!c) { fails++; console.log('  FAIL', m); } else console.log('  ok  ', m); };
+// (capsule option B, A6: with ASCENT_CAPB=1 the old capsule's checks below are not run; option B's own are at the end)
+const CAPB_OLD = /^(all \d+ pop bumpers kick|the life support ramp: the checklist|the crew couch|the life support bay|the vent: held|the capsule's D O C K lanes over|the capsule bay's C O 2|\(gym-div: the running track|the docking port: a ball rolled|the raised channel|a ball coming down the left orbit|the V at the first D O C K fin)/;
+const ok = (c, m) => { if (S.CAPB && CAPB_OLD.test(m)) { console.log('  skip', m.slice(0, 60)); return; } checks++; if (!c) { fails++; console.log('  FAIL', m); } else console.log('  ok  ', m); };
 function at(x, y, vx, vy, seed) {
   const w = S.create({ seed: seed || 3 }); w.phase = 'play'; w.rail = -1; w.hold = -1; w.g.inPlay = true;
   w.x = x; w.y = y; w.vx = vx || 0; w.vy = vy || 0; w.px = x; w.py = y; w.ax = x; w.ay = y; w.room = S.roomOf(y); w.canT.fill(-99);
@@ -1959,6 +1961,30 @@ console.log('trapdoors');
 console.log('height');
 { const w = at(DIV && S.GP.v31 ? 170 : 300, 2500); S.stepOnce(w); ok(Math.abs(S.heightM(w.g.minY) - 5) < 0.01, 'a ball at y 2500 has climbed 5.0 m'); }
 { const w = S.create({ seed: 9 }); ok(S.heightM(w.g.minY) === 0, 'a new run starts at 0 m'); }
+
+// (capsule option B, A6: these run only with ASCENT_CAPB=1; RULES_BREAK=capb with --break breaks each one, and each must fail)
+if (S.CAPB) {
+  console.log('the capsule, option B (the hull)');
+  const C = S.CPB, y5 = S.ROOMS[5].y0, G = C.glove, D2R = Math.PI / 180;
+  if (BREAK && process.env.RULES_BREAK === 'capb') { C.holdS = 0; C.suit = 1e9; S.EVA.top = [[-999, -999], [-998, -999]]; S.ORBL.L = 1e9;
+    const sk = S.setKeys; S.setKeys = (w, L, R) => { const a = w.g.C.dock.slice(); sk(w, L, R); w.g.C.dock.splice(0, 4, ...a); }; }
+  const atB = (x, ly, vx, vy, fl) => { const w = at(x, y5 + ly, vx, vy); w.fl = fl; return w; };
+  { const L = S.LIFE, w = atB(L.X[0] - L.t0[0] * 30, L.Y[0] - y5 - L.t0[1] * 30, L.t0[0] * 1100, L.t0[1] * 1100, 0); let hT = -1, kT = -1;
+    run(w, 8, (q) => { if (q.hold === S.CLIP && hT < 0) hT = q.t; if (hT >= 0 && q.hold < 0) { kT = q.t; return true; } });
+    ok(hT >= 0 && kT - hT > 1.3 && kT - hT < 2.5 && w.fl === 1, 'the airlock: a ball up the life support ride is held ' + (kT - hT).toFixed(2) + ' s (1.3 to 2.5), then let out onto the hull (floor ' + w.fl + ')'); }
+  { const w = atB(C.airOut[0], C.airOut[1], C.airKick[0], C.airKick[1], 1); let tE = -1; run(w, C.suit + 4, (q) => { if (q.rail === S.EVA.id && tE < 0) tE = q.t; return tE >= 0 && q.rail < 0 && q.fl === 0; });
+    ok(tE > C.suit - 1 && tE < C.suit + 2 && w.fl === 0 && w.phase === 'play', 'the suit-air clock: a ball left resting on the glove is taken back in down the EVA ramp at ' + tE.toFixed(1) + ' s (clock ' + C.suit + ' s), not lost'); }
+  { const E = S.EVA, d = E.t0, w = atB(E.X[0] - d[0] * 25, E.Y[0] - y5 - d[1] * 25, d[0] * 900, d[1] * 900, 0), up = run(w, 4, (q) => q.fl === 1 && q.rail < 0);
+    const v = atB(72, 250, 0, 60, 1), rode = run(v, 4, (q) => q.rail === E.id), down = rode && run(v, 4, (q) => q.rail < 0 && q.fl === 0);
+    ok(up && rode && down, 'the EVA ramp both ways: a ball rolled up its mouth at 900 comes out on the hull (' + !!up + '); one on the hull rolling into its top rides down onto the floor (' + !!down + ')'); }
+  { const w = atB(70, 200, 0, -700, 1), r = run(w, 3, (q) => q.rail === S.ORBL.id), back = r && run(w, 3, (q) => q.rail < 0);
+    ok(r && back && w.fl === 1 && w.vx > 0 && !w.g.gate7, 'the gate from the hull, shut: a ball up its lane is turned back onto the hull going right (floor ' + w.fl + ')'); }
+  { const u = [Math.cos(G.rest * D2R), Math.sin(G.rest * D2R)], n = [u[1], -u[0]], d = 0.825 * G.L, r = G.r0 + (G.r1 - G.r0) * d / G.L;
+    const w = atB(0, 0, 0, 0, 1); let sets = 0;
+    for (let k = 0; k < 4; k++) { Object.assign(w, { x: G.p[0] + u[0] * d + n[0] * (K.R + r + 0.5), y: y5 + G.p[1] + u[1] * d + n[1] * (K.R + r + 0.5), vx: 0, vy: 0, rail: -1, hold: -1, fl: 1, hullT: null }); w.px = w.ax = w.x; w.py = w.ay = w.y;
+      S.setKeys(w, true, false); run(w, 0.3); S.setKeys(w, false, false); run(w, 1.3); }
+    ok(w.g.C.dockSets === 1, 'the glove\'s D O C K shot with lane change: four flips from the glove into the same lane light all four (sets ' + w.g.C.dockSets + ', lit ' + w.g.C.dock.join('') + ')'); }
+}
 
 console.log(fails ? fails + ' of ' + checks + ' FAILED' : 'all ' + checks + ' rules checks pass');
 process.exitCode = BREAK ? (fails > 0 ? 0 : 1) : (fails ? 1 : 0);
