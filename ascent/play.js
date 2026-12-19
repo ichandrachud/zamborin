@@ -1582,7 +1582,7 @@ const SIM = (function () {
       airOut: [524, 290], holdS: 1.5, airKick: [-150, -40],
       // the glove: a flipper on the hull's right end (the left button), pivot, length, rest and up angles as drawn; a post
       // stops a ball at its tip, and a rail closes the arm below it
-      glove: { p: [442, 296], L: 48, rest: 25, r0: 11, r1: 6 }, gPost: [502, 326, 7],
+      glove: { p: [440, 290], L: 70, rest: 30, r0: 11, r1: 6 }, gPost: [520.8, 316.3, 7],      // (A5: 70 long; the post 85 out at 18 degrees, past the bat's swing: the ball rests on the bat at 0.88)
       // the gate's lane from the hull's left end up to THE GATE (bars at x 52/70/88, y 36): its rail, side door 42 to 92
       gate: { x: 70, y0: 168, y1: 16 },
       jets: [[166, 118, 17], [244, 130, 17], [150, 158, 15]], radio: [[288, 120], [314, 114], [292, 152], [318, 146]], mast: [303, 134],
@@ -3648,7 +3648,8 @@ const SIM = (function () {
     for (const [a, b] of B.gaps) for (const i of [a, b]) post(B.edge[i][0], C5(B.edge[i][1]), B.capR, false, 1);
     wall(PS([[40, 284], [48, 296]]), { fl: 1, draw: false, kind: 'hullRim', rad: 3 }); wall(PS([[96, 296], [176, 338]]), { fl: 1, draw: false, kind: 'hullRim', rad: 3 });
     const G = B.glove, D2R = Math.PI / 180; FLIPPERS.push([G.p[0], C5(G.p[1]), G.p[0] + G.L * Math.cos(G.rest * D2R), C5(G.p[1] + G.L * Math.sin(G.rest * D2R)), G.r0, G.r1, 'L', 5, 1]);
-    post(B.gPost[0], C5(B.gPost[1]), B.gPost[2], false, 1); wall(PS([[B.gPost[0], B.gPost[1]], [560, 316]]), { fl: 1, draw: false, kind: 'hullRim', rad: 3 });
+    post(B.gPost[0], C5(B.gPost[1]), B.gPost[2], false, 1); wall(PS([[B.gPost[0], B.gPost[1]], [560, B.gPost[1] + 24]]), { fl: 1, draw: false, kind: 'hullRim', rad: 3 });
+    wall(PS([[G.p[0] - 12, G.p[1] + 4], [G.p[0] - 60, G.p[1] + 60]]), { fl: 1, draw: false, kind: 'hullRim', rad: 3 });      // (A5: the rail on the glove's pivot side, so a miss stays on the walk)
     const D = CP.dock; D.xs.forEach((x, k) => { const a = D.y0[k], b = D.y1[k]; wall(PS([[x, a], [x, b]]), { fl: 1, draw: false, kind: 'fin', rad: D.fin }); post(x, C5(a), D.tip, false, 1); post(x, C5(b), D.tip, false, 1); });
   }
   // a free ball in the capsule under option B: off the hull through a gap (its centre a ball's radius past the inner edge) it
