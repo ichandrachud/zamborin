@@ -3804,7 +3804,7 @@ function* createGen(o, CS) {
     return { g, body, capMat, ring };
   }
   function capThruster(x, y, r, i) {
-    if (CAPm.rb) { const K = capKitBumper(x, y, r, 0, '#E0302A', '#FFAB3A'); inv('moving', x, y, 'thruster');
+    if (CAPm.rb) { const K = capKitBumper(x, y, r, SIM.CPB ? SIM.CPB.z(x, y - SIM.ROOMS[5].y0) : 0, '#E0302A', '#FFAB3A');      // (option B: the jets on the hull) inv('moving', x, y, 'thruster');
       return { g: K.g, skirtMat: K.body, ring: K.ring, puffs: [], room: 5, B: { glow: '#FFAB3A' }, beacon: -1, cur: 0, thr: true }; }
     const k = r / 18, g = new Group(); g.position.set(WX(x), 0, WZ(y)); scene.add(g);
     g.add(atPos(new Mesh(new CylinderGeometry(20 * k, 21 * k, 4, 40), std({ color: 0x123A41, roughness: 0.45, metalness: 0.3 })), 0, 2, 0));
@@ -3824,7 +3824,7 @@ function* createGen(o, CS) {
     return { g, skirtMat, ring, puffs, room: 5, B: BSTYLE[0], beacon: -1, cur: 0, thr: true };
   }
   function capScrubber(x, y, r, i) {
-    if (CAPm.rb) { const K = capKitBumper(x, y, r, CAPm.deck, '#3FC870', '#6DFF9A');
+    if (CAPm.rb) { const K = capKitBumper(x, y, r, SIM.CPB ? 0 : CAPm.deck, '#3FC870', '#6DFF9A');
       const glow = new Mesh(flat(new PlaneGeometry(r * 4.2, r * 4.2)), glowMat('#6DFF9A', 0.2)); glow.position.y = 0.6; K.g.add(glow);
       const fan = new Group(); K.g.add(fan);
       capDeckSh.push([(c) => { c.beginPath(); c.arc(x, y, r * 1.06, 0, Math.PI * 2); c.fill(); }, 26, 0.5]);
@@ -9143,6 +9143,38 @@ function* createGen(o, CS) {
       LB.clear();
     };
     // the way up's flasher, on the GO gate's left post (cool white, as every room's way up)
+    // OPTION B (?capb=1, VP24 build-b Stage A: shapes, plain materials; Stage B paints them). THE HULL: its surface the height
+    // field SIM.CPB.z on a 3-unit grid, its edge vertices snapped onto the outline; its cliff down to the cabin floor along the
+    // inner edge and the arms' ends; its rim a rolled moulding along the edge, broken at the two gaps by round caps. THE EVA
+    // RAMP one swept channel on its path, flush on the floor and on the hull. THE LIFE SUPPORT RIDE one sweep whose section
+    // closes from an open channel at the mouth into the airlock's round tube.
+    if (SIM.CPB) {
+      const B = SIM.CPB, Z = B.z, PO = B.poly, hullM = std({ color: 0xC9CED6, roughness: 0.55, metalness: 0.15, side: DoubleSide }), rimM = std({ color: 0xEDEFF2, roughness: 0.35, metalness: 0.2 });
+      const rideM = std({ color: 0x9FB4C8, roughness: 0.4, metalness: 0.25, side: DoubleSide });
+      const inP = (x, y) => { let c = false; for (let i = 0, j = PO.length - 1; i < PO.length; j = i++) { const a = PO[i], b = PO[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+      const snap = (x, y) => { let bp = null, bd = 1e9; for (let i = 0; i < PO.length; i++) { const a = PO[i], b = PO[(i + 1) % PO.length], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2)), px = a[0] + dx * t, py = a[1] + dy * t, d = Math.hypot(px - x, py - y); if (d < bd) { bd = d; bp = [px, py]; } } return bp; };
+      const nrmAt = (x, y) => { const e = 0.5, gx = (Z(x + e, y) - Z(x - e, y)) / (2 * e), gy = (Z(x, y + e) - Z(x, y - e)) / (2 * e), l = Math.hypot(gx, gy, 1); return [-gx / l, 1 / l, -gy / l]; };
+      { const g = new GB(), st = 3, nx = Math.ceil(520 / st), ny = Math.ceil(488 / st), id = new Map(), V = (i, j) => { const k = i * 1000 + j; if (id.has(k)) return id.get(k); let x = 40 + Math.min(520, i * st), y = Math.min(488, j * st); if (!inP(x, y)) [x, y] = snap(x, y); const n = nrmAt(x, y), v = g.v(WX(x), Z(x, y), WZ(F5(y)), n[0], n[1], n[2]); id.set(k, v); return v; };
+        for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const c = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], ins = c.map(([a, b]) => inP(40 + Math.min(520, a * st), Math.min(488, b * st))); if (!ins.some(Boolean)) continue; const q = c.map(([a, b]) => V(a, b)); g.tri(q[0], q[1], q[2]); g.tri(q[0], q[2], q[3]); }
+        lput(hullM, g.geo()); }
+      // the cliff: along the inner edge and the arms' ends, from the floor to the surface
+      const cliff = (P) => { const g = new GB(); for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; const q = [g.v(WX(a[0]), 0, WZ(F5(a[1])), n[0], 0, n[1]), g.v(WX(b[0]), 0, WZ(F5(b[1])), n[0], 0, n[1]), g.v(WX(b[0]), Z(b[0], b[1]), WZ(F5(b[1])), n[0], 0, n[1]), g.v(WX(a[0]), Z(a[0], a[1]), WZ(F5(a[1])), n[0], 0, n[1])]; g.quad(q[0], q[1], q[2], q[3]); } lput(hullM, g.geo()); };
+      const lin = (a, b, n) => Array.from({ length: n + 1 }, (_, k) => [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
+      cliff(B.edge); cliff(lin([40, 336], B.edge[0], 40)); cliff(lin(B.edge[B.edge.length - 1], [560, 488], 40));
+      // the rim: a rolled moulding (r 3) on the edge, its ends at the gaps round caps (r 12)
+      for (const R of B.rims.concat([lin([40, 336], B.edge[0], 40), lin(B.edge[B.edge.length - 1], [560, 488], 40)])) { const g = new GB(); tube3(g, R.map(([x, y]) => [x, F5(y), Z(x, y) + 2.5]), 3.2, 16, { caps: true }); lput(rimM, g.geo()); }
+      for (const [a, b] of B.gaps) for (const i of [a, b]) { const [x, y] = B.edge[i], cg = new CylinderGeometry(B.capR, B.capR, 7, 64); cg.translate(WX(x), Z(x, y) + 3.5, WZ(F5(y))); lput(rimM, cg); }
+      // a ride's sweep: section `sec(s)` ([[across, up]...], offsets from the path, across to its left) along rail r
+      const sweep = (r, sec, mat) => { const g = new GB(); let rows = []; for (let i = 0; i < r.n; i++) { const a = Math.max(0, i - 1), b = Math.min(r.n - 1, i + 1), tx = r.X[b] - r.X[a], ty = r.Y[b] - r.Y[a], l = Math.hypot(tx, ty) || 1, n = [-ty / l, tx / l];
+          rows.push(sec(r.S[i]).map(([o, h, nn, nh]) => g.v(WX(r.X[i] + n[0] * o), r.Z[i] + h, WZ(r.Y[i] + n[1] * o), n[0] * nn, nh, n[1] * nn))); }
+        for (let i = 1; i < rows.length; i++) for (let k = 0; k < rows[i].length - 1; k++) g.quad(rows[i - 1][k], rows[i][k], rows[i][k + 1], rows[i - 1][k + 1]); lput(mat, g.geo()); };
+      // the EVA ramp: a U channel 23 either side, its walls easing from 4 at the mouth to 14 and back to 4 at the hull (flush ends)
+      { const E = SIM.EVA, w = B.evaHalf + 4, sst = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+        sweep(E, (sv) => { const hw = 4 + 10 * sst(sv / 40) * sst((E.L - sv) / 40), P = []; for (let k = 0; k <= 16; k++) { const a = Math.PI * k / 16, c = Math.cos(a), sn = Math.sin(a); P.push([w * c, -2 + (hw + 2) * (1 - sn) * (Math.abs(c) > 0.85 ? 1 : 0.15 * (1 - sn)), -c, sn]); } return P; }, rideM); }
+      // the life support ride: open at the mouth, its section closing round into the airlock's tube (r 21) from 60 along on
+      { const L = SIM.LIFE, r0 = 21, s1 = 70, s2 = 150, sst = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+        sweep(L, (sv) => { const th = (100 + 80 * sst((sv - s1) / (s2 - s1))) * Math.PI / 180, P = []; for (let k = 0; k <= 36; k++) { const f = -th + 2 * th * k / 36; P.push([r0 * Math.sin(f), r0 - r0 * Math.cos(f) - 15, -Math.sin(f), Math.cos(f)]); } return P; }, rideM); }
+    }
     CAPB.flash = [RO.gate[0][0], RO.gate[0][1], 35];
     CAPB.canI = SIM.SAUCERS.findIndex((q) => q.room === 5 && q.kind === 'can');
     yield 0.862;
@@ -12674,7 +12706,8 @@ function* createGen(o, CS) {
     if (!RBk) { label('CHECKLIST', 352, Y(714), 5.6, 'center'); label('STAGING', 300, Y(742), 5.4, 'center'); }
     // (MODEL B: the docking ramp crosses the lane from 320 to 420, high: its name and two lamps up the channel over its end, one under)
     // (the rebuild: three of the floor lane's printed amber lamps, 27 in from the bolster's line, chase down it)
-    if (RBk) { const BLn = SIM.CAP.bolster, BS = [0]; for (let i = 1; i < BLn.length; i++) BS.push(BS[i - 1] + Math.hypot(BLn[i][0] - BLn[i - 1][0], BLn[i][1] - BLn[i - 1][1]));
+    if (SIM.CAPB) G.lane = [];      // (option B: no stowage lane)
+    else if (RBk) { const BLn = SIM.CAP.bolster, BS = [0]; for (let i = 1; i < BLn.length; i++) BS.push(BS[i - 1] + Math.hypot(BLn[i][0] - BLn[i - 1][0], BLn[i][1] - BLn[i - 1][1]));
       G.lane = [324, 256, 188].map((sv) => { let j = 0; while (j < BS.length - 2 && BS[j + 1] < sv) j++; const a = BLn[j], b = BLn[j + 1], tl = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = (sv - BS[j]) / tl;
         let nx = (b[1] - a[1]) / tl, ny = -(b[0] - a[0]) / tl; if (nx < 0) { nx = -nx; ny = -ny; }
         return add({ shape: 'dot', x: a[0] + (b[0] - a[0]) * u + nx * 27, y: Y(a[1] + (b[1] - a[1]) * u + ny * 27), r: 3.6, col: '#FFB23A', light: 26, key: 'lane' }); }); }
@@ -13651,6 +13684,7 @@ function* createGen(o, CS) {
       // (the engines' skirt, 2026-12-02: past the rim (pad-div: the lobe's foot), the physics keeps the ball on floor 1 a little;
       // it is drawn falling off the lip from where its centre passes the rim, and its shadow is on the floor)
       if (ENGm && w.room === 3 && w.rail < 0 && w.fl === 1) floorH = ENGB.deckH(w.x, w.y);
+      if (SIM.CPB && w.room === 5 && w.rail < 0 && w.fl === 1) floorH = SIM.CPB.z(w.x, w.y - SIM.ROOMS[5].y0);      // (option B: the hull's surface)
       // (the fuel tanks' rebuild, 2026-12-09: down the drop shaft and along the fill lane the ball's shadow lies on the deck's top,
       // or the shaft's lit floor; TNKB.deckUnder)
       if (TNKm && w.rail >= 0 && TNKB.deckUnder && (w.rail === SIM.FEED_DOWN.id || w.rail === SIM.SPILLW.id)) floorH = TNKB.deckUnder(w.x, w.y);
