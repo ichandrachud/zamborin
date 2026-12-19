@@ -1573,7 +1573,7 @@ const SIM = (function () {
     return { ctrl, edge, poly, z, crest, sm, ZH, ZL, YE, gaps, rims, capR: 12,
       // the EVA ramp, two-way (the upper flipper's shot): one curved path, its mouth flush on the floor, its top flush on the
       // hull's left end (60); 60 up in 180 of path, eased at both ends (note 2: the drawing's was 80 up in 144)
-      eva: [[90, 474, 0], [86, 444, 8], [79, 410, 22], [74, 374, 38], [72, 340, 52], [72, 312, 59], [72, 294, 60]], evaHalf: 23,
+      eva: [[90, 474, 0], [86, 444, 9], [79, 410, 26], [74, 374, 46], [72, 340, 59], [72, 312, 60], [72, 294, 60]], evaHalf: 23,      // (Stage A3b: at the hull's 60 by its foot, y 336, then flush on it)
       // the life support ride into the airlock: from the couch's mouth (CP.life) up the right, into the airlock's tube (A0 to
       // A1, as drawn) and out onto the hull's right end; the airlock holds it there (`hold` s) and puts it onto the glove
       life: [[410, 600, 0], [427, 576, 9], [452, 546, 38], [473, 515, 66], [487, 486, 80], [499, 452, 80], [508, 416, 80], [514, 380, 80], [518, 346, 80], [521, 318, 80]],

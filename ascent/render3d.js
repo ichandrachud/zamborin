@@ -9179,12 +9179,33 @@ function* createGen(o, CS) {
         const Q = P.concat(P.map(([o, h]) => [-o, h]).reverse());
         return Q.map((q, i) => { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(Q.length - 1, i + 1)], tx = b[0] - a[0], ty = b[1] - a[1], l = Math.hypot(tx, ty) || 1; return [q[0], q[1], ty / l, -tx / l]; }); };
       // the EVA ramp: its walls easing from 1 at both ends (flush on the floor and on the hull) to 14 mid-ride
-      { const E = SIM.EVA; sweep(E, (sv) => prof(B.evaHalf + 4, 1 + 13 * sst(sv / 50) * sst((E.L - sv) / 50), 5), rideM); }
+      // (Stage A3b) its top a moulded mouth on the hull: over its last 40 (on the hull's surface, its bed under it) the walls flare
+      // out 12 either side and ease down to nothing, so the ride opens onto the surface with no end against the hull's face
+      { const E = SIM.EVA; sweep(E, (sv, i) => prof(B.evaHalf + 4 + 12 * sst((sv - E.L + 40) / 40), Math.max(0.05, 1 + 13 * sst(sv / 50) * sst((E.L - 45 - sv) / 40) - sst((sv - E.L + 20) / 20)), Math.max(5, E.Z[i] + 0.5)), rideM); }
+      // (Stage A3b) THE D O C K LANES on the hull: low guides (r 3.2) on the fins' lines with domed ends, a chrome rollover (a
+      // wire ring on a dark disc, flush) in each lane; THE GATE's LANE: two low guides either side of the lane from the hull's
+      // left end up to the gate, its three bars (x 52/70/88, y 36) standing on the surface, and its lamp in the lane at y 60
+      { const D = SIM.CP.dock, gm = std({ color: 0xE6E9EE, roughness: 0.3, metalness: 0.35 }), dk = std({ color: 0x1A1F26, roughness: 0.6, metalness: 0.2 });
+        const guide = (P, r) => { const g = new GB(); tube3(g, P.map(([x, y]) => [x, F5(y), Z(x, y) + r * 0.6]), r, 20, { dome: true }); lput(gm, g.geo()); };
+        const run = (a, b, n) => Array.from({ length: n + 1 }, (_, k) => [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
+        D.xs.forEach((x, k) => guide(run([x, D.y0[k]], [x, D.y1[k]], 24), 3.2));
+        (D.rolls || []).forEach(([x, y]) => { const z = Z(x, y), d = new CircleGeometry(7, 48); d.rotateX(-Math.PI / 2); d.translate(WX(x), z + 0.15, WZ(F5(y))); lput(dk, d);
+          const t = new TorusGeometry(5.5, 0.9, 10, 48); t.rotateX(Math.PI / 2); t.scale(1, 0.5, 1); t.translate(WX(x), z + 0.5, WZ(F5(y))); lput(gm, t); });
+        const G = B.gate; for (const sd of [-1, 1]) guide(run([G.x + sd * 30, G.y0 - 6], [G.x + sd * 30, G.y1 + 26], 60), 3.2);
+        for (const bx of [52, 70, 88]) { const z = Z(bx, 36), c = new CylinderGeometry(2.6, 2.6, 16, 24); c.translate(WX(bx), z + 8, WZ(F5(36))); lput(gm, c);
+          const cap = new SphereGeometry(2.6, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2); cap.translate(WX(bx), z + 16, WZ(F5(36))); lput(gm, cap); }
+        { const z = Z(G.x, 60), l = new CircleGeometry(6, 40); l.rotateX(-Math.PI / 2); l.translate(WX(G.x), z + 0.2, WZ(F5(60))); lput(std({ color: 0xFFB43C, emissive: 0xFFB43C, emissiveIntensity: 0.6, roughness: 0.4 }), l); } }
       // THE LIFE SUPPORT RIDE (Stage A3, VP24's call): no closed tube. ONE open channel on one gentle curve up the cabin's right
       // side, at the hull's height by the right arm's foot, then lying on the hull's surface (its bed flush, its walls easing to 1)
       // to the airlock; over the cabin its outer faces run down to the floor (one moulded body, no legs)
       { const L = SIM.LIFE, hw0 = 23, onH = L.S[L.Z.findIndex((z) => z >= Z(SIM.CPB.airOut[0], SIM.CPB.airOut[1]) - 0.5)] || L.L * 0.5;
-        sweep(L, (sv, i) => prof(hw0 - 6 * sst((sv - L.L + 45) / 40), 1 + 11 * sst(sv / 40) * (1 - sst((sv - onH + 10) / 35)), Math.max(5, L.Z[i] + 0.5)), rideM); }      // (its last 45 narrowing into the collar)
+        // (Stage A3b) drawn on past the ride's end, straight along its last heading, until its walls (narrowed to 14) cross the
+        // airlock's collar: the walls run into the collar's ring, flush (1 high), no gap
+        const n = L.n - 1, tx = L.X[n] - L.X[n - 1], ty = L.Y[n] - L.Y[n - 1], tl = Math.hypot(tx, ty) || 1, [ax, ay] = SIM.CPB.airOut, ext = Math.max(0, Math.hypot(L.X[n] - ax, L.Y[n] - F5(ay)) - Math.sqrt(20.5 * 20.5 - 15.5 * 15.5));
+        const Lx = { n: L.n, X: Array.from(L.X), Y: Array.from(L.Y), Z: Array.from(L.Z), S: Array.from(L.S) };
+        for (let d = 1.5; d <= ext + 0.01; d += 1.5) { Lx.X.push(L.X[n] + tx / tl * d); Lx.Y.push(L.Y[n] + ty / tl * d); Lx.Z.push(L.Z[n]); Lx.S.push(L.S[n] + d); Lx.n++; }
+        const LE = Lx.S[Lx.n - 1];
+        sweep(Lx, (sv, i) => prof(hw0 - 9 * sst((sv - LE + 50) / 45), 1 + 11 * sst(sv / 40) * (1 - sst((sv - onH + 10) / 35)), Math.max(5, Lx.Z[i] + 0.5)), rideM); }      // (its last 50 narrowing into the collar)
       // THE AIRLOCK: a round chamber sunk into the right arm where the channel arrives (CPB.airOut): its well 18 deep, a collar
       // flush in the surface that the channel's walls run into, and an inner door ring that closes over the ball for the hold
       // (CAPB.airDoor, each frame) and opens again toward the glove
