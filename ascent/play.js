@@ -1568,7 +1568,7 @@ const SIM = (function () {
     const sAt = [0]; for (let i = 1; i < edge.length; i++) sAt.push(sAt[i - 1] + Math.hypot(edge[i][0] - edge[i - 1][0], edge[i][1] - edge[i - 1][1]));
     const near = (q) => edge.reduce((b, p, i) => (Math.hypot(p[0] - q[0], p[1] - q[1]) < Math.hypot(edge[b][0] - q[0], edge[b][1] - q[1]) ? i : b), 0);
     const idx = (sv) => { let i = 0; while (i < edge.length - 1 && sAt[i] < sv) i++; return i; };
-    const gaps = [near([196, 230]), near([350, 190])].map((i) => [idx(sAt[i] - 29), idx(sAt[i] + 29)]);
+    const gaps = [[near([196, 230]), 40], [near([350, 190]), 29]].map(([i, h]) => [idx(sAt[i] - h), idx(sAt[i] + h)]);      // (A4: the left gap 40 either side, 56 clear: on its slant a ball falling straight down needs that)
     const rims = [[0, gaps[0][0]], [gaps[0][1], gaps[1][0]], [gaps[1][1], edge.length - 1]].map(([a, b]) => edge.slice(a, b + 1));
     return { ctrl, edge, poly, z, crest, sm, ZH, ZL, YE, gaps, rims, capR: 12,
       // the EVA ramp, two-way (the upper flipper's shot): one curved path, its mouth flush on the floor, its top flush on the
