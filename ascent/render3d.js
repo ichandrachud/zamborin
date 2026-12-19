@@ -3804,7 +3804,7 @@ function* createGen(o, CS) {
     return { g, body, capMat, ring };
   }
   function capThruster(x, y, r, i) {
-    if (CAPm.rb) { const K = capKitBumper(x, y, r, SIM.CPB ? SIM.CPB.z(x, y - SIM.ROOMS[5].y0) : 0, '#E0302A', '#FFAB3A');      // (option B: the jets on the hull) inv('moving', x, y, 'thruster');
+    if (CAPm.rb) { const K = capKitBumper(x, y, r, SIM.CPB ? SIM.CPB.z(x, y - SIM.ROOMS[5].y0) : 0, '#E0302A', '#FFAB3A'); inv('moving', x, y, 'thruster');      // (option B: the jets on the hull)
       return { g: K.g, skirtMat: K.body, ring: K.ring, puffs: [], room: 5, B: { glow: '#FFAB3A' }, beacon: -1, cur: 0, thr: true }; }
     const k = r / 18, g = new Group(); g.position.set(WX(x), 0, WZ(y)); scene.add(g);
     g.add(atPos(new Mesh(new CylinderGeometry(20 * k, 21 * k, 4, 40), std({ color: 0x123A41, roughness: 0.45, metalness: 0.3 })), 0, 2, 0));
@@ -4018,7 +4018,7 @@ function* createGen(o, CS) {
   const frame3 = (T) => { let a = Math.atan2(T[3], T[2]); const zx = -Math.sin(a), zz = Math.cos(a); if (zx * T[5] + zz * T[6] < 0) a += Math.PI; return -a; };
   const drops = SIM.DROPS.map((T, i) => {
     const [x, y, , , half] = T, kind = i < 3 ? 'weight' : ['pennant', 'pennant', 'backstroke', 'flag', 'umbilical', 'umbilical', 'throttle', 'frame', 'radio', 'suitb', 'warn', 'vault'][SIM.BANKS.findIndex((b) => b.ids.indexOf(i) >= 0)] || ((SIM.VALVES7 || []).length && SIM.BANKS.some((b) => b.key === 'valve7' && b.ids.indexOf(i) >= 0) ? 'valve7' : undefined);      // (pool-div: the tank's suit bank; trio-div: the hall's warning lights; gym-div: the vault's bank, last)
-    const dz = (SIM.BACKSTROKE || []).includes(T) && SIM.TP ? SIM.TP.deck : 0;      // (the tank's tool bank: on its gantry)
+    const dz = (SIM.BACKSTROKE || []).includes(T) && SIM.TP ? SIM.TP.deck : SIM.CPB && (SIM.RADIO || []).includes(T) ? SIM.CPB.z(x, y - SIM.ROOMS[5].y0) : 0;      // (the tank's tool bank: on its gantry)
     const g = new Group(); g.position.set(WX(x), dz, WZ(y)); g.rotation.y = frame3(T); scene.add(g);
     const body = new Group(); g.add(body);
     let depth = 34;
@@ -7971,7 +7971,7 @@ function* createGen(o, CS) {
   // ============================================================
   const CAPB = { lamps: [], update: () => {}, info: {}, flash: null, holes: null, deckMat: null, words: [], ballAt: null, sDive: Infinity };
   if (CAPm) {
-    const CP = CAPm, DK = CP.deck, y5 = SIM.ROOMS[5].y0, F5 = (ly) => y5 + ly, P5 = (p) => [p[0], F5(p[1])], D2R = Math.PI / 180;
+    const OB = !!SIM.CPB, CP = CAPm, DK = CP.deck, y5 = SIM.ROOMS[5].y0, F5 = (ly) => y5 + ly, P5 = (p) => [p[0], F5(p[1])], D2R = Math.PI / 180;
     const LB = new Map(), lput = (mat, geo) => { if (!LB.has(mat)) LB.set(mat, []); LB.get(mat).push(geo); return geo; };
     const pr = (mat, poly, y0, y1, opts) => { const g = new GB(); prism(g, poly, y0, y1, opts); return lput(mat, g.geo()); };
     const tube = (mat, pts, r, seg, caps) => { const g = new GB(); tube3(g, pts, r, seg || 8, { caps: caps !== false }); return lput(mat, g.geo()); };
@@ -8089,7 +8089,7 @@ function* createGen(o, CS) {
     // lips at 794, its end slanting back out. Its top: a quilted orange band 30 wide by the face, cream piping on the face's
     // edge, and beyond the band, out to the drawing's edges (x -20 to 620, up to -140), THE HULL: the room's deep-space side
     // art under riveted plating, the sealed nose hatch on it. The top is the drawing's own (art/capsule-hull.jpg); the face orange)
-    if (CP.rb && !SIM.STATION) {      // (the station on: no padded arch, no hull, no sealed hatch: the room full width, as rooms 1-5)
+    if (CP.rb && !SIM.STATION && !OB) {      // (the station on: no padded arch, no hull, no sealed hatch: the room full width, as rooms 1-5)
       const FL = [[40, 794]].concat(PADL, PADL.slice().reverse().map((p) => [600 - p[0], p[1]]), [[560, 794]]);
       const HP = [[-20, -140], [620, -140], [620, 752]].concat(FL.slice().reverse(), [[-20, 752]]).map(P5), HT = 58.5;
       CAPB.hullMat = capArt('capsule-hull.jpg?v=' + CAP_ART.hull, 0x10204A);
@@ -8116,7 +8116,7 @@ function* createGen(o, CS) {
     }
     // ======== THE NOSE: a dark teal band over the slab between the paddings, the DOCKING HATCH (11) on it at the apex: a chrome
     // bezel, its steel door, a red wheel with three spokes, a ring of rivets ========
-    {
+    if (!OB) {
       if (!CP.rb) pr(MT.tealDk, [[218, F5(-12)], [382, F5(-12)], [382, F5(14)], [218, F5(14)]], SLAB_H - 0.3, SLAB_H + 0.8);
       // (the capsule rebuild: the drawing's nose hatch, at (300, -66), r 46 + 7, drawn sealed: nothing goes up)
       const hk = CP.rb ? 53 / 35 : 1, hx = 300, hy = F5(CP.rb ? -66 : 3), H0 = SLAB_H + 0.8;
@@ -8330,7 +8330,7 @@ function* createGen(o, CS) {
       CAPB.deckMat.envMap = scene.environment;
       const im = ARTIMG('capsule-deck.jpg?v=' + CAP_ART.deck); whenLoaded(im, () => { const t = ctex(im); t.anisotropy = maxAniso; CAPB.deckMat.map = CAPB.deckMat.emissiveMap = t; CAPB.deckMat.needsUpdate = true; }); }
     else CAPB.deckMat = std({ color: 0xFFFFFF, roughness: 0.4, metalness: 0.3 });
-    { const g = new GB(), sg = new GB(); prism(g, faceOut.concat([[564, faceOut[faceOut.length - 1][1]], [564, faceOut[0][1]]]), DK - 3, DK, { uvBox: CP.rb ? [380, y5 + 250, 220, 390] : [400, y5 + 260, 200, 310], sideGB: sg }); scene.add(new Mesh(g.geo(), CAPB.deckMat)); lput(CP.rb ? MT.face : MT.tealDk, sg.geo()); }
+    if (!OB) { const g = new GB(), sg = new GB(); prism(g, faceOut.concat([[564, faceOut[faceOut.length - 1][1]], [564, faceOut[0][1]]]), DK - 3, DK, { uvBox: CP.rb ? [380, y5 + 250, 220, 390] : [400, y5 + 260, 200, 310], sideGB: sg }); scene.add(new Mesh(g.geo(), CAPB.deckMat)); lput(CP.rb ? MT.face : MT.tealDk, sg.geo()); }
     inv('guide', 500, F5(420), 'life support bay');
     // its face: teal panels, a light band along each one's top and a shadowed seam at its edge (value, not line), rivets; a kick plate
     // along its foot, a yellow lip along its top
@@ -8460,7 +8460,7 @@ function* createGen(o, CS) {
     const LIFE = SIM.LIFE;
     let sFace = LIFE.L; for (let sv = 0; sv <= LIFE.L; sv += 0.5) { const p = SIM.railPos(LIFE, sv); if (onDeck(p[0], p[1])) { sFace = sv; break; } }
     yield 0.765;
-    crewCouch(LIFE, sFace);
+    if (!OB) crewCouch(LIFE, sFace);
     CAPB.info.life = { sFace: +sFace.toFixed(1), L: +LIFE.L.toFixed(1) };
     inv('guide', 440, F5(560), 'life support ramp');
 
@@ -8584,7 +8584,7 @@ function* createGen(o, CS) {
     // the checklist's ladder, lit as it climbs), its spring clip hinged on the railing's two posts either side of the ramp's way in,
     // over the ball's top: down on it while it holds the ball (the menu), swung up as it lets it go ========
     const CL = SIM.SAUCERS[SIM.CLIP], tl = LIFE.t1, nl = [tl[1], -tl[0]];
-    {
+    if (!OB) {
       const bc = [CL.x + tl[0] * 26, CL.y + tl[1] * 26], ang = Math.atan2(tl[0], tl[1]);
       // (the capsule rebuild, pass 2: the drawing has no board: its checklist is the deck's art, the clip a saucer; the ladder's
       // five lamps stay, its count)
@@ -8660,7 +8660,7 @@ function* createGen(o, CS) {
     // ball over each point of the ride (the ride's slope eases and steepens: a floor at the path's middle stood into it).
     // The hole's chrome ring opens where the chute leaves it (the ball crossed it 1.5 into it), its ends in the walls. The
     // chute ends where its underside is still clear of a ball on the floor under it; the ball leaves its end ========
-    {
+    if (!OB) {
       const V = SIM.SAUCERS[SIM.VENT5], GW = 17, GT = 3.3, GM = GW + GT / 2, FLR = 2 * R + 0.8;
       bake(MT.steelLt, new CylinderGeometry(V.cap + 4.2, V.cap + 0.4, 2.4, 40, 1, true), V.x, V.y, DK - 1.2);
       // (the ring: open across the chute's mouth, between its walls' middles; its ends domed, inside the walls)
@@ -8935,7 +8935,7 @@ function* createGen(o, CS) {
 
     // ======== the deck's plate: a teal moulding (its own colour, not the painting's), panel seams, a soft light band along its lip,
     // and the shadows of what stands on it ========
-    {
+    if (!OB) {
       const k = 3, BX = [400, y5 + 260, 200, 310], c = cv(BX[2] * k, BX[3] * k), g = c.getContext('2d'), TF = (h) => g.setTransform(k, 0, 0, k, (-BX[0] + LX * (h || 0)) * k, (-BX[1] + LY * (h || 0)) * k);
       const gr = g.createLinearGradient(0, 0, 0, c.height); gr.addColorStop(0, '#2F7A84'); gr.addColorStop(1, '#245F68'); g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
       g.save(); TF(); g.strokeStyle = 'rgba(8,30,34,0.35)'; g.lineWidth = 1.6;
@@ -8959,7 +8959,7 @@ function* createGen(o, CS) {
       const softProf = (hw, y0, y1) => { const rr = Math.min(hw, (y1 - y0) / 2), out = [[hw, y0]]; for (let k = 0; k <= 8; k++) { const a = k / 8 * Math.PI; out.push([Math.cos(a) * hw, y1 - rr + Math.sin(a) * rr]); } out.push([-hw, y0]); return out; };
       // THE LEFT ORBIT's bolster: padded cream, brass buttons along its top, its ends round
       // (pass 5: split in two, CP.top.low / CP.top.up, it is drawn with the docking chute, as its web and its channel's wall)
-      if (!SIM.CAP.bolsterUp) {
+      if (!SIM.CAP.bolsterUp && !OB) {
       // (the capsule rebuild, mark 18: its top 16 over the raised channel beside it, never under 26: the drawing's bolster)
       const T = CP.top, BL = SIM.CAP.bolster.map(P5), OL = CP.rb ? SIM.ORBL : null;
       const zOrb = (q) => { let bd = 1e9, z = 0; for (let i = 0; i < OL.n; i++) { const d = (OL.X[i] - q[0]) ** 2 + (OL.Y[i] - q[1]) ** 2; if (d < bd) { bd = d; z = OL.Z[i]; } } return z; };
@@ -8974,7 +8974,7 @@ function* createGen(o, CS) {
       // mouth by the upper flipper's mount, 40 on the wall side, down to 0 at the nose; deep blue, between the padding's face and
       // the bolster (both stand over its edges); cyan lamps down its middle, the kicker's cup in its throat. THE FLOOR LANE's two
       // chrome rails (CP.rb.rail1, rail2, 14 high), the lane itself printed on the drawn floor (blue, STOWAGE, its amber lamps) ========
-      if (CP.rb && SIM.ORBL) {
+      if (CP.rb && SIM.ORBL && !OB) {
         const OL = SIM.ORBL, chM = std({ color: 0x1C5CC4, roughness: 0.7, envMapIntensity: 0.25 }), PL = [], ZL = [];      // (pass 2: no rim light, matt: glossy it read grey-white, 149, 167, 200 where the drawing has 47, 115, 199)
         for (let i = 0, nS = Math.ceil(OL.L / 2); i <= nS; i++) { const q = SIM.railPos(OL, OL.L * i / nS); PL.push([q[0], q[1]]); ZL.push(q[2]); }
         sweep(chM, PL, (i) => [[-27, ZL[i] - 3], [-27, ZL[i]], [27, ZL[i]], [27, ZL[i] - 3]]);      // (pass 2: 27 either side, under the padding's face and the bolster: at 23 a sliver of floor showed between them)
@@ -9043,14 +9043,14 @@ function* createGen(o, CS) {
       const D = CP.dock, at = (v, k) => (Array.isArray(v) ? v[k] : v), fin = CP.rb ? std({ color: 0xD5DBE4, roughness: 0.22, metalness: 0.9 }) : rimShade(std({ color: 0x3C8790, roughness: 0.36, metalness: 0.3 }), 0.4), FH = CP.rb ? 22 : 20;
       // (the capsule rebuild, pass 2: the drawing's fins, chrome blades 22 high, an orange line along each one's crown; the
       // physics' width, 3.2 either side (the drawing's 2), and its round chrome tips; an amber lamp lit in each lane's rollover)
-      D.xs.forEach((x, k) => { const fy0 = at(D.y0, k), fy1 = at(D.y1, k);
+      if (!OB) D.xs.forEach((x, k) => { const fy0 = at(D.y0, k), fy1 = at(D.y1, k);
         sweep(fin, [[x, F5(fy0)], [x, F5(fy1)]], () => softProf(D.fin, 0, FH));
         if (CP.rb) sweep(MT.face, [[x, F5(fy0 + 1)], [x, F5(fy1 - 1)]], () => boxProf(0.7, FH - 0.4, FH + 0.12));
         for (const y of [fy0, fy1]) { bake(M.chrome, new CylinderGeometry(D.tip, D.tip, FH + 1, 18), x, F5(y), (FH + 1) / 2); bake(M.chrome, new SphereGeometry(D.tip, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), x, F5(y), FH + 1); }
         castShadow((c) => { c.lineWidth = D.tip * 2; c.lineCap = 'round'; c.beginPath(); c.moveTo(x, F5(fy0)); c.lineTo(x, F5(fy1)); c.stroke(); }, FH, 0.4, null, F5(fy0));
       });
       const ROLLS = D.rolls || D.xs.slice(1).map((x, k) => [(x + D.xs[k]) / 2, D.roll]);
-      CAPB.dock = ROLLS.map(([x, ry], k) => { const ly0 = D.rolls ? ry + 20 : D.y1 + 14, LTy = F5(ly0);
+      CAPB.dock = OB ? null : ROLLS.map(([x, ry], k) => { const ly0 = D.rolls ? ry + 20 : D.y1 + 14, LTy = F5(ly0);
         bake(M.satin, new CylinderGeometry(5, 5.5, 1.2, 16), x, F5(ry), 0.6);
         if (CP.rb) litLamp(x, F5(ry), 1.3, 3.8, '#FFAB3A', 0.9);
         const disc = (lit) => { const c = cv(128, 128), g2 = c.getContext('2d'), gr = g2.createRadialGradient(64, 64, 8, 64, 64, 60);
@@ -9065,7 +9065,7 @@ function* createGen(o, CS) {
         const gl = new Mesh(onDip(flat(SIM.DIP ? new PlaneGeometry(40, 40, 16, 16) : new PlaneGeometry(40, 40))), glowMat('#FFB347', 0)); gl.position.set(WX(x), 0.7, WZ(LTy)); gl.renderOrder = 5; gl.visible = false; scene.add(gl);
         return { m, on, off, gl, x, cur: -1 };
       });
-      inv('guide', ROLLS[0][0], F5(ROLLS[0][1]), 'dock lanes');
+      if (!OB) inv('guide', ROLLS[0][0], F5(ROLLS[0][1]), 'dock lanes');
     }
     // ======== THE CAPSULE RE-DIVIDED (trio-div, 2026-12-08; play.js CP.trio) ========
     if (CP.trio) {
@@ -9113,7 +9113,7 @@ function* createGen(o, CS) {
       // THE BAY's C O 2 LANES: three lit inserts flush in its deck, each its letter, on the line the checklist's kick carries
       // the ball up between the scrubbers (the lanes themselves painted on the deck: no fins, a fin on the sloping deck made a
       // ledge); lit for a lane made, all three flashing as the set is made
-      CAPB.co2 = TR.co2.rolls.map(([x, ly], k) => {
+      CAPB.co2 = OB ? null : TR.co2.rolls.map(([x, ly], k) => {
         const disc = (lit) => { const c = cv(128, 128), g2 = c.getContext('2d'), gr = g2.createRadialGradient(64, 64, 8, 64, 64, 60);
           gr.addColorStop(0, lit ? '#C8FFE0' : '#123A2A'); gr.addColorStop(1, lit ? '#2FBF74' : '#0A1E16'); g2.fillStyle = gr; g2.beginPath(); g2.arc(64, 64, 58, 0, 7); g2.fill();
           g2.fillStyle = lit ? '#062014' : '#7FD8A8'; g2.font = '900 74px AscentInter, Inter, sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText('CO2'[k], 64, 68);
@@ -9160,9 +9160,9 @@ function* createGen(o, CS) {
       // the cliff: along the inner edge and the arms' ends, from the floor to the surface
       const cliff = (P) => { const g = new GB(); for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; const q = [g.v(WX(a[0]), 0, WZ(F5(a[1])), n[0], 0, n[1]), g.v(WX(b[0]), 0, WZ(F5(b[1])), n[0], 0, n[1]), g.v(WX(b[0]), Z(b[0], b[1]), WZ(F5(b[1])), n[0], 0, n[1]), g.v(WX(a[0]), Z(a[0], a[1]), WZ(F5(a[1])), n[0], 0, n[1])]; g.quad(q[0], q[1], q[2], q[3]); } lput(hullM, g.geo()); };
       const lin = (a, b, n) => Array.from({ length: n + 1 }, (_, k) => [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
-      cliff(B.edge); cliff(lin([40, 336], B.edge[0], 40)); cliff(lin(B.edge[B.edge.length - 1], [560, 488], 40));
+      cliff(B.edge);
       // the rim: a rolled moulding (r 3) on the edge, its ends at the gaps round caps (r 12)
-      for (const R of B.rims.concat([lin([40, 336], B.edge[0], 40), lin(B.edge[B.edge.length - 1], [560, 488], 40)])) { const g = new GB(); tube3(g, R.map(([x, y]) => [x, F5(y), Z(x, y) + 2.5]), 3.2, 16, { caps: true }); lput(rimM, g.geo()); }
+      for (const R of B.rims) { const g = new GB(); tube3(g, R.map(([x, y]) => [x, F5(y), Z(x, y) + 2.5]), 3.2, 16, { caps: true }); lput(rimM, g.geo()); }
       for (const [a, b] of B.gaps) for (const i of [a, b]) { const [x, y] = B.edge[i], cg = new CylinderGeometry(B.capR, B.capR, 7, 64); cg.translate(WX(x), Z(x, y) + 3.5, WZ(F5(y))); lput(rimM, cg); }
       // a ride's sweep: section `sec(s)` ([[across, up]...], offsets from the path, across to its left) along rail r
       const sweep = (r, sec, mat) => { const g = new GB(); let rows = []; for (let i = 0; i < r.n; i++) { const a = Math.max(0, i - 1), b = Math.min(r.n - 1, i + 1), tx = r.X[b] - r.X[a], ty = r.Y[b] - r.Y[a], l = Math.hypot(tx, ty) || 1, n = [-ty / l, tx / l];
@@ -9170,10 +9170,21 @@ function* createGen(o, CS) {
         for (let i = 1; i < rows.length; i++) for (let k = 0; k < rows[i].length - 1; k++) g.quad(rows[i - 1][k], rows[i][k], rows[i][k + 1], rows[i - 1][k + 1]); lput(mat, g.geo()); };
       // the EVA ramp: a U channel 23 either side, its walls easing from 4 at the mouth to 14 and back to 4 at the hull (flush ends)
       { const E = SIM.EVA, w = B.evaHalf + 4, sst = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
-        sweep(E, (sv) => { const hw = 4 + 10 * sst(sv / 40) * sst((E.L - sv) / 40), P = []; for (let k = 0; k <= 16; k++) { const a = Math.PI * k / 16, c = Math.cos(a), sn = Math.sin(a); P.push([w * c, -2 + (hw + 2) * (1 - sn) * (Math.abs(c) > 0.85 ? 1 : 0.15 * (1 - sn)), -c, sn]); } return P; }, rideM); }
+        // (Stage A2) an OPEN channel, room 7's gangway style: a flat bed, filleted (r 8) into two low walls, each wall 3 thick with a
+        // rolled lip; the walls ease from 1 at both ends (flush on the floor and on the hull) to 14 mid-ride; its normals the
+        // profile's own (the old ones were a cylinder's: the bed shaded as a pipe)
+        const prof = (hw) => { const rf = Math.max(1, Math.min(8, hw + 2)), P = [[w + 3, -5], [w + 3, hw]]; for (let k = 1; k <= 6; k++) { const a = Math.PI * k / 6; P.push([w + 1.5 + 1.5 * Math.cos(a), hw + 1.5 * Math.sin(a)]); }
+          for (let k = 0; k <= 8; k++) { const a = -Math.PI / 2 * k / 8; P.push([w - rf + rf * Math.cos(a), -2 + rf + rf * Math.sin(a)]); }
+          const half = P.slice(), M = half.map(([o, h]) => [-o, h]).reverse(); const Q = half.concat(M);
+          return Q.map((q, i) => { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(Q.length - 1, i + 1)], tx = b[0] - a[0], ty = b[1] - a[1], l = Math.hypot(tx, ty) || 1; return [q[0], q[1], ty / l, -tx / l]; }); };
+        sweep(E, (sv) => prof(1 + 13 * sst(sv / 50) * sst((E.L - sv) / 50)), rideM); }
       // the life support ride: open at the mouth, its section closing round into the airlock's tube (r 21) from 60 along on
       { const L = SIM.LIFE, r0 = 21, s1 = 70, s2 = 150, sst = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
         sweep(L, (sv) => { const th = (100 + 80 * sst((sv - s1) / (s2 - s1))) * Math.PI / 180, P = []; for (let k = 0; k <= 36; k++) { const f = -th + 2 * th * k / 36; P.push([r0 * Math.sin(f), r0 - r0 * Math.cos(f) - 15, -Math.sin(f), Math.cos(f)]); } return P; }, rideM); }
+      // (Stage A2) the airlock's outer door: a ring flush in the hull's surface where the ball comes out (CPB.airOut), no part
+      // hanging off the hull's side
+      { const [ax, ay] = B.airOut, ring = new TorusGeometry(17, 2.6, 14, 96); ring.rotateX(Math.PI / 2); ring.scale(1, 0.45, 1); ring.translate(WX(ax), Z(ax, ay) + 0.6, WZ(F5(ay))); lput(rimM, ring);
+        const disc = new CircleGeometry(15, 96); disc.rotateX(-Math.PI / 2); disc.translate(WX(ax), Z(ax, ay) + 0.25, WZ(F5(ay))); lput(std({ color: 0x3A4450, roughness: 0.5, metalness: 0.4 }), disc); }
     }
     CAPB.flash = [RO.gate[0][0], RO.gate[0][1], 35];
     CAPB.canI = SIM.SAUCERS.findIndex((q) => q.room === 5 && q.kind === 'can');
@@ -9186,7 +9197,7 @@ function* createGen(o, CS) {
     if (!CAPm) return;
     const g = w.g, C = g.C, br = REDUCED ? 1 : 0.55 + 0.45 * Math.cos(clock * Math.PI * 2 * 0.8);
     const step = (cur, tgt, up, down) => (REDUCED ? tgt : cur < tgt ? Math.min(tgt, cur + rdt / up) : Math.max(tgt, cur - rdt / down));
-    if (C) CAPB.ladder.forEach((o, i) => { o.tgt = i < C.rung ? 1 : 0.08; });
+    if (C && CAPB.ladder) CAPB.ladder.forEach((o, i) => { o.tgt = i < C.rung ? 1 : 0.08; });
     // the D O C K letters (2026-12-06): lit for a lane made; the NEXT SHOT, while a kickback is down (the docking clamps re-arm
     // it), the unlit letters breathe; all four flash as the set is made (the lanes reset under them)
     if (C && CAPB.dock) { const want = SIM.K.DOCK_WIN !== 'level' && g.kick && (!g.kick[0] || !g.kick[1]) && w.phase === 'play', made = t - (C.dockT == null ? -9 : C.dockT) < 1.2;

@@ -1552,8 +1552,16 @@ const SIM = (function () {
         for (let k = (i === 1 ? 0 : 1); k <= n; k++) { const t = t1 + (t2 - t1) * k / n, L = (a, b, ta, tb) => a.map((v, j) => v * (tb - t) / (tb - ta) + b[j] * (t - ta) / (tb - ta));
           const A1 = L(p0, p1, 0, t1), A2 = L(p1, p2, t1, t2), A3 = L(p2, p3, t2, t3), B1 = L(A1, A2, 0, t2), B2 = L(A2, A3, t1, t3); o.push(L(B1, B2, t1, t2)); } }
       return o; };
-    const ctrl = [[174, 336], [180, 262], [214, 205], [300, 178], [386, 205], [420, 262], [432, 370], [448, 488]], edge = cr(ctrl, 2);
-    const poly = [[40, 336], [40, 0], [560, 0], [560, 488]].concat(edge.slice().reverse());
+    const ctrl = [[174, 336], [180, 262], [214, 205], [300, 178], [386, 205], [420, 262], [432, 370], [448, 488]], edge0 = cr(ctrl, 2);
+    // (Stage A2: soft corners) the hull's whole lower outline, wall to wall: down the left wall, the left arm's foot, the inner
+    // edge, the right arm's foot, the right wall; resampled every 1 and eased over a gaussian of 23 (its ends held on the
+    // walls), so where the arms meet the walls and where their feet meet the inner edge each corner is a fillet, r 20 or more
+    const edge = (() => { const raw = [[40, 476], [40, 336]].concat(edge0, [[560, 488], [560, 628]]), R = [raw[0]];
+      for (let i = 1; i < raw.length; i++) { const a = raw[i - 1], b = raw[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(l); for (let k = 1; k <= n; k++) R.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }
+      const sg = 23, W = 3 * sg, S = R.map((p, i) => { if (i < W || i > R.length - 1 - W) return p; let x = 0, y = 0, ws = 0; for (let j = -W; j <= W; j++) { const w = Math.exp(-j * j / (2 * sg * sg)); x += R[i + j][0] * w; y += R[i + j][1] * w; ws += w; } return [x / ws, y / ws]; });
+      const o = [S[0]]; let acc = 0; for (let i = 1; i < S.length; i++) { acc += Math.hypot(S[i][0] - S[i - 1][0], S[i][1] - S[i - 1][1]); if (acc >= 2 || i === S.length - 1) { o.push(S[i]); acc = 0; } }
+      let a = 0, b = o.length - 1; while (o[a + 1][0] < 40.3) a++; while (o[b - 1][0] > 559.7) b--; return o.slice(a, b + 1); })();      // (off the walls' own line)
+    const poly = [[40, 0], [560, 0]].concat(edge.slice().reverse());
     const sm = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * t * (t * (t * 6 - 15) + 10); };
     const ZH = 80, ZL = 60, YE = 150, crest = (x) => ZL + (ZH - ZL) * sm((x - 100) / 110), z = (x, ly) => crest(x) * sm(ly / YE);
     // the gaps: round caps r 12, their centres 29 either side of a point along the edge (34 clear between them)
@@ -3634,7 +3642,6 @@ const SIM = (function () {
   function hullWalls(C5, PS) {
     const B = CPB;
     wall(PS(B.edge), { fl: 0, draw: false, kind: 'hull', rad: 2 });
-    for (const cut of [[[40, 336], B.edge[0]], [B.edge[B.edge.length - 1], [560, 488]]]) { wall(PS(cut), { fl: 0, draw: false, kind: 'hull', rad: 2 }); wall(PS(cut), { fl: 1, draw: false, kind: 'hullRim', rad: 3 }); }
     for (const R of B.rims) wall(PS(R), { fl: 1, draw: false, kind: 'hullRim', rad: 3 });
     for (const [a, b] of B.gaps) for (const i of [a, b]) post(B.edge[i][0], C5(B.edge[i][1]), B.capR, false, 1);
     wall(PS([[40, 284], [48, 296]]), { fl: 1, draw: false, kind: 'hullRim', rad: 3 }); wall(PS([[96, 296], [176, 338]]), { fl: 1, draw: false, kind: 'hullRim', rad: 3 });
@@ -6115,7 +6122,8 @@ const SIM = (function () {
       if (STATION && w.g.S7 && w.g.S7.dock === 'call' && s.name === 'airlock hatch') { const S = w.g.S7;      // (build 3: held until the crew are up)
         if (S.crewIn < 2 && w.holdT < S7K.CALL_MAX) return;
         S.dock = 'run'; S.until = w.t + S7K.DOCK_T; S.saveUntil = w.t + S7K.SAVE_T; note(w, 'CAPTURE: hit the four latches', 'big'); ev(w, 'dockRun'); } const O = s.out; w.hold = -1; w.relS = s.i; w.relST = w.t; release(w, O[0], O[1], O[2] * jit(w, 0.15), O[3] * jit(w, 0.1), O[4]); ev(w, 'holeOut'); return; }
-    const hold = s.kind === 'dport' ? K.KICK_HOLD : s.kind === 'can' || s.kind === 'cfcup' ? K.CAN_HOLD : s.kind === 'airlock' ? K.FEED_HOLD : s.kind === 'stack' || s.kind === 'pit' ? (w.g.M[3] && w.g.M[3].menu ? K.MENU_HOLD : s.kind === 'pit' ? K.PIT_HOLD : K.STACK_HOLD) : s.kind === 'hatch' ? (w.hatchUp ? K.HATCH_UP_HOLD : K.HATCH_HOLD) : s.kind === 'valve' || s.kind === 'vent5' ? K.VALVE_HOLD : s.kind === 'rope' ? K.ROPE_HOLD : s.kind === 'locker' ? K.LOCKER_HOLD : w.g.M[s.room].menu ? K.MENU_HOLD : K.SCOOP_HOLD;
+    const hold = s.air ? CPB.holdS : s.kind === 'dport' ? K.KICK_HOLD :      // (option B: the airlock cycles CPB.holdS, 1.5 s)
+ s.kind === 'can' || s.kind === 'cfcup' ? K.CAN_HOLD : s.kind === 'airlock' ? K.FEED_HOLD : s.kind === 'stack' || s.kind === 'pit' ? (w.g.M[3] && w.g.M[3].menu ? K.MENU_HOLD : s.kind === 'pit' ? K.PIT_HOLD : K.STACK_HOLD) : s.kind === 'hatch' ? (w.hatchUp ? K.HATCH_UP_HOLD : K.HATCH_HOLD) : s.kind === 'valve' || s.kind === 'vent5' ? K.VALVE_HOLD : s.kind === 'rope' ? K.ROPE_HOLD : s.kind === 'locker' ? K.LOCKER_HOLD : w.g.M[s.room].menu ? K.MENU_HOLD : K.SCOOP_HOLD;
     if (w.holdT >= hold) {
       if (s.kind === 'valve') { w.hold = -1; enterRail(w, DRAINL, K.PIPE_V); ev(w, 'holeOut'); return; }
       // the capsule's vent: onto its wire; the checklist: the mission chosen, it lets the ball up into the scrubbers
