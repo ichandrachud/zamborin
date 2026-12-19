@@ -9085,7 +9085,9 @@ function* createGen(o, CS) {
       // ITS KICKER, under the stowage lane: the cup flush with the floor, a dark well in a chrome ring, an amber ring lit as the
       // port takes the ball, the plunger rising as it fires the ball up the lane into the left orbit
       // (the capsule rebuild: the kicker in the raised channel's throat, CP.rb.kicker, the drawing's: a dark cup 5.5 in a chrome ring to 9)
-      { const [cx, cly] = CP.rb ? CP.rb.kicker : TR.dport.out, cy = F5(cly), kr = CP.rb ? 0.5 : 1;
+      // (option B, Stage A3: the kicker cup and the glass trip to it were the old raised channel's, at 68, 440 under the EVA ramp: the
+      // blue lamp-dot lane VP24 saw. Not drawn; the port's ball goes on to the gate lane on the hull)
+      if (!OB) { const [cx, cly] = CP.rb ? CP.rb.kicker : TR.dport.out, cy = F5(cly), kr = CP.rb ? 0.5 : 1;
         flush(PO(std({ color: 0x0C0F12, roughness: 0.9, metalness: 0.1 })), new CircleGeometry(16.6 * kr, 40), cx, cy, 0.02);
         flush(PO(M.chrome.clone()), new RingGeometry(15.6 * kr, 18.4 * kr, 48), cx, cy, 0.04);
         const ringM = PO(LAMPM('#FFB43C', 0.15)); flush(ringM, new RingGeometry(11.5 * kr, 14.5 * kr, 36), cx, cy, 0.03);
@@ -9095,7 +9097,7 @@ function* createGen(o, CS) {
       // cyan glass flush in the floor 18 wide with its lamps, the floor cut under it over a dark trench 34 wide and 33 deep; while
       // the port holds the ball (K.KICK_HOLD) it is drawn sinking in the port, running down the trench under the glass and rising
       // in the kicker's cup (CAPB.portRide), where the physics then fires it up the channel
-      if (CP.rb) {
+      if (CP.rb && !OB) {
         const TP = CP.rb.transfer.map(P5), TS = [0]; for (let i = 1; i < TP.length; i++) TS.push(TS[i - 1] + Math.hypot(TP[i][0] - TP[i - 1][0], TP[i][1] - TP[i - 1][1]));
         const TL = TS[TS.length - 1], at = (sv) => { let j = 0; while (j < TS.length - 2 && TS[j + 1] < sv) j++; const u = clamp((sv - TS[j]) / ((TS[j + 1] - TS[j]) || 1), 0, 1); return [TP[j][0] + (TP[j + 1][0] - TP[j][0]) * u, TP[j][1] + (TP[j + 1][1] - TP[j][1]) * u]; };
         const s0 = 26, s1 = TL - 10, side = (d) => TP.map((q, i) => { const a = TP[Math.max(0, i - 1)], b = TP[Math.min(TP.length - 1, i + 1)], tl = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [q[0] - (b[1] - a[1]) / tl * d, q[1] + (b[0] - a[0]) / tl * d]; });
@@ -9155,7 +9157,7 @@ function* createGen(o, CS) {
       const snap = (x, y) => { let bp = null, bd = 1e9; for (let i = 0; i < PO.length; i++) { const a = PO[i], b = PO[(i + 1) % PO.length], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2)), px = a[0] + dx * t, py = a[1] + dy * t, d = Math.hypot(px - x, py - y); if (d < bd) { bd = d; bp = [px, py]; } } return bp; };
       const nrmAt = (x, y) => { const e = 0.5, gx = (Z(x + e, y) - Z(x - e, y)) / (2 * e), gy = (Z(x, y + e) - Z(x, y - e)) / (2 * e), l = Math.hypot(gx, gy, 1); return [-gx / l, 1 / l, -gy / l]; };
       { const g = new GB(), st = 3, nx = Math.ceil(520 / st), ny = Math.ceil(488 / st), id = new Map(), V = (i, j) => { const k = i * 1000 + j; if (id.has(k)) return id.get(k); let x = 40 + Math.min(520, i * st), y = Math.min(488, j * st); if (!inP(x, y)) [x, y] = snap(x, y); const n = nrmAt(x, y), v = g.v(WX(x), Z(x, y), WZ(F5(y)), n[0], n[1], n[2]); id.set(k, v); return v; };
-        for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const c = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], ins = c.map(([a, b]) => inP(40 + Math.min(520, a * st), Math.min(488, b * st))); if (!ins.some(Boolean)) continue; const q = c.map(([a, b]) => V(a, b)); g.tri(q[0], q[1], q[2]); g.tri(q[0], q[2], q[3]); }
+        for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const c = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], ins = c.map(([a, b]) => inP(40 + Math.min(520, a * st), Math.min(488, b * st))); if (!ins.some(Boolean)) continue; if (Math.hypot(40 + Math.min(520, (i + 0.5) * st) - B.airOut[0], (j + 0.5) * st - B.airOut[1]) < 20) continue; const q = c.map(([a, b]) => V(a, b)); g.tri(q[0], q[1], q[2]); g.tri(q[0], q[2], q[3]); }
         lput(hullM, g.geo()); }
       // the cliff: along the inner edge and the arms' ends, from the floor to the surface
       const cliff = (P) => { const g = new GB(); for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; const q = [g.v(WX(a[0]), 0, WZ(F5(a[1])), n[0], 0, n[1]), g.v(WX(b[0]), 0, WZ(F5(b[1])), n[0], 0, n[1]), g.v(WX(b[0]), Z(b[0], b[1]), WZ(F5(b[1])), n[0], 0, n[1]), g.v(WX(a[0]), Z(a[0], a[1]), WZ(F5(a[1])), n[0], 0, n[1])]; g.quad(q[0], q[1], q[2], q[3]); } lput(hullM, g.geo()); };
@@ -9166,25 +9168,33 @@ function* createGen(o, CS) {
       for (const [a, b] of B.gaps) for (const i of [a, b]) { const [x, y] = B.edge[i], cg = new CylinderGeometry(B.capR, B.capR, 7, 64); cg.translate(WX(x), Z(x, y) + 3.5, WZ(F5(y))); lput(rimM, cg); }
       // a ride's sweep: section `sec(s)` ([[across, up]...], offsets from the path, across to its left) along rail r
       const sweep = (r, sec, mat) => { const g = new GB(); let rows = []; for (let i = 0; i < r.n; i++) { const a = Math.max(0, i - 1), b = Math.min(r.n - 1, i + 1), tx = r.X[b] - r.X[a], ty = r.Y[b] - r.Y[a], l = Math.hypot(tx, ty) || 1, n = [-ty / l, tx / l];
-          rows.push(sec(r.S[i]).map(([o, h, nn, nh]) => g.v(WX(r.X[i] + n[0] * o), r.Z[i] + h, WZ(r.Y[i] + n[1] * o), n[0] * nn, nh, n[1] * nn))); }
+          rows.push(sec(r.S[i], i).map(([o, h, nn, nh]) => g.v(WX(r.X[i] + n[0] * o), r.Z[i] + h, WZ(r.Y[i] + n[1] * o), n[0] * nn, nh, n[1] * nn))); }
         for (let i = 1; i < rows.length; i++) for (let k = 0; k < rows[i].length - 1; k++) g.quad(rows[i - 1][k], rows[i][k], rows[i][k + 1], rows[i - 1][k + 1]); lput(mat, g.geo()); };
-      // the EVA ramp: a U channel 23 either side, its walls easing from 4 at the mouth to 14 and back to 4 at the hull (flush ends)
-      { const E = SIM.EVA, w = B.evaHalf + 4, sst = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
-        // (Stage A2) an OPEN channel, room 7's gangway style: a flat bed, filleted (r 8) into two low walls, each wall 3 thick with a
-        // rolled lip; the walls ease from 1 at both ends (flush on the floor and on the hull) to 14 mid-ride; its normals the
-        // profile's own (the old ones were a cylinder's: the bed shaded as a pipe)
-        const prof = (hw) => { const rf = Math.max(1, Math.min(8, hw + 2)), P = [[w + 3, -5], [w + 3, hw]]; for (let k = 1; k <= 6; k++) { const a = Math.PI * k / 6; P.push([w + 1.5 + 1.5 * Math.cos(a), hw + 1.5 * Math.sin(a)]); }
-          for (let k = 0; k <= 8; k++) { const a = -Math.PI / 2 * k / 8; P.push([w - rf + rf * Math.cos(a), -2 + rf + rf * Math.sin(a)]); }
-          const half = P.slice(), M = half.map(([o, h]) => [-o, h]).reverse(); const Q = half.concat(M);
-          return Q.map((q, i) => { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(Q.length - 1, i + 1)], tx = b[0] - a[0], ty = b[1] - a[1], l = Math.hypot(tx, ty) || 1; return [q[0], q[1], ty / l, -tx / l]; }); };
-        sweep(E, (sv) => prof(1 + 13 * sst(sv / 50) * sst((E.L - sv) / 50)), rideM); }
-      // the life support ride: open at the mouth, its section closing round into the airlock's tube (r 21) from 60 along on
-      { const L = SIM.LIFE, r0 = 21, s1 = 70, s2 = 150, sst = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
-        sweep(L, (sv) => { const th = (100 + 80 * sst((sv - s1) / (s2 - s1))) * Math.PI / 180, P = []; for (let k = 0; k <= 36; k++) { const f = -th + 2 * th * k / 36; P.push([r0 * Math.sin(f), r0 - r0 * Math.cos(f) - 15, -Math.sin(f), Math.cos(f)]); } return P; }, rideM); }
-      // (Stage A2) the airlock's outer door: a ring flush in the hull's surface where the ball comes out (CPB.airOut), no part
-      // hanging off the hull's side
-      { const [ax, ay] = B.airOut, ring = new TorusGeometry(17, 2.6, 14, 96); ring.rotateX(Math.PI / 2); ring.scale(1, 0.45, 1); ring.translate(WX(ax), Z(ax, ay) + 0.6, WZ(F5(ay))); lput(rimM, ring);
-        const disc = new CircleGeometry(15, 96); disc.rotateX(-Math.PI / 2); disc.translate(WX(ax), Z(ax, ay) + 0.25, WZ(F5(ay))); lput(std({ color: 0x3A4450, roughness: 0.5, metalness: 0.4 }), disc); }
+      // (Stage A3) an OPEN channel, room 7's gangway style, the section both rides share: a flat bed (half width w), filleted
+      // (r 8) into two low walls hw high, each 3 thick with a rolled lip; its outer faces down to `dn` under the bed (a solid
+      // moulded body where the ride stands over the floor); its normals the profile's own
+      const sst = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+      const prof = (w, hw, dn) => { const rf = Math.max(1, Math.min(8, hw + 2)), P = [[w + 3, -dn], [w + 3, hw]]; for (let k = 1; k <= 6; k++) { const a = Math.PI * k / 6; P.push([w + 1.5 + 1.5 * Math.cos(a), hw + 1.5 * Math.sin(a)]); }
+        for (let k = 0; k <= 8; k++) { const a = -Math.PI / 2 * k / 8; P.push([w - rf + rf * Math.cos(a), -2 + rf + rf * Math.sin(a)]); }
+        const Q = P.concat(P.map(([o, h]) => [-o, h]).reverse());
+        return Q.map((q, i) => { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(Q.length - 1, i + 1)], tx = b[0] - a[0], ty = b[1] - a[1], l = Math.hypot(tx, ty) || 1; return [q[0], q[1], ty / l, -tx / l]; }); };
+      // the EVA ramp: its walls easing from 1 at both ends (flush on the floor and on the hull) to 14 mid-ride
+      { const E = SIM.EVA; sweep(E, (sv) => prof(B.evaHalf + 4, 1 + 13 * sst(sv / 50) * sst((E.L - sv) / 50), 5), rideM); }
+      // THE LIFE SUPPORT RIDE (Stage A3, VP24's call): no closed tube. ONE open channel on one gentle curve up the cabin's right
+      // side, at the hull's height by the right arm's foot, then lying on the hull's surface (its bed flush, its walls easing to 1)
+      // to the airlock; over the cabin its outer faces run down to the floor (one moulded body, no legs)
+      { const L = SIM.LIFE, hw0 = 23, onH = L.S[L.Z.findIndex((z) => z >= Z(SIM.CPB.airOut[0], SIM.CPB.airOut[1]) - 0.5)] || L.L * 0.5;
+        sweep(L, (sv, i) => prof(hw0 - 6 * sst((sv - L.L + 45) / 40), 1 + 11 * sst(sv / 40) * (1 - sst((sv - onH + 10) / 35)), Math.max(5, L.Z[i] + 0.5)), rideM); }      // (its last 45 narrowing into the collar)
+      // THE AIRLOCK: a round chamber sunk into the right arm where the channel arrives (CPB.airOut): its well 18 deep, a collar
+      // flush in the surface that the channel's walls run into, and an inner door ring that closes over the ball for the hold
+      // (CAPB.airDoor, each frame) and opens again toward the glove
+      { const [ax, ay] = B.airOut, az = Z(ax, ay), wm = std({ color: 0x3A4450, roughness: 0.5, metalness: 0.4, side: DoubleSide });
+        const well = new CylinderGeometry(18, 18, 18, 96, 1, true); well.translate(WX(ax), az - 9, WZ(F5(ay))); lput(wm, well);
+        const bot = new CircleGeometry(18, 96); bot.rotateX(-Math.PI / 2); bot.translate(WX(ax), az - 18, WZ(F5(ay))); lput(wm, bot);
+        const col = new TorusGeometry(20.5, 2.6, 16, 128); col.rotateX(Math.PI / 2); col.scale(1, 0.45, 1); col.translate(WX(ax), az + 0.4, WZ(F5(ay))); lput(rimM, col);
+        const dg = new CylinderGeometry(17.5, 17.5, 1.6, 96); dg.translate(0, -0.8, 0); const door = new Mesh(dg, std({ color: 0xB9C2CC, roughness: 0.35, metalness: 0.5 }));
+        door.position.set(WX(ax), az - 0.2, WZ(F5(ay))); door.scale.set(0.001, 1, 0.001); scene.add(door);
+        CAPB.airDoor = { m: door, i: SIM.SAUCERS.findIndex((q) => q.air), x0: WX(ax), z0: WZ(F5(ay)), k: B.airKick }; }
     }
     CAPB.flash = [RO.gate[0][0], RO.gate[0][1], 35];
     CAPB.canI = SIM.SAUCERS.findIndex((q) => q.room === 5 && q.kind === 'can');
@@ -9197,6 +9207,10 @@ function* createGen(o, CS) {
     if (!CAPm) return;
     const g = w.g, C = g.C, br = REDUCED ? 1 : 0.55 + 0.45 * Math.cos(clock * Math.PI * 2 * 0.8);
     const step = (cur, tgt, up, down) => (REDUCED ? tgt : cur < tgt ? Math.min(tgt, cur + rdt / up) : Math.max(tgt, cur - rdt / down));
+    // (option B, Stage A3) the airlock's inner door: closing over the ball as the hold starts, open again (slid toward the glove)
+    // for its last quarter second
+    if (CAPB.airDoor) { const D = CAPB.airDoor, H = SIM.CPB.holdS, ht = w.hold === D.i ? (w.holdT || 0) : -1, f = ht < 0 ? 0 : Math.max(0, Math.min(1, ht / 0.25, (H - ht) / 0.25)), u = 1 - f, kl = Math.hypot(D.k[0], D.k[1]) || 1;
+      D.m.scale.set(Math.max(0.001, f), 1, Math.max(0.001, f)); D.m.position.x = D.x0 + 17 * u * D.k[0] / kl * (ht < 0 ? 0 : 1); D.m.position.z = D.z0 + 17 * u * D.k[1] / kl * (ht < 0 ? 0 : 1); D.m.visible = f > 0.002; }
     if (C && CAPB.ladder) CAPB.ladder.forEach((o, i) => { o.tgt = i < C.rung ? 1 : 0.08; });
     // the D O C K letters (2026-12-06): lit for a lane made; the NEXT SHOT, while a kickback is down (the docking clamps re-arm
     // it), the unlit letters breathe; all four flash as the set is made (the lanes reset under them)
@@ -9205,7 +9219,7 @@ function* createGen(o, CS) {
         if (o.cur !== v) { o.cur = v; o.m.material = on ? o.on : o.off; o.gl.visible = v > 0.01; o.gl.material.opacity = on ? 0.45 : 0.3 * v; } }); }
     // (trio-div) THE DOCKING PORT's ring: breathing while it is worth shooting (SIM.dockLit), steady while it holds the ball; its
     // kicker's ring lit while the port holds the ball and as it fires, its plunger up through the floor as it fires (w.dportT)
-    if (CAPB.port) { const P = CAPB.port, K2 = CAPB.portKick, held = w.hold === SIM.DPORT, on = w.phase === 'play' && SIM.dockLit(w), since = t - (w.dportT == null ? -9 : w.dportT);
+    if (CAPB.port) { const P = CAPB.port, K2 = CAPB.portKick || { ringM: {}, pl: { position: {} }, cur: 0 }, held = w.hold === SIM.DPORT, on = w.phase === 'play' && SIM.dockLit(w), since = t - (w.dportT == null ? -9 : w.dportT);
       P.cur = step(P.cur, held ? 1 : on ? 0.3 + 0.6 * br : 0.06, 0.06, 0.3); P.ringM.emissiveIntensity = 0.15 + 1.7 * P.cur;
       K2.cur = step(K2.cur, held || (since >= 0 && since < 0.3) ? 1 : 0.06, 0.06, 0.3); K2.ringM.emissiveIntensity = 0.15 + 1.7 * K2.cur;
       K2.pl.position.y = since >= 0 && since < 0.25 ? -5.2 + 14 * Math.sin(Math.PI * since / 0.25) : -5.2; }
@@ -13696,6 +13710,7 @@ function* createGen(o, CS) {
       // it is drawn falling off the lip from where its centre passes the rim, and its shadow is on the floor)
       if (ENGm && w.room === 3 && w.rail < 0 && w.fl === 1) floorH = ENGB.deckH(w.x, w.y);
       if (SIM.CPB && w.room === 5 && w.rail < 0 && w.fl === 1) floorH = SIM.CPB.z(w.x, w.y - SIM.ROOMS[5].y0);      // (option B: the hull's surface)
+      if (SIM.CPB && w.room === 5 && w.rail < 0 && w.hold >= 0 && SIM.SAUCERS[w.hold].air) floorH -= 17;      // (Stage A3: held, down in the airlock's well)
       // (the fuel tanks' rebuild, 2026-12-09: down the drop shaft and along the fill lane the ball's shadow lies on the deck's top,
       // or the shaft's lit floor; TNKB.deckUnder)
       if (TNKm && w.rail >= 0 && TNKB.deckUnder && (w.rail === SIM.FEED_DOWN.id || w.rail === SIM.SPILLW.id)) floorH = TNKB.deckUnder(w.x, w.y);
