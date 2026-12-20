@@ -516,7 +516,7 @@ if (DIV) { // (gym-div) the kickbacks behind gates, and the vault bank
       for (let d = r + K.R + 2; d <= r + K.R + 12; d += 2) if (!sclr(x + ux * d, y + uy * d)) { ok2 = false; break; }
       if (ok2) { const d = r + K.R + 12; return [x + ux * d, y + uy * d, -ux * 550, -uy * 550]; } }
     return [x, y + r + 45, 0, -550]; };
-  let k = 0; S.BUMPERS.forEach(([x, y, r, rm], i) => { if (x < 0) return; const med = DIV && S.MEDBALLS.includes(i), below = (DIV ? (rm === 0 && !med) || i === 8 : i === 8 || i === 2) || (S.DPORT >= 0 && (i === S.THRUSTERS[2] || i === S.FANS[2])), side = rm === 5 && S.THRUSTERS && i === S.THRUSTERS[0], sd = rm === 2 && Math.hypot(x - r - 32 - 300, y - 352) < S.HP.faceR + 20 ? -1 : 1, w = (med || (DIV && rm === 0)) && V31M ? at(...medStart(x, y, r)) : S.CAPB && S.FANS.includes(i) ? at(...fanStart(x, y, r)) : S.VALVES.includes(i) ? valveAt(x, y, r) : rm === 2 || side ? at(x - sd * (r + 32), y, sd * 500, 0) : DIV && rm === 0 && !med ? (() => { const ox = S.BUMPERS.some(([bx, by, br], j) => j !== i && Math.hypot(x - 22 - bx, y + r + 50 - by) < br + K.R + 3) ? 22 : -22, d = Math.hypot(22, r + 50); return at(x + ox, y + r + 50, -ox / d * 600, -(r + 50) / d * 600); })() : at(i === 2 && !DIV ? x - 14 : x, below ? y + r + 55 : y - r - 40, 0, below ? -600 : 500); if (med || S.GANTRY.includes(i) || rm === 2 || S.BOTTLES.includes(i) || (S.FANS.includes(i) && !S.CAPB) || (S.CAPB && S.THRUSTERS.includes(i)) || S.VALVES.includes(i)) w.fl = 1; run(w, 0.3); if (w.bumpT[i] > 0) k++; }); const onT = S.BUMPERS.filter((b) => b[0] >= 0).length; ok(k === onT, 'all ' + onT + ' pop bumpers kick (' + k + ')' + (onT < S.BUMPERS.length ? ', ' + (S.BUMPERS.length - onT) + ' parked off the table' : '')); }      // (option B round 4: the jets on the deck, floor 1; the fourth scrubber parked)
+  let k = 0; S.BUMPERS.forEach(([x, y, r, rm], i) => { if (x < 0) return; const med = DIV && S.MEDBALLS.includes(i), below = (DIV ? (rm === 0 && !med) || i === 8 : i === 8 || i === 2) || (S.DPORT >= 0 && (i === S.THRUSTERS[2] || i === S.FANS[2])), side = rm === 5 && S.THRUSTERS && i === S.THRUSTERS[0] && !(S.CAPB && S.CPB.lanes), sd = rm === 2 && Math.hypot(x - r - 32 - 300, y - 352) < S.HP.faceR + 20 ? -1 : 1, w = (med || (DIV && rm === 0)) && V31M ? at(...medStart(x, y, r)) : S.CAPB && S.FANS.includes(i) ? at(...fanStart(x, y, r)) : S.VALVES.includes(i) ? valveAt(x, y, r) : rm === 2 || side ? at(x - sd * (r + 32), y, sd * 500, 0) : DIV && rm === 0 && !med ? (() => { const ox = S.BUMPERS.some(([bx, by, br], j) => j !== i && Math.hypot(x - 22 - bx, y + r + 50 - by) < br + K.R + 3) ? 22 : -22, d = Math.hypot(22, r + 50); return at(x + ox, y + r + 50, -ox / d * 600, -(r + 50) / d * 600); })() : at(i === 2 && !DIV ? x - 14 : x, below ? y + r + 55 : y - r - 40, 0, below ? -600 : 500); if (med || S.GANTRY.includes(i) || rm === 2 || S.BOTTLES.includes(i) || (S.FANS.includes(i) && !S.CAPB) || (S.CAPB && S.THRUSTERS.includes(i)) || S.VALVES.includes(i)) w.fl = 1; run(w, 0.3); if (w.bumpT[i] > 0) k++; }); const onT = S.BUMPERS.filter((b) => b[0] >= 0).length; ok(k === onT, 'all ' + onT + ' pop bumpers kick (' + k + ')' + (onT < S.BUMPERS.length ? ', ' + (S.BUMPERS.length - onT) + ' parked off the table' : '')); }      // (option B round 4: the jets on the deck, floor 1; the fourth scrubber parked)
 if (!DIV) { // the ways up end in one-way gates: the ball pushes out into the room above
   const w = atMouth(2600); run(w, 6, (q) => q.room === 1 && q.rail < 0); run(w, 0.3); ok(w.gateT.some((t) => t > 0), 'the gym\'s ramp pushes the ball out through its gate into the tank'); }
 { // a ball rolling down the wall onto an outlane's deflector rolls off its tip, never rests there (the gym's left one is the
@@ -1243,11 +1243,14 @@ const capAt = (x, ly, vx, vy, fl) => { const w = rocketAt(5, x, ly, vx, vy); w.g
 { // the upper flipper: on the left wall, on the left button (a ball resting on it, flipped, goes up the room)
   // (the capsule rebuild: its swing the most it turned while pressed: the drawn floor lane takes the flipped ball up the room
   // fast, out of the flipper's reach, and the flipper falls back before the quarter second is out)
-  const i = S.FL.length - 1, w = capAt(92, 506, 0, 0); run(w, 0.25); const a0 = w.fa[i]; S.setKeys(w, true, false); let vy = 0, sw = 0; run(w, 0.25, (q) => { vy = Math.min(vy, q.vy); sw = Math.max(sw, Math.abs(q.fa[i] - a0)); return false; });
+  const i = S.FL.findIndex((f) => f.room === 5 && f.fl === 0 && f.px < 100), w = capAt(92, 506, 0, 0); run(w, 0.25); const a0 = w.fa[i]; S.setKeys(w, true, false); let vy = 0, sw = 0; run(w, 0.25, (q) => { vy = Math.min(vy, q.vy); sw = Math.max(sw, Math.abs(q.fa[i] - a0)); return false; });
   ok(S.FL[i].room === 5 && S.FL[i].side === 'L' && sw > 0.3 && vy < -400, 'the upper flipper: on the left wall, on the left button; a ball on it flipped goes up the room (' + vy.toFixed(0) + ')'); }
 { // the guidance stars: struck from any side
-  let k = 0; for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) { const id = S.STARS[1], T = S.STANDS[id], w = capAt(T[0] - dx * 40, T[1] - S.ROOMS[5].y0 - dy * 40, dx * 400, dy * 400); run(w, 0.3); if (w.standT[id] > 0) k++; }
-  ok(k === 4, 'a guidance star counts from any side (' + k + ' of 4)'); }
+  if (S.CAPB && S.CPB.lanes) {      // (r5: the stars stand on the window's top rim under the deck's edge: struck from below and both lower diagonals)
+    let k = 0, n = 0; for (const id of S.STARS) for (const [dx, dy] of [[0, -1], [0.7, -0.7], [-0.7, -0.7]]) { n++; const T = S.STANDS[id], w = capAt(T[0] - dx * 40, T[1] - S.ROOMS[5].y0 - dy * 40, dx * 400, dy * 400); run(w, 0.3); if (w.standT[id] > 0) k++; }
+    ok(k === n, 'a guidance star counts from below and from either side below (' + k + ' of ' + n + ')'); }
+  else { let k = 0; for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) { const id = S.STARS[1], T = S.STANDS[id], w = capAt(T[0] - dx * 40, T[1] - S.ROOMS[5].y0 - dy * 40, dx * 400, dy * 400); run(w, 0.3); if (w.standT[id] > 0) k++; }
+  ok(k === 4, 'a guidance star counts from any side (' + k + ' of 4)'); } }
 { // the radio switches: Comms, all four; the bank down raises the multiplier
   const w = capAt(300, 500); startMis(w, 5, 0); const m0 = w.g.E.multI; for (const id of [24, 25, 26, 27]) R.hitDrop(w, id);
   ok(w.g.M[5].passed[0] >= 0 && w.g.E.multI === m0 + 1, 'Comms: the four radio switches pass it; the bank down raises the multiplier'); }
@@ -1586,7 +1589,10 @@ if (S.CAP.kbGates && S.CAP.kbGates.length) kbChecks(5, S.CAP.kbGates, (x, ly, vx
 // each lane, on the checklist's kick's line, lights it, and the three give the scrubbers' air (K.CO2_AIR) and reset
 if (S.CP.trio) {
   const y5 = S.ROOMS[5].y0, DL = S.LANES.find((q) => q.room === 5 && q.word === 'DOCK'), CL = S.LANES.find((q) => q.room === 5 && q.key === 'co2');
-  { let lit = 0; const w = capAt(300, 860, 0, 0);
+  if (!DL) { const EL = S.LANES.find((q) => q.room === 5 && q.key === 'eva'); let lit = 0; const w = capAt(300, 860, 0, 0);      // (r5: THE E V A LANES under room 7's drain)
+    for (let i = 0; i < EL.x.length; i++) { const b = capAt(EL.x[i], EL.y - y5 - 24, 0, 160); b.fl = 1; b.g = w.g; run(b, 0.5, (q) => (q.g.C.eva && q.g.C.eva[i] === 1) || (q.g.C.thrLv || 0) > 0); if ((b.g.C.eva && b.g.C.eva[i] === 1) || (b.g.C.thrLv || 0) > 0) lit++; }
+    ok(lit === 3 && w.g.C.thrLv === 1 && w.g.C.eva.every((v) => !v), 'the capsule\'s E V A lanes: a ball dropped through each lights it (' + lit + ' of 3), the three raise the thrusters and reset (' + w.g.C.thrLv + ')'); }
+  else { let lit = 0; const w = capAt(300, 860, 0, 0);
     for (let i = 0; i < DL.x.length; i++) { const b = capAt(DL.x[i], DL.y[i] - y5 - 24, 0, 160); b.g = w.g; run(b, 0.5, (q) => q.g.C.dock[i] === 1 || q.g.C.dockSets > 0); if (b.g.C.dock[i] === 1 || b.g.C.dockSets > 0) lit++; }
     ok(lit === DL.x.length && w.g.C.dockSets === 1 && w.g.C.dock.every((v) => !v), 'the capsule\'s D O C K lanes over the thrusters: a ball dropped through each lights it (' + lit + ' of ' + DL.x.length + '), the four make the set and reset (' + w.g.C.dockSets + ')'); }
   { let lit = 0, air = 0; const w = capAt(300, 860, 0, 0); w.g.o2 = 30;
@@ -1977,28 +1983,31 @@ if (S.CAPB) {
   const C = S.CPB, y5 = S.ROOMS[5].y0, G = C.glove, D2R = Math.PI / 180;
   if (BREAK && process.env.RULES_BREAK === 'capb') { C.holdS = 0; C.suit = 1e9; S.EVA.top = [[-999, -999], [-998, -999]]; S.ORBL.L = 1e9;
     const sk = S.setKeys; S.setKeys = (w, L, R) => { const a = w.g.C.dock.slice(); sk(w, L, R); w.g.C.dock.splice(0, 4, ...a); };
-    C.apex.y = -999; C.landHold = 1e9; const di = S.STANDS.findIndex((t) => t[7] === 'dish'); if (di >= 0) S.STANDS[di][7] = 'dishX';      // (round 4: no lap, the hatch never lets go, the dish counts for nothing)
+    if (C.apex) C.apex.y = -999; C.landHold = 1e9; C.noTop = true; if (C.gate.bar != null) C.gate.bar = -999;      // (r5: the ramp's top zone and the gate's bars broken too) const di = S.STANDS.findIndex((t) => t[7] === 'dish'); if (di >= 0) S.STANDS[di][7] = 'dishX';      // (round 4: no lap, the hatch never lets go, the dish counts for nothing)
     S.THRUSTERS.forEach((i) => { const c = S.CIRC.find((q) => q[4] === i && q[3] === 1); if (c) c[5] = 0; }); const m0 = R.mis; R.mis = (w, ...a) => { m0(w, ...a); if (w.g.C) w.g.C.dock.fill(0); };      // (the jets back on floor 0; the latch lamps never kept)
     S.RAMP_O.holdS = 0; const so = S.stepOnce; S.stepOnce = (w) => { const r0 = w.room; so(w); if (r0 === 6 && w.room === 5) w.fl = 0; }; }      // (A7: the kicker at the ring's start; room 7's drain ball left a floor ball)
   const atB = (x, ly, vx, vy, fl) => { const w = at(x, y5 + ly, vx, vy); w.fl = fl; return w; };
   { const L = S.LIFE, w = atB(L.X[0] - L.t0[0] * 30, L.Y[0] - y5 - L.t0[1] * 30, L.t0[0] * 1100, L.t0[1] * 1100, 0); let hT = -1, kT = -1;
     run(w, 8, (q) => { if (q.hold === S.CLIP && hT < 0) hT = q.t; if (hT >= 0 && q.hold < 0) { kT = q.t; return true; } });
-    ok(hT >= 0 && kT - hT > 1.3 && kT - hT < 2.5 && w.fl === 1, 'the airlock: a ball up the life support ride is held ' + (kT - hT).toFixed(2) + ' s (1.3 to 2.5), then let out onto the hull (floor ' + w.fl + ')'); }
-  { const w = atB(C.airOut[0], C.airOut[1], C.airKick[0], C.airKick[1], 1); let tE = -1; run(w, C.suit + 4, (q) => { if (q.rail === S.EVA.id && tE < 0) tE = q.t; return tE >= 0 && q.rail < 0 && q.fl === 0; });
+    ok(hT >= 0 && kT - hT > 0.7 && kT - hT < 2 && w.fl === 1, 'the airlock: a ball up the life support ride is held ' + (kT - hT).toFixed(2) + ' s (0.7 to 2.0), then let out onto the hull (floor ' + w.fl + ')'); }      // (r5: the hold an open cup at the lane's end, CPB.holdS)
+  { const w = atB(C.airOut[0], C.airOut[1], C.airKick[0], C.airKick[1], 1); if (C.deckF) S.setKeys(w, false, true); let tE = -1; run(w, C.suit + 4, (q) => { if (q.rail === S.EVA.id && tE < 0) tE = q.t; return tE >= 0 && q.rail < 0 && q.fl === 0; });      // (r5: held on the deck flipper, right button down)
     ok(tE > C.suit - 1 && tE < C.suit + 2 && w.fl === 0 && w.phase === 'play', 'the suit-air clock: a ball left resting on the glove is taken back in down the EVA ramp at ' + tE.toFixed(1) + ' s (clock ' + C.suit + ' s), not lost'); }
   { const E = S.EVA, d = E.t0, w = atB(E.X[0] - d[0] * 25, E.Y[0] - y5 - d[1] * 25, d[0] * 900, d[1] * 900, 0), up = run(w, 4, (q) => q.fl === 1 && q.rail < 0);
     const v = atB(72, 250, 0, 60, 1), rode = run(v, 4, (q) => q.rail === E.id), down = rode && run(v, 4, (q) => q.rail < 0 && q.fl === 0);
     ok(up && rode && down, 'the EVA ramp both ways: a ball rolled up its mouth at 900 comes out on the hull (' + !!up + '); one on the hull rolling into its top rides down onto the floor (' + !!down + ')'); }
-  { const w = atB(70, 200, 0, -700, 1), r = run(w, 3, (q) => q.rail === S.ORBL.id), back = r && run(w, 3, (q) => q.rail < 0);
+  { const w = atB(70, C.gate.y0 + 36, 0, -700, 1), r = run(w, 3, (q) => q.rail === S.ORBL.id), back = r && run(w, 3, (q) => q.rail < 0);
     let top = 1e9; run(w, 0.6, (q) => { top = Math.min(top, q.y - y5); });
-    ok(r && back && w.fl === 1 && w.x > 200 && !w.g.gate7 && top > 25, 'the gate from the hull, shut: a ball up its lane is turned back onto the deck going right along the collar (floor ' + w.fl + ', x ' + w.x.toFixed(0) + ' after 0.6 s, top ' + top.toFixed(0) + ')'); }
+    ok(r && back && w.fl === 1 && w.x > (C.deckF ? 110 : 200) && !w.g.gate7 && top > 25, 'the gate from the hull, shut: a ball up its lane is turned back onto the deck going right along the collar (floor ' + w.fl + ', x ' + w.x.toFixed(0) + ' after 0.6 s, top ' + top.toFixed(0) + ')'); }
   // (round 4, the deck shot map) the glove's loop: the ball out of the airlock rests on the glove (its cradle, the housing its
   // stop); a flip from there goes up the right lane and round the docking collar, a lap, and the jets score more
-  { const w = atB(C.airOut[0], C.airOut[1], C.airKick[0], C.airKick[1], 1); run(w, 2); const cr = w.onFlip && w.fl === 1 && Math.hypot(w.vx, w.vy) < 20;
+  if (C.deckF) { const w = atB(C.airOut[0], C.airOut[1], C.airKick[0], C.airKick[1], 1); S.setKeys(w, false, true); run(w, 2); const cr = w.onFlip && w.fl === 1 && Math.hypot(w.vx, w.vy) < 20;      // (r5) THE DECK FLIPPER: out of the hold, held, the ball rests on it; let go and flipped 0.2 s later it goes up into the dish
+    S.setKeys(w, false, false); run(w, 0.2); S.setKeys(w, false, true); let dish = false; run(w, 0.8, (q) => { dish = dish || (q.stats.E.dish || 0) > 0; return dish; }); S.setKeys(w, false, false);
+    ok(cr && dish, 'the deck flipper: out of the hold the ball rests on it held (' + cr + '); let go and flipped 0.2 s later it hits the dish (' + dish + ')'); }
+  else { const w = atB(C.airOut[0], C.airOut[1], C.airKick[0], C.airKick[1], 1); run(w, 2); const cr = w.onFlip && w.fl === 1 && Math.hypot(w.vx, w.vy) < 20;
     S.setKeys(w, true, false); run(w, 0.25); S.setKeys(w, false, false); let top = 1e9; run(w, 2, (q) => { top = Math.min(top, q.y - y5); return !!w.stats.E.laps; });
     ok(cr && w.stats.E.laps === 1 && w.g.C.thrLv === 1 && top < 70, 'the glove\'s loop: out of the airlock the ball rests on the glove (' + cr + '); a flip sends it round the docking collar (top ' + top.toFixed(0) + '), a lap: the jets ' + [1, 2, 3, 5][w.g.C.thrLv || 0] + 'x'); }
   // the jets stand on the deck: a deck ball thrown at each scores it (on floor 0 the deck's ball went through them)
-  { let hit = 0; for (const [x, ly, r] of C.jets) { const w = atB(x - r - 30, ly, 500, 0, 1), t0 = w.stats.E.thr; run(w, 0.3); if (w.stats.E.thr > t0) hit++; }
+  { let hit = 0; for (const [x, ly, r] of C.jets) { const w = C.deckF ? atB(x, ly - r - 30, 0, 500, 1) : atB(x - r - 30, ly, 500, 0, 1), t0 = w.stats.E.thr; run(w, 0.3); if (w.stats.E.thr > t0) hit++; }
     ok(hit === C.jets.length, 'the jets stand on the deck: a ball on it thrown at each is kicked and scores (' + hit + ' of ' + C.jets.length + ')'); }
   // the radio dish: Comms is the dish three times; a ball thrown at its face from the glove's side counts
   { const D = C.dish, w = atB(300, 500, 0, 0, 1); startMis(w, 5, 0); let n = 0;
