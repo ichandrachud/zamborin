@@ -1726,7 +1726,11 @@ export function buildCapsuleStation(scene, SIM) {
   // dusk, the Earth's limb (a thin cyan-blue glow on a gentle curve, lowest at the middle), and above it the night side of the
   // Earth, the station's own picture carried down past its edge. Registered pixel for pixel on both pictures and mixed into
   // them at both edges, so neither edge has a line.
-  const X0 = 40, X1 = 560, S0 = y0 + 962, S1 = y0 + 1086, k = 2, c = document.createElement('canvas'); c.width = (X1 - X0) * k; c.height = (S1 - S0) * k;
+  // (capsule option B, Stage B1, ?capb=1: the hull's surface eases up from the join (SIM.CPB.z). The strip is draped on it, the
+  // night Earth, the limb on its curve, the dusk and the warm sky carried down onto the hull's top, and it fades into the
+  // hull's blue blanket under the limb along that same curve, 26 to 62 under it (the strip runs on to local 130 here, 92 under it); no straight line across the join)
+  const HB = SIM.CPB || null;
+  const X0 = 40, X1 = 560, S0 = y0 + 962, S1 = y0 + (HB ? 1130 : 1086), k = 2, c = document.createElement('canvas'); c.width = (X1 - X0) * k; c.height = (S1 - S0) * k;
   const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
   const load = (src) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = new URL(src, import.meta.url).href; });
   Promise.all([load('./art/floor-station.jpg?v=47e8ed83'), load('./art/floor-capsule-st.jpg?v=4abacb5f')]).then(([st, cp]) => {
@@ -1751,7 +1755,7 @@ export function buildCapsuleStation(scene, SIM) {
         const sr = v < 1000 ? Math.round((v - 940) * k) : Math.max(0, Math.round((1000 - (v - 1000) - 940) * k) - 1), so = px(SP, i, Math.min(119, Math.max(0, sr)));
         const dk = 1 - 0.6 * sm(-16, 0, d), E = [SP[so] * dk, SP[so + 1] * dk, SP[so + 2] * (dk * 0.85 + 0.15)];
         // the sky under the limb: dusk at the glow, the capsule's warm colour rising from below, soft brushed streaks
-        const n1 = vn(x / 22, v / 5), n2 = vn(x / 7 + 40, v / 2.2), wv = 0.86 + 0.14 * n1 + 0.06 * (n2 - 0.5), tS = Math.pow(sm(3, 1080 - L, d), 0.8), tV = sm(1, 14, d) * (1 - tS);
+        const n1 = vn(x / 22, v / 5), n2 = vn(x / 7 + 40, v / 2.2), wv = 0.86 + 0.14 * n1 + 0.06 * (n2 - 0.5), tS = Math.pow(sm(HB ? 2 : 3, HB ? 36 : 1080 - L, d), 0.8), tV = sm(1, 14, d) * (1 - tS);
         const Wc = [0, 1, 2].map((q) => ROSE[q] + (ORNG[q] - ROSE[q]) * (side * 0.8 + 0.2 * n1)), S = [0, 1, 2].map((q) => (DUSK[q] + (Wc[q] - DUSK[q]) * tS + (VIOL[q] - DUSK[q]) * tV * 0.6) * wv);
         let col = d < 0 ? E : S;
         // the atmosphere's glow along the limb: a thin bright core, a cyan-blue halo spreading into the sky and a little over the Earth
@@ -1760,10 +1764,11 @@ export function buildCapsuleStation(scene, SIM) {
         // mixed into each picture at its edge: the station's pixels at the top (962-970), the capsule's at the bottom (72-86)
         const fT = 1 - sm(962, 971, v), fB = sm(1070, 1085.5, v);
         if (fT > 0 && v < 1000) { const o2 = px(SP, i, Math.min(119, Math.round((v - 940) * k))); col = col.map((cq, q) => cq + (SP[o2 + q] - cq) * fT); }
-        if (fB > 0) { const o3 = px(CP, i, Math.min(199, Math.round((v - 1000) * k))); col = col.map((cq, q) => cq + (CP[o3 + q] - cq) * fB); }
-        const o = 4 * (j * w + i); O[o] = col[0]; O[o + 1] = col[1]; O[o + 2] = col[2]; O[o + 3] = 255; } }
+        if (fB > 0 && !HB) { const o3 = px(CP, i, Math.min(199, Math.round((v - 1000) * k))); col = col.map((cq, q) => cq + (CP[o3 + q] - cq) * fB); }
+        const o = 4 * (j * w + i); O[o] = col[0]; O[o + 1] = col[1]; O[o + 2] = col[2]; O[o + 3] = HB ? 255 * (1 - sm(L + 26, L + 62, v)) : 255; } }
     g.putImageData(out, 0, 0); tex.needsUpdate = true; if (/[?&]harness=1(&|$)/.test(location.search)) window.__joinStrip = { c, S0: S0 - y0, S1: S1 - y0 }; });      // (the seam detector reads it)
-  const pg = new T.PlaneGeometry(X1 - X0, S1 - S0).rotateX(-Math.PI / 2), strip = new T.Mesh(pg, new T.MeshStandardMaterial({ map: tex, roughness: 0.6, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  const pg = new T.PlaneGeometry(X1 - X0, S1 - S0, HB ? 130 : 1, HB ? 84 : 1).rotateX(-Math.PI / 2), strip = new T.Mesh(pg, new T.MeshStandardMaterial({ map: tex, roughness: 0.6, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, transparent: !!HB, depthWrite: !HB }));
+  if (HB) { const P = pg.attributes.position, cy = (S0 + S1) / 2 - y0 - 1000; for (let q = 0; q < P.count; q++) { const ly = P.getZ(q) + cy; P.setY(q, ly > 0 ? HB.z(P.getX(q) + 300, ly) + 0.12 : 0); } P.needsUpdate = true; pg.computeVertexNormals(); }
   strip.position.set(WX((X0 + X1) / 2), 0.08, WZ((S0 + S1) / 2)); strip.receiveShadow = true; G.add(strip);
   // the border's things: the station's solar wing (right corner, under the right plate's raised foot), bolts either side of the
   // drain (pass 2: the parachute canister and the star tracker gone: they read as loose bits)

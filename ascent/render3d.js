@@ -62,7 +62,7 @@ import {
 // (2026-12-11) and the pool / hall join: the escape chute's red channel on up into the hall, locked at the chute's top
 // (2026-12-11) and the pad / tanks join: the dome hatch's red chute up the fuel tank's dome, locked at its foot
 // (2026-12-11) and the tanks / capsule join: the feed line's red channel up the riser's top from the diverter, locked at its mouth
-import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule, buildCapsuleStation } from './junctions.js?v=40';
+import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule, buildCapsuleStation } from './junctions.js?v=41';
 const ACES = 4, HALF_FLOAT = 1016, LINEAR = 1006, NEAREST = 1003;
 
 const ART = { gym: './art/gym.jpg', pool: './art/pool.jpg', sim: './art/sim.jpg', pad: './art/pad.jpg', tanks: './art/tanks.jpg', capsule: './art/capsule.jpg', station: './art/station.jpg' };
@@ -9150,26 +9150,73 @@ function* createGen(o, CS) {
     // inner edge and the arms' ends; its rim a rolled moulding along the edge, broken at the two gaps by round caps. THE EVA
     // RAMP one swept channel on its path, flush on the floor and on the hull. THE LIFE SUPPORT RIDE one sweep whose section
     // closes from an open channel at the mouth into the airlock's round tube.
+    // (Stage B1) THE HULL'S SKIN, painted: the old hull's language (art/capsule-hull.jpg): a deep-space blue blanket, its pale
+    // stitched grid, quiet riveted plates, darker than every part standing on it; a soft shade under the band along the inner
+    // edge. One canvas over x 40-560, local y 0-640 (2 px a unit), on the grid's planar uvs
+    CAPB.hullSkin = (B, inP) => { if (CAPB.skinM) return CAPB.skinM; const K = 2, c = cv(520 * K, 640 * K), g = c.getContext('2d'), X = (x) => (x - 40) * K, Y = (y) => y * K;
+      const hash = (x, y) => { const t = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return t - Math.floor(t); };
+      const bg = g.createLinearGradient(0, 0, 0, c.height); bg.addColorStop(0, '#13265E'); bg.addColorStop(0.5, '#10204F'); bg.addColorStop(1, '#0C1A42'); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
+      // the blanket's weave: soft cloudy value, no pattern of lines
+      for (let k = 0; k < 900; k++) { const x = hash(k, 1) * c.width, y = hash(k, 2) * c.height, r = (8 + 30 * hash(k, 3)) * K, l = hash(k, 4) > 0.5; const rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, l ? 'rgba(70,110,200,0.06)' : 'rgba(4,8,26,0.08)'); rg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = rg; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+      // quiet riveted plates: a light band along each top edge, a shade along each foot (value, not line), rivets in rows
+      const plates = [[52, 70, 96, 150], [160, 40, 128, 98], [312, 40, 128, 98], [460, 70, 92, 150], [56, 238, 104, 84], [452, 258, 98, 120], [470, 400, 84, 70]];
+      for (const [x, y, w, h] of plates) { g.fillStyle = 'rgba(30,58,128,0.42)'; g.beginPath(); g.roundRect(X(x), Y(y), w * K, h * K, 8 * K); g.fill();
+        const tg = g.createLinearGradient(0, Y(y), 0, Y(y + h)); tg.addColorStop(0, 'rgba(150,180,240,0.16)'); tg.addColorStop(0.08, 'rgba(150,180,240,0)'); tg.addColorStop(0.92, 'rgba(0,0,0,0)'); tg.addColorStop(1, 'rgba(2,6,20,0.3)'); g.fillStyle = tg; g.beginPath(); g.roundRect(X(x), Y(y), w * K, h * K, 8 * K); g.fill();
+        for (let t = 10; t < w - 6; t += 12) for (const yy of [y + 5, y + h - 5]) { g.fillStyle = 'rgba(2,6,20,0.5)'; g.beginPath(); g.arc(X(x + t) + 0.6 * K, Y(yy) + 0.7 * K, 1.5 * K, 0, 7); g.fill(); g.fillStyle = 'rgba(190,210,245,0.55)'; g.beginPath(); g.arc(X(x + t), Y(yy), 1.1 * K, 0, 7); g.fill(); } }
+      // the pale stitched grid, every 40, its stitches 3 long and 3 apart, a faint shade beside each for depth
+      g.lineCap = 'round'; g.setLineDash([3 * K, 3 * K]);
+      for (const [col, off, wd] of [['rgba(2,6,22,0.25)', 0.8, 1.5], ['rgba(196,214,246,0.27)', 0, 0.9]]) { g.strokeStyle = col; g.lineWidth = wd * K;
+        for (let x = 60; x < 560; x += 40) { g.beginPath(); g.moveTo(X(x + off), 0); g.lineTo(X(x + off), c.height); g.stroke(); }
+        for (let y = 20; y < 640; y += 40) { g.beginPath(); g.moveTo(0, Y(y + off)); g.lineTo(c.width, Y(y + off)); g.stroke(); } }
+      g.setLineDash([]);
+      // the shade under the band along the inner edge (wide soft strokes, built up)
+      for (let k = 0; k < 6; k++) { g.strokeStyle = 'rgba(2,5,18,0.12)'; g.lineWidth = (40 - k * 6) * K; g.lineJoin = 'round'; g.beginPath(); B.edge.forEach(([x, y], i) => (i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y)))); g.stroke(); }
+      const t = ctex(c); t.anisotropy = maxAniso;
+      return (CAPB.skinM = new MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xFFFFFF, emissiveIntensity: 0.32, roughness: 0.82, metalness: 0.04, side: DoubleSide })); };
     if (SIM.CPB) {
       const B = SIM.CPB, Z = B.z, PO = B.poly, hullM = std({ color: 0xC9CED6, roughness: 0.55, metalness: 0.15, side: DoubleSide }), rimM = std({ color: 0xEDEFF2, roughness: 0.35, metalness: 0.2 });
-      const rideM = std({ color: 0x9FB4C8, roughness: 0.4, metalness: 0.25, side: DoubleSide });
       const inP = (x, y) => { let c = false; for (let i = 0, j = PO.length - 1; i < PO.length; j = i++) { const a = PO[i], b = PO[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
       const snap = (x, y) => { let bp = null, bd = 1e9; for (let i = 0; i < PO.length; i++) { const a = PO[i], b = PO[(i + 1) % PO.length], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2)), px = a[0] + dx * t, py = a[1] + dy * t, d = Math.hypot(px - x, py - y); if (d < bd) { bd = d; bp = [px, py]; } } return bp; };
       const nrmAt = (x, y) => { const e = 0.5, gx = (Z(x + e, y) - Z(x - e, y)) / (2 * e), gy = (Z(x, y + e) - Z(x, y - e)) / (2 * e), l = Math.hypot(gx, gy, 1); return [-gx / l, 1 / l, -gy / l]; };
-      { const g = new GB(), st = 3, nx = Math.ceil(520 / st), ny = Math.ceil(488 / st), id = new Map(), V = (i, j) => { const k = i * 1000 + j; if (id.has(k)) return id.get(k); let x = 40 + Math.min(520, i * st), y = Math.min(488, j * st); if (!inP(x, y)) [x, y] = snap(x, y); const n = nrmAt(x, y), v = g.v(WX(x), Z(x, y), WZ(F5(y)), n[0], n[1], n[2]); id.set(k, v); return v; };
+      { const g = new GB(), st = 3, nx = Math.ceil(520 / st), ny = Math.ceil(488 / st), id = new Map(), V = (i, j) => { const k = i * 1000 + j; if (id.has(k)) return id.get(k); let x = 40 + Math.min(520, i * st), y = Math.min(488, j * st); if (!inP(x, y)) [x, y] = snap(x, y); const n = nrmAt(x, y), v = g.v(WX(x), Z(x, y), WZ(F5(y)), n[0], n[1], n[2], (x - 40) / 520, 1 - y / 640); id.set(k, v); return v; };
         for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const c = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], ins = c.map(([a, b]) => inP(40 + Math.min(520, a * st), Math.min(488, b * st))); if (!ins.some(Boolean)) continue; if (Math.hypot(40 + Math.min(520, (i + 0.5) * st) - B.airOut[0], (j + 0.5) * st - B.airOut[1]) < 20) continue; const q = c.map(([a, b]) => V(a, b)); g.tri(q[0], q[1], q[2]); g.tri(q[0], q[2], q[3]); }
-        lput(hullM, g.geo()); }
+        lput(CAPB.hullSkin(B, inP), g.geo()); }
       // the cliff: along the inner edge and the arms' ends, from the floor to the surface
-      const cliff = (P) => { const g = new GB(); for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; const q = [g.v(WX(a[0]), 0, WZ(F5(a[1])), n[0], 0, n[1]), g.v(WX(b[0]), 0, WZ(F5(b[1])), n[0], 0, n[1]), g.v(WX(b[0]), Z(b[0], b[1]), WZ(F5(b[1])), n[0], 0, n[1]), g.v(WX(a[0]), Z(a[0], a[1]), WZ(F5(a[1])), n[0], 0, n[1])]; g.quad(q[0], q[1], q[2], q[3]); } lput(hullM, g.geo()); };
+      const cliff = (P) => { const g = new GB(); for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; const q = [g.v(WX(a[0]), 0, WZ(F5(a[1])), n[0], 0, n[1]), g.v(WX(b[0]), 0, WZ(F5(b[1])), n[0], 0, n[1]), g.v(WX(b[0]), Z(b[0], b[1]), WZ(F5(b[1])), n[0], 0, n[1]), g.v(WX(a[0]), Z(a[0], a[1]), WZ(F5(a[1])), n[0], 0, n[1])]; g.quad(q[0], q[1], q[2], q[3]); } lput(MT.face, g.geo()); };      // (Stage B1: the hull's face in the padding's orange)
       const lin = (a, b, n) => Array.from({ length: n + 1 }, (_, k) => [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
       cliff(B.edge);
-      // the rim: a rolled moulding (r 3) on the edge, its ends at the gaps round caps (r 12)
-      for (const R of B.rims) { const g = new GB(); tube3(g, R.map(([x, y]) => [x, F5(y), Z(x, y) + 2.5]), 3.2, 16, { caps: true }); lput(rimM, g.geo()); }
-      for (const [a, b] of B.gaps) for (const i of [a, b]) { const [x, y] = B.edge[i], cg = new CylinderGeometry(B.capR, B.capR, 7, 64); cg.translate(WX(x), Z(x, y) + 3.5, WZ(F5(y))); lput(rimM, cg); }
       // a ride's sweep: section `sec(s)` ([[across, up]...], offsets from the path, across to its left) along rail r
       const sweep = (r, sec, mat) => { const g = new GB(); let rows = []; for (let i = 0; i < r.n; i++) { const a = Math.max(0, i - 1), b = Math.min(r.n - 1, i + 1), tx = r.X[b] - r.X[a], ty = r.Y[b] - r.Y[a], l = Math.hypot(tx, ty) || 1, n = [-ty / l, tx / l];
           rows.push(sec(r.S[i], i).map(([o, h, nn, nh]) => g.v(WX(r.X[i] + n[0] * o), r.Z[i] + h, WZ(r.Y[i] + n[1] * o), n[0] * nn, nh, n[1] * nn))); }
-        for (let i = 1; i < rows.length; i++) for (let k = 0; k < rows[i].length - 1; k++) g.quad(rows[i - 1][k], rows[i][k], rows[i][k + 1], rows[i - 1][k + 1]); lput(mat, g.geo()); };
+        for (let i = 1; i < rows.length; i++) for (let k = 0; k < rows[i].length - 1; k++) g.quad(rows[i - 1][k], rows[i][k], rows[i][k + 1], rows[i - 1][k + 1]); return lput(mat, g.geo()); };
+      // (Stage B1) THE PADDED BAND: one moulded orange quilted roll with cream piping along the hull's whole inner edge, wall to
+      // wall, on the edge's own spline (its section: the inner piping lying on the surface, the quilted pillow 5 up, the outer
+      // piping, a skirt down the face). At each gap it dips softly to the surface between the two round caps (r 12), padded pucks,
+      // domed, no ring (a ring read as an outline)
+      const B1E = B.edge, B1S = [0]; for (let i = 1; i < B1E.length; i++) B1S.push(B1S[i - 1] + Math.hypot(B1E[i][0] - B1E[i - 1][0], B1E[i][1] - B1E[i - 1][1]));
+      const B1M = { cream: std({ color: 0xF4E3C0, roughness: 0.45, metalness: 0.02 }), quilt: CAPB.quiltSeat() };
+      { const mi = B1E.length >> 1, tx = B1E[mi + 1][0] - B1E[mi - 1][0], ty = B1E[mi + 1][1] - B1E[mi - 1][1], tl = Math.hypot(tx, ty), sg = inP(B1E[mi][0] - ty / tl * 4, B1E[mi][1] + tx / tl * 4) ? 1 : -1;
+        const sst1 = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+        const dip = (sv) => B.gaps.reduce((m, [a, b]) => Math.max(m, sst1((sv - B1S[a]) / 16) * sst1((B1S[b] - sv) / 16)), 0);
+        const arc = (cx, cy, r, t0, t1, n) => Array.from({ length: n + 1 }, (_, k) => { const t = (t0 + (t1 - t0) * k / n) * D2R; return [cx + r * Math.cos(t), cy + r * Math.sin(t)]; });
+        // section parts (across toward the hull, up from the edge's surface): [inner piping] [pillow] [outer piping + skirt]
+        const parts = (H) => { const pin = arc(7.2, 0.2, 1.5, -40, 180, 14), pil = Array.from({ length: 17 }, (_, k) => { const a = 5.7 - 8.4 * k / 16, u = (a - 1.5) / 4.2; return [a, 0.2 + (H - 0.2) * Math.sqrt(Math.max(0, 1 - u * u * u * u))]; });
+          const pout = arc(-4.2, 0.2, 1.5, 0, 270, 18), sk = [[-4.2, -1.3], [-4.2, -9], [-3.4, -10.8], [-1.6, -11.8], [0, -12]];
+          const nrm = (P) => P.map((q, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], tx2 = b[0] - a[0], ty2 = b[1] - a[1], l = Math.hypot(tx2, ty2) || 1; return [sg * q[0], q[1], sg * ty2 / l, -tx2 / l]; });
+          return [nrm(pin), nrm(pil), nrm(pout), nrm(sk)]; };
+        // (its path: the edge (every 2) cut twice by Chaikin, its ends held: the edge's fillet at the left arm's foot turned 7.4
+        // degrees a segment; the band's turns now under 3. It lies within 0.3 of the edge)
+        let BP = B1E.map((p) => p.slice()); for (let k = 0; k < 2; k++) { const o = [BP[0]]; for (let i = 0; i < BP.length - 1; i++) { const a = BP[i], b = BP[i + 1]; o.push([0.75 * a[0] + 0.25 * b[0], 0.75 * a[1] + 0.25 * b[1]], [0.25 * a[0] + 0.75 * b[0], 0.25 * a[1] + 0.75 * b[1]]); } o.push(BP[BP.length - 1]); BP = o; }
+        const BS = [0]; for (let i = 1; i < BP.length; i++) BS.push(BS[i - 1] + Math.hypot(BP[i][0] - BP[i - 1][0], BP[i][1] - BP[i - 1][1]));
+        const r = { n: BP.length, X: BP.map((p) => p[0]), Y: BP.map((p) => F5(p[1])), Z: BP.map(([x, y]) => Z(x, y)), S: BS };
+        { let m = 0, at = null; for (let i = 1; i < BP.length - 1; i++) { const a = BP[i - 1], b = BP[i], c = BP[i + 1], u = [b[0] - a[0], b[1] - a[1]], v = [c[0] - b[0], c[1] - b[1]], lu = Math.hypot(...u), lv = Math.hypot(...v); if (lu < 0.15 || lv < 0.15) continue;
+          const t = Math.acos(Math.max(-1, Math.min(1, (u[0] * v[0] + u[1] * v[1]) / (lu * lv)))) / D2R; if (t > m) { m = t; at = b.map((q) => +q.toFixed(0)); } } CAPB.info.band = { n: BP.length, maxBend: +m.toFixed(2), at }; }
+        const cache = new Map(), sec = (sv, i) => { if (!cache.has(i)) cache.set(i, parts(5 - 4.8 * dip(sv))); return cache.get(i); };
+        CAPB.planarUV(sweep(r, (sv, i) => sec(sv, i)[1], B1M.quilt), 11); sweep(r, (sv, i) => sec(sv, i)[3], MT.face);
+        for (const k of [0, 2]) sweep(r, (sv, i) => sec(sv, i)[k], B1M.cream);
+        // the gaps' round caps: padded pucks r 12, domed, their skirts down the face
+        const pk = Array.from({ length: 13 }, (_, k) => [8.4 * k / 12, 6.4 + 1.2 * (1 - (k / 12) * (k / 12))]).concat(arc(8.4, 3.2, 3.4, 90, 0, 10).slice(1), [[11.8, 0], [12, -11], [11, -12], [0, -12]]).map(([x, y]) => new Vector2(x, y));
+        for (const [a, b] of B.gaps) for (const i of [a, b]) { const [x, y] = B1E[i], z = Z(x, y), lg = new LatheGeometry(pk, 96); lg.translate(WX(x), z, WZ(F5(y))); CAPB.planarUV(lg, 11); lput(B1M.quilt, lg); } }
       // (Stage A3) an OPEN channel, room 7's gangway style, the section both rides share: a flat bed (half width w), filleted
       // (r 8) into two low walls hw high, each 3 thick with a rolled lip; its outer faces down to `dn` under the bed (a solid
       // moulded body where the ride stands over the floor); its normals the profile's own
@@ -9178,10 +9225,17 @@ function* createGen(o, CS) {
         for (let k = 0; k <= 8; k++) { const a = -Math.PI / 2 * k / 8; P.push([w - rf + rf * Math.cos(a), -2 + rf + rf * Math.sin(a)]); }
         const Q = P.concat(P.map(([o, h]) => [-o, h]).reverse());
         return Q.map((q, i) => { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(Q.length - 1, i + 1)], tx = b[0] - a[0], ty = b[1] - a[1], l = Math.hypot(tx, ty) || 1; return [q[0], q[1], ty / l, -tx / l]; }); };
+      // (Stage B1) the rides coloured: the EVA ramp a moulded orange channel, the life support ride a teal-green one (the
+      // scrubbers'), their rolled lips piped (cream; pale mint). One section, painted in five runs: face, lip, body, lip, face
+      const B1R = { evaM: new MeshPhysicalMaterial({ color: 0xEE6A26, roughness: 0.4, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.25, emissive: new Color('#2A0E04'), side: DoubleSide }),
+        lifeM: new MeshPhysicalMaterial({ color: 0x1FA982, roughness: 0.4, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.25, emissive: new Color('#03140E'), side: DoubleSide }), mint: std({ color: 0xD3F2E4, roughness: 0.45 }) };
+      const ridePaint = (r, secF, body, lip) => { const C = new Map(), f = (sv, i) => { if (!C.has(i)) C.set(i, secF(sv, i)); return C.get(i); };
+        for (const [a, b, m] of [[0, 1, body], [1, 7, lip], [7, 26, body], [26, 32, lip], [32, 33, body]]) sweep(r, (sv, i) => f(sv, i).slice(a, b + 1), m); };
       // the EVA ramp: its walls easing from 1 at both ends (flush on the floor and on the hull) to 14 mid-ride
       // (Stage A3b) its top a moulded mouth on the hull: over its last 40 (on the hull's surface, its bed under it) the walls flare
       // out 12 either side and ease down to nothing, so the ride opens onto the surface with no end against the hull's face
-      { const E = SIM.EVA; sweep(E, (sv, i) => prof(B.evaHalf + 4 + 12 * sst((sv - E.L + 40) / 40), Math.max(0.05, 1 + 13 * sst(sv / 50) * sst((E.L - 45 - sv) / 40) - sst((sv - E.L + 20) / 20)), Math.max(5, E.Z[i] + 0.5)), rideM); }
+      { const E = SIM.EVA; ridePaint(E, (sv, i) => prof(B.evaHalf + 4 + 12 * sst((sv - E.L + 40) / 40), Math.max(0.05, 1 + 13 * sst(sv / 50) * sst((E.L - 45 - sv) / 40) - sst((sv - E.L + 20) / 20)), Math.max(5, E.Z[i] + 0.5)), B1R.evaM, B1M.cream);
+        word3('EVA', E.X[0] + 34, E.Y[0] + 16, 0, 9, 0); }      // (Stage B1: its name by its foot, in the floor's lettering)
       // (Stage A3b) THE D O C K LANES on the hull: low guides (r 3.2) on the fins' lines with domed ends, a chrome rollover (a
       // wire ring on a dark disc, flush) in each lane; THE GATE's LANE: two low guides either side of the lane from the hull's
       // left end up to the gate, its three bars (x 52/70/88, y 36) standing on the surface, and its lamp in the lane at y 60
@@ -9205,7 +9259,8 @@ function* createGen(o, CS) {
         const Lx = { n: L.n, X: Array.from(L.X), Y: Array.from(L.Y), Z: Array.from(L.Z), S: Array.from(L.S) };
         for (let d = 1.5; d <= ext + 0.01; d += 1.5) { Lx.X.push(L.X[n] + tx / tl * d); Lx.Y.push(L.Y[n] + ty / tl * d); Lx.Z.push(L.Z[n]); Lx.S.push(L.S[n] + d); Lx.n++; }
         const LE = Lx.S[Lx.n - 1];
-        sweep(Lx, (sv, i) => prof(hw0 - 9 * sst((sv - LE + 50) / 45), 1 + 11 * sst(sv / 40) * (1 - sst((sv - onH + 10) / 35)), Math.max(5, Lx.Z[i] + 0.5)), rideM); }      // (its last 50 narrowing into the collar)
+        ridePaint(Lx, (sv, i) => prof(hw0 - 9 * sst((sv - LE + 50) / 45), 1 + 11 * sst(sv / 40) * (1 - sst((sv - onH + 10) / 35)), Math.max(5, Lx.Z[i] + 0.5)), B1R.lifeM, B1R.mint);
+        word3('LIFE SUPPORT', L.X[0] - 6, L.Y[0] + 30, 0, 8, 0); }      // (its last 50 narrowing into the collar)
       // THE AIRLOCK: a round chamber sunk into the right arm where the channel arrives (CPB.airOut): its well 18 deep, a collar
       // flush in the surface that the channel's walls run into, and an inner door ring that closes over the ball for the hold
       // (CAPB.airDoor, each frame) and opens again toward the glove
