@@ -9312,6 +9312,11 @@ function* createGen(o, CS) {
       const B1M = { cream: std({ color: 0xF4E3C0, roughness: 0.45, metalness: 0.02 }), quilt: CAPB.quiltSeat() };
       { const mi = B1E.length >> 1, tx = B1E[mi + 1][0] - B1E[mi - 1][0], ty = B1E[mi + 1][1] - B1E[mi - 1][1], tl = Math.hypot(tx, ty), sg = inP(B1E[mi][0] - ty / tl * 4, B1E[mi][1] + tx / tl * 4) ? 1 : -1;
         const sst1 = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+        // (r5, note 1: where the left ramp crosses the deck's edge, level with it, the band stops for it, 38 either side, ending
+        // in two of the gaps' padded pucks clear of the ramp's 23; only the drawing's: the rim's wall there is the physics' own,
+        // and a ball on the ramp is on its ride over it)
+        const VG = B.lanes && B.eva ? (() => { const q = B.eva.find((p) => p[2] >= 80) || B.eva[B.eva.length - 1]; let bi = 0, bd = 1e9; B1E.forEach((p, i) => { const dd = Math.hypot(p[0] - q[0], p[1] - q[1]); if (dd < bd) { bd = dd; bi = i; } });
+          const at = (sv) => { let i = 0; while (i < B1S.length - 1 && B1S[i] < sv) i++; return i; }; return [[at(B1S[bi] - 38), at(B1S[bi] + 38)]]; })() : [];
         const dip = (sv) => B.gaps.reduce((m, [a, b]) => Math.max(m, sst1((sv - B1S[a]) / 16) * sst1((B1S[b] - sv) / 16)), 0);
         const arc = (cx, cy, r, t0, t1, n) => Array.from({ length: n + 1 }, (_, k) => { const t = (t0 + (t1 - t0) * k / n) * D2R; return [cx + r * Math.cos(t), cy + r * Math.sin(t)]; });
         // section parts (across toward the hull, up from the edge's surface): [inner piping] [pillow] [outer piping + skirt]
@@ -9326,12 +9331,15 @@ function* createGen(o, CS) {
         const r = { n: BP.length, X: BP.map((p) => p[0]), Y: BP.map((p) => F5(p[1])), Z: BP.map(([x, y]) => Z(x, y)), S: BS };
         { let m = 0, at = null; for (let i = 1; i < BP.length - 1; i++) { const a = BP[i - 1], b = BP[i], c = BP[i + 1], u = [b[0] - a[0], b[1] - a[1]], v = [c[0] - b[0], c[1] - b[1]], lu = Math.hypot(...u), lv = Math.hypot(...v); if (lu < 0.15 || lv < 0.15) continue;
           const t = Math.acos(Math.max(-1, Math.min(1, (u[0] * v[0] + u[1] * v[1]) / (lu * lv)))) / D2R; if (t > m) { m = t; at = b.map((q) => +q.toFixed(0)); } } CAPB.info.band = { n: BP.length, maxBend: +m.toFixed(2), at }; }
-        const cache = new Map(), sec = (sv, i) => { if (!cache.has(i)) cache.set(i, parts(5 - 4.8 * dip(sv))); return cache.get(i); };
-        CAPB.planarUV(sweep(r, (sv, i) => sec(sv, i)[1], B1M.quilt), 11); sweep(r, (sv, i) => sec(sv, i)[3], MT.face);
-        for (const k of [0, 2]) sweep(r, (sv, i) => sec(sv, i)[k], B1M.cream);
+        const cache = new Map(), sec = (sv) => { if (!cache.has(sv)) cache.set(sv, parts(5 - 4.8 * dip(sv))); return cache.get(sv); };
+        const nearBP = (q) => { let bi = 0, bd = 1e9; BP.forEach((p, i) => { const dd = Math.hypot(p[0] - q[0], p[1] - q[1]); if (dd < bd) { bd = dd; bi = i; } }); return bi; };
+        const runs = VG.length ? [[0, nearBP(B1E[VG[0][0]])], [nearBP(B1E[VG[0][1]]), r.n - 1]] : [[0, r.n - 1]];
+        for (const [i0, i1] of runs) { const q = { n: i1 - i0 + 1, X: r.X.slice(i0, i1 + 1), Y: r.Y.slice(i0, i1 + 1), Z: r.Z.slice(i0, i1 + 1), S: r.S.slice(i0, i1 + 1) };
+          CAPB.planarUV(sweep(q, (sv) => sec(sv)[1], B1M.quilt), 11); sweep(q, (sv) => sec(sv)[3], MT.face);
+          for (const k of [0, 2]) sweep(q, (sv) => sec(sv)[k], B1M.cream); }
         // the gaps' round caps: padded pucks r 12, domed, their skirts down the face
         const pk = Array.from({ length: 13 }, (_, k) => [8.4 * k / 12, 6.4 + 1.2 * (1 - (k / 12) * (k / 12))]).concat(arc(8.4, 3.2, 3.4, 90, 0, 10).slice(1), [[11.8, 0], [12, -11], [11, -12], [0, -12]]).map(([x, y]) => new Vector2(x, y));
-        for (const [a, b] of B.gaps) for (const i of [a, b]) { const [x, y] = B1E[i], z = Z(x, y), lg = new LatheGeometry(pk, 96); lg.translate(WX(x), z, WZ(F5(y))); CAPB.planarUV(lg, 11); lput(B1M.quilt, lg); }
+        for (const [a, b] of B.gaps.concat(VG)) for (const i of [a, b]) { const [x, y] = B1E[i], z = Z(x, y), lg = new LatheGeometry(pk, 96); lg.translate(WX(x), z, WZ(F5(y))); CAPB.planarUV(lg, 11); lput(B1M.quilt, lg); }
         // (Stage B3a) THE HULL's WALLS THE BALL TOUCHES, drawn (play.js hullWalls, all draw:false; their lines CAPB.hullRails, the
         // walls' own): each ONE short rail in the band's language, lower and narrower: an orange quilted roll (r 2.6, under the
         // wall's reach 3) with round ends, a cream piping round its foot; the glove's post a domed padded puck at its own r. On
@@ -13005,7 +13013,7 @@ function* createGen(o, CS) {
       // (Stage B2) the new shots' names in the floor's own lettering (its DOCKING PORT gold, its LIFE SUPPORT cream): EVA by the
       // ramp's foot, SCRUBBERS under their column down the life ride's right wall
       label('EVA', 124, Y(492), 6.4, 'center', { ink: '#F6C453', noBand: true, shadow: true });
-      label('SCRUBBERS', 503, Y(708), 5.6, 'center', { noBand: true, shadow: true });
+      label('SCRUBBERS', 503, Y(CAB5(SIM) ? 727 : 708), 5.6, 'center', CAB5(SIM) ? {} : { noBand: true, shadow: true });      // (r5: clear of the third target, banded on the light floor)
       // (r5: the cabin's own floor prints no names; they go on in the climb's banded type, where the old floor had them)
       if (CAB5(SIM)) { label('O2', 58, Y(604), 5.6, 'center'); label('EXTRA BALL', 104, Y(658), 5, 'center'); label('DOCKING PORT', 192, Y(676), 5, 'center');
         label('LIFE SUPPORT', 398, Y(636), 5, 'center'); ['2X', '3X', '5X'].forEach((nm, i) => label(nm, 409, Y(484 + 20 * i), 4.6, 'left')); } }

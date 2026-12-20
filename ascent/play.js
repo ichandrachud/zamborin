@@ -1583,7 +1583,8 @@ const SIM = (function () {
       // hull's left end (60); 60 up in 180 of path, eased at both ends (note 2: the drawing's was 80 up in 144)
       // (VP25, note 4: both rides' heights follow the solid-ramp rule's own rise off the mouth (K.RAMP_CLEAR over K.RAMP_RISE, 0.63)
       // and then ease onto the hull, so the rule's max() no longer folds them at 38: largest bend 29 -> 5 degrees, the rides as before)
-      eva: [[90, 474, 0], [86, 444, 19], [79, 410, 41], [74, 374, 58], [72, 340, 71], [72, 312, 78], [72, 294, 80]], evaHalf: 23,      // (round 4: up to the flat deck's 80, its rise easing 0.63 -> 0.1)      // (Stage A3b: at the hull's 60 by its foot, y 336, then flush on it)
+      eva: [[90, 474, 0], [86, 444, 19], [79, 410, 43], [74, 374, 66], [72, 340, 80], [72, 312, 80], [72, 294, 80]], evaHalf: 23,      // (r5, note 1: level with the deck where it crosses the deck's edge (y 340), as the life ramp is at its own; it was 9 under it, into the band: 'feels blocked')
+           // (round 4: up to the flat deck's 80, its rise easing 0.63 -> 0.1)      // (Stage A3b: at the hull's 60 by its foot, y 336, then flush on it)
       // the life support ride into the airlock: from the couch's mouth (CP.life) up the right, into the airlock's tube (A0 to
       // A1, as drawn) and out onto the hull's right end; the airlock holds it there (`hold` s) and puts it onto the glove
       life: [[410, 600, 0], [427, 576, 18.5], [452, 546, 44], [473, 515, 69], [487, 486, 80], [499, 452, 80], [510, 416, 80], [521, 382, 80], [532, 350, 80], [540, 316, 80], [543, 282, 80], [543, 252, 80], [539, 228, 80], [529, 213, 80], [516, 206, 80]],      // (r5, the owner's note 2: on up the right wall as a lane on the deck, its end turned left into the deck's top right, the hold there)      // (round 4: its top into the airlock's housing in the right wall, clear of the glove's tip)
