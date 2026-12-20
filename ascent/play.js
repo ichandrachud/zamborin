@@ -1597,7 +1597,7 @@ const SIM = (function () {
     CP.window = [300, 312, 125]; CP.stars = [[238, 369], [300, 290], [362, 359]]; CP.dip = null;
     // (VP25: the scrubbers in a column down the life ride's right wall, the fourth in the corner over them, a ball's width clear of
     // the right wall all the way down, so the right outlane is fed as before; packed tighter they hid two of the four from every flip)
-    CP.fans = [[504, 586, 16], [512, 632, 16], [500, 678, 15]]; CP.trio.fan3 = [530, 552, 15];      // (VP25: 6 lower with the hull's softer corner above it) CP.thr = CPB.jets;
+    CP.fans = [[504, 586, 16], [512, 632, 16], [500, 678, 15]]; CP.trio.fan3 = [530, 552, 15]; CP.thr = CPB.jets;      // (VP25: fan3 6 lower with the hull's softer corner above it) (the jets' line was commented out by c01bbc3, so they stood at the old trio's place over the D O C K lanes; back 12-20)
     // (VP25: the D O C K lanes one lane's width right of the old capsule's. There the fourth lane was closed by the padding; on the
     // hull it ran on to the wall, 74 wide, its rollover off to one side, and the glove's ball went up it past every rollover: a ball
     // flipped from rest on the glove made no lane at all. Now the wall closes the fourth lane, and the glove's shot goes up it)
