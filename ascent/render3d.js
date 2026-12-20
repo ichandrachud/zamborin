@@ -9153,6 +9153,9 @@ function* createGen(o, CS) {
     // (Stage B1) THE HULL'S SKIN, painted: the old hull's language (art/capsule-hull.jpg): a deep-space blue blanket, its pale
     // stitched grid, quiet riveted plates, darker than every part standing on it; a soft shade under the band along the inner
     // edge. One canvas over x 40-560, local y 0-640 (2 px a unit), on the grid's planar uvs
+    // (Stage B3a) the hull's walls the ball touches that play.js does not draw (hullWalls, draw:false), as it lays them: the
+    // left arm's guide, the EVA lip, the glove's post rail (back to the post), the rail on the glove's pivot side
+    CAPB.hullRails = (B) => { const G = B.glove, P = B.gPost; return [[[96, 296], [169, 262]], [[40, 284], [48, 296]], [[P[0], P[1]], [560, P[1] - 18]], [[G.p[0] - 12, G.p[1] + 4], [G.p[0] - 60, G.p[1] + 60]]]; };
     CAPB.hullSkin = (B, inP) => { if (CAPB.skinM) return CAPB.skinM; const K = 2, c = cv(520 * K, 640 * K), g = c.getContext('2d'), X = (x) => (x - 40) * K, Y = (y) => y * K;
       const hash = (x, y) => { const t = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return t - Math.floor(t); };
       const bg = g.createLinearGradient(0, 0, 0, c.height); bg.addColorStop(0, '#13265E'); bg.addColorStop(0.5, '#10204F'); bg.addColorStop(1, '#0C1A42'); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
@@ -9171,8 +9174,12 @@ function* createGen(o, CS) {
       g.setLineDash([]);
       // the shade under the band along the inner edge (wide soft strokes, built up)
       for (let k = 0; k < 6; k++) { g.strokeStyle = 'rgba(2,5,18,0.12)'; g.lineWidth = (40 - k * 6) * K; g.lineJoin = 'round'; g.beginPath(); B.edge.forEach(([x, y], i) => (i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y)))); g.stroke(); }
+      // (Stage B3a) the contact shade under the hull's drawn walls (CAPB.hullRails) and the glove's post: soft, built up
+      for (let k = 0; k < 4; k++) { g.strokeStyle = g.fillStyle = 'rgba(2,5,18,0.16)'; g.lineWidth = (13 - k * 2.5) * K; g.lineCap = 'round';
+        for (const [a, b] of CAPB.hullRails(B)) { g.beginPath(); g.moveTo(X(a[0]), Y(a[1])); g.lineTo(X(b[0]), Y(b[1])); g.stroke(); }
+        g.beginPath(); g.arc(X(B.gPost[0]), Y(B.gPost[1]), (B.gPost[2] + 4.5 - k * 1.2) * K, 0, Math.PI * 2); g.fill(); }
       const t = ctex(c); t.anisotropy = maxAniso;
-      return (CAPB.skinM = new MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xFFFFFF, emissiveIntensity: 0.32, roughness: 0.82, metalness: 0.04, side: DoubleSide })); };
+      return (CAPB.skinM =new MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xFFFFFF, emissiveIntensity: 0.32, roughness: 0.82, metalness: 0.04, side: DoubleSide })); };
     if (SIM.CPB) {
       // (Stage B2) THE CABIN FLOOR's PAINTING under the new layout: what it shows of parts that moved is laid over with the floor's
       // own picture from beside it (the HALLB.floorPatch way, along a line): the old docking ramp's clear strip from the EVA
@@ -9236,7 +9243,17 @@ function* createGen(o, CS) {
         for (const k of [0, 2]) sweep(r, (sv, i) => sec(sv, i)[k], B1M.cream);
         // the gaps' round caps: padded pucks r 12, domed, their skirts down the face
         const pk = Array.from({ length: 13 }, (_, k) => [8.4 * k / 12, 6.4 + 1.2 * (1 - (k / 12) * (k / 12))]).concat(arc(8.4, 3.2, 3.4, 90, 0, 10).slice(1), [[11.8, 0], [12, -11], [11, -12], [0, -12]]).map(([x, y]) => new Vector2(x, y));
-        for (const [a, b] of B.gaps) for (const i of [a, b]) { const [x, y] = B1E[i], z = Z(x, y), lg = new LatheGeometry(pk, 96); lg.translate(WX(x), z, WZ(F5(y))); CAPB.planarUV(lg, 11); lput(B1M.quilt, lg); } }
+        for (const [a, b] of B.gaps) for (const i of [a, b]) { const [x, y] = B1E[i], z = Z(x, y), lg = new LatheGeometry(pk, 96); lg.translate(WX(x), z, WZ(F5(y))); CAPB.planarUV(lg, 11); lput(B1M.quilt, lg); }
+        // (Stage B3a) THE HULL's WALLS THE BALL TOUCHES, drawn (play.js hullWalls, all draw:false; their lines CAPB.hullRails, the
+        // walls' own): each ONE short rail in the band's language, lower and narrower: an orange quilted roll (r 2.6, under the
+        // wall's reach 3) with round ends, a cream piping round its foot; the glove's post a domed padded puck at its own r. On
+        // the surface (Z), the skin shaded under each (hullSkin)
+        for (const [a, b] of CAPB.hullRails(B)) { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], n = [-u[1], u[0]], m = Math.max(2, Math.ceil(l / 2));
+          const core = new GB(); tube3(core, Array.from({ length: m + 1 }, (_, k) => { const x = a[0] + (b[0] - a[0]) * k / m, y = a[1] + (b[1] - a[1]) * k / m; return [x, F5(y), Z(x, y) + 1.6]; }), 2.6, 20, { dome: true }); CAPB.planarUV(lput(B1M.quilt, core.geo()), 11);
+          const lp = [], R0 = 3.1, side = (p, q, s) => { for (let k = 0; k <= m; k++) lp.push([p[0] + (q[0] - p[0]) * k / m + n[0] * R0 * s, p[1] + (q[1] - p[1]) * k / m + n[1] * R0 * s]); }, end = (c, t0) => { for (let k = 1; k < 12; k++) { const t = t0 + Math.PI * k / 12; lp.push([c[0] + R0 * (Math.cos(t) * n[0] + Math.sin(t) * u[0]), c[1] + R0 * (Math.cos(t) * n[1] + Math.sin(t) * u[1])]); } };
+          side(a, b, 1); end(b, 0); side(b, a, -1); end(a, Math.PI); lp.push(lp[0]);
+          const pg = new GB(); tube3(pg, lp.map(([x, y]) => [x, F5(y), Z(x, y) + 0.4]), 0.8, 8, { dome: true }); lput(B1M.cream, pg.geo()); }
+        { const [x, y, r] = B.gPost, lg = new LatheGeometry(pk.map((p) => new Vector2(p.x * r / 12, Math.max(-3, p.y * 0.9))), 64); lg.translate(WX(x), Z(x, y), WZ(F5(y))); CAPB.planarUV(lg, 11); lput(B1M.quilt, lg); } }
       // (Stage A3) an OPEN channel, room 7's gangway style, the section both rides share: a flat bed (half width w), filleted
       // (r 8) into two low walls hw high, each 3 thick with a rolled lip; its outer faces down to `dn` under the bed (a solid
       // moulded body where the ride stands over the floor); its normals the profile's own
