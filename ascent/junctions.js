@@ -1731,7 +1731,7 @@ export function buildCapsuleStation(scene, SIM) {
   // hull's blue blanket under the limb along that same curve, 26 to 62 under it (the strip runs on to local 130 here, 92 under it); no straight line across the join)
   const HB = SIM.CPB || null;
   // (round 4, HB.arch: the deck's rim is one curved moulding; behind it, in the corners, this floor runs on flat to local 210)
-  const X0 = 40, X1 = 560, S0 = y0 + 962, S1 = y0 + (HB ? (HB.arch ? 1210 : 1130) : 1086), k = 2, c = document.createElement('canvas'); c.width = (X1 - X0) * k; c.height = (S1 - S0) * k;
+  const X0 = 40, X1 = 560, S0 = y0 + 962, S1 = y0 + (HB ? (HB.arch ? 1210 : HB.lanes ? 972 : 1130) : 1086), k = 2, c = document.createElement('canvas'); c.width = (X1 - X0) * k; c.height = (S1 - S0) * k;
   const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
   const load = (src) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = new URL(src, import.meta.url).href; });
   Promise.all([load('./art/floor-station.jpg?v=47e8ed83'), load('./art/floor-capsule-st.jpg?v=4abacb5f')]).then(([st, cp]) => {
@@ -1775,7 +1775,7 @@ export function buildCapsuleStation(scene, SIM) {
   // drain (pass 2: the parachute canister and the star tracker gone: they read as loose bits)
   const P = M.P, cob = P('#23469A', { roughness: 0.3, metalness: 0.4 }), white = P('#EEF0F0', { roughness: 0.6 }), steel = M.chrome;
   const put = (geo, mat, x, ly, h, ry) => { const m = new T.Mesh(geo, mat); m.position.set(WX(x), h, WZ(y0 + ly)); if (ry) m.rotation.y = ry; m.castShadow = true; G.add(m); return m; };
-  put(new T.BoxGeometry(44, 2, 18), cob, 528, 996, 6, 0.25); put(new T.BoxGeometry(46, 1.2, 1.6), white, 528, 996, 7.2, 0.25); put(new T.CylinderGeometry(1.6, 1.6, 6, 8), steel, 528, 996, 3);
-  if (!(HB && HB.arch)) for (const [x, ly] of [[250, 1004], [350, 1004], [420, 1020], [480, 1012]]) put(new T.CylinderGeometry(3.2, 3.2, 2.4, 6), steel, x, ly, 1.2);
+  if (!(HB && HB.lanes)) put(new T.BoxGeometry(44, 2, 18), cob, 528, 996, 6, 0.25); if (!(HB && HB.lanes)) { put(new T.BoxGeometry(46, 1.2, 1.6), white, 528, 996, 7.2, 0.25); put(new T.CylinderGeometry(1.6, 1.6, 6, 8), steel, 528, 996, 3); }      // (r5: the deck curves up here; the wing would be inside it)
+  if (!HB) for (const [x, ly] of [[250, 1004], [350, 1004], [420, 1020], [480, 1012]]) put(new T.CylinderGeometry(3.2, 3.2, 2.4, 6), steel, x, ly, 1.2);
   return { cut, group: G };
 }

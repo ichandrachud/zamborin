@@ -7981,7 +7981,7 @@ function* createGen(o, CS) {
     const fpr2 = (sideMat, topMat, poly, y0, y1, bev, opts) => { const g = new GB(), sg = new GB(); filletPrism(g, poly, y0, y1, bev, Object.assign({ sideGB: sg }, opts || {})); lput(topMat, g.geo()); lput(sideMat, sg.geo()); };
     const deckSh = capDeckSh;
     // (the capsule rebuild, pass 2: the drawing's tops, baked from its scene: their versions)
-    const CAP_ART = { hull: '49cba11b', deck: 'a693a3a5', slings: '95a046f7' };
+    const CAP_ART = { hull: '49cba11b', deck: 'a693a3a5', slings: '95a046f7', hullB: 'r5a' };
     // a segment thickened to hw either side, its ends round
     const thick = (a, b, hw) => { const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, nx = -uy, ny = ux, out = [];
       for (let k = 0; k <= 8; k++) { const t = -Math.PI / 2 + k * Math.PI / 8; out.push([b[0] + (ux * Math.cos(t) + nx * Math.sin(t)) * hw, b[1] + (uy * Math.cos(t) + ny * Math.sin(t)) * hw]); }
@@ -8204,7 +8204,7 @@ function* createGen(o, CS) {
       // boring.") The Earth on the well's floor goes; under the level glass (the stars still on it), on the well's floor and inside the
       // orbit's shelf (r 99), a turbine: a dark drum, a chrome lip, twenty steel blades round a white spinner, a cyan glow under
       // them. It turns (CAPB.update), slowly, still with reduced motion.
-      if (SIM.CPB && SIM.CPB.arch) {
+      if (SIM.CPB) {
         ef.material = std({ color: 0x0A1420, roughness: 0.8 });      // (the well's floor: no Earth)
         const T = new Group(), add = (geo, mat, y) => { const m = new Mesh(geo, mat); m.position.y = y || 0; T.add(m); return m; };
         T.position.set(WX(WC[0]), -WD, WZ(WC[1])); scene.add(T); CAPB.turbine = T; CAPB.info.turbine = { y: -WD, r: 80 };
@@ -8328,7 +8328,7 @@ function* createGen(o, CS) {
       for (let k = 0; k <= 12; k++) { const t = Math.PI / 2 + k / 12 * Math.PI; out.push([a[0] + (ux * Math.cos(t) - uy * Math.sin(t)) * r, a[1] + (uy * Math.cos(t) + ux * Math.sin(t)) * r]); }
       return out; };
     for (const [a0, b0] of CP.alcove) {
-      const thin = CP.rb && SIM.CPB && SIM.CPB.arch && a0[1] > 600;      // (round 4, note 6: the lower lip a thin chrome rail on a slim post line, as the physics now has it)
+      const thin = CP.rb && SIM.CPB && a0[1] > 600;      // (round 4, note 6: the lower lip a thin chrome rail on a slim post line, as the physics now has it)
       if (thin) { const L = Math.hypot(b0[0] - a0[0], b0[1] - a0[1]), t = [(b0[0] - a0[0]) / L, (b0[1] - a0[1]) / L], A0 = P5([a0[0] - t[0] * 14, a0[1] - t[1] * 14]), B0 = P5(b0), r = SIM.CPB.lipLo;
         fpr2(MT.leather, MT.quilt, stad(A0, B0, r - 1.2), 0, 22, 1.2, { uvBox: [0, y5, 116, 116] }); tube(M.chrome, [[A0[0], A0[1], 24], [B0[0], B0[1], 24]], 2.2, 10);
         bake(M.chrome, new SphereGeometry(2.2, 14, 8), B0[0], B0[1], 24);
@@ -8944,7 +8944,7 @@ function* createGen(o, CS) {
       // (the capsule rebuild: the way in, as drawn: the feed line's last run, from 866 down the cabin to the staging hatch, under a
       // dark smoked glass strip inlaid flush in the floor, its amber lamps every 40, on the ride's own plan (CP.rb))
       if (CP.rb) { const FP = []; for (let sv = RT.L; sv >= 0; sv -= 2) { const q = SIM.railPos(RT, sv); if (q[1] - y5 > 866) break; if (!FP.length || Math.hypot(q[0] - FP[FP.length - 1][0], q[1] - FP[FP.length - 1][1]) > 0.5) FP.push([q[0], q[1]]); }
-        if (FP.length > 4 && !(SIM.CPB && SIM.CPB.arch)) { CAPB.feedGlass = FND.glassChannel(FP, { col: 'amber', hw: 8, s0: 18, spacing: 40 }); CAPB.info.feedGlass = { from: [+FP[0][0].toFixed(1), +(FP[0][1] - y5).toFixed(1)], to: [+FP[FP.length - 1][0].toFixed(1), +(FP[FP.length - 1][1] - y5).toFixed(1)] }; } }
+        if (FP.length > 4 && !SIM.CPB) { CAPB.feedGlass = FND.glassChannel(FP, { col: 'amber', hw: 8, s0: 18, spacing: 40 }); CAPB.info.feedGlass = { from: [+FP[0][0].toFixed(1), +(FP[0][1] - y5).toFixed(1)], to: [+FP[FP.length - 1][0].toFixed(1), +(FP[FP.length - 1][1] - y5).toFixed(1)] }; } }
     }
     // the painting steps back round the window: its painted white frame (the bezel is the window's edge now) darkened toward the
     // panels' value, feathered (value, not line); the Earth inside as bright as the grade leaves it
@@ -9187,33 +9187,31 @@ function* createGen(o, CS) {
     // left arm's guide, the EVA lip, the glove's post rail (back to the post), the rail on the glove's pivot side
     // (round 4: the left arm's guide, the EVA lip, the two lanes' inner rails; the glove's stop is the airlock's housing, drawn whole)
     CAPB.hullRails = (B) => [[[96, 296], [169, 262]], [[40, 284], [48, 296]], B.rLane, B.lLane];
-    CAPB.hullSkin = (B, inP) => { if (CAPB.skinM) return CAPB.skinM; const K = 2, c = cv(520 * K, 640 * K), g = c.getContext('2d'), X = (x) => (x - 40) * K, Y = (y) => y * K;
-      const hash = (x, y) => { const t = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return t - Math.floor(t); };
-      const bg = g.createLinearGradient(0, 0, 0, c.height); bg.addColorStop(0, '#13265E'); bg.addColorStop(0.5, '#10204F'); bg.addColorStop(1, '#0C1A42'); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
-      // the blanket's weave: soft cloudy value, no pattern of lines
-      for (let k = 0; k < 900; k++) { const x = hash(k, 1) * c.width, y = hash(k, 2) * c.height, r = (8 + 30 * hash(k, 3)) * K, l = hash(k, 4) > 0.5; const rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, l ? 'rgba(70,110,200,0.06)' : 'rgba(4,8,26,0.08)'); rg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = rg; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
-      // quiet riveted plates: a light band along each top edge, a shade along each foot (value, not line), rivets in rows
-      const plates = [[52, 70, 96, 150], [160, 40, 128, 98], [312, 40, 128, 98], [460, 70, 92, 150], [56, 238, 104, 84], [452, 258, 98, 120], [470, 400, 84, 70]];
-      for (const [x, y, w, h] of plates) { g.fillStyle = 'rgba(30,58,128,0.42)'; g.beginPath(); g.roundRect(X(x), Y(y), w * K, h * K, 8 * K); g.fill();
-        const tg = g.createLinearGradient(0, Y(y), 0, Y(y + h)); tg.addColorStop(0, 'rgba(150,180,240,0.16)'); tg.addColorStop(0.08, 'rgba(150,180,240,0)'); tg.addColorStop(0.92, 'rgba(0,0,0,0)'); tg.addColorStop(1, 'rgba(2,6,20,0.3)'); g.fillStyle = tg; g.beginPath(); g.roundRect(X(x), Y(y), w * K, h * K, 8 * K); g.fill();
-        for (let t = 10; t < w - 6; t += 12) for (const yy of [y + 5, y + h - 5]) { g.fillStyle = 'rgba(2,6,20,0.5)'; g.beginPath(); g.arc(X(x + t) + 0.6 * K, Y(yy) + 0.7 * K, 1.5 * K, 0, 7); g.fill(); g.fillStyle = 'rgba(190,210,245,0.55)'; g.beginPath(); g.arc(X(x + t), Y(yy), 1.1 * K, 0, 7); g.fill(); } }
-      // the pale stitched grid, every 40, its stitches 3 long and 3 apart, a faint shade beside each for depth
-      g.lineCap = 'round'; g.setLineDash([3 * K, 3 * K]);
-      for (const [col, off, wd] of [['rgba(2,6,22,0.25)', 0.8, 1.5], ['rgba(196,214,246,0.27)', 0, 0.9]]) { g.strokeStyle = col; g.lineWidth = wd * K;
-        for (let x = 60; x < 560; x += 40) { g.beginPath(); g.moveTo(X(x + off), 0); g.lineTo(X(x + off), c.height); g.stroke(); }
-        for (let y = 20; y < 640; y += 40) { g.beginPath(); g.moveTo(0, Y(y + off)); g.lineTo(c.width, Y(y + off)); g.stroke(); } }
-      g.setLineDash([]);
-      // the shade under the band along the inner edge (wide soft strokes, built up)
-      for (let k = 0; k < 6; k++) { g.strokeStyle = 'rgba(2,5,18,0.12)'; g.lineWidth = (40 - k * 6) * K; g.lineJoin = 'round'; g.beginPath(); B.edge.forEach(([x, y], i) => (i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y)))); g.stroke(); }
-      // (Stage B3a) the contact shade under the hull's drawn walls (CAPB.hullRails) and the glove's post: soft, built up
-      for (let k = 0; k < 4; k++) { g.strokeStyle = g.fillStyle = 'rgba(2,5,18,0.16)'; g.lineWidth = (13 - k * 2.5) * K; g.lineCap = 'round';
-        for (const [a, b] of CAPB.hullRails(B)) { g.beginPath(); g.moveTo(X(a[0]), Y(a[1])); g.lineTo(X(b[0]), Y(b[1])); g.stroke(); }
-        g.beginPath(); g.arc(X(B.gPost[0]), Y(B.gPost[1]), (B.gPost[2] + 4.5 - k * 1.2) * K, 0, Math.PI * 2); g.fill(); }
-      // (round 4) the collar's shade on the deck along its face, and the landing hatch's ring of shade
-      if (B.arch) { for (let k = 0; k < 6; k++) { g.strokeStyle = 'rgba(2,5,18,0.13)'; g.lineWidth = (34 - k * 5) * K; g.lineCap = g.lineJoin = 'round'; g.beginPath(); B.arch.forEach(([x, y], i) => (i ? g.lineTo(X(x), Y(y + 3)) : g.moveTo(X(x), Y(y + 3)))); g.stroke(); }
-        for (let k = 0; k < 4; k++) { g.fillStyle = 'rgba(2,5,18,0.14)'; g.beginPath(); g.arc(X(B.land[0]), Y(B.land[1] + 1.5), (27 - k * 2) * K, 0, Math.PI * 2); g.fill(); } }
+    // (r5, the owner's note 8: no wall at the join) THE CURVE DOWN AT THE JOIN: the deck stays flat at 80 wherever the ball plays
+    // on it (to local 16, past the ceiling's reach); above that it curves down to room 7's floor by local -26, under room 7's
+    // house plates' feet (play.js FOOT7, eased up for this), the hull's picture ending on it in a soft wave. The gate lane's ride
+    // runs down this same curve (play.js CPB.gate y1, mouth) into its hole; a ball from room 7's drain is drawn up it
+    // (where the flat deck ends, yF(x): 35.6 nearer than room 7's plates' feet, so at this camera's tilt (24) the deck's edge
+    // hides the floor just to their foot and the plates stand on it; between them, in room 7's drain, at 16 (the ceiling's reach)
+    // the curve down is 42 deep; the gate lane's ride (play.js CPB.gate mouth, z0) runs down it at x 70, where yF is -3)
+    CAPB.yF = (() => { const F = SIM.ST7 && SIM.ST7.FOOT7, at = (P, x) => { let b = null; for (let i = 1; i < P.length; i++) { const a = P[i - 1], c = P[i]; if ((a[0] - x) * (c[0] - x) <= 0 && a[0] !== c[0]) { const y = a[1] + (c[1] - a[1]) * (x - a[0]) / (c[0] - a[0]); b = b == null ? y : Math.max(b, y); } } return b; };
+      let A = []; for (let x = 0; x <= 600; x += 2) { const f = F ? [at(F[0], x), at(F[1], x)].filter((v) => v != null) : []; A.push(f.length ? Math.min(16, Math.max(...f) - 1000 + 35.6) : 16); }
+      for (let k = 0; k < 2; k++) A = A.map((_, i) => { let a = 0, n = 0; for (let j = i - 5; j <= i + 5; j++) if (j >= 0 && j < A.length) { a += A[j]; n++; } return a / n; });
+      return (x) => A[Math.max(0, Math.min(A.length - 1, Math.round(x / 2)))]; })();
+    CAPB.zTop = (x, y) => { if (!SIM.CPB.lanes) return 80; const f = CAPB.yF(x); return y >= f ? 80 : 80 * SIM.CPB.sm((y - f + 42) / 42); };
+    // (r5, the owner's note 4, 12-20: the floor and the deck each a proper picture, in contrast) THE HULL's SKIN is the Figma
+    // painting (node 17:2, art/capsule-hull-b.jpg, made by options/r5/art/hull.py): black ribbed heat shingles, white stencils,
+    // red handrails, blue Earthlight; fitted so its round opening is the window, de-tapered at its top, ending in a soft wave
+    // into room 7's own floor on the curve down at the join (CAPB.zTop). One canvas over x 40-560, local y -40..640 (2 a unit);
+    // on it, the soft contact shade under the deck's drawn walls (CAPB.hullRails) and along the band
+    CAPB.hullSkin = (B, inP) => { if (CAPB.skinM) return CAPB.skinM; const K = 2, c = cv(520 * K, 680 * K), g = c.getContext('2d'), X = (x) => (x - 40) * K, Y = (y) => (y + 40) * K;
+      g.fillStyle = '#15191E'; g.fillRect(0, 0, c.width, c.height);
       const t = ctex(c); t.anisotropy = maxAniso;
-      return (CAPB.skinM =new MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xFFFFFF, emissiveIntensity: 0.32, roughness: 0.82, metalness: 0.04, side: DoubleSide })); };
+      const shades = () => { for (let k = 0; k < 6; k++) { g.strokeStyle = 'rgba(0,0,0,0.1)'; g.lineWidth = (36 - k * 6) * K; g.lineJoin = 'round'; g.beginPath(); B.edge.forEach(([x, y], i) => (i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y)))); g.stroke(); }
+        for (let k = 0; k < 4; k++) { g.strokeStyle = 'rgba(0,0,0,0.16)'; g.lineWidth = (13 - k * 2.5) * K; g.lineCap = 'round';
+          for (const [a, b] of CAPB.hullRails(B)) { g.beginPath(); g.moveTo(X(a[0]), Y(a[1])); g.lineTo(X(b[0]), Y(b[1])); g.stroke(); } } };
+      const im = ARTIMG('capsule-hull-b.jpg?v=' + CAP_ART.hullB); whenLoaded(im, () => { g.drawImage(im, 0, 0, c.width, c.height); shades(); t.needsUpdate = true; });
+      return (CAPB.skinM = new MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xFFFFFF, emissiveIntensity: 0.3, roughness: 0.62, metalness: 0.18, side: DoubleSide })); };
     if (SIM.CPB) {
       // (Stage B2) THE CABIN FLOOR's PAINTING under the new layout: what it shows of parts that moved is laid over with the floor's
       // own picture from beside it (the HALLB.floorPatch way, along a line): the old docking ramp's clear strip from the EVA
@@ -9228,7 +9226,7 @@ function* createGen(o, CS) {
       // flipper goes; the line runs under the floor, out of sight, and only the hatch shows. Inside the STAGING medallion the
       // band is filled from the medallion turned 28 degrees about the hatch (its ring and bezel are round, so they carry on
       // unbroken); below it, filled across from both sides of the band. The band's line traced on the painting every 10.)
-      const BAND = SIM.CPB && SIM.CPB.arch ? [[302.5, 726, 7.5], [303, 735, 7.5], [304.5, 744, 8.5], [307.5, 750, 9], [313, 760, 10], [319.5, 770, 10.5], [325, 780, 11.5], [332, 790, 12], [340, 800, 12], [349.5, 810, 12], [359, 820, 12], [368.5, 830, 12], [378, 840, 12.5], [388, 850, 12.5], [397, 859, 12.5], [400, 864, 12.5]] : null;
+      const BAND = SIM.CPB ? [[302.5, 726, 7.5], [303, 735, 7.5], [304.5, 744, 8.5], [307.5, 750, 9], [313, 760, 10], [319.5, 770, 10.5], [325, 780, 11.5], [332, 790, 12], [340, 800, 12], [349.5, 810, 12], [359, 820, 12], [368.5, 830, 12], [378, 840, 12.5], [388, 850, 12.5], [397, 859, 12.5], [400, 864, 12.5]] : null;
       const unband = (g, W, H) => { const k = W / 600, ky = H / 1000, P = BAND.map(([x, y, r]) => [x * k, y * ky, r * k]), BR = 12 * k, F = 3 * k, MC = [300 * k, 704 * ky], MR = 86 * k, RA = 26 * Math.PI / 180, RB = 55 * Math.PI / 180;
         const M = BR + 2 * k, x0 = Math.floor(Math.min(...P.map((p) => p[0])) - BR - F), y0 = Math.floor(Math.min(...P.map((p) => p[1])) - BR - F), x1 = Math.ceil(Math.max(...P.map((p) => p[0])) + BR + F), y1 = Math.ceil(Math.max(...P.map((p) => p[1])) + BR + F);
         const sx0 = Math.max(0, Math.floor(Math.min(x0, MC[0] - MR - 4) - M)), sy0 = Math.max(0, Math.floor(Math.min(y0, MC[1] - MR - 4) - M)), sw = Math.min(W, x1 + Math.ceil(M) + 2) - sx0, sh = Math.min(H, y1 + Math.ceil(M) + 2) - sy0;
@@ -9269,9 +9267,9 @@ function* createGen(o, CS) {
       const inP = (x, y) => { let c = false; for (let i = 0, j = PO.length - 1; i < PO.length; j = i++) { const a = PO[i], b = PO[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
       const snap = (x, y) => { let bp = null, bd = 1e9; for (let i = 0; i < PO.length; i++) { const a = PO[i], b = PO[(i + 1) % PO.length], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2)), px = a[0] + dx * t, py = a[1] + dy * t, d = Math.hypot(px - x, py - y); if (d < bd) { bd = d; bp = [px, py]; } } return bp; };
       const nrmAt = (x, y) => { const e = 0.5, gx = (Z(x + e, y) - Z(x - e, y)) / (2 * e), gy = (Z(x, y + e) - Z(x, y - e)) / (2 * e), l = Math.hypot(gx, gy, 1); return [-gx / l, 1 / l, -gy / l]; };
-      { const g = new GB(), st = 3, nx = Math.ceil(520 / st), ny = Math.ceil(488 / st), id = new Map(), V = (i, j) => { const k = i * 1000 + j; if (id.has(k)) return id.get(k); let x = 40 + Math.min(520, i * st), y = Math.min(488, j * st); if (!inP(x, y)) [x, y] = snap(x, y); const n = nrmAt(x, y), v = g.v(WX(x), Z(x, y), WZ(F5(y)), n[0], n[1], n[2], (x - 40) / 520, 1 - y / 640); id.set(k, v); return v; };
-        for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const c = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], ins = c.map(([a, b]) => inP(40 + Math.min(520, a * st), Math.min(488, b * st))); if (!ins.some(Boolean)) continue; if (Math.hypot(40 + Math.min(520, (i + 0.5) * st) - B.airOut[0], (j + 0.5) * st - B.airOut[1]) < 20) continue; if (B.land && Math.hypot(40 + Math.min(520, (i + 0.5) * st) - B.land[0], (j + 0.5) * st - B.land[1]) < 13.5) continue; if (B.arch) { const cx = 40 + Math.min(520, (i + 0.5) * st), A = B.arch, ay = A[Math.max(0, Math.min(A.length - 1, Math.round((cx - A[0][0]) / 2)))][1]; if ((j + 0.5) * st < ay - 2) continue; } const q = c.map(([a, b]) => V(a, b)); g.tri(q[0], q[1], q[2]); g.tri(q[0], q[2], q[3]); }
-        lput(CAPB.hullSkin(B, inP), g.geo()); }
+      { const g = new GB(), st = 3, Y0 = B.lanes ? -60 : 0, nx = Math.ceil(520 / st), ny = Math.ceil((488 - Y0) / st), id = new Map(), H = (x, y) => Math.min(Z(x, Math.max(1, y)), CAPB.zTop(x, y)), inQ = (x, y) => inP(x, Math.max(1, y)), nrmH = (x, y) => { const e = 0.5, gx = (H(x + e, y) - H(x - e, y)) / (2 * e), gy = (H(x, y + e) - H(x, y - e)) / (2 * e), l = Math.hypot(gx, gy, 1); return [-gx / l, 1 / l, -gy / l]; }, V = (i, j) => { const k = i * 1000 + j; if (id.has(k)) return id.get(k); let x = 40 + Math.min(520, i * st), y = Math.min(488, Y0 + j * st); if (!inQ(x, y)) [x, y] = snap(x, y); const n = nrmH(x, y), v = g.v(WX(x), H(x, y), WZ(F5(y)), n[0], n[1], n[2], (x - 40) / 520, 1 - (y + 40) / 680); id.set(k, v); return v; };
+        for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const c = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], ins = c.map(([a, b]) => inQ(40 + Math.min(520, a * st), Math.min(488, Y0 + b * st))); if (!ins.some(Boolean)) continue; if (Y0 < 0 && c.every(([a, b]) => H(40 + Math.min(520, a * st), Math.min(488, Y0 + b * st)) < 0.5)) continue; if (Math.hypot(40 + Math.min(520, (i + 0.5) * st) - B.airOut[0], Y0 + (j + 0.5) * st - B.airOut[1]) < (B.lanes ? 0 : 20)) continue; if (B.land && Math.hypot(40 + Math.min(520, (i + 0.5) * st) - B.land[0], (j + 0.5) * st - B.land[1]) < 13.5) continue; if (B.arch) { const cx = 40 + Math.min(520, (i + 0.5) * st), A = B.arch, ay = A[Math.max(0, Math.min(A.length - 1, Math.round((cx - A[0][0]) / 2)))][1]; if ((j + 0.5) * st < ay - 2) continue; } const q = c.map(([a, b]) => V(a, b)); g.tri(q[0], q[1], q[2]); g.tri(q[0], q[2], q[3]); }
+        { const m = new Mesh(g.geo(), CAPB.hullSkin(B, inP)); m.receiveShadow = true; m.userData.organic = true; scene.add(m); } }      // (r5: its own mesh, kept by the join's carve: its curve down runs into the join's box)
       // the cliff: along the inner edge and the arms' ends, from the floor to the surface
       const cliff = (P) => { const g = new GB(); for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; const q = [g.v(WX(a[0]), 0, WZ(F5(a[1])), n[0], 0, n[1]), g.v(WX(b[0]), 0, WZ(F5(b[1])), n[0], 0, n[1]), g.v(WX(b[0]), Z(b[0], b[1]), WZ(F5(b[1])), n[0], 0, n[1]), g.v(WX(a[0]), Z(a[0], a[1]), WZ(F5(a[1])), n[0], 0, n[1])]; g.quad(q[0], q[1], q[2], q[3]); } lput(MT.face, g.geo()); };      // (Stage B1: the hull's face in the padding's orange)
       const lin = (a, b, n) => Array.from({ length: n + 1 }, (_, k) => [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
@@ -9312,7 +9310,7 @@ function* createGen(o, CS) {
         // walls' own): each ONE short rail in the band's language, lower and narrower: an orange quilted roll (r 2.6, under the
         // wall's reach 3) with round ends, a cream piping round its foot; the glove's post a domed padded puck at its own r. On
         // the surface (Z), the skin shaded under each (hullSkin)
-        for (const [a, b] of CAPB.hullRails(B)) { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], n = [-u[1], u[0]], m = Math.max(2, Math.ceil(l / 2));
+        if (!B.lanes) for (const [a, b] of CAPB.hullRails(B)) { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], n = [-u[1], u[0]], m = Math.max(2, Math.ceil(l / 2));
           const core = new GB(); tube3(core, Array.from({ length: m + 1 }, (_, k) => { const x = a[0] + (b[0] - a[0]) * k / m, y = a[1] + (b[1] - a[1]) * k / m; return [x, F5(y), Z(x, y) + 1.6]; }), 2.6, 20, { dome: true }); CAPB.planarUV(lput(B1M.quilt, core.geo()), 11);
           const lp = [], R0 = 3.1, side = (p, q, s) => { for (let k = 0; k <= m; k++) lp.push([p[0] + (q[0] - p[0]) * k / m + n[0] * R0 * s, p[1] + (q[1] - p[1]) * k / m + n[1] * R0 * s]); }, end = (c, t0) => { for (let k = 1; k < 12; k++) { const t = t0 + Math.PI * k / 12; lp.push([c[0] + R0 * (Math.cos(t) * n[0] + Math.sin(t) * u[0]), c[1] + R0 * (Math.cos(t) * n[1] + Math.sin(t) * u[1])]); } };
           side(a, b, 1); end(b, 0); side(b, a, -1); end(a, Math.PI); lp.push(lp[0]);
@@ -9337,135 +9335,65 @@ function* createGen(o, CS) {
       // out 12 either side and ease down to nothing, so the ride opens onto the surface with no end against the hull's face
       { const E = SIM.EVA; ridePaint(E, (sv, i) => prof(B.evaHalf + 4 + 12 * sst((sv - E.L + 40) / 40), Math.max(0.05, 1 + 13 * sst(sv / 50) * sst((E.L - 45 - sv) / 40) - sst((sv - E.L + 20) / 20)), Math.max(5, E.Z[i] + 0.5)), B1R.evaM, B1M.cream);
       }      // (Stage B2: its name by its foot is printed on the floor with the floor's own words: buildCapsule)
-      if (!B.arch) {
-      // (Stage A3b) THE D O C K LANES on the hull: low guides (r 3.2) on the fins' lines with domed ends, a chrome rollover (a
-      // wire ring on a dark disc, flush) in each lane; THE GATE's LANE: two low guides either side of the lane from the hull's
-      // left end up to the gate, its three bars (x 52/70/88, y 36) standing on the surface, and its lamp in the lane at y 60
-      { const D = SIM.CP.dock, gm = std({ color: 0xE6E9EE, roughness: 0.3, metalness: 0.35 }), dk = std({ color: 0x1A1F26, roughness: 0.6, metalness: 0.2 });
-        const guide = (P, r) => { const g = new GB(); tube3(g, P.map(([x, y]) => [x, F5(y), Z(x, y) + r * 0.6]), r, 20, { dome: true }); lput(gm, g.geo()); };
-        const run = (a, b, n) => Array.from({ length: n + 1 }, (_, k) => [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
-        D.xs.forEach((x, k) => guide(run([x, D.y0[k]], [x, D.y1[k]], 24), 3.2));
-        (D.rolls || []).forEach(([x, y]) => { const z = Z(x, y), d = new CircleGeometry(7, 48); d.rotateX(-Math.PI / 2); d.translate(WX(x), z + 0.15, WZ(F5(y))); lput(dk, d);
-          const t = new TorusGeometry(5.5, 0.9, 10, 48); t.rotateX(Math.PI / 2); t.scale(1, 0.5, 1); t.translate(WX(x), z + 0.5, WZ(F5(y))); lput(gm, t); });
-        const G = B.gate; for (const sd of [-1, 1]) guide(run([G.x + sd * 30, G.y0 - 6], [G.x + sd * 30, G.y1 + 26], 60), 3.2);
-        for (const bx of [52, 70, 88]) { const z = Z(bx, 36), c = new CylinderGeometry(2.6, 2.6, 16, 24); c.translate(WX(bx), z + 8, WZ(F5(36))); lput(gm, c);
-          const cap = new SphereGeometry(2.6, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2); cap.translate(WX(bx), z + 16, WZ(F5(36))); lput(gm, cap); }
-        { const z = Z(G.x, 60), l = new CircleGeometry(6, 40); l.rotateX(-Math.PI / 2); l.translate(WX(G.x), z + 0.2, WZ(F5(60))); lput(std({ color: 0xFFB43C, emissive: 0xFFB43C, emissiveIntensity: 0.6, roughness: 0.4 }), l); } }
-      }
-      // (ROUND 4, the deck shot map the owner approved 12-20) THE DOCKING COLLAR: the station's white ring the capsule docks
-      // into, the deck's far edge (SIM.CPB.arch: the loop's outer wall). Its inner face an orange-red moulding 20 high under a
-      // chrome lip; its top white enamel from the face to the room's end, a hazard band along the join; FOUR LATCHES on it
-      // (brass clamps with the D O C K lamps: the Orbit exam's steps); THE GATE a portal in its face at the left lane's top;
-      // THE ANTENNA's mast on it and THE RADIO DISH hung in front of the glove; THE LANDING HATCH among the jets, the glass
-      // tube to it from room 7's drain; THE AIRLOCK's housing in the right wall (the glove's stop); soft hoses up both walls
-      if (B.arch) { const A = B.arch, CH = 20, ZC = 80 + CH, R4 = CAPB.r4 = {};
-        const whiteM = std({ color: 0xEEF1F5, roughness: 0.38, metalness: 0.08 }), faceM = std({ color: 0xE0552E, roughness: 0.42, metalness: 0.05 });
-        const chromeM = std({ color: 0xDCE1E8, roughness: 0.16, metalness: 0.95 }), brassM = std({ color: 0xD9A441, roughness: 0.28, metalness: 0.85 }), dkM = std({ color: 0x141A22, roughness: 0.6, metalness: 0.25 });
-        const AR = { n: A.length, X: A.map((p) => p[0]), Y: A.map((p) => F5(p[1])), Z: A.map(() => 80), S: [0] };
-        for (let i = 1; i < A.length; i++) AR.S.push(AR.S[i - 1] + Math.hypot(A[i][0] - A[i - 1][0], A[i][1] - A[i - 1][1]));
-        // its section, outward (-) to the deck (+): the top, the chrome lip rolled over the face, the face, a fillet into the deck
-        const PRO = [[-13, -79.8], [-13, CH - 5], [-12, CH - 1.4], [-9.5, CH], [-2, CH], [0.9, CH - 0.5], [2.5, CH - 2], [3.1, CH - 4.4], [3.1, 4], [3.6, 1.4], [5.4, 0]];
-        const SEC = PRO.map((q, i) => { const a = PRO[Math.max(0, i - 1)], b = PRO[Math.min(PRO.length - 1, i + 1)], tx = b[0] - a[0], ty = b[1] - a[1], l = Math.hypot(tx, ty) || 1; return [q[0], q[1], -ty / l, tx / l]; });
-        // the moulding in two runs, open at the gate's mouth (the hood frames the cut)
-        const GM = (() => { let gi = 0; for (let i = 0; i < A.length; i++) if (Math.abs(A[i][0] - B.gate.x) < Math.abs(A[gi][0] - B.gate.x)) gi = i; let i0 = gi, i1 = gi; while (i0 > 0 && AR.S[gi] - AR.S[i0] < 21) i0--; while (i1 < A.length - 1 && AR.S[i1] - AR.S[gi] < 21) i1++; return [i0, i1]; })();
-        const sub = (i0, i1) => ({ n: i1 - i0 + 1, X: AR.X.slice(i0, i1 + 1), Y: AR.Y.slice(i0, i1 + 1), Z: AR.Z.slice(i0, i1 + 1), S: AR.S.slice(i0, i1 + 1).map((v) => v - AR.S[i0]) });
-        for (const R of [sub(0, GM[0]), sub(GM[1], A.length - 1)]) if (R.n > 1) for (const [a, b, m] of [[0, 4, whiteM], [4, 7, chromeM], [7, 10, faceM]]) sweep(R, () => SEC.slice(a, b + 1), m);
-        // (pass 2 of the art: no slab from the moulding to the join; that read as a white band across the table. Behind the
-        // moulding the floor is room 7's, run down into the corners (junctions.js paints it), and the things on it stand there)
-        const archY = (x) => A[Math.max(0, Math.min(A.length - 1, Math.round((x - A[0][0]) / 2)))][1];
-        // FOUR LATCHES: brass clamps across the lip, each with its lamp, D O C K
-        const chev = (x, y, col, what) => { const L = [-1, 1].map((sd) => FND.lamp(x + sd * 4.2, y + 2.2, 80.3, { w: 4.6, d: 14, cr: 2.2, rot: sd * 0.78, col, v: 0.1, bezel: 1, what })); return { set: (v) => L.forEach((q) => q.set(v)) }; };
-        // the moulding's two ends against the side walls: rounded chrome posts, no cut ends
-        for (const q of [A[0], A[A.length - 1]]) { const x = Math.max(46, Math.min(554, q[0])), cy = new CylinderGeometry(7, 7, 100, 28); cy.translate(WX(x), 50, WZ(F5(q[1] + 3))); lput(whiteM, cy);
-          const top = new SphereGeometry(7, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2); top.translate(WX(x), 100, WZ(F5(q[1] + 3))); lput(chromeM, top); }
-        const latchM = std({ color: 0x1B3F86, roughness: 0.4, metalness: 0.3 });      // (navy blocks: amber on brass read the same lit or not)
-        R4.latch = [128, 200, 362, 496].map((x, k) => { let i0 = 0; for (let i = 0; i < A.length; i++) if (Math.abs(A[i][0] - x) < Math.abs(A[i0][0] - x)) i0 = i;
-          const a = A[Math.max(0, i0 - 2)], b = A[Math.min(A.length - 1, i0 + 2)], tl = Math.hypot(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / tl, (b[1] - a[1]) / tl], n = [-t[1], t[0]], C = A[i0], Q = (s, o) => [C[0] + t[0] * s + n[0] * o, C[1] + t[1] * s + n[1] * o];
-          const c = Q(0, -6), bx = new BoxGeometry(22, 9, 15), ang = Math.atan2(t[1], t[0]); bx.rotateY(-ang); bx.translate(WX(c[0]), ZC + 4.5, WZ(F5(c[1]))); lput(latchM, bx);
-          const hook = new GB(); for (const s of [-6.5, 6.5]) { const P = [[s, -1, ZC + 7], [s, -12, ZC + 6], [s, -16.5, ZC - 1], [s, -17, ZC - 26], [s, -14.5, ZC - 30]].map(([u, o, h]) => { const q = Q(u, o); return [q[0], F5(q[1]), h]; }); tube3(hook, P, 2.1, 12, { dome: true }); }
-          lput(brassM, hook.geo());
-          return FND.lamp(c[0], F5(c[1]), ZC + 9.1, { r: 6.2, col: 'amber', letter: 'DOCK'[k], bezel: 1.6, metal: 'chrome', v: 0.1, what: 'latch ' + 'DOCK'[k] }); });
-        // THE GATE (play.js CPB.gate): the left lane's ball runs on the deck straight up x G.x to the collar's face, and dives
-        // inside it there, out of sight, under room 7's corner. Its mouth is an arched hood in the face (a chrome frame, a white
-        // roof over the tunnel); shut, a striped door fills the mouth and a red lamp burns on the hood (the ball turns out along
-        // the collar); open, the door is gone, the tunnel is lit green, and the way on is lit: arrows up the lane, a glass
-        // skylight on the collar's top over the tunnel, out over the collar's edge toward room 7
-        { const G = B.gate; let gi = 0; for (let i = 0; i < A.length; i++) if (Math.abs(A[i][0] - G.x) < Math.abs(A[gi][0] - G.x)) gi = i;
-          const a = A[Math.max(0, gi - 3)], b = A[Math.min(A.length - 1, gi + 3)], tl = Math.hypot(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / tl, (b[1] - a[1]) / tl], n = [-t[1], t[0]], C = A[gi];
-          const P = (s, o) => [C[0] + t[0] * s + n[0] * o, C[1] + t[1] * s + n[1] * o], HW = 22, HT = 124;
-          const arc = (o, r0) => { const q = []; for (let k = 0; k <= 24; k++) { const u = k / 24, s = -HW + 2 * HW * u, h = 80 + (HT - 80 - r0) * Math.sin(Math.PI * u) ** 0.35; const p = P(s, o); q.push([p[0], F5(p[1]), h]); } return q; };
-          // the hood's roof: a white shell from the face back over the tunnel, its section the mouth's arch
-          { const gb = new GB(), rows = [0, -6, -12, -18, -24].map((o) => arc(o, 0).map(([x, y, h]) => gb.v(WX(x), h, WZ(y))));
-            for (let r = 1; r < rows.length; r++) for (let k = 1; k < rows[r].length; k++) gb.quad(rows[r - 1][k - 1], rows[r - 1][k], rows[r][k], rows[r][k - 1]);
-            const g2 = gb.geo(); g2.computeVertexNormals(); lput(std({ color: 0xEEF1F5, roughness: 0.38, metalness: 0.08, side: DoubleSide }), g2); }
-          { const fr = new GB(); tube3(fr, arc(1.2, 0), 2.6, 16, { dome: true }); lput(chromeM, fr.geo()); }
-          // the tunnel: dark inside, lit green when open
-          const own = (mat, geo) => { const m = new Mesh(geo, mat); scene.add(m); return m; };      // (a part CAPB.update shows or hides: its own mesh)
-          const fill = (o, mat, z0, solo) => { const gb = new GB(), q = arc(o, 3), base = q.map(([x, y]) => gb.v(WX(x), z0, WZ(y), n[0], 0, n[1])), top = q.map(([x, y, h]) => gb.v(WX(x), h, WZ(y), n[0], 0, n[1]));
-            for (let k = 1; k < q.length; k++) gb.quad(base[k - 1], base[k], top[k], top[k - 1]); return solo ? own(mat, gb.geo()) : lput(mat, gb.geo()); };
-          fill(-23, new MeshBasicMaterial({ color: new Color('#05070C') }), 60);
-          R4.doorGlow = fill(-22, new MeshBasicMaterial({ color: new Color('#2FE38A'), transparent: true, opacity: 0.85, toneMapped: false }), 60, true); R4.doorGlow.visible = false;
-          // the door: navy, a hazard band along its foot, flush in the mouth
-          { const dc = cv(256, 192), dq = dc.getContext('2d'); dq.fillStyle = '#1B3F86'; dq.fillRect(0, 0, 256, 192); dq.fillStyle = '#F2B51F'; dq.fillRect(0, 128, 256, 64); dq.fillStyle = '#17181B';
-            for (let x = -40; x < 300; x += 40) { dq.beginPath(); dq.moveTo(x, 192); dq.lineTo(x + 20, 128); dq.lineTo(x + 40, 128); dq.lineTo(x + 20, 192); dq.fill(); }
-            dq.strokeStyle = 'rgba(255,255,255,0.35)'; dq.lineWidth = 5; dq.beginPath(); dq.moveTo(128, 6); dq.lineTo(128, 124); dq.stroke();
-            const gb = new GB(), q = arc(-0.6, 3), base = q.map(([x, y], k) => gb.v(WX(x), 80.2, WZ(y), n[0], 0, n[1], k / 24, 0)), top = q.map(([x, y, h], k) => gb.v(WX(x), h, WZ(y), n[0], 0, n[1], k / 24, (h - 80) / (HT - 83)));      // (v up: the canvas's top is v 1)
-            for (let k = 1; k < q.length; k++) gb.quad(base[k - 1], base[k], top[k], top[k - 1]); R4.door = own(std({ map: ctex(dc), roughness: 0.42, metalness: 0.15, side: DoubleSide }), gb.geo()); }
-          const l1 = P(-7, -12), l2 = P(7, -12); R4.gateRed = FND.lamp(l1[0], F5(l1[1]), HT - 1.9, { r: 3.6, col: 'red', v: 1, what: 'gate shut' }); R4.gateGreen = FND.lamp(l2[0], F5(l2[1]), HT - 1.9, { r: 3.6, col: 'green', v: 0.06, what: 'gate open' });
-          R4.gateArrows = [150, 128, 106].map((y) => chev(G.x, F5(y), 'amber', 'gate lane'));
-          // the chute: a glass tube from the hood down the lane's own descent (play.js ORBP) into the corner, and the tunnel's
-          // mouth in the floor there (the ball runs on under room 7's left house plate)
-          { const zl = (y) => 80 * SIM.CPB.sm((y - G.y1) / (G.mouth - G.y1)), P = []; for (let y = G.mouth - 18; y >= G.y1 - 2; y -= 3) P.push([G.x, F5(y), zl(y) + 15]);
-            R4.chuteM = new MeshPhysicalMaterial({ color: 0xBFEFE0, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.32, clearcoat: 1, depthWrite: false, side: DoubleSide });
-            const gt = new GB(); tube3(gt, P, 17, 28); const tm = lput(R4.chuteM, gt.geo()); if (tm) tm.renderOrder = 3;
-            R4.chuteGlow = new MeshBasicMaterial({ color: new Color('#2FE38A'), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
-            const gg = new GB(); tube3(gg, P.map(([x, y, h]) => [x, y, h - 13]), 4, 12); lput(R4.chuteGlow, gg.geo());
-            for (const y of [G.mouth - 18, (G.mouth + G.y1) / 2, G.y1 + 4]) { const ring = new TorusGeometry(17.6, 1.4, 10, 40); ring.translate(WX(G.x), zl(y) + 15, WZ(F5(y))); lput(chromeM, ring); }
-            const d = new CircleGeometry(19, 40); d.rotateX(-Math.PI / 2); d.translate(WX(G.x), 0.3, WZ(F5(G.y1 - 2))); lput(new MeshBasicMaterial({ color: new Color('#04060A') }), d);
-            const lip = new TorusGeometry(19.5, 2, 10, 40); lip.rotateX(Math.PI / 2); lip.translate(WX(G.x), 0.6, WZ(F5(G.y1 - 2))); lput(chromeM, lip); }
-          FND.label('STATION', G.x + 34, F5(150), 80.3, { cap: 5, rot: -Math.PI / 2 });
-          inv('gate', C[0], F5(C[1]), 'the gate to the station'); }
-        // THE ANTENNA: its mast on the collar, its arm over the loop, THE RADIO DISH hung from it facing the glove (the standup
-        // play.js puts across its face); its rim ring flashes cyan on a hit (CAPB.update: w.dishT)
-        { const D = B.dish, [mx, my] = B.mast, dx = D.at[0], dy = D.at[1], up = 172, mg = new GB(), hx = dx - D.n[0] * 4, hy = dy - D.n[1] * 4;
-          // the mast (r 3.4) up from a flanged foot, an elbow, the arm over the loop to above the dish, the hanger down to its back
-          tube3(mg, [[mx, F5(my), 0], [mx, F5(my), up - 8], [mx - 1.5, F5(my + 3), up - 1.5], [mx - 6, F5(my + 9), up]], 3.4, 18, { dome: true });
+      // (r5, plan r5 the owner approved 12-20) THE DECK, a small table of its own on the hull's black shingles. Room 7's drain comes
+      // down the curve at the join into THE E V A LANES (chrome guides, a lamp a lane); THE GATE on the left lane by the join (three
+      // red bars across it at CPB.gate.bar, a red lamp, the two mission lamps; open, the bars sink, the lamp turns green, the
+      // lane's arrows chase, and the lane runs on down the curve between two red handrails into its hole under room 7's left
+      // plate); THE ANTENNA's mast from room 7's floor across the seam, THE RADIO DISH hung from it on the deck flipper's cradle
+      // shot; the deck's rails red handrails on standoffs; the thrusters' value (2x 3x 5x) by the lanes; THE AIRLOCK, an open cup
+      // at the life support lane's end, its suit-air gauge round it. Things in the join's box are kept by its carve (organic)
+      if (B.lanes) { const L5 = B.lanes, G = B.gate, R5 = CAPB.r5 = {}, seam = new Group(); seam.userData.organic = true; scene.add(seam);
+        const chromeM = std({ color: 0xDCE1E8, roughness: 0.16, metalness: 0.95 }), dkM = std({ color: 0x0B0E12, roughness: 0.75, metalness: 0.2 });
+        const redM = new MeshPhysicalMaterial({ color: 0xE03A2F, roughness: 0.3, metalness: 0.08, clearcoat: 0.8, clearcoatRoughness: 0.12 });
+        const sput = (mat, geo) => { const m = new Mesh(geo, mat); m.castShadow = m.receiveShadow = true; seam.add(m); return m; };
+        const zS = (x, y) => Math.min(Z(x, Math.max(1, y)), CAPB.zTop(x, y));
+        // a red handrail: a tube on the surface's line, chrome standoffs at its ends and every 40 or so
+        const handrail = (P, r, put) => { const Q = []; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3)); for (let k = i > 1 ? 1 : 0; k <= n; k++) Q.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }
+          const g2 = new GB(); tube3(g2, Q.map(([x, y]) => [x, F5(y), zS(x, y) + 6.5]), r, 16, { dome: true }); (put || lput)(redM, g2.geo());
+          let acc = 1e9; Q.forEach((q, i) => { if (i) acc += Math.hypot(q[0] - Q[i - 1][0], q[1] - Q[i - 1][1]); if (acc >= 38 || i === Q.length - 1) { acc = 0; const c = new CylinderGeometry(1.3, 1.8, 6.5, 12); c.translate(WX(q[0]), zS(q[0], q[1]) + 3.25, WZ(F5(q[1]))); (put || lput)(chromeM, c); } }); };
+        for (const [a, b] of CAPB.hullRails(B)) handrail([a, b], 2.6);
+        // THE E V A LANES: guides on chrome posts, a cyan lamp a lane; the thrusters' value beside them
+        for (const gx of L5.guides) { const g2 = new GB(); tube3(g2, [[gx, F5(L5.g0), 83.4], [gx, F5(L5.g1), 83.4]], 3.2, 20, { dome: true }); lput(chromeM, g2.geo());
+          for (const gy of [L5.g0, L5.g1]) { const pc = new CylinderGeometry(4.4, 5, 8, 20); pc.translate(WX(gx), 84, WZ(F5(gy))); lput(chromeM, pc); const cap = new SphereGeometry(4.4, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2); cap.translate(WX(gx), 88, WZ(F5(gy))); lput(chromeM, cap); } }
+        R5.eva = L5.xs.map((x, k) => FND.lamp(x, F5(L5.y), 80.3, { r: 7.4, col: 'cyan', letter: 'EVA'[k], bezel: 1.6, metal: 'chrome', v: 0.1, what: 'E V A lane ' + 'EVA'[k] }));
+        R5.lv = [34, 51, 68].map((y, k) => FND.lamp(386, F5(y), 80.3, { r: 6, col: 'red', letter: '235'[k], bezel: 1.3, v: 0.1, what: 'thrusters ' + '235'[k] + 'x' }));
+        // THE GATE: its bars (own meshes: they sink), the dark slot they sink into, its lamps in a column right of the lane
+        { const sl = new PlaneGeometry(56, 7); sl.rotateX(-Math.PI / 2); sl.translate(WX(G.x), 80.2, WZ(F5(G.bar))); lput(dkM, sl); }
+        R5.bars = [G.x - 18, G.x, G.x + 18].map((bx) => { const m = new Mesh(merge([new CylinderGeometry(2.8, 2.8, 18, 20).translate(0, 9, 0), new SphereGeometry(2.8, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 18, 0)]), redM); m.position.set(WX(bx), 80, WZ(F5(G.bar))); m.castShadow = true; scene.add(m); return m; });
+        R5.red = FND.lamp(G.x + 42, F5(G.bar - 9), 80.3, { r: 5.4, col: 'red', bezel: 1.4, v: 1, what: 'gate shut' });
+        R5.green = FND.lamp(G.x + 42, F5(G.bar + 7), 80.3, { r: 5.4, col: 'green', bezel: 1.4, v: 0.06, what: 'gate open' });
+        R5.mis = [0, 1].map((k) => FND.lamp(G.x + 42, F5(G.bar + 27 + 17 * k), 80.3, { r: 5.4, col: 'amber', letter: String(k + 1), bezel: 1.4, v: 0.1, what: 'mission ' + (k + 1) + ' of 2' }));
+        const chev = (x, y, what) => { const L = [-1, 1].map((sd) => FND.lamp(x + sd * 4.2, F5(y + 2.2), 80.3, { w: 4.6, d: 14, cr: 2.2, rot: sd * 0.78, col: 'green', v: 0.1, bezel: 1, what })); return { set: (v) => L.forEach((q) => q.set(v)) }; };
+        R5.arrows = [150, 126, 102].map((y) => chev(G.x, y, 'gate lane'));
+        FND.label('STATION', G.x, F5(184), 80.3, { cap: 5, rot: -Math.PI / 2 });
+        // past the bars the lane runs on between two red handrails to the deck's edge, and the ball goes over it and down out of
+        // sight under room 7's left plate (play.js: its ride runs down the curve at the join into the hole under the plate)
+        for (const sd of [-1, 1]) handrail([[G.x + sd * 24, 40], [G.x + sd * 24, G.mouth + 3]], 2.2, sput);
+        inv('hole', G.x, F5(G.mouth), 'the way up to the station');
+        // THE ANTENNA: its mast up from room 7's floor across the seam, its arm out over the deck, THE RADIO DISH hung from it
+        // facing the deck flipper (the standup play.js puts across its face); its rim flashes cyan on a hit (w.dishT)
+        { const D = B.dish, [mx, my] = B.mast, dx = D.at[0], dy = D.at[1], up = 172, mg = new GB(), hx = dx - D.n[0] * 4, hy = dy - D.n[1] * 4, z0 = zS(mx, my);
+          tube3(mg, [[mx, F5(my), z0], [mx, F5(my), up - 8], [mx - 1.5, F5(my + 3), up - 1.5], [mx - 6, F5(my + 9), up]], 3.4, 18, { dome: true });
           tube3(mg, [[mx - 6, F5(my + 9), up], [hx, F5(hy - 12), up], [hx, F5(hy - 4), up - 4]], 2.8, 16, { dome: true });
-          tube3(mg, [[hx, F5(hy - 4), up - 4], [hx, F5(hy), 132], [hx, F5(hy), 116]], 2, 14, { dome: true }); lput(chromeM, mg.geo());
-          { const b = new CylinderGeometry(8, 10, 5, 32); b.translate(WX(mx), 2.5, WZ(F5(my))); lput(dkM, b); const cw = new BoxGeometry(14, 10, 12); cw.translate(WX(mx), up + 2, WZ(F5(my + 2))); lput(std({ color: 0xE0552E, roughness: 0.45 }), cw); }
+          tube3(mg, [[hx, F5(hy - 4), up - 4], [hx, F5(hy), 132], [hx, F5(hy), 116]], 2, 14, { dome: true }); sput(chromeM, mg.geo());
+          { const b = new CylinderGeometry(8, 10, 5, 32); b.translate(WX(mx), z0 + 2.5, WZ(F5(my))); sput(dkM, b); const cw = new BoxGeometry(14, 10, 12); cw.translate(WX(mx), up + 2, WZ(F5(my + 2))); sput(redM, cw); }
           const dir = new Vector3(D.n[0] * Math.cos(0.2), Math.sin(0.2), D.n[1] * Math.cos(0.2)).normalize(), Q = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), dir);
           const bowl = new LatheGeometry(Array.from({ length: 15 }, (_, k) => { const r = 16.5 * k / 14; return new Vector2(Math.max(0.01, r), r * r / 34); }), 56);
           const place = (geo, along) => { geo.applyQuaternion(Q); geo.translate(WX(dx) + dir.x * along, 96 + dir.y * along, WZ(F5(dy)) + dir.z * along); return geo; };
           lput(std({ color: 0xF2F4F8, roughness: 0.34, metalness: 0.28, side: DoubleSide }), place(bowl, -4));
-          const rim = new TorusGeometry(16.5, 1.5, 10, 56); rim.rotateX(Math.PI / 2); R4.dishM = std({ color: 0x2A6F86, emissive: new Color('#7FE6FF'), emissiveIntensity: 0.25, roughness: 0.3, metalness: 0.3 }); lput(R4.dishM, place(rim, 4));
+          const rim = new TorusGeometry(16.5, 1.5, 10, 56); rim.rotateX(Math.PI / 2); R5.dishM = std({ color: 0x2A6F86, emissive: new Color('#7FE6FF'), emissiveIntensity: 0.25, roughness: 0.3, metalness: 0.3 }); lput(R5.dishM, place(rim, 4));
           const horn = new CylinderGeometry(1.6, 2.4, 6, 16); lput(chromeM, place(horn, 11)); for (let k = 0; k < 3; k++) { const a = k * Math.PI * 2 / 3, st2 = new CylinderGeometry(0.5, 0.5, 12, 6); st2.rotateZ(0.95); st2.rotateY(a); lput(chromeM, place(st2, 6)); }
-          FND.label('RADIO', (mx + hx) / 2 - 4, F5((my + hy) / 2 - 6), up + 3.2, { cap: 5.5 }); inv('target', dx, F5(dy), 'radio dish'); }
-        // THE LANDING HATCH among the jets (play.js LANDH): the ball room 7 loses comes up here; its glass tube from the drain
-        { const [hx, hy] = B.land; R4.hatch = FND.hatch(hx, F5(hy), 80, { rm: 13.5, ro: 20, lip: 2.2, depth: 18, metal: 'chrome', light: 'cyan', rivets: 10, lamps: { n: 8, col: 'cyan', at: 5, v: 0.3 }, lid: { col: 'navy', metal: 'chrome', hinge: 270, open: 120 }, cut: false });
-          const TB = (P) => P.map(([x, y]) => [x, F5(y)]);
-          R4.tube = FND.glassChannel(TB([[287, 31], [262, 52], [238, 72], [215, 94], [201, 116]]), { hw: 8, h: 80.25, col: 'cyan', spacing: 24, inlaid: false });
-          { const P = [[302, -14, 2], [301, -9, 60], [300, -4, 104], [298, 3, 116], [296, 9, 114], [295, 12, 104]].map(([x, y, h]) => [x, F5(y), h]), gt = new GB(); tube3(gt, P, 10, 24, { dome: false });
-            const tm = lput(new MeshPhysicalMaterial({ color: 0xCFF4FF, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.35, clearcoat: 1, depthWrite: false, side: DoubleSide }), gt.geo()); if (tm) tm.renderOrder = 3;
-            const port = new TorusGeometry(11, 2.2, 10, 36); port.rotateX(Math.PI / 2); port.translate(WX(295), ZC + 0.8, WZ(F5(12))); lput(chromeM, port);
-            const gg = new GB(); tube3(gg, P, 3, 10); R4.tubeGlow = new MeshBasicMaterial({ color: new Color('#7FE6FF'), transparent: true, opacity: 0.25, blending: AdditiveBlending, depthWrite: false, toneMapped: false }); lput(R4.tubeGlow, gg.geo()); } }
-        // THE LAP LAMPS (2x 3x 5x, the jets' value: CAPB.update) under the jets, and the right lane's LOOP arrows
-        R4.lap = [[148, 214, '2'], [174, 221, '3'], [200, 228, '5']].map(([x, y, l]) => FND.lamp(x, F5(y), 80.3, { r: 5, col: 'red', letter: l, v: 0.1, what: 'jets ' + l + 'x' }));
-        R4.loop = [256, 214, 172].map((y) => chev(524, F5(y), 'amber', 'loop lane'));
-        FND.label('LOOP', 524, F5(140), 80.3, { cap: 5 }); FND.label('EVA', 70, F5(266), 80.3, { cap: 5 });
-        // THE AIRLOCK's HOUSING in the right wall: the glove's stop (play.js: the post B.gPost and the face from it to the wall),
-        // a teal chamber, chrome-rimmed, its suit-air gauge (ten lamps) on its top
-        { const [px, py, pr] = B.gPost, H = 116, ring = []; for (let k = 0; k <= 36; k++) { const a = Math.PI * 0.62 + k / 36 * Math.PI * 0.86; ring.push([px + Math.cos(a) * (pr - 0.5), py - Math.sin(a) * (pr - 0.5)]); }
-          const out = [[560, 286]].concat(ring, [[560, 346]]), gb = new GB(), cxy = [552, 316];      // (ring runs 303 -> 330: in order, the outline does not cross)
-          for (let i = 1; i < out.length; i++) { const a = out[i - 1], b = out[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nn = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l], sg = (a[0] - cxy[0]) * nn[0] + (a[1] - cxy[1]) * nn[1] < 0 ? -1 : 1;
-            const q = [gb.v(WX(a[0]), 80, WZ(F5(a[1])), nn[0] * sg, 0, nn[1] * sg), gb.v(WX(b[0]), 80, WZ(F5(b[1])), nn[0] * sg, 0, nn[1] * sg), gb.v(WX(b[0]), H - 3, WZ(F5(b[1])), nn[0] * sg, 0, nn[1] * sg), gb.v(WX(a[0]), H - 3, WZ(F5(a[1])), nn[0] * sg, 0, nn[1] * sg)]; gb.quad(q[0], q[1], q[2], q[3]); }
-          const c0 = gb.v(WX(cxy[0]), H, WZ(F5(cxy[1])), 0, 1, 0); gb.tri(c0, gb.v(WX(560), H - 1, WZ(F5(346)), 0, 1, 0), gb.v(WX(560), H - 1, WZ(F5(286)), 0, 1, 0)); for (let i = 1; i < out.length; i++) gb.tri(c0, gb.v(WX(out[i - 1][0]), H - 1, WZ(F5(out[i - 1][1])), 0, 1, 0), gb.v(WX(out[i][0]), H - 1, WZ(F5(out[i][1])), 0, 1, 0));
-          lput(std({ color: 0x1FA982, roughness: 0.38, metalness: 0.12 }), gb.geo());
-          const rm = new GB(); tube3(rm, out.map(([x, y]) => [x, F5(y), H - 2]), 2.2, 12, { dome: true }); lput(chromeM, rm.geo());
-          R4.suit = Array.from({ length: 10 }, (_, k) => { const a = Math.PI * 0.7 + k / 9 * Math.PI * 0.6; return FND.lamp(553 + Math.cos(a) * 9, F5(316 - Math.sin(a) * 18), H + 0.3, { r: 1.9, col: 'green', bezel: 0.8, v: 1, what: 'suit air' }); });
-          FND.label('AIRLOCK', 540, F5(270), 80.3, { cap: 4 }); inv('hole', B.airOut[0], F5(B.airOut[1]), 'airlock'); }
-        // the hoses: a soft ribbed grey hose up each side wall's top, from the deck's sides over the collar into room 7
-        for (const x of [32, 568]) { const hg = new GB(), P = []; for (let y = 330; y >= -90; y -= 10) P.push([x, F5(y), 100 + 3 * Math.sin(y / 37)]); tube3(hg, P, 4.2, 14, { dome: true }); lput(std({ color: 0x8E98A6, roughness: 0.62, metalness: 0.15 }), hg.geo());
-          for (let y = 300; y >= -60; y -= 60) { const c = new TorusGeometry(4.7, 0.9, 8, 24); c.rotateX(Math.PI / 2); c.rotateZ(Math.PI / 2); c.translate(WX(x), 100 + 3 * Math.sin(y / 37), WZ(F5(y))); lput(chromeM, c); } }
+          FND.label('RADIO', dx, F5(dy + 26), 80.3, { cap: 5 }); inv('target', dx, F5(dy), 'radio dish'); }
+        // THE AIRLOCK: an open cup at the life support lane's end (the hold, CPB.airOut): a teal moulded rim round the back of
+        // it, open to the lane and to the deck flipper; its lamp ring; the suit-air gauge (ten lamps) round its top
+        { const [ax, ay] = B.airOut, kd = Math.atan2(B.airKick[1], B.airKick[0]), ld = Math.atan2(206 - ay, 529 - ax), g2 = new GB(), P = [];
+          for (let a = ld + 0.75; a <= kd + 2 * Math.PI - 0.75; a += 0.05) P.push([ax + 21 * Math.cos(a), F5(ay + 21 * Math.sin(a)), 83.5]);
+          tube3(g2, P, 3.6, 16, { dome: true }); lput(B1R.lifeM, g2.geo());
+          const d = new CircleGeometry(17, 48); d.rotateX(-Math.PI / 2); d.translate(WX(ax), 80.25, WZ(F5(ay))); lput(std({ color: 0x0E5A48, roughness: 0.5, metalness: 0.2 }), d);
+          R5.cup = FND.lamp(ax, F5(ay), 80.4, { r: 9, col: 'green', bezel: 2, metal: 'chrome', v: 0.15, what: 'airlock' });
+          R5.cupI = SIM.SAUCERS.findIndex((q) => q.air);
+          R5.suit = Array.from({ length: 10 }, (_, k) => { const a = ld + 0.95 + k / 9 * (kd + 2 * Math.PI - ld - 1.9); return FND.lamp(ax + Math.cos(a) * 30, F5(ay + Math.sin(a) * 30), 80.3, { r: 2.2, col: 'green', bezel: 0.8, v: 1, what: 'suit air' }); });
+          FND.label('AIRLOCK', ax - 2, F5(ay - 40), 80.3, { cap: 4.4 }); inv('hole', ax, F5(ay), 'airlock'); }
       }
       // THE LIFE SUPPORT RIDE (Stage A3, VP24's call): no closed tube. ONE open channel on one gentle curve up the cabin's right
       // side, at the hull's height by the right arm's foot, then lying on the hull's surface (its bed flush, its walls easing to 1)
@@ -9473,7 +9401,7 @@ function* createGen(o, CS) {
       { const L = SIM.LIFE, hw0 = 23, onH = L.S[L.Z.findIndex((z) => z >= Z(SIM.CPB.airOut[0], SIM.CPB.airOut[1]) - 0.5)] || L.L * 0.5;
         // (Stage A3b) drawn on past the ride's end, straight along its last heading, until its walls (narrowed to 14) cross the
         // airlock's collar: the walls run into the collar's ring, flush (1 high), no gap
-        const n = L.n - 1, tx = L.X[n] - L.X[n - 1], ty = L.Y[n] - L.Y[n - 1], tl = Math.hypot(tx, ty) || 1, [ax, ay] = SIM.CPB.airOut, ext = B.arch ? 0 : Math.max(0, Math.hypot(L.X[n] - ax, L.Y[n] - F5(ay)) - Math.sqrt(20.5 * 20.5 - 15.5 * 15.5));      // (round 4: its end inside the airlock's housing)
+        const n = L.n - 1, tx = L.X[n] - L.X[n - 1], ty = L.Y[n] - L.Y[n - 1], tl = Math.hypot(tx, ty) || 1, [ax, ay] = SIM.CPB.airOut, ext = B.arch || B.lanes ? 0 : Math.max(0, Math.hypot(L.X[n] - ax, L.Y[n] - F5(ay)) - Math.sqrt(20.5 * 20.5 - 15.5 * 15.5));      // (round 4: its end inside the airlock's housing)
         const Lx = { n: L.n, X: Array.from(L.X), Y: Array.from(L.Y), Z: Array.from(L.Z), S: Array.from(L.S) };
         for (let d = 1.5; d <= ext + 0.01; d += 1.5) { Lx.X.push(L.X[n] + tx / tl * d); Lx.Y.push(L.Y[n] + ty / tl * d); Lx.Z.push(L.Z[n]); Lx.S.push(L.S[n] + d); Lx.n++; }
         const LE = Lx.S[Lx.n - 1];
@@ -9482,7 +9410,7 @@ function* createGen(o, CS) {
       // THE AIRLOCK: a round chamber sunk into the right arm where the channel arrives (CPB.airOut): its well 18 deep, a collar
       // flush in the surface that the channel's walls run into, and an inner door ring that closes over the ball for the hold
       // (CAPB.airDoor, each frame) and opens again toward the glove
-      { const [ax, ay] = B.airOut, az = Z(ax, ay), wm = std({ color: 0x3A4450, roughness: 0.5, metalness: 0.4, side: DoubleSide });
+      if (!B.lanes) { const [ax, ay] = B.airOut, az = Z(ax, ay), wm = std({ color: 0x3A4450, roughness: 0.5, metalness: 0.4, side: DoubleSide });
         const well = new CylinderGeometry(18, 18, 18, 96, 1, true); well.translate(WX(ax), az - 9, WZ(F5(ay))); lput(wm, well);
         const bot = new CircleGeometry(18, 96); bot.rotateX(-Math.PI / 2); bot.translate(WX(ax), az - 18, WZ(F5(ay))); lput(wm, bot);
         const col = new TorusGeometry(20.5, 2.6, 16, 128); col.rotateX(Math.PI / 2); col.scale(1, 0.45, 1); col.translate(WX(ax), az + 0.4, WZ(F5(ay))); lput(rimM, col);
@@ -9509,15 +9437,19 @@ function* createGen(o, CS) {
     // jets' value (2x 3x 5x), the loop lane's arrows, the landing hatch, the suit-air gauge on the airlock's housing
     if (CAPB.turbineRotor) CAPB.turbineRotor.rotation.y -= rdt * (REDUCED ? 0.15 : 0.9);
     if (CAPB.orbChev) { const n = CAPB.orbChev.length, f = Math.floor(t * 6) % n; CAPB.orbChev.forEach((c, k) => c.set(REDUCED ? 0.6 : k === f || k === (f + n - 1) % n ? 1 : 0.22)); }
-    if (CAPB.r4) { const R4 = CAPB.r4, lv = C ? C.thrLv || 0 : 0, open = !!g.gate7;
-      R4.latch.forEach((L, k) => L.set(C && C.dock[k] ? 1 : 0.1));
-      R4.door.visible = !open; R4.doorGlow.visible = open; R4.gateRed.set(open ? 0.05 : 0.9); R4.gateGreen.set(open ? 0.6 + 0.4 * br : 0.06);
-      R4.gateArrows.forEach((L, k) => L.set(open ? (Math.floor(t * 4) % 3 === 2 - k ? 1 : 0.3) : 0.08)); R4.chuteGlow.opacity = open ? 0.55 + 0.3 * br : 0;
-      R4.dishM.emissiveIntensity = w.t - (w.dishT == null ? -9 : w.dishT) < 0.45 ? 2.4 : 0.25;
-      R4.lap.forEach((L, k) => L.set(lv > k ? 1 : 0.1)); R4.loop.forEach((L, k) => L.set(lv < 3 && w.phase === 'play' ? (Math.floor(t * 3) % 3 === 2 - k ? 1 : 0.25) : 0.15));
-      { const held = w.hold === SIM.LANDH; R4.hatch.light(held ? 0.6 + 0.4 * br : 0.25); R4.hatch.open(held ? 120 : 0); }
+    // (r5) the deck's lamps: E V A (lit a lane made, all flashing as the set is made), the thrusters' value, the gate (its bars
+    // sink as it opens, red shut, green open, its two mission lamps, the lane's arrows chasing and its hole lit open), the dish's
+    // rim on a hit, the airlock's cup while it holds the ball, the suit-air gauge counting down a ball left on the deck
+    if (CAPB.r5) { const R5 = CAPB.r5, lv = C ? C.thrLv || 0 : 0, open = SIM.capGate ? !!SIM.capGate(w) : !!g.gate7, M5 = misOf(w, 5), np = M5 && SIM.misPassed ? SIM.misPassed(M5) : 0, madeE = !!C && t - (C.evaT == null ? -9 : C.evaT) < 1.2;
+      R5.eva.forEach((L, k) => L.set(madeE ? (Math.floor(t * 4) % 2 ? 1 : 0.1) : C && C.eva && C.eva[k] ? 1 : 0.1));
+      R5.lv.forEach((L, k) => L.set(lv > k ? 1 : 0.1));
+      R5.bk = step(R5.bk || 0, open ? 1 : 0, 0.5, 0.5); R5.bars.forEach((m) => { m.position.y = 80 - 18.5 * R5.bk; });
+      R5.red.set(open ? 0.05 : 0.9); R5.green.set(open ? 0.6 + 0.4 * br : 0.06); R5.mis.forEach((L, k) => L.set(open || np > k ? 1 : 0.1));
+      R5.arrows.forEach((L, k) => L.set(open ? (Math.floor(t * 4) % 3 === 2 - k ? 1 : 0.3) : 0.08)); 
+      R5.dishM.emissiveIntensity = w.t - (w.dishT == null ? -9 : w.dishT) < 0.45 ? 2.4 : 0.25;
+      R5.cup.set(w.hold === R5.cupI ? 0.6 + 0.4 * br : 0.15);
       { const on = w.room === 5 && w.fl === 1 && w.rail < 0 && w.hullT != null, f = on ? Math.max(0, Math.min(1, (w.hullT - w.t) / SIM.CPB.suit)) : 1, n = Math.ceil(f * 10 - 1e-6);
-        R4.suit.forEach((L, k) => L.set(k < n ? (on && f < 0.3 ? 0.5 + 0.5 * br : 1) : 0.06)); } }
+        R5.suit.forEach((L, k) => L.set(k < n ? (on && f < 0.3 ? 0.5 + 0.5 * br : 1) : 0.06)); } }
     if (C && CAPB.ladder) CAPB.ladder.forEach((o, i) => { o.tgt = i < C.rung ? 1 : 0.08; });
     // the D O C K letters (2026-12-06): lit for a lane made; the NEXT SHOT, while a kickback is down (the docking clamps re-arm
     // it), the unlit letters breathe; all four flash as the set is made (the lanes reset under them)
@@ -10219,7 +10151,7 @@ function* createGen(o, CS) {
     for (let j = 0; j <= 14; j++) { const a = Math.PI / 2 + k + (Math.PI - 2 * k) * j / 14; out.push([Math.cos(a) * f.r1, Math.sin(a) * f.r1]); }
     for (let j = 0; j <= 10; j++) { const a = -Math.PI / 2 - k + (Math.PI + 2 * k) * j / 10; out.push([f.len + Math.cos(a) * f.r2, Math.sin(a) * f.r2]); }
     const shape = out.map((p) => [p[0] + 300, p[1] + 1500]);
-    const g = new Group(); g.position.set(WX(f.px), f.fl === 1 && SIM.ST7 ? SIM.ST7.DZ : 0, WZ(f.py)); scene.add(g);      // (the station's deck pair: on its deck)
+    const g = new Group(); g.position.set(WX(f.px), f.fl === 1 && f.room === 5 && SIM.CPB ? SIM.CPB.z(f.px, f.py - SIM.ROOMS[5].y0) : f.fl === 1 && SIM.ST7 ? SIM.ST7.DZ : 0, WZ(f.py)); scene.add(g);      // (r5: the capsule's deck flipper on the hull)      // (the station's deck pair: on its deck)
     // MOULDED (2026-11-30): the bat's top edge is rounded over and clear-coated, so a band of light runs round it and the
     // top reads as a solid's (a flat top read as a white cut-out); the rubber sits in its groove; a washer, a hex nut and a
     // domed acorn on the pivot
@@ -14021,8 +13953,9 @@ function* createGen(o, CS) {
       // (the engines' skirt, 2026-12-02: past the rim (pad-div: the lobe's foot), the physics keeps the ball on floor 1 a little;
       // it is drawn falling off the lip from where its centre passes the rim, and its shadow is on the floor)
       if (ENGm && w.room === 3 && w.rail < 0 && w.fl === 1) floorH = ENGB.deckH(w.x, w.y);
-      if (SIM.CPB && w.room === 5 && w.rail < 0 && w.fl === 1) floorH = SIM.CPB.z(w.x, w.y - SIM.ROOMS[5].y0);      // (option B: the hull's surface)
-      if (SIM.CPB && w.room === 5 && w.rail < 0 && w.hold >= 0 && SIM.SAUCERS[w.hold].air) floorH -= 17;      // (Stage A3: held, down in the airlock's well)
+      if (SIM.CPB && w.room === 5 && w.rail < 0 && w.fl === 1) floorH = Math.min(SIM.CPB.z(w.x, w.y - SIM.ROOMS[5].y0), CAPB.zTop(w.x, w.y - SIM.ROOMS[5].y0));      // (option B: the hull's surface; r5: its curve down at the join)
+      if (SIM.CPB && SIM.CPB.lanes && w.room === 6 && w.rail < 0 && w.y - SIM.ROOMS[5].y0 > -60) floorH = CAPB.zTop(w.x, w.y - SIM.ROOMS[5].y0);      // (r5: room 7's drain ball drawn up the curve onto the deck)
+      if (SIM.CPB && !SIM.CPB.lanes && w.room === 5 && w.rail < 0 && w.hold >= 0 && SIM.SAUCERS[w.hold].air) floorH -= 17;      // (Stage A3: held, down in the airlock's well)
       // (the fuel tanks' rebuild, 2026-12-09: down the drop shaft and along the fill lane the ball's shadow lies on the deck's top,
       // or the shaft's lit floor; TNKB.deckUnder)
       if (TNKm && w.rail >= 0 && TNKB.deckUnder && (w.rail === SIM.FEED_DOWN.id || w.rail === SIM.SPILLW.id)) floorH = TNKB.deckUnder(w.x, w.y);

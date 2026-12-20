@@ -551,7 +551,10 @@ const SIM = (function () {
     GW = GW.slice(0, iD + 1); const GZ = acc.slice(0, iD + 1).map((s) => (DZ + BH) * ss(0, acc[iD] - 12, s));      // (pass F, the owner's 2nd note on its top: level with the deck for its last 12, so it meets the deck's surface exactly where it crosses the lip)
     // the flipper house's curved feet (left, right: world x), and the capsule's top they meet
     const FOOT7 = [smooth([[262, 990], [248, 1004], [206, 1010], [160, 1002], [124, 986], [100, 966]], 5).concat([[40, 966]]),
-      smooth([[338, 990], [350, 1008], [386, 1024], [440, 1034], [496, 1032], [536, 1020], [560, 1012]], 5)];      // (build 3, v10 note 5: the right foot reaches further down, its own curve, not a mirror of the left)
+      smooth([[338, 990], [350, 1008], [386, 1024], [440, 1034], [496, 1032], [536, 1020], [560, 1012]], 5)];
+    // (capsule option B r5: the capsule's deck curves up from room 7's floor at the join, from local 974 (CPB.gate y1, render3d
+    // CAPB.zTop); the plates' feet eased up to end by it, their curves kept (a quarter as deep))
+    if (CAPB) FOOT7.forEach((F) => F.forEach((p) => { if (p[1] > 960) p[1] = 960 + (p[1] - 960) * 0.25; }));      // (build 3, v10 note 5: the right foot reaches further down, its own curve, not a mirror of the left)
     // (build 3, v10 note 2) THE J E T BAYS: the left lane's guide grown into the module's cheek, the other two into fins, from the
     // hull down to y 190; the lanes keep 33 clear. jetLanes: each lane's clear x span (J, E, T)
     const jetBays = [[[428, 84], [448, 84], [448, 182], [443, 192], [434, 194], [428, 186]], [[481, 84], [485, 84], [485, 190], [481, 190]], [[518, 84], [522, 84], [522, 190], [518, 190]]];
@@ -1596,7 +1599,7 @@ const SIM = (function () {
       // (round 4 art: the lane stays on the deck up to the collar's face (mouth: the arch at x 70 is y 78), and dives inside
       // the collar, out of sight; its door is in the face, and a shut door turns the ball out along the collar to the right)
       lipLo: 3.5,      // (round 4, the owner's note 6: the canister pocket's lower lip, a thin rail; it was 7.5, the orange piece in the way)
-      gate: { x: 70, y0: 200, y1: 6, mouth: 34, bar: 46, out: [94, 62], tan: [0.94, 0.34] },      // (r5, note 5: the lane up the left wall to THE GATE's bars at 46 by the join; open, on into room 7's way-in under its left house; shut, out right into the thrusters)
+      gate: { x: 70, y0: 200, y1: -63, z0: -45, mouth: -3, bar: 46, out: [94, 62], tan: [0.94, 0.34] },      // (r5, note 5: the lane up the left wall to THE GATE's bars at 46 by the join; open, on into room 7's way-in under its left house; shut, out right into the thrusters)
      
       jets: [[142, 112, 17], [214, 134, 17], [168, 192, 17], [505, 128, 17]],      // (r5: the three spread on the top left, and the owner's fourth (note 10) on the top right, clear of the dish's shot)
            // (round 4: the far left, spaced, under the collar's left end)
@@ -2793,7 +2796,8 @@ const SIM = (function () {
   // (the station on: straight on up the wall from where the bolster leaves it, to THE GATE at capsule-local y 36, easing down
   // from the channel's 40 to 4 there)
   // (option B: THE GATE's LANE, from the hull's left end straight up the wall to THE GATE, on the hull's surface; a ride on the hull)
-  const ORBP = CAPB ? (() => { const P = []; for (let ly = CPB.gate.y0; ly >= CPB.gate.y1 - 0.1; ly -= 8) P.push([CPB.gate.x, ly, +(80 * CPB.sm((ly - CPB.gate.y1) / (CPB.gate.mouth - CPB.gate.y1))).toFixed(2)]); return P; })() : CP.rb && STATION ? (() => { const P = CP.rb.orbit.filter((p) => p[1] >= 232), x = P[P.length - 1][0];
+  // (r5: the gate lane's ride runs down the deck's curve at the join (render3d CAPB.zTop) to room 7's floor, then into the hole under room 7's left plate)
+  const ORBP = CAPB ? (() => { const P = []; const G = CPB.gate, z0 = G.z0 == null ? G.y1 : G.z0; for (let ly = G.y0; ly >= G.y1 - 0.1; ly -= 4) P.push([G.x, ly, +(ly >= z0 ? 80 * CPB.sm((ly - z0) / (G.mouth - z0)) : -32 * CPB.sm((z0 - 6 - ly) / 12)).toFixed(2)]); return P; })() : CP.rb && STATION ? (() => { const P = CP.rb.orbit.filter((p) => p[1] >= 232), x = P[P.length - 1][0];
     for (let ly = 222; ly >= ST7.gate.y; ly -= 10) P.push([x, ly, 40 * Math.min(1, Math.max(0.1, (ly - 30) / 90))]); return P; })() : CP.rb ? CP.rb.orbit : null;
   const ORBL = CP.rb ? (() => { const r = rail({ name: 'orbitL', mouth: 26.5, flat: true, noOut: true, smooth: false, fl0: CAPB ? 1 : 0, fl1: CAPB ? 1 : 0, pts: ORBP.map(([x, ly, z]) => [x, RY(5, ly), z]) });
     r.solid = true; r.lowIn = r.L; r.lowOut = 0;      // (its low stretches, walled by the padding and the bolster: from its mouth up to where it clears a ball on the table, and from there at the top on)
