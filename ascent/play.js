@@ -1553,13 +1553,16 @@ const SIM = (function () {
           const A1 = L(p0, p1, 0, t1), A2 = L(p1, p2, t1, t2), A3 = L(p2, p3, t2, t3), B1 = L(A1, A2, 0, t2), B2 = L(A2, A3, t1, t3); o.push(L(B1, B2, t1, t2)); } }
       return o; };
     const ctrl = [[174, 336], [180, 262], [214, 205], [300, 178], [386, 205], [420, 262], [432, 370], [448, 488]], edge0 = cr(ctrl, 2);
+    // (VP25, note 4: eased over a gaussian of 36, not 23, its wall lead-ins long enough for it, and resampled every 2 EXACTLY
+    // (it took the nearest smoothed point, so its steps ran 1 to 3): the sharpest bend 7.4 -> 3.6 degrees a step, the corners'
+    // radii about 32)
     // (Stage A2: soft corners) the hull's whole lower outline, wall to wall: down the left wall, the left arm's foot, the inner
     // edge, the right arm's foot, the right wall; resampled every 1 and eased over a gaussian of 23 (its ends held on the
     // walls), so where the arms meet the walls and where their feet meet the inner edge each corner is a fillet, r 20 or more
-    const edge = (() => { const raw = [[40, 476], [40, 336]].concat(edge0, [[560, 488], [560, 628]]), R = [raw[0]];
+    const edge = (() => { const raw = [[40, 640], [40, 336]].concat(edge0, [[560, 488], [560, 800]]), R = [raw[0]];
       for (let i = 1; i < raw.length; i++) { const a = raw[i - 1], b = raw[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(l); for (let k = 1; k <= n; k++) R.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }
-      const sg = 23, W = 3 * sg, S = R.map((p, i) => { if (i < W || i > R.length - 1 - W) return p; let x = 0, y = 0, ws = 0; for (let j = -W; j <= W; j++) { const w = Math.exp(-j * j / (2 * sg * sg)); x += R[i + j][0] * w; y += R[i + j][1] * w; ws += w; } return [x / ws, y / ws]; });
-      const o = [S[0]]; let acc = 0; for (let i = 1; i < S.length; i++) { acc += Math.hypot(S[i][0] - S[i - 1][0], S[i][1] - S[i - 1][1]); if (acc >= 2 || i === S.length - 1) { o.push(S[i]); acc = 0; } }
+      const sg = 36, W = 3 * sg, S = R.map((p, i) => { if (i < W || i > R.length - 1 - W) return p; let x = 0, y = 0, ws = 0; for (let j = -W; j <= W; j++) { const w = Math.exp(-j * j / (2 * sg * sg)); x += R[i + j][0] * w; y += R[i + j][1] * w; ws += w; } return [x / ws, y / ws]; });
+      const o = [S[0]]; { let need = 2; for (let i = 1; i < S.length; i++) { let a = S[i - 1]; const b = S[i]; let l = Math.hypot(b[0] - a[0], b[1] - a[1]); while (l >= need) { const t = need / l; a = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; o.push(a); l -= need; need = 2; } need -= l; } o.push(S[S.length - 1]); }
       let a = 0, b = o.length - 1; while (o[a + 1][0] < 40.3) a++; while (o[b - 1][0] > 559.7) b--; return o.slice(a, b + 1); })();      // (off the walls' own line)
     const poly = [[40, 0], [560, 0]].concat(edge.slice().reverse());
     const sm = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * t * (t * (t * 6 - 15) + 10); };
@@ -1594,7 +1597,7 @@ const SIM = (function () {
     CP.window = [300, 312, 125]; CP.stars = [[238, 369], [300, 290], [362, 359]]; CP.dip = null;
     // (VP25: the scrubbers in a column down the life ride's right wall, the fourth in the corner over them, a ball's width clear of
     // the right wall all the way down, so the right outlane is fed as before; packed tighter they hid two of the four from every flip)
-    CP.fans = [[504, 586, 16], [512, 632, 16], [500, 678, 15]]; CP.trio.fan3 = [530, 546, 15]; CP.thr = CPB.jets;
+    CP.fans = [[504, 586, 16], [512, 632, 16], [500, 678, 15]]; CP.trio.fan3 = [530, 552, 15];      // (VP25: 6 lower with the hull's softer corner above it) CP.thr = CPB.jets;
     // (VP25: the D O C K lanes one lane's width right of the old capsule's. There the fourth lane was closed by the padding; on the
     // hull it ran on to the wall, 74 wide, its rollover off to one side, and the glove's ball went up it past every rollover: a ball
     // flipped from rest on the glove made no lane at all. Now the wall closes the fourth lane, and the glove's shot goes up it)
