@@ -1976,7 +1976,8 @@ if (S.CAPB) {
   console.log('the capsule, option B (the hull)');
   const C = S.CPB, y5 = S.ROOMS[5].y0, G = C.glove, D2R = Math.PI / 180;
   if (BREAK && process.env.RULES_BREAK === 'capb') { C.holdS = 0; C.suit = 1e9; S.EVA.top = [[-999, -999], [-998, -999]]; S.ORBL.L = 1e9;
-    const sk = S.setKeys; S.setKeys = (w, L, R) => { const a = w.g.C.dock.slice(); sk(w, L, R); w.g.C.dock.splice(0, 4, ...a); }; }
+    const sk = S.setKeys; S.setKeys = (w, L, R) => { const a = w.g.C.dock.slice(); sk(w, L, R); w.g.C.dock.splice(0, 4, ...a); };
+    S.RAMP_O.holdS = 0; const so = S.stepOnce; S.stepOnce = (w) => { const r0 = w.room; so(w); if (r0 === 6 && w.room === 5) w.fl = 0; }; }      // (A7: the kicker at the ring's start; room 7's drain ball left a floor ball)
   const atB = (x, ly, vx, vy, fl) => { const w = at(x, y5 + ly, vx, vy); w.fl = fl; return w; };
   { const L = S.LIFE, w = atB(L.X[0] - L.t0[0] * 30, L.Y[0] - y5 - L.t0[1] * 30, L.t0[0] * 1100, L.t0[1] * 1100, 0); let hT = -1, kT = -1;
     run(w, 8, (q) => { if (q.hold === S.CLIP && hT < 0) hT = q.t; if (hT >= 0 && q.hold < 0) { kT = q.t; return true; } });
@@ -1993,6 +1994,22 @@ if (S.CAPB) {
     for (let k = 0; k < 4; k++) { Object.assign(w, { x: G.p[0] + u[0] * d + n[0] * (K.R + r + 0.5), y: y5 + G.p[1] + u[1] * d + n[1] * (K.R + r + 0.5), vx: 0, vy: 0, rail: -1, hold: -1, fl: 1, hullT: null }); w.px = w.ax = w.x; w.py = w.ay = w.y;
       S.setKeys(w, true, false); run(w, 0.3); S.setKeys(w, false, false); run(w, 1.3); }
     ok(w.g.C.dockSets === 1, 'the glove\'s D O C K shot with lane change: four flips from the glove into the same lane light all four (sets ' + w.g.C.dockSets + ', lit ' + w.g.C.dock.join('') + ')'); }
+  // (A7) the ring: in the Orbit exam (its first three parts made, as the old exam checks make them) a ball rolled into the GO
+  // lane's mouth goes through the open GO gate down onto the ring, laps the Earth and stops at the kicker (the exam's 'up')
+  { const O = S.CP.orbit, d = S.ORB.d, Wn = S.CP.window, kq = S.ORB.shelfAt(S.ORB.span), w = capAt(300, 500); startMis(w, 5, 3); R.hitDrop(w, 24); R.starHit(w, S.starLit(w)); R.mis(w, 5, 'life');
+    Object.assign(w, { x: O.mouth[0] - d[0] * 30, y: y5 + O.mouth[1] - d[1] * 30, vx: d[0] * 700, vy: d[1] * 700 }); w.px = w.ax = w.x; w.py = w.ay = w.y;
+    let la = null, sw = 0, on = false, end = null;
+    run(w, 10, (q) => { if (q.rail === S.RAMP_O.id) on = true; if (q.rail === S.RAMP_O.id && q.z < -40) { const a = Math.atan2(q.y - y5 - Wn[1], q.x - Wn[0]); if (la !== null) sw += ((a - la + 3 * Math.PI) % (2 * Math.PI)) - Math.PI; la = a; }
+      if ((q.phase === 'won' || q.kickHold >= 0) && !end) end = [q.x, q.y - y5]; return S.STATION && q.kickHold > 0.5; });
+    const deg = Math.abs(sw) * 180 / Math.PI, off = end ? Math.hypot(end[0] - kq[0], end[1] - kq[1]) : 1e9;
+    ok(on && deg >= 360 && off < 2 && w.g.M[5].passed[3] >= 0 && (S.STATION ? w.g.gate7 : w.phase === 'won'), 'the ring: in the Orbit exam a ball rolled into the GO lane goes onto the ring, laps the Earth (' + deg.toFixed(0) + ' degrees) and stops at the kicker (' + off.toFixed(1) + ' off), the exam made (' + w.phase + ')'); }
+  // (A7) the station's two joins, only with ASCENT_STATION=1 as well: room 7's drain lands on the hull and plays on; the gate open
+  if (S.STATION) { const y6 = S.ROOMS[6].y0, L = [];
+    for (const x of [280, 300, 320]) { const w = capAt(300, 500), b = w.g.balls; w.room = 6; Object.assign(w, { x, y: y5 - 40, vx: 0, vy: 200, fl: 0 }); w.px = w.ax = w.x; w.py = w.ay = w.y; let land = null;
+      run(w, 3, (q) => { if (!land && q.room === 5) land = [q.x, q.y - y5, q.fl]; }); L.push(land && land[2] === 1 && land[0] >= 262 && land[0] <= 338 && w.phase === 'play' && w.room === 5 && w.g.balls === b); }
+    ok(L.every((v) => v), 'room 7\'s drain lands on the hull (floor 1, x 262-338) and plays on, not lost (' + L.join(' ') + ')');
+    const w = atB(70, 200, 0, -700, 1); w.g.gate7 = true; const r = run(w, 3, (q) => q.rail === S.ORBL.id), up = r && run(w, 4, (q) => q.rail < 0);
+    ok(up && w.room === 6 && Math.hypot(w.x - S.ST7.wayIn[0], w.y - y6 - S.ST7.wayIn[1]) < 30, 'the gate open (gate7): a ball up its lane from the hull goes on up into room 7 at its way-in (room ' + w.room + ', ' + w.x.toFixed(0) + ', ' + (w.y - y6).toFixed(0) + ')'); }
 }
 
 console.log(fails ? fails + ' of ' + checks + ' FAILED' : 'all ' + checks + ' rules checks pass');
