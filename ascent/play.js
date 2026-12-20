@@ -1593,6 +1593,7 @@ const SIM = (function () {
       // the gate's lane from the hull's left end up to THE GATE (bars at x 52/70/88, y 36): its rail, side door 42 to 92
       // (round 4 art: the lane stays on the deck up to the collar's face (mouth: the arch at x 70 is y 78), and dives inside
       // the collar, out of sight; its door is in the face, and a shut door turns the ball out along the collar to the right)
+      lipLo: 3.5,      // (round 4, the owner's note 6: the canister pocket's lower lip, a thin rail; it was 7.5, the orange piece in the way)
       gate: { x: 70, y0: 168, y1: 16, mouth: 78, out: [84, 89], tan: [0.77, -0.64] },
       jets: [[150, 108, 17], [234, 120, 17], [176, 174, 17]],      // (round 4: the far left, spaced, under the collar's left end)
       // (round 4: the four radio switches are parked off the table, keeping the drop targets' ids; ONE dish, a standup hung from
@@ -3645,7 +3646,7 @@ const SIM = (function () {
     // (the lips: slabs RB.lipW round their lines, run 14 back into the wall, as drawn: their ends rounded 7.5)
     for (const lip of CP.alcove) { if (!RB) { wall(PS(lip), { fl: 0, draw: false, kind: 'alcove', rad: 3 }); continue; }
       const [a, b] = lip, L = Math.hypot(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
-      wall(PS([[a[0] - t[0] * 14, a[1] - t[1] * 14], b]), { fl: 0, draw: false, kind: 'alcove', rad: RB.lipW }); }
+      wall(PS([[a[0] - t[0] * 14, a[1] - t[1] * 14], b]), { fl: 0, draw: false, kind: 'alcove', rad: CPB && CPB.arch && a[1] > 600 ? CPB.lipLo : RB.lipW }); }      // (round 4, note 6: the lower lip a thin rail, the way in open)
     if (RB) for (const R of CAPB ? [RB.rail1] : [RB.rail1, RB.rail2]) wall(PS(R), { fl: 0, draw: false, kind: 'rail5', rad: RB.railW });
     CAP.bay = BAYC;
     if (!CAPB) { wall(PS(CAP.bay), { fl: 0, draw: false, kind: 'bay', rad: 3 });
