@@ -1590,7 +1590,9 @@ const SIM = (function () {
   })() : null;
   if (CAPB) {
     CP.window = [300, 312, 125]; CP.stars = [[238, 369], [300, 290], [362, 359]]; CP.dip = null;
-    CP.fans = [[502, 584, 18], [530, 632, 18], [488, 640, 16]]; CP.trio.fan3 = [526, 690, 15]; CP.thr = CPB.jets;
+    // (VP25: the scrubbers in a column down the life ride's right wall, the fourth in the corner over them, a ball's width clear of
+    // the right wall all the way down, so the right outlane is fed as before; packed tighter they hid two of the four from every flip)
+    CP.fans = [[504, 586, 16], [512, 632, 16], [500, 678, 15]]; CP.trio.fan3 = [530, 546, 15]; CP.thr = CPB.jets;
     // the orbit: the GO lane on the drawing's line into the iris at 205, 429; a level ring r 99, 50 down, round the Earth
     CP.orbit = Object.assign({}, CP.orbit, { a: -17.8, iris: 151, rS: 99, z0: -50, pitch: 16 });
   }
@@ -2028,7 +2030,8 @@ const SIM = (function () {
   const ST7DB = [], ST7FB = [];
   if (STATION) { ST7.deckBumps.forEach(([x, ly]) => { ST7DB.push(BUMPERS.length); BUMPERS.push([x, ROOMS[6].y0 + ly, 22, 6]); });
     ST7.floorBumps.forEach(([x, ly]) => { ST7FB.push(BUMPERS.length); BUMPERS.push([x, ROOMS[6].y0 + ly, 22, 6]); }); }
-  BUMPERS.forEach(([x, y, r, rm], i) => CIRC.push([x, y, r, PUMPS.includes(i) ? TURBINE : BUMPER, i, GANTRY.includes(i) || BOTTLES.includes(i) || FANS.includes(i) || MEDBALLS.includes(i) || VALVES.includes(i) || rm === 2 || ST7DB.includes(i) ? 1 : TGAUGES.includes(i) || THRUSTERS.includes(i) || ST7FB.includes(i) ? 0 : -1]));
+  // (option B: the scrubbers stand on the cabin floor (CP.fans moved there), so they are floor 0's bumpers, not the old bay's)
+  BUMPERS.forEach(([x, y, r, rm], i) => CIRC.push([x, y, r, PUMPS.includes(i) ? TURBINE : BUMPER, i, GANTRY.includes(i) || BOTTLES.includes(i) || (FANS.includes(i) && !CAPB) || MEDBALLS.includes(i) || VALVES.includes(i) || rm === 2 || ST7DB.includes(i) ? 1 : TGAUGES.includes(i) || THRUSTERS.includes(i) || ST7FB.includes(i) || (CAPB && FANS.includes(i)) ? 0 : -1]));
   // the weight rack: a three-target drop bank on the rack, facing left
   function bank(centres, dir, half) { const L = Math.hypot(dir[0], dir[1]); return centres.map(([x, y]) => [x, y, dir[0] / L, dir[1] / L, half]); }
   // (gym-div: a row standing free, its face toward the flippers: GP.rack, rowOf below)
