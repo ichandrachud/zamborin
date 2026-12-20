@@ -9174,6 +9174,26 @@ function* createGen(o, CS) {
       const t = ctex(c); t.anisotropy = maxAniso;
       return (CAPB.skinM = new MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xFFFFFF, emissiveIntensity: 0.32, roughness: 0.82, metalness: 0.04, side: DoubleSide })); };
     if (SIM.CPB) {
+      // (Stage B2) THE CABIN FLOOR's PAINTING under the new layout: what it shows of parts that moved is laid over with the floor's
+      // own picture from beside it (the HALLB.floorPatch way, along a line): the old docking ramp's clear strip from the EVA
+      // ramp's foot to the port, the STOWAGE lane's band between the EVA ramp and the window, RADIO by the window (its switches are
+      // on the hull). Each: [line (room units), reach, from dx, dy]; full inside reach - 4, nothing past it (applyBase, room 5)
+      // (the strip's line: the middle of its white edges, measured on the painting every 10)
+      const FIX = [[[[62, 437], [68, 441], [77, 445], [87, 455], [99, 465]], 15, 0, -30], [[[99, 465], [110, 475], [119, 485], [127, 495], [133, 505]], 17, 50, 5],
+        [[[133, 505], [139, 515], [145, 525], [150, 535], [155, 545], [160, 555], [164, 565], [168, 575]], 17, 28, -6],
+        [[[168, 575], [172, 585], [175, 595], [179, 605], [181, 612]], 17, -38, 6], [[[181, 612], [184, 624]], 12, -38, 6],
+        [[[128, 334], [128, 462]], 23, 40, 70], [[[392, 402], [392, 460]], 9, 16, 0]];
+      CAPB.floorFix = (g, c, W, H) => { const k = W / 600, ky = H / 1000;
+        for (const [P0, r, dx, dy] of FIX) { const P = P0.map(([x, y]) => [x * k, y * ky]), R = r * k, F = 4 * k;
+          const x0 = Math.max(0, Math.floor(Math.min(...P.map((p) => p[0])) - R)), y0 = Math.max(0, Math.floor(Math.min(...P.map((p) => p[1])) - R));
+          const w = Math.min(W, Math.ceil(Math.max(...P.map((p) => p[0])) + R)) - x0, h = Math.min(H, Math.ceil(Math.max(...P.map((p) => p[1])) + R)) - y0;
+          const c3 = cv(w, h), x3 = c3.getContext('2d'), m = cv(w, h), mg = m.getContext('2d'), md = mg.createImageData(w, h);
+          x3.drawImage(c, x0 + Math.round(dx * k), y0 + Math.round(dy * ky), w, h, 0, 0, w, h);
+          for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const px = x0 + i + 0.5, py = y0 + j + 0.5; let d = 1e9;
+            for (let s = 0; s < P.length - 1; s++) { const [ax, ay] = P[s], [bx, by] = P[s + 1], vx = bx - ax, vy = by - ay, t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy || 1)));
+              d = Math.min(d, Math.hypot(px - ax - t * vx, py - ay - t * vy)); }
+            const u = Math.max(0, Math.min(1, (R - d) / F)); md.data[(j * w + i) * 4 + 3] = Math.round(255 * u * u * (3 - 2 * u)); }
+          mg.putImageData(md, 0, 0); x3.globalCompositeOperation = 'destination-in'; x3.drawImage(m, 0, 0); g.drawImage(c3, x0, y0); } };
       const B = SIM.CPB, Z = B.z, PO = B.poly, hullM = std({ color: 0xC9CED6, roughness: 0.55, metalness: 0.15, side: DoubleSide }), rimM = std({ color: 0xEDEFF2, roughness: 0.35, metalness: 0.2 });
       const inP = (x, y) => { let c = false; for (let i = 0, j = PO.length - 1; i < PO.length; j = i++) { const a = PO[i], b = PO[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
       const snap = (x, y) => { let bp = null, bd = 1e9; for (let i = 0; i < PO.length; i++) { const a = PO[i], b = PO[(i + 1) % PO.length], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2)), px = a[0] + dx * t, py = a[1] + dy * t, d = Math.hypot(px - x, py - y); if (d < bd) { bd = d; bp = [px, py]; } } return bp; };
@@ -9235,7 +9255,7 @@ function* createGen(o, CS) {
       // (Stage A3b) its top a moulded mouth on the hull: over its last 40 (on the hull's surface, its bed under it) the walls flare
       // out 12 either side and ease down to nothing, so the ride opens onto the surface with no end against the hull's face
       { const E = SIM.EVA; ridePaint(E, (sv, i) => prof(B.evaHalf + 4 + 12 * sst((sv - E.L + 40) / 40), Math.max(0.05, 1 + 13 * sst(sv / 50) * sst((E.L - 45 - sv) / 40) - sst((sv - E.L + 20) / 20)), Math.max(5, E.Z[i] + 0.5)), B1R.evaM, B1M.cream);
-        word3('EVA', E.X[0] + 34, E.Y[0] + 16, 0, 9, 0); }      // (Stage B1: its name by its foot, in the floor's lettering)
+      }      // (Stage B2: its name by its foot is printed on the floor with the floor's own words: buildCapsule)
       // (Stage A3b) THE D O C K LANES on the hull: low guides (r 3.2) on the fins' lines with domed ends, a chrome rollover (a
       // wire ring on a dark disc, flush) in each lane; THE GATE's LANE: two low guides either side of the lane from the hull's
       // left end up to the gate, its three bars (x 52/70/88, y 36) standing on the surface, and its lamp in the lane at y 60
@@ -9260,7 +9280,7 @@ function* createGen(o, CS) {
         for (let d = 1.5; d <= ext + 0.01; d += 1.5) { Lx.X.push(L.X[n] + tx / tl * d); Lx.Y.push(L.Y[n] + ty / tl * d); Lx.Z.push(L.Z[n]); Lx.S.push(L.S[n] + d); Lx.n++; }
         const LE = Lx.S[Lx.n - 1];
         ridePaint(Lx, (sv, i) => prof(hw0 - 9 * sst((sv - LE + 50) / 45), 1 + 11 * sst(sv / 40) * (1 - sst((sv - onH + 10) / 35)), Math.max(5, Lx.Z[i] + 0.5)), B1R.lifeM, B1R.mint);
-        word3('LIFE SUPPORT', L.X[0] - 6, L.Y[0] + 30, 0, 8, 0); }      // (its last 50 narrowing into the collar)
+      }      // (its last 50 narrowing into the collar) (Stage B2: its name is the floor's own LIFE SUPPORT under its mouth)
       // THE AIRLOCK: a round chamber sunk into the right arm where the channel arrives (CPB.airOut): its well 18 deep, a collar
       // flush in the surface that the channel's walls run into, and an inner door ring that closes over the ball for the hold
       // (CAPB.airDoor, each frame) and opens again toward the glove
@@ -12807,7 +12827,11 @@ function* createGen(o, CS) {
     if (!RBk) { label('CHECKLIST', 352, Y(714), 5.6, 'center'); label('STAGING', 300, Y(742), 5.4, 'center'); }
     // (MODEL B: the docking ramp crosses the lane from 320 to 420, high: its name and two lamps up the channel over its end, one under)
     // (the rebuild: three of the floor lane's printed amber lamps, 27 in from the bolster's line, chase down it)
-    if (SIM.CAPB) G.lane = [];      // (option B: no stowage lane)
+    if (SIM.CAPB) { G.lane = [];      // (option B: no stowage lane)
+      // (Stage B2) the new shots' names in the floor's own lettering (its DOCKING PORT gold, its LIFE SUPPORT cream): EVA by the
+      // ramp's foot, SCRUBBERS under their column down the life ride's right wall
+      label('EVA', 124, Y(492), 6.4, 'center', { ink: '#F6C453', noBand: true, shadow: true });
+      label('SCRUBBERS', 503, Y(708), 5.6, 'center', { noBand: true, shadow: true }); }
     else if (RBk) { const BLn = SIM.CAP.bolster, BS = [0]; for (let i = 1; i < BLn.length; i++) BS.push(BS[i - 1] + Math.hypot(BLn[i][0] - BLn[i - 1][0], BLn[i][1] - BLn[i - 1][1]));
       G.lane = [324, 256, 188].map((sv) => { let j = 0; while (j < BS.length - 2 && BS[j + 1] < sv) j++; const a = BLn[j], b = BLn[j + 1], tl = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = (sv - BS[j]) / tl;
         let nx = (b[1] - a[1]) / tl, ny = -(b[0] - a[0]) / tl; if (nx < 0) { nx = -nx; ny = -ny; }
@@ -13075,6 +13099,7 @@ function* createGen(o, CS) {
     if (isP && room === 0 && GS && !drawn) gymFloorArt(g, W, H);
     if (isP && room === 5 && CAPB.paintFloor && !drawn) CAPB.paintFloor(g, W, H);
     // (the hall's drawn floor: a spot laid over from beside it where the painting shows a part that has moved, HALLB.floorPatch)
+    if (isP && room === 5 && CAPB.floorFix) CAPB.floorFix(g, c, W, H);      // (option B, Stage B2: parts that moved, laid over)
     if (isP && room === 2 && HALLB.floorPatch) for (const P of HALLB.floorPatch) {
       const sx = W / 600, sy = H / 1000, rr = P.r * sx, c3 = cv(Math.ceil(rr * 2), Math.ceil(rr * 2)), x3 = c3.getContext('2d');
       x3.drawImage(c, (P.x + P.dx) * sx - rr, (P.y + P.dy) * sy - rr, rr * 2, rr * 2, 0, 0, rr * 2, rr * 2);
