@@ -3655,9 +3655,12 @@ const SIM = (function () {
     wall(PS(B.edge), { fl: 0, draw: false, kind: 'hull', rad: 2 });
     for (const R of B.rims) wall(PS(R), { fl: 1, draw: false, kind: 'hullRim', rad: 3 });
     for (const [a, b] of B.gaps) for (const i of [a, b]) post(B.edge[i][0], C5(B.edge[i][1]), B.capR, false, 1);
-    wall(PS([[40, 284], [48, 296]]), { fl: 1, draw: false, kind: 'hullRim', rad: 3 }); wall(PS([[96, 296], [176, 338]]), { fl: 1, draw: false, kind: 'hullRim', rad: 3 });
+    // (VP25) under the EVA ramp's top, a slope from the wall out past the ramp's right side, so nothing rests in the corner its
+    // skirt made with the wall (8 nudges in 24 minutes of a reflex player's play)
+    wall(PS([[40, 380], [104, 409]]), { fl: 0, draw: false, kind: 'bolster', rad: 2 });
+    wall(PS([[40, 284], [48, 296]]), { fl: 1, draw: false, kind: 'hullRim', rad: 3 }); wall(PS([[96, 296], [169, 262]]), { fl: 1, draw: false, kind: 'hullRim', rad: 3 });      // (VP25: the guide falls to the EVA ramp's mouth from the left gap's lower cap; it fell the other way, into a corner on the inner edge where 59 of 400 balls dropped on the hull sat until nudged)
     const G = B.glove, D2R = Math.PI / 180; FLIPPERS.push([G.p[0], C5(G.p[1]), G.p[0] + G.L * Math.cos(G.rest * D2R), C5(G.p[1] + G.L * Math.sin(G.rest * D2R)), G.r0, G.r1, 'L', 5, 1]);
-    post(B.gPost[0], C5(B.gPost[1]), B.gPost[2], false, 1); wall(PS([[B.gPost[0], B.gPost[1]], [560, B.gPost[1] + 24]]), { fl: 1, draw: false, kind: 'hullRim', rad: 3 });
+    post(B.gPost[0], C5(B.gPost[1]), B.gPost[2], false, 1); wall(PS([[B.gPost[0], B.gPost[1]], [560, B.gPost[1] - 18]]), { fl: 1, draw: false, kind: 'hullRim', rad: 3 });      // (VP25: the rail falls back to the post and the glove; falling to the wall it held a ball in the corner)
     wall(PS([[G.p[0] - 12, G.p[1] + 4], [G.p[0] - 60, G.p[1] + 60]]), { fl: 1, draw: false, kind: 'hullRim', rad: 3 });      // (A5: the rail on the glove's pivot side, so a miss stays on the walk)
     const D = CP.dock; D.xs.forEach((x, k) => { const a = D.y0[k], b = D.y1[k]; wall(PS([[x, a], [x, b]]), { fl: 1, draw: false, kind: 'fin', rad: D.fin }); post(x, C5(a), D.tip, false, 1); post(x, C5(b), D.tip, false, 1); });
   }
@@ -3669,6 +3672,11 @@ const SIM = (function () {
     if (w.hullT == null) w.hullT = w.t + CPB.suit;
     const ly = w.y - ROOMS[5].y0;
     if (ly > 150 && !inPoly(w.x, ly, CPB.poly)) { let m = 1e9; for (const p of CPB.edge) m = Math.min(m, Math.hypot(p[0] - w.x, p[1] - ly)); if (m > K.R + 1) { w.fl = 0; w.hullT = null; shot(w, 'hullGap'); return false; } }
+    // (VP25) a ball that falls past the glove (it can whenever the glove is up) into the right arm below it drops into the life
+    // support ride's channel, which runs across that arm, and rolls back down it into the cabin: missing the glove is falling
+    // back inside. The arm held it in its corner: 1 nudge a minute of a reflex player's play
+    if (ly > 340 && w.x > 440 && w.rail < 0 && w.hold < 0) { let bi = 0, bd = 1e9; for (let i = 0; i < LIFE.n; i++) { if (LIFE.Z[i] < 79) continue; const d = Math.hypot(LIFE.X[i] - w.x, LIFE.Y[i] - w.y); if (d < bd) { bd = d; bi = i; } }
+      enterRail(w, LIFE, -Math.max(60, 0.5 * Math.hypot(w.vx, w.vy))); w.rs_ = LIFE.S[bi]; const p = railPos(LIFE, w.rs_); w.x = p[0]; w.y = p[1]; w.z = p[2]; w.hullT = null; shot(w, 'gloveMiss'); return true; }
     const T = EVA.top, down = crossed(T[0][0], T[0][1], T[1][0], T[1][1], w.px, w.py, w.x, w.y), vin = -(w.vx * EVA.t1[0] + w.vy * EVA.t1[1]);
     const out = w.t > w.hullT;
     if ((down && vin > 0) || out) { enterRail(w, EVA, -Math.max(40, out ? 60 : vin)); w.rs_ = EVA.L - 0.5; const p = railPos(EVA, w.rs_); w.x = p[0]; w.y = p[1]; w.z = p[2]; w.hullT = null;
@@ -6061,7 +6069,9 @@ const SIM = (function () {
     // A ball that has not moved for STUCK_T is in a pocket the world should
     // not have; count it and nudge it out. A ball held on a raised flipper is
     // a cradle, the player's choice, and is left alone.
-    const cradle = (w.keyL || w.keyR) && w.onFlip;
+    // (VP25, option B: a ball resting on the hull's glove is the player's shot to take too, raised or not; the suit-air clock,
+    // not this rule, takes it back in if they wait)
+    const cradle = ((w.keyL || w.keyR) && w.onFlip) || (CAPB && w.fl === 1 && w.onFlip);
     if (Math.hypot(w.x - w.ax, w.y - w.ay) > K.STUCK_D || cradle) { w.ax = w.x; w.ay = w.y; w.at = w.t; }
     else if (w.t - w.at > K.STUCK_T) {
       w.stats.pockets.push([Math.round(w.x), Math.round(w.y)]);
