@@ -1593,6 +1593,10 @@ const SIM = (function () {
     // (VP25: the scrubbers in a column down the life ride's right wall, the fourth in the corner over them, a ball's width clear of
     // the right wall all the way down, so the right outlane is fed as before; packed tighter they hid two of the four from every flip)
     CP.fans = [[504, 586, 16], [512, 632, 16], [500, 678, 15]]; CP.trio.fan3 = [530, 546, 15]; CP.thr = CPB.jets;
+    // (VP25: the D O C K lanes one lane's width right of the old capsule's. There the fourth lane was closed by the padding; on the
+    // hull it ran on to the wall, 74 wide, its rollover off to one side, and the glove's ball went up it past every rollover: a ball
+    // flipped from rest on the glove made no lane at all. Now the wall closes the fourth lane, and the glove's shot goes up it)
+    CP.dock = Object.assign({}, CP.dock, { xs: [402, 440, 478, 516], rolls: [[421, 92], [459, 104], [497, 118], [538, 138]] });
     // the orbit: the GO lane on the drawing's line into the iris at 205, 429; a level ring r 99, 50 down, round the Earth
     CP.orbit = Object.assign({}, CP.orbit, { a: -17.8, iris: 151, rS: 99, z0: -50, pitch: 16 });
   }
