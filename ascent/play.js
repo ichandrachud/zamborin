@@ -1566,42 +1566,53 @@ const SIM = (function () {
       let a = 0, b = o.length - 1; while (o[a + 1][0] < 40.3) a++; while (o[b - 1][0] > 559.7) b--; return o.slice(a, b + 1); })();      // (off the walls' own line)
     const poly = [[40, 0], [560, 0]].concat(edge.slice().reverse());
     const sm = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * t * (t * (t * 6 - 15) + 10); };
-    const ZH = 80, ZL = 60, YE = 150, crest = (x) => ZL + (ZH - ZL) * sm((x - 100) / 110), z = (x, ly) => crest(x) * sm(ly / YE);
+    const ZH = 80, ZL = 80, YE = 150, crest = () => ZH, z = () => ZH;      // (round 4, the owner's note 12: the deck FLAT at 80 everywhere; the step down to room 7 is the collar, an object)
     // the gaps: round caps r 12, their centres 29 either side of a point along the edge (34 clear between them)
     const sAt = [0]; for (let i = 1; i < edge.length; i++) sAt.push(sAt[i - 1] + Math.hypot(edge[i][0] - edge[i - 1][0], edge[i][1] - edge[i - 1][1]));
     const near = (q) => edge.reduce((b, p, i) => (Math.hypot(p[0] - q[0], p[1] - q[1]) < Math.hypot(edge[b][0] - q[0], edge[b][1] - q[1]) ? i : b), 0);
     const idx = (sv) => { let i = 0; while (i < edge.length - 1 && sAt[i] < sv) i++; return i; };
-    const gaps = [[near([196, 230]), 40], [near([350, 190]), 29]].map(([i, h]) => [idx(sAt[i] - h), idx(sAt[i] + h)]);      // (A4: the left gap 40 either side, 56 clear: on its slant a ball falling straight down needs that)
-    const rims = [[0, gaps[0][0]], [gaps[0][1], gaps[1][0]], [gaps[1][1], edge.length - 1]].map(([a, b]) => edge.slice(a, b + 1));
-    return { ctrl, edge, poly, z, crest, sm, ZH, ZL, YE, gaps, rims, capR: 12,
+    const gaps = [[near([196, 230]), 40]].map(([i, h]) => [idx(sAt[i] - h), idx(sAt[i] + h)]);      // (round 4: the right gap closes, the jets moved over it... now on the far left, over the one gap)      // (A4: the left gap 40 either side, 56 clear: on its slant a ball falling straight down needs that)
+    const rims = [[0, gaps[0][0]], [gaps[0][1], edge.length - 1]].map(([a, b]) => edge.slice(a, b + 1));
+    // (round 4: capR 12 -> 5. At 12 the gap's upper cap stood 9 above the rim it ends, and a ball rolling down the rim to the gap
+    // stopped against it, 237, 176: 1 in 300 drops)
+    return { ctrl, edge, poly, z, crest, sm, ZH, ZL, YE, gaps, rims, capR: 5,
       // the EVA ramp, two-way (the upper flipper's shot): one curved path, its mouth flush on the floor, its top flush on the
       // hull's left end (60); 60 up in 180 of path, eased at both ends (note 2: the drawing's was 80 up in 144)
       // (VP25, note 4: both rides' heights follow the solid-ramp rule's own rise off the mouth (K.RAMP_CLEAR over K.RAMP_RISE, 0.63)
       // and then ease onto the hull, so the rule's max() no longer folds them at 38: largest bend 29 -> 5 degrees, the rides as before)
-      eva: [[90, 474, 0], [86, 444, 19], [79, 410, 41], [74, 374, 52], [72, 340, 58.5], [72, 312, 60], [72, 294, 60]], evaHalf: 23,      // (Stage A3b: at the hull's 60 by its foot, y 336, then flush on it)
+      eva: [[90, 474, 0], [86, 444, 19], [79, 410, 41], [74, 374, 58], [72, 340, 71], [72, 312, 78], [72, 294, 80]], evaHalf: 23,      // (round 4: up to the flat deck's 80, its rise easing 0.63 -> 0.1)      // (Stage A3b: at the hull's 60 by its foot, y 336, then flush on it)
       // the life support ride into the airlock: from the couch's mouth (CP.life) up the right, into the airlock's tube (A0 to
       // A1, as drawn) and out onto the hull's right end; the airlock holds it there (`hold` s) and puts it onto the glove
-      life: [[410, 600, 0], [427, 576, 18.5], [452, 546, 44], [473, 515, 69], [487, 486, 80], [499, 452, 80], [508, 416, 80], [514, 380, 80], [518, 346, 80], [521, 318, 80]],
+      life: [[410, 600, 0], [427, 576, 18.5], [452, 546, 44], [473, 515, 69], [487, 486, 80], [499, 452, 80], [510, 416, 80], [518, 382, 80], [527, 350, 80], [536, 326, 80]],      // (round 4: its top into the airlock's housing in the right wall, clear of the glove's tip)
       // (Stage A3) ONE gentle curve (its heading easing from 35 to 6 degrees right of up, never back): up the cabin's right side, at
       // the hull's height (80) by the right arm's foot (y 488), then on along the hull's surface to the airlock (airOut), sunk in it
-      airOut: [524, 290], holdS: 1.5, airKick: [-150, -40],
+      airOut: [523, 294], holdS: 1.5, airKick: [-150, -40],      // (round 4: the airlock's door, on its housing's upper left)
       // the glove: a flipper on the hull's right end (the left button), pivot, length, rest and up angles as drawn; a post
       // stops a ball at its tip, and a rail closes the arm below it
-      glove: { p: [440, 290], L: 70, rest: 30, r0: 11, r1: 6 }, gPost: [520.8, 316.3, 7],      // (A5: 70 long; the post 85 out at 18 degrees, past the bat's swing: the ball rests on the bat at 0.88)
+      glove: { p: [440, 290], L: 70, rest: 30, r0: 11, r1: 6 }, gPost: [543, 316, 14],      // (round 4: the airlock's housing in the right wall is the glove's stop, its face where the post's was)      // (A5: 70 long; the post 85 out at 18 degrees, past the bat's swing: the ball rests on the bat at 0.88)
       // the gate's lane from the hull's left end up to THE GATE (bars at x 52/70/88, y 36): its rail, side door 42 to 92
       gate: { x: 70, y0: 168, y1: 16 },
-      jets: [[166, 118, 17], [244, 130, 17], [150, 158, 15]], radio: [[288, 120], [314, 114], [292, 152], [318, 146]], mast: [303, 134],
-      land: [300, 40], suit: 20 };
+      jets: [[150, 108, 17], [234, 120, 17], [176, 174, 17]],      // (round 4: the far left, spaced, under the collar's left end)
+      // (round 4: the four radio switches are parked off the table, keeping the drop targets' ids; ONE dish, a standup hung from
+      // the antenna's mast on the collar, faces the glove: its second shot; Comms is the dish three times)
+      radio: [[-3000, 120], [-3000, 114], [-3000, 152], [-3000, 146]], mast: [436, 4], dish: { at: [397, 110], half: 14, n: [0.4216, 0.9066] },
+      // the landing hatch: room 7's lost ball comes down a tube across the collar and pops up here, among the jets
+      land: [196, 132], landKick: [40, 150], landHold: 0.6,
+      // THE DOCKING COLLAR: the deck's far edge, one superellipse arch (centre c, half-width a, height b, power p) from the left
+      // wall to the right; the loop rides its inner face. The right lane's inner rail. The lap line at the apex.
+      collar: { c: [300, 200], a: 260, b: 180, p: 3, x0: 42 }, rLane: [[488, 262], [487, 150]], lLane: [[100, 252], [100, 200]], apex: { x: 300, y: 90 },
+      suit: 20 };
   })() : null;
+  if (CAPB) { const C = CPB.collar, A = []; for (let x = C.x0; x <= 560.01; x += 2) { const d = Math.min(1, Math.abs(x - C.c[0]) / C.a); A.push([x, +(C.c[1] - C.b * Math.pow(Math.max(0, 1 - Math.pow(d, C.p)), 1 / C.p)).toFixed(2)]); } CPB.arch = A; }
   if (CAPB) {
     CP.window = [300, 312, 125]; CP.stars = [[238, 369], [300, 290], [362, 359]]; CP.dip = null;
     // (VP25: the scrubbers in a column down the life ride's right wall, the fourth in the corner over them, a ball's width clear of
     // the right wall all the way down, so the right outlane is fed as before; packed tighter they hid two of the four from every flip)
-    CP.fans = [[504, 586, 16], [512, 632, 16], [500, 678, 15]]; CP.trio.fan3 = [530, 552, 15]; CP.thr = CPB.jets;      // (VP25: fan3 6 lower with the hull's softer corner above it) (the jets' line was commented out by c01bbc3, so they stood at the old trio's place over the D O C K lanes; back 12-20)
+    CP.fans = [[520, 556, 15], [522, 630, 15], [485, 685, 15]]; CP.trio.fan3 = [-3000, 552, 15]; CP.thr = CPB.jets;      // (round 4, note 7: three scrubbers, the fourth parked off the table. Placed by a search in their box, every gap between them more than a ball (44, 36): of 2000 balls dropped among them none stays 6 s, 3 loop (the first spread, 500,566 / 514,628 / 500,690: 237 and 145); 7.6 hits a ball. Tools: build-b/checks/scrubsearch.js)      // (VP25: fan3 6 lower with the hull's softer corner above it) (the jets' line was commented out by c01bbc3, so they stood at the old trio's place over the D O C K lanes; back 12-20)
     // (VP25: the D O C K lanes one lane's width right of the old capsule's. There the fourth lane was closed by the padding; on the
     // hull it ran on to the wall, 74 wide, its rollover off to one side, and the glove's ball went up it past every rollover: a ball
     // flipped from rest on the glove made no lane at all. Now the wall closes the fourth lane, and the glove's shot goes up it)
-    CP.dock = Object.assign({}, CP.dock, { xs: [402, 440, 478, 516], rolls: [[421, 92], [459, 104], [497, 118], [538, 138]] });
+    CP.dock = Object.assign({}, CP.dock, { xs: [], rolls: [[-3000, 92], [-3000, 104], [-3000, 118], [-3000, 138]] });      // (round 4: the D O C K lanes go; D O C K is four lamps on the collar's latches, the Orbit exam's steps. Rollovers 41-44 parked)
     // the orbit: the GO lane on the drawing's line into the iris at 205, 429; a level ring r 99, 50 down, round the Earth
     CP.orbit = Object.assign({}, CP.orbit, { a: -17.8, iris: 151, rS: 99, z0: -50, pitch: 16 });
   }
@@ -2040,7 +2051,9 @@ const SIM = (function () {
   if (STATION) { ST7.deckBumps.forEach(([x, ly]) => { ST7DB.push(BUMPERS.length); BUMPERS.push([x, ROOMS[6].y0 + ly, 22, 6]); });
     ST7.floorBumps.forEach(([x, ly]) => { ST7FB.push(BUMPERS.length); BUMPERS.push([x, ROOMS[6].y0 + ly, 22, 6]); }); }
   // (option B: the scrubbers stand on the cabin floor (CP.fans moved there), so they are floor 0's bumpers, not the old bay's)
-  BUMPERS.forEach(([x, y, r, rm], i) => CIRC.push([x, y, r, PUMPS.includes(i) ? TURBINE : BUMPER, i, GANTRY.includes(i) || BOTTLES.includes(i) || (FANS.includes(i) && !CAPB) || MEDBALLS.includes(i) || VALVES.includes(i) || rm === 2 || ST7DB.includes(i) ? 1 : TGAUGES.includes(i) || THRUSTERS.includes(i) || ST7FB.includes(i) || (CAPB && FANS.includes(i)) ? 0 : -1]));
+  // (round 4: option B's jets stand on the deck, floor 1; they were left on floor 0 from the cabin's old trio, so the deck's ball
+  // passed through them: no option B jet was ever hit)
+  BUMPERS.forEach(([x, y, r, rm], i) => CIRC.push([x, y, r, PUMPS.includes(i) ? TURBINE : BUMPER, i, GANTRY.includes(i) || BOTTLES.includes(i) || (FANS.includes(i) && !CAPB) || (CAPB && THRUSTERS.includes(i)) || MEDBALLS.includes(i) || VALVES.includes(i) || rm === 2 || ST7DB.includes(i) ? 1 : TGAUGES.includes(i) || THRUSTERS.includes(i) || ST7FB.includes(i) || (CAPB && FANS.includes(i)) ? 0 : -1]));
   // the weight rack: a three-target drop bank on the rack, facing left
   function bank(centres, dir, half) { const L = Math.hypot(dir[0], dir[1]); return centres.map(([x, y]) => [x, y, dir[0] / L, dir[1] / L, half]); }
   // (gym-div: a row standing free, its face toward the flippers: GP.rack, rowOf below)
@@ -2388,6 +2401,9 @@ const SIM = (function () {
     st(ST7.drain[0], ST7.drain[1], ST7.drain[2], true, 1, AOUT, 'deck drain');
     st(ST7.vent[0], ST7.vent[1], 14, true, 0, [ST7.wayIn[0], ST7.wayIn[1], 45, 140, 0], 'vent');
     st(ax, ay + ar + 8, 15, false, 0, AOUT, 'airlock hatch'); }
+  // (round 4) THE LANDING HATCH on the capsule's deck, among the jets: room 7's lost ball comes down the tube across the collar
+  // and is held here, then popped out among the jets. A 'clip': only that fall puts a ball in it (the last saucer)
+  const LANDH = CAPB ? SAUCERS.push({ x: CPB.land[0], y: ROOMS[5].y0 + CPB.land[1], cap: 12, kick: CPB.landKick, kind: 'clip', room: 5, noTank: true, noHood: true, fl: 1, land: true }) - 1 : -1;
   // Each is a cup that faces down: it takes a ball shot up into it, and the
   // tank above it turns away a ball that falls onto it from above.
   SAUCERS.forEach((s, i) => {
@@ -2407,6 +2423,8 @@ const SIM = (function () {
   // THE LATCHES (the station's): four standups along the deck's face, the left flipper's shot
   const LATCH7 = [];
   if (STATION) for (const [x, ly, a] of ST7.latches) { const c = Math.cos(a), sn = Math.sin(a); LATCH7.push(STANDS.length); stand(x, ROOMS[6].y0 + ly, c, sn, 11, -sn, c, 'latch7', 4, 0); }
+  // (round 4) THE RADIO DISH on the capsule's deck: a standup hung from the antenna, facing the glove (the last stand)
+  if (CAPB) { const D = CPB.dish, n = D.n; stand(D.at[0], ROOMS[5].y0 + D.at[1], -n[1], n[0], D.half, n[0], n[1], 'dish', 4, 1); }
   STANDS.forEach(([x, y, dx, dy, h, , , kind, rad, fl], i) => { if (kind === 'gauge' && EP.gaugeR) { CIRC.push([x, y, EP.gaugeR, GAUGEC, i, -1]); return; }
     if (kind === 'star') { CIRC.push([x, y, CP.starR, GAUGEC, i, 0]); return; }
     SEG.push([x - dx * h, y - dy * h, x + dx * h, y + dy * h, STAND, i, rad, fl]); });
@@ -2764,7 +2782,7 @@ const SIM = (function () {
   // (the station on: straight on up the wall from where the bolster leaves it, to THE GATE at capsule-local y 36, easing down
   // from the channel's 40 to 4 there)
   // (option B: THE GATE's LANE, from the hull's left end straight up the wall to THE GATE, on the hull's surface; a ride on the hull)
-  const ORBP = CAPB ? (() => { const P = []; for (let ly = CPB.gate.y0; ly >= CPB.gate.y1 - 0.1; ly -= 8) P.push([CPB.gate.x, ly, CPB.z(CPB.gate.x, ly)]); return P; })() : CP.rb && STATION ? (() => { const P = CP.rb.orbit.filter((p) => p[1] >= 232), x = P[P.length - 1][0];
+  const ORBP = CAPB ? (() => { const P = []; for (let ly = CPB.gate.y0; ly >= CPB.gate.y1 - 0.1; ly -= 8) P.push([CPB.gate.x, ly, +(80 * CPB.sm((ly - CPB.gate.y1) / 104)).toFixed(2)]); return P; })() : CP.rb && STATION ? (() => { const P = CP.rb.orbit.filter((p) => p[1] >= 232), x = P[P.length - 1][0];
     for (let ly = 222; ly >= ST7.gate.y; ly -= 10) P.push([x, ly, 40 * Math.min(1, Math.max(0.1, (ly - 30) / 90))]); return P; })() : CP.rb ? CP.rb.orbit : null;
   const ORBL = CP.rb ? (() => { const r = rail({ name: 'orbitL', mouth: 26.5, flat: true, noOut: true, smooth: false, fl0: CAPB ? 1 : 0, fl1: CAPB ? 1 : 0, pts: ORBP.map(([x, ly, z]) => [x, RY(5, ly), z]) });
     r.solid = true; r.lowIn = r.L; r.lowOut = 0;      // (its low stretches, walled by the padding and the bolster: from its mouth up to where it clears a ball on the table, and from there at the top on)
@@ -3663,9 +3681,17 @@ const SIM = (function () {
     wall(PS([[40, 380], [104, 409]]), { fl: 0, draw: false, kind: 'bolster', rad: 2 });
     wall(PS([[40, 284], [48, 296]]), { fl: 1, draw: false, kind: 'hullRim', rad: 3 }); wall(PS([[96, 296], [169, 262]]), { fl: 1, draw: false, kind: 'hullRim', rad: 3 });      // (VP25: the guide falls to the EVA ramp's mouth from the left gap's lower cap; it fell the other way, into a corner on the inner edge where 59 of 400 balls dropped on the hull sat until nudged)
     const G = B.glove, D2R = Math.PI / 180; FLIPPERS.push([G.p[0], C5(G.p[1]), G.p[0] + G.L * Math.cos(G.rest * D2R), C5(G.p[1] + G.L * Math.sin(G.rest * D2R)), G.r0, G.r1, 'L', 5, 1]);
-    post(B.gPost[0], C5(B.gPost[1]), B.gPost[2], false, 1); wall(PS([[B.gPost[0], B.gPost[1]], [560, B.gPost[1] - 18]]), { fl: 1, draw: false, kind: 'hullRim', rad: 3 });      // (VP25: the rail falls back to the post and the glove; falling to the wall it held a ball in the corner)
-    wall(PS([[G.p[0] - 12, G.p[1] + 4], [G.p[0] - 60, G.p[1] + 60]]), { fl: 1, draw: false, kind: 'hullRim', rad: 3 });      // (A5: the rail on the glove's pivot side, so a miss stays on the walk)
-    const D = CP.dock; D.xs.forEach((x, k) => { const a = D.y0[k], b = D.y1[k]; wall(PS([[x, a], [x, b]]), { fl: 1, draw: false, kind: 'fin', rad: D.fin }); post(x, C5(a), D.tip, false, 1); post(x, C5(b), D.tip, false, 1); });
+    // (round 4) the airlock's housing in the right wall: the glove's stop (it was a post, and a rail from it to the wall)
+    post(B.gPost[0], C5(B.gPost[1]), B.gPost[2], false, 1);
+    // its top face, sloped down from the wall onto the glove: with none, a ball down the right lane sat on the housing (545, 287)
+    wall(PS([[B.gPost[0], B.gPost[1]], [560, B.gPost[1] - 26]]), { fl: 1, draw: false, kind: 'hullRim', rad: 3 });
+    // (round 4: the rail on the glove's pivot side is gone: it lay outside the deck, over the window; the rim closes that side)
+    // THE DOCKING COLLAR: the deck's far edge, the loop's outer wall, wall to wall
+    wall(PS(B.arch), { fl: 1, draw: false, kind: 'collar', rad: 3 });
+    // the right lane's inner rail, its ends round
+    wall(PS(B.rLane), { fl: 1, draw: false, kind: 'hullRim', rad: 3 }); for (const q of B.rLane) post(q[0], C5(q[1]), 4, false, 1);
+    // the left lane's inner rail: the lane down the left wall to the EVA ramp's top, apart from the jets and the gap
+    wall(PS(B.lLane), { fl: 1, draw: false, kind: 'hullRim', rad: 3 }); for (const q of B.lLane) post(q[0], C5(q[1]), 4, false, 1);
   }
   // a free ball in the capsule under option B: off the hull through a gap (its centre a ball's radius past the inner edge) it
   // falls 80 into the cabin; into the EVA ramp's top it rides down; the suit-air clock (CPB.suit s from stepping out on the
@@ -3674,6 +3700,7 @@ const SIM = (function () {
     if (w.fl !== 1) { w.hullT = null; return false; }
     if (w.hullT == null) w.hullT = w.t + CPB.suit;
     const ly = w.y - ROOMS[5].y0;
+    if (ly < CPB.apex.y && w.rail < 0 && (w.px - CPB.apex.x) * (w.x - CPB.apex.x) < 0 && w.py - ROOMS[5].y0 < CPB.apex.y) lapE(w, w.x < w.px ? -1 : 1);
     if (ly > 150 && !inPoly(w.x, ly, CPB.poly)) { let m = 1e9; for (const p of CPB.edge) m = Math.min(m, Math.hypot(p[0] - w.x, p[1] - ly)); if (m > K.R + 1) { w.fl = 0; w.hullT = null; shot(w, 'hullGap'); return false; } }
     // (VP25) a ball that falls past the glove (it can whenever the glove is up) into the right arm below it drops into the life
     // support ride's channel, which runs across that arm, and rolls back down it into the cabin: missing the glove is falling
@@ -3686,6 +3713,9 @@ const SIM = (function () {
       if (out) { note(w, 'Suit air out: back inside', 'warn'); shot(w, 'suitOut'); } else shot(w, 'evaDown'); return true; }
     return false;
   }
+  // (round 4) a lap of the docking collar: the jets score more (1x, 2x, 3x, 5x), held for the ball
+  function lapE(w, dir) { const C = w.g.C; if (!C) return; if (w.t - (C.lapT || -9) < 0.6) return; C.lapT = w.t; C.laps = (C.laps || 0) + 1; w.stats.E.laps = (w.stats.E.laps || 0) + 1;
+    const lv = C.thrLv || 0; C.thrLv = Math.min(3, lv + 1); score(w, 5000 * (lv + 1)); shot(w, dir < 0 ? 'lapL' : 'lapR'); note(w, 'Lap of the collar: jets ' + [1, 2, 3, 5][C.thrLv] + 'x', 'score'); ev(w, 'bank'); }
   // (trio-div) the capsule's kickbacks behind gates
   CAP.kbGates = CP.trio ? kbGates(5, CP.trio.kbGateY) : [];
   // (lacerta-div) how each room's kickback gates are drawn (render3d's kickbackGate): 'flap' where kbGates built one, 'boom' in the
@@ -3994,10 +4024,10 @@ const SIM = (function () {
   // then the oxygen canister on a clock; Star sight, the three guidance stars in order, left, centre, right; Orbit, the exam:
   // a radio switch, the lit guidance star, the life support ramp, then the orbit through the GO gate
   MISSIONS[5] = [
-    { key: 'comms', name: 'Comms', grade: 1, steps: [{ part: 'radio', n: 4, say: 'The four radio switches' }] },
+    { key: 'comms', name: 'Comms', grade: 1, steps: [CAPB ? { part: 'radio', n: 3, say: 'The radio dish three times' } : { part: 'radio', n: 4, say: 'The four radio switches' }] },      // (round 4: one dish)
     { key: 'life', name: 'Life support', grade: 2, steps: [{ part: 'fan', n: 5, say: 'The scrubbers five times' }, { part: 'can', clock: K.MIS_CLOCK, from: 'flippers', wait: 'CAN_WAIT', say: 'The oxygen canister' }] },
     { key: 'star', name: 'Star sight', grade: 3, steps: [{ part: 'star0', say: 'The left guidance star' }, { part: 'star1', say: 'The centre guidance star' }, { part: 'star2', say: 'The right guidance star' }] },
-    { key: 'orbit', name: 'Orbit', grade: 4, clock: K.EXAM_T, steps: [{ part: 'radio', say: 'A radio switch: go for orbit' }, { part: 'starLit', say: 'The lit guidance star' }, { part: 'life', say: 'The life support ramp' }, { part: 'up', say: 'The orbit, through the GO gate' }] },
+    { key: 'orbit', name: 'Orbit', grade: 4, clock: K.EXAM_T, steps: [{ part: 'radio', say: CAPB ? 'The radio dish: go for orbit' : 'A radio switch: go for orbit' }, { part: 'starLit', say: 'The lit guidance star' }, { part: 'life', say: 'The life support ramp' }, { part: 'up', say: 'The orbit, through the GO gate' }] },
   ];
   // THE ENGINES' (engines-1 model, 2026-12-07; the engines-building README's first proposal, the drills made graded missions),
   // chosen at the right vent stack, whose hole holds the ball while the menu is open and then lifts it onto the fuel line's
@@ -4061,6 +4091,7 @@ const SIM = (function () {
   function closeMenu(w, r) {
     const M = w.g.M[r]; if (!M.menu) return;
     M.menu = false; M.run = M.sel; M.step = 0; M.cnt = 0; M.seen = []; M.t0 = M.stepT = w.t; M.wait = false; M.tries[M.run]++; M.opened = false;
+    if (CAPB && r === 5 && w.g.C && !w.g.gate7) w.g.C.dock = [0, 0, 0, 0];      // (round 4: a new try at the exam starts its latches dark; once the gate is open they stay)
     const m = MISSIONS[r][M.run];
     if (m.steps[0].part === 'screen') M.red = Math.floor(rng(w) * 4);
     note(w, m.name + ': ' + m.steps[0].say.toLowerCase(), 'big'); ev(w, 'misStart'); w.stats.misTries[r][M.run]++;
@@ -4101,6 +4132,7 @@ const SIM = (function () {
     const need = st.n || 1;
     if (M.cnt < need) { if (part !== 'spin') note(w, st.say + '  ' + M.cnt + ' of ' + need, 'score'); ev(w, 'misStep'); return; }
     M.step++; M.cnt = 0; M.seen = []; M.stepT = w.t; M.wait = false; ev(w, 'misStep');
+    if (CAPB && r === 5 && m.key === 'orbit' && w.g.C) w.g.C.dock[M.step - 1] = 1;      // (round 4: D O C K is the exam's four lamps on the collar's latches)
     if (M.step >= m.steps.length) return passMis(w, r);
     const nx = m.steps[M.step];
     if (nx.part === 'screen') M.red = Math.floor(rng(w) * 4);
@@ -4506,6 +4538,7 @@ const SIM = (function () {
     w.standT[id] = w.t; ev(w, 'stand');
     w.g.standHits[id] = (w.g.standHits[id] || 0) + 1;
     if (kind === 'latch7') { st7Latch(w, LATCH7.indexOf(id)); return; }      // (build 3: the capsule's badge; in the docking, CAPTURE)
+    if (kind === 'dish') { if (w.t - (w.dishT || -9) < 0.4) return; w.dishT = w.t; score(w, 5000); shot(w, 'dish'); w.stats.E.dish = (w.stats.E.dish || 0) + 1; note(w, 'Radio call  5,000', 'score'); mis(w, 5, 'radio'); return; }      // (round 4: the radio dish, Comms' part and the exam's first)
     if (kind === 'mark') {
       const g = w.g, k = MARKS.indexOf(id);
       score(w, 1000); shot(w, 'marks'); g.marks[k] = 1;
@@ -5000,7 +5033,7 @@ const SIM = (function () {
     // (the station on: the capsule's left orbit runs straight up the wall to THE GATE. Shut, it turns the ball back down; open,
     // the ball runs on under room 7's left house plate and comes up through the way-in lid into room 7's left inlane)
     // (option B: the gate shut, or no room 7, turns the ball out of its lane's side door onto the hull's top, going right)
-    if (CAPB && r === ORBL && !w.crew && !(STATION && g.gate7)) { shot(w, 'gateShut'); ev(w, 'rampFail'); release(w, 104, ROOMS[5].y0 + 64, Math.max(220, sp * 0.8), -30, 1); return; }
+    if (CAPB && r === ORBL && !w.crew && !(STATION && g.gate7)) { shot(w, 'gateShut'); ev(w, 'rampFail'); release(w, 106, ROOMS[5].y0 + 72, Math.max(220, sp * 0.8), -30, 1); return; }      // (round 4: clear of the collar's arch, 49 above it)
     if (CAPB && r === EVA) { const v = Math.max(60, sp); shot(w, 'evaUp'); release(w, r.X[r.n - 1] + r.t1[0] * 2, r.Y[r.n - 1] + r.t1[1] * 2, r.t1[0] * v, r.t1[1] * v, 1); return; }
     if (STATION && r === ORBL && w.crew) { w.crew = false; if (g.S7) g.S7.crewIn++; w.room = 6; release(w, ST7.wayIn[0], ROOMS[6].y0 + ST7.wayIn[1], 45, 140, 0); shot(w, 'crewIn'); ev(w, 'holeOut'); return; }      // (build 3: the crew pass the gate)
     if (STATION && r === ORBL) { if (!g.gate7) { w.rv = -Math.max(60, sp * 0.5); w.rs_ = r.L - 0.5; shot(w, 'gateShut'); ev(w, 'rampFail'); return; }
@@ -6119,6 +6152,7 @@ const SIM = (function () {
         w.vx += (rng(w) - 0.5) * 60;          // the chute's lip: no two falls land alike
       }
       // (a fall from the hall lands on the tank's gantry, through its A I R lanes; every other room has one floor)
+      if (CAPB && r === 5 && w.room === 6 && w.rail < 0 && LANDH >= 0) { const s = SAUCERS[LANDH]; w.hold = LANDH; w.holdT = 0; w.x = w.px = s.x; w.y = w.py = s.y; w.vx = w.vy = 0; w.z = 0; shot(w, 'landHatch'); ev(w, 'hole'); }      // (round 4: down the tube to the landing hatch)
       if (w.rail < 0) w.fl = (r === 1 && w.room === 2) || (r === 0 && w.room === 1 && !GP.div) || (CAPB && r === 5 && w.room === 6) ? 1 : 0;      // (option B: room 7's drain lands on the hull)      // (a fall from the tank lands on the gym's pier; gym-div: on its floor, over the F I T lanes)
       w.room = r;
       if (r > w.stats.maxRoom) w.stats.maxRoom = r;
@@ -6147,7 +6181,7 @@ const SIM = (function () {
       if (STATION && w.g.S7 && w.g.S7.dock === 'call' && s.name === 'airlock hatch') { const S = w.g.S7;      // (build 3: held until the crew are up)
         if (S.crewIn < 2 && w.holdT < S7K.CALL_MAX) return;
         S.dock = 'run'; S.until = w.t + S7K.DOCK_T; S.saveUntil = w.t + S7K.SAVE_T; note(w, 'CAPTURE: hit the four latches', 'big'); ev(w, 'dockRun'); } const O = s.out; w.hold = -1; w.relS = s.i; w.relST = w.t; release(w, O[0], O[1], O[2] * jit(w, 0.15), O[3] * jit(w, 0.1), O[4]); ev(w, 'holeOut'); return; }
-    const hold = s.air ? CPB.holdS : s.kind === 'dport' ? K.KICK_HOLD :      // (option B: the airlock cycles CPB.holdS, 1.5 s)
+    const hold = s.air ? CPB.holdS : s.land ? CPB.landHold : s.kind === 'dport' ? K.KICK_HOLD :      // (option B: the airlock cycles CPB.holdS, 1.5 s)
  s.kind === 'can' || s.kind === 'cfcup' ? K.CAN_HOLD : s.kind === 'airlock' ? K.FEED_HOLD : s.kind === 'stack' || s.kind === 'pit' ? (w.g.M[3] && w.g.M[3].menu ? K.MENU_HOLD : s.kind === 'pit' ? K.PIT_HOLD : K.STACK_HOLD) : s.kind === 'hatch' ? (w.hatchUp ? K.HATCH_UP_HOLD : K.HATCH_HOLD) : s.kind === 'valve' || s.kind === 'vent5' ? K.VALVE_HOLD : s.kind === 'rope' ? K.ROPE_HOLD : s.kind === 'locker' ? K.LOCKER_HOLD : w.g.M[s.room].menu ? K.MENU_HOLD : K.SCOOP_HOLD;
     if (w.holdT >= hold) {
       if (s.kind === 'valve') { w.hold = -1; enterRail(w, DRAINL, K.PIPE_V); ev(w, 'holeOut'); return; }
@@ -6160,7 +6194,7 @@ const SIM = (function () {
         else if (ORBL) { enterRail(w, ORBL, CP.rb.kickV * jit(w, 0.05)); w.rs_ = ORBL.kickS; const p = railPos(ORBL, w.rs_); w.x = p[0]; w.y = p[1]; w.z = p[2]; }
         else release(w, D.out[0], ROOMS[5].y0 + D.out[1], (rng(w) - 0.5) * 20, -D.v * jit(w, 0.05), 0);
         ev(w, 'holeOut'); w.relS = s.i; w.relST = w.t; w.dportT = w.t; return; }
-      if (s.kind === 'clip') { closeMenu(w, 5); w.hold = -1; release(w, s.x, s.y - 4, s.kick[0] * jit(w, 0.4), s.kick[1] * jit(w, 0.15), 1); ev(w, 'holeOut'); w.relS = s.i; w.relST = w.t; return; }
+      if (s.kind === 'clip') { if (!s.land) closeMenu(w, 5); w.hold = -1; release(w, s.x, s.y - 4, s.kick[0] * jit(w, 0.4), s.kick[1] * jit(w, 0.15), 1); ev(w, 'holeOut'); w.relS = s.i; w.relST = w.t; return; }
       // the engines' vent stack: its kicker lifts the ball inside the stack onto the fuel line's last stretch, onto the skirt
       if (s.kind === 'stack') { closeMenu(w, 3); w.hold = -1; enterRail(w, STACK_UP, K.STACK_V); ev(w, 'holeOut'); return; }
       // (pad-div) THE DOME HATCH: lit (it was at the catch), it fires the ball up into the tank, the way up; else it kicks it
@@ -6319,9 +6353,9 @@ const SIM = (function () {
     ENG, RAMP_E2, CHUTE_E, STACK_HOLE, loxUp, STACK_UP, PIT_PIPE, HATCH_E, PIT_E,
     FP, TNK, CHUTE_ID, FEED_DOWN, PUMP, SPILLW, DRAINL, VALVE, BOLTS, VENT4, BOTTLES, FRAMES, boltLit, TGAUGES, LEAKS,
     STATION, ST7, ST7W, ST7DB, ST7FB, VALVES7, LATCH7, GANGWAY, PUMP7, PORT7, RIDE7, S7K, ORBL_: ORBL, swapBall, crewBall, st7Six, ballsIn,
-    CP, CAP, LIFE, VENTR, CLIP, VENT5, STARS, FANS, RADIO, starLit, ORB, THRUSTERS, DOCKR, dockLit, DIP, DPORT, ORBL, DRG, DROGUE, CAPB, CPB, EVA,
+    CP, CAP, LIFE, VENTR, CLIP, VENT5, STARS, FANS, RADIO, starLit, ORB, THRUSTERS, DOCKR, dockLit, DIP, DPORT, ORBL, DRG, DROGUE, CAPB, CPB, EVA, LANDH, STANDS,
     _rules: { refill, hitBumper, hitDrop, hitStand, catchBall, catchLow, graduate, letGo, hatchCatch, drogueCatch, drogueKick, cfGround, cfMap, cfNearest, cfPlan, cfClr, footDrain, railEnd, enterRail, completeDrill, passLane, completeDrillT, ride, loseBall, newBall, completeDrillH,
-      completeDrillR, staging, orbit, roomDrain, armKick, fuelRide, bankE, gaugeE, ventE, laneSetE, stepKit,
+      completeDrillR, staging, orbit, roomDrain, lapE, armKick, fuelRide, bankE, gaugeE, ventE, laneSetE, stepKit,
       boltHit, bottleHit, gaugeHitF, leakHit, laneSetF, feedRide, valveIn, stepKitF,
       starHit, fanHit, lifeRide, stepKitC, toClip,
       mis, openMenu, moveMenu, closeMenu, passMis, failMis, stepMis, spin, openWay, shutWay, toWatch, toCapsule } };

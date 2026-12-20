@@ -516,7 +516,7 @@ if (DIV) { // (gym-div) the kickbacks behind gates, and the vault bank
       for (let d = r + K.R + 2; d <= r + K.R + 12; d += 2) if (!sclr(x + ux * d, y + uy * d)) { ok2 = false; break; }
       if (ok2) { const d = r + K.R + 12; return [x + ux * d, y + uy * d, -ux * 550, -uy * 550]; } }
     return [x, y + r + 45, 0, -550]; };
-  let k = 0; S.BUMPERS.forEach(([x, y, r, rm], i) => { const med = DIV && S.MEDBALLS.includes(i), below = (DIV ? (rm === 0 && !med) || i === 8 : i === 8 || i === 2) || (S.DPORT >= 0 && (i === S.THRUSTERS[2] || i === S.FANS[2])), side = rm === 5 && S.THRUSTERS && i === S.THRUSTERS[0], sd = rm === 2 && Math.hypot(x - r - 32 - 300, y - 352) < S.HP.faceR + 20 ? -1 : 1, w = (med || (DIV && rm === 0)) && V31M ? at(...medStart(x, y, r)) : S.CAPB && S.FANS.includes(i) ? at(...fanStart(x, y, r)) : S.VALVES.includes(i) ? valveAt(x, y, r) : rm === 2 || side ? at(x - sd * (r + 32), y, sd * 500, 0) : DIV && rm === 0 && !med ? (() => { const ox = S.BUMPERS.some(([bx, by, br], j) => j !== i && Math.hypot(x - 22 - bx, y + r + 50 - by) < br + K.R + 3) ? 22 : -22, d = Math.hypot(22, r + 50); return at(x + ox, y + r + 50, -ox / d * 600, -(r + 50) / d * 600); })() : at(i === 2 && !DIV ? x - 14 : x, below ? y + r + 55 : y - r - 40, 0, below ? -600 : 500); if (med || S.GANTRY.includes(i) || rm === 2 || S.BOTTLES.includes(i) || (S.FANS.includes(i) && !S.CAPB) || S.VALVES.includes(i)) w.fl = 1; run(w, 0.3); if (w.bumpT[i] > 0) k++; }); ok(k === S.BUMPERS.length, 'all ' + S.BUMPERS.length + ' pop bumpers kick (' + k + ')'); }
+  let k = 0; S.BUMPERS.forEach(([x, y, r, rm], i) => { if (x < 0) return; const med = DIV && S.MEDBALLS.includes(i), below = (DIV ? (rm === 0 && !med) || i === 8 : i === 8 || i === 2) || (S.DPORT >= 0 && (i === S.THRUSTERS[2] || i === S.FANS[2])), side = rm === 5 && S.THRUSTERS && i === S.THRUSTERS[0], sd = rm === 2 && Math.hypot(x - r - 32 - 300, y - 352) < S.HP.faceR + 20 ? -1 : 1, w = (med || (DIV && rm === 0)) && V31M ? at(...medStart(x, y, r)) : S.CAPB && S.FANS.includes(i) ? at(...fanStart(x, y, r)) : S.VALVES.includes(i) ? valveAt(x, y, r) : rm === 2 || side ? at(x - sd * (r + 32), y, sd * 500, 0) : DIV && rm === 0 && !med ? (() => { const ox = S.BUMPERS.some(([bx, by, br], j) => j !== i && Math.hypot(x - 22 - bx, y + r + 50 - by) < br + K.R + 3) ? 22 : -22, d = Math.hypot(22, r + 50); return at(x + ox, y + r + 50, -ox / d * 600, -(r + 50) / d * 600); })() : at(i === 2 && !DIV ? x - 14 : x, below ? y + r + 55 : y - r - 40, 0, below ? -600 : 500); if (med || S.GANTRY.includes(i) || rm === 2 || S.BOTTLES.includes(i) || (S.FANS.includes(i) && !S.CAPB) || (S.CAPB && S.THRUSTERS.includes(i)) || S.VALVES.includes(i)) w.fl = 1; run(w, 0.3); if (w.bumpT[i] > 0) k++; }); const onT = S.BUMPERS.filter((b) => b[0] >= 0).length; ok(k === onT, 'all ' + onT + ' pop bumpers kick (' + k + ')' + (onT < S.BUMPERS.length ? ', ' + (S.BUMPERS.length - onT) + ' parked off the table' : '')); }      // (option B round 4: the jets on the deck, floor 1; the fourth scrubber parked)
 if (!DIV) { // the ways up end in one-way gates: the ball pushes out into the room above
   const w = atMouth(2600); run(w, 6, (q) => q.room === 1 && q.rail < 0); run(w, 0.3); ok(w.gateT.some((t) => t > 0), 'the gym\'s ramp pushes the ball out through its gate into the tank'); }
 { // a ball rolling down the wall onto an outlane's deflector rolls off its tip, never rests there (the gym's left one is the
@@ -1657,7 +1657,7 @@ console.log('the capsule: the scrubbers\' corner (2026-12-06, pass 2)');
 { let sd = 11, worst = 0; const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; }, y5 = S.ROOMS[5].y0, fans = S.FANS.map((i) => S.BUMPERS[i]);
   for (let n = 0; n < 2000; n++) { let x, ly; do { x = 480 + rnd() * 76; ly = 290 + rnd() * 140; } while (fans.some((b) => Math.hypot(b[0] - x, b[1] - y5 - ly) < b[2] + 17));
     const a = rnd() * Math.PI * 2, v = rnd() * 700, w = capAt(x, ly, Math.cos(a) * v, Math.sin(a) * v, 1); let st = 0;
-    for (let i = 0; i < HZ * 8; i++) { S.stepOnce(w); if (w.phase !== 'play' || w.rail >= 0 || w.hold >= 0) break; const near = w.fl === 1 && Math.hypot(w.x - 520, w.y - y5 - 360) < 60; st = near ? st + 1 / HZ : 0; worst = Math.max(worst, st); } }
+    for (let i = 0; i < HZ * 8; i++) { S.stepOnce(w); if (w.phase !== 'play' || w.rail >= 0 || w.hold >= 0) break; const near = w.fl === 1 && Math.hypot(w.x - 520, w.y - y5 - 360) < 60 && !(S.CAPB && w.onFlip); st = near ? st + 1 / HZ : 0; worst = Math.max(worst, st); } }      // (option B round 4: a ball resting on the glove is its cradle, the player's shot)
   ok(worst < 6, 'no ball circles in the scrubbers\' corner: the longest of 2000 drops ' + worst.toFixed(1) + ' s (under 6)'); }
 
 // THE DOCKING PORT (trio-div, 2026-12-08: the capsule's model, in place of the docking ramp): a ball rolled into the hole at
@@ -1977,6 +1977,8 @@ if (S.CAPB) {
   const C = S.CPB, y5 = S.ROOMS[5].y0, G = C.glove, D2R = Math.PI / 180;
   if (BREAK && process.env.RULES_BREAK === 'capb') { C.holdS = 0; C.suit = 1e9; S.EVA.top = [[-999, -999], [-998, -999]]; S.ORBL.L = 1e9;
     const sk = S.setKeys; S.setKeys = (w, L, R) => { const a = w.g.C.dock.slice(); sk(w, L, R); w.g.C.dock.splice(0, 4, ...a); };
+    C.apex.y = -999; C.landHold = 1e9; const di = S.STANDS.findIndex((t) => t[7] === 'dish'); if (di >= 0) S.STANDS[di][7] = 'dishX';      // (round 4: no lap, the hatch never lets go, the dish counts for nothing)
+    S.THRUSTERS.forEach((i) => { const c = S.CIRC.find((q) => q[4] === i && q[3] === 1); if (c) c[5] = 0; }); const m0 = R.mis; R.mis = (w, ...a) => { m0(w, ...a); if (w.g.C) w.g.C.dock.fill(0); };      // (the jets back on floor 0; the latch lamps never kept)
     S.RAMP_O.holdS = 0; const so = S.stepOnce; S.stepOnce = (w) => { const r0 = w.room; so(w); if (r0 === 6 && w.room === 5) w.fl = 0; }; }      // (A7: the kicker at the ring's start; room 7's drain ball left a floor ball)
   const atB = (x, ly, vx, vy, fl) => { const w = at(x, y5 + ly, vx, vy); w.fl = fl; return w; };
   { const L = S.LIFE, w = atB(L.X[0] - L.t0[0] * 30, L.Y[0] - y5 - L.t0[1] * 30, L.t0[0] * 1100, L.t0[1] * 1100, 0); let hT = -1, kT = -1;
@@ -1988,12 +1990,24 @@ if (S.CAPB) {
     const v = atB(72, 250, 0, 60, 1), rode = run(v, 4, (q) => q.rail === E.id), down = rode && run(v, 4, (q) => q.rail < 0 && q.fl === 0);
     ok(up && rode && down, 'the EVA ramp both ways: a ball rolled up its mouth at 900 comes out on the hull (' + !!up + '); one on the hull rolling into its top rides down onto the floor (' + !!down + ')'); }
   { const w = atB(70, 200, 0, -700, 1), r = run(w, 3, (q) => q.rail === S.ORBL.id), back = r && run(w, 3, (q) => q.rail < 0);
-    ok(r && back && w.fl === 1 && w.vx > 0 && !w.g.gate7, 'the gate from the hull, shut: a ball up its lane is turned back onto the hull going right (floor ' + w.fl + ')'); }
-  { const u = [Math.cos(G.rest * D2R), Math.sin(G.rest * D2R)], n = [u[1], -u[0]], d = 0.825 * G.L, r = G.r0 + (G.r1 - G.r0) * d / G.L;
-    const w = atB(0, 0, 0, 0, 1); let sets = 0;
-    for (let k = 0; k < 4; k++) { Object.assign(w, { x: G.p[0] + u[0] * d + n[0] * (K.R + r + 0.5), y: y5 + G.p[1] + u[1] * d + n[1] * (K.R + r + 0.5), vx: 0, vy: 0, rail: -1, hold: -1, fl: 1, hullT: null }); w.px = w.ax = w.x; w.py = w.ay = w.y;
-      S.setKeys(w, true, false); run(w, 0.3); S.setKeys(w, false, false); run(w, 1.3); }
-    ok(w.g.C.dockSets === 1, 'the glove\'s D O C K shot with lane change: four flips from the glove into the same lane light all four (sets ' + w.g.C.dockSets + ', lit ' + w.g.C.dock.join('') + ')'); }
+    let top = 1e9; run(w, 0.6, (q) => { top = Math.min(top, q.y - y5); });
+    ok(r && back && w.fl === 1 && w.x > 200 && !w.g.gate7 && top > 25, 'the gate from the hull, shut: a ball up its lane is turned back onto the deck going right along the collar (floor ' + w.fl + ', x ' + w.x.toFixed(0) + ' after 0.6 s, top ' + top.toFixed(0) + ')'); }
+  // (round 4, the deck shot map) the glove's loop: the ball out of the airlock rests on the glove (its cradle, the housing its
+  // stop); a flip from there goes up the right lane and round the docking collar, a lap, and the jets score more
+  { const w = atB(C.airOut[0], C.airOut[1], C.airKick[0], C.airKick[1], 1); run(w, 2); const cr = w.onFlip && w.fl === 1 && Math.hypot(w.vx, w.vy) < 20;
+    S.setKeys(w, true, false); run(w, 0.25); S.setKeys(w, false, false); let top = 1e9; run(w, 2, (q) => { top = Math.min(top, q.y - y5); return !!w.stats.E.laps; });
+    ok(cr && w.stats.E.laps === 1 && w.g.C.thrLv === 1 && top < 70, 'the glove\'s loop: out of the airlock the ball rests on the glove (' + cr + '); a flip sends it round the docking collar (top ' + top.toFixed(0) + '), a lap: the jets ' + [1, 2, 3, 5][w.g.C.thrLv || 0] + 'x'); }
+  // the jets stand on the deck: a deck ball thrown at each scores it (on floor 0 the deck's ball went through them)
+  { let hit = 0; for (const [x, ly, r] of C.jets) { const w = atB(x - r - 30, ly, 500, 0, 1), t0 = w.stats.E.thr; run(w, 0.3); if (w.stats.E.thr > t0) hit++; }
+    ok(hit === C.jets.length, 'the jets stand on the deck: a ball on it thrown at each is kicked and scores (' + hit + ' of ' + C.jets.length + ')'); }
+  // the radio dish: Comms is the dish three times; a ball thrown at its face from the glove's side counts
+  { const D = C.dish, w = atB(300, 500, 0, 0, 1); startMis(w, 5, 0); let n = 0;
+    for (let k = 0; k < 3; k++) { Object.assign(w, { x: D.at[0] + D.n[0] * 60, y: y5 + D.at[1] + D.n[1] * 60, vx: -D.n[0] * 600, vy: -D.n[1] * 600, rail: -1, hold: -1, fl: 1 }); w.px = w.ax = w.x; w.py = w.ay = w.y; w.dishT = -9;
+      const e0 = w.stats.E.dish || 0; run(w, 0.3); if ((w.stats.E.dish || 0) > e0) n++; }
+    ok(n === 3 && w.g.M[5].passed[0] >= 0, 'the radio dish: three balls at its face are three radio calls (' + n + ' of 3), Comms made (' + (w.g.M[5].passed[0] >= 0) + ')'); }
+  // D O C K: the four latch lamps are the Orbit exam's four steps; a new try starts them dark
+  { const w = capAt(300, 500); startMis(w, 5, 3); const L = [w.g.C.dock.join('')]; R.mis(w, 5, 'radio'); L.push(w.g.C.dock.join('')); R.starHit(w, S.starLit(w)); L.push(w.g.C.dock.join('')); R.mis(w, 5, 'life'); L.push(w.g.C.dock.join(''));
+    ok(L.join(' ') === '0000 1000 1100 1110', 'D O C K: the latch lamps light with the Orbit exam\'s steps (' + L.join(' ') + ', 0000 1000 1100 1110)'); }
   // (A7) the ring: in the Orbit exam (its first three parts made, as the old exam checks make them) a ball rolled into the GO
   // lane's mouth goes through the open GO gate down onto the ring, laps the Earth and stops at the kicker (the exam's 'up')
   { const O = S.CP.orbit, d = S.ORB.d, Wn = S.CP.window, kq = S.ORB.shelfAt(S.ORB.span), w = capAt(300, 500); startMis(w, 5, 3); R.hitDrop(w, 24); R.starHit(w, S.starLit(w)); R.mis(w, 5, 'life');
@@ -2006,8 +2020,8 @@ if (S.CAPB) {
   // (A7) the station's two joins, only with ASCENT_STATION=1 as well: room 7's drain lands on the hull and plays on; the gate open
   if (S.STATION) { const y6 = S.ROOMS[6].y0, L = [];
     for (const x of [280, 300, 320]) { const w = capAt(300, 500), b = w.g.balls; w.room = 6; Object.assign(w, { x, y: y5 - 40, vx: 0, vy: 200, fl: 0 }); w.px = w.ax = w.x; w.py = w.ay = w.y; let land = null;
-      run(w, 3, (q) => { if (!land && q.room === 5) land = [q.x, q.y - y5, q.fl]; }); L.push(land && land[2] === 1 && land[0] >= 262 && land[0] <= 338 && w.phase === 'play' && w.room === 5 && w.g.balls === b); }
-    ok(L.every((v) => v), 'room 7\'s drain lands on the hull (floor 1, x 262-338) and plays on, not lost (' + L.join(' ') + ')');
+      let h = false, out = null; run(w, 4, (q) => { if (q.hold === S.LANDH) h = true; if (h && q.hold < 0 && !out) out = q.t; return out && q.t - out > 1; }); L.push(h && out != null && w.fl === 1 && w.phase === 'play' && w.room === 5 && w.g.balls === b); }
+    ok(L.every((v) => v), 'room 7\'s drain: down the tube into the landing hatch, held, out among the jets on the deck (floor 1), not lost (' + L.join(' ') + ')');
     const w = atB(70, 200, 0, -700, 1); w.g.gate7 = true; const r = run(w, 3, (q) => q.rail === S.ORBL.id), up = r && run(w, 4, (q) => q.rail < 0);
     ok(up && w.room === 6 && Math.hypot(w.x - S.ST7.wayIn[0], w.y - y6 - S.ST7.wayIn[1]) < 30, 'the gate open (gate7): a ball up its lane from the hull goes on up into room 7 at its way-in (room ' + w.room + ', ' + w.x.toFixed(0) + ', ' + (w.y - y6).toFixed(0) + ')'); }
 }
