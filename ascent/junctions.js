@@ -1730,7 +1730,8 @@ export function buildCapsuleStation(scene, SIM) {
   // night Earth, the limb on its curve, the dusk and the warm sky carried down onto the hull's top, and it fades into the
   // hull's blue blanket under the limb along that same curve, 26 to 62 under it (the strip runs on to local 130 here, 92 under it); no straight line across the join)
   const HB = SIM.CPB || null;
-  const X0 = 40, X1 = 560, S0 = y0 + 962, S1 = y0 + (HB ? 1130 : 1086), k = 2, c = document.createElement('canvas'); c.width = (X1 - X0) * k; c.height = (S1 - S0) * k;
+  // (round 4, HB.arch: the deck's rim is one curved moulding; behind it, in the corners, this floor runs on flat to local 210)
+  const X0 = 40, X1 = 560, S0 = y0 + 962, S1 = y0 + (HB ? (HB.arch ? 1210 : 1130) : 1086), k = 2, c = document.createElement('canvas'); c.width = (X1 - X0) * k; c.height = (S1 - S0) * k;
   const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
   const load = (src) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = new URL(src, import.meta.url).href; });
   Promise.all([load('./art/floor-station.jpg?v=47e8ed83'), load('./art/floor-capsule-st.jpg?v=4abacb5f')]).then(([st, cp]) => {
@@ -1765,16 +1766,16 @@ export function buildCapsuleStation(scene, SIM) {
         const fT = 1 - sm(962, 971, v), fB = sm(1070, 1085.5, v);
         if (fT > 0 && v < 1000) { const o2 = px(SP, i, Math.min(119, Math.round((v - 940) * k))); col = col.map((cq, q) => cq + (SP[o2 + q] - cq) * fT); }
         if (fB > 0 && !HB) { const o3 = px(CP, i, Math.min(199, Math.round((v - 1000) * k))); col = col.map((cq, q) => cq + (CP[o3 + q] - cq) * fB); }
-        const o = 4 * (j * w + i); O[o] = col[0]; O[o + 1] = col[1]; O[o + 2] = col[2]; O[o + 3] = HB ? 255 * (1 - sm(L + 26, L + 62, v)) : 255; } }
+        const o = 4 * (j * w + i); O[o] = col[0]; O[o + 1] = col[1]; O[o + 2] = col[2]; O[o + 3] = HB && !HB.arch ? 255 * (1 - sm(L + 26, L + 62, v)) : HB && HB.arch ? (v - 1000 < HB.arch[Math.max(0, Math.min(HB.arch.length - 1, Math.round((x - HB.arch[0][0]) / 2)))][1] + 6 ? 255 : 0) : 255; } }      // (round 4: only behind the moulding)
     g.putImageData(out, 0, 0); tex.needsUpdate = true; if (/[?&]harness=1(&|$)/.test(location.search)) window.__joinStrip = { c, S0: S0 - y0, S1: S1 - y0 }; });      // (the seam detector reads it)
   const pg = new T.PlaneGeometry(X1 - X0, S1 - S0, HB ? 130 : 1, HB ? 84 : 1).rotateX(-Math.PI / 2), strip = new T.Mesh(pg, new T.MeshStandardMaterial({ map: tex, roughness: 0.6, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, transparent: !!HB, depthWrite: !HB }));
-  if (HB) { const P = pg.attributes.position, cy = (S0 + S1) / 2 - y0 - 1000; for (let q = 0; q < P.count; q++) { const ly = P.getZ(q) + cy; P.setY(q, ly > 0 ? HB.z(P.getX(q) + 300, ly) + 0.12 : 0); } P.needsUpdate = true; pg.computeVertexNormals(); }
+  if (HB) { const P = pg.attributes.position, cy = (S0 + S1) / 2 - y0 - 1000; for (let q = 0; q < P.count; q++) { const ly = P.getZ(q) + cy; P.setY(q, ly > 0 && !HB.arch ? HB.z(P.getX(q) + 300, ly) + 0.12 : 0); } P.needsUpdate = true; pg.computeVertexNormals(); }
   strip.position.set(WX((X0 + X1) / 2), 0.08, WZ((S0 + S1) / 2)); strip.receiveShadow = true; G.add(strip);
   // the border's things: the station's solar wing (right corner, under the right plate's raised foot), bolts either side of the
   // drain (pass 2: the parachute canister and the star tracker gone: they read as loose bits)
   const P = M.P, cob = P('#23469A', { roughness: 0.3, metalness: 0.4 }), white = P('#EEF0F0', { roughness: 0.6 }), steel = M.chrome;
   const put = (geo, mat, x, ly, h, ry) => { const m = new T.Mesh(geo, mat); m.position.set(WX(x), h, WZ(y0 + ly)); if (ry) m.rotation.y = ry; m.castShadow = true; G.add(m); return m; };
   put(new T.BoxGeometry(44, 2, 18), cob, 528, 996, 6, 0.25); put(new T.BoxGeometry(46, 1.2, 1.6), white, 528, 996, 7.2, 0.25); put(new T.CylinderGeometry(1.6, 1.6, 6, 8), steel, 528, 996, 3);
-  for (const [x, ly] of [[250, 1004], [350, 1004], [420, 1020], [480, 1012]]) put(new T.CylinderGeometry(3.2, 3.2, 2.4, 6), steel, x, ly, 1.2);
+  if (!(HB && HB.arch)) for (const [x, ly] of [[250, 1004], [350, 1004], [420, 1020], [480, 1012]]) put(new T.CylinderGeometry(3.2, 3.2, 2.4, 6), steel, x, ly, 1.2);
   return { cut, group: G };
 }

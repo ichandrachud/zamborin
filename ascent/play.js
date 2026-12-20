@@ -1591,7 +1591,9 @@ const SIM = (function () {
       // stops a ball at its tip, and a rail closes the arm below it
       glove: { p: [440, 290], L: 70, rest: 30, r0: 11, r1: 6 }, gPost: [543, 316, 14],      // (round 4: the airlock's housing in the right wall is the glove's stop, its face where the post's was)      // (A5: 70 long; the post 85 out at 18 degrees, past the bat's swing: the ball rests on the bat at 0.88)
       // the gate's lane from the hull's left end up to THE GATE (bars at x 52/70/88, y 36): its rail, side door 42 to 92
-      gate: { x: 70, y0: 168, y1: 16 },
+      // (round 4 art: the lane stays on the deck up to the collar's face (mouth: the arch at x 70 is y 78), and dives inside
+      // the collar, out of sight; its door is in the face, and a shut door turns the ball out along the collar to the right)
+      gate: { x: 70, y0: 168, y1: 16, mouth: 78, out: [84, 89], tan: [0.77, -0.64] },
       jets: [[150, 108, 17], [234, 120, 17], [176, 174, 17]],      // (round 4: the far left, spaced, under the collar's left end)
       // (round 4: the four radio switches are parked off the table, keeping the drop targets' ids; ONE dish, a standup hung from
       // the antenna's mast on the collar, faces the glove: its second shot; Comms is the dish three times)
@@ -2782,7 +2784,7 @@ const SIM = (function () {
   // (the station on: straight on up the wall from where the bolster leaves it, to THE GATE at capsule-local y 36, easing down
   // from the channel's 40 to 4 there)
   // (option B: THE GATE's LANE, from the hull's left end straight up the wall to THE GATE, on the hull's surface; a ride on the hull)
-  const ORBP = CAPB ? (() => { const P = []; for (let ly = CPB.gate.y0; ly >= CPB.gate.y1 - 0.1; ly -= 8) P.push([CPB.gate.x, ly, +(80 * CPB.sm((ly - CPB.gate.y1) / 104)).toFixed(2)]); return P; })() : CP.rb && STATION ? (() => { const P = CP.rb.orbit.filter((p) => p[1] >= 232), x = P[P.length - 1][0];
+  const ORBP = CAPB ? (() => { const P = []; for (let ly = CPB.gate.y0; ly >= CPB.gate.y1 - 0.1; ly -= 8) P.push([CPB.gate.x, ly, +(80 * CPB.sm((ly - CPB.gate.y1) / (CPB.gate.mouth - CPB.gate.y1))).toFixed(2)]); return P; })() : CP.rb && STATION ? (() => { const P = CP.rb.orbit.filter((p) => p[1] >= 232), x = P[P.length - 1][0];
     for (let ly = 222; ly >= ST7.gate.y; ly -= 10) P.push([x, ly, 40 * Math.min(1, Math.max(0.1, (ly - 30) / 90))]); return P; })() : CP.rb ? CP.rb.orbit : null;
   const ORBL = CP.rb ? (() => { const r = rail({ name: 'orbitL', mouth: 26.5, flat: true, noOut: true, smooth: false, fl0: CAPB ? 1 : 0, fl1: CAPB ? 1 : 0, pts: ORBP.map(([x, ly, z]) => [x, RY(5, ly), z]) });
     r.solid = true; r.lowIn = r.L; r.lowOut = 0;      // (its low stretches, walled by the padding and the bolster: from its mouth up to where it clears a ball on the table, and from there at the top on)
@@ -5000,6 +5002,7 @@ const SIM = (function () {
     if (r === LIFE && w.rlat) lifeLat(w, p[3]);
     if (r === PORT7 && w.rlat) { const u = Math.min(1, w.rs_ / ST7.pmouth.ease); w.x += w.rlat * (1 - u * u * (3 - 2 * u)); }
     if (w.railT > 9) { w.stats.railNudges++; w.stats.pockets.push(['rail:' + r.name, Math.round(w.x), Math.round(w.y)]); w.rs_ = r.L + 1; w.rv = 200; }
+    if (CAPB && r === ORBL && !w.crew && !(STATION && w.g.gate7) && w.y - ROOMS[5].y0 <= CPB.gate.mouth + 4) return railEnd(w, r);      // (round 4: the shut door is in the collar's face)
     if (w.rs_ >= r.L) return railEnd(w, r);
     if (w.rs_ <= 0 && w.rv <= 0) return railBack(w, r);
   }
@@ -5033,7 +5036,7 @@ const SIM = (function () {
     // (the station on: the capsule's left orbit runs straight up the wall to THE GATE. Shut, it turns the ball back down; open,
     // the ball runs on under room 7's left house plate and comes up through the way-in lid into room 7's left inlane)
     // (option B: the gate shut, or no room 7, turns the ball out of its lane's side door onto the hull's top, going right)
-    if (CAPB && r === ORBL && !w.crew && !(STATION && g.gate7)) { shot(w, 'gateShut'); ev(w, 'rampFail'); release(w, 106, ROOMS[5].y0 + 72, Math.max(220, sp * 0.8), -30, 1); return; }      // (round 4: clear of the collar's arch, 49 above it)
+    if (CAPB && r === ORBL && !w.crew && !(STATION && g.gate7)) { shot(w, 'gateShut'); ev(w, 'rampFail'); { const G = CPB.gate, v = Math.max(260, sp * 0.9); release(w, G.out[0], ROOMS[5].y0 + G.out[1], G.tan[0] * v, G.tan[1] * v, 1); } return; }      // (round 4: from the door in the collar's face, along the collar to the right)
     if (CAPB && r === EVA) { const v = Math.max(60, sp); shot(w, 'evaUp'); release(w, r.X[r.n - 1] + r.t1[0] * 2, r.Y[r.n - 1] + r.t1[1] * 2, r.t1[0] * v, r.t1[1] * v, 1); return; }
     if (STATION && r === ORBL && w.crew) { w.crew = false; if (g.S7) g.S7.crewIn++; w.room = 6; release(w, ST7.wayIn[0], ROOMS[6].y0 + ST7.wayIn[1], 45, 140, 0); shot(w, 'crewIn'); ev(w, 'holeOut'); return; }      // (build 3: the crew pass the gate)
     if (STATION && r === ORBL) { if (!g.gate7) { w.rv = -Math.max(60, sp * 0.5); w.rs_ = r.L - 0.5; shot(w, 'gateShut'); ev(w, 'rampFail'); return; }
