@@ -2708,7 +2708,9 @@ const SIM = (function () {
   // floor (the win, the Orbit exam's last step, stops at the kicker). A pumped line at its own speeds (liftAt): R_LIFT in the
   // trough, ORBIT_V round the shelf, KICK_V once kicked
   const RAMP_O = (() => { const O = CP.orbit, d = ORB.d, M = O.mouth, Y = (ly) => RY(5, ly), T = O.trough, at = (s, z) => [M[0] + d[0] * s, Y(M[1] + d[1] * s), z];
-    const P = [at(0, 0), at(30, 0), at(50, -T * 0.6), at(70, -T), at(ORB.sI * 0.55, -T), at(ORB.sI - 10, -T), at(ORB.sI, -T - 1), at(ORB.sI, O.z0 + 2.5)];
+    // (r5, note 3: the mouth a flush hole: the ball drops in at once, then runs under the glass, its top 4 under it, to the iris)
+    const P = CAPB && CPB.lanes ? [at(0, 0), at(10, -3), at(22, -14), at(34, -19), at(ORB.sI * 0.55, -19), at(ORB.sI - 10, -19), at(ORB.sI, -20), at(ORB.sI, O.z0 + 2.5)]
+      : [at(0, 0), at(30, 0), at(50, -T * 0.6), at(70, -T), at(ORB.sI * 0.55, -T), at(ORB.sI - 10, -T), at(ORB.sI, -T - 1), at(ORB.sI, O.z0 + 2.5)];
     // the port: under the floor and through the well's wall onto the shelf, turning the way it runs (2026-12-05: the throat
     // drops the ball deep enough first that all of it passes under the bowl's floor, its top 5 under it, never through it)
     for (const [r, a, z] of [[178, ORB.aI - 4, O.z0 + 2], [160, ORB.aI - 10, O.z0 + 1.2], [145, ORB.aI - 16, O.z0 + 0.5]]) { const q = ORB.pol(r, a, z); P.push([q[0], Y(q[1]), z]); }
@@ -2727,7 +2729,8 @@ const SIM = (function () {
   // (the lane HW either side; at its end a round bowl, its curb BOWL round the iris, so the iris lies in a floor of its own)
   { const d = ORB.d, M = CP.orbit.mouth, HW = CP.orbit.half, BOWL = CP.orbit.bowl, I = ORB.I, Y = (ly) => RY(5, ly), nx = -d[1], ny = d[0], C = [];
     const sB = ORB.sI - Math.sqrt(BOWL * BOWL - HW * HW), P = (s, u) => [M[0] + d[0] * s + nx * u, Y(M[1] + d[1] * s + ny * u)];
-    if (CP.rb) {      // (the rebuild: the drawn edge, its sides straight from the mouth into the bowl; from 30 up the lane, as before)
+    if (CP.rb && !(CAPB && CPB.lanes)) {      // (the rebuild: the drawn edge, its sides straight from the mouth into the bowl; from 30 up the lane, as before)
+      // (r5: the cabin's own floor has no drawn lane; the curbs the trough's own, round its glass)
       const Gd = CP.rb.go, sOf = (p) => (p[0] - M[0]) * d[0] + (p[1] - M[1]) * d[1], k0 = Gd.findIndex((p) => sOf(p) < 30);
       for (const p of Gd.slice(k0).concat(Gd.slice(0, k0))) if (sOf(p) >= 30) C.push([p[0], Y(p[1])]);
     } else {

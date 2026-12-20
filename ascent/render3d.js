@@ -95,7 +95,9 @@ FLOOR_ART[5] = '8190de5d';
 FLOOR_ART[6] = 'c5ea29f3';      // (Stage B: the night floor, build3/art/stageb_art.py)      // (pass 2: painted in Figma, gpt-image-2.5-flare, its areas moved to the parts: build2/art/floor7.py)
 // (the size every drawn floor is exported at: the painted floors' canvas, so it is laid on with no resampling)
 // (the capsule's floor under the station, floor-capsule-st.jpg: its own version; pass 2 repainted its top, build2/art/captop7.py)
-const FLOOR_CST = '4abacb5f';      // (pass B2: the ghost hatch painted out, build3/art/stageb2_art.py)
+const FLOOR_CST = '4abacb5f';
+// (capsule option B r5: the cabin's own floor, the Figma cabin painting fitted to the window, options/r5/tools/cabin.py)
+const FLOOR_CPB = 'r5a', CAB5 = (S) => !!(S.CPB && S.CPB.lanes);      // (pass B2: the ghost hatch painted out, build3/art/stageb2_art.py)
 const FLOOR_W = 1117, FLOOR_H = 1862;
 const WALL_H = 40;          // the rooms' side walls stand this far out from the back wall
 const GUIDE_H = 24;         // inner guides: metal bands on posts
@@ -847,7 +849,7 @@ function* createGen(o, CS) {
   const EARLY = [];
   if (typeof Image === 'function' && !/[?&]early=0(&|$)/.test(typeof location !== 'undefined' ? location.search : '')) {
     const i0 = SIM.ROOMS.findIndex((Rm) => Rm.stage === (o.stage || 0));
-    if (i0 >= 0 && FLOOR_ART[i0] && !(i0 === 1 && SIM.TANK)) { const im = new Image(); try { im.fetchPriority = 'high'; } catch (_) {} im.decoding = 'async'; im.src = new URL('./art/floor-' + (SIM.STATION && i0 === 5 ? 'capsule-st' : SIM.ROOMS[i0].key) + '.jpg?v=' + (SIM.STATION && i0 === 5 ? FLOOR_CST : FLOOR_ART[i0]), import.meta.url).href; EARLY.push(im); }
+    if (i0 >= 0 && FLOOR_ART[i0] && !(i0 === 1 && SIM.TANK)) { const im = new Image(); try { im.fetchPriority = 'high'; } catch (_) {} im.decoding = 'async'; im.src = new URL('./art/floor-' + (SIM.STATION && i0 === 5 ? (CAB5(SIM) ? 'capsule-b' : 'capsule-st') : SIM.ROOMS[i0].key) + '.jpg?v=' + (SIM.STATION && i0 === 5 ? (CAB5(SIM) ? FLOOR_CPB : FLOOR_CST) : FLOOR_ART[i0]), import.meta.url).href; EARLY.push(im); }
   }
   const canvas = o.canvas;
   let NOWORDS = false;          // harness: every printed word left off (the no-words test)
@@ -8766,20 +8768,21 @@ function* createGen(o, CS) {
       // the iris's throat (17 round); none of it past the curbs, where it would bridge the well's cut
       // (its end a round bowl, OC.bowl round the iris on the physics' curb: a flat floor round the throat for the iris, rising
       // soft to the curb; the lane and the bowl are one hollow, the lower of the two)
-      { const g = new GB(), BW = OC.bowl, S0 = 26, S1 = sI + BW + 1, DS = 1.5, DU = 1.25, UW = BW + 1, NU = Math.round(2 * UW / DU), rows = [];
+      const B5 = !!(SIM.CPB && SIM.CPB.lanes);      // (r5, note 3: from the mouth, a flush hole; the channel under glass, the full width under the curbs)
+      { const g = new GB(), BW = OC.bowl, S0 = B5 ? 0 : 26, S1 = sI + BW + 1, DS = 1.5, DU = 1.25, UW = BW + 1, NU = Math.round(2 * UW / DU), rows = [];
         const zBowl = (r) => (r <= 21 ? zOf(sI) : r >= BW - 2 ? 0 : zOf(sI) * (1 - Math.pow((r - 21) / (BW - 23), 2)));
         for (let sv = S0, j = 0; sv <= S1 + 1e-6; sv += DS, j++) { const row = [];
           for (let i = 0; i <= NU; i++) { const u = -UW + i * DU, dep = -zOf(Math.min(sv, sI)), dB = Math.hypot(sv - sI, u);
             const zL = sv <= sI && Math.abs(u) < 17.5 ? -dep * (1 - Math.pow(Math.abs(u) / 17.5, 4)) : 1, zB = dB < BW - 2 ? zBowl(dB) : 1;
             const inside = (sv <= ORB.sI && Math.abs(u) <= HW + 0.5) || dB <= BW + 0.5;
             const z = Math.min(zL, zB) < 1 ? Math.min(zL, zB) : inside ? 0 : -0.4, q = lane(sv, u), open = Math.hypot(q[0] - I[0], q[1] - I[1]) < 17;
-            row.push({ v: g.v(WX(q[0]), z, WZ(q[1]), 0, 1, 0, u / 40, sv / 40), open, out: !inside && z < 0 && Math.min(zL, zB) >= 1 }); }
+            row.push({ v: g.v(WX(q[0]), z, WZ(q[1]), 0, 1, 0, u / 40, sv / 40), open, out: !inside && z < 0 && Math.min(zL, zB) >= 1, inW: Math.hypot(q[0] - WC[0], q[1] - WC[1]) < WCUT + 0.5 }); }
           rows.push(row); }
-        for (let j = 1; j < rows.length; j++) for (let i = 1; i <= NU; i++) { const a = rows[j - 1][i - 1], b = rows[j - 1][i], c = rows[j][i], e = rows[j][i - 1]; if (a.open || b.open || c.open || e.open || (a.out && b.out && c.out && e.out)) continue; g.quad(a.v, e.v, c.v, b.v); }
+        for (let j = 1; j < rows.length; j++) for (let i = 1; i <= NU; i++) { const a = rows[j - 1][i - 1], b = rows[j - 1][i], c = rows[j][i], e = rows[j][i - 1]; if (a.open || b.open || c.open || e.open || (a.out && b.out && c.out && e.out && (!B5 || a.inW || b.inW || c.inW || e.inW))) continue; g.quad(a.v, e.v, c.v, b.v); }
         const geo = g.geo(); geo.computeVertexNormals();
         // (the model's teal, as the model paints it (2026-12-06, pass 2): the rim shade 0.4, it was 0.6, near black on a phone;
         // its arrows 3.1-3.9 : 1 on it now, on the painted pixel (tools chevpx), and faint before)
-        CAPB.troughMat = rimShade(std({ color: CP.rb ? 0x1E8A5A : 0x1A4A52, roughness: 0.5, metalness: 0.1, side: DoubleSide }), 0.4);      // (the capsule rebuild, mark 19: the lane green, as drawn)
+        CAPB.troughMat = rimShade(std({ color: B5 ? 0x0F4A52 : CP.rb ? 0x1E8A5A : 0x1A4A52, roughness: 0.5, metalness: 0.1, side: DoubleSide }), 0.4);      // (the capsule rebuild, mark 19: the lane green, as drawn)
         scene.add(new Mesh(geo, CAPB.troughMat)); }
       // the curbs, on the physics' (from the mouth's posts round the iris and back), a soft round top 10 high, 2 either side
       { const C0 = [lane(0, HW)].concat(ORB.curb.map(([x, ly]) => [x, F5(ly)]), [lane(0, -HW)]);
@@ -8788,6 +8791,29 @@ function* createGen(o, CS) {
         tube(M.chrome, C0.map((q) => [q[0], q[1], 10.2]), 0.9, 8); }
         if (!CP.rb) castShadow((c) => { c.lineWidth = 4; c.lineJoin = 'round'; c.beginPath(); C0.forEach((q, i) => (i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]))); c.stroke(); }, 10, 0.4, null, F5(500));
         inv('guide', lane(sI * 0.5, 0)[0], lane(sI * 0.5, 0)[1], 'orbit lane'); }
+      // (r5, note 3) THE GLASS over the channel, flush with the floor from the hole's far rim (s 28) round the iris's bowl, framed
+      // by the curbs' chrome bead; a chrome bar across its leading edge, and a chrome lip across the mouth, flush, where the ball
+      // drops in. The glass: a faint cool tint and soft diagonal glints, so it reads as a pane over the channel, not as nothing
+      if (B5) { const S28 = 28, P = [lane(S28, HW)].concat(ORB.curb.map(([x, ly]) => [x, F5(ly)]).filter((q) => (q[0] - M5[0]) * d[0] + (q[1] - F5(M5[1])) * d[1] > S28 + 1), [lane(S28, -HW)]);
+        const ctr = lane(sI - Math.sqrt(Math.max(0, OC.bowl * OC.bowl - HW * HW)), 0), g = new GB(), c0 = g.v(WX(ctr[0]), 0.7, WZ(ctr[1]), 0, 1, 0, 0.5, 0.5);
+        const vs = P.map((q) => g.v(WX(q[0]), 0.7, WZ(q[1]), 0, 1, 0, 0.5 + ((q[0] - ctr[0]) * nx + (q[1] - ctr[1]) * ny) / 80, 0.5 + ((q[0] - ctr[0]) * d[0] + (q[1] - ctr[1]) * d[1]) / 220));
+        for (let i = 1; i < vs.length; i++) g.tri(c0, vs[i - 1], vs[i]); g.tri(c0, vs[vs.length - 1], vs[0]);
+        const gc = cv(128, 512), gx = gc.getContext('2d'); gx.clearRect(0, 0, 128, 512);
+        for (const [y, w, a] of [[70, 26, 0.5], [104, 9, 0.35], [260, 34, 0.32], [300, 10, 0.26], [430, 22, 0.3]]) { const gr = gx.createLinearGradient(0, y - w, 0, y + w); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,255,255,' + a + ')'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+          gx.save(); gx.translate(64, y); gx.transform(1, -0.55, 0, 1, 0, 0); gx.fillStyle = gr; gx.fillRect(-80, -w, 160, 2 * w); gx.restore(); }
+        const geo = g.geo(); scene.add(new Mesh(geo, new MeshPhysicalMaterial({ color: 0xCFF3FF, transparent: true, opacity: 0.07, roughness: 0.05, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, depthWrite: false, side: DoubleSide })));
+        const gl = new Mesh(geo.clone(), new MeshBasicMaterial({ map: ctex(gc), transparent: true, opacity: 0.32, blending: AdditiveBlending, depthWrite: false, toneMapped: false, side: DoubleSide })); gl.position.y = 0.05; gl.renderOrder = 5; scene.add(gl);
+        tube(M.chrome, [lane(S28, HW + 1)].concat([lane(S28, -HW - 1)]).map((q) => [q[0], q[1], 0.9]), 1.5, 10);
+        tube(M.chrome, [lane(0, HW + 1)].concat([lane(0, -HW - 1)]).map((q) => [q[0], q[1], -0.3]), 1.4, 10);
+        // the hole's dark: its depth falling away from the lip (a soft black inside the mouth, under the glass's leading edge)
+        { const hc = cv(64, 128), hx = hc.getContext('2d'), gr = hx.createLinearGradient(0, 128, 0, 0); gr.addColorStop(0, 'rgba(0,0,0,0.25)'); gr.addColorStop(0.35, 'rgba(0,0,0,0.85)'); gr.addColorStop(1, 'rgba(0,0,0,0.95)');
+          hx.fillStyle = gr; hx.beginPath(); hx.roundRect(4, 0, 56, 128, [0, 0, 20, 20]); hx.fill();
+          const q = lane(15, 0), m = new Mesh(flat(new PlaneGeometry(2 * HW + 2, 30)), new MeshBasicMaterial({ map: ctex(hc), transparent: true, depthWrite: false, toneMapped: false }));
+          m.position.set(WX(q[0]), -4, WZ(q[1])); m.rotation.y = Math.atan2(-d[1], d[0]) - Math.PI / 2; m.renderOrder = 3; scene.add(m); }
+        // three amber chevrons on the floor into it, the way in (lit, chasing, while the GO gate is down: CAPB.update)
+        const th = OC.a * D2R; CAPB.orbArrows = [-11, -24, -37].map((sv) => { const q = lane(sv, 0);
+          const L = [-1, 1].map((sd) => FND.lamp(q[0] + (sd * 4.4) * Math.cos(th) - 2.4 * Math.sin(th), q[1] + (sd * 4.4) * Math.sin(th) + 2.4 * Math.cos(th), 0.3, { w: 4.8, d: 14, cr: 2.3, rot: sd * 0.78 - th, col: 'amber', v: 0.1, bezel: 1.2, what: 'orbit arrow' }));
+          return { set: (v) => L.forEach((o) => o.set(v)) }; }); }
       // its chevrons on the trough's floor, amber, lit while the GO gate is (CAPB.update): unlit amber, 3:1 on the trough's painted
       // pixel (pass 2: they were amber at an eighth to a quarter, faint; tools chevpx); lit a pale gold
       CAPB.chevIn = [0.42, 0.62, 0.82].map((f) => { const q = lane(sI * f, 0), m = new Mesh(flat(new PlaneGeometry(16, 16)), new MeshBasicMaterial({ map: CHEV, color: new Color('#FFB347'), transparent: true, opacity: 0.25, depthWrite: false, toneMapped: false }));
@@ -9359,7 +9385,10 @@ function* createGen(o, CS) {
         R5.lv = [34, 51, 68].map((y, k) => FND.lamp(386, F5(y), 80.3, { r: 6, col: 'red', letter: '235'[k], bezel: 1.3, v: 0.1, what: 'thrusters ' + '235'[k] + 'x' }));
         // THE GATE: its bars (own meshes: they sink), the dark slot they sink into, its lamps in a column right of the lane
         { const sl = new PlaneGeometry(56, 7); sl.rotateX(-Math.PI / 2); sl.translate(WX(G.x), 80.2, WZ(F5(G.bar))); lput(dkM, sl); }
-        R5.bars = [G.x - 18, G.x, G.x + 18].map((bx) => { const m = new Mesh(merge([new CylinderGeometry(2.8, 2.8, 18, 20).translate(0, 9, 0), new SphereGeometry(2.8, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 18, 0)]), redM); m.position.set(WX(bx), 80, WZ(F5(G.bar))); m.castShadow = true; scene.add(m); return m; });
+        // (one barrier: three posts and a rail along their tops, 28 tall, so from the camera's tilt it reads as a gate, not as pegs)
+        R5.bars = [(() => { const parts = [-18, 0, 18].map((u) => new CylinderGeometry(3.2, 3.2, 28, 20).translate(u, 14, 0)); parts.push(new CylinderGeometry(2.6, 2.6, 42, 16).rotateZ(Math.PI / 2).translate(0, 26, 0));
+          for (const u of [-21, 21]) parts.push(new SphereGeometry(2.6, 16, 10).translate(u, 26, 0));
+          const m = new Mesh(merge(parts), redM); m.position.set(WX(G.x), 80, WZ(F5(G.bar))); m.castShadow = true; scene.add(m); return m; })()];
         R5.red = FND.lamp(G.x + 42, F5(G.bar - 9), 80.3, { r: 5.4, col: 'red', bezel: 1.4, v: 1, what: 'gate shut' });
         R5.green = FND.lamp(G.x + 42, F5(G.bar + 7), 80.3, { r: 5.4, col: 'green', bezel: 1.4, v: 0.06, what: 'gate open' });
         R5.mis = [0, 1].map((k) => FND.lamp(G.x + 42, F5(G.bar + 27 + 17 * k), 80.3, { r: 5.4, col: 'amber', letter: String(k + 1), bezel: 1.4, v: 0.1, what: 'mission ' + (k + 1) + ' of 2' }));
@@ -9443,7 +9472,7 @@ function* createGen(o, CS) {
     if (CAPB.r5) { const R5 = CAPB.r5, lv = C ? C.thrLv || 0 : 0, open = SIM.capGate ? !!SIM.capGate(w) : !!g.gate7, M5 = misOf(w, 5), np = M5 && SIM.misPassed ? SIM.misPassed(M5) : 0, madeE = !!C && t - (C.evaT == null ? -9 : C.evaT) < 1.2;
       R5.eva.forEach((L, k) => L.set(madeE ? (Math.floor(t * 4) % 2 ? 1 : 0.1) : C && C.eva && C.eva[k] ? 1 : 0.1));
       R5.lv.forEach((L, k) => L.set(lv > k ? 1 : 0.1));
-      R5.bk = step(R5.bk || 0, open ? 1 : 0, 0.5, 0.5); R5.bars.forEach((m) => { m.position.y = 80 - 18.5 * R5.bk; });
+      R5.bk = step(R5.bk || 0, open ? 1 : 0, 0.5, 0.5); R5.bars.forEach((m) => { m.position.y = 80 - 29.5 * R5.bk; });
       R5.red.set(open ? 0.05 : 0.9); R5.green.set(open ? 0.6 + 0.4 * br : 0.06); R5.mis.forEach((L, k) => L.set(open || np > k ? 1 : 0.1));
       R5.arrows.forEach((L, k) => L.set(open ? (Math.floor(t * 4) % 3 === 2 - k ? 1 : 0.3) : 0.08)); 
       R5.dishM.emissiveIntensity = w.t - (w.dishT == null ? -9 : w.dishT) < 0.45 ? 2.4 : 0.25;
@@ -9490,6 +9519,7 @@ function* createGen(o, CS) {
       const kIn = lit ? (want ? 0.55 + 0.45 * br : 0.8) : 0.08;
       for (const m of CAPB.chevIn) { m.material.opacity = 1; m.material.color.lerpColors(CHEV_U, CHEV_L, kIn); }
       for (const o of CAPB.irisLamps) o.tgt = kIn;
+      if (CAPB.orbArrows) CAPB.orbArrows.forEach((L, k) => L.set(lit ? (REDUCED || Math.floor(t * 4) % 3 === 2 - k ? 1 : 0.35) : 0.08));      // (r5: the chevrons into the hole chase while it is open)
       const openIn = lit || (on && w.rs_ < RO.shelfS) ? 1 : 0, openOut = (on && w.rs_ >= RO.holdS - 1 && (w.kickHold >= 0 || w.kickDone)) || (w.rail < 0 && w.fromRail === RO.id && w.t - (w.relT || 0) < 0.6) ? 1 : 0;
       for (const [I, o] of [[CAPB.irisIn, openIn], [CAPB.irisOut, openOut]]) { I.cur = step(I.cur, o, 0.25, 0.4); const dn = Math.min(1, I.cur / 0.3), sw = clamp((I.cur - 0.15) / 0.85, 0, 1); I.blades.forEach((b) => { b.position.y = -3.2 * dn; b.rotation.y = Math.PI / 2 * sw; }); I.glow.material.opacity = (I === CAPB.irisIn ? 0.35 * kIn : 0.45 * I.cur); }
       const held = on && w.kickHold >= 0; CAPB.kick.cur = step(CAPB.kick.cur, held ? 1 : 0, 0.05, 0.3); CAPB.kick.mat.emissiveIntensity = 0.15 + 1.6 * CAPB.kick.cur;
@@ -12939,7 +12969,8 @@ function* createGen(o, CS) {
 
     if (SIM.DPORT >= 0) { const s = SIM.SAUCERS[SIM.DPORT]; occ.push({ c: [s.x, s.y - y0, s.cap + 10] }, { c: [CP.trio.dport.out[0], CP.trio.dport.out[1], 20] }); }
     // ---- the way up: two arrows on the orbit's shot (the right flipper's) up to the GO gate, ORBIT in the lead ----
-    { const tip = [r0.X[0] - r0.t0[0] * 18, r0.Y[0] - r0.t0[1] * 18], P3 = CR.orbit[3], from = [P3[0], Y(P3[1])], lens = [36, 26], w0 = 22;
+    if (CAB5(SIM)) G.neck = [];      // (r5: the orbit's way in is three amber chevrons into its hole, CAPB.orbArrows)
+    else { const tip = [r0.X[0] - r0.t0[0] * 18, r0.Y[0] - r0.t0[1] * 18], P3 = CR.orbit[3], from = [P3[0], Y(P3[1])], lens = [36, 26], w0 = 22;
       const L = Math.hypot(from[0] - tip[0], from[1] - tip[1]), ux = (tip[0] - from[0]) / L, uy = (tip[1] - from[1]) / L, ang = Math.atan2(uy, ux);
       let back = 0;
       G.neck = (CUE1 ? lens.slice(0, 1) : lens).map((len, j) => { const w = j ? w0 * 0.86 : w0, cx = tip[0] - ux * (back + len / 2), cy = tip[1] - uy * (back + len / 2); back += len + 5;
@@ -12974,7 +13005,10 @@ function* createGen(o, CS) {
       // (Stage B2) the new shots' names in the floor's own lettering (its DOCKING PORT gold, its LIFE SUPPORT cream): EVA by the
       // ramp's foot, SCRUBBERS under their column down the life ride's right wall
       label('EVA', 124, Y(492), 6.4, 'center', { ink: '#F6C453', noBand: true, shadow: true });
-      label('SCRUBBERS', 503, Y(708), 5.6, 'center', { noBand: true, shadow: true }); }
+      label('SCRUBBERS', 503, Y(708), 5.6, 'center', { noBand: true, shadow: true });
+      // (r5: the cabin's own floor prints no names; they go on in the climb's banded type, where the old floor had them)
+      if (CAB5(SIM)) { label('O2', 58, Y(604), 5.6, 'center'); label('EXTRA BALL', 104, Y(658), 5, 'center'); label('DOCKING PORT', 192, Y(676), 5, 'center');
+        label('LIFE SUPPORT', 398, Y(636), 5, 'center'); ['2X', '3X', '5X'].forEach((nm, i) => label(nm, 409, Y(484 + 20 * i), 4.6, 'left')); } }
     else if (RBk) { const BLn = SIM.CAP.bolster, BS = [0]; for (let i = 1; i < BLn.length; i++) BS.push(BS[i - 1] + Math.hypot(BLn[i][0] - BLn[i - 1][0], BLn[i][1] - BLn[i - 1][1]));
       G.lane = [324, 256, 188].map((sv) => { let j = 0; while (j < BS.length - 2 && BS[j + 1] < sv) j++; const a = BLn[j], b = BLn[j + 1], tl = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = (sv - BS[j]) / tl;
         let nx = (b[1] - a[1]) / tl, ny = -(b[0] - a[0]) / tl; if (nx < 0) { nx = -nx; ny = -ny; }
@@ -13242,7 +13276,7 @@ function* createGen(o, CS) {
     if (isP && room === 0 && GS && !drawn) gymFloorArt(g, W, H);
     if (isP && room === 5 && CAPB.paintFloor && !drawn) CAPB.paintFloor(g, W, H);
     // (the hall's drawn floor: a spot laid over from beside it where the painting shows a part that has moved, HALLB.floorPatch)
-    if (isP && room === 5 && CAPB.floorFix) CAPB.floorFix(g, c, W, H);      // (option B, Stage B2: parts that moved, laid over)
+    if (isP && room === 5 && CAPB.floorFix && !CAB5(SIM)) CAPB.floorFix(g, c, W, H);      // (r5's cabin floor is drawn for B: nothing to patch)      // (option B, Stage B2: parts that moved, laid over)
     if (isP && room === 2 && HALLB.floorPatch) for (const P of HALLB.floorPatch) {
       const sx = W / 600, sy = H / 1000, rr = P.r * sx, c3 = cv(Math.ceil(rr * 2), Math.ceil(rr * 2)), x3 = c3.getContext('2d');
       x3.drawImage(c, (P.x + P.dx) * sx - rr, (P.y + P.dy) * sy - rr, rr * 2, rr * 2, 0, 0, rr * 2, rr * 2);
@@ -13308,7 +13342,7 @@ function* createGen(o, CS) {
     return c;
   }
   // (a drawn floor's address: the room's key and its version)
-  const drawnPath = (i) => './art/floor-' + (SIM.STATION && i === 5 ? 'capsule-st' : SIM.ROOMS[i].key) + '.jpg?v=' + (SIM.STATION && i === 5 ? FLOOR_CST : FLOOR_ART[i]);
+  const drawnPath = (i) => './art/floor-' + (SIM.STATION && i === 5 ? (CAB5(SIM) ? 'capsule-b' : 'capsule-st') : SIM.ROOMS[i].key) + '.jpg?v=' + (SIM.STATION && i === 5 ? (CAB5(SIM) ? FLOOR_CPB : FLOOR_CST) : FLOOR_ART[i]);
   const loadArt = (i, hi, then, live, noDrawn) => {
     // a drawn floor, in the same order and at the same priority as the painting it replaces; the painting if it fails
     if (FLOOR_ART[i] && !noDrawn) {
