@@ -1590,7 +1590,7 @@ const SIM = (function () {
            // (round 4: the airlock's door, on its housing's upper left)
       // the glove: a flipper on the hull's right end (the left button), pivot, length, rest and up angles as drawn; a post
       // stops a ball at its tip, and a rail closes the arm below it
-      deckF: JSON.parse(process.env.DECKF || '{"p":[512,284],"L":62,"rest":46,"r0":12,"r1":5.5}'),      // (r5, the owner's note 7: THE DECK FLIPPER, the main flippers' piece at 0.74, on the right button, pointing left: a held ball's flip goes straight up into the dish (measured: from 443, 289 at -133, -1777), an early one up and left at the E V A lanes)
+      deckF: { p: [512, 284], L: 62, rest: 46, r0: 12, r1: 5.5 },      // (r5, the owner's note 7: THE DECK FLIPPER, the main flippers' piece at 0.74, on the right button, pointing left: a held ball's flip goes straight up into the dish (measured: from 443, 289 at -133, -1777), an early one up and left at the E V A lanes)
            // (round 4: the airlock's housing in the right wall is the glove's stop, its face where the post's was)      // (A5: 70 long; the post 85 out at 18 degrees, past the bat's swing: the ball rests on the bat at 0.88)
       // the gate's lane from the hull's left end up to THE GATE (bars at x 52/70/88, y 36): its rail, side door 42 to 92
       // (round 4 art: the lane stays on the deck up to the collar's face (mouth: the arch at x 70 is y 78), and dives inside
