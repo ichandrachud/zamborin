@@ -9551,6 +9551,9 @@ function* createGen(o, CS) {
         CAPB.airDoor = { m: door, i: SIM.SAUCERS.findIndex((q) => q.air), x0: WX(ax), z0: WZ(F5(ay)), k: B.airKick }; }
     }
     CAPB.flash = [RO.gate[0][0], RO.gate[0][1], 35];
+    // (VP25 r8, the owner's note 1 on r8: one bright flasher on the orbit mouth's left post "seems misplaced unless the two at the
+    // entrance alternate glow slowly": the right post has its twin, and the two glow in turn, slowly)
+    if (SIM.CPB && SIM.CPB.lanes) CAPB.flash2 = [RO.gate[1][0], RO.gate[1][1], 35];
     CAPB.canI = SIM.SAUCERS.findIndex((q) => q.room === 5 && q.kind === 'can');
     yield 0.862;
     CAPB.finish();
@@ -13142,7 +13145,10 @@ function* createGen(o, CS) {
     // (the stars stand inside the ring: their chevrons slide back along their routes out from under its near half. The right
     // star's is the upper flipper's line (the plan's): the left flipper's runs up beside the radio switches' own route, and where
     // the ring does not hide it the radio's chevrons fill it)
-    G.starR = [0, 1, 2].map((k) => fitRoute(add0, CR['star' + k + (k === 2 ? 'U' : '')], y0, [30, 62, 94], DRILL.red, 'drill shot', true, occ, [-24, 110]));
+    // (VP25 r8, the owner's note 2 on r8: "keep them clean off the turbine". Under option B the stars stand on the window's top arc
+    // (r5, note 9) and these routes are the old stars' (they pointed into the window, where they no longer are): no arrows; each
+    // star's own drum is the cue, brighter and breathing when the mission wants it (the star trackers, below))
+    G.starR = SIM.CPB && SIM.CPB.lanes ? [[], [], []] : [0, 1, 2].map((k) => fitRoute(add0, CR['star' + k + (k === 2 ? 'U' : '')], y0, [30, 62, 94], DRILL.red, 'drill shot', true, occ, [-24, 110]));
     // (2026-12-10, the review of fix-notes, the cue contrast check: with one arrow a route, each star's arrow stands inside the
     // ring, over the window, where the floor is cut away for the well under its glass: printed on the floor it was not there at
     // all (1.4 to 1.5:1, lit or dark; only its light showed, round the left star). Their routes run inside the ring their whole
@@ -13527,7 +13533,10 @@ function* createGen(o, CS) {
     const mat = std({ color: new Color(f.col).multiplyScalar(0.55), emissive: new Color(f.col), emissiveIntensity: 0.25, roughness: 0.12, transparent: true, opacity: 0.9 });
     g.add(new Mesh(new SphereGeometry(7.5, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 3, 0), mat));
     inv('lamp', f.x, f.y, 'flasher');
-    return Object.assign(f, { mat, t0: -9, q: [], c: new Color(f.col) });
+    let twin = null; if (f.way && f.room === 5 && CAPB.flash2) { const [tx, ty, th] = CAPB.flash2, g2 = new Group(); g2.position.set(WX(tx), th, WZ(ty)); scene.add(g2);
+      g2.add(new Mesh(new CylinderGeometry(6.2, 6.8, 3, 20).translate(0, 1.5, 0), M.chrome)); const mat2 = mat.clone(); g2.add(new Mesh(new SphereGeometry(7.5, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 3, 0), mat2));
+      inv('lamp', tx, ty, 'flasher'); twin = { mat: mat2, x: tx, y: ty }; }      // (r8: the orbit mouth's right post's twin, CAPB.flash2)
+    return Object.assign(f, { mat, t0: -9, q: [], c: new Color(f.col), twin });
   });
   { const slots = SIM.ROOMS.map(() => 0); for (const f of FLASH) f.slot = slots[f.room]++; bumps.forEach((b) => { b.slot = slots[b.room]++; }); TANK_HATCH.slot = slots[1]++; }
   const fire = (ids, delay) => { for (const i of ids) FLASH[i].q.push(clock + (delay || 0)); };
@@ -14081,6 +14090,11 @@ function* createGen(o, CS) {
       const age = clock - f.t0, burst = REDUCED ? (age < 0.3 ? 0.6 : 0) : (age < 0 ? 0 : Math.exp(-age / 0.16) * (age < 0.04 ? age / 0.04 : 1));
       const here = f.way && w.room === f.room && (w.phase === 'play' || w.phase === 'ready' || w.phase === 'spin') && (f.room === 0 ? SIM.gateOpen(w) : f.room === 1 ? hatchOpenT(w) : f.room === 2 ? hallOpenT(w) : SIM.rocketOpen(w, f.room - 3));
       const breathe = here ? 0.22 + (REDUCED ? 0.1 : 0.12 * (1 - Math.cos(clock * Math.PI * 2 / 2.4))) : 0;
+      // (r8) a pair glows in turn, slowly (3.2 s round), softer than the one breathing flasher; their light on the floor one, between
+      // them, about even as they trade; a burst lights both
+      if (f.twin) { const a = REDUCED ? 0.5 : 0.5 - 0.5 * Math.cos(clock * Math.PI * 2 / 3.2), kL = here ? 0.06 + 0.3 * a : 0, kR = here ? 0.06 + 0.3 * (1 - a) : 0;
+        f.mat.emissiveIntensity = 0.25 + Math.max(burst, kL) * 5; f.twin.mat.emissiveIntensity = 0.25 + Math.max(burst, kR) * 5;
+        P.pts.set([WX((f.x + f.twin.x) / 2), WZ((f.y + f.twin.y) / 2), 120, Math.max(burst, (kL + kR) / 2) * 1.2 * FX.lampK], f.slot * 4); P.cols.set([f.c.r, f.c.g, f.c.b], f.slot * 3); continue; }
       const k = Math.max(burst, breathe);
       f.mat.emissiveIntensity = 0.25 + k * 7;
       P.pts.set([WX(f.x), WZ(f.y), 150, k * 1.6 * FX.lampK], f.slot * 4); P.cols.set([f.c.r, f.c.g, f.c.b], f.slot * 3);
@@ -14245,7 +14259,11 @@ function* createGen(o, CS) {
       // (the capsule's star trackers: each lit dimly from inside, the lit one bright and its light on the glass, the one a mission
       // wants breathing; dim once won)
       if (S.star != null && S.star >= 0) { const st5 = SIM.misStep ? SIM.misStep(w, 5) : null, lit = SIM.starLit(w) === S.star, want = st5 && w.phase !== 'won' && (st5.part === 'star' + S.star || (st5.part === 'starLit' && lit));
-        b2 = w.phase === 'won' ? 0.2 : (lit ? 1.2 : 0.3) + (want ? 0.35 + 0.55 * faceBr : 0); S.glow.material.opacity = w.phase === 'won' ? 0 : (lit ? 0.4 : 0) + (want ? 0.2 * faceBr : 0); }
+        // (VP25 r8, option B: the stars' arrows are off the window (the owner's note 2 on r8), so the drum a mission wants is the cue
+        // on its own: its cap and its light on the glass breathe from dim to brighter than the lit one's; measured, the old breath
+        // moved the cap 137 to 142 on a 132 rest, which does not read)
+        const WB = SIM.CPB && SIM.CPB.lanes;
+        b2 = w.phase === 'won' ? 0.2 : (lit ? 1.2 : 0.3) + (want ? (WB ? 0.15 + 1.3 * faceBr : 0.35 + 0.55 * faceBr) : 0); S.glow.material.opacity = w.phase === 'won' ? 0 : Math.min(0.75, (lit ? 0.4 : 0) + (want ? (WB ? 0.08 + 0.5 * faceBr : 0.2 * faceBr) : 0)); }
       S.faceMat.emissiveIntensity = (S.vault && gymPart(w) === 'vault' ? 0.3 + 0.8 * faceBr : b2) + (REDUCED ? 0 : k * S.gain); }
     // ---- dumbbells: their bodies lit, a 150 ms flash when hit, and their light on the paint ----
     if (CHASE) CHASE.update(w, t);
