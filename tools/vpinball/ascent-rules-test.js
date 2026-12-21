@@ -1997,7 +1997,7 @@ if (S.CAPB) {
     ok(up && rode && down, 'the EVA ramp both ways: a ball rolled up its mouth at 900 comes out on the hull (' + !!up + '); one on the hull rolling into its top rides down onto the floor (' + !!down + ')'); }
   { const w = atB(70, C.gate.y0 + 36, 0, -700, 1), r = run(w, 3, (q) => q.rail === S.ORBL.id), back = r && run(w, 3, (q) => q.rail < 0);
     let top = 1e9; run(w, 0.6, (q) => { top = Math.min(top, q.y - y5); });
-    ok(r && back && w.fl === 1 && w.x > (C.deckF ? 110 : 200) && !w.g.gate7 && top > 25, 'the gate from the hull, shut: a ball up its lane is turned back onto the deck going right along the collar (floor ' + w.fl + ', x ' + w.x.toFixed(0) + ' after 0.6 s, top ' + top.toFixed(0) + ')'); }
+    ok(r && back && w.fl === 1 && w.x > (C.deckF ? 110 : 200) && !w.g.gate7 && top > (C.deckF ? 0 : 25), 'the gate from the hull, shut: a ball up its lane is turned back onto the deck going right' + (C.deckF ? ', and stays in the capsule' : ' along the collar') + ' (floor ' + w.fl + ', x ' + w.x.toFixed(0) + ' after 0.6 s, top ' + top.toFixed(0) + ')'); }      // (VP26: since r5 the jets stand at the deck's top; a turned ball bounces off them as high as y 24, still on the deck. The property is it stays in the capsule)
   // (round 4, the deck shot map) the glove's loop: the ball out of the airlock rests on the glove (its cradle, the housing its
   // stop); a flip from there goes up the right lane and round the docking collar, a lap, and the jets score more
   // (VP25 r8: held 3.5 s, it was 2, and the flip timed over a window, it was one time, 0.2 s. The ball rocks along the held bat,
@@ -2036,7 +2036,7 @@ if (S.CAPB) {
     for (const x of [280, 300, 320]) { const w = capAt(300, 500), b = w.g.balls; w.room = 6; Object.assign(w, { x, y: y5 - 40, vx: 0, vy: 200, fl: 0 }); w.px = w.ax = w.x; w.py = w.ay = w.y; let land = null;
       let h = false, out = null; run(w, 4, (q) => { if (q.hold === S.LANDH) h = true; if (h && q.hold < 0 && !out) out = q.t; return out && q.t - out > 1; }); L.push(h && out != null && w.fl === 1 && w.phase === 'play' && w.room === 5 && w.g.balls === b); }
     ok(L.every((v) => v), 'room 7\'s drain: down the tube into the landing hatch, held, out among the jets on the deck (floor 1), not lost (' + L.join(' ') + ')');
-    const w = atB(70, 200, 0, -700, 1); w.g.gate7 = true; const r = run(w, 3, (q) => q.rail === S.ORBL.id), up = r && run(w, 4, (q) => q.rail < 0);
+    const w = atB(70, C.gate.y0 + 36, 0, -700, 1); w.g.gate7 = true; const r = run(w, 3, (q) => q.rail === S.ORBL.id), up = r && run(w, 4, (q) => q.rail < 0);      // (VP26: from below the lane's mouth, as its twin above; at 200, the rail's first point, the ball never took the rail and fell to the floor)
     ok(up && w.room === 6 && Math.hypot(w.x - S.ST7.wayIn[0], w.y - y6 - S.ST7.wayIn[1]) < 30, 'the gate open (gate7): a ball up its lane from the hull goes on up into room 7 at its way-in (room ' + w.room + ', ' + w.x.toFixed(0) + ', ' + (w.y - y6).toFixed(0) + ')'); }
 }
 
