@@ -7983,7 +7983,7 @@ function* createGen(o, CS) {
     const fpr2 = (sideMat, topMat, poly, y0, y1, bev, opts) => { const g = new GB(), sg = new GB(); filletPrism(g, poly, y0, y1, bev, Object.assign({ sideGB: sg }, opts || {})); lput(topMat, g.geo()); lput(sideMat, sg.geo()); };
     const deckSh = capDeckSh;
     // (the capsule rebuild, pass 2: the drawing's tops, baked from its scene: their versions)
-    const CAP_ART = { hull: '49cba11b', deck: 'a693a3a5', slings: '95a046f7', hullB: 'r8a' };
+    const CAP_ART = { hull: '49cba11b', deck: 'a693a3a5', slings: '95a046f7', hullB: 'r8b' };
     // a segment thickened to hw either side, its ends round
     const thick = (a, b, hw) => { const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, nx = -uy, ny = ux, out = [];
       for (let k = 0; k <= 8; k++) { const t = -Math.PI / 2 + k * Math.PI / 8; out.push([b[0] + (ux * Math.cos(t) + nx * Math.sin(t)) * hw, b[1] + (uy * Math.cos(t) + ny * Math.sin(t)) * hw]); }
