@@ -5400,19 +5400,33 @@ function* createGen(o, CS) {
       // the words on the glass (white on navy plates) and the AIR LINE / ESCAPE words are the floor's
       for (const [t, x, y] of [['HOIST', 132, 436], ['AIRLOCK', 300, 602], ['RESCUE', 452, 452]]) FND.label(t, x, T1(y), 0.25, { cap: 8, band: 'rgba(16,52,94,0.94)', ink: '#F6F2EA' });
       // THE NEXT SHOT: one small arrow lamp at each shot (the drawing's four), only the next one lit (buildPool's update)
-      const arrow3 = (tip, hd, h) => { const a = (hd * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a), L = 14, W = 5.5, st = 2.2;
+      const arrow3 = (tip, hd, h) => { const a = (hd * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a), L = QV('cueseat', 1) !== 0 ? 18 : 14, W = L === 18 ? 7 : 5.5, st = L === 18 ? 2.8 : 2.2;      // (VP26: 18 long, the deck lamps' size, arrowLamp3)
+        let seatM = null;
         const poly = [[0, 0], [-L * 0.5, W], [-L * 0.5, st], [-L, st], [-L, -st], [-L * 0.5, -st], [-L * 0.5, -W]].map(([u, v]) => [tip[0] + u * ca - v * sa, T1(tip[1]) + u * sa + v * ca]);
         const g = new GB(); prism(g, poly, h, h, { sides: false }); const mat = new MeshBasicMaterial({ color: 0xFFFFFF, toneMapped: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+        // (VP26 2026-12-21: lit, every arrow is white again (the owner: "they need to light up"); on the pool's cream and pale water
+        // it stands in a dark seat of its own shape, 2.4 bigger all round, so the white reads (the deep lamp it replaces read as dark))
+        if (QV('cueseat', 1) !== 0) { const L2 = L + 4.8, W2 = W + 2.6, s2 = st + 2.4, o2 = 2.4;
+          const sp = [[0, 0], [-L2 * 0.5, W2], [-L2 * 0.5, s2], [-L2, s2], [-L2, -s2], [-L2 * 0.5, -s2], [-L2 * 0.5, -W2]].map(([u, v]) => [tip[0] + (u + o2) * ca - v * sa, T1(tip[1]) + (u + o2) * sa + v * ca]);
+          const gs = new GB(); prism(gs, sp, h - 0.02, h - 0.02, { sides: false });
+          const ms = new Mesh(gs.geo(), new MeshBasicMaterial({ color: 0x0A1428, transparent: true, opacity: 0.86, toneMapped: false, side: DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); ms.renderOrder = 3; scene.add(ms); seatM = ms.material; }
         const m = new Mesh(g.geo(), mat); m.renderOrder = 4; scene.add(m); const qx = tip[0] - ca * L * 0.45, qy = T1(tip[1]) - sa * L * 0.45;
         const glow = new Mesh(flat(new PlaneGeometry(30, 30)), glowMat('#FFF3D6', 0)); glow.position.set(WX(qx), h + 0.6, WZ(qy)); glow.renderOrder = 8; scene.add(glow); inv('lamp', qx, qy, 'arrow lamp');
         // (2026-12-10, the review of fix-notes: lit, the lamp went white, and white on the pool's cream and pale water measured 1.0
         // to 2.2:1, under its own dark glass. It lights DEEP now, as the floor's cue arrows on light floors do (CUE_DEEP): from its
         // glass at rest to the pool's navy, no glow. ?cuedeep=0: white, as before)
-        const DEEPN = QV('cuedeep', 1) !== 0 ? new Color('#10345E') : null, pale = new Color(1, 0.95, 0.84).multiplyScalar(0.14 + 0.95 * 0.35);
+        const DEEPN = QV('cuedeep', 0) !== 0 ? new Color('#10345E') : null, pale = new Color(1, 0.95, 0.84).multiplyScalar(0.14 + 0.95 * 0.35);
         const o = { x: qx, y: qy, ang: a, v: 0.35, set(v) { o.v = v;
           if (DEEPN && v > 0.35) { mat.color.copy(pale).lerp(DEEPN, clamp((v - 0.35) / 0.4, 0, 1)); glow.material.opacity = 0; return; }
+          if (seatM) { seatM.opacity = v > 0.35 ? 0.86 : 0.34; mat.color.setRGB(1, 0.95, 0.84).multiplyScalar(v > 0.35 ? 0.14 + 0.95 * v : 0.22); glow.material.opacity = 0.55 * Math.max(0, v - 0.4) / 0.6; return; }      // (VP26: dark at rest, its seat faint; lit, white in its dark seat)
           mat.color.setRGB(1, 0.95, 0.84).multiplyScalar(0.14 + 0.95 * v); glow.material.opacity = 0.55 * Math.max(0, v - 0.4) / 0.6; } }; o.set(0.35); return o; };
       TANKB.arrows = { hoist: arrow3([194, 436], -96, 0.26), air: arrow3([170, 684], -125, 0.16), escape: arrow3([436, 702], -52, 0.16), airlock: arrow3([300, 586], -90, 0.26) };
+      // (VP26 2026-12-21, the owner: "each target has to be lit up with an arrow when it is its turn to be hit". The diving suit's
+      // bank and the lifebuoys get one each on the glass (the buoys' on the left flipper's traced line into the middle one,
+      // scratch cue/trace.js), and the deck's four parts one each on the deck, lit once the ball is up there (till then the hoist's
+      // or the air line's is the shot): the gantry's bumpers, the tool bank, the dive hole, the booth's cup)
+      Object.assign(TANKB.arrows, { suit: arrow3([272, 388], -92, 0.26), buoys: arrow3([412, 380], -81, 0.26),
+        gantry: arrow3([284, 166], -90, DECK + 0.3), tool: arrow3([440, 146], 0, DECK + 0.3), dive: arrow3([288, 300], 90, DECK + 0.3), booth: arrow3([76, 122], -135, DECK + 0.3) });
       // the lifebuoys standing on the glass: twelve white chase lamps round each (running while the rescue is the next shot)
       { const L = []; for (const bi of [3, 4, 5]) { const b = SIM.BUMPERS[bi]; for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; L.push(FND.lamp(b[0] + Math.cos(a) * (b[2] + 5), b[1] + Math.sin(a) * (b[2] + 5), 0.3, { r: 1.9, col: 'white', bezel: 0.6, metal: 'chrome', v: 0.15, what: 'lifebuoy chase lamp' })); } }
         TANKB.buoyChase = FND.chase(L, { base: 0.12, speed: 10, on: false }); }
@@ -7886,10 +7900,13 @@ function* createGen(o, CS) {
         ga.translate(64, 64); ga.fillStyle = '#FFFFFF'; ga.beginPath(); [[L, 0], [L - hd, -Wd], [-L, -Wd], [-L + o.w * 0.26 * k2, 0], [-L, Wd], [L - hd, Wd]].forEach(([x, y], i) => (i ? ga.lineTo(x, y) : ga.moveTo(x, y))); ga.closePath(); ga.fill(); return (texA = ctex(ca)); };
       for (const o of I.list) if (o.glass) {
         const hz = o.shape === 'arrow' ? o.len / 2 : o.sz;
+        // (VP26 2026-12-21: lit, a glass arrow is white now (CUE_WHITE); a dark seat of its shape, 1.32 its size, under it, so it reads on pale glass)
+        let seat = null; if (o.shape === 'arrow' && QV('cueseat', 1) !== 0) { seat = new Mesh(flat(new PlaneGeometry(128 * hz / z * 1.32, 128 * hz / z * 1.32)), new MeshBasicMaterial({ map: arrowTex(o), transparent: true, depthWrite: false, toneMapped: false, color: 0x0A1428, opacity: 0.34 }));
+          seat.rotation.y = -(o.ang || 0); seat.position.set(WX(o.x), 0.24, WZ(o.y)); seat.renderOrder = 8.5; scene.add(seat); }
         const m = new Mesh(flat(new PlaneGeometry(128 * hz / z, 128 * hz / z)), new MeshBasicMaterial({ map: o.shape === 'arrow' ? arrowTex(o) : tex, transparent: true, depthWrite: false, toneMapped: false, color: o.c.clone().multiplyScalar(0.3) }));
         m.rotation.y = -(o.ang || 0); m.position.set(WX(o.x), 0.25, WZ(o.y)); m.renderOrder = 9; scene.add(m);
         const h = new Mesh(flat(new PlaneGeometry(hz * 4, hz * 4)), glowMat(o.col, 0)); h.position.set(WX(o.x), 0.5, WZ(o.y)); h.renderOrder = 9; scene.add(h);
-        TNKB.glass.push({ o, m, h });
+        TNKB.glass.push({ o, m, h, seat });
       }
     };
     TNKB.mt = MT;      // (the capsule's feed line wears the same frosted pipe: CAPB)
@@ -7953,6 +7970,7 @@ function* createGen(o, CS) {
     for (const Gc of TNKB.glass) { const v = Math.max(Gc.o.cur, 0);
       // (its print at rest faint, as the floor's cue arrows are (CUE_REST 0.28): at its full red at rest it read as the lit one)
       if (Gc.o.deep) { Gc.m.material.color.copy(Gc.deepC || (Gc.deepC = new Color(Gc.o.deepGlass || Gc.o.deep))); Gc.m.material.opacity = 0.28 + 0.72 * clamp(v / 0.34, 0, 1); Gc.h.material.opacity = 0; continue; }
+      if (Gc.seat) { Gc.seat.material.opacity = 0.26 + 0.6 * clamp(v / 0.34, 0, 1); Gc.m.material.color.copy(Gc.o.c).multiplyScalar(v > 0.34 ? 0.34 + 0.9 * v : 0.12); Gc.h.material.opacity = 0.5 * v; continue; }      // (VP26)
       Gc.m.material.color.copy(Gc.o.c).multiplyScalar(0.34 + 0.9 * v); Gc.h.material.opacity = 0.5 * v; }
   };
   yield 0.749;
@@ -9654,7 +9672,7 @@ function* createGen(o, CS) {
       const kIn = lit ? (want ? 0.55 + 0.45 * br : 0.8) : 0.08;
       for (const m of CAPB.chevIn) { m.material.opacity = 1; m.material.color.lerpColors(CHEV_U, CHEV_L, kIn); }
       for (const o of CAPB.irisLamps) o.tgt = kIn;
-      if (CAPB.orbArrows) CAPB.orbArrows.forEach((L, k) => L.set(lit ? (REDUCED || Math.floor(t * 4) % 3 === 2 - k ? 1 : 0.35) : 0.08));      // (r5: the chevrons into the hole chase while it is open)
+      if (CAPB.orbArrows) CAPB.orbArrows.forEach((L, k) => L.set(want ? (REDUCED || Math.floor(t * 4) % 3 === 2 - k ? 1 : 0.35) : 0.08));      // (r5: the chevrons into the hole chase while it is open; VP26: only while the exam's ride is the next shot, else the ride does not win and the way up is the EVA ramp's arrow)
       const openIn = lit || (on && w.rs_ < RO.shelfS) ? 1 : 0, openOut = (on && w.rs_ >= RO.holdS - 1 && (w.kickHold >= 0 || w.kickDone)) || (w.rail < 0 && w.fromRail === RO.id && w.t - (w.relT || 0) < 0.6) ? 1 : 0;
       for (const [I, o] of [[CAPB.irisIn, openIn], [CAPB.irisOut, openOut]]) { I.cur = step(I.cur, o, 0.25, 0.4); const dn = Math.min(1, I.cur / 0.3), sw = clamp((I.cur - 0.15) / 0.85, 0, 1); I.blades.forEach((b) => { b.position.y = -3.2 * dn; b.rotation.y = Math.PI / 2 * sw; }); I.glow.material.opacity = (I === CAPB.irisIn ? 0.35 * kIn : 0.45 * I.cur); }
       const held = on && w.kickHold >= 0; CAPB.kick.cur = step(CAPB.kick.cur, held ? 1 : 0, 0.05, 0.3); CAPB.kick.mat.emissiveIntensity = 0.15 + 1.6 * CAPB.kick.cur;
@@ -10420,6 +10438,7 @@ function* createGen(o, CS) {
     const G = {};
     const STRIPS = [], ARCS = [];
     const b0 = build({ add, label, G, STRIPS, CRM, ARCS }), upd = b0 && typeof b0.next === 'function' ? yield* b0 : b0;      // (the fuel tanks' yields: load item 4)
+    if (CUE_WHITE) for (const o of list) if (o.shape === 'arrow' && /shot$/.test(o.key || '') && !o.bonus) { o.col = o.lit = CUE_WCOL; o.c.set(CUE_WCOL); }      // (VP26: CUE_WHITE)
     // (2026-12-10, the review of fix-notes: which cue arrows light DEEP, CUE_DEEP below; ?cuedeep=0: none, every arrow lit light)
     // (an arrow drawn on glass (TNKB.glassIns) shows its colour exactly, unlit by the room: deeper still, DEEP_GLASS)
     if (CUE_DEEP_ON && CUE_DEEP[room]) for (const o of list) if ((o.shape === 'arrow' || o.shape === 'chev') && CUE_DEEP[room](o, o.y - GY0)) { o.deep = deepOf(o.col, room); if (o.glass) o.deepGlass = deepOf(o.col, room, DEEP_GLASS[room] || undefined); }
@@ -10441,7 +10460,7 @@ function* createGen(o, CS) {
     // its rim) is laid on the floor at CUE_REST of its strength while it is dark, so the floor's art shows through it and it
     // reads as a faint insert in that art; from a third lit it is printed in full, so a lit arrow is exactly as before. The
     // weight is the state texture's alpha (every other insert 255, as always). ?cuerest=1: the old dark print.
-    const CUE_REST = QV('cuerest', 0.28), isCue = (o) => o.shape === 'arrow' || o.shape === 'chev';
+    const CUE_SEAT = QV('cueseat', 1) !== 0, CUE_REST = QV('cuerest', 0.28), isCue = (o) => o.shape === 'arrow' || o.shape === 'chev';
     const rgb = (hex, m) => { const c = new Color(hex); c.convertLinearToSRGB(); return 'rgb(' + Math.round(clamp(c.r * m, 0, 1) * 255) + ',' + Math.round(clamp(c.g * m, 0, 1) * 255) + ',' + Math.round(clamp(c.b * m, 0, 1) * 255) + ')'; };
     function shapePath(g, o, grow) {
       const d = grow || 0;
@@ -10532,6 +10551,9 @@ function* createGen(o, CS) {
         // (pass D3, opt-in `lens`, room 7's insert groups only: the lens sits in a recess, a dark ring made of value, no line)
         if (o.lens) { const rc = gU.createRadialGradient(0, 0, o.r * 0.9, 0, 0, o.r + 3.6); rc.addColorStop(0, 'rgba(2,4,14,0.7)'); rc.addColorStop(0.45, 'rgba(2,4,14,0.45)'); rc.addColorStop(1, 'rgba(2,4,14,0)'); gU.fillStyle = rc; gU.beginPath(); gU.arc(0, 0, o.r + 3.6, 0, Math.PI * 2); gU.fill(); }
         gU.save(); gU.shadowColor = 'rgba(0,0,0,0.55)'; gU.shadowBlur = 2.4 * k; gU.fillStyle = 'rgba(0,0,0,0.38)'; shapePath(gU, o, 0.8); gU.fill(o.shape === 'ring' ? 'evenodd' : 'nonzero'); gU.restore();
+        // (VP26, CUE_SEAT: a cue arrow sits in a dark seat of its own shape, 3.4 bigger all round, soft-edged: lit white, it stands
+        // out of the gym's wood and the tank's pale water as on the dark floors; dark, it still reads as an arrow)
+        if (CUE_SEAT && o.shape === 'arrow' && !o.glass) { gU.save(); gU.shadowColor = 'rgba(3,5,14,0.8)'; gU.shadowBlur = 3 * k; gU.fillStyle = 'rgba(6,9,20,0.88)'; shapePath(gU, o, 3.4); gU.fill(); gU.restore(); }
         // unlit still shows its colour, as a real insert does (0.36 of its brightest channel keeps a cream name at 6.4:1 or better)
         const pale = Math.max(...['r', 'g', 'b'].map((q) => new Color(o.col).convertLinearToSRGB()[q])), m = o.lane ? Math.min(0.62, 0.5 / pale) : Math.min(0.5, 0.36 / pale);   // (in a dark lane, brighter glass: unlit, it still reads as a chevron)
         const g2 = gU.createLinearGradient(-R2, -R2, R2, R2);
@@ -10716,7 +10738,10 @@ function* createGen(o, CS) {
   // (below); over dark floors (the hall's screens, the engines, the tanks' machinery) an arrow stays light. Lit, every cue
   // arrow now measures 3.1:1 or more and at least 1.5 times its dark print, but the capsule's canister's (2.8, below); before,
   // 22 of 49 did not. The pool's own four lamps light deep too (buildPool's arrow3), and the arrows on glass (TNKB.glass).
-  const CUE_DEEP_ON = QV('cuedeep', 1) !== 0;
+  // (VP26 2026-12-21, the owner: the arrows "need to light up". A deep arrow inks darker as it lights and gives no light, and
+  // read as not lit at all. Off by default now: every cue arrow lights; on a light floor its own dark seat, printed under it
+  // (CUE_SEAT, in paint), is what it stands out against. ?cuedeep=1: the deep arrows again)
+  const CUE_DEEP_ON = QV('cuedeep', 0) !== 0;
   const CUE_DEEP = {
     0: () => true,                                                   // the gym: its whole floor is the light wood
     2: (o) => o.key === 'loop shot' || o.key === 'flag shot',        // the hall: these two stand on its light floor (0.25, 0.26)
@@ -10753,6 +10778,27 @@ function* createGen(o, CS) {
   // `want` is what the rules ask of a cue (1 lit, 0 dark), its blink apart: the harness's measures read it.
   const CUE_ON = QV('blinkon', 0.35), CUE_OFF = QV('blinkoff', 0.35);
   const cueBlink = () => (REDUCED ? 1 : (clock % (CUE_ON + CUE_OFF)) < CUE_ON ? 1 : 0);
+  // (VP26 2026-12-21) a small arrow lamp standing on a raised floor (a deck, where the floor's printed inserts cannot go): the
+  // tank's own (arrow3) for any room. Dark glass in a dark seat of its shape at rest; lit, white, a soft glow round it. Its tip
+  // and heading (degrees) in room x and world y; h its floor's height. set(v): 0.35 dark, 1 lit
+  const arrowLamp3 = (x, y, hd, h, L = 18, W = 7, st = 2.8) => {
+    const a = hd * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+    const shape = (Ln, Wn, sn, o2) => [[0, 0], [-Ln * 0.5, Wn], [-Ln * 0.5, sn], [-Ln, sn], [-Ln, -sn], [-Ln * 0.5, -sn], [-Ln * 0.5, -Wn]].map(([u, v]) => [x + (u + o2) * ca - v * sa, y + (u + o2) * sa + v * ca]);
+    const gs = new GB(); prism(gs, shape(L + 4.8, W + 2.6, st + 2.4, 2.4), h - 0.02, h - 0.02, { sides: false });
+    const seat = new Mesh(gs.geo(), new MeshBasicMaterial({ color: 0x0A1428, transparent: true, opacity: 0.34, toneMapped: false, side: DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); seat.renderOrder = 3; scene.add(seat);
+    const g = new GB(); prism(g, shape(L, W, st, 0), h, h, { sides: false });
+    const mat = new MeshBasicMaterial({ color: 0xFFFFFF, toneMapped: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+    const m = new Mesh(g.geo(), mat); m.renderOrder = 4; scene.add(m);
+    const qx = x - ca * L * 0.45, qy = y - sa * L * 0.45;
+    const glow = new Mesh(flat(new PlaneGeometry(36, 36)), glowMat('#FFF3D6', 0)); glow.position.set(WX(qx), h + 0.6, WZ(qy)); glow.renderOrder = 8; scene.add(glow); inv('lamp', qx, qy, 'deck arrow lamp');
+    const o = { x: qx, y: qy, want: 0, set(v) { seat.material.opacity = v > 0.35 ? 0.86 : 0.34; mat.color.setRGB(1, 0.95, 0.84).multiplyScalar(v > 0.35 ? 0.14 + 0.95 * v : 0.22); glow.material.opacity = 0.55 * Math.max(0, v - 0.4) / 0.6; } };
+    o.set(0.35); return o; };
+  const deckOn = (o, v) => { o.want = v ? 1 : 0; o.set(v ? Math.max(0.35, cueBlink()) : 0.35); };
+  // (VP26 2026-12-21, the owner: the small arrows, every target, lit on its turn, white and blinking ("the text on the game is
+  // not readable even on a 29" screen"). Every next-shot arrow (an arrow whose key ends 'shot') is a white insert: dark glass at
+  // rest, white light blinking on its turn (makeINS); a route's own lit colour is not used. A bonus shot's (o.bonus) keeps its
+  // colour, so white is only ever the next target. ?cuewhite=0: each in its drill's colour again)
+  const CUE_WHITE = QV('cuewhite', 1) !== 0, CUE_WCOL = '#F4F8FF';
   const cueLamp = (x, y, ang, col, key, tg) => ({ shape: 'arrow', x, y, ang, len: CUE_LEN, w: CUE_W, col, light: 30, key, tg });
   // the cue's breath: 1 at its peak, `lo` of the way down at its trough (0.72 + 0.28 cos: 0.44 to 1), 0.8 a second; steady under
   // reduced motion
@@ -10807,14 +10853,23 @@ function* createGen(o, CS) {
         // flips (fixes/audit/gymroutes.js, tools/vpinball/ascent-routes.js's method): all from the right flipper, under the
         // ramp's high end and in from the left; its arrow 6 short of where the ball's middle is 30 from striking, in the teal gap
         // between the ramp's rail and the near dumbbell, pointing at it: anywhere further back the ramp stands over it)
-        G.repRoute = fitRoute(add, [[298, 369], [273, 375], [254, 394], [233, 417], [212, 441], [193, 465]], y0, [24], DRILL.amber, 'reps shot', true, occ, [0, 0]); }
+        G.repRoute = fitRoute(add, [[298, 369], [273, 375], [254, 394], [233, 417], [212, 441], [193, 465]], y0, [24], DRILL.amber, 'reps shot', true, occ, [0, 0]);
+        // (VP26 2026-12-21, the owner: "each target has to be lit up with an arrow when it is its turn to be hit". The plates, the
+        // vault bank and the pennants had only their own lamps. The vault bank's is the re-division's traced line (traced again in
+        // this gym, the same: scratch cue/trace.js); the rack's stands square in front of the plates (its line off the flippers runs
+        // through the vault bank); the pennants' is traced in this gym, the right flipper's, the ball curling in from the right)
+        for (const q of SIM.SAUCERS) if (q.room === 0) occ.push({ c: [q.x, q.y - y0, 24] });      // (the canister's cup and the holes stand in the floor: an arrow under a ring is hidden; for these three only, the others stay where they were)
+        G.vaultRoute = fitRoute(add, GR.vault, y0, [40], DRILL.white, 'vault shot', true, occ, [-10, 60]);
+        G.plateRoute = fitRoute(add, [[339, 476], [305, 570]], y0, [44], DRILL.white, 'plate shot', true, occ, [-10, 60]);
+        G.penRoute = fitRoute(add, [[146, 634], [153, 633], [164, 625], [174, 630], [185, 643], [197, 660], [209, 676]], y0, [40], DRILL.white, 'pennant shot', true, occ, [-10, 40]); }
       return (w, set, t, g) => { const v = saveLamp(g.gymSaveUntil, g.gymSaveArm, w.room === 0, w.room === 0 && w.phase === 'held', t); set(G.foot, Math.max(0, v));
         if (!CUE1) return;
         const part = gymPart(w), live = liveIn(w, 0);
         if (part === 'up') { if (SIM.gateOpen(w)) chaseSet(G, set, live); else for (const o of G.neck) { o.want = 0; set(o, 0.55); } } else for (const o of G.neck) { o.want = 0; set(o, 0); }
         routeSet(set, G.trackRoute, part === 'start' || part === 'lap');
         routeSet(set, G.repRoute, part === 'rep');
-        routeSet(set, G.canChev, part === 'can'); }; }
+        routeSet(set, G.canChev, part === 'can');
+        routeSet(set, G.plateRoute, part === 'plate'); routeSet(set, G.vaultRoute, part === 'vault'); routeSet(set, G.penRoute, part === 'pennant'); }; }
     const DIV = !!(GPm && GPm.div), y0 = SIM.ROOMS[0].y0, Y = (ly) => y0 + ly, GR = DIV ? GYM_ROUTES_DIV : GYM_ROUTES;
     // (gym-div: footprints, as the other rooms place theirs: what stands on the floor first, then every insert and label as it
     // is placed, and each route's chevrons slid along it clear of all of it)
@@ -10942,7 +10997,7 @@ function* createGen(o, CS) {
     R.forEach((o, i) => { const m = mod ? mod(o) : null; if (m === false) return;
       const cue = n === 1 && CUE1, v = !next ? 0 : cue ? cueBlink() : s < 0 || i === s ? 1 : i === s - 1 ? 0.7 : 0.4;
       if (cue) o.want = next ? 1 : 0;
-      set(o, v * (m ? m[0] : 1), m ? m[1] : null); }); };
+      set(o, v * (m ? m[0] : 1), m && !(cue && CUE_WHITE) ? m[1] : null); }); };
   // a canister's ring (lit when it will take the ball) and six lamps that fill while it rests
   // (a0: where its six rest lamps start round it, degrees; lab: where OXYGEN is printed, from its centre. The engines' sits on
   // the left wall, so its lamps go round its room side and its name above it)
@@ -11131,7 +11186,10 @@ function* createGen(o, CS) {
       // (rebuild-pool) the next shot's arrow lamp, lit; the others dark glass (0.35)
       // (2026-12-09: lit, it blinks as every cue arrow does, cueBlink; off, its dark glass)
       if (RB && TANKB.arrows) { const A2 = TANKB.arrows, on = (k, v) => { A2[k].want = v ? 1 : 0; A2[k].set(v ? Math.max(0.35, cueBlink()) : 0.35); };
-        on('hoist', ['start', 'hoist', 'lanes', 'gantry', 'tool', 'dive'].includes(part)); on('airlock', part === 'airlock'); on('air', part === 'booth'); on('escape', part === 'up' && live);
+        const deck = w.room === 1 && w.fl === 1;      // (VP26: up on the deck, its own part's arrow; below it, the way up to it)
+        on('hoist', ['start', 'hoist'].includes(part) || (!deck && ['lanes', 'gantry', 'tool', 'dive'].includes(part))); on('airlock', part === 'airlock'); on('air', part === 'booth' && !deck); on('escape', part === 'up' && live);
+        on('suit', part === 'suit'); on('buoys', part === 'buoys');
+        on('gantry', deck && part === 'gantry'); on('tool', deck && part === 'tool'); on('dive', deck && part === 'dive'); on('booth', deck && part === 'booth');
         if (TANKB.force) for (const k in A2) { const v = k === TANKB.force.k ? TANKB.force.v : 0; A2[k].want = v; A2[k].set(v ? v : 0.35); } }      // (harness: measure.cueForce's pool lamps)
       misBoardSet(G.board, set, w, 1, br);
       G.kick.forEach((o, s) => set(o, w.g.tkick && w.g.tkick[s] ? 1 : t - w.kickT[G.kickIdx[s]] < 0.5 ? 1 : 0.12));
@@ -11232,14 +11290,21 @@ function* createGen(o, CS) {
     G.board = FLOOR_ART[2] ? misCourt(add, 2, [300, 802], 79, [128, 52, 232, 308]) : misBoard(add, label, 2, [186, 250, 340, 396], 742, ['CENTRIFUGE', 'DOCKING', 'POWER', 'RE-ENTRY'], 218);
     G.o2 = HPm ? null : o2Ins(add, 538, 157, 43, 4);      // (the gallery's oxygen dial since 2026-12-01, HALLB)
     G.foot = add({ shape: 'pill', x: 300, y: 906, w: 34, h: 11, col: C.red, light: 30, key: 'foot' }); label('FALL', 300, 924, 5.6, 'center');
+    // (VP26 2026-12-21, the owner: "each target has to be lit up with an arrow when it is its turn to be hit". The deck's two parts,
+    // the S I M lanes and the beacons, get an arrow lamp each on the deck, lit once the ball is up there; below, the floor's arrow
+    // to the way up is the shot, as before)
+    const L4 = SIM.LANES.find((L) => L && L.room === 2 && L.fl === 1);
+    if (HPm && SIM.HP && L4) { const hd = SIM.HP.deck + 0.3, B2 = SIM.HP.beacons;
+      G.deckA = { lanes: arrowLamp3(L4.x[1], L4.y + 23, -90, hd), beacons: arrowLamp3(B2[2][0], B2[2][1] + B2[2][2] + 5, -90, hd) }; }
     return (w, set, t, g) => {
-      const open = hallOpenT(w), live = liveIn(w, 2), M = misOf(w, 2), st = misStepOf(w, 2), won = w.phase === 'won';
+      const open = hallOpenT(w), live = liveIn(w, 2), M = misOf(w, 2), st = misStepOf(w, 2), won = w.phase === 'won', up2 = w.room === 2 && w.fl === 1;
       const br = REDUCED ? 1 : 0.72 + 0.28 * Math.cos(clock * Math.PI * 2 * 0.6);
       const part = won || !M || M.menu ? '' : st ? st.part : open ? 'up' : 'start';
       if (part === 'up') chaseSet(G, set, live); else for (const o of G.neck) set(o, 0);
       G.dockR.forEach((o, j) => set(o, part === 'drogue' ? (REDUCED ? 1 : (Math.floor(clock * 2.5) % 2 === j ? 1 : 0.5)) : 0));
-      routeSet(set, G.simRoute, part === 'start' || (HPm && part === 'beacons'), HPm && part === 'beacons' ? () => [1, DRILL.amber] : null);
-      routeSet(set, G.loopRoute, part === 'loop' || part === 'spin' || part === 'lanes' || (part === 'up' && !!SIM.GUP));
+      routeSet(set, G.simRoute, part === 'start' || (HPm && part === 'beacons' && !up2), HPm && part === 'beacons' ? () => [1, DRILL.amber] : null);
+      routeSet(set, G.loopRoute, part === 'loop' || part === 'spin' || (part === 'lanes' && !up2) || (part === 'up' && !!SIM.GUP));
+      if (G.deckA) { deckOn(G.deckA.lanes, up2 && part === 'lanes' && live); deckOn(G.deckA.beacons, up2 && part === 'beacons' && live); }
       if (G.beaRoute) routeSet(set, G.beaRoute, part === 'beacons');
       routeSet(set, G.flagRoute, part === 'flag');
       G.screenR.forEach((R, k) => routeSet(set, R, part === 'screen' && M && M.red === k));
@@ -13163,6 +13228,11 @@ function* createGen(o, CS) {
     G.stars = SIM.INLANES.filter((p) => p.room === room).map((p) => add({ shape: 'star', x: p.x, y: p.y - 12, r: 9, col: CRM, light: 30, key: 'inlane' }));
     // ---- the routes last, fitted round everything above and each other ----
     G.lifeR = fitRoute(add0, CR.life, y0, [30, 60], DRILL.white, 'drill shot', true, occ, [-8, 12]);
+    // (VP26 2026-12-21, the owner: every target its own arrow, lit on its turn. The scrubbers were the life ramp's arrow, in amber:
+    // they have their own now, on the left flipper's traced line into the lowest (scratch cue/trace.js); the EVA ramp (the way up
+    // under option B: "The left ramp: up through the open gate") had none: one in front of its mouth, pointing up it)
+    G.scrubR = fitRoute(add0, [[443, 672], [436, 666], [427, 657], [413, 649], [396, 643], [376, 637], [357, 631]], y0, [36], DRILL.white, 'scrubber shot', true, occ, [-6, 40]);
+    G.evaR = SIM.EVA ? fitRoute(add0, [[SIM.EVA.X[0] + 3, SIM.EVA.Y[0] - y0 + 30], [SIM.EVA.X[0] + 6, SIM.EVA.Y[0] - y0 + 60]], y0, [34], DRILL.white, 'eva shot', true, occ, [-6, 30]) : [];
     // (since the window's exit (2026-12-05) its iris, lamps and chevrons stand at the radio route's head: its chevrons slide back along
     // the measured route, as the stars' do, to the open floor under the exit's chevrons. Without the room they found no place and
     // fell back to their first one, a chevron under an exit lamp)
@@ -13173,7 +13243,10 @@ function* createGen(o, CS) {
     // (VP25 r8, the owner's note 2 on r8: "keep them clean off the turbine". Under option B the stars stand on the window's top arc
     // (r5, note 9) and these routes are the old stars' (they pointed into the window, where they no longer are): no arrows; each
     // star's own drum is the cue, brighter and breathing when the mission wants it (the star trackers, below))
-    G.starR = SIM.CPB && SIM.CPB.lanes ? [[], [], []] : [0, 1, 2].map((k) => fitRoute(add0, CR['star' + k + (k === 2 ? 'U' : '')], y0, [30, 62, 94], DRILL.red, 'drill shot', true, occ, [-24, 110]));
+    // (VP26 2026-12-21, the owner: every target its own arrow, lit on its turn. Under option B each star gets a short one again, on
+    // the glass just under its drum, pointing out at it from the window's middle, kept off the turbine (r8's note): 20 long, not 26)
+    G.starR = SIM.CPB && SIM.CPB.lanes ? CP.stars.map(([sx, sy]) => { const [wx, wy] = CP.window, d = Math.hypot(sx - wx, sy - wy), ux = (sx - wx) / d, uy = (sy - wy) / d, back = CP.starR + 2 + 10;
+      return [add0({ shape: 'arrow', x: sx - ux * back, y: Y(sy - uy * back), ang: Math.atan2(uy, ux), len: 20, w: 15, col: DRILL.white, light: 26, key: 'star shot', tg: [sx, Y(sy)] })]; }) : [0, 1, 2].map((k) => fitRoute(add0, CR['star' + k + (k === 2 ? 'U' : '')], y0, [30, 62, 94], DRILL.red, 'drill shot', true, occ, [-24, 110]));
     // (2026-12-10, the review of fix-notes, the cue contrast check: with one arrow a route, each star's arrow stands inside the
     // ring, over the window, where the floor is cut away for the well under its glass: printed on the floor it was not there at
     // all (1.4 to 1.5:1, lit or dark; only its light showed, round the left star). Their routes run inside the ring their whole
@@ -13185,14 +13258,16 @@ function* createGen(o, CS) {
     // past the cup, and its line missed it by a ball and more. It stays where it is, on the shot; it points at the cup)
     if (CUE1 && G.canR.length === 1) { const cs = SIM.SAUCERS.find((q) => q.room === room && q.kind === 'can'), o = G.canR[0]; if (cs) o.ang = Math.atan2(cs.y - o.y, cs.x - o.x); }
     // (MODEL B: THE DOCKING RAMP's route, violet, lit while what the D O C K lanes give is worth having; its name beside it)
-    if (SIM.DOCKR || SIM.DPORT >= 0) { if (!RBk) label('DOCK', 186, Y(716), 5.6, 'center'); G.drampR = fitRoute(add0, CR.dramp, y0, [30, 62, 94], DRILL.violet, 'drill shot', true, occ, [-8, 90]); }
+    if (SIM.DOCKR || SIM.DPORT >= 0) { if (!RBk) label('DOCK', 186, Y(716), 5.6, 'center'); G.drampR = fitRoute(add0, CR.dramp, y0, [30, 62, 94], DRILL.violet, 'drill shot', true, occ, [-8, 90]); G.drampR.forEach((o) => { o.bonus = true; }); }      // (VP26: a bonus, never white: CUE_WHITE)
     return (w, set, t, g) => {
       const open = SIM.rocketOpen(w, 2), live = w.room === room && (w.phase === 'play' || w.phase === 'held' || w.phase === 'drain'), M = misOf(w, room), st = misStepOf(w, room), won = w.phase === 'won', C5 = g.C, E = g.E;
       const br = REDUCED ? 1 : 0.55 + 0.45 * Math.cos(clock * Math.PI * 2 * 0.8);
       // the next shot: the menu's choice (the board), the step running, the way up once go, else the start shot
       const part = won || !M || M.menu ? '' : st ? st.part : open ? 'up' : 'start';
       if (part === 'up') chaseSet(G, set, live); else for (const o of G.neck) set(o, 0);
-      routeSet(set, G.lifeR, part === 'start' || part === 'life' || part === 'fan', part === 'fan' ? () => [1, '#FFB21E'] : null);
+      routeSet(set, G.lifeR, part === 'start' || part === 'life');
+      routeSet(set, G.scrubR, part === 'fan');
+      routeSet(set, G.evaR, part === 'up' && !st);      // (the exam's own 'up' is the orbit: its chevrons, CAPB.orbArrows)
       routeSet(set, G.radioR, part === 'radio');
       routeSet(set, G.canR, part === 'can');
       if (G.drampR) routeSet(set, G.drampR, live && !won && SIM.dockLit(w));
