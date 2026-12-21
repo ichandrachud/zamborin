@@ -7983,7 +7983,7 @@ function* createGen(o, CS) {
     const fpr2 = (sideMat, topMat, poly, y0, y1, bev, opts) => { const g = new GB(), sg = new GB(); filletPrism(g, poly, y0, y1, bev, Object.assign({ sideGB: sg }, opts || {})); lput(topMat, g.geo()); lput(sideMat, sg.geo()); };
     const deckSh = capDeckSh;
     // (the capsule rebuild, pass 2: the drawing's tops, baked from its scene: their versions)
-    const CAP_ART = { hull: '49cba11b', deck: 'a693a3a5', slings: '95a046f7', hullB: 'r6a' };
+    const CAP_ART = { hull: '49cba11b', deck: 'a693a3a5', slings: '95a046f7', hullB: 'r8a' };
     // a segment thickened to hw either side, its ends round
     const thick = (a, b, hw) => { const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, nx = -uy, ny = ux, out = [];
       for (let k = 0; k <= 8; k++) { const t = -Math.PI / 2 + k * Math.PI / 8; out.push([b[0] + (ux * Math.cos(t) + nx * Math.sin(t)) * hw, b[1] + (uy * Math.cos(t) + ny * Math.sin(t)) * hw]); }
@@ -9218,7 +9218,7 @@ function* createGen(o, CS) {
     // (Stage B3a) the hull's walls the ball touches that play.js does not draw (hullWalls, draw:false), as it lays them: the
     // left arm's guide, the EVA lip, the glove's post rail (back to the post), the rail on the glove's pivot side
     // (round 4: the left arm's guide, the EVA lip, the two lanes' inner rails; the glove's stop is the airlock's housing, drawn whole)
-    CAPB.hullRails = (B) => [[[96, 296], [169, 262]], [[40, 284], [48, 296]], B.rLane, B.lLane];
+    CAPB.hullRails = (B) => [[[96, 296], [169, 262]], [[40, 284], [48, 296]], B.rLane, B.lLane].filter(Boolean);
     // (r5, the owner's note 8: no wall at the join) THE CURVE DOWN AT THE JOIN: the deck stays flat at 80 wherever the ball plays
     // on it (to local 16, past the ceiling's reach); above that it curves down to room 7's floor by local -26, under room 7's
     // house plates' feet (play.js FOOT7, eased up for this), the hull's picture ending on it in a soft wave. The gate lane's ride
@@ -9474,7 +9474,7 @@ function* createGen(o, CS) {
         const handrail = (P, r, put, mat) => { const Q = []; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3)); for (let k = i > 1 ? 1 : 0; k <= n; k++) Q.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }
           const g2 = new GB(); tube3(g2, Q.map(([x, y]) => [x, F5(y), zS(x, y) + 6.5]), r, 16, { dome: true }); (put || lput)(mat || redM, g2.geo());
           let acc = 1e9; Q.forEach((q, i) => { if (i) acc += Math.hypot(q[0] - Q[i - 1][0], q[1] - Q[i - 1][1]); if (acc >= 38 || i === Q.length - 1) { acc = 0; const c = new CylinderGeometry(1.3, 1.8, 6.5, 12); c.translate(WX(q[0]), zS(q[0], q[1]) + 3.25, WZ(F5(q[1]))); (put || lput)(chromeM, c); } }); };
-        for (const [a, b] of CAPB.hullRails(B)) handrail([a, b], 2.6, null, a === B.rLane[0] ? B1R.perfLip : null);      // (r7: the right lane's rail lies on the life support ramp's sheet: its steel)
+        for (const [a, b] of CAPB.hullRails(B)) handrail([a, b], 2.6, null, B.rLane && a === B.rLane[0] ? B1R.perfLip : null);      // (r7: the right lane's rail lies on the life support ramp's sheet: its steel. r8: no right lane rail)
         // THE E V A LANES: guides on chrome posts, a cyan lamp a lane; the thrusters' value beside them
         for (const gx of L5.guides) { const g2 = new GB(); tube3(g2, [[gx, F5(L5.g0), 83.4], [gx, F5(L5.g1), 83.4]], 3.2, 20, { dome: true }); lput(chromeM, g2.geo());
           for (const gy of [L5.g0, L5.g1]) { const pc = new CylinderGeometry(4.4, 5, 8, 20); pc.translate(WX(gx), 84, WZ(F5(gy))); lput(chromeM, pc); const cap = new SphereGeometry(4.4, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2); cap.translate(WX(gx), 88, WZ(F5(gy))); lput(chromeM, cap); } }

@@ -2000,9 +2000,14 @@ if (S.CAPB) {
     ok(r && back && w.fl === 1 && w.x > (C.deckF ? 110 : 200) && !w.g.gate7 && top > 25, 'the gate from the hull, shut: a ball up its lane is turned back onto the deck going right along the collar (floor ' + w.fl + ', x ' + w.x.toFixed(0) + ' after 0.6 s, top ' + top.toFixed(0) + ')'); }
   // (round 4, the deck shot map) the glove's loop: the ball out of the airlock rests on the glove (its cradle, the housing its
   // stop); a flip from there goes up the right lane and round the docking collar, a lap, and the jets score more
-  if (C.deckF) { const w = atB(C.airOut[0], C.airOut[1], C.airKick[0], C.airKick[1], 1); S.setKeys(w, false, true); run(w, 2); const cr = w.onFlip && w.fl === 1 && Math.hypot(w.vx, w.vy) < 20;      // (r5) THE DECK FLIPPER: out of the hold, held, the ball rests on it; let go and flipped 0.2 s later it goes up into the dish
-    S.setKeys(w, false, false); run(w, 0.2); S.setKeys(w, false, true); let dish = false; run(w, 0.8, (q) => { dish = dish || (q.stats.E.dish || 0) > 0; return dish; }); S.setKeys(w, false, false);
-    ok(cr && dish, 'the deck flipper: out of the hold the ball rests on it held (' + cr + '); let go and flipped 0.2 s later it hits the dish (' + dish + ')'); }
+  // (VP25 r8: held 3.5 s, it was 2, and the flip timed over a window, it was one time, 0.2 s. The ball rocks along the held bat,
+  // stop to slope, and settles by 3 s: at 2 s whether it was under 20 was the rocking's phase (r7 passed at 8, r8 failed at 11).
+  // From a settled hold no one let-go time hits the dish on both: r7 0.25-0.35 s and 0.5, r8 0.45-0.6 (it rests on the life
+  // ramp's lip at 509, 257; r7 on the rail at 504, 257). The table's property is that a timed flip from the hold hits it.)
+  if (C.deckF) { const hold = () => { const w = atB(C.airOut[0], C.airOut[1], C.airKick[0], C.airKick[1], 1); S.setKeys(w, false, true); run(w, 3.5); return w; };      // (r5) THE DECK FLIPPER: out of the hold, held, the ball rests on it; let go and flipped as it rolls down the bat it goes up into the dish
+    const w0 = hold(), cr = w0.onFlip && w0.fl === 1 && Math.hypot(w0.vx, w0.vy) < 20, hits = [];
+    for (let k = 0; k <= 14; k++) { const w = hold(); S.setKeys(w, false, false); run(w, k * 0.05); S.setKeys(w, false, true); let dish = false; run(w, 0.8, (q) => { dish = dish || (q.stats.E.dish || 0) > 0; return dish; }); S.setKeys(w, false, false); if (dish) hits.push((k * 0.05).toFixed(2)); }
+    ok(cr && hits.length > 0, 'the deck flipper: out of the hold the ball rests on it held (' + cr + ', at ' + w0.x.toFixed(0) + ', ' + (w0.y - y5).toFixed(0) + '); let go and flipped as it rolls, it hits the dish (let go ' + (hits.join(', ') || 'never') + ' s of 0-0.7)'); }
   else { const w = atB(C.airOut[0], C.airOut[1], C.airKick[0], C.airKick[1], 1); run(w, 2); const cr = w.onFlip && w.fl === 1 && Math.hypot(w.vx, w.vy) < 20;
     S.setKeys(w, true, false); run(w, 0.25); S.setKeys(w, false, false); let top = 1e9; run(w, 2, (q) => { top = Math.min(top, q.y - y5); return !!w.stats.E.laps; });
     ok(cr && w.stats.E.laps === 1 && w.g.C.thrLv === 1 && top < 70, 'the glove\'s loop: out of the airlock the ball rests on the glove (' + cr + '); a flip sends it round the docking collar (top ' + top.toFixed(0) + '), a lap: the jets ' + [1, 2, 3, 5][w.g.C.thrLv || 0] + 'x'); }

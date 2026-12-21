@@ -1587,7 +1587,7 @@ const SIM = (function () {
            // (round 4: up to the flat deck's 80, its rise easing 0.63 -> 0.1)      // (Stage A3b: at the hull's 60 by its foot, y 336, then flush on it)
       // the life support ride into the airlock: from the couch's mouth (CP.life) up the right, into the airlock's tube (A0 to
       // A1, as drawn) and out onto the hull's right end; the airlock holds it there (`hold` s) and puts it onto the glove
-      life: [[410, 600, 0], [427, 576, 18.5], [452, 546, 44], [473, 515, 69], [487, 486, 80], [499, 452, 80], [510, 416, 80], [521, 382, 80], [532, 350, 80], [540, 316, 80], [543, 282, 80], [543, 252, 80], [539, 228, 80], [529, 213, 80], [516, 206, 80]],      // (r5, the owner's note 2: on up the right wall as a lane on the deck, its end turned left into the deck's top right, the hold there)      // (round 4: its top into the airlock's housing in the right wall, clear of the glove's tip)
+      life: [[410, 600, 0], [418.5, 587.7, 9.7], [427.1, 575.4, 19.5], [435.6, 563, 29.5], [444, 550.7, 39.6], [452.5, 538.3, 49.8], [460.7, 525.8, 60.1], [468.8, 513.2, 69.7], [476.7, 500.4, 75], [484.2, 487.4, 80], [491.3, 474.2, 80], [497.9, 460.8, 80], [503.9, 447.1, 80], [509.3, 433.1, 80], [514.1, 418.9, 80], [518.2, 404.5, 80], [521.8, 390, 80], [525.1, 375.4, 80], [528.1, 360.7, 80], [530.9, 346, 80], [533.6, 331.2, 80], [536.1, 316.5, 80], [538.5, 301.7, 80], [540.4, 286.8, 80], [541.6, 271.9, 80], [541.7, 256.9, 80], [540, 242, 80], [535.7, 227.7, 80], [527.8, 215, 80], [516, 206, 80]],      // (VP25 r8, the owner's note 3: one smooth curve. The old 15 points wobbled (its heading 35, 41, 30, 17, 20, 13, 0, -62: straights and small bends); these lie on one curve that only turns left, its curvature smooth and never zero, easing in from the mouth, gentlest (0.035 a unit) up the right side and tightening into the airlock; the mouth's heading and the end kept, 541.8 the furthest right, 28.5 clear of the deck flipper's pivot, and over the cabin within 6 of the old path, whose outer faces are walls on the floor there)      // (r5, the owner's note 2: on up the right wall as a lane on the deck, its end turned left into the deck's top right, the hold there)      // (round 4: its top into the airlock's housing in the right wall, clear of the glove's tip)
       // (Stage A3) ONE gentle curve (its heading easing from 35 to 6 degrees right of up, never back): up the cabin's right side, at
       // the hull's height (80) by the right arm's foot (y 488), then on along the hull's surface to the airlock (airOut), sunk in it
       airOut: [512, 208], holdS: 1.0, airKick: [-70, 40],      // (r5: the hold an open cup on the deck at the lane's end; its kick drops the ball onto the deck flipper's bat)
@@ -1613,7 +1613,7 @@ const SIM = (function () {
      
       // THE DOCKING COLLAR: the deck's far edge, one superellipse arch (centre c, half-width a, height b, power p) from the left
       // wall to the right; the loop rides its inner face. The right lane's inner rail. The lap line at the apex.
-      collar: null, rLane: [[522, 330], [522, 240]], lLane: [[100, 250], [100, 118]], apex: null,      // (r5, note 8: no collar. rLane the life lane's inner rail, from the flipper's pivot up; lLane the gate lane's)
+      collar: null, rLane: null, lifeLip: [240, 300], lLane: [[100, 250], [100, 118]], apex: null,      // (r5, note 8: no collar. lLane the gate lane's inner rail. VP25 r8, the owner's note 2: no rLane, the rail from the deck flipper's pivot up beside the life lane)
       lanes: { xs: [260, 300, 340], y: 48, guides: [240, 280, 320, 360], g0: 30, g1: 68 },      // (r5: THE E V A LANES under room 7's drain, the tank's A I R lanes' measures)
      
       suit: 20 };
@@ -3711,7 +3711,13 @@ const SIM = (function () {
     // THE DOCKING COLLAR: the deck's far edge, the loop's outer wall, wall to wall
     if (B.arch) wall(PS(B.arch), { fl: 1, draw: false, kind: 'collar', rad: 3 });
     // the right lane's inner rail, its ends round
-    wall(PS(B.rLane), { fl: 1, draw: false, kind: 'hullRim', rad: 3 }); for (const q of B.rLane) post(q[0], C5(q[1]), 4, false, 1);
+    if (B.rLane) { wall(PS(B.rLane), { fl: 1, draw: false, kind: 'hullRim', rad: 3 }); for (const q of B.rLane) post(q[0], C5(q[1]), 4, false, 1); }
+    // (VP25 r8, the owner's note 2: the rail is gone. It was the stop a ball on the held deck flipper rolls down against; the life
+    // ramp's own left lip runs beside the pivot where it stood, so that lip is the wall now, y lifeLip[0] to [1], its face on the
+    // lip's drawn outer face: render3d draws the ramp min(23, 556.5 - x) wide each side of its line there, the lip 1.5 out)
+    if (B.lifeLip) { const P = []; for (let i = 1; i < LIFE.n - 1; i++) { const ly = LIFE.Y[i] - ROOMS[5].y0; if (ly < B.lifeLip[0] || ly > B.lifeLip[1]) continue;
+      const tx = LIFE.X[i + 1] - LIFE.X[i - 1], ty = LIFE.Y[i + 1] - LIFE.Y[i - 1], l = Math.hypot(tx, ty), o = Math.min(23, 556.5 - LIFE.X[i]) + 1.5; P.push([LIFE.X[i] + ty / l * o, ly - tx / l * o]); }
+      B.lipLine = P; wall(PS(P), { fl: 1, draw: false, kind: 'hullRim', rad: 1.5 }); }
     // the left lane's inner rail: the lane down the left wall to the EVA ramp's top, apart from the jets and the gap
     wall(PS(B.lLane), { fl: 1, draw: false, kind: 'hullRim', rad: 3 }); for (const q of B.lLane) post(q[0], C5(q[1]), 4, false, 1);
   }
