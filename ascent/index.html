@@ -78,6 +78,8 @@
     body.focus-mode.mode-desktop .side-controls { position: fixed; top: 24px; left: 24px; z-index: 200; display: flex; flex-direction: column; gap: 12px; }
     body.focus-mode .side-controls .focus-btn { position: static; top: auto; right: auto; }
     .side-controls canvas { width: 32px; height: 32px; display: block; pointer-events: none; }
+    /* Abandon ball (VP26): a ZAM_UI pill (h 40, 700 15px, padX 36) in its round siblings' own fill and border */
+    body.focus-mode .side-controls .side-pill { width: auto; height: 40px; padding: 0 18px; border-radius: 20px; align-self: flex-start; font: 700 15px/1 Inter, sans-serif; white-space: nowrap; }
   </style>
 </head>
 <body class="game-content-page">
@@ -282,6 +284,7 @@
         <button class="focus-btn" type="button" data-id="sound" aria-label="Turn sound on"><canvas width="32" height="32" aria-hidden="true"></canvas></button>
         <button class="focus-btn" type="button" data-id="restart" aria-label="Restart"><canvas width="32" height="32" aria-hidden="true"></canvas></button>
         <button class="focus-btn" type="button" data-id="rules" aria-label="Rules"><canvas width="32" height="32" aria-hidden="true"></canvas></button>
+        <button class="focus-btn side-pill" type="button" data-id="abandon" style="display:none">Abandon ball</button>
       </div>
       <aside class="sidebar">
         <div class="ad-slot ad-medrec" aria-label="Advertisement">
@@ -346,7 +349,7 @@
   <script src="../shared/embed.js?v=1"></script>
   <script defer src="../shared/ads.js?v=2"></script>
   <script src="./sounds.js?v=9"></script>
-  <script src="./play.js?v=141"></script>
+  <script src="./play.js?v=142"></script>
   <!-- The world in 3D. Until it arrives play.js draws only the backdrop; a flat world only if this fails, WebGL is missing, or ?flat=1. -->
   <script type="module" src="./render3d.js?v=213"></script>
   <script>

@@ -629,6 +629,21 @@ if (DIV) { // (gym-div) Circuit's vault counts only from the flippers: no one fl
   const w = opened(at(300, 1960, 0, 200)); w.room = 1; w.t += 5; run(w, 1.5, (q) => q.room === 0 && q.y > 2100);
   const w2 = opened(at(300, 2985, 0, 300)); w2.t += 5; run(w2, 0.3); for (let i = 0; i < K.HZ * 2; i++) S.stepOnce(w2);
   ok(w.room === 0 && S.gateOpen(w) && w2.phase === 'ready' && S.gateOpen(w2), 'the gate stays open after a fall into the gym, and after the foot'); }
+{ // (VP26, the owner 12-22) THE CLIMB BACK: "they will always come back to the highest room from where they fell", and an
+  // Abandon ball button gives a fallen ball up. (Checked on the old newBall: the first, second, fourth and sixth fail.)
+  const foot = (w) => { w.x = w.px = 300; w.y = w.py = 2985; w.vx = 0; w.vy = 300; run(w, 0.4, (q) => q.phase !== 'play'); };
+  const settle = (w) => { for (let i = 0; i < HZ * 2; i++) S.stepOnce(w); };
+  const held = (w, r) => { const [hx, hy] = S.heldAt(r, 'L'); return w.phase === 'held' && w.room === r && Math.hypot(w.x - hx, w.y - hy) < 1; };
+  const w = opened(at(300, 1960, 0, 200)); run(w, 1.5, (q) => q.room === 0 && q.y > 2100); const fell = w.room === 0, offer = S.canAbandon(w); foot(w); settle(w);
+  ok(fell && offer && held(w, 1) && S.gateOpen(w) && w.g.balls === K.BALLS - 1, 'up in the tank, a fall into the gym and a drain: the next ball is held in the tank (' + w.phase + ', room ' + w.room + '), the gym\'s way up still open');
+  ok(w.g.climbSaveArm && w.g.climbSaveRoom === 1 && !S.canAbandon(w), 'and it gets the climb\'s save from its first flip; Abandon ball is not offered in the highest room');
+  const w2 = at(300, 960, 0, 200); run(w2, 20, (q) => q.room === 0 && q.y > 2050); foot(w2); settle(w2);
+  ok(held(w2, 2), 'up in the hall, falls to the gym and a drain: the next ball is held in the hall (' + w2.phase + ', room ' + w2.room + ')');
+  const w3 = opened(at(300, 1960, 0, 200)); run(w3, 1.5, (q) => q.room === 0 && q.y > 2100); const a3 = S.canAbandon(w3), g3 = S.abandon(w3), b3 = w3.phase === 'drain' && w3.g.balls === K.BALLS - 1; settle(w3);
+  const w4 = at(300, 1960, 0, 200); w4.g.balls = 1; run(w4, 1.5, (q) => q.room === 0 && q.y > 2100);
+  ok(a3 && g3 && b3 && held(w3, 1) && w4.room === 0 && !S.canAbandon(w4) && !S.abandon(w4) && w4.phase === 'play', 'Abandon ball after a fall into the gym: one ball lost, the next held in the tank; never on the last ball');
+  if (S.STATION && S.CAPB) { const w5 = S.create({ seed: 3 }); S.skipTo(w5, 5); S.holdBall(w5, 5); w5.phase = 'play'; w5.g.top = 6; R.loseBall(w5, 'drain'); settle(w5);
+    ok(held(w5, 6), 'the rocket: up in the station, lost in the capsule below: the next ball is held in the station (' + w5.phase + ', room ' + w5.room + ')'); } }
 { // lane change: a left flip moves the lit lanes left, a right flip right, also while the ball waits at the plunger and rides up the tube
   const w = at(300, 2400); w.g.lanes = [1, 0, 0]; S.setKeys(w, true, false); S.setKeys(w, false, false); const l1 = w.g.lanes.join('');
   const w2 = S.create({ seed: 2 }); w2.g.lanes = [0, 1, 0]; S.setKeys(w2, false, true); S.setKeys(w2, false, false); const l2 = w2.g.lanes.join('');

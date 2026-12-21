@@ -3892,7 +3892,7 @@ const SIM = (function () {
     return w;
   }
   function newGame() {
-    return { points: 0, o2: K.O2_MAX, minY: FOOT_Y, inPlay: false, lowWarned: false, standHits: [0, 0, 0, 0, 0, 0, 0, 0],
+    return { points: 0, o2: K.O2_MAX, minY: FOOT_Y, inPlay: false, top: 0, lowWarned: false, standHits: [0, 0, 0, 0, 0, 0, 0, 0],
       lanes: [0, 0, 0], laneT: -9, marks: [0, 0], jack: false, lanesD: [0, 0, 0], kickG: [1, 1], bankDone: BANKS.map(() => 0), laneSets: 0, jackSets: 0, reps: 0, repSets: 0,   // (gym-div: lanesD the deck's T O P lanes; kickG the gym's kickbacks, armed)
       lanesP: [0, 0, 0], laneTP: -9, laneSetsP: 0,
       drill: [-1, -1, -1],        // when each of the gym's drills was done (rack, pennants, reps), -1 not yet
@@ -6180,6 +6180,7 @@ const SIM = (function () {
   function trackRoom(w) {
     const g = w.g;
     if (w.y < g.minY) g.minY = w.y;
+    if (w.room > g.top) g.top = w.room;      // (VP26, 12-22: the highest room reached, where the next ball comes back; newBall)
     // a ball stays in its own machine's rooms (the rocket's drain takes a ball before it could reach the hall)
     const r = ROOMS[w.room].stage === 1 ? Math.max(3, roomOf(w.y)) : Math.max(0, Math.min(2, roomOf(w.y)));
     if (r !== w.room) {
@@ -6196,7 +6197,7 @@ const SIM = (function () {
       // (a fall from the hall lands on the tank's gantry, through its A I R lanes; every other room has one floor)
       if (CAPB && r === 5 && w.room === 6 && w.rail < 0 && LANDH >= 0) { const s = SAUCERS[LANDH]; w.hold = LANDH; w.holdT = 0; w.x = w.px = s.x; w.y = w.py = s.y; w.vx = w.vy = 0; w.z = 0; shot(w, 'landHatch'); ev(w, 'hole'); }      // (round 4: down the tube to the landing hatch)
       if (w.rail < 0) w.fl = (r === 1 && w.room === 2) || (r === 0 && w.room === 1 && !GP.div) || (CAPB && r === 5 && w.room === 6) ? 1 : 0;      // (option B: room 7's drain lands on the hull)      // (a fall from the tank lands on the gym's pier; gym-div: on its floor, over the F I T lanes)
-      w.room = r;
+      w.room = r; if (r > g.top) g.top = r;
       if (r > w.stats.maxRoom) w.stats.maxRoom = r;
       if (r === 5) staging(w);
     }
@@ -6301,17 +6302,27 @@ const SIM = (function () {
     w.stats.ballsLost++; if (why === 'oxygen') w.stats.lostAir++;
     ev(w, 'drain');
     if (g.balls === 0) { w.phase = 'over'; w.stats.end = why; note(w, why === 'oxygen' ? 'Out of oxygen' : 'Last ball lost', 'warn'); ev(w, 'over'); return; }
-    note(w, (why === 'oxygen' ? 'Out of oxygen. ' : 'Ball lost. ') + g.balls + (g.balls === 1 ? ' ball' : ' balls') + ' left', 'warn');
+    note(w, (why === 'oxygen' ? 'Out of oxygen. ' : why === 'abandon' ? 'Ball abandoned. ' : 'Ball lost. ') + g.balls + (g.balls === 1 ? ' ball' : ' balls') + ' left', 'warn');
     w.phase = 'drain'; w.timer = 0;
   }
-  // The next ball: at the foot of the stage (the training centre's is the plunger), its own tank full. Everything done
-  // stays done: drills, the gate, the hatch, the points, the best height.
+  // The next ball, its own tank full. Everything done stays done: drills, the gate, the hatch, the points, the best height.
+  // (VP26, the owner 12-22: "when they lose the ball by either falling to the very bottom (or with a button that says abandon
+  // ball) they will always come back to the highest room from where they fell". Every way up once opened stays open (12-10),
+  // so the climb is never asked again: the ball is held on the left flipper of the highest room reached, g.top. Only a game
+  // that never left the gym starts its next ball at the plunger, as before.)
   function newBall(w) {
-    const g = w.g;
-    if (g.stage === 0) toPlunger(w); else holdBall(w, w.room);
+    const g = w.g, top = Math.max(w.room, g.top);
+    if (g.stage === 0 && top === 0) toPlunger(w); else holdBall(w, top);
     g.o2 = K.O2_MAX; g.lowWarned = false; g.saveArm = true; g.E.skillArm = true; g.gymSaveUntil = -1; g.gymSaveArm = false; g.climbSaveUntil = -1; g.climbSaveArm = false;
+    // (a ball held in the tank or the hall gets the climb's save from its first flip, as a ball that climbed in gets it)
+    if (K.CLIMB_SAVE && g.stage === 0 && (top === 1 || top === 2)) { g.climbSaveRoom = top; g.climbSaveArm = true; }
     kbArm(w, 0, -1);      // (gym-div: Space Cadet arms its kickbacks with every ball)
   }
+  // ABANDON BALL (VP26, the owner 12-22): after a fall into a room below the highest one reached, the player may give the
+  // ball up: it is lost as past the gym's flippers, and the next is held in the highest room (newBall). Offered only where it
+  // helps: never in the highest room itself, never on the last ball (it could only end the game), never in a multiball.
+  const canAbandon = (w) => w.phase === 'play' && !w.mb && w.room < w.g.top && w.g.balls > 1;
+  function abandon(w) { if (!canAbandon(w)) return false; w.stats.abandoned = (w.stats.abandoned || 0) + 1; loseBall(w, 'abandon'); return true; }
   // The stages, one machine each (the owner's long game, 2026-11-28). A stage finished is a rank earned for good: a new
   // game starts at the stage it ended in, never further back. Only the training centre is built.
   const STAGES = [{ key: 'training', name: 'The training centre', rooms: [0, 1, 2], rank: 'Astronaut' },
@@ -6390,7 +6401,7 @@ const SIM = (function () {
     canLit, ventOn, cupPos, cupVel, cupNear, wrapA, toPlunger, DRILLS, DOOR_SEG, gateOpen, drillsDone,
     DRILLS_T, HATCH_SEG, HATCH_Y, hatchOpen, drillsDoneT, HUNG_BUOY, extraLit, STAGES,
     DRILLS_H, GATE_H, BEACONS, hallOpen, drillsDoneH, GLF,
-    ROCKET_TOP, ROCKET_DRAIN, RAMP_E, RAMP_T, RAMP_O, RAMPS_R, GATES_R, RCHECKS, R_DRILLS, rocketOpen, drillsDoneR, weight, nextStage, holdBall, heldAt, skipTo,
+    ROCKET_TOP, ROCKET_DRAIN, RAMP_E, RAMP_T, RAMP_O, RAMPS_R, GATES_R, RCHECKS, R_DRILLS, rocketOpen, drillsDoneR, weight, nextStage, holdBall, heldAt, skipTo, canAbandon, abandon,
     HALL, SIMR, GP, GYM, TRACK, WATCH, VAULT_ID, BAYF, ROPE, CHAN, JPH: !!(TANK && CHAN && HP.hatch), JHP, GUP, LADDER, LOCKER, ROPE_K, LAP_K, MEDBALLS, VAULT_IDS, VAULTB, TP, HP, HOIST, FEED, AIRLIFT, DIVE, PIPES, TUBES, TANK, LOOP, GANTRY, SUITB, TANK_FACE, chuteOff, wingDrop, wingFell, E6, POOL_EDGE, sy, MISSIONS, EXAM, RANKS, RANK_PER, misPassed, wayEarned, misStep,
     EP, KIT, MULTS, LVL_PTS, SKILL_GAUGE, VALVES, PUMPS, UMB, THROTTLE, FREE_DROP, GAUGES, VENTS_E, RAMP_F, POSTS, pumpOn, stripLit, ventLit, ventTurn,
     ENG, RAMP_E2, CHUTE_E, STACK_HOLE, loxUp, STACK_UP, PIT_PIPE, HATCH_E, PIT_E,
@@ -6753,7 +6764,13 @@ function begin() {
 }
 // (a rocket room's ball is held the way every rocket ball is, SIM.holdBall: its first flip arms the room's ball save, kickbacks
 // and centre post. Cradled instead, the test link's first ball had none of them, 2026-12-02)
-function holdAtStart() { if (START_ROOM === 6) { world.g.stage = 1; cradle(6, 'L'); world.g.inPlay = false; startHold = true; return; }      // (the station, build 1: its ball cradled, no missions yet)
+function holdAtStart() {
+  // (VP26, 12-22: a start link counts every room below it as cleared, its way up open, as the climb would have left it, so a
+  // fall back down climbs straight up again, as in the real game; the notes for those ways are not shown)
+  const g0 = world.g;
+  if (START_ROOM === 1 || START_ROOM === 2) { for (let r = 0; r < START_ROOM; r++) SIM._rules.openWay(world, r, true); g0.gateNoted = g0.hatchNoted = true; }
+  if (START_ROOM === 6 && SIM.CAPB) { SIM.skipTo(world, 6); SIM._rules.openWay(world, 5, true); g0.gateRNoted[2] = true; g0.gate7 = true; }
+  if (START_ROOM === 6) { world.g.stage = 1; cradle(6, 'L'); world.g.inPlay = false; startHold = true; return; }      // (the station, build 1: its ball cradled, no missions yet)
   if (START_ROOM >= 3) { SIM.skipTo(world, START_ROOM); SIM.holdBall(world, START_ROOM); } else cradle(START_ROOM, START_ROOM === 2 ? 'R' : 'L'); world.g.inPlay = false; startHold = true; }
 // A room at rest: the ball held in the cradle of one raised flipper (the start link, and the harness's scenes).
 function cradle(room, side) {
@@ -6879,10 +6896,25 @@ function drawAwards(w) {
 const hM = (w) => SIM.heightM(w.g.minY);
 const fmtH = (m) => m.toFixed(1) + ' m';
 const LOW_O2 = K.O2_LOW;
+// ABANDON BALL (VP26, the owner 12-22): after a fall into a room below the highest one reached, one ZAM_UI pill gives the
+// ball up; the next is held in the highest room (SIM.abandon). Shown only while it can fire (SIM.canAbandon: not in the
+// highest room, not on the last ball); pressPill guards it again.
+const ABANDON = 'Abandon ball';
+const abandonOn = (w) => !!(SIM.canAbandon && SIM.canAbandon(w)) && !card && !(intro && intro.wait) && !(w.g.M && w.g.M[w.room] && w.g.M[w.room].menu);      // (not over a mission menu's card)
 function drawHud() {
   const w = world;
   pills = [];
-  if (MODE === 'mobile') drawDrawer(w);
+  if (MODE === 'mobile') {
+    drawDrawer(w);
+    // on a phone: at the table's right margin under the notes' row (drawNote: 34 tall, centred 24 under the view's top, as
+    // wide as its words), on the notes' own ground (it stands on the machine's art), away from the flippers' thumbs; not
+    // while the drawer is pulled (the game is paused there)
+    if (abandonOn(w) && drawer.u === 0) {
+      const pw = UI.pillWidth(ctx, ABANDON), h = UI.PILL.h, cx = view.x + view.w - SIDE_PAD() - pw / 2, cy = view.y + 24 + 17 + 8 + h / 2;
+      ctx.fillStyle = 'rgba(19,31,54,0.92)'; UI.roundRectPath(ctx, Math.round(cx - pw / 2), Math.round(cy - h / 2), pw, h, h / 2); ctx.fill();
+      pills.push(Object.assign({ id: 'abandon' }, UI.drawPill(ctx, ABANDON, cx, cy, { w: pw })));
+    }
+  }
   else {
     // (the band runs over the table's column only since 2026-11-30: the backbox fills the whole column beside it,
     // top to bottom, and the story line is on its message display)
@@ -6891,7 +6923,7 @@ function drawHud() {
     // fullscreen the band goes, the table runs to the frame's top, and they stand outside the frame down the screen's
     // top-left corner, twins of the X in its top-right (index.html's #side-controls, drawn by syncSide).
     const ids = (hasMap() ? ['map'] : []).concat(['sound', 'restart', 'rules']);
-    if (sideCtl()) { syncSide(ids); bandUsed = { left: 0, right: panel ? panel.x : LW }; }
+    if (sideCtl()) { syncSide(abandonOn(w) ? ids.concat(['abandon']) : ids); bandUsed = { left: 0, right: panel ? panel.x : LW }; }      // (fullscreen: index.html's side pill)
     else {
       ctx.fillStyle = 'rgba(14,23,38,0.86)'; ctx.fillRect(0, 0, panel ? panel.x : LW, topBand());
       const cy = BAND() / 2, d = UI.PILL.iconW;
@@ -6902,6 +6934,8 @@ function drawHud() {
       }
       const last = pills[pills.length - 1];
       bandUsed = { left: last.x + last.w, right: panel ? panel.x : LW };
+      // (in the band: a pill finishing at its right margin, as Hint and Skip do, DESIGN-SYSTEM 4.2)
+      if (abandonOn(w)) { const pw = UI.pillWidth(ctx, ABANDON), b = UI.drawPill(ctx, ABANDON, bandUsed.right - SIDE_PAD() - pw / 2, cy, { w: pw }); pills.push(Object.assign({ id: 'abandon' }, b)); bandUsed.right = b.x; }
     }
     drawPanel(w);
   }
@@ -7247,7 +7281,7 @@ function rulesCopy() {
     SIM.GP.div ? 'The running track, off the left flipper, is a chute up the right wall to the stopwatch. While the stopwatch holds the ball, the flipper buttons choose a mission: Warm-up, Weights, Circuit, or the Fitness test, the exam. Then it sends the ball over the top through the F I T lanes onto the dumbbells. The climbing ramp, off the right flipper, puts the ball on the climbing frame\'s deck, among the medicine balls and the T O P lanes; the deck empties ' + (SIM.CHAN ? 'down the ladder. Pass any two missions, or the test on its own, to open the left ramp: its barrier falls, and the ramp, off the right flipper, carries the ball up the left wall and through the hatch into the tank. The locker sends the ball up to the deck too.' : 'into the rope, then down the ladder. Pass any two missions, or the test on its own, to light the rope, and the climber hauls the ball up into the tank. The locker sends the ball up to the deck too.')
       : 'The gym has two floors. The running track, off the left flipper, climbs onto the balcony, runs up the right side and round to the stopwatch on the finish pier. While the stopwatch holds the ball, the flipper buttons choose a mission: Warm-up, Weights, Circuit, or the Fitness test, the exam. Then it drops the ball off the pier through the F I T lanes onto the dumbbells. Pass any two missions, or the test on its own, to drop the gate. The climbing ramp, off the right flipper, goes once round the loop over the vaulting box and up into the tank.',
     'Each ball has its own oxygen, and it runs down all the time. Green oxygen canisters refill it, but they are off the way up, and each one rests after use. In the gym, rolling through all three F I T lanes lights its canister again.',
-    'You have ' + K.BALLS + ' balls. Miss, and the ball can drop between the flippers into the room below. ' + (SIM.GP.div && K.GYM_KICK === 'gate' ? 'Each ball comes with both of the gym\'s kickbacks; one that saves you shuts its gate until you knock down the pennants (left) or the weight rack (right). ' : '') + 'Past the gym\'s flippers, ' + (SIM.GP.div && K.GYM_KICK === 'gate' ? 'down an outlane whose gate is shut, ' : '') + 'or when its oxygen runs out, the ball is lost: the next one starts at the plunger, and every drill and mission you have passed stays done. A mission still running ends with the ball. Lose them all and the game is over.',
+    'You have ' + K.BALLS + ' balls. Miss, and the ball can drop between the flippers into the room below. ' + (SIM.GP.div && K.GYM_KICK === 'gate' ? 'Each ball comes with both of the gym\'s kickbacks; one that saves you shuts its gate until you knock down the pennants (left) or the weight rack (right). ' : '') + 'Past the gym\'s flippers, ' + (SIM.GP.div && K.GYM_KICK === 'gate' ? 'down an outlane whose gate is shut, ' : '') + 'or when its oxygen runs out, the ball is lost. The next one starts on the left flipper of the highest room you have reached (at the plunger, if you have not left the gym). Every way up you have opened stays open, and every drill and mission you have passed stays done. After a fall into a room below, Abandon ball gives up that ball (not your last) and starts the next one in the highest room. A mission still running ends with the ball. Lose them all and the game is over.',
     'The tank has two floors. The gantry across the top is reached by the hoist, a short ramp left of the middle, and by the airlock in the middle, which lifts the ball up its pipe. The air line up the left wall leads to the control booth; the escape chute up the right wall, to the hatch. Off the gantry the ball drops down the dive hole, off the wing or down the ladder. Each outlane\'s kickback is ready as a ball comes up; the suit bank re-arms both. Shoot the hoist, and while it climbs the flipper buttons choose a mission: Suit check, Airlock, Spacewalk repair, or Water rescue, the exam. ' + (SIM.JPH ? 'Pass any two, or the exam, to open the way up: the striped barrier at the top of the escape chute falls, and the chute then carries the ball on up its red channel into the simulator hall. Once it opens it stays open.' : 'Pass any two, or the exam, to open the escape hatch.'),
     SIM.GUP   // (junction-organic, 2026-12-11: the G-lane is the way up)
       ? 'In the simulator hall the way up is the G-lane, the lane up the left wall off the right flipper. Shoot the simulator: while it holds the ball, the flipper buttons choose a mission: Centrifuge, Docking, Power failure, or Re-entry, the exam. Until the way opens, the G-lane throws the ball over the top into the S I M lanes, and a striped barrier stands across the red launch channel above it. Pass any two, or the exam, and the barrier swings up: the next ball up the G-lane goes on up the channel and through the roof. The centrifuge\'s cup, a hole in the floor under the arm, gives the ball a ride onto the gallery. Docking ends in the dock, the brass cone marked DOCK on the gallery: ride the centrifuge, press a flipper button as the cup passes the amber arc to let go, and the ball flies along the amber lights into it.'
@@ -7643,7 +7677,8 @@ function syncSide(ids) {
     const id = b.dataset.id, show = ids.indexOf(id) >= 0;
     b.style.display = show ? '' : 'none';
     if (!show) continue;
-    const cv = b.querySelector('canvas'), s = 32, c = cv.getContext('2d');
+    const cv = b.querySelector('canvas'); if (!cv) continue;      // (the Abandon ball pill is a label, no icon)
+    const s = 32, c = cv.getContext('2d');
     cv.width = cv.height = Math.round(s * dpr); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, s, s);
     UI.drawIcon(c, id, s / 2, s / 2, { on: soundOn });
     if (id === 'sound') { b.setAttribute('aria-label', soundOn ? 'Turn sound off' : 'Turn sound on'); b.setAttribute('aria-pressed', soundOn ? 'true' : 'false'); }
@@ -7655,6 +7690,7 @@ if (sideEl) for (const b of sideEl.querySelectorAll('button')) {
 }
 function pressPill(id) {
   if (id === 'sound') { soundOn = !soundOn; if (sfx) sfx.setOn(soundOn); if (!soundOn && snd) snd.theme(false); if (intro) intro.wait = false; }
+  else if (id === 'abandon') { if (SIM.canAbandon(world)) { SIM.abandon(world); drawerTo(0); releaseAll(); } }
   else if (id === 'restart') { T().levelRestart(world.g.stage + 1); drawerTo(0); card = null; restart(); }
   else if (id === 'map') { drawerTo(0); card = card === 'map' ? null : 'map'; releaseAll(); }
   else if (id === 'rules') { drawerTo(0); card = 'rules'; rulesScroll = 0; releaseAll(); }
