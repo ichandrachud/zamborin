@@ -8215,7 +8215,10 @@ function* createGen(o, CS) {
         { const lip = new TorusGeometry(80, 3.4, 14, 80); lip.rotateX(Math.PI / 2); add(lip, MT.bezel || steel, 52); }
         { const gl = new Mesh(flat(new RingGeometry(16, 78, 72)), new MeshBasicMaterial({ color: new Color('#3FD4FF'), transparent: true, opacity: 0.4, blending: AdditiveBlending, depthWrite: false, toneMapped: false })); gl.position.y = 14; T.add(gl); }
         const R = new Group(); R.position.y = 36; T.add(R); CAPB.turbineRotor = R;
-        for (let k = 0; k < 20; k++) { const b = new BoxGeometry(58, 1.8, 15); b.rotateX(0.55); b.translate(47, 0, 0); b.rotateY(k * Math.PI * 2 / 20); const m = new Mesh(b, steel); R.add(m); }
+        // (VP26, the owner's note 3 on the playable r8b: "make the highlight more subtle": the key light caught two blades white;
+        // the blades' own steel, satin (roughness 0.28 -> 0.42, metalness 0.85 -> 0.8, a shade darker), so the light lies soft along them)
+        const bladeM = std({ color: 0xA9B3BE, roughness: 0.42, metalness: 0.8 });
+        for (let k = 0; k < 20; k++) { const b = new BoxGeometry(58, 1.8, 15); b.rotateX(0.55); b.translate(47, 0, 0); b.rotateY(k * Math.PI * 2 / 20); const m = new Mesh(b, bladeM); R.add(m); }
         { const cone = new LatheGeometry([[0.01, 30], [8, 27], [15, 19], [19, 8], [20, 0], [20, -6]].map(([r, h]) => new Vector2(r, h)), 40); const m = new Mesh(cone, std({ color: 0xF2F4F8, roughness: 0.3, metalness: 0.2 })); R.add(m);
           const sw = new TorusGeometry(10, 1.2, 8, 30, Math.PI * 0.9); sw.rotateX(Math.PI / 2); sw.translate(0, 22.5, 0); R.add(new Mesh(sw, std({ color: 0xE0552E, roughness: 0.4 }))); }
         // (note 4: "does it take the ball under the glass?") amber chevrons on the glass from the orbit lane's iris round the
@@ -9155,14 +9158,30 @@ function* createGen(o, CS) {
         const ringM = PO(LAMPM('#FFB43C', 0.15)); flush(ringM, new RingGeometry(11.5 * kr, 14.5 * kr, 36), cx, cy, 0.03);
         const pl = new Mesh(new CylinderGeometry(6 * kr, 6 * kr, 10, 20), M.chrome); pl.position.set(WX(cx), -5.2, WZ(cy)); scene.add(pl);
         CAPB.portKick = { ringM, pl, cur: 0 }; inv('moving', cx, cy, 'docking port kicker'); }
+      // (VP26, the owner's note 1 on the playable r8b: "the ball goes into this hole and mysteriously appears under the left
+      // secondary flipper") under option B the port's ball comes up at SIM.CPB.dportOut, under the upper flipper's tip. There, THE
+      // PORT's EXIT HATCH, the staging hatch's own kind made small: a well under the floor, a low chrome ring with six dark rivets,
+      // eight amber lamps round it, an iris lid that opens as the ball comes up the glass strip from the port and shuts after it
+      if (OB && SIM.CPB.dportOut) { const [cx, cly] = SIM.CPB.dportOut, cy = F5(cly), HR = 16.6;
+        FND.floorCut(5, (g) => g.arc(cx, cy, HR, 0, Math.PI * 2));
+        { const m = new Mesh(new CylinderGeometry(HR, HR, 36, 32, 1, true), MT.darkDS); m.position.set(WX(cx), -18, WZ(cy)); scene.add(m);
+          const b = new Mesh(flat(new CircleGeometry(HR, 32)), MT.dark); b.position.set(WX(cx), -35.5, WZ(cy)); scene.add(b); }
+        lowRing(cx, cy, HR, HR + 5.4, 1.9, CAPB.satin);
+        for (let k = 0; k < 6; k++) { const a = 2 * Math.PI * k / 6 + 0.52; bake(MT.steelDk, new SphereGeometry(1.1, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), cx + Math.cos(a) * (HR + 2.7), cy + Math.sin(a) * (HR + 2.7), 1.8); }
+        const L8 = []; for (let k = 0; k < 8; k++) { const a = 2 * Math.PI * k / 8 + Math.PI / 8; L8.push(litLamp(cx + Math.cos(a) * (HR + 9.5), cy + Math.sin(a) * (HR + 9.5), 0.1, 1.9, '#FFAB3A', 0.35)); }
+        const lid = new Mesh(flat(new CircleGeometry(HR + 0.6, 40)), std({ color: 0x3A4452, roughness: 0.5, metalness: 0.6, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+        lid.position.set(WX(cx), 0.15, WZ(cy)); scene.add(lid);
+        const seam = new Mesh(flat(new RingGeometry(3.2, 4.4, 24)), std({ color: 0x1A2028, roughness: 0.6, metalness: 0.4, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); seam.position.set(WX(cx), 0.2, WZ(cy)); scene.add(seam);
+        const glow = new Mesh(flat(new PlaneGeometry(64, 64)), glowMat('#FFD25A', 0)); glow.position.set(WX(cx), 1.2, WZ(cy)); glow.renderOrder = 2; scene.add(glow);
+        CAPB.portExit = { lid, seam, glow, lamps: L8, k: 0 }; inv('moving', cx, cy, 'docking port exit hatch'); }
       // (the capsule rebuild, mark 19) THE PORT's TRIP UNDER GLASS: the drawing's strip (CP.rb.transfer, port to kicker), clear
       // cyan glass flush in the floor 18 wide with its lamps, the floor cut under it over a dark trench 34 wide and 33 deep; while
       // the port holds the ball (K.KICK_HOLD) it is drawn sinking in the port, running down the trench under the glass and rising
       // in the kicker's cup (CAPB.portRide), where the physics then fires it up the channel
-      if (CP.rb && !OB) {
-        const TP = CP.rb.transfer.map(P5), TS = [0]; for (let i = 1; i < TP.length; i++) TS.push(TS[i - 1] + Math.hypot(TP[i][0] - TP[i - 1][0], TP[i][1] - TP[i - 1][1]));
+      if (CP.rb && (!OB || SIM.CPB.dportOut)) {      // (VP26, note 1: under option B too, from the port to its exit hatch)
+        const TP = OB ? (() => { const s = SIM.SAUCERS[SIM.DPORT], e = P5(SIM.CPB.dportOut), o = []; for (let k = 0; k <= 24; k++) o.push([s.x + (e[0] - s.x) * k / 24, s.y + (e[1] - s.y) * k / 24]); return o; })() : CP.rb.transfer.map(P5), TS = [0]; for (let i = 1; i < TP.length; i++) TS.push(TS[i - 1] + Math.hypot(TP[i][0] - TP[i - 1][0], TP[i][1] - TP[i - 1][1]));
         const TL = TS[TS.length - 1], at = (sv) => { let j = 0; while (j < TS.length - 2 && TS[j + 1] < sv) j++; const u = clamp((sv - TS[j]) / ((TS[j + 1] - TS[j]) || 1), 0, 1); return [TP[j][0] + (TP[j + 1][0] - TP[j][0]) * u, TP[j][1] + (TP[j + 1][1] - TP[j][1]) * u]; };
-        const s0 = 26, s1 = TL - 10, side = (d) => TP.map((q, i) => { const a = TP[Math.max(0, i - 1)], b = TP[Math.min(TP.length - 1, i + 1)], tl = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [q[0] - (b[1] - a[1]) / tl * d, q[1] + (b[0] - a[0]) / tl * d]; });
+        const s0 = OB ? 29 : 26, s1 = OB ? TL - 23 : TL - 10, side = (d) => TP.map((q, i) => { const a = TP[Math.max(0, i - 1)], b = TP[Math.min(TP.length - 1, i + 1)], tl = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [q[0] - (b[1] - a[1]) / tl * d, q[1] + (b[0] - a[0]) / tl * d]; });
         CAPB.portGlass = FND.glassChannel(TP, { inlaid: false, col: 'cyan', hw: 9, s0, s1, spacing: 22 });
         const keep = (Q) => Q.filter((q, i) => TS[i] >= s0 - 2 && TS[i] <= s1 + 2), cutL = keep(side(9.2)), cutR = keep(side(-9.2)).reverse();
         FND.floorCut(5, (g) => { cutL.concat(cutR).forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); g.closePath(); });
@@ -9570,7 +9589,7 @@ function* createGen(o, CS) {
       D.m.scale.set(Math.max(0.001, f), 1, Math.max(0.001, f)); D.m.position.x = D.x0 + 17 * u * D.k[0] / kl * (ht < 0 ? 0 : 1); D.m.position.z = D.z0 + 17 * u * D.k[1] / kl * (ht < 0 ? 0 : 1); D.m.visible = f > 0.002; }
     // (round 4) the deck's lamps: the latches (D O C K, the Orbit exam's steps), the gate's door and lamps, the dish's ring, the
     // jets' value (2x 3x 5x), the loop lane's arrows, the landing hatch, the suit-air gauge on the airlock's housing
-    if (CAPB.turbineRotor) CAPB.turbineRotor.rotation.y -= rdt * (REDUCED ? 0.15 : 0.9);
+    if (CAPB.turbineRotor) CAPB.turbineRotor.rotation.y -= rdt * (REDUCED ? 0.15 : 2.6);      // (VP26, the owner's note 3 on the playable r8b: "move faster"; it was 0.9)
     if (CAPB.orbChev) { const n = CAPB.orbChev.length, f = Math.floor(t * 6) % n; CAPB.orbChev.forEach((c, k) => c.set(REDUCED ? 0.6 : k === f || k === (f + n - 1) % n ? 1 : 0.22)); }
     // (r5) the deck's lamps: E V A (lit a lane made, all flashing as the set is made), the thrusters' value, the gate (its bars
     // sink as it opens, red shut, green open, its two mission lamps, the lane's arrows chasing and its hole lit open), the dish's
@@ -9600,7 +9619,13 @@ function* createGen(o, CS) {
     if (CAPB.port) { const P = CAPB.port, K2 = CAPB.portKick || { ringM: {}, pl: { position: {} }, cur: 0 }, held = w.hold === SIM.DPORT, on = w.phase === 'play' && SIM.dockLit(w), since = t - (w.dportT == null ? -9 : w.dportT);
       P.cur = step(P.cur, held ? 1 : on ? 0.3 + 0.6 * br : 0.06, 0.06, 0.3); P.ringM.emissiveIntensity = 0.15 + 1.7 * P.cur;
       K2.cur = step(K2.cur, held || (since >= 0 && since < 0.3) ? 1 : 0.06, 0.06, 0.3); K2.ringM.emissiveIntensity = 0.15 + 1.7 * K2.cur;
-      K2.pl.position.y = since >= 0 && since < 0.25 ? -5.2 + 14 * Math.sin(Math.PI * since / 0.25) : -5.2; }
+      K2.pl.position.y = since >= 0 && since < 0.25 ? -5.2 + 14 * Math.sin(Math.PI * since / 0.25) : -5.2;
+      // (VP26, note 1) option B: the glass strip's lamps chase while the port has the ball; its exit hatch's iris opens as the
+      // ball comes along under the glass (from 0.55 of the hold), stays open while it comes up and rolls off, then shuts
+      const E = CAPB.portExit, f = held ? w.holdT / SIM.K.KICK_HOLD : -1, open = (held && f > 0.55) || (since >= 0 && since < 0.35), run = held || (since >= 0 && since < 0.3);
+      if (CAPB.portGlass && CAPB.portGlass.on !== run) { CAPB.portGlass.on = run; CAPB.portGlass.chase(run); }
+      if (E) { E.k = step(E.k, open ? 1 : 0, 0.07, 0.25); const k = 1 - E.k; E.lid.scale.set(k, 1, k); E.lid.visible = k > 0.02; E.seam.visible = E.k < 0.05;
+        E.glow.material.opacity = 0.55 * E.k; E.lamps.forEach((o, i) => { o.tgt = run || E.k > 0.05 ? ((Math.floor(t * 12) + i) % 2 ? 1 : 0.45) : 0.35; }); } }
     // (trio-div) the bay's C O 2 letters: lit for a lane made, all three flashing as the set is made (the lanes reset under them)
     if (C && CAPB.co2) { const made = t - (C.co2T == null ? -9 : C.co2T) < 1.2, L = C.co2 || [0, 0, 0];
       CAPB.co2.forEach((o, k) => { const on = made ? (Math.floor(t * 4) % 2 === 0) : !!L[k], v = on ? 1 : 0;

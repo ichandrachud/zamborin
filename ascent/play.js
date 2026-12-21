@@ -1616,6 +1616,10 @@ const SIM = (function () {
       // wall to the right; the loop rides its inner face. The right lane's inner rail. The lap line at the apex.
       collar: null, rLane: null, lifeLip: [240, 300], lLane: [[100, 250], [100, 118]], apex: null,      // (r5, note 8: no collar. lLane the gate lane's inner rail. VP25 r8, the owner's note 2: no rLane, the rail from the deck flipper's pivot up beside the life lane)
       lanes: { xs: [260, 300, 340], y: 48, guides: [240, 280, 320, 360], g0: 30, g1: 68 },      // (r5: THE E V A LANES under room 7's drain, the tank's A I R lanes' measures)
+      // (VP26, the owner's note 1 on the playable r8b: "the ball goes into this hole and mysteriously appears under the left
+      // secondary flipper") the docking port's kicker, where its ball comes up: under the upper flipper's tip (the release
+      // point it always had, now named so the drawing's kicker cup and the glass strip to it sit where the ball comes out)
+      dportOut: [112, 596],
      
       suit: 20 };
   })() : null;
@@ -3664,7 +3668,10 @@ const SIM = (function () {
     for (const lip of CP.alcove) { if (!RB) { wall(PS(lip), { fl: 0, draw: false, kind: 'alcove', rad: 3 }); continue; }
       const [a, b] = lip, L = Math.hypot(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
       wall(PS([[a[0] - t[0] * 14, a[1] - t[1] * 14], b]), { fl: 0, draw: false, kind: 'alcove', rad: CPB && CPB.arch && a[1] > 600 ? CPB.lipLo : RB.lipW }); }      // (round 4, note 6: the lower lip a thin rail, the way in open)
-    if (RB) for (const R of CAPB ? [RB.rail1] : [RB.rail1, RB.rail2]) wall(PS(R), { fl: 0, draw: false, kind: 'rail5', rad: RB.railW });
+    // (VP26, the owner's note 2 on the playable r8b, "the ball gets stuck here": option B kept the old floor lane's rail1 as a wall,
+    // x 147 from y 331 to 458, but never drew it; between it and the orbit lane's round end the gap was 24.6, under a ball, and
+    // balls rested there against nothing to be seen until the 4 s nudge. Option B has no floor lane: no rails)
+    if (RB && !CAPB) for (const R of [RB.rail1, RB.rail2]) wall(PS(R), { fl: 0, draw: false, kind: 'rail5', rad: RB.railW });
     CAP.bay = BAYC;
     if (!CAPB) { wall(PS(CAP.bay), { fl: 0, draw: false, kind: 'bay', rad: 3 });
     wall(PS(CAP.bay), { fl: 1, draw: false, kind: 'railing', rad: 3 }); }
@@ -6225,7 +6232,7 @@ const SIM = (function () {
       // the docking port: under the floor to its kicker in the stowage lane, which fires the ball up the left orbit
       if (s.kind === 'dport') { const D = CP.trio.dport; w.hold = -1;
         // (the rebuild: the stowage kicker is in the raised channel's throat; it fires the ball up the channel)
-        if (CAPB) release(w, 112, ROOMS[5].y0 + 596, 30 * jit(w, 0.3), 60, 0);      // (option B: its kicker under the upper flipper)
+        if (CAPB) release(w, CPB.dportOut[0], ROOMS[5].y0 + CPB.dportOut[1], 30 * jit(w, 0.3), 60, 0);      // (option B: its kicker under the upper flipper)
         else if (ORBL) { enterRail(w, ORBL, CP.rb.kickV * jit(w, 0.05)); w.rs_ = ORBL.kickS; const p = railPos(ORBL, w.rs_); w.x = p[0]; w.y = p[1]; w.z = p[2]; }
         else release(w, D.out[0], ROOMS[5].y0 + D.out[1], (rng(w) - 0.5) * 20, -D.v * jit(w, 0.05), 0);
         ev(w, 'holeOut'); w.relS = s.i; w.relST = w.t; w.dportT = w.t; return; }
