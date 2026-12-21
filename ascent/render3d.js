@@ -97,7 +97,7 @@ FLOOR_ART[6] = 'c5ea29f3';      // (Stage B: the night floor, build3/art/stageb_
 // (the capsule's floor under the station, floor-capsule-st.jpg: its own version; pass 2 repainted its top, build2/art/captop7.py)
 const FLOOR_CST = '4abacb5f';
 // (capsule option B r5: the cabin's own floor, the Figma cabin painting fitted to the window, options/r5/tools/cabin.py)
-const FLOOR_CPB = 'r5a', CAB5 = (S) => !!(S.CPB && S.CPB.lanes);      // (pass B2: the ghost hatch painted out, build3/art/stageb2_art.py)
+const FLOOR_CPB = 'r6a', CAB5 = (S) => !!(S.CPB && S.CPB.lanes);      // (pass B2: the ghost hatch painted out, build3/art/stageb2_art.py)
 const FLOOR_W = 1117, FLOOR_H = 1862;
 const WALL_H = 40;          // the rooms' side walls stand this far out from the back wall
 const GUIDE_H = 24;         // inner guides: metal bands on posts
@@ -7983,7 +7983,7 @@ function* createGen(o, CS) {
     const fpr2 = (sideMat, topMat, poly, y0, y1, bev, opts) => { const g = new GB(), sg = new GB(); filletPrism(g, poly, y0, y1, bev, Object.assign({ sideGB: sg }, opts || {})); lput(topMat, g.geo()); lput(sideMat, sg.geo()); };
     const deckSh = capDeckSh;
     // (the capsule rebuild, pass 2: the drawing's tops, baked from its scene: their versions)
-    const CAP_ART = { hull: '49cba11b', deck: 'a693a3a5', slings: '95a046f7', hullB: 'r5a' };
+    const CAP_ART = { hull: '49cba11b', deck: 'a693a3a5', slings: '95a046f7', hullB: 'r6a' };
     // a segment thickened to hw either side, its ends round
     const thick = (a, b, hw) => { const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, nx = -uy, ny = ux, out = [];
       for (let k = 0; k <= 8; k++) { const t = -Math.PI / 2 + k * Math.PI / 8; out.push([b[0] + (ux * Math.cos(t) + nx * Math.sin(t)) * hw, b[1] + (uy * Math.cos(t) + ny * Math.sin(t)) * hw]); }
@@ -8353,7 +8353,7 @@ function* createGen(o, CS) {
     const faceOut = FACE.map((p, i) => { const [nx, ny] = fn(i); return [p[0] + nx * 2, p[1] + ny * 2]; });
     const onDeck = (x, y) => inPoly(FACE, x, y);
     CAPB.onDeck = onDeck;
-    pr(CP.rb ? MT.face : MT.teal, faceOut.concat([[564, F5(552)], [564, F5(276)]]), 0, DK - 3, { top: false });
+    if (!CAB5(SIM)) pr(CP.rb ? MT.face : MT.teal, faceOut.concat([[564, F5(552)], [564, F5(276)]]), 0, DK - 3, { top: false });      // (r6, note 5: under r5's deck the old bay's orange face stood in the gap by the right ramp)
     // (the capsule rebuild, pass 2: THE DECK as drawn, scene_caps.py's bay: the floor's own art brightened, its C O 2 lamps
     // and saucers painted, an orange rim 6 wide with cream piping along its face; its face orange. The deck is a floor: the
     // floor's own material and light, its picture made by the scratch tool bake.py through the floor's measured response
@@ -8943,6 +8943,12 @@ function* createGen(o, CS) {
       bake(MT.steelDk, new RoundedBoxGeometry(4, 0.8, 8, 1, 0.3), SH[0] - 27, SH[1] + 4, 0.5);
       }
       CAPB.hatchGlow = new Mesh(flat(new PlaneGeometry(70, 70)), glowMat('#FFD25A', 0.1)); CAPB.hatchGlow.position.set(WX(SH[0]), 1.2, WZ(SH[1])); CAPB.hatchGlow.renderOrder = 2; scene.add(CAPB.hatchGlow);
+      // (r6, note 1, owner 12-21: "is there a way for you to make the lights light up?") THE FLOOR's LIGHTS: the machined floor
+      // is painted unlit (dark lenses, plain metal); its lights are two glow layers laid over it, added (r6 cabin6.py, from the
+      // owner's lit picture): its amber lamps and its cyan ring, x 0-600, y 380-1000. CAPB.update sets how lit they are
+      if (CAB5(SIM)) CAPB.flr = ['floor-capsule-b-ga.jpg', 'floor-capsule-b-gc.jpg'].map((nm) => { const mat = new MeshBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+        const im = ARTIMG(nm + '?v=' + FLOOR_CPB); whenLoaded(im, () => { const tx = ctex(im); tx.anisotropy = maxAniso; mat.map = tx; mat.needsUpdate = true; });
+        const m = new Mesh(flat(new PlaneGeometry(600, 620)), mat); m.position.set(WX(300), 0.15, WZ(F5(690))); m.renderOrder = 2; scene.add(m); return mat; });
       inv('hole', SH[0], SH[1], 'staging hatch'); inv('guide', SH[0] - 44, SH[1] + 6, 'hatch lid');
     }
     // ======== THE FEED LINE in the capsule: on from the separation ring (the fuel tanks' frosted pipe, red bands) down under the
@@ -9299,10 +9305,45 @@ function* createGen(o, CS) {
       // the cliff: along the inner edge and the arms' ends, from the floor to the surface
       const cliff = (P) => { const g = new GB(); for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; const q = [g.v(WX(a[0]), 0, WZ(F5(a[1])), n[0], 0, n[1]), g.v(WX(b[0]), 0, WZ(F5(b[1])), n[0], 0, n[1]), g.v(WX(b[0]), Z(b[0], b[1]), WZ(F5(b[1])), n[0], 0, n[1]), g.v(WX(a[0]), Z(a[0], a[1]), WZ(F5(a[1])), n[0], 0, n[1])]; g.quad(q[0], q[1], q[2], q[3]); } lput(MT.face, g.geo()); };      // (Stage B1: the hull's face in the padding's orange)
       const lin = (a, b, n) => Array.from({ length: n + 1 }, (_, k) => [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
-      cliff(B.edge);
+      if (!B.lanes) cliff(B.edge);
+      else {
+        // (r6, notes 5 and 6, owner 12-21: "if the deck is elevated, there should be shade and light and some thickness") THE
+        // DECK's FACE: a wall from the floor up under the band, facing out over the cabin. (The old cliff's quads faced into the
+        // deck, so they were culled: the floor under the deck showed through, and the black hole at the right arm's foot.) A lit
+        // steel lip under the band's skirt with a row of rivets, dark ribbed plating below it darkening to a kick strip at the
+        // foot (its normals out, so the key light from up the table leaves it in shade); on the floor along its foot a soft
+        // contact shadow. It casts into the shadow map as any part does
+        let P = B.edge.map((p) => p.slice()); for (let k = 0; k < 2; k++) { const o = [P[0]]; for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1]; o.push([0.75 * a[0] + 0.25 * b[0], 0.75 * a[1] + 0.25 * b[1]], [0.25 * a[0] + 0.75 * b[0], 0.25 * a[1] + 0.75 * b[1]]); } o.push(P[P.length - 1]); P = o; }
+        const N = P.map((p, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; });
+        { const mi = P.length >> 1; if (inP(P[mi][0] + N[mi][0] * 4, P[mi][1] + N[mi][1] * 4)) N.forEach((n) => { n[0] = -n[0]; n[1] = -n[1]; }); }
+        const S = [0]; for (let i = 1; i < P.length; i++) S.push(S[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+        const PX = 8, FW = 64 * PX, FH = 80 * PX, fc = cv(FW, FH), fg = fc.getContext('2d'), zy = (z) => FH - z * PX;
+        { const gr = fg.createLinearGradient(0, zy(80), 0, zy(0)); gr.addColorStop(0, '#7C8CA2'); gr.addColorStop(0.3, '#55657B'); gr.addColorStop(0.7, '#27313F'); gr.addColorStop(1, '#10151D'); fg.fillStyle = gr; fg.fillRect(0, 0, FW, FH);
+          // the ribs, every 4: a lit edge and a shaded edge, from the kick strip to the lip
+          for (let x = 0; x < FW; x += 4 * PX) { fg.fillStyle = 'rgba(170,195,225,0.16)'; fg.fillRect(x + 5, zy(44), 4, zy(8) - zy(44)); fg.fillStyle = 'rgba(0,0,0,0.3)'; fg.fillRect(x + 9, zy(44), 5, zy(8) - zy(44)); }
+          // the plates' seams, every 32: a dark groove, its lit lip
+          for (let x = 0; x < FW; x += 32 * PX) { fg.fillStyle = 'rgba(0,0,0,0.6)'; fg.fillRect(x, zy(46), 6, zy(7) - zy(46)); fg.fillStyle = 'rgba(160,185,215,0.22)'; fg.fillRect(x + 6, zy(46), 2, zy(7) - zy(46)); }
+          // the lip: a lit steel band (46 to 58; the band's overhang and skirt hide the face above about 59 from the camera),
+          // brightest at its top, a shade line under it
+          const lg = fg.createLinearGradient(0, zy(58), 0, zy(46)); lg.addColorStop(0, '#DCE3EC'); lg.addColorStop(0.35, '#A9B6C6'); lg.addColorStop(1, '#66758A'); fg.fillStyle = lg; fg.fillRect(0, zy(80), FW, zy(46) - zy(80));
+          fg.fillStyle = 'rgba(0,0,0,0.55)'; fg.fillRect(0, zy(46), FW, PX);
+          // its rivets, every 8
+          for (let x = 4 * PX; x < FW; x += 8 * PX) { const cy = zy(52); fg.fillStyle = 'rgba(0,0,0,0.45)'; fg.beginPath(); fg.arc(x + 2, cy + 2, 1.4 * PX, 0, 7); fg.fill(); const rg = fg.createRadialGradient(x - 3, cy - 3, 1, x, cy, 1.4 * PX); rg.addColorStop(0, '#F4F7FA'); rg.addColorStop(0.5, '#AAB6C4'); rg.addColorStop(1, '#5E6B7C'); fg.fillStyle = rg; fg.beginPath(); fg.arc(x, cy, 1.3 * PX, 0, 7); fg.fill(); }
+          // the kick strip at the foot: darker, a lit line along its top
+          fg.fillStyle = '#090C11'; fg.fillRect(0, zy(7), FW, 7 * PX); fg.fillStyle = 'rgba(120,145,175,0.45)'; fg.fillRect(0, zy(7), FW, 2); }
+        const ft = ctex(fc); ft.wrapS = RepeatWrapping; ft.anisotropy = maxAniso;
+        const g = new GB(); let prev = null;
+        P.forEach(([x, y], i) => { const n = N[i], zt = Z(x, y) - 2, row = [g.v(WX(x), 0, WZ(F5(y)), n[0], 0, n[1], S[i] / 64, 0), g.v(WX(x), zt, WZ(F5(y)), n[0], 0, n[1], S[i] / 64, zt / 80)]; if (prev) g.quad(prev[0], row[0], row[1], prev[1]); prev = row; });
+        lput(std({ map: ft, emissiveMap: ft, emissive: 0xFFFFFF, emissiveIntensity: 0.6, roughness: 0.5, metalness: 0.35 }), g.geo());      // (its paint self-lit: in the key light's shade it read as a black gap)
+        // the contact shadow on the floor along its foot, 24 out
+        const sc = cv(4, 64), sx = sc.getContext('2d'), sgr = sx.createLinearGradient(0, 0, 0, 64); sgr.addColorStop(0, 'rgba(0,0,0,0.6)'); sgr.addColorStop(0.35, 'rgba(0,0,0,0.28)'); sgr.addColorStop(1, 'rgba(0,0,0,0)'); sx.fillStyle = sgr; sx.fillRect(0, 0, 4, 64);
+        const sh = new GB(); prev = null;
+        P.forEach(([x, y], i) => { const n = N[i], row = [sh.v(WX(x), 0.3, WZ(F5(y)), 0, 1, 0, 0, 1), sh.v(WX(x + n[0] * 24), 0.3, WZ(F5(y + n[1] * 24)), 0, 1, 0, 0, 0)]; if (prev) sh.quad(prev[0], row[0], row[1], prev[1]); prev = row; });
+        { const m = new Mesh(sh.geo(), new MeshBasicMaterial({ map: ctex(sc), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.renderOrder = 2; scene.add(m); }
+      }
       // a ride's sweep: section `sec(s)` ([[across, up]...], offsets from the path, across to its left) along rail r
       const sweep = (r, sec, mat) => { const g = new GB(); let rows = []; for (let i = 0; i < r.n; i++) { const a = Math.max(0, i - 1), b = Math.min(r.n - 1, i + 1), tx = r.X[b] - r.X[a], ty = r.Y[b] - r.Y[a], l = Math.hypot(tx, ty) || 1, n = [-ty / l, tx / l];
-          rows.push(sec(r.S[i], i).map(([o, h, nn, nh]) => g.v(WX(r.X[i] + n[0] * o), r.Z[i] + h, WZ(r.Y[i] + n[1] * o), n[0] * nn, nh, n[1] * nn))); }
+          rows.push(sec(r.S[i], i).map(([o, h, nn, nh, vv]) => g.v(WX(r.X[i] + n[0] * o), r.Z[i] + h, WZ(r.Y[i] + n[1] * o), n[0] * nn, nh, n[1] * nn, r.S[i], vv || 0))); }      // (r6: uv in units, along the ride and round its section)
         for (let i = 1; i < rows.length; i++) for (let k = 0; k < rows[i].length - 1; k++) g.quad(rows[i - 1][k], rows[i][k], rows[i][k + 1], rows[i - 1][k + 1]); return lput(mat, g.geo()); };
       // (Stage B1) THE PADDED BAND: one moulded orange quilted roll with cream piping along the hull's whole inner edge, wall to
       // wall, on the edge's own spline (its section: the inner piping lying on the surface, the quilted pillow 5 up, the outer
@@ -9362,11 +9403,24 @@ function* createGen(o, CS) {
       // scrubbers'), their rolled lips piped (cream; pale mint). One section, painted in five runs: face, lip, body, lip, face
       const B1R = { evaM: new MeshPhysicalMaterial({ color: 0xEE6A26, roughness: 0.4, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.25, emissive: new Color('#2A0E04'), side: DoubleSide }),
         lifeM: new MeshPhysicalMaterial({ color: 0x1FA982, roughness: 0.4, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.25, emissive: new Color('#03140E'), side: DoubleSide }), mint: std({ color: 0xD3F2E4, roughness: 0.45 }) };
-      const ridePaint = (r, secF, body, lip) => { const C = new Map(), f = (sv, i) => { if (!C.has(i)) C.set(i, secF(sv, i)); return C.get(i); };
+      const ridePaint = (r, secF, body, lip) => { const C = new Map(), f = (sv, i) => { if (!C.has(i)) { let cum = 0; C.set(i, secF(sv, i).map((q, k, A) => { if (k) cum += Math.hypot(q[0] - A[k - 1][0], q[1] - A[k - 1][1]); return [q[0], q[1], q[2], q[3], cum]; })); } return C.get(i); };
         for (const [a, b, m] of [[0, 1, body], [1, 7, lip], [7, 26, body], [26, 32, lip], [32, 33, body]]) sweep(r, (sv, i) => f(sv, i).slice(a, b + 1), m); };
       // the EVA ramp: its walls easing from 1 at both ends (flush on the floor and on the hull) to 14 mid-ride
       // (Stage A3b) its top a moulded mouth on the hull: over its last 40 (on the hull's surface, its bed under it) the walls flare
       // out 12 either side and ease down to nothing, so the ride opens onto the surface with no end against the hull's face
+      // (r6, notes 3 and 4, owner 12-21) the EVA ramp's orange printed with small light rivets in a staggered grid, 8 apart; the
+      // life support ramp ONE material, perforated steel (hex holes 4.6 across the flats on a 5.8 pitch, after the owner's
+      // picture): its bed, walls and faces the sheet, its lips the same steel folded over, unpierced
+      if (B.lanes) { const RS = 16, rc = cv(8 * RS, 8 * RS), rx = rc.getContext('2d'); rx.fillStyle = '#EE6A26'; rx.fillRect(0, 0, rc.width, rc.height);
+        for (const [cx, cy] of [[2, 2], [6, 6], [10, 2], [2, 10], [10, 10], [-2, 6], [6, -2]]) { const x = cx * RS, y = cy * RS, rr = 0.85 * RS;
+          rx.fillStyle = 'rgba(110,36,6,0.55)'; rx.beginPath(); rx.arc(x + 2, y + 2.5, rr, 0, 7); rx.fill();
+          const gd = rx.createRadialGradient(x - rr * 0.35, y - rr * 0.4, 1, x, y, rr); gd.addColorStop(0, '#FFF6EA'); gd.addColorStop(0.55, '#FFD7B0'); gd.addColorStop(1, '#D9884E'); rx.fillStyle = gd; rx.beginPath(); rx.arc(x, y, rr, 0, 7); rx.fill(); }
+        const rt = ctex(rc); rt.wrapS = rt.wrapT = RepeatWrapping; rt.repeat.set(1 / 8, 1 / 8); rt.anisotropy = maxAniso; B1R.evaM.map = rt; B1R.evaM.color.set(0xFFFFFF);
+        const HP = 5.8, HS = 40, hw = Math.round(HP * HS), hh = Math.round(HP * Math.sqrt(3) * HS), hc = cv(hw, hh), hx = hc.getContext('2d'), ra = (HP - 1.2) / Math.sqrt(3) * HS;
+        hx.fillStyle = '#FFFFFF'; hx.fillRect(0, 0, hw, hh); hx.fillStyle = '#000000';
+        for (const [cx, cy] of [[0, 0], [hw, 0], [hw / 2, hh / 2], [0, hh], [hw, hh]]) { hx.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 2 + k * Math.PI / 3; hx[k ? 'lineTo' : 'moveTo'](cx + ra * Math.cos(a), cy + ra * Math.sin(a)); } hx.closePath(); hx.fill(); }
+        const ht = ctex(hc, false); ht.wrapS = ht.wrapT = RepeatWrapping; ht.repeat.set(1 / HP, 1 / (HP * Math.sqrt(3))); ht.anisotropy = maxAniso;
+        B1R.perfM = std({ color: 0xC3CAD3, metalness: 0.85, roughness: 0.34, alphaMap: ht, alphaTest: 0.5, side: DoubleSide }); B1R.perfLip = std({ color: 0xC3CAD3, metalness: 0.85, roughness: 0.3 }); }
       { const E = SIM.EVA; ridePaint(E, (sv, i) => prof(B.evaHalf + 4 + 12 * sst((sv - E.L + 40) / 40), Math.max(0.05, 1 + 13 * sst(sv / 50) * sst((E.L - 45 - sv) / 40) - sst((sv - E.L + 20) / 20)), Math.max(5, E.Z[i] + 0.5)), B1R.evaM, B1M.cream);
       }      // (Stage B2: its name by its foot is printed on the floor with the floor's own words: buildCapsule)
       // (r5, plan r5 the owner approved 12-20) THE DECK, a small table of its own on the hull's black shingles. Room 7's drain comes
@@ -9442,7 +9496,7 @@ function* createGen(o, CS) {
         const Lx = { n: L.n, X: Array.from(L.X), Y: Array.from(L.Y), Z: Array.from(L.Z), S: Array.from(L.S) };
         for (let d = 1.5; d <= ext + 0.01; d += 1.5) { Lx.X.push(L.X[n] + tx / tl * d); Lx.Y.push(L.Y[n] + ty / tl * d); Lx.Z.push(L.Z[n]); Lx.S.push(L.S[n] + d); Lx.n++; }
         const LE = Lx.S[Lx.n - 1];
-        ridePaint(Lx, (sv, i) => prof(hw0 - 9 * sst((sv - LE + 50) / 45), 1 + 11 * sst(sv / 40) * (1 - sst((sv - onH + 10) / 35)), Math.max(5, Lx.Z[i] + 0.5)), B1R.lifeM, B1R.mint);
+        ridePaint(Lx, (sv, i) => prof(hw0 - 9 * sst((sv - LE + 50) / 45), 1 + 11 * sst(sv / 40) * (1 - sst((sv - onH + 10) / 35)), Math.max(5, Lx.Z[i] + 0.5)), B.lanes ? B1R.perfM : B1R.lifeM, B.lanes ? B1R.perfLip : B1R.mint);
       }      // (its last 50 narrowing into the collar) (Stage B2: its name is the floor's own LIFE SUPPORT under its mouth)
       // THE AIRLOCK: a round chamber sunk into the right arm where the channel arrives (CPB.airOut): its well 18 deep, a collar
       // flush in the surface that the channel's walls run into, and an inner door ring that closes over the ball for the hold
@@ -9485,6 +9539,10 @@ function* createGen(o, CS) {
       R5.arrows.forEach((L, k) => L.set(open ? (Math.floor(t * 4) % 3 === 2 - k ? 1 : 0.3) : 0.08)); 
       R5.dishM.emissiveIntensity = w.t - (w.dishT == null ? -9 : w.dishT) < 0.45 ? 2.4 : 0.25;
       R5.cup.set(w.hold === R5.cupI ? 0.6 + 0.4 * br : 0.15);
+      // (r6) the floor's lights: the amber lamps breathe; the cyan ring counts the missions (dim, then half, then, the way up
+      // open, full and breathing); both flare as the ball comes up the staging hatch
+      if (CAPB.flr) { const hk = CAPB.hatchK || 0, pl = 0.5 + 0.5 * Math.sin(t * 2.2);
+        CAPB.flr[0].opacity = Math.min(1, 0.62 + 0.3 * pl + 0.4 * hk); CAPB.flr[1].opacity = Math.min(1, (open ? 0.82 + 0.18 * br : 0.22 + 0.33 * np) + 0.5 * hk); }
       { const on = w.room === 5 && w.fl === 1 && w.rail < 0 && w.hullT != null, f = on ? Math.max(0, Math.min(1, (w.hullT - w.t) / SIM.CPB.suit)) : 1, n = Math.ceil(f * 10 - 1e-6);
         R5.suit.forEach((L, k) => L.set(k < n ? (on && f < 0.3 ? 0.5 + 0.5 * br : 1) : 0.06)); } }
     if (C && CAPB.ladder) CAPB.ladder.forEach((o, i) => { o.tgt = i < C.rung ? 1 : 0.08; });
@@ -13016,7 +13074,11 @@ function* createGen(o, CS) {
       label('SCRUBBERS', 503, Y(CAB5(SIM) ? 727 : 708), 5.6, 'center', CAB5(SIM) ? {} : { noBand: true, shadow: true });      // (r5: clear of the third target, banded on the light floor)
       // (r5: the cabin's own floor prints no names; they go on in the climb's banded type, where the old floor had them)
       if (CAB5(SIM)) { label('O2', 58, Y(604), 5.6, 'center'); label('EXTRA BALL', 104, Y(658), 5, 'center'); label('DOCKING PORT', 192, Y(676), 5, 'center');
-        label('LIFE SUPPORT', 398, Y(636), 5, 'center'); ['2X', '3X', '5X'].forEach((nm, i) => label(nm, 409, Y(484 + 20 * i), 4.6, 'left')); } }
+        label('LIFE SUPPORT', 398, Y(636), 5, 'center'); ['2X', '3X', '5X'].forEach((nm, i) => label(nm, 409, Y(484 + 20 * i), 4.6, 'left'));
+        // (r6: the medallion that printed the missions' names is gone with the old floor; each name by its lamp round the hatch,
+        // outside it, the left two ending at it, the right two starting at it)
+        { const [hx, hy] = CP.hatch, ANG = [195, 22, 155, -15]; SIM.MISSIONS[room].forEach((m, k) => { const a = ANG[k] * Math.PI / 180, x = hx + 52 * Math.cos(a), y = hy + 52 * Math.sin(a), lf = Math.cos(a) < 0;
+          label(m.name.toUpperCase(), x + (lf ? -13 : 13), Y(y), 4.8, lf ? 'right' : 'left'); }); } } }
     else if (RBk) { const BLn = SIM.CAP.bolster, BS = [0]; for (let i = 1; i < BLn.length; i++) BS.push(BS[i - 1] + Math.hypot(BLn[i][0] - BLn[i - 1][0], BLn[i][1] - BLn[i - 1][1]));
       G.lane = [324, 256, 188].map((sv) => { let j = 0; while (j < BS.length - 2 && BS[j + 1] < sv) j++; const a = BLn[j], b = BLn[j + 1], tl = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = (sv - BS[j]) / tl;
         let nx = (b[1] - a[1]) / tl, ny = -(b[0] - a[0]) / tl; if (nx < 0) { nx = -nx; ny = -ny; }
