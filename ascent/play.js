@@ -493,7 +493,8 @@ const SIM = (function () {
   // ROOM 7, THE STATION (build 2, 2026-12-15: the owner's approved v9 plan, built literally from its geometry,
   // room7-restart/tools/iso9/body.js). Built only on its test link, ?start=station (in node, ASCENT_STATION=1), so a normal
   // game and the six rooms are exactly as they were. Room-local: x 40-560, y 0 at the top to 1000; the capsule below it. ST7
-  const STATION = typeof location !== 'undefined' && location && location.search != null ? /[?&]start=station(&|$)/.test(location.search)
+  // (VP26 2026-12-21: &station=1 builds it on any test link, so ?start=capsule&station=1&capb=1 plays the capsule with room 7 above)
+  const STATION = typeof location !== 'undefined' && location && location.search != null ? /[?&](start=station|station=1)(&|$)/.test(location.search)
     : !!(typeof process !== 'undefined' && process.env && process.env.ASCENT_STATION);
   if (STATION) ROOMS.push({ key: 'station', name: 'Enemy HQ', low: 'the enemy HQ', y0: -4000, xl: 40, xr: 560, stage: 1 });
   // (a test switch: &k=v on the page's address; in node ASCENT_<K>=v)
