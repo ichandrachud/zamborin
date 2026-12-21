@@ -9299,7 +9299,7 @@ function* createGen(o, CS) {
       const inP = (x, y) => { let c = false; for (let i = 0, j = PO.length - 1; i < PO.length; j = i++) { const a = PO[i], b = PO[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
       const snap = (x, y) => { let bp = null, bd = 1e9; for (let i = 0; i < PO.length; i++) { const a = PO[i], b = PO[(i + 1) % PO.length], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2)), px = a[0] + dx * t, py = a[1] + dy * t, d = Math.hypot(px - x, py - y); if (d < bd) { bd = d; bp = [px, py]; } } return bp; };
       const nrmAt = (x, y) => { const e = 0.5, gx = (Z(x + e, y) - Z(x - e, y)) / (2 * e), gy = (Z(x, y + e) - Z(x, y - e)) / (2 * e), l = Math.hypot(gx, gy, 1); return [-gx / l, 1 / l, -gy / l]; };
-      { const g = new GB(), st = 3, Y0 = B.lanes ? -60 : 0, nx = Math.ceil(520 / st), ny = Math.ceil((488 - Y0) / st), id = new Map(), H = (x, y) => Math.min(Z(x, Math.max(1, y)), CAPB.zTop(x, y)), inQ = (x, y) => inP(x, Math.max(1, y)), nrmH = (x, y) => { const e = 0.5, gx = (H(x + e, y) - H(x - e, y)) / (2 * e), gy = (H(x, y + e) - H(x, y - e)) / (2 * e), l = Math.hypot(gx, gy, 1); return [-gx / l, 1 / l, -gy / l]; }, V = (i, j) => { const k = i * 1000 + j; if (id.has(k)) return id.get(k); let x = 40 + Math.min(520, i * st), y = Math.min(488, Y0 + j * st); if (!inQ(x, y)) [x, y] = snap(x, y); const n = nrmH(x, y), v = g.v(WX(x), H(x, y), WZ(F5(y)), n[0], n[1], n[2], (x - 40) / 520, 1 - (y + 40) / 680); id.set(k, v); return v; };
+      { const g = new GB(), st = 3, Y0 = B.lanes ? -60 : 0, nx = Math.ceil(520 / st), ny = Math.ceil((488 - Y0) / st), id = new Map(), H = (x, y) => Math.min(Z(x, Math.max(1, y)), CAPB.zTop(x, y)), inQ = (x, y) => inP(x, Math.max(1, y)) && !(B.lanes && x < 84 && y > 338), nrmH = (x, y) => { const e = 0.5, gx = (H(x + e, y) - H(x - e, y)) / (2 * e), gy = (H(x, y + e) - H(x, y - e)) / (2 * e), l = Math.hypot(gx, gy, 1); return [-gx / l, 1 / l, -gy / l]; }, V = (i, j) => { const k = i * 1000 + j; if (id.has(k)) return id.get(k); let x = 40 + Math.min(520, i * st), y = Math.min(488, Y0 + j * st); if (!inQ(x, y)) [x, y] = B.lanes && x < 84 && y > 338 ? [x, 338] : snap(x, y); const n = nrmH(x, y), v = g.v(WX(x), H(x, y), WZ(F5(y)), n[0], n[1], n[2], (x - 40) / 520, 1 - (y + 40) / 680); id.set(k, v); return v; };
         for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const c = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], ins = c.map(([a, b]) => inQ(40 + Math.min(520, a * st), Math.min(488, Y0 + b * st))); if (!ins.some(Boolean)) continue; if (Y0 < 0 && c.every(([a, b]) => H(40 + Math.min(520, a * st), Math.min(488, Y0 + b * st)) < 0.5)) continue; if (Math.hypot(40 + Math.min(520, (i + 0.5) * st) - B.airOut[0], Y0 + (j + 0.5) * st - B.airOut[1]) < (B.lanes ? 0 : 20)) continue; if (B.land && Math.hypot(40 + Math.min(520, (i + 0.5) * st) - B.land[0], (j + 0.5) * st - B.land[1]) < 13.5) continue; if (B.arch) { const cx = 40 + Math.min(520, (i + 0.5) * st), A = B.arch, ay = A[Math.max(0, Math.min(A.length - 1, Math.round((cx - A[0][0]) / 2)))][1]; if ((j + 0.5) * st < ay - 2) continue; } const q = c.map(([a, b]) => V(a, b)); g.tri(q[0], q[1], q[2]); g.tri(q[0], q[2], q[3]); }
         { const m = new Mesh(g.geo(), CAPB.hullSkin(B, inP)); m.receiveShadow = true; m.userData.organic = true; scene.add(m); } }      // (r5: its own mesh, kept by the join's carve: its curve down runs into the join's box)
       // the cliff: along the inner edge and the arms' ends, from the floor to the surface
@@ -9313,7 +9313,11 @@ function* createGen(o, CS) {
         // steel lip under the band's skirt with a row of rivets, dark ribbed plating below it darkening to a kick strip at the
         // foot (its normals out, so the key light from up the table leaves it in shade); on the floor along its foot a soft
         // contact shadow. It casts into the shadow map as any part does
-        let P = B.edge.map((p) => p.slice()); for (let k = 0; k < 2; k++) { const o = [P[0]]; for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1]; o.push([0.75 * a[0] + 0.25 * b[0], 0.75 * a[1] + 0.25 * b[1]], [0.25 * a[0] + 0.75 * b[0], 0.25 * a[1] + 0.75 * b[1]]); } o.push(P[P.length - 1]); P = o; }
+        // (r7, owner 12-21 "the left part does not serve any purpose") the deck drawn without the fillet where the hull's left wall
+        // met its edge: it ran down the wall to 406 over the EVA ramp's top, its face's lip across the ramp's bed. Straight across
+        // at 338 from the wall to the ramp's right wall (no ball reaches that sliver: the ramp's ride is over it)
+        let P = B.edge.filter((p) => !(p[0] < 84 && p[1] > 338.2)); P = [[40.3, 338]].concat(P).map((p) => p.slice()); { const a = P[0], b = P[1], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2); P.splice(1, 0, ...Array.from({ length: n - 1 }, (_, k) => [a[0] + (b[0] - a[0]) * (k + 1) / n, a[1] + (b[1] - a[1]) * (k + 1) / n])); }
+        for (let k = 0; k < 2; k++) { const o = [P[0]]; for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1]; o.push([0.75 * a[0] + 0.25 * b[0], 0.75 * a[1] + 0.25 * b[1]], [0.25 * a[0] + 0.75 * b[0], 0.25 * a[1] + 0.75 * b[1]]); } o.push(P[P.length - 1]); P = o; }
         const N = P.map((p, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; });
         { const mi = P.length >> 1; if (inP(P[mi][0] + N[mi][0] * 4, P[mi][1] + N[mi][1] * 4)) N.forEach((n) => { n[0] = -n[0]; n[1] = -n[1]; }); }
         const S = [0]; for (let i = 1; i < P.length; i++) S.push(S[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
@@ -9343,7 +9347,7 @@ function* createGen(o, CS) {
       }
       // a ride's sweep: section `sec(s)` ([[across, up]...], offsets from the path, across to its left) along rail r
       const sweep = (r, sec, mat) => { const g = new GB(); let rows = []; for (let i = 0; i < r.n; i++) { const a = Math.max(0, i - 1), b = Math.min(r.n - 1, i + 1), tx = r.X[b] - r.X[a], ty = r.Y[b] - r.Y[a], l = Math.hypot(tx, ty) || 1, n = [-ty / l, tx / l];
-          rows.push(sec(r.S[i], i).map(([o, h, nn, nh, vv]) => g.v(WX(r.X[i] + n[0] * o), r.Z[i] + h, WZ(r.Y[i] + n[1] * o), n[0] * nn, nh, n[1] * nn, r.S[i], vv || 0))); }      // (r6: uv in units, along the ride and round its section)
+          rows.push(sec(r.S[i], i).map(([o, h, nn, nh, vv, uu]) => g.v(WX(r.X[i] + n[0] * o), r.Z[i] + h, WZ(r.Y[i] + n[1] * o), n[0] * nn, nh, n[1] * nn, uu != null ? uu : r.S[i], vv || 0))); }      // (r6: uv in units, along the ride and round its section)
         for (let i = 1; i < rows.length; i++) for (let k = 0; k < rows[i].length - 1; k++) g.quad(rows[i - 1][k], rows[i][k], rows[i][k + 1], rows[i - 1][k + 1]); return lput(mat, g.geo()); };
       // (Stage B1) THE PADDED BAND: one moulded orange quilted roll with cream piping along the hull's whole inner edge, wall to
       // wall, on the edge's own spline (its section: the inner piping lying on the surface, the quilted pillow 5 up, the outer
@@ -9374,13 +9378,25 @@ function* createGen(o, CS) {
           const t = Math.acos(Math.max(-1, Math.min(1, (u[0] * v[0] + u[1] * v[1]) / (lu * lv)))) / D2R; if (t > m) { m = t; at = b.map((q) => +q.toFixed(0)); } } CAPB.info.band = { n: BP.length, maxBend: +m.toFixed(2), at }; }
         const cache = new Map(), sec = (sv) => { if (!cache.has(sv)) cache.set(sv, parts(5 - 4.8 * dip(sv))); return cache.get(sv); };
         const nearBP = (q) => { let bi = 0, bd = 1e9; BP.forEach((p, i) => { const dd = Math.hypot(p[0] - q[0], p[1] - q[1]); if (dd < bd) { bd = dd; bi = i; } }); return bi; };
-        const runs = VG.length ? [[0, nearBP(B1E[VG[0][0]])], [nearBP(B1E[VG[0][1]]), r.n - 1]] : [[0, r.n - 1]];
+        const runs = B.lanes && SIM.EVA ? (() => { const E0 = SIM.EVA; let ic = E0.n - 1; for (let i = 0; i < E0.n; i++) if (inP(E0.X[i], E0.Y[i] - F5(0))) { ic = i; break; }
+          const a = Math.max(0, ic - 1), b = Math.min(E0.n - 1, ic + 1), tx = E0.X[b] - E0.X[a], ty = E0.Y[b] - E0.Y[a], l = Math.hypot(tx, ty) || 1, o = B.evaHalf + 4 + 1.5;
+          return [[nearBP([E0.X[ic] - ty / l * o, E0.Y[ic] - F5(0) + tx / l * o]), r.n - 1]]; })()      // (r7: from the EVA ramp's right wall at the edge; the stub left of it gone)
+          : VG.length ? [[0, nearBP(B1E[VG[0][0]])], [nearBP(B1E[VG[0][1]]), r.n - 1]] : [[0, r.n - 1]];
+        // (r7, owner 12-21 note 1: "this entire ramp right up to the hole should be made of the same material") under the lanes the
+        // band stops where the life support ramp crosses the deck's edge (it ran on through the ramp, an orange stretch in the
+        // steel, and through a ball riding it), 30 either side of its middle; each end closed against the ramp's side
+        if (B.lanes && SIM.LIFE) { const L = SIM.LIFE, [j0, j1] = runs[0], cut = []; for (let i = j0; i <= j1; i++) { let m = 1e9; for (let k = 0; k < L.n; k += 2) m = Math.min(m, Math.hypot(L.X[k] - r.X[i], L.Y[k] - r.Y[i])); cut.push(m < 30); }
+          runs.length = 0; let st = -1; for (let i = j0; i <= j1 + 1; i++) { const c = i > j1 || cut[i - j0]; if (!c && st < 0) st = i; if (c && st >= 0) { runs.push([st, i - 1]); st = -1; } } }
+        const capEnd = (q, i, part, mat, sgn) => { const a = Math.max(0, i - 1), b = Math.min(q.n - 1, i + 1), tx = q.X[b] - q.X[a], ty = q.Y[b] - q.Y[a], l = Math.hypot(tx, ty) || 1, n = [-ty / l, tx / l], g = new GB(), P = sec(q.S[i])[part];
+          const cx = P.reduce((m, p) => m + p[0], 0) / P.length, ch = P.reduce((m, p) => m + p[1], 0) / P.length, at = (o, h) => g.v(WX(q.X[i] + n[0] * o), q.Z[i] + h, WZ(q.Y[i] + n[1] * o), sgn * tx / l, 0, sgn * ty / l), c = at(cx, ch);
+          for (let k = 1; k < P.length; k++) g.tri(c, at(P[k - 1][0], P[k - 1][1]), at(P[k][0], P[k][1])); lput(mat, g.geo()); };
         for (const [i0, i1] of runs) { const q = { n: i1 - i0 + 1, X: r.X.slice(i0, i1 + 1), Y: r.Y.slice(i0, i1 + 1), Z: r.Z.slice(i0, i1 + 1), S: r.S.slice(i0, i1 + 1) };
           CAPB.planarUV(sweep(q, (sv) => sec(sv)[1], B1M.quilt), 11); sweep(q, (sv) => sec(sv)[3], MT.face);
-          for (const k of [0, 2]) sweep(q, (sv) => sec(sv)[k], B1M.cream); }
+          for (const k of [0, 2]) sweep(q, (sv) => sec(sv)[k], B1M.cream);
+          if (B.lanes) for (const [i, sgn] of [[0, -1], [q.n - 1, 1]]) { if ((i === 0 && i0 === 0) || (i === q.n - 1 && i1 === r.n - 1)) continue; capEnd(q, i, 1, B1M.quilt, sgn); capEnd(q, i, 0, B1M.cream, sgn); capEnd(q, i, 2, B1M.cream, sgn); } }
         // the gaps' round caps: padded pucks r 12, domed, their skirts down the face
         const pk = Array.from({ length: 13 }, (_, k) => [8.4 * k / 12, 6.4 + 1.2 * (1 - (k / 12) * (k / 12))]).concat(arc(8.4, 3.2, 3.4, 90, 0, 10).slice(1), [[11.8, 0], [12, -11], [11, -12], [0, -12]]).map(([x, y]) => new Vector2(x, y));
-        for (const [a, b] of B.gaps.concat(VG)) for (const i of [a, b]) { const [x, y] = B1E[i], z = Z(x, y), lg = new LatheGeometry(pk, 96); lg.translate(WX(x), z, WZ(F5(y))); CAPB.planarUV(lg, 11); lput(B1M.quilt, lg); }
+        for (const [a, b] of B.gaps.concat(B.lanes ? [] : VG)) for (const i of [a, b]) { const [x, y] = B1E[i], z = Z(x, y), lg = new LatheGeometry(pk, 96); lg.translate(WX(x), z, WZ(F5(y))); CAPB.planarUV(lg, 11); lput(B1M.quilt, lg); }
         // (Stage B3a) THE HULL's WALLS THE BALL TOUCHES, drawn (play.js hullWalls, all draw:false; their lines CAPB.hullRails, the
         // walls' own): each ONE short rail in the band's language, lower and narrower: an orange quilted roll (r 2.6, under the
         // wall's reach 3) with round ends, a cream piping round its foot; the glove's post a domed padded puck at its own r. On
@@ -9403,7 +9419,19 @@ function* createGen(o, CS) {
       // scrubbers'), their rolled lips piped (cream; pale mint). One section, painted in five runs: face, lip, body, lip, face
       const B1R = { evaM: new MeshPhysicalMaterial({ color: 0xEE6A26, roughness: 0.4, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.25, emissive: new Color('#2A0E04'), side: DoubleSide }),
         lifeM: new MeshPhysicalMaterial({ color: 0x1FA982, roughness: 0.4, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.25, emissive: new Color('#03140E'), side: DoubleSide }), mint: std({ color: 0xD3F2E4, roughness: 0.45 }) };
-      const ridePaint = (r, secF, body, lip) => { const C = new Map(), f = (sv, i) => { if (!C.has(i)) { let cum = 0; C.set(i, secF(sv, i).map((q, k, A) => { if (k) cum += Math.hypot(q[0] - A[k - 1][0], q[1] - A[k - 1][1]); return [q[0], q[1], q[2], q[3], cum]; })); } return C.get(i); };
+      // (r7, owner 12-21: "the material is looking warped and uneven. It should be even and naturally follow the curves of the
+      // shape") the pattern's coordinates in units: round the section from the bed's middle (v), so it no longer slid across the
+      // bed as the faces lengthened up the climb (rows of rivets and holes ran slant); along the ride the centreline's length (u),
+      // the outer faces each their own (a vertical sheet's true length, the outside of a turn no longer stretched); and where the
+      // ride lies flat (from flatS) its bed one flat sheet, the pattern straight on it, not squeezed into a turn's inside
+      const ridePaint = (r, secF, body, lip, flatS) => { const NV = [], QS = [];
+        for (let i = 0; i < r.n; i++) { const a = Math.max(0, i - 1), b = Math.min(r.n - 1, i + 1), tx = r.X[b] - r.X[a], ty = r.Y[b] - r.Y[a], l = Math.hypot(tx, ty) || 1; NV.push([-ty / l, tx / l, tx / l, ty / l]);
+          let cum = 0; const Q = secF(r.S[i], i).map((q, k, A) => { if (k) cum += Math.hypot(q[0] - A[k - 1][0], q[1] - A[k - 1][1]); return [q[0], q[1], q[2], q[3], cum, r.S[i]]; }); Q.forEach((q) => { q[4] -= cum / 2; }); QS.push(Q); }
+        const K = QS[0].length, pl = (i, o) => [r.X[i] + NV[i][0] * o, r.Y[i] + NV[i][1] * o];
+        for (const k of [0, 1, K - 2, K - 1]) { let u = r.S[0]; for (let i = 1; i < r.n; i++) { const p = pl(i, QS[i][k][0]), q = pl(i - 1, QS[i - 1][k][0]); u += Math.hypot(p[0] - q[0], p[1] - q[1]); QS[i][k][5] = u; } }
+        if (flatS != null) { const i0 = r.S.findIndex((sv) => sv >= flatS); if (i0 >= 0) { const O = [r.X[i0], r.Y[i0]], T = [NV[i0][2], NV[i0][3]], N0 = [NV[i0][0], NV[i0][1]];
+          for (let i = i0; i < r.n; i++) for (let k = 7; k <= K - 8; k++) { const q = QS[i][k], p = pl(i, q[0]), d = [p[0] - O[0], p[1] - O[1]]; q[5] = r.S[i0] + d[0] * T[0] + d[1] * T[1]; q[4] += q[0] - (d[0] * N0[0] + d[1] * N0[1]); } } }
+        const f = (sv, i) => QS[i];
         for (const [a, b, m] of [[0, 1, body], [1, 7, lip], [7, 26, body], [26, 32, lip], [32, 33, body]]) sweep(r, (sv, i) => f(sv, i).slice(a, b + 1), m); };
       // the EVA ramp: its walls easing from 1 at both ends (flush on the floor and on the hull) to 14 mid-ride
       // (Stage A3b) its top a moulded mouth on the hull: over its last 40 (on the hull's surface, its bed under it) the walls flare
@@ -9420,8 +9448,15 @@ function* createGen(o, CS) {
         hx.fillStyle = '#FFFFFF'; hx.fillRect(0, 0, hw, hh); hx.fillStyle = '#000000';
         for (const [cx, cy] of [[0, 0], [hw, 0], [hw / 2, hh / 2], [0, hh], [hw, hh]]) { hx.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 2 + k * Math.PI / 3; hx[k ? 'lineTo' : 'moveTo'](cx + ra * Math.cos(a), cy + ra * Math.sin(a)); } hx.closePath(); hx.fill(); }
         const ht = ctex(hc, false); ht.wrapS = ht.wrapT = RepeatWrapping; ht.repeat.set(1 / HP, 1 / (HP * Math.sqrt(3))); ht.anisotropy = maxAniso;
-        B1R.perfM = std({ color: 0xC3CAD3, metalness: 0.85, roughness: 0.34, alphaMap: ht, alphaTest: 0.5, side: DoubleSide }); B1R.perfLip = std({ color: 0xC3CAD3, metalness: 0.85, roughness: 0.3 }); }
-      { const E = SIM.EVA; ridePaint(E, (sv, i) => prof(B.evaHalf + 4 + 12 * sst((sv - E.L + 40) / 40), Math.max(0.05, 1 + 13 * sst(sv / 50) * sst((E.L - 45 - sv) / 40) - sst((sv - E.L + 20) / 20)), Math.max(5, E.Z[i] + 0.5)), B1R.evaM, B1M.cream);
+        B1R.perfM = std({ color: 0xC3CAD3, metalness: 0.85, roughness: 0.34, alphaMap: ht, alphaTest: 0.5, alphaToCoverage: true, side: DoubleSide }); B1R.perfLip = std({ color: 0xC3CAD3, metalness: 0.85, roughness: 0.3 }); }
+      // (r7, owner 12-21: "Integrate that part on the right with the edge of the deck. The left part does not serve any purpose.
+      // So delete it") under the lanes the EVA ramp is drawn only to the deck's edge: no mouth on the deck (its two lips ran up the
+      // plating as wires), its walls easing to the band's height there (3.5, the lip's top 5); its right wall runs into the band,
+      // which starts in it (no puck); left of it, between it and the hull's wall, the band's stub is gone
+      if (B.lanes) { const E0 = SIM.EVA; let ic = E0.n - 1; for (let i = 0; i < E0.n; i++) if (E0.Y[i] - F5(0) < 335) { ic = i; break; }      // (3 under the deck's drawn edge, 338)
+        const E = { n: ic + 1, X: E0.X.slice(0, ic + 1), Y: E0.Y.slice(0, ic + 1), Z: E0.Z.slice(0, ic + 1), S: E0.S.slice(0, ic + 1) }, svE = E.S[ic];
+        ridePaint(E, (sv, i) => prof(B.evaHalf + 4, Math.max(0.05, 1 + 13 * sst(sv / 50) - 10.5 * sst((sv - svE + 50) / 45)), Math.max(5, E.Z[i] + 0.5)), B1R.evaM, B1M.cream); }
+      else { const E = SIM.EVA; ridePaint(E, (sv, i) => prof(B.evaHalf + 4 + 12 * sst((sv - E.L + 40) / 40), Math.max(0.05, 1 + 13 * sst(sv / 50) * sst((E.L - 45 - sv) / 40) - sst((sv - E.L + 20) / 20)), Math.max(5, E.Z[i] + 0.5)), B1R.evaM, B1M.cream);
       }      // (Stage B2: its name by its foot is printed on the floor with the floor's own words: buildCapsule)
       // (r5, plan r5 the owner approved 12-20) THE DECK, a small table of its own on the hull's black shingles. Room 7's drain comes
       // down the curve at the join into THE E V A LANES (chrome guides, a lamp a lane); THE GATE on the left lane by the join (three
@@ -9436,10 +9471,10 @@ function* createGen(o, CS) {
         const sput = (mat, geo) => { const m = new Mesh(geo, mat); m.castShadow = m.receiveShadow = true; seam.add(m); return m; };
         const zS = (x, y) => Math.min(Z(x, Math.max(1, y)), CAPB.zTop(x, y));
         // a red handrail: a tube on the surface's line, chrome standoffs at its ends and every 40 or so
-        const handrail = (P, r, put) => { const Q = []; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3)); for (let k = i > 1 ? 1 : 0; k <= n; k++) Q.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }
-          const g2 = new GB(); tube3(g2, Q.map(([x, y]) => [x, F5(y), zS(x, y) + 6.5]), r, 16, { dome: true }); (put || lput)(redM, g2.geo());
+        const handrail = (P, r, put, mat) => { const Q = []; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3)); for (let k = i > 1 ? 1 : 0; k <= n; k++) Q.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }
+          const g2 = new GB(); tube3(g2, Q.map(([x, y]) => [x, F5(y), zS(x, y) + 6.5]), r, 16, { dome: true }); (put || lput)(mat || redM, g2.geo());
           let acc = 1e9; Q.forEach((q, i) => { if (i) acc += Math.hypot(q[0] - Q[i - 1][0], q[1] - Q[i - 1][1]); if (acc >= 38 || i === Q.length - 1) { acc = 0; const c = new CylinderGeometry(1.3, 1.8, 6.5, 12); c.translate(WX(q[0]), zS(q[0], q[1]) + 3.25, WZ(F5(q[1]))); (put || lput)(chromeM, c); } }); };
-        for (const [a, b] of CAPB.hullRails(B)) handrail([a, b], 2.6);
+        for (const [a, b] of CAPB.hullRails(B)) handrail([a, b], 2.6, null, a === B.rLane[0] ? B1R.perfLip : null);      // (r7: the right lane's rail lies on the life support ramp's sheet: its steel)
         // THE E V A LANES: guides on chrome posts, a cyan lamp a lane; the thrusters' value beside them
         for (const gx of L5.guides) { const g2 = new GB(); tube3(g2, [[gx, F5(L5.g0), 83.4], [gx, F5(L5.g1), 83.4]], 3.2, 20, { dome: true }); lput(chromeM, g2.geo());
           for (const gy of [L5.g0, L5.g1]) { const pc = new CylinderGeometry(4.4, 5, 8, 20); pc.translate(WX(gx), 84, WZ(F5(gy))); lput(chromeM, pc); const cap = new SphereGeometry(4.4, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2); cap.translate(WX(gx), 88, WZ(F5(gy))); lput(chromeM, cap); } }
@@ -9479,7 +9514,7 @@ function* createGen(o, CS) {
         // it, open to the lane and to the deck flipper; its lamp ring; the suit-air gauge (ten lamps) round its top
         { const [ax, ay] = B.airOut, kd = Math.atan2(B.airKick[1], B.airKick[0]), ld = Math.atan2(206 - ay, 529 - ax), g2 = new GB(), P = [];
           for (let a = ld + 0.75; a <= kd + 2 * Math.PI - 0.75; a += 0.05) P.push([ax + 21 * Math.cos(a), F5(ay + 21 * Math.sin(a)), 83.5]);
-          tube3(g2, P, 3.6, 16, { dome: true }); lput(B1R.lifeM, g2.geo());
+          tube3(g2, P, 3.6, 16, { dome: true }); lput(B1R.perfLip || B1R.lifeM, g2.geo());      // (r7: the ramp's steel, up to the hole)
           const d = new CircleGeometry(17, 48); d.rotateX(-Math.PI / 2); d.translate(WX(ax), 80.25, WZ(F5(ay))); lput(std({ color: 0x0E5A48, roughness: 0.5, metalness: 0.2 }), d);
           R5.cup = FND.lamp(ax, F5(ay), 80.4, { r: 9, col: 'green', bezel: 2, metal: 'chrome', v: 0.15, what: 'airlock' });
           R5.cupI = SIM.SAUCERS.findIndex((q) => q.air);
@@ -9496,7 +9531,13 @@ function* createGen(o, CS) {
         const Lx = { n: L.n, X: Array.from(L.X), Y: Array.from(L.Y), Z: Array.from(L.Z), S: Array.from(L.S) };
         for (let d = 1.5; d <= ext + 0.01; d += 1.5) { Lx.X.push(L.X[n] + tx / tl * d); Lx.Y.push(L.Y[n] + ty / tl * d); Lx.Z.push(L.Z[n]); Lx.S.push(L.S[n] + d); Lx.n++; }
         const LE = Lx.S[Lx.n - 1];
-        ridePaint(Lx, (sv, i) => prof(hw0 - 9 * sst((sv - LE + 50) / 45), 1 + 11 * sst(sv / 40) * (1 - sst((sv - onH + 10) / 35)), Math.max(5, Lx.Z[i] + 0.5)), B.lanes ? B1R.perfM : B1R.lifeM, B.lanes ? B1R.perfLip : B1R.mint);
+        // (r7, owner 12-21: "this entire ramp right up to the hole should be made of the same material") on the deck its bed lay
+        // 2 under the surface, so only its two lips showed, as wires: drawn 2.4 up there, the sheet shows all the way to the
+        // airlock; and no wider than the lane, its outer edge inside the right wall
+        if (B.lanes) Lx.Z = Lx.Z.map((z) => z + 2.4 * sst((z - 77) / 3));
+        // (r7) and it ends at the airlock's mouth, 18 from its middle: it no longer lay across the cup's floor inside the rim
+        if (B.lanes) { const [ax, ay] = B.airOut; let m = Lx.n; while (m > 2 && Math.hypot(Lx.X[m - 1] - ax, Lx.Y[m - 1] - F5(ay)) < 18) m--; for (const k of ['X', 'Y', 'Z', 'S']) Lx[k] = Lx[k].slice(0, m); Lx.n = m; }
+        ridePaint(Lx, (sv, i) => prof(B.lanes ? Math.min(hw0 - 9 * sst((sv - LE + 50) / 45), 556.5 - Lx.X[i]) : hw0 - 9 * sst((sv - LE + 50) / 45), 1 + 11 * sst(sv / 40) * (1 - sst((sv - onH + 10) / 35)), Math.max(5, Lx.Z[i] + 0.5)), B.lanes ? B1R.perfM : B1R.lifeM, B.lanes ? B1R.perfLip : B1R.mint, B.lanes ? onH : null);
       }      // (its last 50 narrowing into the collar) (Stage B2: its name is the floor's own LIFE SUPPORT under its mouth)
       // THE AIRLOCK: a round chamber sunk into the right arm where the channel arrives (CPB.airOut): its well 18 deep, a collar
       // flush in the surface that the channel's walls run into, and an inner door ring that closes over the ball for the hold
