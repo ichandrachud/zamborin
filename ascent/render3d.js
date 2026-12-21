@@ -10753,53 +10753,6 @@ function* createGen(o, CS) {
   // `want` is what the rules ask of a cue (1 lit, 0 dark), its blink apart: the harness's measures read it.
   const CUE_ON = QV('blinkon', 0.35), CUE_OFF = QV('blinkoff', 0.35);
   const cueBlink = () => (REDUCED ? 1 : (clock % (CUE_ON + CUE_OFF)) < CUE_ON ? 1 : 0);
-  // THE NEXT TARGET'S MARK (VP26, 2026-12-21; the owner, after r8b plays well: "what target to hit next is not being properly
-  // displayed on the room itself. The object that is to be hit next should be clearly marked in the white blinking arrows").
-  // The cue arrows above are small, in the drill's colour, often a ball's length short of the part, and some parts have none: on
-  // a phone the part itself was never marked. Now every part the rules want next carries a WHITE ARROW over it, pointing down
-  // at it, blinking with the cues (cueBlink: 0.35 s on, 0.35 off, every one in step; steady under reduced motion). It faces the
-  // camera, hangs just over the part's top (MARK_TOP over the floor, or the part's own `mh`), and is drawn over everything, so
-  // no ramp or deck hides it. Its edge is value, not a line: a soft dark shadow round the white. Where it points: each lit
-  // cue's own target (`tg`: the strike point the routes were traced to, the way up's mouth), and any part a room marks itself
-  // (markAt, for parts with no cue arrow: the capsule's stars). ?mark=0: none.
-  const MARK_ON = QV('mark', 1) !== 0, MARK_H = QV('markh', 66), MARK_TOP = 30, MARK_TIP = 0.115;
-  const MARKX = [];      // (this frame's own marks, from the rooms: [x, world y, top])
-  const markAt = (x, y, top) => { MARKX.push([x, y, top == null ? MARK_TOP : top]); };
-  // (a drop bank: one arrow over the middle of its targets still standing, or of all of them; bumpers: one each; a saucer or a
-  // hole: over its middle, low; a ramp or a lane: over its mouth)
-  const markBank = (key, top, w) => { const B = SIM.BANKS.find((b) => b.key === key); if (!B) return; let sx = 0, sy = 0, n = 0;
-    for (const pass of [0, 1]) { for (const i of B.ids) { const d = SIM.DROPS[i]; if (d && d[0] > 0 && (pass || !w || w.drops[i])) { sx += d[0]; sy += d[1]; n++; } } if (n) break; }
-    if (n) markAt(sx / n, sy / n, top == null ? 26 : top); };
-  const markBumps = (ids, top) => ids.forEach((i) => { const b = SIM.BUMPERS[i]; if (b && b[0] > 0) markAt(b[0], b[1], top == null ? 30 : top); });
-  const markSaucer = (room, kind, top, f) => { for (const q of SIM.SAUCERS) if (q.room === room && q.kind === kind && q.x > 0 && (!f || f(q))) markAt(q.x, q.y, top == null ? 12 : top); };
-  const markRail = (name, top) => { const r = SIM.RAILS.find((q) => q && q.name === name); if (r && r.X[0] > 0) markAt(r.X[0], r.Y[0], top == null ? 20 : top); };
-  const MARK = MARK_ON ? (() => {
-    const c = cv(160, 200), g = c.getContext('2d');
-    // the arrow, pointing down: its shaft 44 wide, its head 118 across, its tip at 176 (MARK_TIP of the height from the bottom)
-    const path = () => { g.beginPath(); g.moveTo(58, 22); g.lineTo(102, 22); g.lineTo(102, 92); g.lineTo(139, 92); g.lineTo(80, 176); g.lineTo(21, 92); g.lineTo(58, 92); g.closePath(); };
-    g.shadowColor = 'rgba(3,6,16,0.95)'; g.shadowBlur = 18; g.fillStyle = '#FFFFFF'; for (let k = 0; k < 3; k++) { path(); g.fill(); } g.shadowBlur = 0;
-    const gr = g.createLinearGradient(0, 22, 0, 176); gr.addColorStop(0, '#FFFFFF'); gr.addColorStop(0.62, '#FFFFFF'); gr.addColorStop(1, '#DCE6F2');
-    g.fillStyle = gr; path(); g.fill();
-    const tex = ctex(c), geo = new PlaneGeometry(1, 1), up = new Vector3(), pool = [];
-    const get = (i) => { while (pool.length <= i) { const m = new Mesh(geo, new MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
-      m.renderOrder = 40; m.frustumCulled = false; m.visible = false; scene.add(m); pool.push(m); } return pool[i]; };
-    return { get, pool, up, list: [] };
-  })() : null;
-  function marksUpdate(w) {
-    if (!MARK) return;
-    const T = MARK.list; T.length = 0;
-    const near = (x, y) => T.some((q) => Math.hypot(q[0] - x, q[1] - y) < 24);
-    for (const q of MARKX) if (!near(q[0], q[1])) T.push(q);
-    if (INSS[w.room]) for (const o of INSS[w.room].list) {      // (the ball's room only: the room above's next shot is not this one's)
-      if ((o.shape !== 'arrow' && o.shape !== 'chev') || !o.tg || o.nomark || (o.want != null ? o.want : 0) < 0.5) continue;
-      const P = o.tgs ? o.tgs[o.tgk || 0] : o.tg; if (!near(P[0], P[1])) T.push([P[0], P[1], o.mh != null ? o.mh : MARK_TOP]); }
-    const on = w.phase === 'won' || w.phase === 'over' || w.phase === 'drain' ? 0 : cueBlink(), H = MARK_H, W2 = H * 0.8;
-    MARK.up.set(0, 1, 0).applyQuaternion(camera.quaternion);
-    T.forEach((q, i) => { const m = MARK.get(i); m.visible = on > 0; m.material.opacity = on;
-      m.position.set(WX(q[0]), q[2] + 6, WZ(q[1])).addScaledVector(MARK.up, H * (0.5 - MARK_TIP)); m.quaternion.copy(camera.quaternion); m.scale.set(W2, H, 1); });
-    for (let i = T.length; i < MARK.pool.length; i++) MARK.pool[i].visible = false;
-    MARKX.length = 0;
-  }
   const cueLamp = (x, y, ang, col, key, tg) => ({ shape: 'arrow', x, y, ang, len: CUE_LEN, w: CUE_W, col, light: 30, key, tg });
   // the cue's breath: 1 at its peak, `lo` of the way down at its trough (0.72 + 0.28 cos: 0.44 to 1), 0.8 a second; steady under
   // reduced motion
@@ -10861,10 +10814,7 @@ function* createGen(o, CS) {
         if (part === 'up') { if (SIM.gateOpen(w)) chaseSet(G, set, live); else for (const o of G.neck) { o.want = 0; set(o, 0.55); } } else for (const o of G.neck) { o.want = 0; set(o, 0); }
         routeSet(set, G.trackRoute, part === 'start' || part === 'lap');
         routeSet(set, G.repRoute, part === 'rep');
-        routeSet(set, G.canChev, part === 'can');
-        // (VP26, the white arrows: the drawing lights the plates, the pennants and the vault bank on their own parts and gives them no
-        // cue arrow: each is marked over its bank, the middle of its targets still standing)
-        if (live) { if (part === 'plate') markBank('weights', 26, w); else if (part === 'pennant') markBank('pennants', 26, w); else if (part === 'vault') markBank('vault', 26, w); } }; }
+        routeSet(set, G.canChev, part === 'can'); }; }
     const DIV = !!(GPm && GPm.div), y0 = SIM.ROOMS[0].y0, Y = (ly) => y0 + ly, GR = DIV ? GYM_ROUTES_DIV : GYM_ROUTES;
     // (gym-div: footprints, as the other rooms place theirs: what stands on the floor first, then every insert and label as it
     // is placed, and each route's chevrons slid along it clear of all of it)
@@ -11161,19 +11111,6 @@ function* createGen(o, CS) {
       // The gantry's parts are reached by the hoist (the dive hole too: its own ring breathes up there)
       const part = won || !M || M.menu ? '' : st ? st.part : open ? 'up' : 'start';
       if (part === 'up') chaseSet(G, set, live); else for (const o of G.neck) set(o, 0);
-      // (VP26, the white arrows: the drawing's arrow lamps are TANKB's, not cues with a target, so every part is marked here. The
-      // gantry's parts (its bumpers, the tool bank, the dive hole) and the booth stand on the deck: from the floor the shot is the
-      // hoist (the booth's, the air line), and only once the ball is up there is the part itself marked)
-      if (live && !won) { const up1 = w.fl === 1;
-        if (part === 'start' || part === 'hoist') markRail('hoist');
-        else if (part === 'gantry') { if (up1) markBumps(SIM.GANTRY); else markRail('hoist'); }
-        else if (part === 'tool') { if (up1) markBank('backstroke', 26, w); else markRail('hoist'); }
-        else if (part === 'dive') { if (up1) markSaucer(1, 'hole'); else markRail('hoist'); }
-        else if (part === 'booth') { if (up1) markSaucer(1, 'can', 12, (q) => q.booth); else markRail('airLine'); }
-        else if (part === 'airlock') markSaucer(1, 'airlock');
-        else if (part === 'suit') markBank('suit', 26, w);
-        else if (part === 'buoys') markBumps(SIM.BUMPERS.map((b, i) => i).filter((i) => SIM.BUMPERS[i][3] === 1 && !SIM.GANTRY.includes(i) && !(g.buoys && g.buoys[i - 3])));
-        else if (part === 'up') markRail('escape'); }
       // a chute's lamps: lit up it behind a ball riding it; a chase up it while it is the next shot; else dark
       const chute = (L, want) => { if (!L.length) return; const on = w.rail === L.r.id, k = Math.floor(clock * 5) % (L.length + 2);
         L.forEach((o, j) => set(o, on ? (w.rs_ >= L.s[j] ? 1 : 0.15) : want ? (j === k ? 1 : j === k - 1 ? 0.45 : 0.12) : 0)); };
@@ -11305,18 +11242,6 @@ function* createGen(o, CS) {
       routeSet(set, G.loopRoute, part === 'loop' || part === 'spin' || part === 'lanes' || (part === 'up' && !!SIM.GUP));
       if (G.beaRoute) routeSet(set, G.beaRoute, part === 'beacons');
       routeSet(set, G.flagRoute, part === 'flag');
-      // (VP26, the white arrows: the beacons and the S I M lanes stand on the deck the simulator and the G-lane climb to (their cue
-      // arrows' shots): once the ball is up there they are marked themselves. A flag: over its bank (its route's strike point is a
-      // ball short of it). Docking: the floor cup that puts the ball on the arm, then, riding, the dock)
-      { const up2 = w.fl === 1 && w.room === 2;
-        if (G.simRoute) for (const o of G.simRoute) o.nomark = up2 && part === 'beacons';
-        if (G.loopRoute) for (const o of G.loopRoute) o.nomark = up2 && part === 'lanes';
-        if (G.flagRoute) for (const o of G.flagRoute) o.nomark = true;
-        if (w.room === 2 && !won) {
-          if (part === 'beacons' && up2) markBumps(SIM.BEACONS.filter((i, k) => !(g.beacons && g.beacons[k])));
-          else if (part === 'lanes' && up2) { const L = (SIM.LANES || []).find((l) => l.room === 2); if (L) L.x.forEach((x, i) => { if (!(g.lanesH && g.lanesH[i])) markAt(x, L.y, 8); }); }
-          else if (part === 'flag') markBank('flags', 26, w);
-          else if (part === 'drogue') { if (w.phase === 'spin') markSaucer(2, 'drogue', 20); else markSaucer(2, 'cfcup', 12); } } }
       G.screenR.forEach((R, k) => routeSet(set, R, part === 'screen' && M && M.red === k));
       // (the red screen is lit on the screen itself, below in the stands' loop: the next shot then is the screen)
       if (G.sim) set(G.sim, part === 'start' ? br : M && M.menu ? 1 : 0);
@@ -11606,10 +11531,6 @@ function* createGen(o, CS) {
       const br = REDUCED ? 1 : 0.55 + 0.45 * Math.cos(clock * Math.PI * 2 * 0.8), want = 0.3 + 0.45 * br, going = g.igniteAt >= 0 && !open;
       if (open) chaseSet(G, set, live); else for (const o of G.neck) set(o, (going || part === 'up') && w.phase !== 'won' ? 0.55 + (part === 'up' ? 0.4 * br : 0) : 0);
       misBoardSet(G.board, set, w, 3, br);
-      // (VP26, the white arrows: the arms' cue arrows follow the side hit first, and the left arm's second shot had none: each arm is
-      // marked over its own bank instead, both for the first part, the other one for the second)
-      for (const R of G.uRoutes) for (const o of R) o.nomark = true;
-      if (live && w.phase !== 'won') { if (part === 'armA') { markBank('umbL', 26, w); markBank('umbR', 26, w); } else if (part === 'armB') markBank(M.armSide === 0 ? 'umbR' : 'umbL', 26, w); }
       // AMBER
       const gWant = (k) => part === 'gauge' && !(st.distinct && M.seen.includes(k));
       G.gauges.forEach((o, k) => set(o, part === 'gauge' ? (gWant(k) ? want : 1) : M.passed[0] >= 0 ? 0.5 : 0));
@@ -12241,9 +12162,6 @@ function* createGen(o, CS) {
       if (S.dock === 'lit') return [1]; if (S.dock === 'run') return [S.clamps < 4 ? 3 : !S.hard ? 1 : 2]; return []; };
     return (w, set, t) => { const nx = nextShots(w && w.g && w.g.S7);
       G.arrows.forEach((P, k) => P.forEach((o, j) => set(o, nx.includes(k) ? 0.5 + 0.5 * Math.max(0, Math.sin(t * 6 - j * 1.2)) : 0.06)));
-      // (VP26, the white arrows: over each shot the station wants next, just past its mouth, up the shot: every badge still dark
-      // while the final mission is idle, then the airlock, the latches, the door)
-      if (w && w.room === 6 && !(w.g.S7 && w.g.S7.aboardT >= 0)) for (const k of nx) { const Q = SHOTS[k]; if (Q) { const [x, ly, dx, dy] = Q[1]; markAt(x + dx * 20, y0 + ly + dy * 20, 24); } }
       const S = w && w.g && w.g.S7, end = S && S.aboardT >= 0, done = S ? [S.clamps >= 4 || end, S.hard || end, end] : [0, 0, 0], on = S && (S.dock === 'run' || S.dock === 'aboard');
       if (S) { const want = (k) => nx.includes(k), br = 0.3 + 0.3 * Math.sin(t * 6), o2 = w.g.o2 != null ? w.g.o2 / SIM.K.O2_MAX : 1;
         const st = [(j) => S.sun[j], (j) => S.badge[j], (j) => S.jet[j], (j) => (S.dock === 'run' ? j < S.clamps : S.dock === 'aboard' || S.latch[j]), (j) => w.drops && w.drops[VIDS[j]], (j) => o2 > (j + 0.5) / 4];
@@ -13275,21 +13193,6 @@ function* createGen(o, CS) {
       const part = won || !M || M.menu ? '' : st ? st.part : open ? 'up' : 'start';
       if (part === 'up') chaseSet(G, set, live); else for (const o of G.neck) set(o, 0);
       routeSet(set, G.lifeR, part === 'start' || part === 'life' || part === 'fan', part === 'fan' ? () => [1, '#FFB21E'] : null);
-      // (VP26, the white arrows: the parts with no cue arrow of their own are marked here, over the part itself: the scrubbers, all
-      // three, and the star a step wants (option B's stars have no arrows: their drums are their cue). The life ramp's amber lamp
-      // lit for the scrubbers is the old capsule's way to them, not the part; the docking ramp's violet one is a bonus, never the
-      // next shot: neither is marked)
-      for (const o of G.lifeR) o.nomark = part === 'fan';
-      if (G.drampR) for (const o of G.drampR) o.nomark = true;
-      if (live && !won) {
-        if (part === 'fan') SIM.BUMPERS.forEach((b, i) => { if (b[3] === room && b[0] > 0 && !SIM.THRUSTERS.includes(i)) markAt(b[0], b[1], 30); });
-        const sk = /^star\d$/.test(part) ? +part[4] : part === 'starLit' ? SIM.starLit(w) : -1;
-        if (sk >= 0 && SIM.CPB && SIM.CPB.lanes && SIM.STARS[sk] != null) { const S2 = SIM.STANDS[SIM.STARS[sk]]; markAt(S2[0], S2[1], 36); }
-        // (the way up: the exam's last step is the orbit, its mouth the GO gate; once the way is open with no mission running,
-        // option B's is the left ramp, the EVA ramp up to the deck and the gate, as the line says)
-        if (part === 'up' && st && SIM.ORB && SIM.ORB.M) markAt(SIM.ORB.M[0], y0 + SIM.ORB.M[1], 24);
-        else if (part === 'up' && SIM.EVA) markAt(SIM.EVA.X[0], SIM.EVA.Y[0], 24);
-      }
       routeSet(set, G.radioR, part === 'radio');
       routeSet(set, G.canR, part === 'can');
       if (G.drampR) routeSet(set, G.drampR, live && !won && SIM.dockLit(w));
@@ -14766,7 +14669,6 @@ function* createGen(o, CS) {
     }
     // ---- inserts, and their light on the paint ----
     for (let r = 0; r < INSS.length; r++) { const Ls = INSS[r].update(w, rdt); drawLampMap(r, r === 0 && gateLights.length ? Ls.concat(gateLights) : r === 1 && hatchLights.length ? Ls.concat(hatchLights) : r === 2 && hallLights.length ? Ls.concat(hallLights) : rocketLights[r] && rocketLights[r].length ? Ls.concat(rocketLights[r]) : Ls); }
-    marksUpdate(w);      // (VP26: the white arrows over the next target, from the cues just set)
     draw();
     const c1 = performance.now(), cpu = c1 - c0;
     if (!BOOT.firstDraw) BOOT.firstDraw = +cpu.toFixed(1);
@@ -14929,7 +14831,6 @@ function* createGen(o, CS) {
       if (room === 1 && TANKB.arrows) for (const [k, o] of Object.entries(TANKB.arrows)) out.push({ src: 'pool arrow', key: k, shape: 'arrow', x: +o.x.toFixed(1), y: +(o.y - y0).toFixed(1), ang: o.ang, len: 14, v: +(o.want != null ? o.want : o.v).toFixed(3) });
       if (room === 0 && GYM31.rackL) GYM31.rackL.forEach((m, i) => { const T = SIM.WEIGHTS[i]; if (m && T) out.push({ src: 'gym rack', key: 'rack lamp', shape: 'lamp', x: +T[0].toFixed(1), y: +(T[1] - y0).toFixed(1), v: +(m.color.r / new Color('#FFB040').r).toFixed(3) }); });
       return out; },
-    marks: () => (MARK ? MARK.list.map((q) => q.map((v) => Math.round(v))) : null),      // (VP26: the white arrows' targets this frame: [x, world y, top])
     nextShot: (room) => INSS[room || 0].list.filter((o) => (o.shape === 'chev' || o.shape === 'arrow') && o.key !== 'canister shot' && (o.want != null ? o.want : o.tgt) >= 0.35).map((o) => ({ key: o.key, x: Math.round(o.x), y: Math.round(o.y), tgt: +o.tgt.toFixed(2) })),
     // the gym's gate lamps and the ramp's lamps, where they are and how lit (the no-words test ranks them)
     gate: () => ({ lamps: GATE.lamps.map((L) => ({ d: L.d, x: L.wx, y: L.wy, h: L.h, r: GATE_R, cur: +L.cur.toFixed(3) })), down: !GATE.body.visible,
