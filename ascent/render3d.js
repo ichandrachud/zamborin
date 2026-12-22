@@ -940,6 +940,10 @@ function* createGen(o, CS) {
   // below), shsatin (how much the satin metals mirror, 1)
   const SHADOWS = !(typeof location !== 'undefined' && /[?&]shadows=0(&|$)/.test(location.search));
   const QV = (k, d) => { const m = typeof location !== 'undefined' && new RegExp('[?&]' + k + '=([0-9.]+)').exec(location.search); return m ? +m[1] : d; };      // (harness: a number from the address)
+  // THE SMALL PRINTED WORDS (owner, 2026-12-22: "the type serves absolutely no purpose in the rooms as it is way too small to
+  // read even on the largest of screens"). ?words=0 leaves off every printed word: the game's own, and the ones painted into the
+  // drawn floors (their word-free exports, art/floor-<key>-nw.jpg). Letters that ARE a lit lamp and a dial's own face stay.
+  const WORDS = QV('words', 1) !== 0; if (!WORDS) NOWORDS = true;
   const TRAPS_ON = !!(SIM.TRAPS && SIM.K.TRAPDOOR) && QV('trapdoor', 1) !== 0;      // (the trapdoors, TRAPD3: the outlanes' KICK printed on their flaps, not the floor)
   const SUNK = QV('shsun', 1.3), SHEK = QV('shek', 0.55);
   const RLT = { done: false, mats: 0 };      // (THE ROOM'S OWN LIGHT: roomLightSetup, ROOM_LIGHT)
@@ -1238,6 +1242,7 @@ function* createGen(o, CS) {
     // band: the dark band behind it (the house's: rgba(7,10,19,0.82), cream ink, 6.7:1 on any ground), or null for none (then
     // give ink, and check it reads on the part). Returns the mesh.
     F.label = (text, x, y, h, o = {}) => {
+      if (!WORDS) return new Mesh();
       const cap = o.cap || 6, px = 40, c = cv(64, 64); let g = c.getContext('2d'); g.font = FONT(px);
       let wsum = 0; for (const ch of String(text)) wsum += g.measureText(ch).width + px * 0.1; c.width = Math.ceil(wsum + px * 0.9); c.height = 64; g = c.getContext('2d');
       const band = o.band === undefined ? 'rgba(7,10,19,0.82)' : o.band;
@@ -2334,7 +2339,7 @@ function* createGen(o, CS) {
       if (!(art && art.edge)) { pg.save(); pg.globalCompositeOperation = 'source-atop'; const mx = (ab[0][0] + ab[1][0]) / 2, my = (ab[0][1] + ab[1][1]) / 2, vg = pg.createRadialGradient(mx, my, Math.min(aw, ah) * 0.35, mx, my, Math.max(aw, ah) * 0.72); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(4,6,18,0.55)'); pg.fillStyle = vg; pg.fillRect(0, 0, c.width, c.height); pg.restore(); }
       if (art) { const k = c.width / bw; pg.save(); pg.globalCompositeOperation = 'destination-in'; pg.filter = 'blur(' + (3 * k).toFixed(1) + 'px)'; pg.beginPath(); art.mask.forEach((p, i) => { const q = toC(p[0], p[1]); if (i) pg.lineTo(q[0], q[1]); else pg.moveTo(q[0], q[1]); }); pg.closePath(); pg.fill(); pg.restore();
         g.drawImage(pic, 0, 0);
-        if (art.word) { const [wd, wx, wy] = art.word, [qx, qy] = toC(flipX ? 600 - (600 - wx) : wx, wy); g.save(); g.fillStyle = '#F6F2EA'; g.font = 'bold ' + (9 * k).toFixed(1) + 'px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(wd, qx, qy); g.restore(); }
+        if (art.word && WORDS) { const [wd, wx, wy] = art.word, [qx, qy] = toC(flipX ? 600 - (600 - wx) : wx, wy); g.save(); g.fillStyle = '#F6F2EA'; g.font = 'bold ' + (9 * k).toFixed(1) + 'px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(wd, qx, qy); g.restore(); }
         if (art.jewel) { const [cx, cy] = toC(art.jewel[0], art.jewel[1]), rr = 6.5 * k, gr = g.createRadialGradient(cx, cy, 2.4 * k, cx, cy, rr); gr.addColorStop(0, 'rgba(0,0,0,0.6)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.3)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, rr, 0, Math.PI * 2); g.fill(); } }
       // (the hall's rebuild: a tint multiplied over the whole plastic, the drawing's red ground under the rider)
       if (tint) { g.save(); g.globalCompositeOperation = 'multiply'; g.fillStyle = tint; g.fillRect(0, 0, c.width, c.height); g.restore(); }
@@ -3132,7 +3137,7 @@ function* createGen(o, CS) {
         const sx = c.width / 2, sy = 11 * kpx, sg = g.createRadialGradient(sx, sy, 2, sx, sy, 7.4 * kpx); sg.addColorStop(0, 'rgba(0,0,0,0.75)'); sg.addColorStop(0.7, 'rgba(0,0,0,0.45)'); sg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sg; g.fillRect(0, 0, c.width, c.height);
         if (room === 3) { // (the launch pad prints no KICK: its flap's foot a hazard band, as its dome door's ring)
           g.save(); g.beginPath(); g.rect(0, c.height - 9 * kpx, c.width, 9 * kpx); g.clip(); g.fillStyle = '#17181B'; for (let x = -c.height; x < c.width + c.height; x += 6 * kpx) { g.beginPath(); g.moveTo(x, c.height); g.lineTo(x + 3 * kpx, c.height); g.lineTo(x + 3 * kpx + 9 * kpx, c.height - 9 * kpx); g.lineTo(x + 9 * kpx, c.height - 9 * kpx); g.fill(); } g.restore();
-        } else if (room !== 1) { const ink = FND.contrast('#FFF3DC', col) >= FND.contrast('#0B2340', col) ? '#FFF3DC' : '#0B2340'; g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '800 ' + (6.6 * kpx) + 'px AscentInter, Inter, sans-serif'; g.fillText('KICK', c.width / 2, c.height - 9.5 * kpx); } }
+        } else if (room !== 1) { const ink = FND.contrast('#FFF3DC', col) >= FND.contrast('#0B2340', col) ? '#FFF3DC' : '#0B2340'; g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '800 ' + (6.6 * kpx) + 'px AscentInter, Inter, sans-serif'; WORDS && g.fillText('KICK', c.width / 2, c.height - 9.5 * kpx); } }
       const fgeo = new GB(); filletPrism(fgeo, fp, 0.2 - FT, 0.2, 1.0, { uvBox: [T.x0 + 0.8, T.y0 + 0.8, fw, fd], dome: 0.12 });
       const flapM = std({ map: ctex(c), roughness: 0.34, metalness: 0.18 });
       const piv = new Group(); piv.position.set(WX(T.cx), HZ0, WZ(hy)); scene.add(piv);
@@ -4998,6 +5003,7 @@ function* createGen(o, CS) {
     };
     // ---- printed words on the gantry and the plinths (the floor's are inserts): cream on a dark band, value not line ----
     const word3 = (text, x, y, h, cap, rot) => {
+      if (!WORDS) return new Mesh();
       const c = cv(256, 64), g = c.getContext('2d'); g.font = '800 40px AscentInter, Inter, sans-serif';
       const tw = g.measureText(text).width + text.length * 6; c.width = Math.ceil(tw + 36);
       const g2 = c.getContext('2d'); g2.fillStyle = 'rgba(7,10,19,0.82)'; g2.beginPath(); g2.roundRect(2, 6, c.width - 4, 52, 10); g2.fill();
@@ -5556,6 +5562,7 @@ function* createGen(o, CS) {
     };
     // printed words on the gallery: cream on a dark band (over 6.7:1 on any ground), as the tank's and the gym's
     const word3 = (text, x, y, h, cap, rot) => {
+      if (!WORDS) return new Mesh();
       const c = cv(256, 64), g = c.getContext('2d'); g.font = '800 40px AscentInter, Inter, sans-serif';
       const tw = g.measureText(text).width + text.length * 6; c.width = Math.ceil(tw + 36);
       const g2 = c.getContext('2d'); g2.fillStyle = 'rgba(7,10,19,0.82)'; g2.beginPath(); g2.roundRect(2, 6, c.width - 4, 52, 10); g2.fill();
@@ -5766,7 +5773,7 @@ function* createGen(o, CS) {
         fp(HALLB.footMat = rimShade(std({ color: 0xB8352A, roughness: 0.62, metalness: 0.12 }), 0.45), P2, 0, ZT, 2.5);
         HALLB.info.foot = { pts: P2.length, from: +P2[0][1].toFixed(1), upTo: +P2[P2.length - 1][1].toFixed(1) };
         // G-FORCE, cream, along the foot's top (the drawing's: at (55, 560), 72 degrees)
-        { const c = cv(512, 96), g2 = c.getContext('2d'); g2.font = '800 70px AscentInter, Inter, sans-serif'; g2.fillStyle = '#F3E7C9'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText('G-FORCE', 256, 50);
+        if (WORDS) { const c = cv(512, 96), g2 = c.getContext('2d'); g2.font = '800 70px AscentInter, Inter, sans-serif'; g2.fillStyle = '#F3E7C9'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText('G-FORCE', 256, 50);
           const t = ctex(c); t.anisotropy = maxAniso; const m = new Mesh(flat(new PlaneGeometry(54, 54 * 96 / 512)), new MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false, color: new Color(0.9, 0.9, 0.9), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
           m.rotation.y = 72 * D2R; m.position.set(WX(55), ZT + 0.3, WZ(H2(560))); m.renderOrder = 5; scene.add(m); }
         castShadow((c) => { c.beginPath(); P2.forEach((q, i) => (i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]))); c.closePath(); c.fill(); }, ZT, 0.5, null, H2(600));
@@ -6027,7 +6034,7 @@ function* createGen(o, CS) {
       dkT.needsUpdate = true;
     };
     paintDeck(null);
-    if (DECK_ART) { const im = new Image(); im.decoding = 'async'; im.onload = () => paintDeck(im); im.onerror = () => { if (typeof console !== 'undefined') console.warn('ascent: the drawn deck did not load: the chequer plate instead'); }; im.src = new URL('./art/deck-sim.jpg?v=' + DECK_ART, import.meta.url).href; }
+    if (DECK_ART) { const im = new Image(); im.decoding = 'async'; im.onload = () => paintDeck(im); im.onerror = () => { if (typeof console !== 'undefined') console.warn('ascent: the drawn deck did not load: the chequer plate instead'); }; im.src = new URL('./art/deck-sim' + (WORDS ? '' : '-nw') + '.jpg?v=' + DECK_ART, import.meta.url).href; }
     // ======== the gallery's lamps, instanced ========
     { const N = HALLB.lamps.length, Q = new Quaternion(), k0 = new Color(0, 0, 0);
       const lens = new InstancedMesh(flat(new CircleGeometry(1, 28)), new MeshBasicMaterial({ toneMapped: false }), N);
@@ -6158,6 +6165,7 @@ function* createGen(o, CS) {
     const lampF = (x, y, h, r, col) => { inv('lamp', x, y, 'flush lamp'); const o = { x, y, h, r, c: new Color(col), cur: 0, tgt: 0, k: ENGB.lamps.length, dirty: true }; ENGB.lamps.push(o); return o; };
     // printed words on the deck: cream on a dark band (over 6.7:1 on any ground), as the hall's
     const word3 = (text, x, y, h, cap, rot) => {
+      if (!WORDS) return new Mesh();
       const c = cv(256, 64), g = c.getContext('2d'); g.font = '800 40px AscentInter, Inter, sans-serif';
       const tw = g.measureText(text).width + text.length * 6; c.width = Math.ceil(tw + 36);
       const g2 = c.getContext('2d'); g2.fillStyle = 'rgba(7,10,19,0.82)'; g2.beginPath(); g2.roundRect(2, 6, c.width - 4, 52, 10); g2.fill();
@@ -6839,7 +6847,7 @@ function* createGen(o, CS) {
         g.fillStyle = 'rgba(120,30,0,0.22)'; for (let j = 0; j < 16; j++) { const a = (j + 0.5) / 16 * Math.PI * 2, da = Math.PI / 40; g.beginPath(); g.moveTo(ix, iy); g.lineTo(ix + Math.cos(a - da) * 34, iy + Math.sin(a - da) * 34); g.lineTo(ix + Math.cos(a + da) * 34, iy + Math.sin(a + da) * 34); g.closePath(); g.fill(); }
         g.restore();
         g.fillStyle = '#F4E7C9'; g.font = '800 6.6px AscentInter, Inter, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-        const word = 'IGNITION'; for (let j = 0; j < word.length; j++) { const a = (-90 + (j - (word.length - 1) / 2) * 17) * D2R; g.save(); g.translate(ix + 39.3 * Math.cos(a), iy + 39.3 * Math.sin(a)); g.rotate(a + Math.PI / 2); g.fillText(word[j], 0, 0.3); g.restore(); }
+        const word = 'IGNITION'; for (let j = 0; WORDS && j < word.length; j++) { const a = (-90 + (j - (word.length - 1) / 2) * 17) * D2R; g.save(); g.translate(ix + 39.3 * Math.cos(a), iy + 39.3 * Math.sin(a)); g.rotate(a + Math.PI / 2); g.fillText(word[j], 0, 0.3); g.restore(); }
         for (let j = 0; j < 5; j++) { const a = (90 + (j - 2) * 22) * D2R, x = ix + 39.3 * Math.cos(a), y = iy + 39.3 * Math.sin(a); g.save(); g.translate(x, y); g.rotate(a + Math.PI / 2); g.fillStyle = '#F3C22C'; g.beginPath();
           for (let q = 0; q < 10; q++) { const rr = q % 2 ? 1.05 : 2.4, b = -Math.PI / 2 + q * Math.PI / 5; g.lineTo(Math.cos(b) * rr, Math.sin(b) * rr); } g.closePath(); g.fill(); g.restore(); }
         ENGB.info.insignia = { x: ix, y: ily, r: 47 }; }
@@ -7009,6 +7017,7 @@ function* createGen(o, CS) {
     // printed words on the deck and the machine: cream on a dark band (over 6.7:1 on any ground), as the hall's and the engines'
     TNKB.words = [];
     const word3 = (text, x, y, h, cap, rot, ink) => {
+      if (!WORDS) return new Mesh();
       const c = cv(256, 64), g = c.getContext('2d'); g.font = '800 40px AscentInter, Inter, sans-serif';
       const tw = g.measureText(text).width + text.length * 6; c.width = Math.ceil(tw + 36);
       const g2 = c.getContext('2d'); g2.fillStyle = 'rgba(7,10,19,0.82)'; g2.beginPath(); g2.roundRect(2, 6, c.width - 4, 52, 10); g2.fill();
@@ -8064,6 +8073,7 @@ function* createGen(o, CS) {
       return need; };
     // printed words on the machine: cream on a dark band (over 6.7:1 on any ground), as the fuel tanks'
     const word3 = (text, x, y, h, cap, rot) => {
+      if (!WORDS) return new Mesh();
       const c = cv(256, 64), g = c.getContext('2d'); g.font = '800 40px AscentInter, Inter, sans-serif';
       const tw = g.measureText(text).width + text.length * 6; c.width = Math.ceil(tw + 36);
       const g2 = c.getContext('2d'); g2.fillStyle = 'rgba(7,10,19,0.82)'; g2.beginPath(); g2.roundRect(2, 6, c.width - 4, 52, 10); g2.fill();
@@ -9728,6 +9738,7 @@ function* createGen(o, CS) {
     const faceBand = (mat, path, poly, h0, h1) => { const L = laterals(path, false), m = path.length >> 1, sg = inPoly(poly, path[m][0] + L[m][2] * 2, path[m][1] + L[m][3] * 2) ? -1 : 1; sweep(mat, path, () => boxProf(0.35, h0, h1, sg * 0.4)); };
     // printed words: cream on a dark band (over 6.7:1 on any ground), as the tank's
     const word3 = (text, x, y, h, cap, rot) => {
+      if (!WORDS) return new Mesh();
       const c = cv(256, 64), g = c.getContext('2d'); g.font = '800 40px AscentInter, Inter, sans-serif';
       const tw = g.measureText(text).width + text.length * 6; c.width = Math.ceil(tw + 36);
       const g2 = c.getContext('2d'); g2.fillStyle = 'rgba(7,10,19,0.82)'; g2.beginPath(); g2.roundRect(2, 6, c.width - 4, 52, 10); g2.fill();
@@ -9760,7 +9771,7 @@ function* createGen(o, CS) {
       const y0 = SIM.ROOMS[0].y0, V = GPm.v31, fz = GS.fz;
       // the tops' colour: as the drawn floor (the same picture grid, the same material and light), so a top shows as drawn
       const tc = cv(FLOOR_W, FLOOR_H), ttex = ctex(tc); ttex.anisotropy = maxAniso;
-      { const im = ARTIMG('top-gym.jpg?v=' + GS.topV); whenLoaded(im, () => { const g2 = tc.getContext('2d'); g2.drawImage(im, 0, 0, FLOOR_W, FLOOR_H);
+      { const im = ARTIMG((WORDS ? 'top-gym.jpg?v=' : 'top-gym-nw.jpg?v=') + GS.topV); whenLoaded(im, () => { const g2 = tc.getContext('2d'); g2.drawImage(im, 0, 0, FLOOR_W, FLOOR_H);
         // (junction-organic: no rope, so the picture's ROPE label and its cup's hole on the deck are painted over with the plain
         // deck beside them, in the picture's own pixels: the label from its right, the hole from its left)
         if (SIM.CHAN) { g2.drawImage(tc, 338, 498, 98, 38, 242, 498, 98, 38); g2.drawImage(tc, 94, 547, 72, 72, 168, 547, 72, 72); }
@@ -10434,7 +10445,7 @@ function* createGen(o, CS) {
     const CRM = '#FFF4E2', INK = '#FFF3DC', BAND = 'rgba(7,10,19,0.82)';
     const list = [], labels = [];
     const add = (o) => { o.id = list.length + 1; o.cur = 0; o.tgt = 0; o.c = new Color(o.col); o.lit = o.col; o.gain = o.gain || ((o.shape === 'dot' || o.shape === 'shield' || o.shape === 'star' || o.shape === 'tri') ? 0.62 : 1); if (o.gain < 1) o.light = Math.round(o.light * 0.7); list.push(o); inv('insert', o.x, o.y, o.key || o.shape); return o; };
-    const label = (text, x, y, cap, align, o2) => labels.push(Object.assign({ text, x, y, cap, align: align || 'center' }, o2 || {}));
+    const label = (text, x, y, cap, align, o2) => WORDS && labels.push(Object.assign({ text, x, y, cap, align: align || 'center' }, o2 || {}));
     const G = {};
     const STRIPS = [], ARCS = [];
     const b0 = build({ add, label, G, STRIPS, CRM, ARCS }), upd = b0 && typeof b0.next === 'function' ? yield* b0 : b0;      // (the fuel tanks' yields: load item 4)
@@ -12271,7 +12282,7 @@ function* createGen(o, CS) {
         g.strokeStyle = 'rgba(70,62,48,0.55)'; g.beginPath(); g.moveTo(x, y + hh - r); g.lineTo(x, y + r); g.arcTo(x, y, x + r, y, r); g.lineTo(x + ww - r, y); g.stroke();
         g.strokeStyle = 'rgba(255,255,255,0.85)'; g.beginPath(); g.moveTo(x + ww, y + r); g.lineTo(x + ww, y + hh - r); g.arcTo(x + ww, y + hh, x + ww - r, y + hh, r); g.lineTo(x + r, y + hh); g.stroke();
         for (const [sx, sy] of [[x + 2.6, y + 2.6], [x + ww - 2.6, y + 2.6], [x + 2.6, y + hh - 2.6], [x + ww - 2.6, y + hh - 2.6]]) { g.fillStyle = '#8C8678'; g.beginPath(); g.arc(sx, sy, 1.1, 0, 7); g.fill(); g.fillStyle = '#F8F4EA'; g.beginPath(); g.arc(sx - 0.3, sy - 0.3, 0.5, 0, 7); g.fill(); } };
-      const sten = (t, x, y, px, col, a) => { g.save(); g.translate(x, y); g.rotate(a || 0); g.font = '800 ' + px + 'px AscentInter, Inter, sans-serif'; g.fillStyle = col; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 0, 0); g.restore(); };
+      const sten = (t, x, y, px, col, a) => { if (!WORDS) return; g.save(); g.translate(x, y); g.rotate(a || 0); g.font = '800 ' + px + 'px AscentInter, Inter, sans-serif'; g.fillStyle = col; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 0, 0); g.restore(); };
       g.fillStyle = '#1D4FB4'; g.beginPath(); g.arc(155, 470, 121, 0, 7); g.arc(155, 470, 116, 0, 7, true); g.fill();      // the cobalt seam, a trim ring
       inset(45, 440, 30, 62, 3); inset(44, 512, 52, 34, 3); inset(84, 556, 46, 26, 3);
       // the vent grille: eight slots, each a dark slot with a lit lower lip
@@ -12737,7 +12748,7 @@ function* createGen(o, CS) {
       g.fillStyle = 'rgba(90,16,8,0.55)'; for (let k = 1; k < 7; k++) g.fillRect(k * w / 7 - 2, 0, 4, h); g.fillStyle = '#F4E6CC'; g.fillRect(0, h * 0.5 - 7, w, 14); g.fillStyle = '#E8B64E'; g.fillRect(0, h * 0.5 - 10, w, 3); g.fillRect(0, h * 0.5 + 7, w, 3); g.fillRect(0, 0, 26, h); g.fillRect(w - 26, 0, 26, h); });
     // (pass F) the arrays' cells dark blue-grey glass in a fine grid (owner-2's), not cobalt
     const cells = cv(256, 256, (g, w, h) => { g.fillStyle = '#121A28'; g.fillRect(0, 0, w, h); for (let i = 0; i < 4; i++) for (let j = 0; j < 8; j++) { const gr = g.createLinearGradient(0, j * 32, 0, j * 32 + 30); gr.addColorStop(0, '#34486C'); gr.addColorStop(1, '#1C2A44'); g.fillStyle = gr; g.fillRect(i * 64 + 2, j * 32 + 2, 60, 29); g.fillStyle = 'rgba(150,170,200,0.18)'; for (let q = 1; q < 4; q++) g.fillRect(i * 64 + 2 + q * 15, j * 32 + 2, 1, 29); } });
-    const MS = { deck: std({ map: art('station-deck.jpg'), roughness: 0.42, metalness: 0.2, emissive: 0x16285A, emissiveIntensity: 0.08, side: DoubleSide }), face: std({ color: 0x3A4A6A, roughness: 0.38, metalness: 0.3, side: DoubleSide }),
+    const MS = { deck: std({ map: art(WORDS ? 'station-deck.jpg' : 'station-deck-nw.jpg'), roughness: 0.42, metalness: 0.2, emissive: 0x16285A, emissiveIntensity: 0.08, side: DoubleSide }), face: std({ color: 0x3A4A6A, roughness: 0.38, metalness: 0.3, side: DoubleSide }),
       cobalt: std({ color: 0x23469A, roughness: 0.4, metalness: 0.3, side: DoubleSide }),
       white: rimShade(phys({ color: 0xEDEFF0, roughness: 0.72, clearcoat: 0.1 }), 0.4), enamel: rimShade(phys({ color: 0xF1F2F0, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.12 }), 0.45),
       hull: rimShade(phys({ map: blanket, roughness: 0.78, clearcoat: 0.05 }), 0.35), solar: phys({ map: cells, roughness: 0.3, metalness: 0.3, clearcoat: 0.4, side: DoubleSide }),
@@ -12885,7 +12896,7 @@ function* createGen(o, CS) {
       [['CAPTURE', 140], ['HARD DOCK', 90], ['BOARD', 40]].forEach(([t, a]) => FND.label(t, mx + 84 * Math.cos(a * Math.PI / 180), Y(my + 84 * Math.sin(a * Math.PI / 180) + 19), 0.4, { cap: 7, band: 'rgba(16,30,70,0.9)', ink: '#F6F2EA' }));
       // (Stage B, note 7) THE DAY PAINTING: the same floor under the sunrise (build3/art/stageb_art.py), over the night floor, faded in
       // through the ending; under the inserts (0.15 up), so the lamps and words stay on it
-      const sun = art('floor-station-day.jpg'); sun.repeat.set(520 / 600, 1); sun.offset.set(40 / 600, 0);
+      const sun = art(WORDS ? 'floor-station-day.jpg' : 'floor-station-day-nw.jpg'); sun.repeat.set(520 / 600, 1); sun.offset.set(40 / 600, 0);
       ST7B.sun = add(flat(new PlaneGeometry(520, 1000)), new MeshBasicMaterial({ map: sun, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }), 'sunrise'); ST7B.sun.position.set(WX(300), 0.15, WZ(Y(500))); ST7B.sun.renderOrder = 1; ST7B.sun.visible = false;
       // (pass B3) the floor's inserts are drawn in the floor's own picture, under the day painting: the three step lamps, all done
       // in the ending, are drawn again over it, lit, with their glow; and each one as soon as its step is done (the painted ring alone
@@ -13559,7 +13570,7 @@ function* createGen(o, CS) {
     return c;
   }
   // (a drawn floor's address: the room's key and its version)
-  const drawnPath = (i) => './art/floor-' + (SIM.STATION && i === 5 ? (CAB5(SIM) ? 'capsule-b' : 'capsule-st') : SIM.ROOMS[i].key) + '.jpg?v=' + (SIM.STATION && i === 5 ? (CAB5(SIM) ? FLOOR_CPB : FLOOR_CST) : FLOOR_ART[i]);
+  const drawnPath = (i) => './art/floor-' + (SIM.STATION && i === 5 ? (CAB5(SIM) ? 'capsule-b' : 'capsule-st') : SIM.ROOMS[i].key) + (WORDS || i === 5 ? '' : '-nw') + '.jpg?v=' + (SIM.STATION && i === 5 ? (CAB5(SIM) ? FLOOR_CPB : FLOOR_CST) : FLOOR_ART[i]);
   const loadArt = (i, hi, then, live, noDrawn) => {
     // a drawn floor, in the same order and at the same priority as the painting it replaces; the painting if it fails
     if (FLOOR_ART[i] && !noDrawn) {
