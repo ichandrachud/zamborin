@@ -62,7 +62,7 @@ import {
 // (2026-12-11) and the pool / hall join: the escape chute's red channel on up into the hall, locked at the chute's top
 // (2026-12-11) and the pad / tanks join: the dome hatch's red chute up the fuel tank's dome, locked at its foot
 // (2026-12-11) and the tanks / capsule join: the feed line's red channel up the riser's top from the diverter, locked at its mouth
-import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule, buildCapsuleStation } from './junctions.js?v=44';
+import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule, buildCapsuleStation } from './junctions.js?v=45';
 const ACES = 4, HALF_FLOAT = 1016, LINEAR = 1006, NEAREST = 1003;
 
 const ART = { gym: './art/gym.jpg', pool: './art/pool.jpg', sim: './art/sim.jpg', pad: './art/pad.jpg', tanks: './art/tanks.jpg', capsule: './art/capsule.jpg', station: './art/station.jpg' };
@@ -293,7 +293,7 @@ function* softBodyGen(P, H, bev, o) {
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of P) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   x0 = Math.floor(x0) - step; y0 = Math.floor(y0) - step; x1 = Math.ceil(x1) + step; y1 = Math.ceil(y1) + step;
   const nx = Math.round((x1 - x0) / step) + 1, ny = Math.round((y1 - y0) / step) + 1;
-  const SN = P.map((a, i) => { const b = P[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1; let nx0 = dy / L, ny0 = -dx / L; if (inPoly(P, (a[0] + b[0]) / 2 + nx0 * 0.3, (a[1] + b[1]) / 2 + ny0 * 0.3)) { nx0 = -nx0; ny0 = -ny0; } return [nx0, ny0]; });
+  const inP = polyTest(P), SN = P.map((a, i) => { const b = P[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1; let nx0 = dy / L, ny0 = -dx / L; if (inP((a[0] + b[0]) / 2 + nx0 * 0.3, (a[1] + b[1]) / 2 + ny0 * 0.3)) { nx0 = -nx0; ny0 = -ny0; } return [nx0, ny0]; });
   // (2026-12-22, the load: every grid point was measured against every edge, 0.5 s of a Mac's 2.1 s build. The edges are taken 12
   // at a time now, a block whose box is farther than the best so far passed over, the block that won last tried first; a tie goes
   // to the lower edge, as it did: the same numbers to the bit)
@@ -309,14 +309,16 @@ function* softBodyGen(P, H, bev, o) {
     // (the outward normal at the nearest point: the segment's, blended into its neighbour's near a vertex, so it turns smoothly)
     let N0 = SN[bi]; if (bt < 0.02 || bt > 0.98) { const N1 = SN[bt < 0.5 ? (bi + n - 1) % n : (bi + 1) % n], mx = N0[0] + N1[0], my = N0[1] + N1[1], ml = Math.hypot(mx, my) || 1; N0 = [mx / ml, my / ml]; }
     return [Math.sqrt(best), bx, by, N0]; };
-  const CR = new Float64Array(n); let nc = 0;
+  // (past the round-over and a grid step more, only that it is that far in is ever asked (but by o.relief): a step from a point w in
+  // is w - step in at least, and that is kept when it is enough. The edge is searched for near the edge only)
+  const far = bev + step + 0.01, CR = new Float64Array(n); let nc = 0;
   const inside = new Uint8Array(nx * ny), X = new Float32Array(nx * ny), Y = new Float32Array(nx * ny), D = new Float32Array(nx * ny);
   for (let j = 0; j < ny; j++) { for (let i = 0; i < nx; i++) { const k = j * nx + i, x = x0 + i * step, y = y0 + j * step; X[k] = x; Y[k] = y; let c = false; if (i === 0) { nc = 0; for (let q = 0, r = n - 1; q < n; r = q++) { const a = P[q], b = P[r]; if ((a[1] > y) !== (b[1] > y)) CR[nc++] = (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]; } }
     for (let q = 0; q < nc; q++) if (x < CR[q]) c = !c;      // (inPoly, the row's crossings found once)
-    if (c) { inside[k] = 1; D[k] = Math.sqrt(nearest(x, y)); } } if (j === ny >> 1) yield; }
+    if (c) { inside[k] = 1; const w = o.relief ? 0 : Math.max(i ? D[k - 1] : 0, j ? D[k - nx] : 0) - step; D[k] = w > far ? w : Math.sqrt(nearest(x, y)); } } if (j === ny >> 1) yield; }
   yield;
   const used = new Uint8Array(nx * ny);
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; if (!inside[k]) continue; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const q = (j + dj) * nx + i + di; if (j + dj < 0 || j + dj >= ny || i + di < 0 || i + di >= nx || inside[q] || used[q]) continue; const [, bx, by] = near(X[q], Y[q]); X[q] = bx; Y[q] = by; D[q] = 0; used[q] = 2; } used[k] = 1; }
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; if (!inside[k]) continue; if (D[k] > 1.5 * step) { used[k] = 1; continue; } for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const q = (j + dj) * nx + i + di; if (j + dj < 0 || j + dj >= ny || i + di < 0 || i + di >= nx || inside[q] || used[q]) continue; const [, bx, by] = near(X[q], Y[q]); X[q] = bx; Y[q] = by; D[q] = 0; used[q] = 2; } used[k] = 1; }
   // (o.hAt(x, y): a top that is not level, its height at each point; H is then its highest)
   const Hat = (x, y) => (o.hAt ? Math.min(H, o.hAt(x, y)) : H);
   const hOf = (k) => { const d = D[k], Hk = Hat(X[k], Y[k]); let h = d >= bev ? Hk : Hk - bev + Math.sqrt(Math.max(0, bev * bev - (bev - d) * (bev - d))); if (o.relief && d > 0) h += o.relief(X[k], Y[k], d) * ss(bev * 0.6, bev * 1.6, d); return h; };
@@ -406,7 +408,22 @@ if (!(typeof location !== 'undefined' && /[?&]still=0(&|$)/.test(location.search
 const fhHash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
 const WX = (x) => x - 300, WZ = (y) => y - 1500;
 const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-function inPoly(P, x, y) { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; }
+function inPoly(P, x, y) { let c = false; const n = P.length; if (!n) return c; let b = P[n - 1], bu = b[1] > y; for (let i = 0; i < n; i++) { const a = P[i], au = a[1] > y; if (au !== bu && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; b = a; bu = au; } return c; }
+
+// inPoly for an outline asked about many points: its numbers laid flat once, a point off its box answered at once. The same answers
+function polyTest(P) {
+  const n = P.length, X = new Float64Array(n), Y = new Float64Array(n); let x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (let i = 0; i < n; i++) { const p = P[i]; X[i] = p[0]; Y[i] = p[1]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
+  x1 += 1e-6;
+  if (n > 48) {      // (a long outline: its edges by height, in bands, so a point meets only those of its own band)
+    const K = n >> 2, s = K / (y1 - y0 || 1), at = (y) => Math.min(K - 1, Math.max(0, Math.floor((y - y0) * s))), B = Array.from({ length: K }, () => []);
+    for (let i = 0, j = n - 1; i < n; j = i++) { if (Y[i] === Y[j]) continue; const a = at(Math.min(Y[i], Y[j])), b = at(Math.max(Y[i], Y[j])); for (let q = a; q <= b; q++) B[q].push(i); }
+    return (x, y) => { if (x > x1 || y < y0 || y > y1) return false; let c = false;
+      for (const i of B[at(y)]) { const j = i ? i - 1 : n - 1; if ((Y[i] > y) !== (Y[j] > y) && x < (X[j] - X[i]) * (y - Y[i]) / (Y[j] - Y[i]) + X[i]) c = !c; } return c; };
+  }
+  return (x, y) => { if (x > x1 || y < y0 || y > y1) return false; let c = false, bu = Y[n - 1] > y;
+    for (let i = 0, j = n - 1; i < n; j = i++) { const au = Y[i] > y; if (au !== bu && x < (X[j] - X[i]) * (y - Y[i]) / (Y[j] - Y[i]) + X[i]) c = !c; bu = au; } return c; };
+}
 
 // ============================================================
 // GEOMETRY (climb's builders)
@@ -433,6 +450,7 @@ class GB {
     return g;
   }
 }
+const BufferAttribute = Object.getPrototypeOf(Float32BufferAttribute);      // (the plain kind: this trimmed three does not export it)
 function merge(list) {
   let nv = 0, ni = 0;
   for (const g of list) { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
@@ -447,17 +465,21 @@ function merge(list) {
     vo += c;
   }
   const out = new BufferGeometry();
-  out.setAttribute('position', new Float32BufferAttribute(pos, 3));
-  out.setAttribute('normal', new Float32BufferAttribute(nor, 3));
-  out.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-  out.setIndex(Array.from(idx));
+  out.setAttribute('position', new BufferAttribute(pos, 3));
+  out.setAttribute('normal', new BufferAttribute(nor, 3));
+  out.setAttribute('uv', new BufferAttribute(uv, 2));
+  let big = false; for (let k = 0; k < ni; k++) if (idx[k] >= 65535) { big = true; break; }      // (three's own rule, setIndex's)
+  out.setIndex(new BufferAttribute(big ? idx : new Uint16Array(idx), 1));
   return out;
 }
 const M4 = new Matrix4(), Q4 = new Quaternion(), V3a = new Vector3(), V3b = new Vector3(), V3c = new Vector3();
+// (2026-12-22, the load) geo.clone() without its waste: three makes a clone as a new shape of the same kind first (a default
+// tube, sphere, ...) and throws that away; here only the numbers are copied, the kind and its parameters kept
+const cloneGeo = (geo) => { const g = new BufferGeometry().copy(geo); g.type = geo.type; if (geo.parameters) g.parameters = Object.assign({}, geo.parameters); return g; };
 const placed = (geo, x, y, h, rotY, sx, sy, sz) => {
   Q4.setFromAxisAngle(V3a.set(0, 1, 0), rotY || 0);
   M4.compose(V3b.set(WX(x), h || 0, WZ(y)), Q4, V3c.set(sx || 1, sy || sx || 1, sz || sx || 1));
-  return geo.clone().applyMatrix4(M4);
+  return cloneGeo(geo).applyMatrix4(M4);
 };
 function earcut(P) {
   const n = P.length; let A = 0;
@@ -471,8 +493,10 @@ function earcut(P) {
     for (let i = 0; i < V.length; i++) {
       const a = V[(i + V.length - 1) % V.length], b = V[i], c = V[(i + 1) % V.length];
       if (cross(P[a], P[b], P[c]) <= 1e-9) continue;
-      let bad = false;
-      for (const k of V) { if (k === a || k === b || k === c) continue; if (inTri(P[k], P[a], P[b], P[c])) { bad = true; break; } }
+      let bad = false; const A0 = P[a], B0 = P[b], C0 = P[c];
+      // (a point outside the triangle's box is not in it: most are)
+      const u0 = Math.min(A0[0], B0[0], C0[0]) - 1e-3, u1 = Math.max(A0[0], B0[0], C0[0]) + 1e-3, v0 = Math.min(A0[1], B0[1], C0[1]) - 1e-3, v1 = Math.max(A0[1], B0[1], C0[1]) + 1e-3;
+      for (let q = 0; q < V.length; q++) { const k = V[q], p = P[k]; if (p[0] < u0 || p[0] > u1 || p[1] < v0 || p[1] > v1 || k === a || k === b || k === c) continue; if (inTri(p, A0, B0, C0)) { bad = true; break; } }
       if (bad) continue;
       out.push(a, b, c); V.splice(i, 1); found = true; break;
     }
@@ -495,6 +519,7 @@ function laterals(pts, closed) {
 }
 function sweepFaces(gb, pts, prof, opts) {
   const o = opts || {}, n = pts.length, L = laterals(pts, o.closed);
+  { const make = prof, got = new Array(n); prof = (i) => got[i] || (got[i] = make(i)); }      // (each place's section worked out once: it was asked for at every corner)
   const P0 = prof(0), m = P0.length;
   const at = (i, j) => { const q = prof(i)[j]; return [pts[i][0] + L[i][0] * q[0], q[1], pts[i][1] + L[i][1] * q[0]]; };
   // (o.wind, engines-1: +1 or -1, the faces' normals from the profile's winding, not turned away from its middle (its points'
@@ -636,10 +661,10 @@ function prism(gb, poly, y0, y1, opts) {
   if (o.bottom) { const ids = poly.map((p) => gb.v(WX(p[0]), y0, WZ(p[1]), 0, -1, 0)); for (let k = 0; k < I.length; k += 3) gb.tri(ids[I[k]], ids[I[k + 1]], ids[I[k + 2]]); }
   if (o.sides === false) return;
   const sb = o.sideGB || gb;
-  const outN = []; for (let i = 0; i < n; i++) {
+  const inP = polyTest(poly), outN = []; for (let i = 0; i < n; i++) {
     const a = poly[i], b = poly[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1;
     let nx = dy / L, ny = -dx / L; const mx = (a[0] + b[0]) / 2 + nx * 0.5, my = (a[1] + b[1]) / 2 + ny * 0.5;
-    if (inPoly(poly, mx, my)) { nx = -nx; ny = -ny; }
+    if (inP(mx, my)) { nx = -nx; ny = -ny; }
     outN.push([nx, ny]);
   }
   for (let i = 0; i < n; i++) {
@@ -5339,20 +5364,22 @@ function* createGen(o, CS) {
         const id = g2.createImageData(N, N), ie = ge.createImageData(N, N), D = id.data, E = ie.data, hx = (h) => [1, 3, 5].map((q) => parseInt(h.slice(q, q + 2), 16));
         const RED = hx('#D6341F'), CRM = hx('#EFE8DA'), SEAM = hx('#C9BFA9'), ORA = hx('#E8822A'), CHR = hx('#C9CED6'), GLS = hx('#123A48');
         const W5 = [0, 1, 2, 3, 4].map((q) => { const a = Math.PI / 2 + (2 * Math.PI * q) / 5, rw = 26 + 36 * 0.52; return [Math.cos(a) * rw, Math.sin(a) * rw]; });
-        for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) {
-          const x = (px + 0.5) / k - Rk, y = (py + 0.5) / k - Rk, r = Math.hypot(x, y), a = Math.atan2(y, x), t = Math.min(1, Math.max(0, (r - 26) / 36));
+        // (a function of its own: a long loop in the body of this whole build had the browser compile the whole build again for it)
+        const paintDisc = () => { for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) {
+          const x = (px + 0.5) / k - Rk, y = (py + 0.5) / k - Rk, r = Math.hypot(x, y), t = Math.min(1, Math.max(0, (r - 26) / 36));
           let c = CRM, e = 0;
           if (r < 26) c = r < 23 && r >= 21.4 ? RED : CHR;
           else {
-            const f = ((((a / (2 * Math.PI)) * 16) % 1) + 1) % 1; if (Math.abs(f - 0.5) > 0.47 && t > 0.05 && t < 0.86) c = SEAM;
+            const a = t > 0.05 && t < 0.86 ? Math.atan2(y, x) : 0, f = ((((a / (2 * Math.PI)) * 16) % 1) + 1) % 1; if (Math.abs(f - 0.5) > 0.47 && t > 0.05 && t < 0.86) c = SEAM;
             if (t > 0.86 || (t > 0.04 && t < 0.16)) c = RED;
-            if (Math.abs(Math.atan2(Math.sin(a - 0.35), Math.cos(a - 0.35))) < 0.1 && t > 0.16 && t < 0.86) c = ORA;
-            for (const [wx, wy] of W5) { const d = Math.hypot(x - wx, y - wy); if (d < 9) c = CHR; if (d < 6.8) { c = GLS; e = Math.max(e, Math.min(1, 6.8 - d) * Math.max(0, 1 - d / 7.5)); } }
+            if (t > 0.16 && t < 0.86 && Math.abs(Math.atan2(Math.sin(a - 0.35), Math.cos(a - 0.35))) < 0.1) c = ORA;
+            for (const [wx, wy] of W5) { if (Math.abs(x - wx) > 9 || Math.abs(y - wy) > 9) continue; const d = Math.hypot(x - wx, y - wy); if (d < 9) c = CHR; if (d < 6.8) { c = GLS; e = Math.max(e, Math.min(1, 6.8 - d) * Math.max(0, 1 - d / 7.5)); } }
           }
           const o = (py * N + px) * 4, ek = e > 0 ? 0 : 0.42;
           D[o] = c[0]; D[o + 1] = c[1]; D[o + 2] = c[2]; D[o + 3] = 255;
           E[o] = c[0] * ek + 70 * e * 2.2; E[o + 1] = c[1] * ek + 215 * e * 2.2; E[o + 2] = c[2] * ek + 255 * e * 2.2; E[o + 3] = 255;
-        }
+        } };
+        paintDisc();
         g2.putImageData(id, 0, 0); ge.putImageData(ie, 0, 0);
         const tx = ctex(cc), te = ctex(em); tx.anisotropy = te.anisotropy = maxAniso;
         const capM = std({ map: tx, emissive: 0xFFFFFF, emissiveMap: te, emissiveIntensity: 0.3, roughness: 0.32, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -7202,8 +7229,8 @@ function* createGen(o, CS) {
     yield 0.425;
     const FREE4 = yield* (function* () { const W4 = 600, H4 = 1000, N4 = W4 * H4, out = [];      // (load item 4: a generator, yielding after each level's flood)
       for (let fl = 0; fl < 2; fl++) { const G = new Uint8Array(N4);
-        if (fl === 0) G.fill(1); else { let x0 = 1e9, x1 = -1e9, ya = 1e9, yb = -1e9; for (const [x, y] of DECKP) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); ya = Math.min(ya, y - y4); yb = Math.max(yb, y - y4); }
-          for (let ly = Math.max(0, Math.floor(ya)); ly <= Math.min(H4 - 1, Math.ceil(yb)); ly++) for (let x = Math.max(0, Math.floor(x0)); x <= Math.min(W4 - 1, Math.ceil(x1)); x++) G[ly * W4 + x] = inPoly(DECKP, x, y4 + ly) ? 1 : 0; }
+        if (fl === 0) G.fill(1); else { const inD = polyTest(DECKP); let x0 = 1e9, x1 = -1e9, ya = 1e9, yb = -1e9; for (const [x, y] of DECKP) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); ya = Math.min(ya, y - y4); yb = Math.max(yb, y - y4); }
+          for (let ly = Math.max(0, Math.floor(ya)); ly <= Math.min(H4 - 1, Math.ceil(yb)); ly++) for (let x = Math.max(0, Math.floor(x0)); x <= Math.min(W4 - 1, Math.ceil(x1)); x++) G[ly * W4 + x] = inD(x, y4 + ly) ? 1 : 0; }
         const block = (x0, x1, ya, yb, test) => { for (let ly = Math.max(0, Math.floor(ya - y4)); ly <= Math.min(H4 - 1, Math.ceil(yb - y4)); ly++) for (let x = Math.max(0, Math.floor(x0)); x <= Math.min(W4 - 1, Math.ceil(x1)); x++) { const k = ly * W4 + x; if (G[k] && test(x, y4 + ly)) G[k] = 0; } };
         for (const q of SIM.SEG) { if (q[4] === 3 || q[4] === 4 || q[4] === 5) continue; const f = q[7]; if (f != null && f >= 0 && f !== fl) continue;
           const rr = R + (q[6] || 0) - 0.3; if (Math.max(q[1], q[3]) < y4 - rr || Math.min(q[1], q[3]) > y4 + H4 + rr) continue;
@@ -9294,7 +9321,7 @@ function* createGen(o, CS) {
             const u = Math.max(0, Math.min(1, (R - d) / F)); md.data[(j * w + i) * 4 + 3] = Math.round(255 * u * u * (3 - 2 * u)); }
           mg.putImageData(md, 0, 0); x3.globalCompositeOperation = 'destination-in'; x3.drawImage(m, 0, 0); g.drawImage(c3, x0, y0); } };
       const B = SIM.CPB, Z = B.z, PO = B.poly, hullM = std({ color: 0xC9CED6, roughness: 0.55, metalness: 0.15, side: DoubleSide }), rimM = std({ color: 0xEDEFF2, roughness: 0.35, metalness: 0.2 });
-      const inP = (x, y) => { let c = false; for (let i = 0, j = PO.length - 1; i < PO.length; j = i++) { const a = PO[i], b = PO[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+      const inP = polyTest(PO);
       const snap = (x, y) => { let bp = null, bd = 1e9; for (let i = 0; i < PO.length; i++) { const a = PO[i], b = PO[(i + 1) % PO.length], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2)), px = a[0] + dx * t, py = a[1] + dy * t, d = Math.hypot(px - x, py - y); if (d < bd) { bd = d; bp = [px, py]; } } return bp; };
       const nrmAt = (x, y) => { const e = 0.5, gx = (Z(x + e, y) - Z(x - e, y)) / (2 * e), gy = (Z(x, y + e) - Z(x, y - e)) / (2 * e), l = Math.hypot(gx, gy, 1); return [-gx / l, 1 / l, -gy / l]; };
       { const g = new GB(), st = 3, Y0 = B.lanes ? -60 : 0, nx = Math.ceil(520 / st), ny = Math.ceil((488 - Y0) / st), id = new Map(), H = (x, y) => Math.min(Z(x, Math.max(1, y)), CAPB.zTop(x, y)), inQ = (x, y) => inP(x, Math.max(1, y)) && !(B.lanes && x < 84 && y > 338), nrmH = (x, y) => { const e = 0.5, gx = (H(x + e, y) - H(x - e, y)) / (2 * e), gy = (H(x, y + e) - H(x, y - e)) / (2 * e), l = Math.hypot(gx, gy, 1); return [-gx / l, 1 / l, -gy / l]; }, HM = new Map(), QM = new Map(), memo = (M, f) => (a, b) => { const k = a * 1000 + b; let v = M.get(k); if (v === undefined) { v = f(40 + Math.min(520, a * st), Math.min(488, Y0 + b * st)); M.set(k, v); } return v; }, inC = memo(QM, inQ), HC = memo(HM, H),      // (2026-12-22: four cells share a corner)
@@ -11757,7 +11784,7 @@ function* createGen(o, CS) {
     }
     let n = 0;
     for (const { list, small } of groups.values()) { if (list.length < 2) continue;
-      const o0 = list[0], mm = new Mesh(merge(list.map((o) => o.geometry.clone().applyMatrix4(o.matrixWorld))), o0.material);
+      const o0 = list[0], mm = new Mesh(merge(list.map((o) => cloneGeo(o.geometry).applyMatrix4(o.matrixWorld))), o0.material);
       mm.castShadow = o0.castShadow; mm.receiveShadow = o0.receiveShadow; mm.renderOrder = o0.renderOrder; mm.frustumCulled = o0.frustumCulled; mm.layers.mask = o0.layers.mask;
       mm.userData = { part: 'merged ' + [...new Set(list.map((o) => o.userData.part))].join(', '), organic: true, shSmall: small, merged: list.length };
       for (const o of list) scene.remove(o); scene.add(mm); n += list.length - 1; }

@@ -454,7 +454,7 @@ const SIM = (function () {
     }
     return out;
   }
-  const inPoly = (x, y, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+  const inPoly = (x, y, P) => { let c = false; const n = P.length; if (!n) return c; let b = P[n - 1], bu = b[1] > y; for (let i = 0; i < n; i++) { const a = P[i], au = a[1] > y; if (au !== bu && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) c = !c; b = a; bu = au; } return c; };
   const dist3 = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1], (b[2] || 0) - (a[2] || 0));
   function resample(poly, step) {
     const out = [poly[0].slice()]; let carry = 0;
@@ -3218,9 +3218,9 @@ const SIM = (function () {
     GYM.gap = V.gap.map(([x, ly]) => [x, G1(ly)]);
     // the floor's edge of the block, for the tools: the frame's face seen from the floor, from the F I T lanes' side (the deck's
     // right lip, then the ramp's) and from the bay (the wall bars' lip): each a point on it and the way out from it
-    const ins = (P, x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
     const RG = RAMP_G, bridge = (x, y) => { let d = 1e9, sv = 0; for (let i = 0; i < RG.n; i++) { const e = Math.hypot(x - RG.X[i], y - RG.Y[i]); if (e < d) { d = e; sv = RG.S[i]; } } return sv > 73.6 && sv < 232 && d < 50; };
-    GYM.solid = (x, y) => !bridge(x, y) && (ins(GYM.lines.L1, x, y) || ins(GYM.lines.L2, x, y) || ins(GYM.lines.L3.concat([[22, GYM.lines.L3[GYM.lines.L3.length - 1][1]], [22, GYM.lines.L3[0][1]]]), x, y));
+    const L3c = GYM.lines.L3.concat([[22, GYM.lines.L3[GYM.lines.L3.length - 1][1]], [22, GYM.lines.L3[0][1]]]);
+    GYM.solid = (x, y) => (inPoly(x, y, GYM.lines.L1) || inPoly(x, y, GYM.lines.L2) || inPoly(x, y, L3c)) && !bridge(x, y);
     const scan = (ly, x0, x1) => { for (let x = x0; x > x1; x -= 0.5) if (GYM.solid(x, G1(ly))) return [x + 0.5, G1(ly)]; return null; };
     GYM.faceFit = []; for (let ly = 20; ly <= 590; ly += 10) { const p = scan(ly, 330, 150); if (p) GYM.faceFit.push(p); }
     GYM.faceBay = []; for (let ly = 400; ly <= 690; ly += 10) { const p = scan(ly, ly < 512 ? 185 : 175, 40); if (p) GYM.faceBay.push(p); }
@@ -5500,8 +5500,10 @@ const SIM = (function () {
   // (hall-plinth) the arm's angles, in degrees, a press on the unlit ride at full speed lets the ball go at that the drogue catches
   // (render3d lights them on the floor under the cup's way, in the drogue's amber). Worked out once, when first asked for
   let drgWin = null;
-  CF.drogueWin = () => drgWin || (drgWin = (() => { let a0 = null, a1 = null; const om = 2 * Math.PI * K.CF_LOW_TURNS; if (!DRG) return [null, null];
-    for (let d = 130; d <= 210; d += 0.25) { const a = d * Math.PI / 180, p = cupPos(a), v = cupVel(a, om); if (drogueCatch({ kind: 'free', x: p[0], y: p[1], vx: v[0], vy: v[1], z: CF_LOW_Z0, vz: 0, nb: 0, i: 0 })) { if (a0 == null || d < a0) a0 = d; if (a1 == null || d > a1) a1 = d; } }
+  CF.drogueWin = () => drgWin || (drgWin = (() => { const om = 2 * Math.PI * K.CF_LOW_TURNS; if (!DRG) return [null, null];
+    // (the first and the last that catch, looked for from each end: every angle between was flown too, for nothing)
+    const ok = (d) => { const a = d * Math.PI / 180, p = cupPos(a), v = cupVel(a, om); return !!drogueCatch({ kind: 'free', x: p[0], y: p[1], vx: v[0], vy: v[1], z: CF_LOW_Z0, vz: 0, nb: 0, i: 0 }); };
+    let a0 = 130, a1 = 210; while (a0 <= 210 && !ok(a0)) a0 += 0.25; if (a0 > 210) return [null, null]; while (a1 > a0 && !ok(a1)) a1 -= 0.25;
     return [a0, a1]; })());
   // (drogue-hint, 2026-12-11) the let-go ball's way into the drogue, as the player is shown it (render3d's line of amber lamps
   // from the window's arc to the cone): the real flight at the window's middle, the bend included, [x, y, z] each step to the
@@ -5641,13 +5643,17 @@ const SIM = (function () {
   }
   // what is under a ball in the air at (x, y): the deck (floor 1), the pump room's roof, or the floor; how high its top is
   // there; whether a ball can be set down on it there
+  // (inPoly with the outline's numbers laid flat and its box, once: most of a flight is off the deck and the pump)
+  const flatOf = new Map(), inPolyB = (x, y, P) => { let b = flatOf.get(P); if (!b) { b = { n: P.length, X: Float64Array.from(P, (q) => q[0]), Y: Float64Array.from(P, (q) => q[1]) }; b.x0 = Math.min(...b.X) - 1e-6; b.x1 = Math.max(...b.X) + 1e-6; b.y0 = Math.min(...b.Y); b.y1 = Math.max(...b.Y); flatOf.set(P, b); }
+    if (x < b.x0 || x > b.x1 || y < b.y0 || y > b.y1) return false; const { n, X, Y } = b; let c = false;
+    for (let i = 0, j = n - 1; i < n; j = i++) if ((Y[i] > y) !== (Y[j] > y) && x < ((X[j] - X[i]) * (y - Y[i])) / (Y[j] - Y[i]) + X[i]) c = !c; return c; };
   function cfGround(x, y) {
     const M = cfMap(), c = M.cell(x, y), dh = Math.hypot(x - CF.hx, y - CF.hy);
     // the centrifuge's column, up to its arm, and its pedestal (render3d CFH: the column to beam0 - 4, the pedestal ped)
     if (dh < 17 + K.R) return { fl: -1, top: 124, land: false, block: true, hub: true };
     if (dh < CF.hubR + K.R) return { fl: -1, top: 36, land: false, block: true, hub: true };
-    if (inPoly(x, y, HALL.deckPoly)) return { fl: 1, top: HP.deck, land: c >= 0 && M.ok[1][c] === 1, block: true, poly: HALL.deckPoly };
-    if (inPoly(x, y, HALL.pump)) return { fl: -1, top: CF_PUMP_H, land: false, block: true, poly: HALL.pump };
+    if (inPolyB(x, y, HALL.deckPoly)) return { fl: 1, top: HP.deck, land: c >= 0 && M.ok[1][c] === 1, block: true, poly: HALL.deckPoly };
+    if (inPolyB(x, y, HALL.pump)) return { fl: -1, top: CF_PUMP_H, land: false, block: true, poly: HALL.pump };
     return { fl: 0, top: 0, land: c >= 0 && M.ok[0][c] === 1, block: false };
   }
   // the spot, moved out from any wall or post of its floor it is within 0.5 of (a few units at most: the map's square is 4)

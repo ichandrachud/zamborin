@@ -78,7 +78,7 @@ export function front() {
 
 // the right deck's outline (its back, then its front reversed) and a point-in-polygon test (v2: for the carve under the decks)
 function DECKR() { const e = openCurve(D.deckR.map(([x, y]) => [x, y, 0]), 60).map(([x, y]) => [x, y]); const b = openCurve(D.deckRback.map(([x, y]) => [x, y, 0]), 40).map(([x, y]) => [x, y]); return b.concat(e.slice().reverse()); }
-function inPoly(P, x, y) { let w = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) w = !w; } return w; }
+function inPoly(P, x, y) { let w = false; const n = P.length; if (!n) return w; let b = P[n - 1], bu = b[1] > y; for (let i = 0; i < n; i++) { const a = P[i], au = a[1] > y; if (au !== bu && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) w = !w; b = a; bu = au; } return w; }
 
 // ---------------------------------------------------------------- textures
 const TEX = new Map();
@@ -343,7 +343,8 @@ function carve(scene, inside, keep, box) {
     // (the floors: wide, flat and at the floor: kept whole)
     if (bb.max.y - bb.min.y < 2.5 && bb.max.y < 2 && (bb.max.x - bb.min.x) * (bb.max.z - bb.min.z) > 20000) continue;
     const P = g.attributes.position, I = g.index, n = I ? I.count : P.count;
-    const at = (k) => { v.fromBufferAttribute(P, k).applyMatrix4(o.matrixWorld); return inside(v.x + 300, v.z + 1500, v.y); };
+    const asked = new Uint8Array(P.count);      // (0 not asked, 1 outside, 2 inside: a corner is shared by about six triangles)
+    const at = (k) => { let q = asked[k]; if (!q) { v.fromBufferAttribute(P, k).applyMatrix4(o.matrixWorld); q = asked[k] = inside(v.x + 300, v.z + 1500, v.y) ? 2 : 1; } return q === 2; };
     const corners = [[bb.min.x, bb.min.z, bb.min.y], [bb.max.x, bb.max.z, bb.max.y], [bb.min.x, bb.max.z, bb.min.y], [bb.max.x, bb.min.z, bb.max.y]];
     if (corners.every(([x, z, y]) => inside(x + 300, z + 1500, y))) { none(o); continue; }
     const keepI = []; let cut = 0;
@@ -369,16 +370,18 @@ export function hmap(scene, x0, x1, y0, y1, res, only) {
   const put = (x, y, z) => { const i = Math.floor((x - x0) / res), j = Math.floor((y - y0) / res); if (i < 0 || j < 0 || i >= W || j >= H) return; const k = j * W + i; if (z > h[k]) h[k] = z; };
   scene.updateMatrixWorld(true);
   const list = []; scene.traverse((o) => { if (!(o.isMesh || o.isInstancedMesh) || !o.geometry || !o.geometry.attributes.position) return; if (!visibleUp(o) || skip(o)) return; if (only && !only(o)) return; list.push(o); });
-  const tri = (a, b, c) => {
-    const bx0 = Math.min(a[0], b[0], c[0]), bx1 = Math.max(a[0], b[0], c[0]), by0 = Math.min(a[1], b[1], c[1]), by1 = Math.max(a[1], b[1], c[1]);
+  const side = (px, py, pz, qx, qy, qz) => { const L = Math.hypot(qx - px, qy - py), n = Math.max(1, Math.ceil(L / (res / 2)));
+    for (let s = 0; s <= n; s++) { const t = s / n; put(px + (qx - px) * t, py + (qy - py) * t, pz + (qz - pz) * t); } };
+  const tri = (wp, a, b, c) => {
+    const ax = wp[a], ay = wp[a + 1], az = wp[a + 2], bx = wp[b], by = wp[b + 1], bz = wp[b + 2], cx = wp[c], cy = wp[c + 1], cz = wp[c + 2];
+    const bx0 = Math.min(ax, bx, cx), bx1 = Math.max(ax, bx, cx), by0 = Math.min(ay, by, cy), by1 = Math.max(ay, by, cy);
     if (bx1 < x0 || bx0 > x1 || by1 < y0 || by0 > y1) return;
-    for (const [p, q] of [[a, b], [b, c], [c, a]]) { const L = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.max(1, Math.ceil(L / (res / 2)));
-      for (let s = 0; s <= n; s++) { const t = s / n; put(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t); } }
-    const den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]); if (Math.abs(den) < 1e-6) return;
+    side(ax, ay, az, bx, by, bz); side(bx, by, bz, cx, cy, cz); side(cx, cy, cz, ax, ay, az);
+    const den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy); if (Math.abs(den) < 1e-6) return;
     const i0 = Math.max(0, Math.floor((bx0 - x0) / res)), i1 = Math.min(W - 1, Math.floor((bx1 - x0) / res)), j0 = Math.max(0, Math.floor((by0 - y0) / res)), j1 = Math.min(H - 1, Math.floor((by1 - y0) / res));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const px = x0 + (i + 0.5) * res, py = y0 + (j + 0.5) * res;
-      const l1 = ((b[1] - c[1]) * (px - c[0]) + (c[0] - b[0]) * (py - c[1])) / den, l2 = ((c[1] - a[1]) * (px - c[0]) + (a[0] - c[0]) * (py - c[1])) / den, l3 = 1 - l1 - l2;
-      if (l1 < -1e-4 || l2 < -1e-4 || l3 < -1e-4) continue; const z = l1 * a[2] + l2 * b[2] + l3 * c[2], k = j * W + i; if (z > h[k]) h[k] = z; }
+      const l1 = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / den, l2 = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / den, l3 = 1 - l1 - l2;
+      if (l1 < -1e-4 || l2 < -1e-4 || l3 < -1e-4) continue; const z = l1 * az + l2 * bz + l3 * cz, k = j * W + i; if (z > h[k]) h[k] = z; }
   };
   for (const o of list) {
     const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox();
@@ -387,8 +390,8 @@ export function hmap(scene, x0, x1, y0, y1, res, only) {
     for (const M of ms) {
       const bb = g.boundingBox.clone().applyMatrix4(M); if (bb.max.x + 300 < x0 || bb.min.x + 300 > x1 || bb.max.z + 1500 < y0 || bb.min.z + 1500 > y1) continue;
       const wp = new Float32Array(P.count * 3); for (let k = 0; k < P.count; k++) { v.fromBufferAttribute(P, k).applyMatrix4(M); wp[k * 3] = v.x + 300; wp[k * 3 + 1] = v.z + 1500; wp[k * 3 + 2] = v.y; }
-      const at = (k) => [wp[k * 3], wp[k * 3 + 1], wp[k * 3 + 2]];
-      for (let t = 0; t < n; t += 3) tri(at(I ? I.getX(t) : t), at(I ? I.getX(t + 1) : t + 1), at(I ? I.getX(t + 2) : t + 2));
+      const Q = I && !I.isInterleavedBufferAttribute ? I.array : null;
+      for (let t = 0; t < n; t += 3) if (Q) tri(wp, Q[t] * 3, Q[t + 1] * 3, Q[t + 2] * 3); else if (I) tri(wp, I.getX(t) * 3, I.getX(t + 1) * 3, I.getX(t + 2) * 3); else tri(wp, t * 3, t * 3 + 3, t * 3 + 6);
     }
   }
   return { at: (x, y) => { const i = Math.floor((x - x0) / res), j = Math.floor((y - y0) / res); return i < 0 || j < 0 || i >= W || j >= H ? -1 : h[j * W + i]; } };
