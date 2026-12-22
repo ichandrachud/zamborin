@@ -98,7 +98,8 @@ function create(sfx, opts) {
   const lastHit = {};
 
   // the context exists only after a gesture made it (sfx.ensureAudio from the game's input handlers)
-  function live() {
+  // `lean`: the cover's music alone (while the table loads, the recordings would take the line from the game's own files)
+  function live(lean) {
     if (!sfx || !sfx.isOn() || !sfx.out()) return false;
     if (!ac) {
       ac = sfx.ensureAudio(); out = sfx.out();
@@ -111,7 +112,7 @@ function create(sfx, opts) {
       for (let i = 0; i < n; i++) { if (Math.random() < 0.0016) amp = 0.4 + Math.random() * 0.6; amp *= 0.86; q[i] = (Math.random() * 2 - 1) * amp; }
     }
     if (ac.state === 'suspended' && ac.resume) { const pr = ac.resume(); if (pr && pr.catch) pr.catch(() => {}); }
-    loadLaunch(); loadRec(); loadTheme();
+    if (!lean) { loadTheme('open'); loadLaunch(); loadRec(); loadTheme('end'); }
     return true;
   }
   // the recordings load once, after the first sound is asked for (so never before a gesture, and never in the way of
@@ -147,6 +148,10 @@ function create(sfx, opts) {
   // the theme: its file is -30 dBFS RMS; at 1.25 it sits at -19 in play (its fanfare chord's loudest 50 ms about -11),
   // just under the hits: the look-up's one sound, not a blast
   const THEME_GAIN = 1.25;
+  // the rocket: loudest 50 ms about -15 in play, at the sky
+  const OPEN_GAIN = 0.25;
+  // the cover's: the whole of the owner's rocket track, under the roar's own level since it can run for ten seconds or more
+  const LOAD_GAIN = 0.2;
   // a take from a set (flipUp0..4 and so on), never the same one twice running
   const lastTake = {};
   function take(set, n) { let i = Math.floor(Math.random() * n); if (n > 1 && i === lastTake[set]) i = (i + 1 + Math.floor(Math.random() * (n - 1))) % n; lastTake[set] = i; return set + i; }
@@ -405,20 +410,24 @@ function create(sfx, opts) {
   // canister's catch -22, the launch's ping -24, a ball back off the ramp -24, a gate's flap -27
   const CUE = { thud: 1.23, fall: 0.67, drain: 0.84, over: 0.98, low: 0.83, feed: 0.43, plunge: 0.86, catch: 1.24, launch: 0.55, rampBack: 1.07, flap: 0.55, splash: 0.32, bubbles: 0.063 };
 
-  // ---- the theme: with the camera's look up at the start of a run ----
-  // It loads with the recordings. Asked for before it has loaded, it starts late (if still within 2.5 s), so a run's
+  // ---- the music: the owner's rocket (2026-12-22) with the camera's look up at the start of a run, the brass theme at the end ----
+  // Both load with the recordings. Asked for before it has loaded, a piece starts late (if still within 2.5 s), so a run's
   // first look-up after the first press still has it; skipped, it fades out in half a second.
-  let themeBuf = null, themeState = 0, themeSrc = null, themeG = null, themeWant = -1;
-  function loadTheme() {
-    if (themeState !== 0 || typeof fetch !== 'function') return; themeState = 1;
-    fetch(o.themeUrl || './sounds/theme.mp3').then((r) => { if (!r.ok) throw new Error('theme ' + r.status); return r.arrayBuffer(); })
+  // 'load' is the same track whole, under the cover's bar (the owner, 12-22: "I would like to hear the ... clip as the game loads"):
+  // however late its file comes, it starts at its beginning.
+  const TUNES = { load: { url: o.loadUrl || './sounds/loading.mp3', gain: LOAD_GAIN, whole: true }, open: { url: o.openUrl || './sounds/liftoff.mp3', gain: OPEN_GAIN }, end: { url: o.themeUrl || './sounds/theme.mp3', gain: THEME_GAIN } };
+  for (const k in TUNES) Object.assign(TUNES[k], { buf: null, state: 0, want: -1 });
+  let themeSrc = null, themeG = null;
+  function loadTheme(k) {
+    const T = TUNES[k]; if (T.state !== 0 || typeof fetch !== 'function') return; T.state = 1;
+    fetch(T.url).then((r) => { if (!r.ok) throw new Error(k + ' music ' + r.status); return r.arrayBuffer(); })
       .then((b) => new Promise((res, rej) => { const pr = ac.decodeAudioData(b, res, rej); if (pr && pr.then) pr.then(res, rej); }))
-      .then((buf) => { themeBuf = buf; themeState = 2; if (themeWant >= 0) { const late = ac.currentTime - themeWant; themeWant = -1; if (late < 2.5) startTheme(late); } })
-      .catch(() => { themeState = -1; });
+      .then((buf) => { T.buf = buf; T.state = 2; if (T.want >= 0) { const late = ac.currentTime - T.want; T.want = -1; if (T.whole) startTheme(k, 0); else if (late < 2.5) startTheme(k, late); } })
+      .catch(() => { T.state = -1; });
   }
-  function startTheme(off) {
-    stopTheme(0.05);
-    const s = ac.createBufferSource(); s.buffer = themeBuf; const g = ac.createGain(); g.gain.value = THEME_GAIN * (o.level ? o.level.music || 1 : 1);
+  function startTheme(k, off) {
+    stopTheme(0.05); const T = TUNES[k];
+    const s = ac.createBufferSource(); s.buffer = T.buf; const g = ac.createGain(); g.gain.value = T.gain * (o.level ? o.level.music || 1 : 1);
     s.connect(g); g.connect(bus.music); s.start(ac.currentTime + 0.01, Math.max(0, off || 0));
     themeSrc = s; themeG = g; s.onended = () => { if (themeSrc === s) themeSrc = null; };
   }
@@ -427,10 +436,10 @@ function create(sfx, opts) {
     g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + fade);
     try { themeSrc.stop(t + fade + 0.02); } catch (_) {} themeSrc = null;
   }
-  function theme(on) {
-    if (!on) { themeWant = -1; stopTheme(0.5); return; }
-    if (!live()) return;
-    if (themeState === 2) startTheme(0); else { themeWant = ac.currentTime; loadTheme(); }
+  function theme(on, k, fade) {
+    if (!on) { for (const q in TUNES) TUNES[q].want = -1; stopTheme(fade || 0.5); return; }
+    if (!live(k === 'load')) return; const T = TUNES[k || 'open'];
+    if (T.state === 2) startTheme(k || 'open', 0); else { T.want = ac.currentTime; loadTheme(k || 'open'); }
   }
   // a press: makes the context live (it already exists: the game made it on this press) and starts the loading
   function warm() { live(); }
@@ -442,7 +451,7 @@ function create(sfx, opts) {
     if (fam === 'ding') dst = bus.ding; else level(fam);
     clip(name, ac.currentTime + 0.002, 1, 1, 0, /^roll|^bell|^ping|^chime/.test(name) ? null : 0); return true;
   }
-  return { flip, hit, roll, ding, cue, theme, warm, playClip, pick, CUE, VARIANTS, setPick(p) { Object.assign(pick, p); }, recState: () => recState, themeState: () => themeState, REC, recInfo: () => (rec ? { shift: rec.shift, k: rec.k, sr: rec.buf.sampleRate, len: rec.buf.length } : null) };
+  return { flip, hit, roll, ding, cue, theme, warm, playClip, pick, CUE, VARIANTS, setPick(p) { Object.assign(pick, p); }, recState: () => recState, themeState: () => TUNES.open.state, REC, recInfo: () => (rec ? { shift: rec.shift, k: rec.k, sr: rec.buf.sampleRate, len: rec.buf.length } : null) };
 }
 
 root.ASCENT_SOUNDS = { create, VARIANTS, REC };
