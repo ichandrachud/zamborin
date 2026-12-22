@@ -62,7 +62,7 @@ import {
 // (2026-12-11) and the pool / hall join: the escape chute's red channel on up into the hall, locked at the chute's top
 // (2026-12-11) and the pad / tanks join: the dome hatch's red chute up the fuel tank's dome, locked at its foot
 // (2026-12-11) and the tanks / capsule join: the feed line's red channel up the riser's top from the diverter, locked at its mouth
-import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule, buildCapsuleStation } from './junctions.js?v=43';
+import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule, buildCapsuleStation } from './junctions.js?v=44';
 const ACES = 4, HALF_FLOAT = 1016, LINEAR = 1006, NEAREST = 1003;
 
 const ART = { gym: './art/gym.jpg', pool: './art/pool.jpg', sim: './art/sim.jpg', pad: './art/pad.jpg', tanks: './art/tanks.jpg', capsule: './art/capsule.jpg', station: './art/station.jpg' };
@@ -294,12 +294,26 @@ function* softBodyGen(P, H, bev, o) {
   x0 = Math.floor(x0) - step; y0 = Math.floor(y0) - step; x1 = Math.ceil(x1) + step; y1 = Math.ceil(y1) + step;
   const nx = Math.round((x1 - x0) / step) + 1, ny = Math.round((y1 - y0) / step) + 1;
   const SN = P.map((a, i) => { const b = P[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1; let nx0 = dy / L, ny0 = -dx / L; if (inPoly(P, (a[0] + b[0]) / 2 + nx0 * 0.3, (a[1] + b[1]) / 2 + ny0 * 0.3)) { nx0 = -nx0; ny0 = -ny0; } return [nx0, ny0]; });
-  const near = (x, y) => { let best = 1e9, bx = x, by = y, bi = 0, bt = 0; for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1; let t = ((x - a[0]) * dx + (y - a[1]) * dy) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t; const px = a[0] + dx * t, py = a[1] + dy * t, d = (x - px) * (x - px) + (y - py) * (y - py); if (d < best) { best = d; bx = px; by = py; bi = i; bt = t; } }
+  // (2026-12-22, the load: every grid point was measured against every edge, 0.5 s of a Mac's 2.1 s build. The edges are taken 12
+  // at a time now, a block whose box is farther than the best so far passed over, the block that won last tried first; a tie goes
+  // to the lower edge, as it did: the same numbers to the bit)
+  const BL = 12, NB = Math.ceil(n / BL), BB = new Float64Array(NB * 4), EA = new Float64Array(n * 5); let lastB = 0;
+  for (let q = 0; q < NB; q++) { let u0 = 1e9, v0 = 1e9, u1 = -1e9, v1 = -1e9; for (let i = q * BL; i < Math.min(n, (q + 1) * BL); i++) { const a = P[i], b = P[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1]; EA[i * 5] = a[0]; EA[i * 5 + 1] = a[1]; EA[i * 5 + 2] = dx; EA[i * 5 + 3] = dy; EA[i * 5 + 4] = dx * dx + dy * dy || 1;
+    u0 = Math.min(u0, a[0], b[0]); u1 = Math.max(u1, a[0], b[0]); v0 = Math.min(v0, a[1], b[1]); v1 = Math.max(v1, a[1], b[1]); } BB[q * 4] = u0; BB[q * 4 + 1] = v0; BB[q * 4 + 2] = u1; BB[q * 4 + 3] = v1; }
+  let best = 1e9, nX = 0, nY = 0, nI = 0, nT = 0;
+  const block = (q, x, y) => { for (let i = q * BL, e = Math.min(n, i + BL); i < e; i++) { const o5 = i * 5, ax = EA[o5], ay = EA[o5 + 1], dx = EA[o5 + 2], dy = EA[o5 + 3]; let t = ((x - ax) * dx + (y - ay) * dy) / EA[o5 + 4]; t = t < 0 ? 0 : t > 1 ? 1 : t; const px = ax + dx * t, py = ay + dy * t, d = (x - px) * (x - px) + (y - py) * (y - py); if (d < best || (d === best && i < nI)) { best = d; nX = px; nY = py; nI = i; nT = t; } } };
+  const nearest = (x, y) => { best = 1e9; nX = x; nY = y; nI = 0; nT = 0; const l0 = lastB; block(l0, x, y);
+    for (let q = 0; q < NB; q++) { if (q === l0) continue; const o4 = q * 4, ex = x < BB[o4] ? BB[o4] - x : x > BB[o4 + 2] ? x - BB[o4 + 2] : 0, ey = y < BB[o4 + 1] ? BB[o4 + 1] - y : y > BB[o4 + 3] ? y - BB[o4 + 3] : 0; if ((ex * ex + ey * ey) * 0.999999 - 1e-6 > best) continue; block(q, x, y); }
+    lastB = (nI / BL) | 0; return best; };
+  const near = (x, y) => { nearest(x, y); const bx = nX, by = nY, bi = nI, bt = nT;
     // (the outward normal at the nearest point: the segment's, blended into its neighbour's near a vertex, so it turns smoothly)
     let N0 = SN[bi]; if (bt < 0.02 || bt > 0.98) { const N1 = SN[bt < 0.5 ? (bi + n - 1) % n : (bi + 1) % n], mx = N0[0] + N1[0], my = N0[1] + N1[1], ml = Math.hypot(mx, my) || 1; N0 = [mx / ml, my / ml]; }
     return [Math.sqrt(best), bx, by, N0]; };
+  const CR = new Float64Array(n); let nc = 0;
   const inside = new Uint8Array(nx * ny), X = new Float32Array(nx * ny), Y = new Float32Array(nx * ny), D = new Float32Array(nx * ny);
-  for (let j = 0; j < ny; j++) { for (let i = 0; i < nx; i++) { const k = j * nx + i, x = x0 + i * step, y = y0 + j * step; X[k] = x; Y[k] = y; if (inPoly(P, x, y)) { inside[k] = 1; D[k] = near(x, y)[0]; } } if (j === ny >> 1) yield; }
+  for (let j = 0; j < ny; j++) { for (let i = 0; i < nx; i++) { const k = j * nx + i, x = x0 + i * step, y = y0 + j * step; X[k] = x; Y[k] = y; let c = false; if (i === 0) { nc = 0; for (let q = 0, r = n - 1; q < n; r = q++) { const a = P[q], b = P[r]; if ((a[1] > y) !== (b[1] > y)) CR[nc++] = (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]; } }
+    for (let q = 0; q < nc; q++) if (x < CR[q]) c = !c;      // (inPoly, the row's crossings found once)
+    if (c) { inside[k] = 1; D[k] = Math.sqrt(nearest(x, y)); } } if (j === ny >> 1) yield; }
   yield;
   const used = new Uint8Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; if (!inside[k]) continue; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const q = (j + dj) * nx + i + di; if (j + dj < 0 || j + dj >= ny || i + di < 0 || i + di >= nx || inside[q] || used[q]) continue; const [, bx, by] = near(X[q], Y[q]); X[q] = bx; Y[q] = by; D[q] = 0; used[q] = 2; } used[k] = 1; }
@@ -847,6 +861,13 @@ function* createGen(o, CS) {
   // table, which the cover then lifted onto a grey floor. Asked for here, at the same address and priority, it is in the cache
   // when loadArt asks. ?early=0: not (the measures)
   const EARLY = [];
+  // (2026-12-22: the lit letters' font asked for before the build, so it is in when they are painted)
+  if (typeof FontFace !== 'undefined' && document.fonts) {
+    try {
+      const ff = new FontFace('AscentInter', 'url(' + new URL('../shared/fonts/InterVariable.woff2', import.meta.url).href + ')', { weight: '100 900' });
+      document.fonts.add(ff); ff.load().catch(() => {});
+    } catch (_) { /* they fall back to the page's Inter */ }
+  }
   if (typeof Image === 'function' && !/[?&]early=0(&|$)/.test(typeof location !== 'undefined' ? location.search : '')) {
     const i0 = SIM.ROOMS.findIndex((Rm) => Rm.stage === (o.stage || 0));
     if (i0 >= 0 && FLOOR_ART[i0] && !(i0 === 1 && SIM.TANK)) { const im = new Image(); try { im.fetchPriority = 'high'; } catch (_) {} im.decoding = 'async'; im.src = new URL('./art/floor-' + (SIM.STATION && i0 === 5 ? (CAB5(SIM) ? 'capsule-b' : 'capsule-st') : SIM.ROOMS[i0].key) + '.jpg?v=' + (SIM.STATION && i0 === 5 ? (CAB5(SIM) ? FLOOR_CPB : FLOOR_CST) : FLOOR_ART[i0]), import.meta.url).href; EARLY.push(im); }
@@ -1119,7 +1140,7 @@ function* createGen(o, CS) {
   STEEL.idle = () => { if (!STEEL.on || STEEL.busy) return; STEEL.busy = true;
     const later = (f, ms) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(f, { timeout: ms }) : setTimeout(f, 30));
     const go = () => { STEEL.busy = false;
-      if (!BOOT.ready) { setTimeout(STEEL.idle, 250); return; }
+      if (!BOOT.ready || (BOOT.lcps && BOOT.laterN)) { setTimeout(STEEL.idle, 250); return; }      // (2026-12-22: and after the other stage's shaders: it draws far up the machine)
       let r = STEEL.room >= 0 && STEEL.want(STEEL.room) ? STEEL.room : -1; for (let k = 0; r < 0 && k < SIM.ROOMS.length; k++) if (STEEL.want(k)) r = k;
       if (r < 0) return; STEEL.make(r); STEEL.idle(); };
     later(go, 1000); };
@@ -1148,7 +1169,20 @@ function* createGen(o, CS) {
   const CAB_TOPS = SIM.STATION ? CAB_TOP + SIM.ROOMS[6].y0 - SIM.ROCKET_TOP : CAB_TOP;      // (the cabinet's top: over the station when it is built)      // (a soft room, by its index or a table y in it)
   const shadowSeg = [];   // [x0, y0, x1, y1, h, width, alpha]
   const whenLoaded = (im, fn) => { if (im.complete && im.naturalWidth) fn(); else im.addEventListener('load', fn, { once: true }); };
-  const ARTIMG = (name) => { const im = new Image(); try { im.fetchPriority = 'low'; } catch (_) {} im.decoding = 'async'; im.src = new URL('./art/' + name, import.meta.url).href; return im; };
+  // THE OTHER STAGE HELD BACK (2026-12-22, phone speed). A game starts in one stage, and the look-up shows only that stage's rooms.
+  // The other stage's pictures (8 MB of the 14), its shaders and its textures all had to be in before the table showed. They come
+  // after it now: HOLD.src keeps a picture's address back until the table is up (HOLD.go), then two are asked for at a time; a
+  // game that reaches the other stage first lets them all go at once. ?hold=0: everything first, as before.
+  const HOLD = { on: QV('hold', 1) !== 0, st: o.stage ? 1 : 0, q: [], live: 0, all: false, open: false, n: 0, doneAt: 0,
+    other(name) { return (/(^|-)(pad|tanks|engines|capsule|station|orbit|flight)[-.]|^st7|^join/.test(name) ? 1 : 0) !== HOLD.st; },
+    src(im, url, name) { if (!HOLD.on || HOLD.all || !HOLD.other(name)) { im.src = url; return; } HOLD.n++; HOLD.q.push([im, url]);
+      // (a picture with no address says it is complete, and three.js would send its nothing to the GPU, for good: it says no till it is asked for)
+      Object.defineProperty(im, 'complete', { value: false, configurable: true }); if (HOLD.open) HOLD.next(); },
+    next() { while (HOLD.q.length && (HOLD.all || HOLD.live < 2)) { const [im, url] = HOLD.q.shift(); HOLD.live++;
+      const end = () => { HOLD.live--; HOLD.next(); }; im.addEventListener('load', end, { once: true }); im.addEventListener('error', end, { once: true }); delete im.complete; im.src = url; }
+      if (!HOLD.q.length && !HOLD.live && HOLD.open && !HOLD.doneAt) HOLD.doneAt = performance.now(); },
+    go(all) { HOLD.open = true; if (all) HOLD.all = true; HOLD.next(); } };
+  const ARTIMG = (name) => { const im = new Image(); try { im.fetchPriority = 'low'; } catch (_) {} im.decoding = 'async'; HOLD.src(im, new URL('./art/' + name, import.meta.url).href, name); return im; };
 
   // ============================================================
   // THE FOUNDATION'S PARTS (the rebuild, wave 0, 2026-12-09). The six approved drawings share some kinds of part; they are
@@ -5101,7 +5135,7 @@ function* createGen(o, CS) {
         const pm = std({ color: 0xFFFFFF, roughness: 0.3, metalness: 0, emissive: 0xFFFFFF, emissiveIntensity: 0.1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
         const im = new Image(); try { im.fetchPriority = 'low'; } catch (_) {}
         im.onload = () => { const pc = cv(512, 264), g2 = pc.getContext('2d'); g2.filter = 'saturate(1.25)'; g2.drawImage(im, 37.6, 544.6, 604.8, 310.8, 0, 0, 512, 264); const t = ctex(pc); t.anisotropy = maxAniso; pm.map = t; pm.emissiveMap = t; pm.color.setScalar(0.95); pm.needsUpdate = true; };
-        im.src = new URL('./art/panel-tank.jpg', import.meta.url).href; pm.color.set('#1F6F78');
+        HOLD.src(im, new URL('./art/panel-tank.jpg', import.meta.url).href, 'panel-tank.jpg'); pm.color.set('#1F6F78');
         const g = new GB(); prism(g, rr(178, T1(262), 144, 74, 10), DECK + 0.15, DECK + 0.15, { sides: false, uvBox: [106, T1(225), 144, 74] }); scene.add(new Mesh(g.geo(), pm));
         const fr = rr(178, T1(262), 148, 78, 12); fr.push(fr[0].slice()); { const gb = new GB(); tube3(gb, fr.map(([x, y]) => [x, y, DECK + 0.7]), 2.1, 8); put('fndBrass', gb.geo()); } }
       inv('guide', 300, T1(180), 'gantry'); inv('guide', 200, T1(300), 'gantry wing');
@@ -5978,7 +6012,7 @@ function* createGen(o, CS) {
       dkT.needsUpdate = true;
     };
     paintDeck(null);
-    if (DECK_ART) { const im = new Image(); im.decoding = 'async'; im.onload = () => paintDeck(im); im.onerror = () => { if (typeof console !== 'undefined') console.warn('ascent: the drawn deck did not load: the chequer plate instead'); }; im.src = new URL('./art/deck-sim.jpg?v=' + DECK_ART, import.meta.url).href; }
+    if (DECK_ART) { const im = new Image(); im.decoding = 'async'; im.onload = () => paintDeck(im); im.onerror = () => { if (typeof console !== 'undefined') console.warn('ascent: the drawn deck did not load: the chequer plate instead'); }; HOLD.src(im, new URL('./art/deck-sim.jpg?v=' + DECK_ART, import.meta.url).href, 'deck-sim.jpg'); }
     // ======== the gallery's lamps, instanced ========
     { const N = HALLB.lamps.length, Q = new Quaternion(), k0 = new Color(0, 0, 0);
       const lens = new InstancedMesh(flat(new CircleGeometry(1, 28)), new MeshBasicMaterial({ toneMapped: false }), N);
@@ -9247,8 +9281,9 @@ function* createGen(o, CS) {
       const inP = (x, y) => { let c = false; for (let i = 0, j = PO.length - 1; i < PO.length; j = i++) { const a = PO[i], b = PO[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
       const snap = (x, y) => { let bp = null, bd = 1e9; for (let i = 0; i < PO.length; i++) { const a = PO[i], b = PO[(i + 1) % PO.length], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2)), px = a[0] + dx * t, py = a[1] + dy * t, d = Math.hypot(px - x, py - y); if (d < bd) { bd = d; bp = [px, py]; } } return bp; };
       const nrmAt = (x, y) => { const e = 0.5, gx = (Z(x + e, y) - Z(x - e, y)) / (2 * e), gy = (Z(x, y + e) - Z(x, y - e)) / (2 * e), l = Math.hypot(gx, gy, 1); return [-gx / l, 1 / l, -gy / l]; };
-      { const g = new GB(), st = 3, Y0 = B.lanes ? -60 : 0, nx = Math.ceil(520 / st), ny = Math.ceil((488 - Y0) / st), id = new Map(), H = (x, y) => Math.min(Z(x, Math.max(1, y)), CAPB.zTop(x, y)), inQ = (x, y) => inP(x, Math.max(1, y)) && !(B.lanes && x < 84 && y > 338), nrmH = (x, y) => { const e = 0.5, gx = (H(x + e, y) - H(x - e, y)) / (2 * e), gy = (H(x, y + e) - H(x, y - e)) / (2 * e), l = Math.hypot(gx, gy, 1); return [-gx / l, 1 / l, -gy / l]; }, V = (i, j) => { const k = i * 1000 + j; if (id.has(k)) return id.get(k); let x = 40 + Math.min(520, i * st), y = Math.min(488, Y0 + j * st); if (!inQ(x, y)) [x, y] = B.lanes && x < 84 && y > 338 ? [x, 338] : snap(x, y); const n = nrmH(x, y), v = g.v(WX(x), H(x, y), WZ(F5(y)), n[0], n[1], n[2], (x - 40) / 520, 1 - (y + 40) / 680); id.set(k, v); return v; };
-        for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const c = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], ins = c.map(([a, b]) => inQ(40 + Math.min(520, a * st), Math.min(488, Y0 + b * st))); if (!ins.some(Boolean)) continue; if (Y0 < 0 && c.every(([a, b]) => H(40 + Math.min(520, a * st), Math.min(488, Y0 + b * st)) < 0.5)) continue; if (Math.hypot(40 + Math.min(520, (i + 0.5) * st) - B.airOut[0], Y0 + (j + 0.5) * st - B.airOut[1]) < (B.lanes ? 0 : 20)) continue; if (B.land && Math.hypot(40 + Math.min(520, (i + 0.5) * st) - B.land[0], (j + 0.5) * st - B.land[1]) < 13.5) continue; if (B.arch) { const cx = 40 + Math.min(520, (i + 0.5) * st), A = B.arch, ay = A[Math.max(0, Math.min(A.length - 1, Math.round((cx - A[0][0]) / 2)))][1]; if ((j + 0.5) * st < ay - 2) continue; } const q = c.map(([a, b]) => V(a, b)); g.tri(q[0], q[1], q[2]); g.tri(q[0], q[2], q[3]); }
+      { const g = new GB(), st = 3, Y0 = B.lanes ? -60 : 0, nx = Math.ceil(520 / st), ny = Math.ceil((488 - Y0) / st), id = new Map(), H = (x, y) => Math.min(Z(x, Math.max(1, y)), CAPB.zTop(x, y)), inQ = (x, y) => inP(x, Math.max(1, y)) && !(B.lanes && x < 84 && y > 338), nrmH = (x, y) => { const e = 0.5, gx = (H(x + e, y) - H(x - e, y)) / (2 * e), gy = (H(x, y + e) - H(x, y - e)) / (2 * e), l = Math.hypot(gx, gy, 1); return [-gx / l, 1 / l, -gy / l]; }, HM = new Map(), QM = new Map(), memo = (M, f) => (a, b) => { const k = a * 1000 + b; let v = M.get(k); if (v === undefined) { v = f(40 + Math.min(520, a * st), Math.min(488, Y0 + b * st)); M.set(k, v); } return v; }, inC = memo(QM, inQ), HC = memo(HM, H),      // (2026-12-22: four cells share a corner)
+          V = (i, j) => { const k = i * 1000 + j; if (id.has(k)) return id.get(k); let x = 40 + Math.min(520, i * st), y = Math.min(488, Y0 + j * st); if (!inQ(x, y)) [x, y] = B.lanes && x < 84 && y > 338 ? [x, 338] : snap(x, y); const n = nrmH(x, y), v = g.v(WX(x), H(x, y), WZ(F5(y)), n[0], n[1], n[2], (x - 40) / 520, 1 - (y + 40) / 680); id.set(k, v); return v; };
+        for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const c = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], ins = c.map(([a, b]) => inC(a, b)); if (!ins.some(Boolean)) continue; if (Y0 < 0 && c.every(([a, b]) => HC(a, b) < 0.5)) continue; if (Math.hypot(40 + Math.min(520, (i + 0.5) * st) - B.airOut[0], Y0 + (j + 0.5) * st - B.airOut[1]) < (B.lanes ? 0 : 20)) continue; if (B.land && Math.hypot(40 + Math.min(520, (i + 0.5) * st) - B.land[0], (j + 0.5) * st - B.land[1]) < 13.5) continue; if (B.arch) { const cx = 40 + Math.min(520, (i + 0.5) * st), A = B.arch, ay = A[Math.max(0, Math.min(A.length - 1, Math.round((cx - A[0][0]) / 2)))][1]; if ((j + 0.5) * st < ay - 2) continue; } const q = c.map(([a, b]) => V(a, b)); g.tri(q[0], q[1], q[2]); g.tri(q[0], q[2], q[3]); }
         { const m = new Mesh(g.geo(), CAPB.hullSkin(B, inP)); m.receiveShadow = true; m.userData.organic = true; scene.add(m); } }      // (r5: its own mesh, kept by the join's carve: its curve down runs into the join's box)
       // the cliff: along the inner edge and the arms' ends, from the floor to the surface
       const cliff = (P) => { const g = new GB(); for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; const q = [g.v(WX(a[0]), 0, WZ(F5(a[1])), n[0], 0, n[1]), g.v(WX(b[0]), 0, WZ(F5(b[1])), n[0], 0, n[1]), g.v(WX(b[0]), Z(b[0], b[1]), WZ(F5(b[1])), n[0], 0, n[1]), g.v(WX(a[0]), Z(a[0], a[1]), WZ(F5(a[1])), n[0], 0, n[1])]; g.quad(q[0], q[1], q[2], q[3]); } lput(MT.face, g.geo()); };      // (Stage B1: the hull's face in the padding's orange)
@@ -13086,12 +13121,6 @@ function* createGen(o, CS) {
   // the lit letters (D O C K, C O 2, S U N, J E T, the dials' faces) are set in the site's own Inter (shared/fonts). No other
   // word is printed on a table: too small to read on any screen (owner, 2026-12-22, "Remove them for good"): lamps and arrows only.
   yield 0.945;
-  if (typeof FontFace !== 'undefined' && document.fonts) {
-    try {
-      const ff = new FontFace('AscentInter', 'url(' + new URL('../shared/fonts/InterVariable.woff2', import.meta.url).href + ')', { weight: '100 900' });
-      document.fonts.add(ff); ff.load().catch(() => {});
-    } catch (_) { /* they fall back to the page's Inter */ }
-  }
   yield 0.961;
   INSS.forEach((q) => q.paint());
 
@@ -13125,7 +13154,7 @@ function* createGen(o, CS) {
   if (JPT) { try { JUNC4 = buildPadTanks(scene, SIM, { domeH: ENGB.domeH, domeTop: ENGB.domeTop }); } catch (e) { console.warn('junction pad/tanks', e); JUNC4 = null; } }
   if (JTC) { try { JUNC5 = buildTanksCapsule(scene, SIM, { sDive: CAPB.sDive }); } catch (e) { console.warn('junction tanks/capsule', e); JUNC5 = null; } }
   // (room 7 build 2) the capsule / station join: no bar across the table, the drain the gap between the flippers
-  if (SIM.STATION && SIM.ST7) { try { buildCapsuleStation(scene, SIM); } catch (e) { console.warn('junction capsule/station', e); } }
+  if (SIM.STATION && SIM.ST7) { try { buildCapsuleStation(scene, SIM, HOLD); } catch (e) { console.warn('junction capsule/station', e); } }
 
   yield 0.986;
   // ============================================================
@@ -13361,7 +13390,7 @@ function* createGen(o, CS) {
       const im = new Image(); try { im.fetchPriority = hi ? 'high' : 'low'; } catch (_) {} im.decoding = 'async';
       im.onload = () => { (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => { applyBase(i, im, 'drawn'); painted[i] = true; artImg[i] = im; if (then) then(); }); };
       im.onerror = () => { if (typeof console !== 'undefined') console.warn('ascent: the drawn floor ' + drawnPath(i) + ' did not load: the painting instead'); loadArt(i, hi, then, live, true); };
-      im.src = new URL(drawnPath(i), import.meta.url).href; return;
+      HOLD.src(im, new URL(drawnPath(i), import.meta.url).href, drawnPath(i).split('/').pop()); return;
     }
     if (i === 1 && SIM.TANK) { const c = tankFloor(); applyBase(1, c, true); painted[1] = true; artImg[1] = c; if (then) then(); return; }
     const baked = !live && !TONE_Q && !!TONE[i];
@@ -13369,7 +13398,7 @@ function* createGen(o, CS) {
     im.onload = () => { (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => { applyBase(i, im, baked ? 'baked' : undefined); painted[i] = true; if (!baked) artImg[i] = im; if (then) then(); }); };
     // (no baked picture with this key: the painting, graded here)
     if (baked) im.onerror = () => { if (typeof console !== 'undefined') console.warn('ascent: no baked grade for ' + SIM.ROOMS[i].key + ' (' + bakedPath(i) + '): grading at load; run tools/vpinball/bake-tone.mjs'); loadArt(i, hi, then, true); };
-    im.src = new URL(baked ? bakedPath(i) : ART[SIM.ROOMS[i].key], import.meta.url).href;
+    HOLD.src(im, new URL(baked ? bakedPath(i) : ART[SIM.ROOMS[i].key], import.meta.url).href, i > 2 ? 'pad.' : 'gym.');
   };
   {
     const first = SIM.ROOMS.map((Rm, i) => i).filter((i) => SIM.ROOMS[i].stage === (o.stage || 0)), rest = SIM.ROOMS.map((Rm, i) => i).filter((i) => first.indexOf(i) < 0);
@@ -13884,10 +13913,15 @@ function* createGen(o, CS) {
     WARM.pending = false; const w = WARM.w; if (!w || !still(w) || lookAt || !WARM.cl.length) return;
     SLAD.grace = performance.now() + 3000;      // (its frame builds shaders: not the machine's pace)
     const t0 = performance.now(); renderer.setRenderTarget(FX.on ? FX.rt : null);
-    do { const o = WARM.cl.shift(); if (o.children.length && cnt24(o)) { const kids = o.children; o.children = []; WARM.cps.push(renderer.compileAsync(o, camera, scene)); o.children = kids; } else WARM.cps.push(renderer.compileAsync(o, camera, scene)); WARM.cpN++; }
+    do { WARM.cps.push(compileBatch(WARM.cl.splice(0, 24))); WARM.cpN++; }
     while (WARM.cl.length && performance.now() - t0 < 6);
     renderer.setRenderTarget(null); const dt = performance.now() - t0; WARM.cpMs += dt; WARM.cpMax = Math.max(WARM.cpMax, dt);
   }
+  // (2026-12-22: each ask walks the whole scene for its lights, and there was one for every part, 2,700 walks: 24 parts an ask now,
+  // held for the ask by a stand-in parent that is never in the scene)
+  const compileBatch = (list) => { const B = new Object3D(), was = []; B.children = list;
+    for (const o of list) if (o.children.length && cnt24(o)) { was.push([o, o.children]); o.children = []; }
+    try { return renderer.compileAsync(B, camera, scene); } finally { for (const [o, kids] of was) o.children = kids; B.children = []; } };
   const cnt24 = (o) => { let n = 0; o.traverse((q) => { if (q.material) n++; }); return n > 24; };
   function warmTick(w) {
     if (!WARM.on || WARM.done || WARM.pending || lookAt || !w || !still(w) || !painted.every(Boolean) || st.frames < 10) return;
@@ -13915,11 +13949,11 @@ function* createGen(o, CS) {
   // (play.js waits on `ready`); after 25 s it draws anyway. ?boot=0: the old way, every shader built in the first frame.
   const BOOT = { on: QV('boot', 1) !== 0, ready: false, started: false, t0: 0, units: null, cps: [], goes: 0, issueMs: 0, issueMax: 0, ext: false, waitMs: 0, linkN: 0, linkMs: 0, linkMax: 0, forced: false, readyAt: 0, firstDraw: 0,
     cpDone: false, tex: null, texSeen: null, texDone: false, texN: 0, texMs: 0, texMax: 0, texSlow: [], texAt: 0, ride: false };
-  if (!BOOT.on) BOOT.ready = true;
+  if (!BOOT.on) { BOOT.ready = true; HOLD.go(true); }
   function bootIssue() {
     const t0 = performance.now(), rt = FX.on ? FX.rt : null;
     renderer.setRenderTarget(rt);
-    while (BOOT.units.length && performance.now() - t0 < 8) { const o = BOOT.units.shift(); if (o.children.length && cnt24(o)) { const kids = o.children; o.children = []; BOOT.cps.push(renderer.compileAsync(o, camera, scene)); o.children = kids; } else BOOT.cps.push(renderer.compileAsync(o, camera, scene)); BOOT.goes++; }
+    while (BOOT.units.length && performance.now() - t0 < 8) { BOOT.cps.push(compileBatch(BOOT.units.splice(0, 24))); BOOT.goes++; }
     // (the glow's passes: two drawn into its own targets, the composite onto the screen, and the composite without the glow)
     if (!BOOT.units.length && FX.on && FX.rt) { for (const [m, tg] of [[FX.bright, FX.h1], [FX.blur, FX.h1], [FX.comp, null], [FX.plain, null]]) if (m) { FX.quad.material = m; renderer.setRenderTarget(tg); BOOT.cps.push(renderer.compileAsync(FX.quad, camera, FX.scene)); } }
     renderer.setRenderTarget(null);
@@ -13937,7 +13971,7 @@ function* createGen(o, CS) {
     if (BOOT.ready) return;
     const seen = BOOT.texSeen || (BOOT.texSeen = new Set());
     if (!BOOT.tex || !BOOT.tex.length) { const list = BOOT.tex || (BOOT.tex = []);
-      scene.traverse((o) => { if (!o.material) return; for (const m of (Array.isArray(o.material) ? o.material : [o.material])) for (const k in m) { const t = m[k]; if (t && t.isTexture && !t.isRenderTargetTexture && t.version > 0 && !seen.has(t)) { seen.add(t); list.push(t); } } }); }
+      texOf(scene, seen, list, BOOT.laterSet); }
     const t0 = performance.now();
     while (BOOT.tex.length && performance.now() - t0 < 8) { const t = BOOT.tex.shift(), a = performance.now(); try { renderer.initTexture(t); } catch (_) {}
       const d = performance.now() - a, im = t.image; BOOT.texN++; BOOT.texMs += d; BOOT.texMax = Math.max(BOOT.texMax, d);
@@ -13945,6 +13979,25 @@ function* createGen(o, CS) {
     if (BOOT.tex.length) { setTimeout(bootTex, 0); return; }
     if (!BOOT.texDone) { BOOT.texDone = true; BOOT.texAt = performance.now() - BOOT.t0; loadEvent('textures', 1); }
     if (BOOT.cpDone) bootDone(); else setTimeout(bootTex, 100);
+  }
+  // (every picture the parts under o wear that has not been sent; the parts in `not` passed over)
+  function texOf(o, seen, list, not) { if (not && not.has(o)) return;
+    if (o.material) for (const m of (Array.isArray(o.material) ? o.material : [o.material])) for (const k in m) { const t = m[k]; if (t && t.isTexture && !t.isRenderTargetTexture && t.version > 0 && !seen.has(t) && !(t.image && t.image.complete === false)) { seen.add(t); list.push(t); } }
+    for (const c of o.children) texOf(c, seen, list, not); }
+  // THE OTHER STAGE, once the table is up (2026-12-22): its shaders asked for four parts at a time, then its pictures let go, and
+  // each sent to the GPU as it arrives, one an idle moment, so the first frame up there finds them all in place
+  function bootLater() {
+    if (BOOT.later && BOOT.later.length) { const rt = FX.on ? FX.rt : null, was = renderer.getRenderTarget(), t0 = performance.now(); renderer.setRenderTarget(rt);
+      do BOOT.lcps.push(compileBatch(BOOT.later.splice(0, 4))); while (BOOT.later.length && performance.now() - t0 < 4);
+      renderer.setRenderTarget(was); BOOT.laterMax = Math.max(BOOT.laterMax || 0, performance.now() - t0); idle(bootLater); return; }
+    if (BOOT.lcps) { const c = BOOT.lcps; BOOT.lcps = null; Promise.all(c).catch(() => {}).then(() => { BOOT.laterAt = performance.now() - BOOT.t0; bootLater(); }); HOLD.go(); return; }
+    const seen = BOOT.texSeen || (BOOT.texSeen = new Set()), list = BOOT.ltex || (BOOT.ltex = []);
+    if (!list.length) texOf(scene, seen, list, null);
+    if (list.length) { const t = list.shift(), a = performance.now(); try { renderer.initTexture(t); } catch (_) {} BOOT.ltexN = (BOOT.ltexN || 0) + 1; BOOT.ltexMax = Math.max(BOOT.ltexMax || 0, performance.now() - a); idle(bootLater); return; }
+    if (HOLD.doneAt && painted.every(Boolean) && performance.now() - HOLD.doneAt > 1500) {
+      if (!BOOT.again) { BOOT.again = true; seen.clear(); idle(bootLater); return; }      // (once more over all of them: the ones painted again since they were sent)
+      BOOT.allAt = performance.now() - BOOT.t0; return; }
+    setTimeout(bootLater, 300);
   }
   function bootCp() { BOOT.cpDone = true; loadEvent('shaders', 1); if (BOOT.texDone) bootDone(); }
   // (no parallel compile: isReady() says yes at once, so each program's link is waited for here, one per task)
@@ -13956,12 +14009,19 @@ function* createGen(o, CS) {
     setTimeout(() => bootLink(P), 0);
   }
   // (2026-12-07: a game started in the fuel tanks waits for the ride field too, unless the 25 s are up)
-  function bootDone() { if (BOOT.ready || (BOOT.ride && !RIDE4 && !BOOT.forced)) return; BOOT.ready = true; BOOT.readyAt = performance.now() - BOOT.t0; }
+  function bootDone() { if (BOOT.ready || (BOOT.ride && !RIDE4 && !BOOT.forced)) return; BOOT.ready = true; BOOT.readyAt = performance.now() - BOOT.t0; BOOT.lcps = []; setTimeout(bootLater, 100); }
   function bootStart() {
     BOOT.started = true; BOOT.t0 = performance.now(); BOOT.ext = !!renderer.extensions.get('KHR_parallel_shader_compile');
     const units = [], cnt = (o) => { let n = 0; o.traverse((q) => { if (q.material) n++; }); return n; };
     (function split(o) { for (const c of o.children) { if (c.isLight || c.getObjectByProperty('isLight', true)) continue; if (c.children.length && cnt(c) > 24) { if (c.material) units.push(c); split(c); } else units.push(c); } })(scene);
-    BOOT.units = units;
+    // (2026-12-22) what stands wholly in the other stage, past what the look-up sees (700 beyond the stage's end), waits: bootLater.
+    // Only where the shaders build in the background; without that each would hold a frame up in play
+    const LT = new Set(); if (HOLD.on && BOOT.ext && SIM.ROOMS.length > 3) { scene.updateMatrixWorld(); const E = WZ(SIM.ROOMS[2].y0), sp = new SphereGeometry(1); sp.computeBoundingSphere();
+      const far = (u) => { let yes = true, any = false; u.traverse((q) => { if (!yes || !q.geometry || !q.material) return; if (q.frustumCulled === false) { yes = false; return; } any = true;
+        if (q.isInstancedMesh) { if (!q.boundingSphere) q.computeBoundingSphere(); sp.boundingSphere.copy(q.boundingSphere); } else { if (!q.geometry.boundingSphere) q.geometry.computeBoundingSphere(); sp.boundingSphere.copy(q.geometry.boundingSphere); }
+        if (!(sp.boundingSphere.radius >= 0)) return; sp.boundingSphere.applyMatrix4(q.matrixWorld); if (HOLD.st ? sp.boundingSphere.center.z - sp.boundingSphere.radius < E + 700 : sp.boundingSphere.center.z + sp.boundingSphere.radius > E - 700) yes = false; }); return yes && any; };
+      for (const u of units) if (far(u)) LT.add(u); }
+    BOOT.later = [...LT]; BOOT.laterSet = LT; BOOT.laterN = LT.size; BOOT.units = LT.size ? units.filter((u) => !LT.has(u)) : units;
     setTimeout(bootIssue, 0);
     setTimeout(() => { if (!BOOT.ready) { BOOT.forced = true; bootDone(); } }, 25000);
   }
@@ -13969,6 +14029,7 @@ function* createGen(o, CS) {
     // (the shaders first: nothing is drawn until they are built; see BOOT)
     // (the shadows set up first: they change the parts' materials, and the shaders built must be the ones drawn)
     if (!BOOT.ready) { if (!BOOT.started) { if (v) setView(v); if (!RLT.done) roomLightSetup(); if (SHD.on && !SHD.done) shadowSetup(); BOOT.ride = !!(TNKm && w.room === 4); bootStart(); } return; }
+    if (HOLD.on && !HOLD.all && w.g && (w.g.stage ? 1 : 0) !== HOLD.st) HOLD.go(true);      // (in the other stage before its pictures: all at once)
     const c0 = performance.now();
     // (2026-12-05: a lower picture quality, chosen on a slow machine at the end of the last frame, takes effect here, before this
     // frame is drawn: resizing the canvas clears it, and done after a draw it left that frame blank)
@@ -14751,7 +14812,7 @@ function* createGen(o, CS) {
     shadows: (probe) => { if (probe != null) SHD.probe = probe; return SHD.on ? { on: true, lvl: SHD.lvl, dead: SHD.dead, every: SHD.every, map: SHD.ms.slice(), hw: SHD.hw, hh: SHD.hh, zr: SHD.zr, texel: [+(2 * SHD.hw / SHD.ms[0]).toFixed(3), +(2 * SHD.hh / SHD.ms[1]).toFixed(3)], radius: +key.shadow.radius.toFixed(2), bias: key.shadow.bias, fits: SHD.fits, moves: SHD.moves, setupMs: SHD.setupMs, key: +key.intensity.toFixed(3), coated: (SHD.coated || []).length, small: SHD.small || 0, chromed: (SHD.chromed || []).length } : { on: false }; },
     shadowStep: () => (SHD.on ? shadowStep() : null),
     // every material a lit mesh wears, once: its colour, metal, roughness, map, clear coat, how many meshes, which rooms
-    boot: () => ({ on: BOOT.on, ready: BOOT.ready, ext: BOOT.ext, goes: BOOT.goes, issueMs: +BOOT.issueMs.toFixed(1), issueMax: +BOOT.issueMax.toFixed(1), waitMs: +BOOT.waitMs.toFixed(1), linkN: BOOT.linkN, linkMs: +BOOT.linkMs.toFixed(1), linkMax: +BOOT.linkMax.toFixed(1), readyAt: +BOOT.readyAt.toFixed(1), forced: BOOT.forced, firstDraw: BOOT.firstDraw, programs: renderer.info.programs.length,
+    boot: () => ({ on: BOOT.on, ready: BOOT.ready, ext: BOOT.ext, goes: BOOT.goes, issueMs: +BOOT.issueMs.toFixed(1), issueMax: +BOOT.issueMax.toFixed(1), waitMs: +BOOT.waitMs.toFixed(1), linkN: BOOT.linkN, linkMs: +BOOT.linkMs.toFixed(1), linkMax: +BOOT.linkMax.toFixed(1), readyAt: +BOOT.readyAt.toFixed(1), forced: BOOT.forced, later: BOOT.laterN, laterAt: BOOT.laterAt, laterMax: BOOT.laterMax, ltexN: BOOT.ltexN, ltexMax: BOOT.ltexMax, allAt: BOOT.allAt, held: HOLD.n, heldAt: HOLD.doneAt, firstDraw: BOOT.firstDraw, programs: renderer.info.programs.length,
       texN: BOOT.texN, texMs: +BOOT.texMs.toFixed(1), texMax: +BOOT.texMax.toFixed(1), texAt: +BOOT.texAt.toFixed(1), texSlow: BOOT.texSlow, createMs: +CS.ms.toFixed(1), createWall: +CS.wall.toFixed(1), createN: CS.n, createVia: CS.via || 'sync', createMax: +CS.max.toFixed(1), createMaxAt: CS.maxAt, createSlice: CS.slice, ride4: RIDE4 ? 1 : 0, ride4Ms: +RIDE.ms.toFixed(1), ride4Max: +RIDE.max.toFixed(1), ride4N: RIDE.n, ride4Sync: RIDE.sync, ride4At: +RIDE.at.toFixed(1) }),
     warm: (on) => { if (on === false) WARM.on = false; return { on: WARM.on, done: WARM.done, rooms: WARM.n, left: WARM.left ? WARM.left.slice() : null, ms: +WARM.ms.toFixed(1), max: +(WARM.max || 0).toFixed(1), compile: +(WARM.cpMs || 0).toFixed(1), compileMax: +(WARM.cpMax || 0).toFixed(1), compileGoes: WARM.cpN || 0, compileWait: +(WARM.cpWait || 0).toFixed(1) }; },
     mats: () => { const by = new Map(); scene.traverse((o) => { if (!o.isMesh) return; for (const m of (Array.isArray(o.material) ? o.material : [o.material])) { if (!m || !m.isMeshStandardMaterial) continue; let e = by.get(m); if (!e) by.set(m, (e = { m, n: 0, inst: 0, cast: 0, z: [] }));

@@ -1713,7 +1713,7 @@ export function buildTanksCapsule(scene, SIM, o) {
 // own panels at its bottom, met along a wave, not a line. Along the border, things of both rooms: the station's cobalt solar
 // wing in the right corner, steel bolts. The drain is only the gap
 // between the station's flippers, the ball rolling on down the floor into the capsule.
-export function buildCapsuleStation(scene, SIM) {
+export function buildCapsuleStation(scene, SIM, HOLD) {
   const ST = SIM.ST7, y0 = SIM.ROOMS[6].y0, M = mats(scene);
   const mine = (q) => { let p = q; while (p) { if (p.userData && p.userData.organic) return true; p = p.parent; } return false; };
   const F0 = ST.FOOT7[0], F1 = ST.FOOT7[1].map(([x, y]) => [600 - x, y]);
@@ -1735,8 +1735,10 @@ export function buildCapsuleStation(scene, SIM) {
   // (round 4, HB.arch: the deck's rim is one curved moulding; behind it, in the corners, this floor runs on flat to local 210)
   const X0 = 40, X1 = 560, S0 = y0 + 962, S1 = y0 + (HB ? (HB.arch ? 1210 : HB.lanes ? 972 : 1130) : 1086), k = 2, c = document.createElement('canvas'); c.width = (X1 - X0) * k; c.height = (S1 - S0) * k;
   const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
-  const load = (src) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = new URL(src, import.meta.url).href; });
-  Promise.all([load('./art/floor-station.jpg?v=1c7af66c'), load('./art/floor-capsule-st.jpg?v=4abacb5f')]).then(([st, cp]) => {
+  const load = (src) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); const u = new URL(src, import.meta.url).href; if (HOLD) HOLD.src(im, u, src.split('/').pop().replace('floor-', '')); else im.src = u; });
+  // (2026-12-22) THE STRIP COMES BAKED: art/join-strip.webp, this painting's own pixels, lossless (tools/vpinball/look/
+  // bake-join-strip.mjs; bake it again when either floor or the painting below changes). ?livestrip=1, or no picture: painted here
+  const live = () => Promise.all([load('./art/floor-station.jpg?v=1c7af66c'), load('./art/floor-capsule-st.jpg?v=4abacb5f')]).then(([st, cp]) => {
     if (!st || !cp) return;
     const g = c.getContext('2d'), sx = 1117 / 600, w = c.width, h = c.height;
     // each picture's rows at this strip's own scale: the station's local 940-1000, the capsule's 0-100
@@ -1770,6 +1772,8 @@ export function buildCapsuleStation(scene, SIM) {
         if (fB > 0 && !HB) { const o3 = px(CP, i, Math.min(199, Math.round((v - 1000) * k))); col = col.map((cq, q) => cq + (CP[o3 + q] - cq) * fB); }
         const o = 4 * (j * w + i); O[o] = col[0]; O[o + 1] = col[1]; O[o + 2] = col[2]; O[o + 3] = HB && !HB.arch ? 255 * (1 - sm(L + 26, L + 62, v)) : HB && HB.arch ? (v - 1000 < HB.arch[Math.max(0, Math.min(HB.arch.length - 1, Math.round((x - HB.arch[0][0]) / 2)))][1] + 6 ? 255 : 0) : 255; } }      // (round 4: only behind the moulding)
     g.putImageData(out, 0, 0); tex.needsUpdate = true; if (/[?&]harness=1(&|$)/.test(location.search)) window.__joinStrip = { c, S0: S0 - y0, S1: S1 - y0 }; });      // (the seam detector reads it)
+  if (!(HB && HB.lanes) || /[?&]livestrip=1(&|$)/.test(location.search)) live();
+  else load('./art/join-strip.webp?v=1').then((im) => { if (!im || im.naturalWidth !== c.width || im.naturalHeight !== c.height) { live(); return; } c.getContext('2d').drawImage(im, 0, 0); tex.needsUpdate = true; if (/[?&]harness=1(&|$)/.test(location.search)) window.__joinStrip = { c, S0: S0 - y0, S1: S1 - y0 }; });
   const pg = new T.PlaneGeometry(X1 - X0, S1 - S0, HB ? 130 : 1, HB ? 84 : 1).rotateX(-Math.PI / 2), strip = new T.Mesh(pg, new T.MeshStandardMaterial({ map: tex, roughness: 0.6, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, transparent: !!HB, depthWrite: !HB }));
   if (HB) { const P = pg.attributes.position, cy = (S0 + S1) / 2 - y0 - 1000; for (let q = 0; q < P.count; q++) { const ly = P.getZ(q) + cy; P.setY(q, ly > 0 && !HB.arch ? HB.z(P.getX(q) + 300, ly) + 0.12 : 0); } P.needsUpdate = true; pg.computeVertexNormals(); }
   strip.position.set(WX((X0 + X1) / 2), 0.08, WZ((S0 + S1) / 2)); strip.receiveShadow = true; G.add(strip);
