@@ -386,6 +386,22 @@ function* softBodyGen(P, H, bev, o) {
   const side = new GB(); prism(side, P, o.base || 0, H - bev, { top: false, smooth: true, y1At: o.hAt ? (p) => Hat(p[0], p[1]) - bev : null, y0At: o.y0At || null });
   return { top: g.geo(), side: side.geo() };
 }
+// THE PARTS THAT STAND STILL (2026-12-22, phone speed). three.js works every object's place out again each frame, moved or not:
+// about 4,000 here, a fifth of a frame's work. This does it only for one that has moved, turned, changed size or parent since it
+// was last worked out, and for all beneath it; the rest keep the place they have. An object that sets its own matrix
+// (matrixAutoUpdate false) or has a pivot is worked out every frame, as before. ?still=0: three's own
+if (!(typeof location !== 'undefined' && /[?&]still=0(&|$)/.test(location.search))) Object3D.prototype.updateMatrixWorld = function (force) {
+  const p = this.position, q = this.quaternion, s = this.scale; let m = this._was;
+  if (!this.matrixAutoUpdate) this.matrixWorldNeedsUpdate = true;
+  else if (!m || this.pivot || m[0] !== p.x || m[1] !== p.y || m[2] !== p.z || m[3] !== q.x || m[4] !== q.y || m[5] !== q.z || m[6] !== q.w || m[7] !== s.x || m[8] !== s.y || m[9] !== s.z || this._wasIn !== this.parent) {
+    if (!m) m = this._was = new Float64Array(10);
+    m[0] = p.x; m[1] = p.y; m[2] = p.z; m[3] = q.x; m[4] = q.y; m[5] = q.z; m[6] = q.w; m[7] = s.x; m[8] = s.y; m[9] = s.z; this._wasIn = this.parent;
+    this.updateMatrix(); this.matrixWorldNeedsUpdate = true; }
+  if (this.matrixWorldNeedsUpdate || force) {
+    if (this.matrixWorldAutoUpdate === true) { if (this.parent === null) this.matrixWorld.copy(this.matrix); else this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix); }
+    this.matrixWorldNeedsUpdate = false; force = true; }
+  const c = this.children; for (let i = 0, n = c.length; i < n; i++) c[i].updateMatrixWorld(force);
+};
 // a repeatable scatter: a number in [0, 1) from two
 const fhHash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
 const WX = (x) => x - 300, WZ = (y) => y - 1500;
