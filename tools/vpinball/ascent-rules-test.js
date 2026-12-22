@@ -477,7 +477,7 @@ if (DIV) { // (gym-div) the kickbacks behind gates, and the vault bank
     const front = (T, d, v) => { const [nx, ny] = out(T); return at(T[0] + nx * d, T[1] + ny * d, -nx * v, -ny * v); };
     let each = 0; for (const id of S.VAULT_IDS) { const T = S.DROPS[id], w = front(T, 45, 700); run(w, 0.3); if (w.drops[id] === 0 && w.stats.vaults === 1) each++; }
     const T = S.DROPS[S.VAULT_IDS[1]], w = front(T, 45, 700); w.drops[S.VAULT_IDS[0]] = 0; w.drops[S.VAULT_IDS[2]] = 0; const p = w.g.points; run(w, 0.3);
-    const all = w.g.bankDone[S.BANKS.length - 1] === 1 && w.g.points - p >= 10000;
+    const all = w.g.bankDone[S.BANKS.findIndex((B) => B.key === 'vault' || B.key === 'none')] === 1 && w.g.points - p >= 10000;
     const w2 = front(T, 45, 700); w2.drops[S.VAULT_IDS[1]] = 0; run(w2, 0.5); const back = (w2.x - T[0]) * out(T)[0] + (w2.y - T[1]) * out(T)[1] > 0;
     ok(each === 3 && all && back, 'the vault bank on the vaulting box: each target struck square drops and counts a vault (' + each + ' of 3), the third down pays the whole vault, and a ball thrown at a dropped one comes back off the box'); }
 }
@@ -516,7 +516,7 @@ if (DIV) { // (gym-div) the kickbacks behind gates, and the vault bank
       for (let d = r + K.R + 2; d <= r + K.R + 12; d += 2) if (!sclr(x + ux * d, y + uy * d)) { ok2 = false; break; }
       if (ok2) { const d = r + K.R + 12; return [x + ux * d, y + uy * d, -ux * 550, -uy * 550]; } }
     return [x, y + r + 45, 0, -550]; };
-  let k = 0; S.BUMPERS.forEach(([x, y, r, rm], i) => { if (x < 0) return; const med = DIV && S.MEDBALLS.includes(i), below = (DIV ? (rm === 0 && !med) || i === 8 : i === 8 || i === 2) || (S.DPORT >= 0 && (i === S.THRUSTERS[2] || i === S.FANS[2])), side = rm === 5 && S.THRUSTERS && i === S.THRUSTERS[0] && !(S.CAPB && S.CPB.lanes), sd = rm === 2 && Math.hypot(x - r - 32 - 300, y - 352) < S.HP.faceR + 20 ? -1 : 1, w = (med || (DIV && rm === 0)) && V31M ? at(...medStart(x, y, r)) : S.CAPB && S.FANS.includes(i) ? at(...fanStart(x, y, r)) : S.VALVES.includes(i) ? valveAt(x, y, r) : rm === 2 || side ? at(x - sd * (r + 32), y, sd * 500, 0) : DIV && rm === 0 && !med ? (() => { const ox = S.BUMPERS.some(([bx, by, br], j) => j !== i && Math.hypot(x - 22 - bx, y + r + 50 - by) < br + K.R + 3) ? 22 : -22, d = Math.hypot(22, r + 50); return at(x + ox, y + r + 50, -ox / d * 600, -(r + 50) / d * 600); })() : at(i === 2 && !DIV ? x - 14 : x, below ? y + r + 55 : y - r - 40, 0, below ? -600 : 500); if (med || S.GANTRY.includes(i) || rm === 2 || S.BOTTLES.includes(i) || (S.FANS.includes(i) && !S.CAPB) || (S.CAPB && S.THRUSTERS.includes(i)) || S.VALVES.includes(i)) w.fl = 1; run(w, 0.3); if (w.bumpT[i] > 0) k++; }); const onT = S.BUMPERS.filter((b) => b[0] >= 0).length; ok(k === onT, 'all ' + onT + ' pop bumpers kick (' + k + ')' + (onT < S.BUMPERS.length ? ', ' + (S.BUMPERS.length - onT) + ' parked off the table' : '')); }      // (option B round 4: the jets on the deck, floor 1; the fourth scrubber parked)
+  let k = 0; S.BUMPERS.forEach(([x, y, r, rm], i) => { if (x < 0) return; const med = DIV && S.MEDBALLS.includes(i), below = (DIV ? (rm === 0 && !med) || i === 8 : i === 8 || i === 2) || (S.DPORT >= 0 && (i === S.THRUSTERS[2] || i === S.FANS[2])), side = rm === 5 && S.THRUSTERS && i === S.THRUSTERS[0] && !(S.CAPB && S.CPB.lanes), sd = rm === 2 && Math.hypot(x - r - 32 - 300, y - 352) < S.HP.faceR + 20 ? -1 : 1, w = (med || (DIV && rm === 0)) && V31M ? at(...medStart(x, y, r)) : S.CAPB && S.FANS.includes(i) ? at(...fanStart(x, y, r)) : S.VALVES.includes(i) ? valveAt(x, y, r) : rm === 2 || side ? at(x - sd * (r + 32), y, sd * 500, 0) : DIV && rm === 0 && !med ? (() => { const ox = S.BUMPERS.some(([bx, by, br], j) => j !== i && Math.hypot(x - 22 - bx, y + r + 50 - by) < br + K.R + 3) ? 22 : -22, d = Math.hypot(22, r + 50); return at(x + ox, y + r + 50, -ox / d * 600, -(r + 50) / d * 600); })() : at(i === 2 && !DIV ? x - 14 : x, below ? y + r + 55 : y - r - 40, 0, below ? -600 : 500); if (med || S.GANTRY.includes(i) || rm === 2 || S.BOTTLES.includes(i) || (S.FANS.includes(i) && !S.CAPB) || (S.CAPB && S.THRUSTERS.includes(i)) || S.VALVES.includes(i) || (rm === 6 && S.CIRC.some((c) => c[3] === 1 && c[4] === i && c[5] === 1))) w.fl = 1; run(w, 0.3);      /* (the HQ's three stand on its deck) */ if (w.bumpT[i] > 0) k++; }); const onT = S.BUMPERS.filter((b) => b[0] >= 0).length; ok(k === onT, 'all ' + onT + ' pop bumpers kick (' + k + ')' + (onT < S.BUMPERS.length ? ', ' + (S.BUMPERS.length - onT) + ' parked off the table' : '')); }      // (option B round 4: the jets on the deck, floor 1; the fourth scrubber parked)
 if (!DIV) { // the ways up end in one-way gates: the ball pushes out into the room above
   const w = atMouth(2600); run(w, 6, (q) => q.room === 1 && q.rail < 0); run(w, 0.3); ok(w.gateT.some((t) => t > 0), 'the gym\'s ramp pushes the ball out through its gate into the tank'); }
 { // a ball rolling down the wall onto an outlane's deflector rolls off its tip, never rests there (the gym's left one is the
@@ -1298,13 +1298,15 @@ const capAt = (x, ly, vx, vy, fl) => { const w = rocketAt(5, x, ly, vx, vy); w.g
   ok(early === 0 && w.g.M[5].passed[2] >= 0, 'Star sight: in order only (the centre first counts nothing); left, centre, right pass it'); }
 { // Orbit, the exam: a radio switch, the lit star, the life support ramp open the GO gate at once; the orbit passes it
   const w = capAt(300, 500); startMis(w, 5, 3); R.hitDrop(w, 24); w.t = S.K.STAR_T * 2 + 0.1; R.starHit(w, S.starLit(w)); R.mis(w, 5, 'life'); const open = S.rocketOpen(w, 2) || w.g.gateRAt[2] === w.t;
-  R.enterRail(w, S.RAMP_O, 600); run(w, 8, (q) => q.phase !== 'play');
-  ok(open && w.phase === 'won' && w.g.M[5].passed[3] >= 0, 'Orbit, the exam: a radio switch, the lit star, the life support ramp open the GO gate at once; the orbit passes it'); }
+  R.enterRail(w, S.RAMP_O, 600); run(w, 8, (q) => q.phase !== 'play' || q.g.gate7);      // (with the HQ above, since 2026-12-22 in every game, orbit is not the end: it opens the way up)
+  ok(open && (S.STATION ? w.phase === 'play' && w.g.gate7 : w.phase === 'won') && w.g.M[5].passed[3] >= 0, 'Orbit, the exam: a radio switch, the lit star, the life support ramp open the GO gate at once; the orbit passes it'); }
 { // (the exam's winning ride, 2026-12-05: it stops at the kicker, under the glass on the shelf)
   const w = capAt(300, 500); startMis(w, 5, 3); R.hitDrop(w, 24); w.t = S.K.STAR_T * 2 + 0.1; R.starHit(w, S.starLit(w)); R.mis(w, 5, 'life'); const b = w.g.balls;
-  R.enterRail(w, S.RAMP_O, 600); let at = null; run(w, 8, (q) => { if (q.phase === 'won' && !at) at = [q.x, q.y, q.z]; return q.phase !== 'play'; });
-  const C = S.CP.window, rr = at && Math.hypot(at[0] - C[0], at[1] - S.ROOMS[5].y0 - C[1]);
-  ok(w.phase === 'won' && w.stats.orbited && w.g.balls === b + K.STAGE_BALL && Math.abs(S.heightM(w.g.minY) - 60) < 0.01 && at && Math.abs(rr - S.CP.orbit.rS) < 2 && at[2] < -60,
+  R.enterRail(w, S.RAMP_O, 600); let at = null; const p0 = w.g.points; run(w, 8, (q) => { if ((q.phase === 'won' || q.g.gate7) && !at) at = [q.x, q.y, q.z]; return q.phase !== 'play' || (at && q.rail < 0); });
+  const C = S.CP.window, rr = at && Math.hypot(at[0] - C[0], at[1] - S.ROOMS[5].y0 - C[1]), O = S.ORB.out;
+  if (S.STATION) ok(w.phase === 'play' && w.g.gate7 && w.g.points - p0 >= 250000 && at && Math.abs(rr - S.CP.orbit.rS) < 2 && at[2] < -60 && Math.hypot(w.x - O[0], w.y - S.ROOMS[5].y0 - O[1]) < 2 && w.vy > 0,
+    'the capsule\'s orbit made (the exam\'s ride): the way up to the HQ opens, 250,000; the ball stopped on the shelf under the glass, ' + (at ? 'r ' + rr.toFixed(1) + ', z ' + at[2].toFixed(1) : 'nowhere') + ', then out of the exit iris, still in play');
+  else ok(w.phase === 'won' && w.stats.orbited && w.g.balls === b + K.STAGE_BALL && Math.abs(S.heightM(w.g.minY) - 60) < 0.01 && at && Math.abs(rr - S.CP.orbit.rS) < 2 && at[2] < -60,
     'the capsule\'s orbit made (the exam\'s ride): orbit, a ball more, 60 m; the ball stopped on the shelf under the glass, ' + (at ? 'r ' + rr.toFixed(1) + ', z ' + at[2].toFixed(1) : 'nowhere')); }
 { // THE WINDOW's RIDE (2026-12-05): the GO gate lit by two missions, not the exam: the kicker pops the ball out of the exit iris
   const w = capAt(300, 500); w.g.gateRAt[2] = 0; const p0 = w.g.points; R.enterRail(w, S.RAMP_O, 600); let held = 0;
@@ -1313,8 +1315,8 @@ const capAt = (x, ly, vx, vy, fl) => { const w = rocketAt(5, x, ly, vx, vy); w.g
   ok(w.phase === 'play' && w.rail < 0 && w.stats.orbitRides === 1 && w.g.points - p0 >= K.ORBIT_RIDE_PTS && Math.abs(held - K.KICK_HOLD) < 0.05 && Math.hypot(w.x - O[0], w.y - S.ROOMS[5].y0 - O[1]) < 1 && w.vy > 0 && w.fl === 0,
     'a ride through the window with the GO gate lit by two missions: ' + K.ORBIT_RIDE_PTS + ' points, counted, held ' + held.toFixed(2) + ' s on the kicker, then out of the exit iris heading down'); }
 { // (ORBIT_WIN 'way': any ride wins, as the ring did)
-  const W0 = K.ORBIT_WIN; K.ORBIT_WIN = 'way'; const w = capAt(300, 500); w.g.gateRAt[2] = 0; const b = w.g.balls; R.enterRail(w, S.RAMP_O, 600); run(w, 8, (q) => q.phase !== 'play'); K.ORBIT_WIN = W0;
-  ok(w.phase === 'won' && w.g.balls === b + K.STAGE_BALL, 'ORBIT_WIN way: any ride through the window wins'); }
+  const W0 = K.ORBIT_WIN; K.ORBIT_WIN = 'way'; const w = capAt(300, 500); w.g.gateRAt[2] = 0; const b = w.g.balls; R.enterRail(w, S.RAMP_O, 600); run(w, 8, (q) => q.phase !== 'play' || q.g.gate7); K.ORBIT_WIN = W0;
+  ok(S.STATION ? w.phase === 'play' && w.g.gate7 : w.phase === 'won' && w.g.balls === b + K.STAGE_BALL, 'ORBIT_WIN way: any ride through the window wins'); }
 { // the trough's curbs: a ball rolled across the lane from either side bounces off them and never gets in
   const d = S.ORB.d, M = S.CP.orbit.mouth, mid = [M[0] + d[0] * 100, M[1] + d[1] * 100], nx = -d[1], ny = d[0]; let inside = 0, rode = 0;
   for (const sd of [1, -1]) for (const v of [200, 500, 900]) { const w = capAt(mid[0] + sd * nx * 60, mid[1] + sd * ny * 60, -sd * nx * v, -sd * ny * v);
@@ -1933,7 +1935,7 @@ console.log('trapdoors');
   const TR = S.TRAPS || [], KEY = ['kickG', 'tkick', null, 'kick', 'kick', 'kick'], OFF = !K.TRAPDOOR || !S.trapOpen;
   let n = 0, over = 0, through = 0, seen = 0, where = 0, shut = 0, hall = 0, nh = 0; const bad = [];
   S.KICKS.forEach((Q, k) => {
-    const room = Q.room, y0 = S.ROOMS[room].y0, T = TR[k], key = KEY[room], x = (Q.x0 + Q.x1) / 2, nm = ['gym', 'tank', 'hall', 'pad', 'tanks', 'capsule'][room] + (Q.side ? ' R' : ' L');
+    const room = Q.room, y0 = S.ROOMS[room].y0, T = TR[k], key = KEY[room], x = (Q.x0 + Q.x1) / 2, nm = ['gym', 'tank', 'hall', 'pad', 'tanks', 'capsule', 'HQ'][room] + (Q.side ? ' R' : ' L');
     for (let seed = 1; seed <= 8; seed++) {
       const vx = (seed % 8 - 3) * 5;
       if (!key) { // the hall: two balls in a row down its outlane, both kicked, the trapdoor never open
@@ -1962,8 +1964,9 @@ console.log('trapdoors');
       w.g[key][Q.side] = 1; if (openAt && !S.trapOpen(w, k)) shut++;
     }
   });
-  ok(n === 80 && over === n && through === n && seen === n && where === n && shut === n && nh === 16 && hall === nh,
-    'the trapdoors: lit, every outlane ball rolls over the shut trapdoor and is kicked (' + over + ' of ' + n + '); used, every one drops through the open trapdoor (' + through + '), seen over the hole and all the way under the floor (' + seen + '), and goes where its room\'s drain sends a ball (' + where + '); relit, it shuts (' + shut + '); the hall\'s never open, two balls in a row kicked (' + hall + ' of ' + nh + ')' + (bad.length ? ': ' + bad.slice(0, 4).join('; ') : ''));
+  const nT = 8 * S.KICKS.filter((Q) => KEY[Q.room]).length, nK = 8 * S.KICKS.filter((Q) => !KEY[Q.room]).length;      // (the hall's and the HQ's always kick)
+  ok(nT === 80 && n === nT && over === n && through === n && seen === n && where === n && shut === n && nh === nK && hall === nh,
+    'the trapdoors: lit, every outlane ball rolls over the shut trapdoor and is kicked (' + over + ' of ' + n + '); used, every one drops through the open trapdoor (' + through + '), seen over the hole and all the way under the floor (' + seen + '), and goes where its room\'s drain sends a ball (' + where + '); relit, it shuts (' + shut + '); the hall\'s and the HQ\'s never open, two balls in a row kicked (' + hall + ' of ' + nh + ')' + (bad.length ? ': ' + bad.slice(0, 4).join('; ') : ''));
 }
 
 { // ROUND THE TRAPDOORS, nothing stuck: balls dropped all round each trapdoor (in its outlane from 80 above the hole to 40 below,
@@ -1976,7 +1979,7 @@ console.log('trapdoors');
   let seed = 11; const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
   let n = 0, left = 0, nudge = 0, shutTaken = 0, taken = 0, nOpen = 0; const bad = [];
   S.KICKS.forEach((Q, k) => {
-    const T = TR[k], key = KEY[Q.room], nm = ['gym', 'tank', 'hall', 'pad', 'tanks', 'capsule'][Q.room] + (Q.side ? ' R' : ' L');
+    const T = TR[k], key = KEY[Q.room], nm = ['gym', 'tank', 'hall', 'pad', 'tanks', 'capsule', 'HQ'][Q.room] + (Q.side ? ' R' : ' L');
     if (!T) { bad.push(nm + ': no trapdoor'); return; }
     for (let i = 0, m = 0; i < 2000 && m < 24; i++) {
       const x = Q.x0 + rnd() * (Q.x1 - Q.x0), y = T.y0 - 80 + rnd() * (T.y1 - T.y0 + 120); if (!clear(x, y)) continue;
@@ -1989,7 +1992,7 @@ console.log('trapdoors');
       nudge += w.stats.nudges || 0; if (inTrap && !open) { shutTaken++; bad.push(nm + ' taken while shut'); } if (inTrap) taken++;
     }
   });
-  ok(n === 12 * 24 && left === n && nudge === 0 && shutTaken === 0 && taken > 0, 'round the trapdoors: ' + n + ' balls dropped round them, any way, all ' + left + ' leave (' + taken + ' of the ' + nOpen + ' with it open through it), none stuck (nudges ' + nudge + '), none through a shut one (' + shutTaken + ')' + (bad.length ? ': ' + bad.slice(0, 4).join('; ') : ''));
+  ok(n === S.KICKS.length * 24 && left === n && nudge === 0 && shutTaken === 0 && taken > 0, 'round the trapdoors: ' + n + ' balls dropped round them, any way, all ' + left + ' leave (' + taken + ' of the ' + nOpen + ' with it open through it), none stuck (nudges ' + nudge + '), none through a shut one (' + shutTaken + ')' + (bad.length ? ': ' + bad.slice(0, 4).join('; ') : ''));
 }
 
 console.log('height');

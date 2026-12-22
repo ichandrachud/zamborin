@@ -133,7 +133,7 @@
         <canvas id="game" aria-label="Ascent (test build)"></canvas>
         <!-- The cover (play.css, DESIGN-SYSTEM 3): over the whole frame from the first paint until the table is drawn -->
         <div id="splash" class="splash" role="progressbar" aria-label="Loading LACERTA" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-          <div class="splash-load"><span class="splash-load-label" id="splash-label">Fuelling the rocket</span><span class="splash-load-track"><span class="splash-load-fill" id="splash-fill"></span></span></div>
+          <div class="splash-load"><span class="splash-load-label" id="splash-label">Fuelling the rocket</span><span class="splash-load-track"><span class="splash-load-fill" id="splash-fill"></span></span><span class="splash-load-label" id="splash-hint" hidden></span></div>
         </div>
       </div>
       <script>
@@ -308,20 +308,37 @@
     <section class="game-info">
       <a class="back-link guide-back" href="#">Back to the game</a>
       <h1>Ascent: test build</h1>
-      <p>A test build, not a finished game. It is the first machine of an astronaut&#39;s climb, the training centre: three rooms of pinball stood upright, the gym, the tank and the simulator hall, one on top of the other. It is here to answer one question: is climbing a pinball machine fun?</p>
+      <p>A test build, not a finished game. It is one pinball machine, seven rooms tall: an astronaut training centre, a rocket on its pad, and the enemy HQ above it all. Send the ball up, room by room, and get it inside the HQ.</p>
 
       <h2>How to play</h2>
       <ul>
         <li><strong>Launch:</strong> hold Space (or Enter, or the down arrow) to pull the plunger, and let go. On a phone, hold the round button at the bottom right.</li>
         <li><strong>Flip:</strong> Z or the left arrow flips left, / or the right arrow flips right. On a phone, tap the left or right half of the screen. Only the flippers near the ball move. Hold a flipper up to catch the ball and aim.</li>
-        <li><strong>Climb:</strong> each room has a narrow neck at the top. A well timed flip sends the ball through it and up a wire ramp into the room above.</li>
-        <li><strong>Breathe:</strong> each ball has its own oxygen, and it runs down all the time. Green oxygen canisters refill it. They sit off the way up, so each one is a detour, and each one rests after it is used.</li>
-        <li><strong>Three balls:</strong> a ball that falls between the flippers drops into the room below. Past the gym&#39;s flippers, or when its oxygen runs out, the ball is lost. The next one starts at the plunger with a full tank, and every drill you have done stays done. Lose all three and the game is over.</li>
-        <li><strong>The tank:</strong> the water slows the ball and the flippers, and a hatch shuts the way up. Hit the hanging spacesuit three times, light the three lifebuoys floating on the water, and hit the capsule&#39;s hatch three times to open it. Then land the ball in the right bubbles while they rise and they carry it up. Once the hatch is open, hit the hanging lifebuoy for an extra ball.</li>
-        <li><strong>The hall:</strong> a shutter closes the loading ramp to the centrifuge. Put the ball in the simulator capsule, light the four console screens and light the three beacons to open it.</li>
-        <li><strong>Graduate:</strong> send the ball up the loading ramp as the centrifuge&#39;s cup comes round. It spins you up and throws you through the roof, into the rocket on its pad. The astronaut rank is yours to keep: next time the game starts in the rocket, and the map button starts either machine.</li>
-        <li><strong>The rocket:</strong> three drills in each of its three rooms open its gates. On the pad they light the engines and the rocket lifts off. After liftoff the ball is heavier while the first stage burns, it floats for three seconds at staging, and in the capsule it is lighter. In flight a ball past the flippers is lost, and the next one waits on that room&#39;s left flipper. Loop the capsule&#39;s orbit ramp round the window to reach orbit.</li>
+        <li><strong>Aim:</strong> the blinking white arrow on the table is your next shot, and the game names it in words as well.</li>
+        <li><strong>Climb:</strong> every room below the HQ has a first shot that opens its missions. While it holds the ball, the flippers choose a mission. Pass any two, or the exam on its own, and the way up opens. Once open, it stays open.</li>
+        <li><strong>Breathe:</strong> each ball has its own oxygen, and it runs down all the time. Green oxygen canisters refill it. They sit off the way up, so each one is a detour, and each one rests after it is used. Every mission you pass gives back some oxygen too.</li>
+        <li><strong>Three balls:</strong> in the training centre, a ball that falls between the flippers drops into the room below. Past the gym&#39;s flippers, past any flippers in the rocket, or when its oxygen runs out, the ball is lost. The next one starts on the left flipper of the highest room you have reached, and everything you have opened or passed stays done. After a fall, Abandon ball gives up that ball and starts the next one up there. It will not give up your last ball.</li>
       </ul>
+
+      <h2>The missions</h2>
+      <p>Each room has four. The first is one part, made a number of times. The second and third have two to four parts, made in order. The fourth is the exam: against the clock, and enough on its own to open the way up. The second mission also raises the post between the flippers, and the third gives an extra ball.</p>
+
+      <h2>The training centre</h2>
+      <ul>
+        <li><strong>The gym:</strong> shoot the running track, off the left flipper, to reach the stopwatch. Warm-up is two laps of the track. Weights is a plate off the rack, then five dumbbell reps. Circuit is a pennant, the vault, the oxygen canister and a lap. The Fitness test gives you 60 seconds. The way up is the left ramp.</li>
+        <li><strong>The tank:</strong> shoot the hoist. Suit check is the three suit targets, then the hoist. Airlock is the airlock, then the dive hole. Spacewalk repair is the bumpers, the tool bank and the control booth. Water rescue gives you 80 seconds. The way up is the escape chute on the right wall.</li>
+        <li><strong>The simulator hall:</strong> shoot the simulator. Centrifuge is three runs of the G-lane on the left wall. Docking is the three gallery lanes, then a ride on the centrifuge: press a flipper button to let the ball go into the dock. Power failure is the red screen, the spinner and a flag. Re-entry gives you 45 seconds. The way up is the G-lane.</li>
+      </ul>
+
+      <h2>The rocket</h2>
+      <ul>
+        <li><strong>The engines:</strong> shoot the vent stack. Pressure check is all four gauges. Umbilicals is one arm, then the other. Fuel the engines is a turbopump, the fuel chute and the throttle. The Countdown gives you 60 seconds. The way up is the LOX line, and the rocket lifts off.</li>
+        <li><strong>The fuel tanks:</strong> shoot the pump. Chill-down is the sinkhole three times, with a soft touch. Pressurise is all three gauges into the red, then the vent. Leak hunt is the lit leak, the vent and the pump. Staging gives you 45 seconds. The way up is the feed chute.</li>
+        <li><strong>The capsule:</strong> shoot the life support ramp. Comms is the radio dish three times. Life support is the scrubbers, then the oxygen canister. Star sight is the three guidance stars, left to right. Orbit gives you 45 seconds. The way up is the left ramp, through the gate.</li>
+      </ul>
+
+      <h2>The enemy HQ</h2>
+      <p>The final mission. Make one shot from each room you climbed, in any order: the gangway, the airlock, the pump, the three J E T lanes, the three valves and the four latches. Each lights its badge, and badges stay lit for the balls after. With all six lit, shoot the airlock to start the assault: two more balls come up and a clock starts. Hit the four latches to close the clamps, shoot the airlock to dock, then shoot the open door. If the clock runs out, or you are down to one ball, the airlock starts the assault again.</p>
       <p>Your score is the height you reached and your points.</p>
       <a class="back-link guide-back" href="#">Back to the game</a>
     </section>
@@ -348,10 +365,10 @@
   <script src="../shared/analytics.js?v=3"></script>
   <script src="../shared/embed.js?v=1"></script>
   <script defer src="../shared/ads.js?v=2"></script>
-  <script src="./sounds.js?v=10"></script>
-  <script src="./play.js?v=144"></script>
+  <script src="./sounds.js?v=12"></script>
+  <script src="./play.js?v=147"></script>
   <!-- The world in 3D. Until it arrives play.js draws only the backdrop; a flat world only if this fails, WebGL is missing, or ?flat=1. -->
-  <script type="module" src="./render3d.js?v=216"></script>
+  <script type="module" src="./render3d.js?v=219"></script>
   <script>
     (() => {
       const btn = document.getElementById('focus-toggle');

@@ -540,7 +540,7 @@ export function buildGymPool(scene, SIM) {
     const lampM = new T.Mesh(new T.SphereGeometry(9, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), U.lampM); lampM.position.set(-(hw + 3.6), H + 8, 0); base.add(lampM);
     U.lampGl = new T.Mesh(new T.PlaneGeometry(130, 130), M.glow('#FF2A1A', 1)); U.lampGl.position.set(-(hw + 3.6), H + 12, 2); U.lampGl.lookAt(new T.Vector3(-(hw + 3.6), H + 112, 60)); U.lampGl.renderOrder = 7; base.add(U.lampGl);
     const cap = new T.Mesh(new T.CylinderGeometry(9.4, 9.4, 1.6, 20), M.chrome); cap.position.set(-(hw + 3.6), H + 8, 0); base.add(cap);
-    // the shot's arrow, an insert in the floor in front of the mouth pointing into it (red shut, green open, glowing)
+    // the shot's arrow, an insert in the floor in front of the mouth pointing into it (dark shut, green open, glowing)
     { const ag = new T.BufferGeometry(); ag.setAttribute('position', new T.Float32BufferAttribute([0, 0, -16, -13, 0, 12, 13, 0, 12], 3)); ag.setIndex([0, 1, 2]); ag.computeVertexNormals();
       U.arrowM = new T.MeshBasicMaterial({ color: col('#FF3B22'), toneMapped: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
       const am = new T.Mesh(ag, U.arrowM); const ax = p[0] - tx * 34, ay = p[1] - ty * 34, az = Math.max(0, HG.at(ax, ay)); am.position.set(WX(ax), az + 0.4, WZ(ay)); am.rotation.y = -a - Math.PI / 2; am.renderOrder = 4; G.add(am);
@@ -655,7 +655,9 @@ export function buildGymPool(scene, SIM) {
       const on = way > 0, full = way >= 1;
       U.gate.rotation.x = lerp(-48, 88, way) * D2R;
       const lc = on ? '#3EE07A' : '#FF2A1A'; U.lampM.color.set(lc); U.lampGl.material.color.set(lc);
-      U.arrowM.color.set(on ? '#3EE07A' : '#FF3B22'); U.arrowGl.material.color.set(on ? '#3EE07A' : '#FF3B22');
+      // (VP26, the audit: lit red, the arrow outshone the next shot's and sent the ball at a shut gate. Shut, it is unlit glass and
+      // the lamp on the post, softer, says no; open, both are green and glow)
+      U.lampGl.material.opacity = on ? 1 : 0.4; U.arrowM.color.set(on ? '#3EE07A' : '#6B3A28'); U.arrowGl.material.color.set('#3EE07A'); U.arrowGl.material.opacity = on ? 0.55 : 0;
       U.hatchHinge.rotation.x = -way * 112 * D2R;
       U.wellM.color.set(on ? '#7FE8F0' : '#070A10'); if (on) U.wellM.color.multiplyScalar(0.3 + 0.8 * way);
       U.floorM.color.set(on ? '#C8FBFF' : '#070A10'); if (on) U.floorM.color.multiplyScalar(0.4 + 0.9 * way);

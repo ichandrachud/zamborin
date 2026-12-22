@@ -491,16 +491,16 @@ const SIM = (function () {
     { key: 'capsule', name: 'The capsule', y0: -3000, xl: 40, xr: 560, stage: 1 },
   ];
   // ROOM 7, THE STATION (build 2, 2026-12-15: the owner's approved v9 plan, built literally from its geometry,
-  // room7-restart/tools/iso9/body.js). Built only on its test link, ?start=station (in node, ASCENT_STATION=1), so a normal
-  // game and the six rooms are exactly as they were. Room-local: x 40-560, y 0 at the top to 1000; the capsule below it. ST7
-  // (VP26 2026-12-21: &station=1 builds it on any test link, so ?start=capsule&station=1&capb=1 plays the capsule with room 7 above)
-  const STATION = typeof location !== 'undefined' && location && location.search != null ? /[?&](start=station|station=1)(&|$)/.test(location.search)
-    : !!(typeof process !== 'undefined' && process.env && process.env.ASCENT_STATION);
+  // room7-restart/tools/iso9/body.js). Part of every game since 2026-12-22 (the audit's step 2; it was on a test link).
+  // &station=0 (in node ASCENT_STATION=0) leaves it out. Room-local: x 40-560, y 0 at the top to 1000; the capsule below it. ST7
+  const STATION = typeof location !== 'undefined' && location && location.search != null ? /[?&]start=station(&|$)/.test(location.search) || !/[?&]station=0(&|$)/.test(location.search)
+    : !(typeof process !== 'undefined' && process.env && process.env.ASCENT_STATION === '0');
   if (STATION) ROOMS.push({ key: 'station', name: 'Enemy HQ', low: 'the enemy HQ', y0: -4000, xl: 40, xr: 560, stage: 1 });
   // (a test switch: &k=v on the page's address; in node ASCENT_<K>=v)
   const TESTSW = (k, v) => (typeof location !== 'undefined' && location && location.search != null ? new RegExp('[?&]' + k + '=' + v + '(&|$)').test(location.search) : !!(typeof process !== 'undefined' && process.env && process.env['ASCENT_' + k.toUpperCase()] === v));
-  // OPTION B of the capsule (VP24 build-b, Stage A, 2026-12-20): ?capb=1 (in node ASCENT_CAPB=1). Off, the game is 259fbfd's.
-  const CAPB = TESTSW('capb', '1');
+  // OPTION B of the capsule (VP24 build-b, Stage A, 2026-12-20), approved by the owner and the only one in play since 2026-12-22.
+  // ?capb=0 (in node ASCENT_CAPB=0) brings back the old one, 259fbfd's.
+  const CAPB = !TESTSW('capb', '0');
   const ST7 = (() => {
     const smooth = (P, k) => { const o = []; for (let i = 0; i < P.length - 1; i++) { const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(P.length - 1, i + 2)];
       for (let j = 0; j < k; j++) { const t = j / k, t2 = t * t, t3 = t2 * t; o.push([0, 1].map((c) => 0.5 * (2 * p1[c] + (-p0[c] + p2[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t2 + (-p0[c] + 3 * p1[c] - 3 * p2[c] + p3[c]) * t3))); } }
@@ -7304,32 +7304,22 @@ function drawDrawer(w) {
 }
 
 // ---------- CARDS (DESIGN-SYSTEM 5) ----------
+// Five short lines, then one a room (2026-12-22, the audit: it was 21 screens of a phone's card). The rest, each room's missions
+// among it, is in the written guide under the game (index.html), and the top line and the lit arrow say what to do as it comes up.
 function rulesCopy() {
   return [
-    MODE === 'mobile'
-      ? 'Hold the round button at the bottom right to pull the plunger, and let go to launch. Tap the left or right half of the screen to flip.'
-      : 'Hold Space to pull the plunger and let go to launch. Z flips left, / flips right. Only the flippers near the ball move.',
-    SIM.CHAN ? 'Climb. Each room has a way up into the room above. In the gym it is the left ramp, and a striped barrier stands across its mouth until you earn it. Once it opens it stays open.' : SIM.GP.div ? 'Climb. Each room has a way up into the room above. In the gym it is the rope, and it stays dark until you earn it.' : 'Climb. Each room has a way up into the room above. In the gym it is the climbing ramp, and a gate shuts it.',
-    SIM.GP.div ? 'The running track, off the left flipper, is a chute up the right wall to the stopwatch. While the stopwatch holds the ball, the flipper buttons choose a mission: Warm-up, Weights, Circuit, or the Fitness test, the exam. Then it sends the ball over the top through the F I T lanes onto the dumbbells. The climbing ramp, off the right flipper, puts the ball on the climbing frame\'s deck, among the medicine balls and the three deck lanes; the deck empties ' + (SIM.CHAN ? 'down the ladder. Pass any two missions, or the test on its own, to open the left ramp: its barrier falls, and the ramp, off the right flipper, carries the ball up the left wall and through the hatch into the tank. The locker sends the ball up to the deck too.' : 'into the rope, then down the ladder. Pass any two missions, or the test on its own, to light the rope, and the climber hauls the ball up into the tank. The locker sends the ball up to the deck too.')
-      : 'The gym has two floors. The running track, off the left flipper, climbs onto the balcony, runs up the right side and round to the stopwatch on the finish pier. While the stopwatch holds the ball, the flipper buttons choose a mission: Warm-up, Weights, Circuit, or the Fitness test, the exam. Then it drops the ball off the pier through the F I T lanes onto the dumbbells. Pass any two missions, or the test on its own, to drop the gate. The climbing ramp, off the right flipper, goes once round the loop over the vaulting box and up into the tank.',
-    'Each ball has its own oxygen, and it runs down all the time. Green oxygen canisters refill it, but they are off the way up, and each one rests after use. In the gym, rolling through all three F I T lanes lights its canister again.',
-    'You have ' + K.BALLS + ' balls. Miss, and the ball can drop between the flippers into the room below. ' + (SIM.GP.div && K.GYM_KICK === 'gate' ? 'Each ball comes with both of the gym\'s kickbacks; one that saves you shuts its gate until you knock down the pennants (left) or the weight rack (right). ' : '') + 'Past the gym\'s flippers, ' + (SIM.GP.div && K.GYM_KICK === 'gate' ? 'down an outlane whose gate is shut, ' : '') + 'or when its oxygen runs out, the ball is lost. The next one starts on the left flipper of the highest room you have reached (at the plunger, if you have not left the gym). Every way up you have opened stays open, and every drill and mission you have passed stays done. After a fall into a room below, Abandon ball gives up that ball (not your last) and starts the next one in the highest room. A mission still running ends with the ball. Lose them all and the game is over.',
-    'The tank has two floors. The gantry across the top is reached by the hoist, a short ramp left of the middle, and by the airlock in the middle, which lifts the ball up its pipe. The air line up the left wall leads to the control booth; the escape chute up the right wall, to the hatch. Off the gantry the ball drops down the dive hole, off the wing or down the ladder. Each outlane\'s kickback is ready as a ball comes up; the suit bank re-arms both. Shoot the hoist, and while it climbs the flipper buttons choose a mission: Suit check, Airlock, Spacewalk repair, or Water rescue, the exam. ' + (SIM.JPH ? 'Pass any two, or the exam, to open the way up: the striped barrier at the top of the escape chute falls, and the chute then carries the ball on up its red channel into the simulator hall. Once it opens it stays open.' : 'Pass any two, or the exam, to open the escape hatch.'),
-    SIM.GUP   // (junction-organic, 2026-12-11: the G-lane is the way up)
-      ? 'In the simulator hall the way up is the G-lane, the lane up the left wall off the right flipper. Shoot the simulator: while it holds the ball, the flipper buttons choose a mission: Centrifuge, Docking, Power failure, or Re-entry, the exam. Until the way opens, the G-lane throws the ball over the top into the three gallery lanes, and a striped barrier stands across the red launch channel above it. Pass any two, or the exam, and the barrier swings up: the next ball up the G-lane goes on up the channel and through the roof. The centrifuge\'s cup, a hole in the floor under the arm, gives the ball a ride onto the gallery. Docking ends in the dock, the brass cone marked DOCK on the gallery: ride the centrifuge, press a flipper button as the cup passes the amber arc to let go, and the ball flies along the amber lights into it.'
-      : SIM.HP.cfHole   // (trio-div: the hall's model, the G-lane and the centrifuge's cup as a hole in the floor)
-      ? 'In the simulator hall the way up is the centrifuge\'s cup, a hole in the floor under the arm. Shoot the simulator: while it holds the ball, the flipper buttons choose a mission: Centrifuge, Docking, Power failure, or Re-entry, the exam. The G-lane up the left wall throws the ball over the top into the three gallery lanes. Pass any two, or the exam, to light the hole. Then roll the ball into it: it waits there, and the cup comes round and lifts it.'
-      : 'In the simulator hall a shutter closes the loading ramp to the centrifuge. Shoot the simulator: while it holds the ball, the flipper buttons choose a mission: Centrifuge, Docking, Power failure, or Re-entry, the exam. The loop on the left carries the ball over the top into the three gallery lanes. Pass any two, or the exam, to open the shutter. Then send the ball up the ramp as the centrifuge\'s cup comes round.',
-    'A mission tells you its next shot as you go. Grade 1 is one part a number of times. Grade 2 is two parts, the second within ' + K.MIS_CLOCK + ' seconds of the first (in the tank and the capsule, of the ball\'s return to the flippers' + (K.ENG_MIS ? '; on the pad, within ' + K.UMB_MIS + ' seconds' : '') + '). Grade 3 is three or four parts in order. The exam is four parts in order against the clock (' + K.EXAM_T_GYM + ' seconds in the gym, ' + K.EXAM_T_TANK + ' in the tank, ' + K.EXAM_T + ' in the hall' + (K.ENG_MIS ? ', ' + K.EXAM_T_ENG + ' on the pad' : '') + '), and its last part is the way up. Every mission passed gives back oxygen; grade 2 raises the centre post, grade 3 gives an extra ball, and the grades add up to your rank.',
-    K.ENG_MIS      // (engines-1 model: the pad's missions)
-      ? (SIM.GUP ? 'The launch channel takes you up' : 'The centrifuge throws you') + ' into the rocket on its pad, the next machine, and your rank is yours to keep. On the pad, shoot the right vent stack or roll the ball into the flame pit in the middle: while it holds the ball, the flipper buttons choose a mission: Pressure check, Umbilicals, Fuel the engines, or the Countdown, the exam. Pass any two, or the Countdown on its own, and the engines light and the rocket lifts off; then the LOX line carries the ball up the skirt to the dome hatch, the way up into the fuel tanks.'
-      : (SIM.GUP ? 'The launch channel takes you up' : 'The centrifuge throws you') + ' into the rocket on its pad, the next machine, and your rank is yours to keep. Each of its three rooms has three drills and a gate. On the pad they light the engines: light the four gauges; hit one umbilical arm, then the other within ' + K.UMB_WIN + ' seconds; and hit a turbopump, then ride the fuel line while it spins, twice. Then the rocket lifts off.',
-    'The engines have more to earn as you go. The I G N lanes raise the bumpers. Each ride up the fuel chute climbs its ladder: a jackpot, the centre post, then an extra ball at the canister. The throttle raises your points, and a lit vent gives air. Each new ball starts with both kickbacks, the centre post and ' + K.BALL_SAVE + ' seconds of ball save; knock down a whole umbilical arm to get its kickback back.',
-    'In the fuel tanks, shoot the pump: while it holds the ball, the flipper buttons choose a mission: Chill-down, Pressurise, Leak hunt, or Staging, the exam. The sinkhole in the glass over the well takes a soft shot; hit it hard and the ball flies over it. Each gauge bumper goes into the red after ' + K.GAUGE_N + ' hits. One of the three leak targets on the left wall is lit: that one is the leak, and it moves when you find it.',
-    'In flight the ball is heavier while the first stage burns. Going up into the capsule is staging: the ball floats for three seconds, and after that it is lighter. Loop the capsule\'s orbit ramp round the window to reach orbit.' + (SIM.DPORT >= 0   // (trio-div: the capsule's model)
-      ? ' The docking port, a hole in the capsule\'s floor on the right flipper\'s shot, kicks the ball up the left orbit and over the top into the D O C K lanes: light all four to arm both kickbacks again. Light all three C O 2 lanes in the bay for air.' : ''),
-    ...(SIM.STATION ? ['The enemy HQ is the final mission. Make one shot from each room you climbed, in any order: the gangway (the gym), the airlock (the tank), the pump (the simulator hall), all three J E T lanes (the engines), the three valves (the fuel tanks) and the four latches (the capsule). Each lights its badge on the HQ, and badges stay lit for the balls after. Its door opens a step for each badge, clamp and the hard dock. With all six lit, shoot the airlock to start the assault: the crew\'s two balls come up from the capsule and a clock starts. Hit the four latches to close the clamps, shoot the airlock to hard dock, then shoot the open door to board. Lose a ball while others are still in play and it costs you nothing. If the clock runs out, or you are down to one ball, the clamps open and the airlock starts the assault again.'] : []),
-    'In the rocket there is no room below. A ball past the flippers is lost, and the next one waits on that room\'s left flipper: flip to start it. Game over starts the rocket again from the pad, not the climb.',
+    MODE === 'mobile' ? 'Hold the round button and let go to launch. Tap left or right to flip.' : 'Hold Space and let go to launch. Z flips left, / flips right.',
+    'The blinking white arrow is your next shot.',
+    'Each room\'s first shot opens its missions: pick one with the flippers. Pass two, or the exam, and the way up opens for good.',
+    'Oxygen runs down all the time. Green canisters refill it.',
+    'You have ' + K.BALLS + ' balls. Miss, and the ball drops a room. Past the gym, or anywhere in the rocket, it is lost, and the next starts in your highest room.',
+    'The gym: shoot the running track. Way up: the left ramp.',
+    'The tank: shoot the hoist. Way up: the escape chute.',
+    'The simulator hall: shoot the simulator. Way up: the G-lane.',
+    'The engines: shoot the vent stack. Way up: the LOX line.',
+    'The fuel tanks: shoot the pump. Way up: the feed chute.',
+    'The capsule: shoot the life support ramp. Way up: the left ramp.',
+    ...(SIM.STATION ? ['The enemy HQ: light the six badges, dock, and get the ball inside.'] : []),
   ];
 }
 const dur = (sec) => { const m = Math.floor(sec / 60), q = Math.round(sec - m * 60); return (m ? m + (m === 1 ? ' minute ' : ' minutes ') : '') + q + (q === 1 ? ' second' : ' seconds'); };
@@ -7363,7 +7353,7 @@ function endCopy(kind) {
   ];
 }
 function cardText(kind) {
-  if (kind === 'rules') return { title: 'How to play', titles: ['How to play', 'Rules'], sub: world.g.stage === 0 ? (SIM.GUP ? 'Climb the training centre to the launch pad.' : 'Climb the training centre and ride the centrifuge.') : START_ROOM === 6 ? 'This is their HQ. Light the six badges, latch on, and get the ball inside to bring it down.' : 'Fly the rocket from its pad to orbit.', copy: rulesCopy(), cta: 'PLAY' };
+  if (kind === 'rules') return { title: 'How to play', titles: ['How to play', 'Rules'], sub: SIM.STATION ? 'Seven rooms, gym to enemy HQ.' : 'Six rooms, gym to orbit.', copy: rulesCopy(), cta: 'PLAY' };
   if (kind === 'won' && world.g.stage === 0) return { title: 'Training complete', titles: ['Training complete', 'Graduated'], sub: 'Rank: Astronaut   ·   ' + SIM.fmt(world.g.points) + ' points', copy: endCopy('won'), cta: START_ROOM < 0 ? 'CONTINUE' : 'PLAY AGAIN' };
   if (kind === 'won' && world.g.S7 && world.g.S7.aboardT >= 0) return { title: 'HQ DESTROYED', titles: ['HQ DESTROYED'], sub: 'Rank: Commander   ·   ' + SIM.fmt(world.g.points) + ' points', copy: endCopy('aboard'), cta: 'PLAY AGAIN' };
   if (kind === 'won') return { title: 'In orbit', titles: ['In orbit', 'Orbit'], sub: 'Rank: Pilot   ·   ' + SIM.fmt(world.g.points) + ' points', copy: endCopy('won'), cta: 'PLAY AGAIN' };
@@ -7596,6 +7586,10 @@ const RIGHT_KEYS = new Set(['Slash', 'ShiftRight', 'ArrowRight']);
 const PLUNGE_KEYS = new Set(['Space', 'Enter', 'NumpadEnter', 'ArrowDown']);
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (covered) {      // (the cover is up: any key but Tab wakes the music, and nothing else)
+    if (e.code !== 'Tab' && !/^(Shift|Alt|Control|Meta|Escape)/.test(e.key)) loadMusic();
+    if (LEFT_KEYS.has(e.code) || RIGHT_KEYS.has(e.code) || PLUNGE_KEYS.has(e.code)) e.preventDefault(); return;
+  }
   if (firstPress()) { e.preventDefault(); return; }
   // the press that skips the look-up does only that while a ball waits on its flipper (it would let the ball go)
   if (skipIntro() && world.phase === 'held' && !card) { e.preventDefault(); return; }
@@ -7780,7 +7774,31 @@ const smooth = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * u * (u *
 // look-up waits at the gym, the game on screen, with one line, 'Press any key to start' (owner, 2026-11-27: the first
 // pan should have its music). That press wakes the sound and starts the look-up and the theme, and does nothing else:
 // one press into the game (DESIGN-SYSTEM 10.1 allows one). A press during the look-up skips it, as before.
-let pressedOnce = false;
+// THE COVER'S MUSIC (2026-12-22, the owner: "it will be nice to have audio while watching the" bar): the rocket track, whole, while
+// the table loads. That first press can come while the bar is still filling: it starts the track at once, and the look-up then
+// follows the cover with no second press. Where the browser lets the page sound without a press (a click through from the
+// site's front page, in Chrome) it starts by itself. No press: as before, the look-up waits for one. The track runs on under
+// the look-up and fades as the view comes down.
+const COVER = document.getElementById('splash'), HINT = document.getElementById('splash-hint');
+let pressedOnce = false, covered = !!COVER, coverMusic = false;
+function loadMusic() {
+  if (coverMusic || !covered || !snd || !soundOn) return;
+  coverMusic = pressedOnce = true; if (HINT) HINT.hidden = true;
+  snd.theme(true, 'load');
+}
+function coverSound() {
+  if (!covered || !snd || !soundOn) return;
+  COVER.addEventListener('click', loadMusic);
+  const a = sfx.ensureAudio(); if (!a) return;
+  const go = () => { if (a.state === 'running') loadMusic(); };
+  a.addEventListener('statechange', go); go();
+  setTimeout(() => { if (HINT && covered && !coverMusic) { HINT.textContent = MODE === 'mobile' ? 'Tap for sound' : 'Press any key for sound'; HINT.hidden = false; } }, 400);
+}
+function coverGone() {
+  covered = false; if (!coverMusic) return;
+  snd.warm();
+  if (intro) { intro.wait = false; intro.t = 0; intro.cover = true; } else snd.theme(false, null, 1.5);
+}
 function startIntro() {
   intro = REDUCED_MOTION ? null : { t: 0, skipAt: -1, skipFrom: 0, wait: !pressedOnce && !!snd && soundOn };
   if (intro && !intro.wait && snd && soundOn) snd.theme(true);
@@ -7788,7 +7806,7 @@ function startIntro() {
 function skipIntro() { if (intro && !intro.wait && intro.skipAt < 0) { intro.skipAt = intro.t; intro.skipFrom = cam.cy; if (snd) snd.theme(false); return true; } return false; }
 // the first press: true if it was spent starting the waiting look-up
 function firstPress() {
-  if (pressedOnce || loading3D()) return false;      // (not spent while the table loads: the look-up would run behind the cover)
+  if (pressedOnce || covered || loading3D()) return false;      // (not spent on the look-up while the cover is up: it would run behind it)
   pressedOnce = true;
   if (!intro || !intro.wait) return false;
   intro.wait = false; intro.t = 0;
@@ -7809,7 +7827,8 @@ function stepCamera(dt) {
   const w = world, span0 = spanFor(intro ? SIM.STAGES[w.g.stage].rooms[0] : w.room);
   let span = span0, target = cam.cy, cx = 300;
   if (intro) {
-    if (!intro.wait && !halted()) intro.t += dt;
+    if (!intro.wait && !halted() && !covered) intro.t += dt;
+    if (intro.cover && intro.t > INTRO.hold0 + INTRO.up + INTRO.hold1) { intro.cover = false; if (snd) snd.theme(false, null, INTRO.down); }
     const cy = w.phase === 'ready' || w.phase === 'play' || w.phase === 'held' ? introCy(span0) : null;
     if (cy != null) { cam.cy = cy; cam.span = span0; cam.cx = cx; camReady = true; lastPhase = w.phase; lastStage = w.g.stage; if (r3d) r3d.setView(cam); return; }
     intro = null;
@@ -7896,7 +7915,7 @@ function advance(simDt, dt) {
     // ball there threw it off the docking ramp in the page)
     if (START_ROOM >= 0 && world.events.indexOf('feed') >= 0 && !(world.g.S7 && (world.mb || (world.g.S7.dock !== 'idle' && world.g.S7.dock !== 'lit')))) holdAtStart();
     playEvents(world); spinSound(world); rollSound(world);
-    if (world.events.indexOf('aboard') >= 0 && snd && soundOn) snd.theme(true);      // (build 3: the march with the ending; the opening 6.1 s, no full-length free recording yet)
+    if (world.events.indexOf('aboard') >= 0 && snd && soundOn) snd.theme(true, 'end');      // (build 3: the march with the ending; the opening 6.1 s, no full-length free recording yet)
     if (world.phase === 'won' && !endShown && (world.g.S7 && world.g.S7.aboardT >= 0 ? world.t - world.g.S7.boardT > SIM.S7K.FIN.card : world.t - wonAt > 1.4)) { endShown = true; card = 'won'; rulesScroll = 0; bestH = Math.max(bestH, hM(world)); }      // (pass H: the station's card timed from the entry)
     if (world.phase === 'over' && !endShown) { endShown = true; card = 'over'; rulesScroll = 0; bestH = Math.max(bestH, hM(world)); }
   }
@@ -8151,7 +8170,8 @@ resizeCanvas();
 layout();
 window.addEventListener('resize', onResize);
 window.addEventListener('orientationchange', () => setTimeout(onResize, 100));
-window.addEventListener('splash-done', () => render());
+window.addEventListener('splash-done', () => { coverGone(); render(); });
+coverSound();
 window.addEventListener('load', onResize);
 window.visualViewport?.addEventListener('resize', onResize);
 setTimeout(onResize, 0);

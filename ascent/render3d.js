@@ -62,7 +62,7 @@ import {
 // (2026-12-11) and the pool / hall join: the escape chute's red channel on up into the hall, locked at the chute's top
 // (2026-12-11) and the pad / tanks join: the dome hatch's red chute up the fuel tank's dome, locked at its foot
 // (2026-12-11) and the tanks / capsule join: the feed line's red channel up the riser's top from the diverter, locked at its mouth
-import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule, buildCapsuleStation } from './junctions.js?v=42';
+import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule, buildCapsuleStation } from './junctions.js?v=43';
 const ACES = 4, HALF_FLOAT = 1016, LINEAR = 1006, NEAREST = 1003;
 
 const ART = { gym: './art/gym.jpg', pool: './art/pool.jpg', sim: './art/sim.jpg', pad: './art/pad.jpg', tanks: './art/tanks.jpg', capsule: './art/capsule.jpg', station: './art/station.jpg' };
@@ -10683,7 +10683,9 @@ function* createGen(o, CS) {
       const y0 = SIM.ROOMS[0].y0, GR = GYM_ROUTES_DIV, occ = gymOcc(y0);
       for (const o of [...G.kick, G.foot]) occ.push(fpOf(Object.assign({}, o, { y: o.y - y0 })));
       for (const L of FND.lamps) if (L.room === 0) occ.push({ c: [L.x, L.y - y0, (L.pill ? Math.max(L.w, L.d) / 2 : L.r) + 5] });
-      if (CUE1) { const r0 = SIM.RAMP_G, tip = [r0.X[0] - r0.t0[0] * 30, r0.Y[0] - r0.t0[1] * 30], from = [330, 2880], L = Math.hypot(from[0] - tip[0], from[1] - tip[1]), ux = (tip[0] - from[0]) / L, uy = (tip[1] - from[1]) / L;
+      // (VP26: the way up is the LEFT RAMP since the junction, and this arrow still lay before the old one, now the vault's: it sent
+      // the ball up the wrong ramp. It lies in front of the left ramp's barrier, clear of it lowered)
+      if (CUE1) { const r0 = SIM.CHAN || SIM.RAMP_G, bk = SIM.CHAN ? 58 : 30, tip = [r0.X[0] - r0.t0[0] * bk, r0.Y[0] - r0.t0[1] * bk], from = [330, 2880], L = Math.hypot(from[0] - tip[0], from[1] - tip[1]), ux = (tip[0] - from[0]) / L, uy = (tip[1] - from[1]) / L;
         G.neck = [add({ shape: 'arrow', x: tip[0] - ux * 31, y: tip[1] - uy * 31, ang: Math.atan2(uy, ux), len: 62, w: 34, col: DRILL.white, light: 32, chase: 0, key: 'neck' })];
         occ.push(fpOf(Object.assign({}, G.neck[0], { y: G.neck[0].y - y0 })));
         G.trackRoute = fitRoute(add, GR.track, y0, [62, 96], DRILL.white, 'track shot', true, occ);
