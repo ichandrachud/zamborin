@@ -65,6 +65,7 @@ const SIM = (function () {
     SWING: 54 * Math.PI / 180,
     W_UP: 30, ACC_UP: 1400, W_DOWN: 16,
     W_UP_WET: 16,         // a flipper under water swings this fast at most
+    MB_LIVE: true,        // the assault: every ball in play makes the flippers near it live (stepFlippers)
     NEAR_IN: 430, NEAR_OUT: 480,      // a flipper is live near the ball, and only in the ball's room
     BUMP_KICK: 640, SLING_MIN: 70,
     // A slingshot's kick (2026-12-07). The kicker's arm ADDS SLING_ADD to the ball's speed along the face's normal, on
@@ -2170,7 +2171,9 @@ const SIM = (function () {
   const DROPS = [].concat(WEIGHTS, PENNANTS, BACKSTROKE, FLAGS, UMB[0], UMB[1], THROTTLE, FRAMES, RADIO, SUITB, WARN, VAULTB);   // ids 0-2 weights, 3-5 pennants, 6-8 backstroke, 9-11 flags, 12-14 the left umbilical, 15-17 the right, 18-20 the throttle, 21-23 the ring frames, 24-27 the radio, 28-30 the tank's suit bank, 31-33 the hall's warning lights, then the gym's vault bank
   // (the station's valves: three drop targets standing on the pump base's toe, faced to the right flipper; last of all, so every
   // older id stands)
-  const VALVES7 = STATION ? ST7.valves.map(([x, ly]) => [x, ROOMS[6].y0 + ly, Math.cos(ST7.TA), Math.sin(ST7.TA), 10]) : [];
+  // (VP27, 12-22: the valves had no face, the last two numbers, so no hit ever counted (collide: nx * T[5] + ny * T[6] > 0.2) and the
+  // fifth badge, and with it the finale, could not be won. Their face: off the pump's base, down the floor to the right)
+  const VALVES7 = STATION ? ST7.valves.map(([x, ly]) => [x, ROOMS[6].y0 + ly, Math.cos(ST7.TA), Math.sin(ST7.TA), 10, Math.sin(ST7.TA), -Math.cos(ST7.TA)]) : [];
   VALVES7.forEach((t) => DROPS.push(t));
   const VAULT_IDS = VAULTB.map((t, k) => DROPS.length - VALVES7.length - VAULTB.length + k);
   const FREE_DROP = DROPS.map((t, i) => VALVES7.includes(t) || (i >= 18 && !TH.ys) || (GP.div && (i <= 2 || (!GP.vaultRow.back && VAULT_IDS.includes(i)))));      // (gym-div: the rack stands free; the vault too, unless it has a box behind it)
@@ -4708,7 +4711,10 @@ const SIM = (function () {
   function stepFlippers(w) {
     for (let i = 0; i < NF; i++) {
       const f = FL[i];
-      const d = Math.hypot(w.x - f.px, w.y - f.py), same = w.room === f.room && w.phase === 'play';
+      let d = Math.hypot(w.x - f.px, w.y - f.py), same = w.room === f.room && w.phase === 'play';
+      // (VP27, 12-22: in the assault every ball in play makes the flippers near it live, not only the world's own: with that one up
+      // on the HQ's deck the floor's flippers were dead under the crew's balls. K.MB_LIVE false: as it was)
+      if (w.mb && K.MB_LIVE && w.phase === 'play') for (const b of w.mb) if (b.room === f.room && !b.dead) { const e = Math.hypot(b.x - f.px, b.y - f.py); if (!same || e < d) { d = e; same = true; } }
       if (w.fn[i]) { if (d > K.NEAR_OUT || !same) w.fn[i] = 0; } else if (d < K.NEAR_IN && same) w.fn[i] = 1;
       const held = (f.side === 'L' ? w.keyL : w.keyR) && w.fn[i];
       const target = held ? f.up : f.rest;

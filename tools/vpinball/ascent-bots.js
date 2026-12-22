@@ -983,7 +983,7 @@ function summarise(label, res) {
     pocketsAt: Object.entries(pk).sort((a, b) => b[1] - a[1]).slice(0, 5).map((e) => e[0] + ' x' + e[1]).join('  ') };
 }
 
-module.exports = { catchKeys, newSt, misMap, misPick, misValue, misChoice, engMap, printEngMap, engOutcome, SIM, playWorld, cradled, outcome, shotMap, aimTable, play, summarise, reflexSides, printShotMap, drillMap, printDrillMap, drillPick, drillMapT, printDrillMapT, drillPickT, drillMapH, printDrillMapH, drillPickH, drillMapR, printDrillMapR, drillPickR };
+module.exports = { aimerKeys, reflexStep, newReflex, rngFrom, gauss, catchKeys, newSt, misMap, misPick, misValue, misChoice, engMap, printEngMap, engOutcome, SIM, playWorld, cradled, outcome, shotMap, aimTable, play, summarise, reflexSides, printShotMap, drillMap, printDrillMap, drillPick, drillMapT, printDrillMapT, drillPickT, drillMapH, printDrillMapH, drillPickH, drillMapR, printDrillMapR, drillPickR };
 
 if (require.main === module) {
   const argv = process.argv.slice(2), cmd = argv[0] || 'shots';

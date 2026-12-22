@@ -2062,5 +2062,20 @@ if (S.CAPB) {
     ok(up && w.room === 6 && Math.hypot(w.x - S.ST7.wayIn[0], w.y - y6 - S.ST7.wayIn[1]) < 30, 'the gate open (gate7): a ball up its lane from the hull goes on up into room 7 at its way-in (room ' + w.room + ', ' + w.x.toFixed(0) + ', ' + (w.y - y6).toFixed(0) + ')'); }
 }
 
+{ // (VP27, 2026-12-22) every drop target has a face: the HQ's valves had none, so no hit on them ever counted and the finale could not be won
+  const bad = S.DROPS.map((T, i) => (Number.isFinite(T[5]) && Number.isFinite(T[6]) && Math.abs(Math.hypot(T[5], T[6]) - 1) < 0.01 ? -1 : i)).filter((i) => i >= 0);
+  ok(bad.length === 0, 'every drop target faces somewhere (' + S.DROPS.length + ' of them; without a face: ' + (bad.join(' ') || 'none') + ')'); }
+if (S.STATION) { // ... and a ball sent at each valve puts it down; the three of them light the fuel tanks' badge
+  const w = S.create({ seed: 1, stage: 1 }); S.skipTo(w, 6); w.phase = 'play'; w.g.inPlay = true; const down = [];
+  for (const T of S.VALVES7) { Object.assign(w, { room: 6, fl: 0, rail: -1, hold: -1, x: T[0] - T[3] * -45, y: T[1] + T[2] * -45, vx: T[3] * -600, vy: T[2] * 600 }); w.px = w.x; w.py = w.y;
+    run(w, 0.3, (q) => !q.drops[S.DROPS.indexOf(T)] || q.g.S7.badge[4]); down.push(!w.drops[S.DROPS.indexOf(T)] || !!w.g.S7.badge[4]); }
+  ok(down.every((q) => q) && w.g.S7.badge[4] === 1, 'the HQ\'s three valves go down for a ball sent at them, and light the fuel tanks\' badge (' + down.join(' ') + ')'); }
+if (S.STATION) { // the assault: a crew ball at the floor's flippers has them live, wherever the world's own ball is
+  const w = S.create({ seed: 1, stage: 1 }), y6 = S.ROOMS[6].y0, [hx, hy] = S.heldAt(6, 'L'); S.skipTo(w, 6); w.phase = 'play'; w.g.inPlay = true; w.g.S7.badge = [1, 1, 1, 1, 1, 1]; w.g.S7.dock = 'run'; w.g.S7.until = w.t + 60;
+  Object.assign(w, { room: 6, fl: 1, rail: -1, hold: -1, x: 300, y: y6 + 200, vx: 0, vy: 0 }); w.px = w.x; w.py = w.y;
+  const b = S.crewBall({}); Object.assign(b, { crew: false, rail: -1, fl: 0, room: 6, x: hx, y: hy - 30, px: hx, py: hy - 30 }); w.mb = [b];
+  S.setKeys(w, true, true); run(w, 0.1); const up = [12, 13].map((i) => Math.abs(w.fa[i] - S.FL[i].up) < 0.05);
+  ok(up[0] && up[1], 'the assault: with the main ball up on the deck, both floor flippers rise under a crew ball (' + up.join(' ') + ')'); }
+
 console.log(fails ? fails + ' of ' + checks + ' FAILED' : 'all ' + checks + ' rules checks pass');
 process.exitCode = BREAK ? (fails > 0 ? 0 : 1) : (fails ? 1 : 0);
