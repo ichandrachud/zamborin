@@ -733,7 +733,13 @@ function resampleClosed(P, step) {
 // ============================================================
 // TEXTURES
 // ============================================================
-function ctex(c, srgb) { const t = new CanvasTexture(c); t.colorSpace = srgb === false ? '' : SRGBColorSpace; return t; }
+// (2026-12-22, the owner's iPhone: Safari closed the page for its memory. The browser kept every canvas painted here, ~440 MB,
+// after its picture had gone to the GPU. Now a canvas lets its pixels go once they are sent. Not one still waiting for its art
+// (artHold(t), till artSent(t)), not one painted again in play (artKeep(t)), not one that two pictures share, and not the small ones)
+function ctex(c, srgb) { const t = new CanvasTexture(c); t.colorSpace = srgb === false ? '' : SRGBColorSpace;
+  if (c && c.getContext) { c._tx = (c._tx || 0) + 1; t.onUpdate = () => { if (!t._held && c._tx === 1 && c.width * c.height >= 65536) c.width = c.height = 1; }; }
+  return t; }
+const artHold = (t) => { t._held = true; return t; }, artKeep = artHold, artSent = (t) => { t._held = false; t.needsUpdate = true; };
 function star(g, x, y, r, k, n, rot) { k = k || 0.42; n = n || 5; rot = rot == null ? -Math.PI / 2 : rot; g.beginPath(); for (let i = 0; i < n * 2; i++) { const a = rot + i * Math.PI / n, rr = i % 2 ? r * k : r; if (i) g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); else g.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.closePath(); g.fill(); }
 function radialTex(stops, size) { const n = size || 128, c = cv(n, n), g = c.getContext('2d'), gr = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); for (const [o, col] of stops) gr.addColorStop(o, col); g.fillStyle = gr; g.fillRect(0, 0, n, n); return ctex(c); }
 // an insert's jewel: bright in the middle, darker at the rim (tinted per instance)
@@ -914,9 +920,9 @@ function* createGen(o, CS) {
     if (i0 >= 0 && FLOOR_ART[i0] && !(i0 === 1 && SIM.TANK)) { const im = new Image(); try { im.fetchPriority = 'high'; } catch (_) {} im.decoding = 'async'; im.src = new URL('./art/floor-' + (SIM.STATION && i0 === 5 ? (CAB5(SIM) ? 'capsule-b' : 'capsule-st') : SIM.ROOMS[i0].key) + '.jpg?v=' + (SIM.STATION && i0 === 5 ? (CAB5(SIM) ? FLOOR_CPB : FLOOR_CST) : FLOOR_ART[i0]), import.meta.url).href; EARLY.push(im); }
   }
   const canvas = o.canvas;
-  const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' });
+  const gl = canvas.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' });
   if (!gl) throw new Error('no webgl2');
-  const renderer = new WebGLRenderer({ canvas, context: gl, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  const renderer = new WebGLRenderer({ canvas, context: gl, antialias: false, alpha: true, powerPreference: 'high-performance' });
   renderer.setClearColor(0x000000, 0);
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACES; renderer.toneMappingExposure = 1.05;
@@ -1668,7 +1674,7 @@ function* createGen(o, CS) {
   // to the lockdown bar, its drain cut between the flippers
   // ============================================================
   const APX0 = 36, APX1 = 600, APW = APX1 - APX0, APH = APRON_Y1 - APRON_Y0;
-  const apronCanvas = cv(2048, Math.round(2048 * APH / APW)), apronTex = ctex(apronCanvas);
+  const apronCanvas = cv(2048, Math.round(2048 * APH / APW)), apronTex = artKeep(ctex(apronCanvas));
   function paintApron() {
     const c = apronCanvas, g = c.getContext('2d'), k = c.width / APW;
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -2225,7 +2231,7 @@ function* createGen(o, CS) {
     const ART = {};
     // (a sling with its room's own picture, SL_LOOK: the picture's pixels at the table's units as its drawing places them, graded
     // as the drawing grades it; its edge the room's rim, or the dark band, or nothing)
-    const paintArt = (r, T, tex) => { const L = HOUSE_LOOK[r], SK = T.sling && SL_LOOK[r] && SL_LOOK[r].art ? SL_LOOK[r] : null, SK2 = T.sling && T.slingRef && SL_LOOK[r] && SL_LOOK[r].rider ? SL_LOOK[r] : null, file = SK ? SK.file : SK2 ? SK2.file : L.file, im = ART[file] || (ART[file] = ARTIMG(file)); const g = T.g, W = T.c.width, Hc = T.c.height;
+    const paintArt = (r, T, tex) => { artHold(tex); const L = HOUSE_LOOK[r], SK = T.sling && SL_LOOK[r] && SL_LOOK[r].art ? SL_LOOK[r] : null, SK2 = T.sling && T.slingRef && SL_LOOK[r] && SL_LOOK[r].rider ? SL_LOOK[r] : null, file = SK ? SK.file : SK2 ? SK2.file : L.file, im = ART[file] || (ART[file] = ARTIMG(file)); const g = T.g, W = T.c.width, Hc = T.c.height;
       g.fillStyle = '#0B1230'; g.fillRect(0, 0, W, Hc);
       whenLoaded(im, () => {
         // (the hall's: the rider tile turned to lie along the sling's kicking face, the drawing's own placing (sling_art): the art's
@@ -2239,7 +2245,7 @@ function* createGen(o, CS) {
           g.fillStyle = RD.ground; g.fillRect(0, 0, W, Hc);
           g.save(); g.setTransform(kx * m * ct / sc, -ky * st / sc, kx * m * st / sc, ky * ct / sc, kx * (c[0] - T.box[0]) - kx * m * (ct * RD.pc[0] + st * RD.pc[1]) / sc, ky * (c[1] - T.box[1]) + ky * (st * RD.pc[0] - ct * RD.pc[1]) / sc);
           g.drawImage(im, RD.u, RD.v, 512, 512, 0, 0, 512, 512); g.restore();
-          edgeBand(T, 3, 'rgba(60,8,4,0.45)'); tex.needsUpdate = true; return; }
+          edgeBand(T, 3, 'rgba(60,8,4,0.45)'); artSent(tex); return; }
         if (SK) { const [u0, v0, x0, ly0, kx, ky, flip] = SK.art[T.side], bx = T.box, X0 = bx[0], X1 = bx[0] + bx[2], Y0 = bx[1] - T.y0;
           g.save(); g.filter = 'saturate(' + (SK.sat || 1) + ') brightness(' + (SK.gain || 1) + ')';
           if (flip) { g.translate(W, 0); g.scale(-1, 1); g.drawImage(im, u0 - (X1 - x0) * kx, v0 + (Y0 - ly0) * ky, bx[2] * kx, bx[3] * ky, 0, 0, W, Hc); }
@@ -2247,11 +2253,11 @@ function* createGen(o, CS) {
           g.restore();
           if (SK.rim) { g.save(); pathOf(T); g.clip(); g.lineWidth = 2 * SK.rimW * T.k; g.strokeStyle = SK.rim; pathOf(T); g.stroke(); g.restore(); }
           else if (SK.edge !== false) edgeBand(T, 5, 'rgba(4,8,20,0.5)');
-          tex.needsUpdate = true; return; }
+          artSent(tex); return; }
         if (T.sling) { const [px, py, sw0, k] = L.sling[T.side], sw = k ? k * T.box[2] : sw0, sh = sw * T.box[3] / T.box[2]; g.drawImage(im, clamp(px - sw / 2, 0, im.naturalWidth - sw), clamp(py - sh / 2, 0, Math.max(0, im.naturalHeight - sh)), sw, sh, 0, 0, W, Hc); }
         else { const [px, py, wx, wy, sw0, k] = L.at[T.side], sw = k ? k * T.box[2] : sw0, sh = sw * T.box[3] / T.box[2], X = T.side === 0 ? wx : 600 - wx, fx = (X - T.box[0]) / T.box[2], fy = (T.y0 + wy - T.box[1]) / T.box[3];
           g.drawImage(im, clamp(px - fx * sw, 0, im.naturalWidth - sw), clamp(py - fy * sh, 0, Math.max(0, im.naturalHeight - sh)), sw, sh, 0, 0, W, Hc); }
-        edgeBand(T, 5, 'rgba(4,8,20,0.5)'); tex.needsUpdate = true; });
+        edgeBand(T, 5, 'rgba(4,8,20,0.5)'); artSent(tex); });
     };
     const printMat = (tex) => new MeshPhysicalMaterial({ map: tex, emissiveMap: tex, emissive: 0xFFFFFF, emissiveIntensity: 0.45, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.7 });
     const plateEdge = std({ color: 0x1B2540, roughness: 0.2, transparent: true, opacity: 0.85 });
@@ -2395,8 +2401,8 @@ function* createGen(o, CS) {
         if (art.jewel) { const [cx, cy] = toC(art.jewel[0], art.jewel[1]), rr = 6.5 * k, gr = g.createRadialGradient(cx, cy, 2.4 * k, cx, cy, rr); gr.addColorStop(0, 'rgba(0,0,0,0.6)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.3)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, rr, 0, Math.PI * 2); g.fill(); } }
       // (the hall's rebuild: a tint multiplied over the whole plastic, the drawing's red ground under the rider)
       if (tint) { g.save(); g.globalCompositeOperation = 'multiply'; g.fillStyle = tint; g.fillRect(0, 0, c.width, c.height); g.restore(); }
-      tex.needsUpdate = true; };
-    whenLoaded(PLASTICS, draw);
+      artSent(tex); };
+    artHold(tex); whenLoaded(PLASTICS, draw);
     tex.anisotropy = maxAniso;
     const top = new GB(), side = new GB(); prism(top, poly, h - 2.2, h, { uvBox: [x0, y0, bw, bh], sideGB: side, bottom: true, smooth: true });
     const pm = new MeshPhysicalMaterial({ map: tex, emissiveMap: tex, emissive: 0xFFFFFF, emissiveIntensity: 0.42, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 0.7 });
@@ -6055,7 +6061,7 @@ function* createGen(o, CS) {
       dkT.needsUpdate = true;
     };
     paintDeck(null);
-    if (DECK_ART) { const im = new Image(); im.decoding = 'async'; im.onload = () => paintDeck(im); im.onerror = () => { if (typeof console !== 'undefined') console.warn('ascent: the drawn deck did not load: the chequer plate instead'); }; HOLD.src(im, new URL('./art/deck-sim.jpg?v=' + DECK_ART, import.meta.url).href, 'deck-sim.jpg'); }
+    if (DECK_ART) { artHold(dkT); const im = new Image(); im.decoding = 'async'; im.onload = () => { paintDeck(im); artSent(dkT); }; im.onerror = () => { artSent(dkT); if (typeof console !== 'undefined') console.warn('ascent: the drawn deck did not load: the chequer plate instead'); }; HOLD.src(im, new URL('./art/deck-sim.jpg?v=' + DECK_ART, import.meta.url).href, 'deck-sim.jpg'); }
     // ======== the gallery's lamps, instanced ========
     { const N = HALLB.lamps.length, Q = new Quaternion(), k0 = new Color(0, 0, 0);
       const lens = new InstancedMesh(flat(new CircleGeometry(1, 28)), new MeshBasicMaterial({ toneMapped: false }), N);
@@ -6742,7 +6748,7 @@ function* createGen(o, CS) {
     {
       const im = ARTIMG('side-pad.jpg'), c = cv(512, 910), tex = ctex(c), g0 = c.getContext('2d');
       g0.fillStyle = '#1A1640'; g0.fillRect(0, 0, 512, 910);
-      whenLoaded(im, () => { g0.drawImage(im, 0, 0, 512, 910); tex.needsUpdate = true; });
+      artHold(tex); whenLoaded(im, () => { g0.drawImage(im, 0, 0, 512, 910); artSent(tex); });
       tex.anisotropy = maxAniso;
       const BH = 64, RR = 16, XO = 60, prof = [];      // (out to -20 and 620, where the drawing's own picture ends)
       for (let k = 0; k <= 10; k++) { const ph = k / 10 * Math.PI / 2; prof.push([RR * (1 - Math.cos(ph)), BH * Math.sin(ph)]); }
@@ -7032,7 +7038,7 @@ function* createGen(o, CS) {
     {
       const im = ARTIMG('side-tanks.jpg'), c = cv(512, 1024), tx = ctex(c); tx.anisotropy = maxAniso;
       const mat = std({ map: tx, roughness: 0.45, metalness: 0.15 });
-      whenLoaded(im, () => { const g = c.getContext('2d'); g.drawImage(im, 140, 0, 460, 1279, 0, 0, 512, 1024); tx.needsUpdate = true; });
+      artHold(tx); whenLoaded(im, () => { const g = c.getContext('2d'); g.drawImage(im, 140, 0, 460, 1279, 0, 0, 512, 1024); artSent(tx); });
       for (const [xa, xb, box] of [[-20, 38, [-20, F4(-140), 58, 1150]], [562, 620, [620, F4(-140), -58, 1150]]]) {
         const g = new GB(), sg = new GB(); filletPrism(g, [[xa, F4(-12)], [xb, F4(-12)], [xb, F4(1000)], [xa, F4(1000)]], 0, 34, 3, { uvBox: box, sideGB: sg, steps: 4 });
         scene.add(new Mesh(g.geo(), mat)); lput(MT.wallDk, sg.geo()); }
@@ -8208,8 +8214,8 @@ function* createGen(o, CS) {
         const sm = new Mesh(flat(new CircleGeometry(WR - 2, 96)), new MeshBasicMaterial({ map: ctex(sc), transparent: true, depthWrite: false })); sm.position.set(WX(WC[0]), -WD + 1.2, WZ(WC[1])); sm.renderOrder = 3; scene.add(sm); }
       // its floor: the painting's own Earth, lit from below the glass (the window is the room's light)
       const ec = cv(1024, 1024), eg = ec.getContext('2d'), et = ctex(ec); et.anisotropy = maxAniso;
-      const im = ARTIMG('capsule.jpg'); whenLoaded(im, () => { const k2 = im.naturalWidth / 600, r2 = (WR - 6) * k2; eg.save(); eg.beginPath(); eg.arc(512, 512, 512, 0, 7); eg.clip(); eg.drawImage(im, WC[0] * k2 - r2, (WC[1] - y5) * k2 - r2, 2 * r2, 2 * r2, 0, 0, 1024, 1024);
-        const vg = eg.createRadialGradient(512, 512, 300, 512, 512, 512); vg.addColorStop(0, 'rgba(0,10,20,0)'); vg.addColorStop(1, 'rgba(0,10,20,0.65)'); eg.fillStyle = vg; eg.fillRect(0, 0, 1024, 1024); eg.restore(); et.needsUpdate = true; });
+      artHold(et); const im = ARTIMG('capsule.jpg'); whenLoaded(im, () => { const k2 = im.naturalWidth / 600, r2 = (WR - 6) * k2; eg.save(); eg.beginPath(); eg.arc(512, 512, 512, 0, 7); eg.clip(); eg.drawImage(im, WC[0] * k2 - r2, (WC[1] - y5) * k2 - r2, 2 * r2, 2 * r2, 0, 0, 1024, 1024);
+        const vg = eg.createRadialGradient(512, 512, 300, 512, 512, 512); vg.addColorStop(0, 'rgba(0,10,20,0)'); vg.addColorStop(1, 'rgba(0,10,20,0.65)'); eg.fillStyle = vg; eg.fillRect(0, 0, 1024, 1024); eg.restore(); artSent(et); });
       // (pass 5: the Earth is the dip's floor now, CAPB.dish; the well's floor under the gallery dark, no second Earth)
       const ef = new Mesh(flat(new CircleGeometry(WR - 4, 96)), SIM.DIP ? std({ color: 0x0A1D24, roughness: 0.7 }) : std({ map: et, emissiveMap: et, emissive: 0xFFFFFF, emissiveIntensity: 0.55, roughness: 0.6 })); ef.position.set(WX(WC[0]), -WD + 0.3, WZ(WC[1])); scene.add(ef);
       // (option B, round 4, the owner's note 9: "a 3d machine / turbine like object under the glass. The earth looks a little
@@ -8938,7 +8944,7 @@ function* createGen(o, CS) {
         for (let k = 0; k < 8; k++) { const a = 2 * Math.PI * k / 8 + 0.39; bake(MT.steelDk, new SphereGeometry(1.3, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), SH[0] + Math.cos(a) * 22.55, SH[1] + Math.sin(a) * 22.55, 2.0); }
         for (let k = 0; k < 14; k++) { const a = 2 * Math.PI * k / 14; if (Math.abs((((a / D2R - 82) + 180) % 360 + 360) % 360 - 180) < 16) continue; litLamp(SH[0] + Math.cos(a) * 31, SH[1] + Math.sin(a) * 31, 0.1, 2.1, '#FFAB3A', k % 2 ? 1 : 0.5); }
         const lc = cv(256, 256), lg = lc.getContext('2d'), lt = ctex(lc); lt.anisotropy = maxAniso;
-        const im = ARTIMG('capsule.jpg'); whenLoaded(im, () => { lg.save(); lg.beginPath(); lg.arc(128, 128, 128, 0, 7); lg.clip(); lg.filter = 'saturate(1.25)'; lg.drawImage(im, 556 - 168, 75 - 168, 336, 336, 0, 0, 256, 256); lg.restore(); lt.needsUpdate = true; });
+        artHold(lt); const im = ARTIMG('capsule.jpg'); whenLoaded(im, () => { lg.save(); lg.beginPath(); lg.arc(128, 128, 128, 0, 7); lg.clip(); lg.filter = 'saturate(1.25)'; lg.drawImage(im, 556 - 168, 75 - 168, 336, 336, 0, 0, 256, 256); lg.restore(); artSent(lt); });
         CAPB.hatchLid = new Mesh(flat(new CircleGeometry(19.4, 48)), std({ map: lt, roughness: 0.45, metalness: 0.2, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
         CAPB.hatchLid.position.set(WX(SH[0]), 0.15, WZ(SH[1])); scene.add(CAPB.hatchLid);
       } else {
@@ -9267,7 +9273,7 @@ function* createGen(o, CS) {
       const shades = () => { for (let k = 0; k < 6; k++) { g.strokeStyle = 'rgba(0,0,0,0.1)'; g.lineWidth = (36 - k * 6) * K; g.lineJoin = 'round'; g.beginPath(); B.edge.forEach(([x, y], i) => (i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y)))); g.stroke(); }
         for (let k = 0; k < 4; k++) { g.strokeStyle = 'rgba(0,0,0,0.16)'; g.lineWidth = (13 - k * 2.5) * K; g.lineCap = 'round';
           for (const [a, b] of CAPB.hullRails(B)) { g.beginPath(); g.moveTo(X(a[0]), Y(a[1])); g.lineTo(X(b[0]), Y(b[1])); g.stroke(); } } };
-      const im = ARTIMG('capsule-hull-b.jpg?v=' + CAP_ART.hullB); whenLoaded(im, () => { g.drawImage(im, 0, 0, c.width, c.height); shades(); t.needsUpdate = true; });
+      artHold(t); const im = ARTIMG('capsule-hull-b.jpg?v=' + CAP_ART.hullB); whenLoaded(im, () => { g.drawImage(im, 0, 0, c.width, c.height); shades(); artSent(t); });
       return (CAPB.skinM = new MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xFFFFFF, emissiveIntensity: 0.3, roughness: 0.62, metalness: 0.18, side: DoubleSide })); };
     if (SIM.CPB) {
       // (Stage B2) THE CABIN FLOOR's PAINTING under the new layout: what it shows of parts that moved is laid over with the floor's
@@ -9738,12 +9744,12 @@ function* createGen(o, CS) {
     if (GS.v31) {
       const y0 = SIM.ROOMS[0].y0, V = GPm.v31, fz = GS.fz;
       // the tops' colour: as the drawn floor (the same picture grid, the same material and light), so a top shows as drawn
-      const tc = cv(FLOOR_W, FLOOR_H), ttex = ctex(tc); ttex.anisotropy = maxAniso;
+      const tc = cv(FLOOR_W, FLOOR_H), ttex = artHold(ctex(tc)); ttex.anisotropy = maxAniso;
       { const im = ARTIMG('top-gym.jpg?v=' + GS.topV); whenLoaded(im, () => { const g2 = tc.getContext('2d'); g2.drawImage(im, 0, 0, FLOOR_W, FLOOR_H);
         // (junction-organic: no rope, so the picture's ROPE label and its cup's hole on the deck are painted over with the plain
         // deck beside them, in the picture's own pixels: the label from its right, the hole from its left)
         if (SIM.CHAN) { g2.drawImage(tc, 338, 498, 98, 38, 242, 498, 98, 38); g2.drawImage(tc, 94, 547, 72, 72, 168, 547, 72, 72); }
-        ttex.needsUpdate = true; }); }
+        artSent(ttex); }); }
       const m0 = roomMats[0];
       const topMat = new MeshPhysicalMaterial({ map: ttex, emissiveMap: ttex, color: m0.color.clone(), roughness: 0.5, metalness: 0, emissive: m0.emissive.clone(), emissiveIntensity: m0.emissiveIntensity,
         clearcoat: m0.clearcoat, clearcoatRoughness: m0.clearcoatRoughness, envMap: m0.envMap, envMapIntensity: m0.envMapIntensity });
@@ -11752,7 +11758,7 @@ function* createGen(o, CS) {
     g.setTransform(k, 0, 0, k, -(BIGd + 40) * k, -y0 * k); g.strokeStyle = '#000000';
     for (const [a, bl, off, w] of [[QV('shfa', 0.55), 4, 2, 14], [QV('shfc', 0.95), 1.5, 0.6, 8]]) {
       g.shadowColor = 'rgba(0,0,0,' + a + ')'; g.shadowBlur = bl * k; g.shadowOffsetX = (BIGd + LX * off) * k; g.shadowOffsetY = LY * off * k; stroke(g, D, w); }
-    const tex = new CanvasTexture(c); tex.colorSpace = SRGBColorSpace; tex.anisotropy = 4;
+    const tex = ctex(c); tex.anisotropy = 4;
     const m = new Mesh(new PlaneGeometry(520, 411).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     m.position.set(WX(300), SIM.ST7.DZ + 0.05, WZ(y0 + 205.5)); m.userData.part = 'deck contact shadows'; m.renderOrder = -1; scene.add(m);      // (-1: drawn before the bumpers' glow discs, h 0.6 over the deck, which write depth and hid it)
   }
@@ -12579,7 +12585,7 @@ function* createGen(o, CS) {
       // S7.apT when that is set). Shut, the blades meet in the middle; opening, they turn and draw back; open, they are past r 23.6,
       // behind the gold ring, and the lit pink edge shows. Each blade a shade off its neighbour, lit along its own edge, shadowed
       // under the blade over it (value; no lines round them). Its disc is clipped at the deck as every part of the port is
-      const apC = document.createElement('canvas'); apC.width = apC.height = 512; const apT = ctex(apC); apT.anisotropy = maxAniso;
+      const apC = document.createElement('canvas'); apC.width = apC.height = 512; const apT = artKeep(ctex(apC)); apT.anisotropy = maxAniso;
       const AR = 25.4, NB = 9, drawAp = (f) => { const g = apC.getContext('2d'), c = 256, k = c / AR, a = f * 23.6, rho = -0.9 * f, kap = 0.022;
         g.clearRect(0, 0, 512, 512);
         // blade j's edge: the curve through T = a n, along u, bending away from the middle (a parabola, so the blades are curved);
@@ -13317,7 +13323,7 @@ function* createGen(o, CS) {
     g.restore();
   }
   const lumOf = (src) => { const c = cv(src.width >> 1, src.height >> 1), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(src, 0, 0, c.width, c.height); const d = g.getImageData(0, 0, c.width, c.height).data, f = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; let s = 0, n = 0; for (let i = 0; i < d.length; i += 4 * 3) { s += 0.2126 * f(d[i]) + 0.7152 * f(d[i + 1]) + 0.0722 * f(d[i + 2]); n++; } return s / n; };
-  const painted = SIM.ROOMS.map(() => false), baseCanvas = SIM.ROOMS.map(() => null);
+  const painted = SIM.ROOMS.map(() => false), baseCanvas = SIM.ROOMS.map(() => null), BASE_KEPT = typeof location !== 'undefined' && /[?&]harness=1(&|$)/.test(location.search);
   // ---- THE BAKED GRADE (2026-12-05, the owner on the phone: "it plays well, except for the load time") ----
   // tone() grades 2.1 million pixels per painting in JS, five rooms: the iPhone froze 6-17 s on a load, a share of it here. So
   // each graded painting is made ahead of time (node --experimental-websocket tools/vpinball/look/cdp3d.mjs
@@ -13366,8 +13372,9 @@ function* createGen(o, CS) {
       x3.drawImage(c, (P.x + P.dx) * sx - rr, (P.y + P.dy) * sy - rr, rr * 2, rr * 2, 0, 0, rr * 2, rr * 2);
       x3.globalCompositeOperation = 'destination-in'; const gr = x3.createRadialGradient(rr, rr, rr * 0.6, rr, rr, rr); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x3.fillStyle = gr; x3.fillRect(0, 0, rr * 2, rr * 2);
       g.drawImage(c3, P.x * sx - rr, P.y * sy - rr); }
-    if (isP) { baseCanvas[room] = cv(W, H); baseCanvas[room].getContext('2d').drawImage(c, 0, 0); }
-    if (isP && room === 1 && TANKB.base) TANKB.base(baseCanvas[room]);      // (rebuild-pool: the basin under the glass wears the floor's picture of it)
+    // (its copy before the shadows: the pool's basin wears it, and the harness reads it; not kept in play, 8 MB a room)
+    if (isP && (BASE_KEPT || (room === 1 && TANKB.base))) { const b = cv(W, H); b.getContext('2d').drawImage(c, 0, 0); if (BASE_KEPT) baseCanvas[room] = b;
+      if (room === 1 && TANKB.base) TANKB.base(b); }      // (rebuild-pool: the basin under the glass wears the floor's picture of it)
     if (isP) STEEL.palette(room, c);      // (the steel ball's room to mirror: this painting's colours)
     // (the fuel tanks as a building, 2026-12-02: the deck wears the painting's copper tank, with its own shadows)
     if (room === 4 && TNKB.paintDeck) TNKB.paintDeck(c);
@@ -13510,7 +13517,7 @@ function* createGen(o, CS) {
   const LMW = 300, LMH = 500;
   const LMS = SIM.ROOMS.map((Rm, r) => {
     const c = cv(LMW, LMH), base = cv(LMW, LMH), g = base.getContext('2d'), y0 = Rm.y0;
-    PFS[r].lampTex = ctex(c);
+    PFS[r].lampTex = artKeep(ctex(c));
     g.fillStyle = '#000'; g.fillRect(0, 0, LMW, LMH); g.globalCompositeOperation = 'lighter';
     const blob = (x, y, rr, rgb, a) => { const yl = y - y0, gr = g.createRadialGradient(x / 2, yl / 2, 0, x / 2, yl / 2, rr / 2); gr.addColorStop(0, 'rgba(' + rgb + ',' + a + ')'); gr.addColorStop(1, 'rgba(' + rgb + ',0)'); g.fillStyle = gr; g.fillRect(x / 2 - rr / 2, yl / 2 - rr / 2, rr, rr); };
     // (the hall's is a cool steel white: its amber is its lamps', and a warm wash over its steel blue read as brown)
