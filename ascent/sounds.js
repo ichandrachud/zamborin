@@ -112,7 +112,7 @@ function create(sfx, opts) {
       for (let i = 0; i < n; i++) { if (Math.random() < 0.0016) amp = 0.4 + Math.random() * 0.6; amp *= 0.86; q[i] = (Math.random() * 2 - 1) * amp; }
     }
     if (ac.state === 'suspended' && ac.resume) { const pr = ac.resume(); if (pr && pr.catch) pr.catch(() => {}); }
-    if (!lean) { loadTheme('open'); loadLaunch(); loadRec(); loadTheme('end'); }
+    if (!lean) { loadTheme('open'); loadLaunch(); loadRec(); loadTheme('end'); loadTheme('rank'); }
     return true;
   }
   // the recordings load once, after the first sound is asked for (so never before a gesture, and never in the way of
@@ -325,9 +325,9 @@ function create(sfx, opts) {
   // one). bank (a drill, a set, a bank of targets): the middle bell three times, as a major chord. o2: the ping and the
   // long chime. gate (the gate opens, a way up made, the end): the chime unit's triple chime under the chord.
   // Returns false until the recordings are in, so the game can play its old sound instead.
-  function ding(kind) {
+  function ding(kind, wait) {
     if (!live() || recState !== 2) return false;
-    const t = ac.currentTime + 0.002; dst = bus.ding;
+    const t = ac.currentTime + 0.002 + (wait || 0); dst = bus.ding;
     const chord = (t0, gap, g) => { [1, 1.26, 1.5].forEach((r, i) => clip('bellMid0', t0 + i * gap, g * (i === 2 ? 1.1 : 0.85), r)); };
     switch (kind) {
       case 'lane': clip('ping0', t, 0.8, jit(0.02)); break;
@@ -336,6 +336,8 @@ function create(sfx, opts) {
       case 'bank': chord(t, 0.11, 0.9); break;
       case 'o2': clip('ping0', t, 0.7); clip('chime0', t + 0.05, 1); break;
       case 'gate': clip('chimes0', t, 1); chord(t + 0.08, 0.13, 0.7); break;
+      // a mission passed: a run of five bells up to the octave and the chime over the top (nothing else in the game climbs so far)
+      case 'pass': [0.75, 1, 1.26, 1.5, 2].forEach((r, i) => clip('bellMid0', t + i * 0.085, i === 4 ? 1.15 : 0.8, r)); clip('chime0', t + 0.36, 0.9); break;
       default: return false;
     }
     return true;
@@ -416,6 +418,8 @@ function create(sfx, opts) {
   // 'load' is the same track whole, under the cover's bar (the owner, 12-22: "I would like to hear the ... clip as the game loads"):
   // however late its file comes, it starts at its beginning.
   const TUNES = { load: { url: o.loadUrl || './sounds/loading.mp3', gain: LOAD_GAIN, whole: true }, open: { url: o.openUrl || './sounds/liftoff.mp3', gain: OPEN_GAIN }, end: { url: o.themeUrl || './sounds/theme.mp3', gain: THEME_GAIN } };
+  // a promotion: the brass theme's first phrase alone (it breathes at 3.3 s), after the mission's bells
+  TUNES.rank = { url: TUNES.end.url, gain: THEME_GAIN * 0.62, wait: 0.75, len: 3.3 };
   for (const k in TUNES) Object.assign(TUNES[k], { buf: null, state: 0, want: -1 });
   let themeSrc = null, themeG = null;
   function loadTheme(k) {
@@ -428,7 +432,8 @@ function create(sfx, opts) {
   function startTheme(k, off) {
     stopTheme(0.05); const T = TUNES[k];
     const s = ac.createBufferSource(); s.buffer = T.buf; const g = ac.createGain(); g.gain.value = T.gain * (o.level ? o.level.music || 1 : 1);
-    s.connect(g); g.connect(bus.music); s.start(ac.currentTime + 0.01, Math.max(0, off || 0));
+    s.connect(g); g.connect(bus.music); const t0 = ac.currentTime + 0.01 + (T.wait || 0); s.start(t0, Math.max(0, off || 0));
+    if (T.len) { g.gain.setValueAtTime(g.gain.value, t0 + T.len - 0.15); g.gain.linearRampToValueAtTime(0, t0 + T.len + 0.25); s.stop(t0 + T.len + 0.3); }
     themeSrc = s; themeG = g; s.onended = () => { if (themeSrc === s) themeSrc = null; };
   }
   function stopTheme(fade) {

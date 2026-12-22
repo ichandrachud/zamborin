@@ -6434,7 +6434,7 @@ const SIM = (function () {
     DRILLS_T, HATCH_SEG, HATCH_Y, hatchOpen, drillsDoneT, HUNG_BUOY, extraLit, STAGES,
     DRILLS_H, GATE_H, BEACONS, hallOpen, drillsDoneH, GLF,
     ROCKET_TOP, ROCKET_DRAIN, RAMP_E, RAMP_T, RAMP_O, RAMPS_R, GATES_R, RCHECKS, R_DRILLS, rocketOpen, drillsDoneR, weight, nextStage, holdBall, heldAt, skipTo, canAbandon, abandon,
-    HALL, SIMR, GP, GYM, TRACK, WATCH, VAULT_ID, BAYF, ROPE, CHAN, JPH: !!(TANK && CHAN && HP.hatch), JHP, GUP, LADDER, LOCKER, ROPE_K, LAP_K, MEDBALLS, VAULT_IDS, VAULTB, TP, HP, HOIST, FEED, AIRLIFT, DIVE, PIPES, TUBES, TANK, LOOP, GANTRY, SUITB, TANK_FACE, chuteOff, wingDrop, wingFell, E6, POOL_EDGE, sy, MISSIONS, EXAM, RANKS, RANK_PER, misPassed, wayEarned, misStep,
+    misPassed, wayEarned, HALL, SIMR, GP, GYM, TRACK, WATCH, VAULT_ID, BAYF, ROPE, CHAN, JPH: !!(TANK && CHAN && HP.hatch), JHP, GUP, LADDER, LOCKER, ROPE_K, LAP_K, MEDBALLS, VAULT_IDS, VAULTB, TP, HP, HOIST, FEED, AIRLIFT, DIVE, PIPES, TUBES, TANK, LOOP, GANTRY, SUITB, TANK_FACE, chuteOff, wingDrop, wingFell, E6, POOL_EDGE, sy, MISSIONS, EXAM, RANKS, RANK_PER, misPassed, wayEarned, misStep,
     EP, KIT, MULTS, LVL_PTS, SKILL_GAUGE, VALVES, PUMPS, UMB, THROTTLE, FREE_DROP, GAUGES, VENTS_E, RAMP_F, POSTS, pumpOn, stripLit, ventLit, ventTurn,
     ENG, RAMP_E2, CHUTE_E, STACK_HOLE, loxUp, STACK_UP, PIT_PIPE, HATCH_E, PIT_E,
     FP, TNK, CHUTE_ID, FEED_DOWN, PUMP, SPILLW, DRAINL, VALVE, BOLTS, VENT4, BOTTLES, FRAMES, boltLit, TGAUGES, LEAKS,
@@ -6527,8 +6527,14 @@ function playEvents(w) {
   if (!sfx || !soundOn) { w.events.length = 0; w.hitV = 0; return; }
   let n = 0;
   const kicked = w.events.includes('sling') || w.events.includes('bump') || w.events.includes('kick');
+  // (2026-12-22, step 4) a mission passed and a promotion have their own sounds, first in the frame and alone: the last step's
+  // bells and the old 'extra' chimes stand down for them. A promotion's brass follows the pass's run of bells
+  const passed = w.events.includes('misPass');
+  if (passed && !(snd && snd.ding('pass'))) sfx.play('win');
+  if (w.events.includes('rank') && snd) snd.theme(true, 'rank');
   for (const e of w.events) {
     if (n > 3) break;
+    if (passed && (e === 'extra' || e === 'bank' || e === 'catch' || e === 'lane')) continue;
     if (snd && e === 'flip') { snd.flip(true); n++; }
     else if (snd && e === 'unflip') { snd.flip(false); n++; }
     else if (snd && e === 'bump') { snd.hit('bumper', 900, w.x); snd.ding('bumper'); n++; }
@@ -6771,6 +6777,25 @@ function W2S(x, y, h) {
 const RANKS_KEY = 'zamborin.ascent.ranks';
 function ranksEarned() { try { const r = JSON.parse(localStorage.getItem(RANKS_KEY) || '[]'); return Array.isArray(r) ? r : []; } catch (_) { return []; } }
 function saveRank(stage) { const k = SIM.STAGES[stage].key, r = ranksEarned(); if (r.indexOf(k) >= 0) return; r.push(k); try { localStorage.setItem(RANKS_KEY, JSON.stringify(r)); } catch (_) {} }
+// THE BESTS (2026-12-22, the audit's step 4, "reasons to come back"): the best score and the highest room, kept on this device.
+// Written as they happen (a new room, a lost ball, the end, leaving the page), so a run walked away from still counts. A test
+// link's run never does. `bestWas` is what they were when this run began: what the end card compares with.
+const BEST_KEY = 'zamborin.ascent.best';
+function readBest() {
+  try {
+    const q = JSON.parse(localStorage.getItem(BEST_KEY) || 'null') || {}, p = Number(q.points);
+    return { points: p > 0 && isFinite(p) ? Math.floor(p) : 0, room: SIM.ROOMS.findIndex((r) => r.key === q.room) };
+  } catch (_) { return { points: 0, room: -1 }; }
+}
+let best = readBest(), bestWas = Object.assign({}, best);
+function keepBest() {
+  if (START_ROOM >= 0 || !world || !(world.g.points > 0)) return;
+  const q = readBest(), p = Math.max(best.points, q.points, world.g.points), r = Math.max(best.room, q.room, world.stats.maxRoom);
+  if (p === q.points && r === q.room) return;
+  best = { points: p, room: r };
+  try { localStorage.setItem(BEST_KEY, JSON.stringify({ points: p, room: SIM.ROOMS[r].key })); } catch (_) {}
+}
+const newBest = (w) => START_ROOM < 0 && bestWas.points > 0 && w.g.points > bestWas.points;
 // the furthest stage reached: past every stage whose rank is earned, to the last one built
 function furthestStage() { const r = ranksEarned(); let s = 0; while (s < SIM.STAGES.length - 1 && r.indexOf(SIM.STAGES[s].key) >= 0) s++; return s; }
 const linkStage = () => (START_ROOM >= 3 ? 1 : START_ROOM >= 0 ? 0 : -1);
@@ -6781,6 +6806,7 @@ let rulesScroll = 0, firstLaunchDone = false, endShown = false, wonAt = -1, best
 // a new game, at a stage (by default the one this game was in: game over restarts the stage, never the climb)
 function restart(stage) {
   const st = linkStage() >= 0 ? linkStage() : stage == null ? world.g.stage : stage;
+  keepBest(); bestWas = Object.assign({}, best);
   world = SIM.create({ seed: (Date.now() >>> 0), stage: st });
   firstLaunchDone = false; endShown = false; wonAt = -1; heldL.clear(); heldR.clear(); heldP.clear(); keyL = keyR = keyP = false; camReady = false;
   begin();
@@ -7323,41 +7349,57 @@ function rulesCopy() {
   ];
 }
 const dur = (sec) => { const m = Math.floor(sec / 60), q = Math.round(sec - m * 60); return (m ? m + (m === 1 ? ' minute ' : ' minutes ') : '') + q + (q === 1 ? ' second' : ' seconds'); };
+// the end card's first lines: the score against the best, the highest room, and how near the next one was
+const roomName = (r) => SIM.ROOMS[r].low || SIM.ROOMS[r].name.toLowerCase();
+function bestLine(w) {
+  const p = w.g.points, b = bestWas.points;
+  if (START_ROOM >= 0) return 'You started partway up, so this run does not count towards your best.';
+  if (p > b) return b ? 'Your best score yet, ' + SIM.fmt(p - b) + ' more than before.' : 'Your first score to beat: ' + SIM.fmt(p) + ' points.';
+  return p === b ? 'You matched your best, ' + SIM.fmt(b) + ' points.' : 'Your best is ' + SIM.fmt(b) + ' points: ' + SIM.fmt(b - p) + ' to go.';
+}
+function nearLine(w) {      // how near the next room was
+  const r = w.stats.maxRoom, M = w.g.M && w.g.M[r];
+  if (w.g.S7 && r === 6) return 'Badges lit in the enemy HQ: ' + (w.g.S7.badge || []).filter((q) => q).length + ' of 6.';
+  if (!M || r + 1 >= SIM.ROOMS.length) return 'You reached ' + roomName(r) + '.';
+  const left = SIM.wayEarned(M) ? 0 : SIM.K.MIS_WAY - SIM.misPassed(M), next = roomName(r + 1);
+  return left <= 0 ? 'The way up to ' + next + ' was open.' : left === 1 ? 'One more mission would have opened the way to ' + next + '.' : 'Two missions open the way to ' + next + '.';
+}
+function roomLine(w) {
+  const r = w.stats.maxRoom, b = START_ROOM >= 0 ? r : bestWas.room;
+  return r > b && b >= 0 ? 'Your highest room yet: ' + roomName(r) + '.' : r < b ? 'Your highest room is still ' + roomName(b) + '.' : 'Your highest room is ' + roomName(r) + '.';
+}
+const endRows = (w) => [bestLine(w), nearLine(w)].concat(START_ROOM >= 0 ? [] : roomLine(w), w.stats.end === 'oxygen' ? 'Your last ball ran out of oxygen: take a green canister when it runs low.' : []);
 function endCopy(kind) {
   const w = world, s = w.stats;
-  const where = SIM.ROOMS[s.maxRoom].low || SIM.ROOMS[s.maxRoom].name.toLowerCase();
   if (kind === 'won' && w.g.stage === 0) return [
-    (SIM.GUP ? 'The launch channel took you up through the roof:' : 'The centrifuge threw you up through the roof:') + ' you are an astronaut, and that rank is yours to keep. The rocket stands on its pad right above you, three rooms from the ground to orbit.',
+    (SIM.GUP ? 'The launch channel took you up through the roof:' : 'The centrifuge threw you up through the roof:') + ' you are an astronaut, and that rank is yours to keep. The rocket stands on its pad right above you' + (SIM.STATION ? ', and the enemy HQ above that.' : ', three rooms from the ground to orbit.'),
     'You climbed the gym, the tank and the simulator hall in ' + dur(s.gradT) + '.',
     'Balls lost ' + s.ballsLost + (s.extraBalls ? ', extra balls ' + s.extraBalls : '') + ', canisters used ' + s.cans + ', falls ' + s.falls + '.',
   ];
   if (kind === 'aboard') return [      // (build 3: the flight log)
     'You got inside their HQ and brought it down: you are a commander, the last rank there is.',
+    bestLine(w),
     (START_ROOM === 6 ? 'You started at the HQ, so there was no climb to time.' : 'From the gym to the HQ in ' + dur(s.aboardT || s.ballTime) + '.') + ' Balls lost ' + s.ballsLost + ', canisters used ' + s.cans + '.',
     'Six badges: gym, tank, simulator hall, engines, fuel tanks, capsule.',
   ];
   if (kind === 'won') return [
     'You flew the rocket off its pad, through staging and into orbit: you are a pilot, and that rank is yours to keep.',
+    bestLine(w),
     'From the pad to orbit in ' + dur(Math.max(0, s.orbitT - Math.max(0, s.rocketT0))) + '.',
     'Balls lost ' + s.ballsLost + ', canisters used ' + s.cans + '.',
   ];
   if (w.g.stage === 1) return [
-    (s.end === 'oxygen' ? 'Your last ball ran out of oxygen' : 'Your last ball fell past the flippers') + ' in ' + (SIM.ROOMS[w.room].low || SIM.ROOMS[w.room].name.toLowerCase()) + '. The highest you got was ' + fmtH(hM(w)) + '.',
-    'Try again starts the rocket from the pad. Your astronaut rank stays yours.',
-    'Balls lost past the flippers ' + (s.ballsLost - s.lostAir) + ', to an empty tank ' + s.lostAir + '. Canisters used ' + s.cans + '.',
+    ...endRows(w),
+    'Try again starts from the rocket\'s pad. Your astronaut rank stays yours.',
   ];
-  return [
-    (s.end === 'oxygen' ? 'Your last ball ran out of oxygen.' : 'Your last ball went past the gym\'s flippers.') + ' The highest you got was ' + fmtH(hM(w)) + ', in ' + where + '.',
-    'Balls lost past the flippers ' + (s.ballsLost - s.lostAir) + ', to an empty tank ' + s.lostAir + (s.extraBalls ? ', extra balls ' + s.extraBalls : '') + '. Canisters used ' + s.cans + ', falls ' + s.falls + '.',
-    s.lostAir ? 'Each ball has its own tank: take a canister when it runs low.' : 'Every drill you finish stays done for the balls after it.',
-  ];
+  return endRows(w);
 }
 function cardText(kind) {
   if (kind === 'rules') return { title: 'How to play', titles: ['How to play', 'Rules'], sub: SIM.STATION ? 'Seven rooms, gym to enemy HQ.' : 'Six rooms, gym to orbit.', copy: rulesCopy(), cta: 'PLAY' };
   if (kind === 'won' && world.g.stage === 0) return { title: 'Training complete', titles: ['Training complete', 'Graduated'], sub: 'Rank: Astronaut   ·   ' + SIM.fmt(world.g.points) + ' points', copy: endCopy('won'), cta: START_ROOM < 0 ? 'CONTINUE' : 'PLAY AGAIN' };
   if (kind === 'won' && world.g.S7 && world.g.S7.aboardT >= 0) return { title: 'HQ DESTROYED', titles: ['HQ DESTROYED'], sub: 'Rank: Commander   ·   ' + SIM.fmt(world.g.points) + ' points', copy: endCopy('aboard'), cta: 'PLAY AGAIN' };
   if (kind === 'won') return { title: 'In orbit', titles: ['In orbit', 'Orbit'], sub: 'Rank: Pilot   ·   ' + SIM.fmt(world.g.points) + ' points', copy: endCopy('won'), cta: 'PLAY AGAIN' };
-  return { title: 'Game over', titles: ['Game over'], sub: 'Height ' + fmtH(hM(world)) + '   ·   ' + SIM.fmt(world.g.points) + ' points', copy: endCopy('over'), cta: 'TRY AGAIN' };
+  return { title: newBest(world) ? 'New best score' : 'Game over', titles: newBest(world) ? ['New best score', 'New best'] : ['Game over'], sub: 'Height ' + fmtH(hM(world)) + ' · ' + SIM.fmt(world.g.points) + ' points', copy: endCopy('over'), cta: 'TRY AGAIN' };
 }
 function cardLayout(kind) {
   const pw = Math.min(LW - 56, 470), ph = Math.min(LH - 20, 420);
@@ -7902,7 +7944,7 @@ function leanCx(w) {
 }
 
 // ---------- LOOP ----------
-let last = performance.now(), manual = false;
+let last = performance.now(), manual = false, keptBalls = -1;
 let autoFn = null;           // harness only: a simple player for frame-time and flash runs
 function advance(simDt, dt) {
   stepDrawer(dt);
@@ -7917,7 +7959,8 @@ function advance(simDt, dt) {
     playEvents(world); spinSound(world); rollSound(world);
     if (world.events.indexOf('aboard') >= 0 && snd && soundOn) snd.theme(true, 'end');      // (build 3: the march with the ending; the opening 6.1 s, no full-length free recording yet)
     if (world.phase === 'won' && !endShown && (world.g.S7 && world.g.S7.aboardT >= 0 ? world.t - world.g.S7.boardT > SIM.S7K.FIN.card : world.t - wonAt > 1.4)) { endShown = true; card = 'won'; rulesScroll = 0; bestH = Math.max(bestH, hM(world)); }      // (pass H: the station's card timed from the entry)
-    if (world.phase === 'over' && !endShown) { endShown = true; card = 'over'; rulesScroll = 0; bestH = Math.max(bestH, hM(world)); }
+    if (world.phase === 'over' && !endShown) { endShown = true; card = 'over'; rulesScroll = 0; bestH = Math.max(bestH, hM(world)); if (newBest(world) && snd && soundOn) snd.ding('pass', 1.3); }      // (after the run's end has rung)
+    if (endShown || world.g.balls !== keptBalls || world.stats.maxRoom > best.room) { keptBalls = world.g.balls; keepBest(); }
   }
   stepCamera(dt);
 }
@@ -8050,6 +8093,7 @@ function scene(name, opt) {
 }
 if (HARNESS) {
   root.__ascent = { SIM, get world() { return world; }, rulesFit, cardFit, panelFit, mapFit, pickStage, furthestStage, get card() { return card; }, closeCard, pressPill, restart, scene,
+    best: { get: readBest, was: () => Object.assign({}, bestWas), set(q) { try { if (q) localStorage.setItem(BEST_KEY, JSON.stringify(q)); else localStorage.removeItem(BEST_KEY); } catch (_) {} best = readBest(); bestWas = Object.assign({}, best); } },
     ranks: { get: ranksEarned, set(a) { try { localStorage.setItem(RANKS_KEY, JSON.stringify(a || [])); } catch (_) {} } },
     view: () => Object.assign({}, view, { cam: Object.assign({}, cam), LW, LH, MODE, renderer: r3d ? '3d' : 'flat', foot: phoneFoot(), safeBottom }), get r3d() { return r3d; },
     project: (x, y, h) => W2S(x, y, h), render: () => render(), lumaGrid,
@@ -8171,6 +8215,8 @@ layout();
 window.addEventListener('resize', onResize);
 window.addEventListener('orientationchange', () => setTimeout(onResize, 100));
 window.addEventListener('splash-done', () => { coverGone(); render(); });
+window.addEventListener('pagehide', keepBest);
+document.addEventListener('visibilitychange', () => { if (document.hidden) keepBest(); });
 coverSound();
 window.addEventListener('load', onResize);
 window.visualViewport?.addEventListener('resize', onResize);
