@@ -111,7 +111,7 @@ function create(sfx, opts) {
       for (let i = 0; i < n; i++) { if (Math.random() < 0.0016) amp = 0.4 + Math.random() * 0.6; amp *= 0.86; q[i] = (Math.random() * 2 - 1) * amp; }
     }
     if (ac.state === 'suspended' && ac.resume) { const pr = ac.resume(); if (pr && pr.catch) pr.catch(() => {}); }
-    loadRec(); loadTheme();
+    loadLaunch(); loadRec(); loadTheme();
     return true;
   }
   // the recordings load once, after the first sound is asked for (so never before a gesture, and never in the way of
@@ -343,7 +343,10 @@ function create(sfx, opts) {
   // the plunger, the plunger's rod striking the ball (harder the further it was pulled), a canister catching the ball,
   // a ball rolling back off the ramp. Returns false until the recordings are in, so the game can play its old sound.
   function cue(kind, x, amt) {
-    if (!live() || recState !== 2) return false;
+    if (!live()) return false;
+    if (kind === 'plunge' && whoosh(amt == null ? 1 : Math.max(0, Math.min(1, amt)))) return true;
+    if (kind === 'launch' && ac.currentTime - launchAt < 1.5) return true;      // (the tube's top: the whoosh is still going)
+    if (recState !== 2) return false;
     const t = ac.currentTime + 0.002, pan = panOf(x);
     const bells = (t0, rates, gap, g) => { dst = bus.ding; rates.forEach((r, i) => clip('bellMid0', t0 + i * gap, g * (i === rates.length - 1 ? 1.15 : 1), r)); };
     const trough = () => { level('hit'); clip(take('soft', 4), t, CUE.thud, 0.7, 1800, pan); clip(take('wall', 4), t + 0.085, CUE.thud * 0.5, 0.72, 1400, pan); };
@@ -380,6 +383,23 @@ function create(sfx, opts) {
     }
     return true;
   }
+  // ---- the launch: the owner's whoosh (2026-12-22), from the plunger's release to the ball's flight out of the tube ----
+  // It stands in for the rod's knock and for the ping at the tube's top. Cut so its swell peaks as the ball comes out (0.64 s
+  // at a full pull). A softer pull is quieter. Not loaded yet, the release has its old knock and the top its ping.
+  let launchBuf = null, launchState = 0, launchAt = -9;
+  function loadLaunch() {
+    if (launchState !== 0 || typeof fetch !== 'function') return; launchState = 1;
+    fetch(o.launchUrl || './sounds/launch.mp3').then((r) => { if (!r.ok) throw new Error('launch ' + r.status); return r.arrayBuffer(); })
+      .then((b) => new Promise((res, rej) => { const pr = ac.decodeAudioData(b, res, rej); if (pr && pr.then) pr.then(res, rej); }))
+      .then((buf) => { launchBuf = buf; launchState = 2; }).catch(() => { launchState = -1; });
+  }
+  function whoosh(k) {
+    if (launchState !== 2) return false;
+    const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = launchBuf; g.gain.value = LAUNCH_GAIN * (0.35 + 0.65 * k);
+    s.connect(g); g.connect(bus.ding); s.start(ac.currentTime + 0.002); launchAt = ac.currentTime; return true;
+  }
+  // measured in play, off the real key: -14 at a full pull (loudest 50 ms), the game's loudest sound by a little
+  const LAUNCH_GAIN = 0.25;
   // their levels, as heard in play (measured like the rest, brief Update 29): a fall -20, the drain -18 (its trough -22),
   // out of oxygen -16.5 (the chord's level), low oxygen -18, the plunger -20 at a full pull, the trough's kicker -24, a
   // canister's catch -22, the launch's ping -24, a ball back off the ramp -24, a gate's flap -27
