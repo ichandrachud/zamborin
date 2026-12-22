@@ -77,7 +77,7 @@ const ART = { gym: './art/gym.jpg', pool: './art/pool.jpg', sim: './art/sim.jpg'
 // painting is used and the console says so. One line a room, each with a comment line between: six rooms set six lines.
 const FLOOR_ART = [];
 // (the gym's drawn floor: room 0)
-FLOOR_ART[0] = '9df05220';
+FLOOR_ART[0] = '95bfc4d2';      // (VP26: the mat and its stripes carried on where the vaulting box's near end stood)
 // (the pool's: room 1; its floor today is drawn in code, tankFloor, and that stays the fallback)
 FLOOR_ART[1] = '6e19e8df';
 // (the hall's: room 2)
@@ -86,7 +86,7 @@ FLOOR_ART[2] = '29aed8d7';      // (glane-flags: the old pump-room edge's band a
 // room's y 0-350)
 const DECK_ART = 'ab7fd5e7', DECK_BOX = [150, 570, 0, 350];
 // (the launch pad's: room 3)
-FLOOR_ART[3] = 'e9de46d3';
+FLOOR_ART[3] = '6e1b987e';      // (VP26: the floor under the turbopumps' old places, out of the painting; the fuel chute's bed out to its horn mouth)
 // (the fuel tanks': room 4)
 FLOOR_ART[4] = '1baa5111';      // (the tanks rebuild: rebuild/tanks-tools/floor_export_tanks.py, the deck's top kept)
 // (the capsule's: room 5)
@@ -2626,7 +2626,7 @@ function* createGen(o, CS) {
     // the top of whatever solid stands under (x, y), or -1 where nothing does (a ball's way)
     const base = (x, y) => { const f = fz(x, y); if (lipIn(x, y)) return f.bridge ? -1 : f.Z + 12; if (inFrame(x, y)) return f.bridge ? -1 : f.Z;
       if (inPoly(kerb, x, y)) return kerbH(x, y); if (inPoly(bank, x, y) || inPoly(vault, x, y)) return inPoly(vault, x, y) ? 20 : 24; return y > 1988 ? 0 : -1; };
-    return { div: true, v31: true, DT: 80, CH: 24, fz, s5, cells, inFrame, L1, L2, L3, bank, bed, kerb, vault, kerbH, base, topV: 'f8b5f34a', face: [], ladder: [], terrace: [], bayF: SIM.BAYF, RP };
+    return { div: true, v31: true, DT: 80, CH: 24, fz, s5, cells, inFrame, L1, L2, L3, bank, bed, kerb, vault, kerbH, base, topV: 'd83e716e', face: [], ladder: [], terrace: [], bayF: SIM.BAYF, RP };
   }
   const GS = GPm ? GPm.v31 ? gsV31() : GPm.div ? gsDiv() : (() => {
     const V = GPm.vault;
@@ -4022,7 +4022,7 @@ function* createGen(o, CS) {
         // from the face (3 behind the line at the lip, 0.3 at the cushion) to the bar's front (5 before it)
         const back = pen ? 3 : 0.3, th = back + 5, hh = pen ? 22 : 15;
         const mat = std({ color: pen ? 0xF5C23A : 0xF4EFE6, roughness: pen ? 0.3 : 0.45, emissive: new Color(pen ? '#FFB040' : '#FFF3D6'), emissiveIntensity: 0.08 });
-        body.add(atPos(new Mesh(new RoundedBoxGeometry(half * 2 + 2, hh, th, 3, Math.min(2.6, th / 2 - 0.05)), mat), 0, hh / 2, (5 - back) / 2));
+        body.add(atPos(new Mesh(new RoundedBoxGeometry(half * 2 + (pen ? 2 : 0.8), hh, th, 3, Math.min(pen ? 2.6 : 2, th / 2 - 0.05)), mat), 0, hh / 2, (5 - back) / 2));
         Object.assign(body.userData, { faceMat: mat });
       }
       castShadow((c) => { c.save(); c.translate(x, y); c.rotate(Math.atan2(T[3], T[2])); c.fillRect(-half - 3, -4, half * 2 + 6, 8); c.restore(); }, 0.5, 0.5, null, y);
@@ -9749,8 +9749,9 @@ function* createGen(o, CS) {
       for (const [xa, xb] of bars) { const gb = new GB(); tube3(gb, [[xa, G1(830), 1.6], [xb, G1(830), 1.6]], 2.4, 10, { caps: true }); lput(std({ color: 0xE0A040, roughness: 0.4, emissive: new Color('#FFB040'), emissiveIntensity: 0.25 }), gb.geo()); }
       // ---- THE LAMPS, the drawing's: each where it lit it; the dumbbells' own and the foot's are their parts' ----
       const H31 = { top: [], fit: [], lap: [], ring: [], pen: [], rack: [], vault: [], kick: [], bars: [[], []], pit: [], locker: [], hole: [], kerb: [], ramp: [], deco: [] };
-      for (const [x, ly, z, col, r, k] of GYM31.lamps) {
+      for (let [x, ly, z, col, r, k] of GYM31.lamps) {
         if (r === 1.8 || (col === 'warm' && r === 3) || col === 'green' || r === 9 || (col === 'amber' && r === 3.2)) continue;
+        if (col === 'white' && r === 3.4) { const q = GPm.vaultRow.c[H31.vault.length], n = GPm.vaultRow.dir; x = q[0] + n[1] * 13; ly = q[1] - n[0] * 13; }      // (the vaulting box's: well inside it, behind its pads)
         const L = FND.lamp(x, G1(ly), z, { r, col, v: 0.8, bezel: r < 3 ? 1 : 1.5 });
         const grp = col === 'white' && r === 4.2 ? 'top' : col === 'amber' && r === 2.6 && ly > 800 ? null : col === 'amber' && r === 2.6 ? 'pen' : col === 'amber' && r === 3.2 ? 'rack'
           : col === 'white' && r === 3.4 ? 'vault' : col === 'red' ? 'kick' : col === 'amber' && r === 2.2 ? 'pit' : col === 'violet' && r === 2.4 ? 'locker' : col === 'violet' ? 'hole'
@@ -10662,7 +10663,7 @@ function* createGen(o, CS) {
   // vault bank's beside it: their lamps stand at different lengths along it. The dumbbells' clean shot is the right flipper's,
   // up past the climbing ramp's mouth (36 ms))
   const GYM_ROUTES_DIV = { track: [[415, 685], [399, 708], [383, 733], [367, 759], [351, 784], [335, 809]], plate: [[364, 486], [359, 513], [355, 542], [346, 570], [337, 599], [328, 628], [319, 656]],
-    vault: [[370, 526], [362, 554], [353, 583], [344, 611], [335, 640], [326, 669], [317, 697]], pennant: [[153, 544], [166, 571], [180, 597], [193, 623], [207, 650], [221, 677]],
+    vault: [[380, 533], [371, 562], [361, 592], [352, 621], [342, 650], [333, 679]], pennant: [[153, 544], [166, 571], [180, 597], [193, 623], [207, 650], [221, 677]],
     rep: [[281, 306], [267, 331], [252, 357], [238, 383], [224, 410], [209, 436]], can: [[315, 512], [329, 538], [336, 567], [342, 596], [348, 624], [354, 653], [360, 682], [366, 711]] };
   // (2026-12-09, the climb's play pass) a save lamp's level: full while a save holds in that room (blinking its last 2 s;
   // steady under REDUCED motion), full for a saved ball waiting on the flipper, else -1 (the lamp does what it did before)
@@ -10694,11 +10695,11 @@ function* createGen(o, CS) {
         G.repRoute = fitRoute(add, [[298, 369], [273, 375], [254, 394], [233, 417], [212, 441], [193, 465]], y0, [24], DRILL.amber, 'reps shot', true, occ, [0, 0]);
         // (VP26 2026-12-21, the owner: "each target has to be lit up with an arrow when it is its turn to be hit". The plates, the
         // vault bank and the pennants had only their own lamps. The vault bank's is the re-division's traced line (traced again in
-        // this gym, the same: scratch cue/trace.js); the rack's stands square in front of the plates (its line off the flippers runs
-        // through the vault bank); the pennants' is traced in this gym, the right flipper's, the ball curling in from the right)
+        // this gym, the same: scratch cue/trace.js); the rack's is traced too, since its shot was opened: up
+        // the left flipper's line past the box's near end); the pennants' is traced in this gym, the right flipper's, the ball curling in from the right)
         for (const q of SIM.SAUCERS) if (q.room === 0) occ.push({ c: [q.x, q.y - y0, 24] });      // (the canister's cup and the holes stand in the floor: an arrow under a ring is hidden; for these three only, the others stay where they were)
         G.vaultRoute = fitRoute(add, GR.vault, y0, [40], DRILL.white, 'vault shot', true, occ, [-10, 60]);
-        G.plateRoute = fitRoute(add, [[339, 476], [305, 570]], y0, [44], DRILL.white, 'plate shot', true, occ, [-10, 60]);
+        G.plateRoute = fitRoute(add, [[372, 466], [363, 499], [354, 532], [345, 563], [335, 594]], y0, [44], DRILL.white, 'plate shot', true, occ, [-10, 60]);
         G.penRoute = fitRoute(add, [[146, 634], [153, 633], [164, 625], [174, 630], [185, 643], [197, 660], [209, 676]], y0, [40], DRILL.white, 'pennant shot', true, occ, [-10, 40]); }
       return (w, set, t, g) => { const v = saveLamp(g.gymSaveUntil, g.gymSaveArm, w.room === 0, w.room === 0 && w.phase === 'held', t); set(G.foot, Math.max(0, v));
         if (!CUE1) return;
@@ -11282,7 +11283,7 @@ function* createGen(o, CS) {
   // the vents' rings where the vents are: the left one's at the grille on the left stack's face, the right one's round the
   // stack's hole)
   const ENGINE_ROUTES = {"gauge0":[[110,454],[124,482],[139,511],[154,539],[169,567],[182,596]],"gauge1":[[297,464],[304,495],[310,527],[316,558],[321,589],[327,621]],"gauge2":[[366,376],[357,407],[349,438],[341,470],[333,501],[324,532]],"gauge3":[[399,461],[374,479],[349,499],[325,519],[303,542],[286,566]],
-    "umb0":[[84,473],[102,503],[115,532],[131,559],[147,587],[163,614]],"umb1":[[469,294],[449,318],[430,342],[410,365],[391,389],[371,413]],"pump0":[[154,657],[165,685],[178,712],[190,738],[208,766],[227,794]],"pump1":[[402,623],[387,652],[373,681],[359,710],[345,739],[330,768]],"fuel":[[453,671],[434,699],[416,725],[396,750],[377,776],[358,802]],"can":[[78,416],[96,441],[111,469],[126,498],[141,526],[156,554]],
+    "umb0":[[75,508],[91,533],[108,558],[124,583],[141,609],[157,635]],"umb1":[[469,294],[449,318],[430,342],[410,365],[391,389],[371,413]],"pump0":[[139,672],[154,697],[175,722],[195,748],[215,774],[236,800]],"pump1":[[413,604],[398,632],[384,659],[370,687],[355,716],[341,744]],"fuel":[[463,631],[447,656],[430,680],[413,705],[396,730],[378,755]],"can":[[78,416],[96,441],[111,469],[126,498],[141,526],[156,554]],
     // (engines-1 model: the vent stack, the missions' start shot, the left flipper's shot from the cradle into its hole, traced on
     // the model's physics (engines-1 stackpath.js, the flip at 435 ms), listed from the hole back toward the flipper)
     "stack":[[490,150],[479,183],[469,210],[460,238],[451,266],[441,294],[432,323],[424,346],[418,365],[411,385],[405,404],[399,423],[393,442],[386,462],[380,481],[374,501],[367,520],[361,540],[355,560],[348,580],[342,600],[336,619],[329,639],[323,660],[317,680],[311,700],[304,720],[298,741],[292,761],[285,782],[279,802],[273,823],[266,843],[263,854]],

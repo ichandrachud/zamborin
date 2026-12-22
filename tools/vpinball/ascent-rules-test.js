@@ -570,6 +570,10 @@ if (!DIV) { // a ball falling down the mouth from above (the ramp's side) passes
   // (gym-div: the reps' clock starts at the flippers: the slow one is there when its plate drops)
   const w2 = startMis(DIV ? at(300, S.ROOMS[0].y0 + 860) : at(300, 2400), 0, 1); R.hitDrop(w2, 0); if (DIV) S.stepOnce(w2); w2.t += K.MIS_CLOCK + 1; R._x = 0; S.stepOnce(w2); for (let i = 0; i < 5; i++) R.hitBumper(w2, i % 3);
   ok(w.g.M[0].passed[1] >= 0 && w2.g.M[0].passed[1] < 0 && w2.g.M[0].step === 0, 'Weights: a plate then five reps within ' + K.MIS_CLOCK + ' s; too slow, it is the plate again'); }
+{ // (VP26) a bank a mission step asks for stands up: two plates down when Weights starts, all three up within a second; and the
+  // rack's plate has its shot off the left flipper, last plate up or down, as the chute's mouth and the left arm have theirs
+  const w = at(300, 2400); w.drops[1] = w.drops[2] = 0; startMis(w, 0, 1); run(w, 1); const w2 = at(300, 2400); w2.drops[1] = 0; run(w2, 1);
+  ok(w.drops[0] && w.drops[1] && w.drops[2] && !w2.drops[1], 'a mission that asks for a plate stands the whole rack up; with none asking, a plate down stays down'); }
 if (DIV) { // (gym-div) Weights' reps clock waits for the ball back at the flippers: a plate, the ball away up on the deck 8 s (the
   // plate shot's way on through the locker), then five reps inside the clock pass it; and a ball that never comes back
   // starts the clock REPS_WAIT after the plate

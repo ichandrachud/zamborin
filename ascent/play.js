@@ -219,7 +219,7 @@ const SIM = (function () {
     // (LAP_KICK: the pit's free kick, used only with PIT_RAIL false (the rules' break); PIT_RAIL: its kicker sends the ball down
     // its way out (PIT_OUT) at PIT_OUT_V; PIT_PTS a pit visit (LAP_PTS, below, is the running track's lap); VAULT_TRIM and
     // VAULT_TSLIDE: the vault bank's tip drawn in, its targets slid up its face (the gym's derivation block says why)
-    LAP_KICK: [-133, 356], PIT_PTS: 1000, PIT_OUT_V: 260, PIT_RAIL: true, VAULT_TRIM: 18, VAULT_TSLIDE: 9,
+    LAP_KICK: [-133, 356], PIT_PTS: 1000, PIT_OUT_V: 260, PIT_RAIL: true, VAULT_TRIM: 18, VAULT_TSLIDE: 9, BOX_CUT: 33, BOX_PADL: 11,
     ROPE_HOLD: 0.45, ROPE_KICK: 1, LOCKER_HOLD: 0.4, LOCKER_T: 0.5, LOCKER_V: 340, LADDER_FRIC: 600, ROPE_PTS: 2500, LOCKER_PTS: 2500, CLIMB_PTS: 2500,
     // (2026-12-09, the climb's play pass: the locker is a hole, as the drawing and the gym's plan have it (its mouth flat in
     // the physics), so it takes a ball rolling over it slower than LOCKER_SINK from any side, as the fuel tanks' sinkhole does
@@ -606,9 +606,13 @@ const SIM = (function () {
     // (pad-div: the right turbopump 10 left and 12 up: the fuel chute's inner wall, on the floor now, came within 28 of it,
     // under a ball's width, and the chute's mouth post within 26 below it; a ball coming down the chute's wall sat in the V
     // between them (the robots: 43 balls in 30 games; tools/floordrop.js, 600 balls dropped on the floor: 21 came to rest there))
-    pumps: [[130, 620, 28], [432, 566, 28]],
+    // (VP26, the audit's second wall: the left turbopump 25 left and 40 down, at (105, 660): where it stood it covered the left
+    // umbilical arm from the right flipper, a 2 ms shot, 40 now; the ball still passes between it and the wall (32). The right one
+    // 18 up its own line of shots, so the chute's wider mouth post leaves a ball's way (31) beside it. 300 balls dropped on each
+    // side: none came to rest)
+    pumps: [[105, 660, 28], [434, 548, 28]],
     // (pad-div: arm B and the throttle on the fuel chute's inner wall, facing in, where the right wall was: wallX, that wall)
-    umb: [{ x: 46, ys: [450, 480, 510], face: 1 }, { x: 514, ys: [240, 270, 300], face: -1, wallX: 518 }],
+    umb: [{ x: 46, ys: [460, 490, 520], face: 1 }, { x: 514, ys: [240, 270, 300], face: -1, wallX: 518 }],
     throttle: { x: 514, ys: [470, 500, 530], face: -1, wallX: 518 },
     gauges: [[110, 410], [300, 420], [380, 330], [450, 430]],
     // (2026-12-02, the owner: "are the fuel gauges supposed to be 3d and raised above the surface? Right now the ball travels
@@ -630,6 +634,12 @@ const SIM = (function () {
     // it carries the ball as the line did, only while a turbopump spins. fuelW: half its width between its walls)
     fuel: [[470, 652, 0], [490, 628, 0], [512, 602, 0], [528, 572, 0], [537, 535, 0], [540, 490, 0], [541, 400, 0], [541, 300, 0], [541, 230, 0], [541, 180, 0], [541, 152, 0]],
     fuelMouth: 26, fuelW: 21,
+    // (VP26, the audit's second wall: THE MOUTH OPENED. 26 to each side let in 12 ms of the left flipper's flips; every flip from
+    // 548 to 577 ms struck its inner post. Now 52 toward the pump and 38 toward the wall, its two walls drawing in to the chute's
+    // own width over 110 along one curve (the square of what is left of it), a horn: 44 ms. The ball rides from where across the mouth it
+    // came in, drawn to the middle along the same curve, so it never meets a wall. (An S over 80 to 100 left a shelf over the inner
+    // wall where 124 of 300 dropped balls sat; the horn, none))
+    fuelIn: [52, 38, 110, 2],
     // (pad-div: the stack's kicker's lift, inside the stack and out onto the skirt's right end, heading left into the valves
     // (the old fuel line's last stretch, from where it left the stack, to just short of the right valve))
     stackUp: [[506, 132, 20], [492, 116, 44], [474, 106, 56], [462, 104, 57]],
@@ -1706,10 +1716,20 @@ const SIM = (function () {
     V.top.tilt = (GP.topTilt != null ? GP.topTilt : K.TOP_TILT) * Math.PI / 180; V.top.tiltK = GP.topTiltK || K.TOP_TILT_K; if (GP.topLift) V.top.lift = GP.topLift;
     GP.deckLanes = V.top; GP.medballs = V.medballs; GP.kicker = V.cup; GP.locker = V.locker; GP.lockerOut = V.deckHole; GP.gap = V.gap;
     GP.ropeW = V.rope.concat(GP.ropeW.slice(GP.ropeW.findIndex((p) => p[1] <= -22)));
+    // THE VAULTING BOX'S NEAR END DRAWN IN 33 (K.BOX_CUT; VP26, the audit's first step): the box stood right across the weight rack
+    // from the left flipper, and the climbing ramp hides the rack from the right, so "a plate off the rack" was a 6 ms shot (the
+    // vault had 112). Its tip stays; its three pads close up on what is left, 11 in from the near end (K.BOX_PADL). The rack then
+    // has 54 ms (54 with its last plate down too), the vault 90. Turning or moving the rack instead opened it as wide, but every
+    // place in front of the box or level with it made a step a ball rolling down the rack's back stopped at (40 to 60 of 400
+    // dropped there); as it is, none.
+    if (!V.boxCut) { const L = V.boxCut = GP.boxCut != null ? GP.boxCut : K.BOX_CUT, d = V.vault.dir, P = pts2(V.lines.vault.pts), sOf = ([x, y]) => x * d[0] + y * d[1], S = P.map(sOf), s0 = Math.min(...S), s1 = Math.max(...S), f = L / (s1 - s0);
+      if (L) { V.lines.vault.pts = [].concat(...P.map((q) => { const e = (s1 - sOf(q)) * f; return [q[0] + e * d[0], q[1] + e * d[1]]; }));
+        const m = V.vault.c[1], sm = sOf(m), pl = GP.padL != null ? GP.padL : K.BOX_PADL, sp = (s1 - s0 - L - pl - 6) / 3, c = (s0 + L + pl + s1 - 6) / 2 - sm;
+        V.vault.c = [-1, 0, 1].map((k) => [m[0] + (c + k * sp) * d[0], m[1] + (c + k * sp) * d[1]]); V.vault.half = sp / 2 - 1; } }
     GP.rack = { c: V.rack.c, dir: V.rack.dir, half: 14 };
     if (GP.footLift == null) GP.footLift = 6;
     // (the cushion's front IS the targets' line in the drawing: its wall stands 4 behind it, so a target is struck before it)
-    { const vb = pts2(V.lines.vault.pts).map(([x, y]) => [x + 0.5524 * 4, y - 0.8336 * 4]); GP.vaultRow = { c: V.vault.c, dir: V.vault.dir, half: 12, back: vb.concat([vb[0]]), backRad: 0.5 }; }
+    { const vb = pts2(V.lines.vault.pts).map(([x, y]) => [x + 0.5524 * 4, y - 0.8336 * 4]); GP.vaultRow = { c: V.vault.c, dir: V.vault.dir, half: V.vault.half || 12, back: vb.concat([vb[0]]), backRad: 0.5 }; }
   }
   const ROCKET_DRAIN = 990;      // in a rocket room a ball this far down the room (in its drain, past the funnel) is lost
   const roomOf = (y) => (y >= 2000 ? 0 : y >= 1000 ? 1 : y >= 0 ? 2 : y >= -1000 ? 3 : y >= -2000 ? 4 : y >= -3000 || !STATION ? 5 : 6);
@@ -2833,6 +2853,7 @@ const SIM = (function () {
   // (pad-div, 2026-12-08: THE FUEL CHUTE, at floor level up the right wall into the right vent stack's side (its walls: the
   // building's, below); its end hands the ball to the stack's kicker, STACK_UP, as the line's last stretch did)
   const RAMP_F = rail({ name: 'fuel', mouth: EP.fuelMouth, noSkirt: true, fl0: 0, fl1: 0, pts: EP.fuel.map(([x, ly, z]) => [x, E3(ly), z]) });
+  if (EP.fuelIn) { const nx = RAMP_F.t0[1], ny = -RAMP_F.t0[0]; RAMP_F.gate = [[RAMP_F.X[0] + nx * EP.fuelIn[1], RAMP_F.Y[0] + ny * EP.fuelIn[1]], [RAMP_F.X[0] - nx * EP.fuelIn[0], RAMP_F.Y[0] - ny * EP.fuelIn[0]]]; RAMP_F.ease = EP.fuelIn[2]; }
   RAMP_F.rk = -1; RAMP_F.preGate = true;      // (its mouth judged as the LOX line's is: by where the ball was before the step's collisions)
   // THE STACK's KICKER (pad-div): up inside the right vent stack and out onto the skirt's right end, heading left. The hole at
   // the stack's foot, the fuel chute and the flame pit's pipe all hand it the ball
@@ -3577,10 +3598,10 @@ const SIM = (function () {
     // THE FUEL CHUTE's walls (pad-div), on the floor: its inner wall from the mouth up to the stack, its outer from the mouth
     // until it meets the room's wall. Its mouth flares (the owner's "mouths flare"): from the mouth's full width to the
     // chute's over its first FLARE
-    { const r = RAMP_F, FW = EP.fuelW, M = EP.fuelMouth, FLARE = 40, sst = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+    { const r = RAMP_F, FW = EP.fuelW, MM = EP.fuelIn ? { 1: EP.fuelIn[0], '-1': EP.fuelIn[1] } : { 1: EP.fuelMouth, '-1': EP.fuelMouth }, FLARE = EP.fuelIn ? EP.fuelIn[2] : 40, sst = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
       const at = (sv, off) => { const p = railPos(r, sv), a = railPos(r, Math.max(0, sv - 1)), b = railPos(r, Math.min(r.L, sv + 1)), tx = b[0] - a[0], ty = b[1] - a[1], l = Math.hypot(tx, ty) || 1; return [p[0] + (ty / l) * off, p[1] - (tx / l) * off]; };
-      const wOf = (sv) => FW + (M - FW) * (1 - sst(sv / FLARE));
-      ENG.chuteSide = (sd) => { const C = []; for (let sv = 0; sv <= r.L + 1e-6; sv += 3) { const q = at(sv, sd * wOf(sv)); if (sd < 0 && q[0] >= ROOMS[3].xr - 4) { C.push([ROOMS[3].xr - 2, q[1]]); break; } C.push(q); } return C; };
+      const wOf = (sv, sd) => FW + (MM[sd] - FW) * (EP.fuelIn ? Math.pow(Math.max(0, 1 - sv / FLARE), EP.fuelIn[3]) : 1 - sst(sv / FLARE));
+      ENG.chuteSide = (sd) => { const C = []; for (let sv = 0; sv <= r.L + 1e-6; sv += 3) { const q = at(sv, sd * wOf(sv, sd)); if (sd < 0 && q[0] >= ROOMS[3].xr - 4) { C.push([ROOMS[3].xr - 2, q[1]]); break; } C.push(q); } return C; };
       ENG.chuteIn = ENG.chuteSide(1); ENG.chuteOut = ENG.chuteSide(-1);
       wall(ENG.chuteIn, { fl: 0, draw: false, kind: 'chute', rad: 3 }); wall(ENG.chuteOut, { fl: 0, draw: false, kind: 'chute', rad: 3 });
       post(ENG.chuteIn[0][0], ENG.chuteIn[0][1], 4, false, 0); post(ENG.chuteOut[0][0], ENG.chuteOut[0][1], 4, false, 0); }
@@ -4187,10 +4208,19 @@ const SIM = (function () {
   // where a waiting clock starts (a step's `from`): every room's main flippers pivot at the same height, so one zone serves all
   const FROM = { flippers: atFlippers };
   // every step of play: the clocks
+  // (VP26) A BANK ASKED FOR STANDS: when a step wants one of its targets and some are already down, the whole bank comes up. The
+  // target a clean shot meets may be the one lying flat (the rack's nearest plate, the engines' lowest arm target)
+  const ASKS = { plate: ['weights'], pennant: ['pennants'], vault: ['vault'], armA: ['umbL', 'umbR'], armB: ['umbL', 'umbR'], thr: ['throttle'] };
+  function askBank(w, r, st, M) {
+    const ks = ASKS[st.part]; if (!ks) return;
+    BANKS.forEach((B, b) => { if (B.room !== r || !ks.includes(B.key) || (st.part === 'armB' && B.side === M.armSide) || w.bankT[b] > 0) return;
+      if (B.ids.some((k) => !w.drops[k])) w.bankT[b] = w.t + 0.4; });
+  }
   function stepMis(w) {
     for (const r of MIS_ROOMS) {
-      const M = w.g.M[r]; if (M.run < 0) continue;
+      const M = w.g.M[r]; if (M.run < 0) { M.asked = -1; continue; }
       const m = MISSIONS[r][M.run], st = m.steps[M.step];
+      if (M.asked !== M.step) { M.asked = M.step; askBank(w, r, st, M); }
       if (m.clock && w.t - M.t0 > m.clock) { failMis(w, r, 'out of time'); continue; }
       // a clock that waits for the ball (back at the flippers) starts there, or after its cap (the K named by the step's
       // `wait`) at most, so it cannot stall
@@ -5039,6 +5069,7 @@ const SIM = (function () {
     }
     const p = railPos(r, w.rs_); w.x = p[0]; w.y = p[1]; w.z = p[2];
     if (r === LIFE && w.rlat) lifeLat(w, p[3]);
+    if (r === RAMP_F && w.rlat) { const u = Math.min(1, w.rs_ / r.ease), d = w.rlat * Math.pow(1 - u, EP.fuelIn[3]); w.x += r.t0[1] * d; w.y -= r.t0[0] * d; }      // (its wide mouth: where across it the ball came in, eased to the middle)
     if (r === PORT7 && w.rlat) { const u = Math.min(1, w.rs_ / ST7.pmouth.ease); w.x += w.rlat * (1 - u * u * (3 - 2 * u)); }
     if (w.railT > 9) { w.stats.railNudges++; w.stats.pockets.push(['rail:' + r.name, Math.round(w.x), Math.round(w.y)]); w.rs_ = r.L + 1; w.rv = 200; }
     if (CAPB && r === ORBL && !w.crew && !capGate(w) && w.y - ROOMS[5].y0 <= CPB.gate.bar + 4) return railEnd(w, r);      // (r5: the shut gate's bars)      // (round 4: the shut door is in the collar's face)
@@ -5280,7 +5311,7 @@ const SIM = (function () {
     if (r === LOOP) { w.stats.loopFails++; shot(w, 'loopFail'); ev(w, 'rampFail'); }
     if (r === TRACK) { w.stats.trackFails++; shot(w, 'trackFail'); ev(w, 'rampFail'); }
     if (r === RAMP_T) { w.stats.chuteFails = (w.stats.chuteFails || 0) + 1; shot(w, 'chuteFail'); ev(w, 'rampFail'); }
-    const v = Math.min(-60, w.rv), d = r === LIFE ? LIFE.lat(w.rlat, w.rlm, 0) : 0;      // (off the couch where it came in)
+    const v = Math.min(-60, w.rv), d = r === LIFE ? LIFE.lat(w.rlat, w.rlm, 0) : r === RAMP_F ? w.rlat : 0;      // (off the couch where it came in)
     release(w, r.X[0] - r.t0[0] * 2 + r.t0[1] * d, r.Y[0] - r.t0[1] * 2 - r.t0[0] * d, r.t0[0] * v, r.t0[1] * v, r.fl0);
     w.gateCool = r.id;
   }
@@ -5752,6 +5783,7 @@ const SIM = (function () {
         if (r === RAMP_T || r.kicker) { w.feedHold = -1; w.feedDone = false; shot(w, r.kicker ? r.kicker.in : 'chuteIn'); }
         // (the crew couch: carried in along the line it crossed the mouth on, LIFE.lat)
         if (r === LIFE) { const nx = r.t0[1], ny = -r.t0[0]; w.rlat = (w.x - r.X[0]) * nx + (w.y - r.Y[0]) * ny; w.rlm = Math.max(-0.4, Math.min(0.4, (w.vx * nx + w.vy * ny) / Math.max(1, vin))); const p = railPos(r, w.rs_); w.x = p[0]; w.y = p[1]; w.z = p[2]; lifeLat(w, p[3]); }
+        if (r === RAMP_F && r.ease) w.rlat = (w.x - r.X[0]) * r.t0[1] - (w.y - r.Y[0]) * r.t0[0];
         if (r === PORT7) w.rlat = w.x - r.X[0];      // (pass G: where across the mouth it came, eased to the middle as it rolls in)
         if (TUBES.includes(r)) shot(w, 'tube' + r.chute);      // (pool-div: the chutes keep the tubes' shot names, tube0 the air line, tube1 the escape) (lacerta-div: TUBES, not any rail with a .chute: trio-div's feed chute and G-lane carry .chute = true)
         return true;
