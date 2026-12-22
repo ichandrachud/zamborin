@@ -317,6 +317,48 @@ export function tubeGeo(P, r, seg, closed) {
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); g.setIndex(idx); return g;
 }
 
+// ---------------------------------------------------------------- THE JOIN'S ANSWERS, READY MADE (2026-12-22, phone speed: a trial)
+// Two helpers take most of a join's build: carve() asks every corner of every part near the bar whether it goes, and hmap() lays
+// every part near the join onto a grid of heights, of which a few places are asked. Their answers never change while the code does
+// not, so they come in a small file (baked/joins.json, made by tools/vpinball/look/bake-joins.mjs) and are only put in place here.
+// The file carries the versions of play.js, render3d.js and this file (?v=): any other version, a switch in the address, a scene
+// that does not count the same, or no file in time, and everything is worked out here as before. ?bake=0: always worked out.
+// ANY change to the build means a new ?v= (as ever), and then the bake is made again; until it is, the game is only slower.
+const BufAttr = Object.getPrototypeOf(T.Float32BufferAttribute);      // (three's own is not in the trimmed bundle)
+const BK = { data: null, cur: null, rec: null, used: {} };
+const SEARCH = typeof location !== 'undefined' ? location.search : '';
+export const bakeKey = () => { const v = (n) => { const e = document.querySelector('script[src*="/' + n + '?"]'); return e ? (/[?&]v=(\w+)/.exec(e.getAttribute('src')) || [])[1] : '?'; };
+  return [v('play.js'), v('render3d.js'), (/[?&]v=(\w+)/.exec(import.meta.url) || [])[1]].join('/'); };
+if (typeof document !== 'undefined' && typeof fetch === 'function') {
+  if (/[?&]bake=rec(&|$)/.test(SEARCH)) BK.rec = self.__bakeRec = { key: bakeKey(), joins: {} };
+  else if (new URLSearchParams(SEARCH).size === 0 || [...new URLSearchParams(SEARCH).keys()].every((k) => /^(harness|start|embed|r|utm_\w+)$/.test(k)))
+    fetch(new URL('./baked/joins.json?v=1', import.meta.url).href).then((q) => (q.ok ? q.json() : null)).then((d) => { if (d && d.key === bakeKey()) BK.data = d.joins; }, () => {});
+}
+// (between these two, the join's carve and hmap calls take their answers in the order they come)
+const bakeOn = (name) => { BK.cur = BK.rec ? (BK.rec.joins[name] = { carve: [], hmap: [] }) : BK.data && BK.data[name] ? { carve: BK.data[name].carve.slice(), hmap: BK.data[name].hmap.slice() } : null; BK.name = name; };
+const bakeOff = () => { BK.cur = null; if (typeof self !== 'undefined') self.__bakeUsed = BK.used; };
+const bakeSaid = (what, hit) => { const u = BK.used[BK.name] || (BK.used[BK.name] = {}); u[what + (hit ? ' read' : ' worked out')] = (u[what + (hit ? ' read' : ' worked out')] || 0) + 1; };
+const bakeList = (scene) => { const L = []; scene.traverse((o) => { if (o.isMesh || o.isInstancedMesh) L.push(o); }); return L; };
+const cornersOf = (o) => { const g = o.geometry; return !g || !g.attributes || !g.attributes.position ? 0 : g.index ? g.index.count : g.attributes.position.count; };
+const bakeSum = (L) => { let n = 0; for (const o of L) n += cornersOf(o) + (o.isInstancedMesh ? o.count : 0); return n; };
+const emptied = (o) => { const g0 = new T.BufferGeometry(); g0.setAttribute('position', o.geometry.attributes.position); g0.setIndex([]); o.geometry = g0; };
+// the baked carve put in place: per part [its number, its corners, 0 emptied | [first, how many, ...] triangles out | { i: [instances] }]
+function carveBaked(scene, B) {
+  const L = bakeList(scene); if (L.length !== B.n || bakeSum(L) !== B.sum) return null;
+  for (const [i, n] of B.parts) if (!L[i] || cornersOf(L[i]) !== n) return null;
+  for (const [i, n, w] of B.parts) { const o = L[i], g = o.geometry;
+    if (w === 0) { emptied(o); continue; }
+    if (w.i) { const m = new T.Matrix4(), z = new T.Vector3(0, 0, 0); for (const k of w.i) { o.getMatrixAt(k, m); m.scale(z); o.setMatrixAt(k, m); } o.instanceMatrix.needsUpdate = true; continue; }
+    let out = 0; for (let k = 1; k < w.length; k += 2) out += w[k];
+    // (the type setIndex would choose from a plain list: by the largest number in it)
+    const keep = new Uint32Array(n - out * 3), I = g.index ? g.index.array : null; let at = 0, from = 0, top = 0;
+    const take = (a, b) => { for (let k = a; k < b; k++) { const q = I ? I[k] : k; keep[at++] = q; if (q > top) top = q; } };
+    for (let k = 0; k < w.length; k += 2) { take(from, w[k] * 3); from = (w[k] + w[k + 1]) * 3; } take(from, n);
+    if (!g.boundingBox) g.computeBoundingBox();
+    const g2 = g.clone(); g2.setIndex(new BufAttr(top >= 65535 ? keep : new Uint16Array(keep), 1)); o.geometry = g2; }
+  return Object.assign({}, B.out);
+}
+
 // ---------------------------------------------------------------- taking today's slab out
 // Every triangle of every part (not a floor, not the ball) whose three corners all stand inside `inside(x, y, h)` (table terms)
 // is dropped; a part left with none is hidden. Instanced parts: an instance whose centre is inside is shrunk to nothing.
@@ -325,18 +367,21 @@ export function tubeGeo(P, r, seg, closed) {
 // whose three corners all stand inside `inside(x, y, h)` (table terms) is dropped; a part left with none is emptied. Parts whose
 // box misses `box` [x0, x1, y0, y1] are not read at all.
 function carve(scene, inside, keep, box) {
+  if (BK.cur && !BK.rec) { const B = BK.cur.carve.shift(), got = B && carveBaked(scene, B); bakeSaid('carve', got); if (got) return got; BK.cur = null; }      // (one that does not fit: the rest of this join is worked out too)
+  const R = BK.rec && BK.cur ? { all: bakeList(scene), parts: [] } : null; if (R) { R.n = R.all.length; R.sum = bakeSum(R.all); }
+  const note = (o, n, w) => { if (R) R.parts.push([R.all.indexOf(o), n, w]); };
   const v = new T.Vector3(), out = { tris: 0, meshes: 0, inst: 0 };
   const list = []; scene.traverse((o) => { if ((o.isMesh || o.isInstancedMesh) && !(keep && keep(o))) list.push(o); });
-  const none = (o) => { const g0 = new T.BufferGeometry(); g0.setAttribute('position', o.geometry.attributes.position); g0.setIndex([]); o.geometry = g0; out.meshes++; };
+  const none = (o) => { note(o, cornersOf(o), 0); const g0 = new T.BufferGeometry(); g0.setAttribute('position', o.geometry.attributes.position); g0.setIndex([]); o.geometry = g0; out.meshes++; };
   for (const o of list) {
     const g = o.geometry; if (!g || !g.attributes || !g.attributes.position) continue;
     if (!g.boundingBox) g.computeBoundingBox();
     o.updateMatrixWorld(true);
     if (o.isInstancedMesh) {
-      const m = new T.Matrix4(), p = new T.Vector3(), q = new T.Quaternion(), s = new T.Vector3(); let any = false;
+      const m = new T.Matrix4(), p = new T.Vector3(), q = new T.Quaternion(), s = new T.Vector3(), gone = []; let any = false;
       for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); m.premultiply(o.matrixWorld); m.decompose(p, q, s);
-        if (inside(p.x + 300, p.z + 1500, p.y)) { o.getMatrixAt(i, m); m.scale(new T.Vector3(0, 0, 0)); o.setMatrixAt(i, m); any = true; out.inst++; } }
-      if (any) o.instanceMatrix.needsUpdate = true; continue;
+        if (inside(p.x + 300, p.z + 1500, p.y)) { o.getMatrixAt(i, m); m.scale(new T.Vector3(0, 0, 0)); o.setMatrixAt(i, m); any = true; gone.push(i); out.inst++; } }
+      if (any) { o.instanceMatrix.needsUpdate = true; note(o, cornersOf(o), { i: gone }); } continue;
     }
     const bb = g.boundingBox.clone().applyMatrix4(o.matrixWorld);
     if (box && (bb.max.x + 300 < box[0] || bb.min.x + 300 > box[1] || bb.max.z + 1500 < box[2] || bb.min.z + 1500 > box[3])) continue;
@@ -347,21 +392,33 @@ function carve(scene, inside, keep, box) {
     const at = (k) => { let q = asked[k]; if (!q) { v.fromBufferAttribute(P, k).applyMatrix4(o.matrixWorld); q = asked[k] = inside(v.x + 300, v.z + 1500, v.y) ? 2 : 1; } return q === 2; };
     const corners = [[bb.min.x, bb.min.z, bb.min.y], [bb.max.x, bb.max.z, bb.max.y], [bb.min.x, bb.max.z, bb.min.y], [bb.max.x, bb.min.z, bb.max.y]];
     if (corners.every(([x, z, y]) => inside(x + 300, z + 1500, y))) { none(o); continue; }
-    const keepI = []; let cut = 0;
+    const keepI = [], runs = []; let cut = 0;
     for (let t = 0; t < n; t += 3) {
       const a = I ? I.getX(t) : t, b = I ? I.getX(t + 1) : t + 1, c = I ? I.getX(t + 2) : t + 2;
-      if (at(a) && at(b) && at(c)) { cut++; continue; }
+      if (at(a) && at(b) && at(c)) { cut++; const z = runs.length; if (z && runs[z - 2] + runs[z - 1] === t / 3) runs[z - 1]++; else runs.push(t / 3, 1); continue; }
       keepI.push(a, b, c);
     }
     if (!cut) continue;
     out.tris += cut;
     if (!keepI.length) { none(o); continue; }
-    const g2 = g.clone(); g2.setIndex(keepI); o.geometry = g2;
+    note(o, n, runs); const g2 = g.clone(); g2.setIndex(keepI); o.geometry = g2;
   }
+  if (R) BK.cur.carve.push({ n: R.n, sum: R.sum, parts: R.parts, out });
   return out;
 }
 // THE TOP SURFACE over a box (the drawing tool's hmap): every visible solid triangle laid onto a grid, the highest kept
+// (baked, 2026-12-22: only the squares the join asks for, [square, height, ...]; asked for another, the whole map is worked out)
 export function hmap(scene, x0, x1, y0, y1, res, only) {
+  if (!BK.cur) return hmapLive(scene, x0, x1, y0, y1, res, only);
+  const W = Math.ceil((x1 - x0) / res), H = Math.ceil((y1 - y0) / res), sq = (x, y) => { const i = Math.floor((x - x0) / res), j = Math.floor((y - y0) / res); return i < 0 || j < 0 || i >= W || j >= H ? -1 : j * W + i; };
+  if (BK.rec) { const live = hmapLive(scene, x0, x1, y0, y1, res, only), R = { box: [x0, x1, y0, y1, res], at: [] }, had = new Set(); BK.cur.hmap.push(R);
+    return { at: (x, y) => { const z = live.at(x, y), k = sq(x, y); if (k >= 0 && !had.has(k)) { had.add(k); R.at.push(k, z); } return z; } }; }
+  const B = BK.cur.hmap.shift(); if (!B || B.box.join() !== [x0, x1, y0, y1, res].join()) { bakeSaid('hmap', false); return hmapLive(scene, x0, x1, y0, y1, res, only); }
+  bakeSaid('hmap', true); scene.updateMatrixWorld(true);
+  const Q = new Map(); for (let k = 0; k < B.at.length; k += 2) Q.set(B.at[k], B.at[k + 1]); let live = null; const name = BK.name;
+  return { at: (x, y) => { const k = sq(x, y); if (k < 0) return -1; const z = Q.get(k); if (z !== undefined) return z; if (!live) { BK.name = name; bakeSaid('hmap', false); live = hmapLive(scene, x0, x1, y0, y1, res, only); } return live.at(x, y); } };
+}
+function hmapLive(scene, x0, x1, y0, y1, res, only) {
   const v = new T.Vector3();
   const skip = (o) => { if (o.userData && o.userData.decal) return true; const m = Array.isArray(o.material) ? o.material[0] : o.material; if (!m || m.visible === false) return true;
     if (m.blending === T.AdditiveBlending) return true; if (m.transparent && m.opacity < 0.5) return true; if (m.colorWrite === false) return true; return false; };
@@ -415,7 +472,8 @@ export function mouthLamps(SIM) {
 
 // BUILD the gym / pool join into the game's scene. Returns { update(way, arrive) }: way 0..1, the barrier's fall (render3d's
 // eased GATE_DROP; 1 open); arrive 0..1 through the ball's coming up at the pool's lid (or < 0)
-export function buildGymPool(scene, SIM) {
+export function buildGymPool(scene, SIM) { bakeOn('gympool'); try { return gymPool(scene, SIM); } finally { bakeOff(); } }
+function gymPool(scene, SIM) {
   const t0 = performance.now();
   const M = mats(scene);
   const mine = (o) => { let p = o; while (p) { if (p.userData && p.userData.organic) return true; p = p.parent; } return false; };
