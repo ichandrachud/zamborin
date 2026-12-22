@@ -1182,15 +1182,62 @@ function* createGen(o, CS) {
     STEEL.made++; STEEL.last = performance.now() - t0; STEEL.ms += STEEL.last; STEEL.max = Math.max(STEEL.max, STEEL.last); return rt; };
   STEEL.make = (room) => { const old = STEEL.rt[room]; STEEL.rt[room] = STEEL.envFor(room); STEEL.env[room] = STEEL.rt[room].texture; STEEL.stale[room] = false;
     if (STEEL.room === room) M.ball.envMap = STEEL.env[room]; if (old) old.dispose(); };
+  // THE SAME CAPTURE IN SLICES (2026-12-22, the owner's iPhone: six freezes of 0.1 to 0.3 s in the first half minute). Made in one
+  // go, the seven rooms' captures held the page a second in all, the first over half of it: it is the first draw of everything up
+  // the machine, whose shapes and shaders the GPU met there and then. In play it goes a slice at a time now, a pause between:
+  // TOUCH, once: every part drawn a few at a time into a tiny target, so its shape and shader are in place; then a room's six
+  // views, one a slice, by three.js's own code with the other five passed over; then its blurs. The same picture, spread out.
+  // ?stslice=0: in one go, as before.
+  const ST_SLICE = QV('stslice', 1) !== 0; STEEL.cut = null; STEEL.touch = null; STEEL.slMax = 0; STEEL.slN = 0;
+  // (near: only the parts whose shaders were there before the table showed; the other stage's wait for theirs)
+  STEEL.touchSome = (near) => { let T = STEEL.touch;
+    if (!T) { T = STEEL.touch = { rt: new WebGLRenderTarget(8, 8, { type: 1016 }), near: [], q: [], prog: new Set(), geo: new Set(), tex: new Set() };      // (1016: half floats, as the glow's own targets)
+      (function walk(o, far) { if (!o.visible) return; far = far || !!(BOOT.laterSet && BOOT.laterSet.has(o)); if (o.material && o.geometry) (far ? T.q : T.near).push(o); for (const c of o.children) walk(c, far); })(scene, false); }
+    const t0 = performance.now(); let any = false;
+    while (performance.now() - t0 < 4) { const Q = T.near.length ? T.near : near ? null : T.q; if (!Q || !Q.length) break; any = true;
+      // (what costs is what the GPU has not met: one new shader a draw, or one new picture, or some 12,000 new points)
+      const part = []; let pts = 0, news = 0; while (Q.length && part.length < 64) { const o = Q[0], ms = Array.isArray(o.material) ? o.material : [o.material]; let nw = 0;
+        const ids = ms.map((m) => { const pr = renderer.properties.get(m).currentProgram; return pr ? pr.cacheKey : m.uuid; }), tx = []; for (const m of ms) for (const k in m) { const t = m[k]; if (t && t.isTexture) tx.push(t); }
+        ids.forEach((k) => { if (!T.prog.has(k)) nw++; }); tx.forEach((t) => { if (!T.tex.has(t) && !(BOOT.texSeen && BOOT.texSeen.has(t))) nw++; });
+        const g = o.geometry, gp = T.geo.has(g) ? 0 : (g.attributes.position ? g.attributes.position.count : 0) + 200;
+        if (part.length && (news + nw > 1 || pts + gp > 12000)) break;
+        news += nw; pts += gp; ids.forEach((k) => T.prog.add(k)); tx.forEach((t) => T.tex.add(t)); T.geo.add(g); part.push(Q.shift()); }
+      STEEL.touchDraw(part, T.rt); }
+    if (any && !T.near.length && !T.q.length) T.rt.dispose();
+    return any; };
+  STEEL.touchDraw = (part, rt) => { const lights = [], was = part.map((o) => [o.layers.mask, o.frustumCulled]), cm = camera.layers.mask, au = scene.matrixWorldAutoUpdate, tg = renderer.getRenderTarget(), sn = renderer.shadowMap.needsUpdate;
+    scene.traverseVisible((o) => { if (o.isLight) { lights.push([o, o.layers.mask]); o.layers.enable(31); } });
+    try { part.forEach((o) => { o.layers.set(31); o.frustumCulled = false; }); camera.layers.set(31); scene.matrixWorldAutoUpdate = false; renderer.shadowMap.needsUpdate = false;
+      renderer.setRenderTarget(rt); renderer.render(scene, camera); }
+    finally { part.forEach((o, i) => { o.layers.mask = was[i][0]; o.frustumCulled = was[i][1]; }); lights.forEach(([o, m]) => { o.layers.mask = m; }); camera.layers.mask = cm; scene.matrixWorldAutoUpdate = au; renderer.shadowMap.needsUpdate = sn; renderer.setRenderTarget(tg); } };
+  STEEL.touched = () => !!STEEL.touch && !STEEL.touch.near.length && !STEEL.touch.q.length;
+  // (the scene as the capture wants it, for f only; the same steps as envFor's)
+  STEEL.dressed = (sh, f) => { const hid = [ball, ballBlob].filter((o) => o.visible), li = [key.intensity, hemi.intensity], fm = roomMats.map((m) => [m.clearcoat, m.emissiveIntensity]), tg = renderer.getRenderTarget();
+    hid.forEach((o) => (o.visible = false)); scene.add(sh); key.intensity *= ST_FLOOR; hemi.intensity *= ST_FLOOR; roomMats.forEach((m) => { if (m.clearcoat > 0) m.clearcoat = 0.001; m.emissiveIntensity *= ST_FLE; });
+    try { f(); } finally { scene.remove(sh); hid.forEach((o) => (o.visible = true)); key.intensity = li[0]; hemi.intensity = li[1]; roomMats.forEach((m, i) => { m.clearcoat = fm[i][0]; m.emissiveIntensity = fm[i][1]; }); renderer.setRenderTarget(tg); } };
+  STEEL.slice = (room) => { const t0 = performance.now(); let C = STEEL.cut;
+    if (!C) { if (STEEL.touchSome()) { STEEL.slMax = Math.max(STEEL.slMax, performance.now() - t0); STEEL.slN++; return; }
+      const P = new Vector3(WX(300), R, WZ(SIM.ROOMS[room].y0 + 700)), pm = new PMREMGenerator(renderer); pm._setSize(ST_SZ); const rt = pm._allocateTargets(); rt.depthBuffer = true;
+      C = STEEL.cut = { room, P, pm, rt, sh: STEEL.shell(P), k: 0, ms: 0 }; STEEL.stale[room] = false; }      // (a painting that lands meanwhile marks it again)
+    if (C.k < 6) { const own = Object.prototype.hasOwnProperty.call(renderer, 'render'), r0 = renderer.render; let w = 0;
+      renderer.render = function (a, b) { if (w === C.k) r0.call(renderer, a, b); if (a === scene) w++; };
+      try { STEEL.dressed(C.sh, () => C.pm._sceneToCubeUV(scene, 1, 5000, C.rt, C.P)); } finally { if (own) renderer.render = r0; else delete renderer.render; } }
+    else { const tg = renderer.getRenderTarget(); C.pm._applyPMREM(C.rt); renderer.setRenderTarget(tg); C.rt.scissorTest = false; C.rt.viewport.set(0, 0, C.rt.width, C.rt.height); C.rt.scissor.set(0, 0, C.rt.width, C.rt.height);
+      C.pm.dispose(); C.sh.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+      const old = STEEL.rt[C.room]; STEEL.rt[C.room] = C.rt; STEEL.env[C.room] = C.rt.texture; if (STEEL.room === C.room) M.ball.envMap = C.rt.texture; if (old) old.dispose(); STEEL.cut = null; }
+    C.k++; const d = performance.now() - t0; C.ms += d; STEEL.slMax = Math.max(STEEL.slMax, d); STEEL.slN++;
+    if (!STEEL.cut) { STEEL.made++; STEEL.last = C.ms; STEEL.ms += C.ms; STEEL.max = Math.max(STEEL.max, C.ms); } };
   // one room a go, in the page's idle time, once the page is ready: the ball's own room first
   STEEL.want = (r) => !STEEL.env[r] || STEEL.stale[r];
   STEEL.idle = () => { if (!STEEL.on || STEEL.busy) return; STEEL.busy = true;
     const later = (f, ms) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(f, { timeout: ms }) : setTimeout(f, 30));
     const go = () => { STEEL.busy = false;
-      if (!BOOT.ready || (BOOT.lcps && BOOT.laterN)) { setTimeout(STEEL.idle, 250); return; }      // (2026-12-22: and after the other stage's shaders: it draws far up the machine)
+      if (!BOOT.ready || (BOOT.lcps && BOOT.laterN)) { const did = ST_SLICE && BOOT.ready && STEEL.touchSome(true); setTimeout(STEEL.idle, did ? 30 : 250); return; }      // (2026-12-22: and after the other stage's shaders: it draws far up the machine)
       let r = STEEL.room >= 0 && STEEL.want(STEEL.room) ? STEEL.room : -1; for (let k = 0; r < 0 && k < SIM.ROOMS.length; k++) if (STEEL.want(k)) r = k;
-      if (r < 0) return; STEEL.make(r); STEEL.idle(); };
-    later(go, 1000); };
+      if (STEEL.cut) r = STEEL.cut.room; if (r < 0) return;
+      if (ST_SLICE) { STEEL.slice(r); setTimeout(STEEL.idle, STEEL.touched() ? 60 : 0); return; }
+      STEEL.make(r); STEEL.idle(); };
+    if (ST_SLICE) setTimeout(go, 20); else later(go, 1000); };      // (a slice is a few ms: it need not wait for a page that is never idle in play)
   STEEL.palette = (room, c) => { if (!STEEL.on || !c) return; STEEL.pal[room] = true; STEEL.stale[room] = true; STEEL.idle(); };
   STEEL.use = (room) => { STEEL.room = room; M.ball.envMap = STEEL.env[room] || ballEnv; if (STEEL.want(room)) STEEL.idle(); };
   const GLOW = glowTex(), CHEV = chevronTex(), JEWEL = jewelTex();
@@ -13209,7 +13256,15 @@ function* createGen(o, CS) {
   // ============================================================
   // THE PAINTED WALLS: placeholder, then the painting, toned; shadows baked in
   // ============================================================
-  function shadowLayer(room, W, H) {
+  // A FLOOR THAT LANDS IN PLAY (2026-12-22): the other stage's four landed together, each with its dozens of soft shadows, and the GPU
+  // held a frame up for a quarter of a second and more. One floor at a time now, its shadows drawn four a go before it is painted;
+  // all at once, as before, if the game gets up there first
+  const LAYER = []; let lateFloor = Promise.resolve();
+  const nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const layerSoon = async (room, W, H) => { if (!SHD.on || HOLD.all) return; const todo = [], c = shadowLayer(room, W, H, todo); while (todo.length) { if (HOLD.all) { todo.splice(0).forEach((f) => f()); break; } todo.splice(0, 4).forEach((f) => f()); await nap(30); } LAYER[room] = c; };
+  const floorTurn = (room, pic) => { if (!HOLD.open) return Promise.resolve(pic); const mine = lateFloor.then(() => layerSoon(room, 1117, 1862)).catch(() => {}); lateFloor = mine.then(() => (HOLD.all ? 0 : nap(250))); return mine.then(() => pic); };
+  function shadowLayer(room, W, H, slow) {
+    if (!slow && LAYER[room] && LAYER[room].width === W && LAYER[room].height === H) { const c = LAYER[room]; LAYER[room] = null; return c; }
     const c = cv(W, H), g = c.getContext('2d'), k = W / 600, BIG = 4000, y0 = SIM.ROOMS[room].y0;
     g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, W, H);
     const job = (draw, h, alpha, blur) => {
@@ -13220,8 +13275,9 @@ function* createGen(o, CS) {
     const mine = shadowJobs.filter((s) => s.room === room);
     // (SHADOWS, every room: the shadow map casts them; painted, only the contact at each part's foot, tight and dark)
     if (SHD.on) {
-      if (QV('shjobs', 1) !== 0) for (const s of mine) job(s.fn, 1.5, Math.min(0.6, s.alpha * 0.95), 2.2);
-      if (QV('shjobs', 1) !== 0) for (const [x0, y0s, x1, y1, , w, a] of shadowSeg) if (SIM.roomOf((y0s + y1) / 2) === room) job((cc) => { cc.lineWidth = w; cc.lineCap = 'round'; cc.beginPath(); cc.moveTo(x0, y0s); cc.lineTo(x1, y1); cc.stroke(); }, 1.5, a * 0.6, 2.5);
+      const add = (f) => (slow ? slow.push(f) : f());      // (slow: handed back to be drawn a few at a time, layerSoon)
+      if (QV('shjobs', 1) !== 0) for (const s of mine) add(() => job(s.fn, 1.5, Math.min(0.6, s.alpha * 0.95), 2.2));
+      if (QV('shjobs', 1) !== 0) for (const [x0, y0s, x1, y1, , w, a] of shadowSeg) if (SIM.roomOf((y0s + y1) / 2) === room) add(() => job((cc) => { cc.lineWidth = w; cc.lineCap = 'round'; cc.beginPath(); cc.moveTo(x0, y0s); cc.lineTo(x1, y1); cc.stroke(); }, 1.5, a * 0.6, 2.5));
       return c;
     }
     for (const s of mine) job(s.fn, 3, Math.min(0.5, s.alpha * 0.8), 3);
@@ -13434,18 +13490,20 @@ function* createGen(o, CS) {
   }
   // (a drawn floor's address: the room's key and its version)
   const drawnPath = (i) => './art/floor-' + (SIM.STATION && i === 5 ? (CAB5(SIM) ? 'capsule-b' : 'capsule-st') : SIM.ROOMS[i].key) + '.jpg?v=' + (SIM.STATION && i === 5 ? (CAB5(SIM) ? FLOOR_CPB : FLOOR_CST) : FLOOR_ART[i]);
+  // (2026-12-22: a floor that lands once the table is up: its picture decoded off the page's thread, or drawing it held up a frame of play)
+  const readyPic = (im) => { const d = im.decode ? im.decode().catch(() => {}) : Promise.resolve(); return HOLD.open && typeof createImageBitmap === 'function' ? d.then(() => createImageBitmap(im)).catch(() => im) : d.then(() => im); };
   const loadArt = (i, hi, then, live, noDrawn) => {
     // a drawn floor, in the same order and at the same priority as the painting it replaces; the painting if it fails
     if (FLOOR_ART[i] && !noDrawn) {
       const im = new Image(); try { im.fetchPriority = hi ? 'high' : 'low'; } catch (_) {} im.decoding = 'async';
-      im.onload = () => { (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => { applyBase(i, im, 'drawn'); painted[i] = true; artImg[i] = im; if (then) then(); }); };
+      im.onload = () => { readyPic(im).then((pic) => floorTurn(i, pic)).then((pic) => { applyBase(i, pic, 'drawn'); if (pic !== im) pic.close(); painted[i] = true; artImg[i] = im; if (then) then(); }); };
       im.onerror = () => { if (typeof console !== 'undefined') console.warn('ascent: the drawn floor ' + drawnPath(i) + ' did not load: the painting instead'); loadArt(i, hi, then, live, true); };
       HOLD.src(im, new URL(drawnPath(i), import.meta.url).href, drawnPath(i).split('/').pop()); return;
     }
     if (i === 1 && SIM.TANK) { const c = tankFloor(); applyBase(1, c, true); painted[1] = true; artImg[1] = c; if (then) then(); return; }
     const baked = !live && !TONE_Q && !!TONE[i];
     const im = new Image(); try { im.fetchPriority = hi ? 'high' : 'low'; } catch (_) {} im.decoding = 'async';
-    im.onload = () => { (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => { applyBase(i, im, baked ? 'baked' : undefined); painted[i] = true; if (!baked) artImg[i] = im; if (then) then(); }); };
+    im.onload = () => { readyPic(im).then((pic) => floorTurn(i, pic)).then((pic) => { applyBase(i, pic, baked ? 'baked' : undefined); if (pic !== im) pic.close(); painted[i] = true; if (!baked) artImg[i] = im; if (then) then(); }); };
     // (no baked picture with this key: the painting, graded here)
     if (baked) im.onerror = () => { if (typeof console !== 'undefined') console.warn('ascent: no baked grade for ' + SIM.ROOMS[i].key + ' (' + bakedPath(i) + '): grading at load; run tools/vpinball/bake-tone.mjs'); loadArt(i, hi, then, true); };
     HOLD.src(im, new URL(baked ? bakedPath(i) : ART[SIM.ROOMS[i].key], import.meta.url).href, i > 2 ? 'pad.' : 'gym.');
@@ -13988,6 +14046,7 @@ function* createGen(o, CS) {
     if (WARM.cl && WARM.cl.length) { WARM.pending = true; idle(compileSome); return; }
     if (WARM.cps && !WARM.cpAll) { const t0 = performance.now(); WARM.cpAll = Promise.all(WARM.cps).then(() => { WARM.cpWait = performance.now() - t0; WARM.cpDone = true; }, () => { WARM.cpDone = true; }); }
     if (WARM.cpAll && !WARM.cpDone) return;
+    if (STEEL.on && ST_SLICE && !STEEL.touched()) return;      // (every part touched first, a few at a time: then these frames build nothing)
     WARM.pending = true; idle(warmOne);
   }
   // ---- THE SHADERS BEFORE THE FIRST FRAME (2026-12-05, the owner on the phone: "it plays well, except for the load time") ----
@@ -14039,7 +14098,7 @@ function* createGen(o, CS) {
   function bootLater() {
     if (BOOT.later && BOOT.later.length) { const rt = FX.on ? FX.rt : null, was = renderer.getRenderTarget(), t0 = performance.now(); renderer.setRenderTarget(rt);
       do BOOT.lcps.push(compileBatch(BOOT.later.splice(0, 4))); while (BOOT.later.length && performance.now() - t0 < 4);
-      renderer.setRenderTarget(was); BOOT.laterMax = Math.max(BOOT.laterMax || 0, performance.now() - t0); idle(bootLater); return; }
+      renderer.setRenderTarget(was); BOOT.laterMax = Math.max(BOOT.laterMax || 0, performance.now() - t0); setTimeout(bootLater, 30); return; }      // (a page in play is never idle: asked for at idle, each few ms waited up to a second)
     if (BOOT.lcps) { const c = BOOT.lcps; BOOT.lcps = null; Promise.all(c).catch(() => {}).then(() => { BOOT.laterAt = performance.now() - BOOT.t0; bootLater(); }); HOLD.go(); return; }
     const seen = BOOT.texSeen || (BOOT.texSeen = new Set()), list = BOOT.ltex || (BOOT.ltex = []);
     if (!list.length) texOf(scene, seen, list, null);
@@ -14704,7 +14763,7 @@ function* createGen(o, CS) {
     // (the finishing kit) the steel ball: how many rooms' mirrors are made, their cost, each room's palette (sRGB hex, 3 x 4)
     cam: () => camera.position.toArray(),
     steelRedo: (r) => { STEEL.make(r); return +STEEL.last.toFixed(1); },
-    steel: () => ({ on: STEEL.on, made: STEEL.made, ms: +STEEL.ms.toFixed(1), last: +STEEL.last.toFixed(1), max: +STEEL.max.toFixed(1), room: STEEL.room, ready: SIM.ROOMS.map((_, r) => !STEEL.want(r)), painted: STEEL.pal.map((p) => !!p) }),
+    steel: () => ({ on: STEEL.on, made: STEEL.made, ms: +STEEL.ms.toFixed(1), last: +STEEL.last.toFixed(1), max: +STEEL.max.toFixed(1), slices: STEEL.slN, sliceMax: +STEEL.slMax.toFixed(1), room: STEEL.room, ready: SIM.ROOMS.map((_, r) => !STEEL.want(r)), painted: STEEL.pal.map((p) => !!p) }),
     // 'paint': the painting alone (no parts, no inserts, no lamp light); 'parts': everything, but no lamp light or flashes
     // (so a light pool is not counted as a part); null: as played. The plain-ground detector renders both and compares.
     layers(mode) {
