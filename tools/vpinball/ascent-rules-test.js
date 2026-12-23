@@ -61,7 +61,7 @@ if (BREAK && !['div', 'capb'].includes(process.env.RULES_BREAK)) {
   // top that never holds and lets the ball out at a crawl, a dive hole that takes nothing, the suit bank's middle blade facing up
   // and two blades enough, the kickbacks with no gates
   for (const r of S.TUBES) r.gate = [[-999, -999], [-990, -999]];
-  K.WING_DY = -40; S.HOIST.holdS = 1e9; K.HOIST_OUT = 100; K.DIVE_MAX = 0; S.DROPS[29][6] = -1; S.MISSIONS[1][0].steps[0].n = 2; K.TKICK = 0;
+  K.WING_DY = -40; S.TP.crane.out[0] = -400; S.DROPS[29][5] = -1; S.DROPS[29][6] = -1; S.MISSIONS[1][0].steps[1].n = 2; S.MISSIONS[1][2].steps[1].distinct = false; K.TKICK = 0; S.SAUCERS[1].kick[1] = 0;      // (plan 2: the crane throwing the ball at the wall, two suits enough, one panel six times enough, a control room that lets nothing out)
   // (engines build, 2026-12-07) the pad's missions: Pressure check counting a gauge twice, Umbilicals' second arm with no clock,
   // Fuel the engines counting the fuel line first, the Countdown with no clock, the way up after one mission (choice 3)
   if (K.ENG_MIS) { S.MISSIONS[3][0].steps[0].distinct = false; S.MISSIONS[3][1].steps[1].clock = 1e9; S.MISSIONS[3][2].steps[0].part = 'fuel'; S.MISSIONS[3][3].clock = 1e9; }
@@ -80,7 +80,7 @@ if (BREAK && DIV) {
   // half, 40 below its mouth (a slow ball rolls in and cannot get out either way)
   K.RAMP_FRIC_G = 6000;
   { const r = S.RAMP_G; for (let i = 0; i < r.n; i++) if (r.S[i] > r.L * 0.2 && r.S[i] < r.L * 0.5) r.Y[i] = r.Y[0] + 40; }
-  K.AIRLIFT_ANG = 0; K.AIRLIFT_OUT = 320; K.SAVE_MAX = 0; K.BOOTH_CLOCK = 1e9;      // (VP28)
+  K.SAVE_MAX = 0;      // (VP28)
   // the canister's cup taking a ball 30 off its middle (its mouth is 14)
   S.SAUCERS[0].cap = 30;
   // the plunger too weak to get the ball up its tube
@@ -355,13 +355,6 @@ const chute = (k, v) => { const r = S.TUBES[k]; return at(r.X[0] - r.t0[0] * 40,
 { const w = chute(1, 600); let rode = false; run(w, 3, (q) => { if (q.rail === S.TUBES[1].id) rode = true; return rode && q.rail < 0; }); run(w, 0.3);
   const w2 = chute(1, 1900); let top = false; run(w2, 4, (q) => { if (q.rail === S.TUBES[1].id && q.z > S.TP.deck - 4) top = true; return top; });
   ok(rode && w.rail < 0 && w.fl === 0 && w.room === 1 && w.stats.necks[1] === 0 && w.vy > 0 && top, 'a slow ball up the escape chute rolls back out of its mouth onto the floor; a hard one reaches its top'); }
-{ const w = chute(0, 1900); w.g.o2 = 30; run(w, 4, (q) => q.hold >= 0); ok(w.stats.cans === 1 && w.fl === 1, 'a ball shot up the air line rides it up the left wall into the control booth, the tank\'s canister, on the gantry\'s level'); }
-{ // a ball rolling off the deck through the wing's drop gap lands on the floor in front of the wing, never in the solid under it
-  // (the model's first gap, at 148-188, dropped it onto the hoist lane's wall, which pushed it in: the robots' pockets)
-  let bad = 0, n = 0; const inWing = (q) => q.fl === 0 && q.rail < 0 && q.y - 1000 < 345 && q.y - 1000 > 220 && q.x > S.TP.wing.x0 + 4 && q.x < S.TP.wing.dx;
-  for (const x of [120, 160, 200, 240]) for (const vx of [-120, 0]) { const w = at(x, 1000 + 300, vx, 0); w.fl = 1; let inside = false, off = false;
-    run(w, 6, (q) => { if (inWing(q)) inside = true; if (q.fl === 0) off = true; return off && q.y > 1000 + 420 || q.rail >= 0; }); n++; if (inside || !(off || w.rail >= 0)) bad++; }
-  ok(bad === 0, 'a ball rolling off the deck through the wing\'s drop gap lands on the floor in front of the wing, never in the solid under it (' + bad + ' of ' + n + ' did)'); }
 if (!DIV) { const B = S.BELTS[0]; const w = at(B.x0 + 30, B.y - 16, 0, 0); run(w, 0.5); ok(w.x > B.x0 + 80, 'the treadmill carries the ball along (' + Math.round(w.x - B.x0 - 30) + ' in 0.5 s)'); }
 
 console.log('the gym: a building of two floors');
@@ -488,9 +481,9 @@ if (DIV) { // (gym-div) the kickbacks behind gates, and the vault bank
 }
 { // the dumbbells count reps: twenty hits make a set
   const w = at(300, 2400); const p = w.g.points, n = K.REPS_SET; for (let i = 0; i < n; i++) R.hitBumper(w, i % 3); ok(n === 20 && w.g.repSets === 1 && w.g.reps === 0 && w.g.points - p === n * 100 + 10000, 'twenty dumbbell hits: 10,000 and the reps start again'); }
-{ // the tank's backstroke flags and the hall's flags relight their own room's canister
-  let ok2 = 0; for (const [b, can] of [[2, 1], [3, 2]]) { const B = S.BANKS[b], T = S.DROPS[B.ids[1]], w = at(T[0] + T[5] * (b === 2 ? 50 : 90), T[1], -T[5] * 700, 0); if (b === 2) w.fl = 1; w.drops[B.ids[0]] = 0; w.drops[B.ids[2]] = 0; w.canT[can] = w.t; run(w, 0.5); if (S.canLit(w, can) && w.g.bankDone[b] === 1) ok2++; }
-  ok(ok2 === 2, 'the tank\'s backstroke flags and the hall\'s flags each relight their own canister (' + ok2 + ' of 2)'); }
+{ // the hall's flags relight their own room's canister
+  let ok2 = 0; for (const [b, can] of [[3, 2]]) { const B = S.BANKS[b], T = S.DROPS[B.ids[1]], w = at(T[0] + T[5] * (b === 2 ? 50 : 90), T[1], -T[5] * 700, 0); if (b === 2) w.fl = 1; w.drops[B.ids[0]] = 0; w.drops[B.ids[2]] = 0; w.canT[can] = w.t; run(w, 0.5); if (S.canLit(w, can) && w.g.bankDone[b] === 1) ok2++; }
+  ok(ok2 === 1, 'the hall\'s flags relight its canister'); }
 { // every room's pop bumpers kick
   // (pad-div: the pad's valves stand on the skirt, floor 1, among its walls: the ball comes at each from the first side with
   // room for it, at 500)
@@ -577,7 +570,7 @@ const passAll = (w, r, n) => { for (let k = 0; k < n; k++) { startMis(w, r, k); 
   passAll(w, 0, 1); hit(); const same = M.pick; passAll(w, 0, 3); const locked = !S.wayEarned(M) && w.g.gateAt < 0; hit(); const exam = M.pick; R.toWatch(w, true);
   ok(same === -1 && locked && exam === 3 && M.run === 3, 'a passed mission\'s target chooses nothing; three passed leave the gate shut and unlock the exam, which any of the three targets then chooses'); }
 // (VP28, 2026-12-23, the owner) ONE CHOICE A FLIP: only the first choosing target after a flipper has hit the ball can choose
-{ const T = [['vault', 'pennant'], ['buoy', 'airlock'], ['loop', 'screen'], ['gauge', 'arm'], ['bolt', 'leak'], ['dport', 'star']], bad = [];
+{ const T = [['vault', 'pennant'], ['crane', 'hose'], ['loop', 'screen'], ['gauge', 'arm'], ['bolt', 'leak'], ['dport', 'star']], bad = [];
   T.forEach(([a, b], r) => { const w = S.create({ seed: 5, stage: r > 2 ? 1 : 0 }); if (r) S.skipTo(w, r); w.phase = 'play'; w.room = r; const M = w.g.M[r], first = () => M.pick;
     R.pickMis(w, r, a); const one = first(); R.pickMis(w, r, b); const same = first(); w.spent = false; R.pickMis(w, r, b); const two = first();
     if (one < 0 || same !== one || two < 0 || two === one) bad.push('room ' + r + ': ' + [one, same, two]); });
@@ -693,102 +686,94 @@ const tankAt = (x, ly, vx, vy) => at(x, 1000 + ly, vx, vy);
 const deckAt = (x, ly, vx, vy) => { const w = tankAt(x, ly, vx, vy); w.fl = 1; return w; };
 const seen = (w, sec, f) => { const evs = []; run(w, sec, (q) => { evs.push(...q.events); q.events.length = 0; return f && f(q); }); return evs; };
 { const w = S.create({ seed: 5 }); const M = w.g.M[1]; ok(!S.hatchOpen(w) && M.run < 0 && !M.menu && S.misPassed(M) === 0, 'a new run starts with the hatch shut, no mission running and none passed'); }
-{ // the floors: a fall from the hall lands on the gantry; a ball on the playfield cannot get up onto it from below
+{ // (plan 2) the floors: a fall from the hall lands on the deck; a ball on the floor meets the deck's face and never gets up onto it
   const w = at(300, 960, 0, 200); run(w, 1, (q) => q.room === 1 && q.y > 1030);
-  const w2 = tankAt(462, 520, 0, -1600); let top = 1e9, up = false; run(w2, 1.2, (q) => { top = Math.min(top, q.y - 1000); if (q.fl === 1) up = true; });
-  ok(w.room === 1 && w.fl === 1 && !up && top > 200, 'a fall from the hall lands on the gantry (floor ' + w.fl + '); a ball thrown up the rescue channel stops under it (' + Math.round(top) + ') and never gets on'); }
-{ // (VP28) the hoist: nothing chosen, it starts nothing; a mission chosen, its top starts it, and the ball goes up into the gantry's bumpers; it holds the ball for no menu
-  const r = S.HOIST, shoot = (pick) => { const w = at(r.X[0] - r.t0[0] * 40, r.Y[0] - r.t0[1] * 40, r.t0[0] * 900, r.t0[1] * 900); w.g.M[1].pick = pick; let rode = false; run(w, 5, (q) => { if (q.rail === r.id) rode = true; return rode && q.rail < 0; }); w._r = rode; w._t = w.t; w._f = w.fl; run(w, 1); return w; };
-  const a = shoot(-1), b = shoot(2);
-  ok(a._r && a.g.M[1].run < 0 && b._r && b.g.M[1].run === 2 && b.g.M[1].tries[2] === 1 && b.stats.hoists === 1 && b._f === 1 && S.GANTRY.some((i) => b.bumpT[i] >= b._t), 'the hoist: with nothing chosen it starts nothing; it accepts the mission chosen and lets the ball out up the wing into the gantry\'s bumpers'); }
-{ // the three targets that choose: a lifebuoy, the airlock, the air line; the exam once three are passed
-  const w = tankAt(300, 400), M = w.g.M[1]; R.hitBumper(w, 3); const a = M.pick; w.spent = false; const f = S.SAUCERS.find((q) => q.kind === 'airlock'); w.x = f.x; w.y = f.y + 40; w.vy = -500; run(w, 0.3, (q) => q.hold >= 0); const b = M.pick;
-  const v = chute(0, 1900); run(v, 4, (q) => q.g.M[1].pick >= 0); const c = v.g.M[1].pick; const e = passAll(tankAt(300, 400), 1, 3); R.hitBumper(e, 4);
-  ok(a === 0 && b === 1 && c === 2 && M.run < 0 && e.g.M[1].pick === 3 && !S.hatchOpen(e), 'the tank: a lifebuoy chooses Suit check, the airlock Airlock, the air line Spacewalk repair (' + [a, b, c].join(' ') + '); three passed, a lifebuoy chooses Water rescue and the hatch is still shut'); }
-{ // the lifebuoys save a second each for Water rescue, 20 at most
-  const w = tankAt(300, 400); for (let i = 0; i < 7; i++) R.hitBumper(w, 3 + i % 3); const s = w.g.M[1].saved; for (let i = 0; i < 40; i++) R.hitBumper(w, 3); const cap = w.g.M[1].saved; startMis(w, 1, 3);
-  ok(s === 7 && cap === 20 && S.misClock(w.g.M[1], S.MISSIONS[1][3]) === K.EXAM_T_TANK + 20, 'every lifebuoy hit saves a second for Water rescue, 20 at most (' + s + ', ' + cap + ')'); }
-{ // the airlock's lift lets the ball out through the deck's round hatch at the hanging suit
-  const f = S.SAUCERS.find((q) => q.kind === 'airlock'), hook = S.STANDS.findIndex((T) => T && T[7] === 'suit'); let hit = 0, n = 20; for (let i = 0; i < n; i++) { const w = tankAt(f.x + (i % 5) - 2, f.y - 1000 + 40, 0, -400 - i * 10); run(w, 6, (q) => q.standT[hook] > 0); if (w.standT[hook] > 0) hit++; }
-  ok(hit >= n * 0.9, 'the airlock\'s lift lets the ball out at the hanging suit: it strikes it in ' + hit + ' of ' + n); }
-{ // the airlock: holds the ball, then the bubbles carry it up through the water and out onto the gantry
-  const f = S.SAUCERS.find((q) => q.kind === 'airlock'); const w = at(f.x, f.y + 40, 0, -500); run(w, 0.3, (q) => q.hold >= 0);
-  const held = w.hold === f.i; let lifted = false; run(w, K.FEED_HOLD + 0.2, (q) => { if (q.rail === S.AIRLIFT.id) lifted = true; return lifted; }); run(w, 5, (q) => q.rail < 0);
-  ok(held && lifted && w.fl === 1 && w.y < 1000 + 200, 'the airlock holds the ball, then its pipe under the floor lifts it up through the gantry\'s flap (y ' + Math.round(w.y - 1000) + ')'); }
-{ // (tank-plan, 2026-12-23) the deck: its own two flippers. A ball let go anywhere on it rolls to them and, left alone, off at the lower left gap
-  // to the floor; nowhere does it stay. A press sends both up, and a ball on either goes up the deck
-  let down = 0, n = 0, slow = 0; for (const x of [140, 200, 260, 330, 400, 450]) for (const ly of [130, 165]) { n++; const w = deckAt(x, ly, 0, 20); run(w, 12, (q) => q.fl === 0 || q.room !== 1); if (w.fl === 0) down++; slow = Math.max(slow, w.t); }
-  ok(down === n, 'a ball let go on the tank\'s deck, nobody flipping, always comes down off it (' + down + ' of ' + n + ')');
-  const DF = S.FL.map((f, i) => [f, i]).filter(([f]) => f.room === 1 && f.fl === 1); let up = 0;
-  for (const [f] of DF) { const L = f.side === 'L', tx = f.px + Math.cos(f.rest) * f.len * 0.7, ty = f.py - 1000 + Math.sin(f.rest) * f.len * 0.7; const w = deckAt(tx, ty - 22, 0, 0); let top = 1e9; run(w, 0.05); S.setKeys(w, L, !L); run(w, 0.9, (q) => { if (q.fl === 1) top = Math.min(top, q.y - 1000); }); if (top < 170) up++; }
+  let up = 0, top = 1e9; for (const x of [250, 380, 440, 490]) { const w2 = tankAt(x, 370, 0, -1600); run(w2, 1.2, (q) => { top = Math.min(top, q.y - 1000); if (q.fl === 1) up++; }); }
+  ok(w.room === 1 && w.fl === 1 && !up && top > 100, 'a fall from the hall lands on the tank\'s deck (floor ' + w.fl + '); a ball shot at the deck from the pool stops at its face (' + Math.round(top) + ')'); }
+const mouth = (r, v) => at(r.X[0] - r.t0[0] * 40, r.Y[0] - r.t0[1] * 40, r.t0[0] * v, r.t0[1] * v);
+{ // the crane: it takes a ball in at its open side, sets it in the ring on the deck, and lets it go to the left flipper; it chooses Suit up
+  let good = 0; const n = 6; let w; for (let i = 0; i < n; i++) { w = mouth(S.HOIST, 500 + 200 * i); let rode = false, near = 1e9; const F = S.FL.find((f) => f.room === 1 && f.fl === 1 && f.side === 'L');
+    run(w, 6, (q) => { if (q.rail === S.HOIST.id) rode = true; if (rode && q.rail < 0 && q.fl === 1) near = Math.min(near, Math.hypot(q.x - F.px - 30, q.y - F.py - 0)); return rode && q.rail < 0 && q.fl === 0; }); if (rode && near < 45) good++; }
+  ok(good === n && w.g.M[1].pick === 0 && w.g.M[1].run < 0 && w.stats.hoists === 1, 'the crane lifts the ball onto the deck and lets it go to the left flipper (' + good + ' of ' + n + '); it chooses Suit up and starts nothing'); }
+{ // choosing and accepting: crane, a hose, a panel; the airlock accepts, and with nothing chosen starts nothing; the exam once three are passed
+  const A = S.SAUCERS.find((q) => q.kind === 'airlock'), take = (w) => { w.x = w.px = A.x; w.y = w.py = A.y + 40; w.vx = 0; w.vy = -500; w.fl = 0; w.rail = w.hold = -1; run(w, 0.3, (q) => q.hold >= 0); return w; }, got = [];
+  const none = take(tankAt(300, 600)).g.M[1].run;
+  for (const [key, k] of [['crane', 0], ['hose', 1], ['panel', 2]]) { const w = tankAt(300, 600), M = w.g.M[1]; if (key === 'crane') R.pickMis(w, 1, key); else R.hitStand(w, key === 'hose' ? S.HOSES1[1] : S.PANELS1[4]); const p = M.pick, r0 = M.run; take(w); got.push(p === k && r0 < 0 && M.run === k); }
+  const e = passAll(tankAt(300, 600), 1, 3); e.spent = false; R.hitStand(e, S.PANELS1[0]); const x = e.g.M[1].pick; take(e);
+  ok(none < 0 && got.every(Boolean) && x === 3 && e.g.M[1].run === 3 && !S.hatchOpen(e), 'the crane chooses Suit up, a hose Dive check, a panel Repair, and the airlock accepts each (' + got.join(' ') + '); nothing chosen, it starts nothing (' + none + '); three passed, any of them chooses Rescue, and the way up is still shut'); }
+{ // the airlock: holds the ball a moment, then lets it roll out down the middle, to the left main flipper
+  const A = S.SAUCERS.find((q) => q.kind === 'airlock'); let good = 0; const xs = [];
+  for (let i = 0; i < 12; i++) { const w = at(A.x + (i % 5) - 2, A.y + 40, 0, -500 - 40 * i); w.rs = i + 1; run(w, 0.3, (q) => q.hold >= 0); const held = w.hold === A.i, t0 = w.t; run(w, 2, (q) => q.hold < 0); const h = w.t - t0; run(w, 4, (q) => q.y > 1000 + 860); xs.push(Math.round(w.x)); if (held && h > 0.3 && w.room === 1 && w.x > 175 && w.x < 290) good++; }
+  ok(good === 12, 'the airlock holds the ball, then rolls it down to the left main flipper (' + good + ' of 12, at x ' + Math.min(...xs) + ' to ' + Math.max(...xs) + ')'); }
+{ // the helmets save a second each for Rescue, 20 at most, and light the float gauge one a hit
+  const w = tankAt(300, 600); for (let i = 0; i < 7; i++) R.hitBumper(w, 3 + i % 3); const s = w.g.M[1].saved, f = w.g.float; for (let i = 0; i < 40; i++) R.hitBumper(w, 3); const cap = w.g.M[1].saved; startMis(w, 1, 3);
+  ok(s === 7 && f === 7 && cap === 20 && S.misClock(w.g.M[1], S.MISSIONS[1][3]) === K.EXAM_T_TANK + 20, 'every helmet hit saves a second for Rescue, 20 at most (' + s + ', ' + cap + '), and lights a lamp of the float gauge (' + f + ')'); }
+{ // the deck: a ball let go anywhere on it, nobody flipping, comes down off it between the flippers; each flipper sends a ball up it
+  let down = 0, n = 0, gap = 0; for (const x of [60, 110, 160, 210, 260, 330, 400, 450, 490]) for (const ly of [165, 210]) { if (S.wingFell(x, ly) || S.GANTRY.map((b) => [S.BUMPERS[b][0], S.BUMPERS[b][1] - 1000]).some(([a, b]) => Math.hypot(x - a, ly - b) < 36)) continue; const w = deckAt(x, ly, 0, 20); let at0 = null; run(w, 1 / 240); if (w.fl === 0) continue;   // (that spot is past the deck's edge, over the pool)
+    n++; run(w, 12, (q) => { if (q.fl === 0 && !at0) at0 = q.x; return q.fl === 0 || q.room !== 1; }); if (w.fl === 0) down++; if (at0 > S.TP.deckGap[0] && at0 < S.TP.deckGap[1]) gap++; }
+  ok(n > 10 && down === n && gap === n, 'a ball let go on the tank\'s deck, nobody flipping, comes down off it between the flippers (' + down + ', ' + gap + ' of ' + n + ')');
+  const DF = S.FL.filter((f) => f.room === 1 && f.fl === 1); let up = 0;
+  for (const f of DF) { const L = f.side === 'L', tx = f.px + Math.cos(f.rest) * f.len * 0.7, ty = f.py - 1000 + Math.sin(f.rest) * f.len * 0.7; const w = deckAt(tx, ty - 24, 0, 0); let top = 1e9; run(w, 0.05); S.setKeys(w, L, !L); run(w, 0.9, (q) => { if (q.fl === 1) top = Math.min(top, q.y - 1000); }); if (top < 190) up++; }
   ok(DF.length === 2 && up === 2, 'the tank\'s deck has two flippers and each sends the ball up the deck (' + up + ' of ' + DF.length + ')'); }
-{ // the air valves and the hull panels: struck on the face each counts for its own; along the wall past them, nothing; no ball stays on one
-  let on = 0, off = 0, rest = 0; [...S.VALVES1, ...S.PANELS1].forEach((id) => { const T = S.STANDS[id], w = tankAt(T[0] + T[5] * 45, T[1] - 1000 + T[6] * 45, -T[5] * 600, -T[6] * 600); run(w, 0.3); if (w.standT[id] > 0) on++;
-    const w2 = tankAt(T[0] + T[2] * (T[4] + 30) * Math.sign(-T[3] || 1) + T[5] * 12, T[1] - 1000 - Math.abs(T[3]) * (T[4] + 30) + T[6] * 0, 0, 60); run(w2, 6, (q) => q.y > 1000 + 640 || q.room !== 1); if (w2.y > 1640 || w2.room !== 1) rest++; if (w2.standT[id] > 0) off++; });
-  ok(on === 4 && rest === 4, 'the two air valves and the two hull panels: a ball at the face strikes each (' + on + ' of 4), a ball coming down the wall past one never stays on it (' + rest + ' of 4)'); }
-{ // the shut hatch turns the escape chute away, out onto the gantry; it never rides the bubble line to the hall
-  const w = chute(1, 1900); let rode = false; run(w, 4, (q) => { if (q.rail === S.RAMP_P.id) rode = true; return q.fl === 1 && q.rail < 0; });
-  ok(!rode && w.stats.necks[1] === 0 && w.stats.hatchHits >= 1 && w.room === 1 && w.fl === 1, 'the shut hatch turns the escape chute\'s ride out onto the gantry (' + w.stats.hatchHits + ') and never up the bubble line'); }
-{ // Suit check: the suit bank's three blades, then the suit on the crane's hook, in that order
-  const ids = S.BANKS.find((b) => b.key === 'suit').ids, hook = S.STANDS.findIndex((T) => T && (T[7] === 'suit' || T[7] === 'suitBody'));
-  const w = startMis(tankAt(300, 400), 1, 0); R.hitStand(w, hook); const first = w.g.M[1].step; R.hitDrop(w, ids[0]); R.hitDrop(w, ids[1]); w.t += 1; R.hitStand(w, hook); const two = w.g.M[1].passed[0];
-  R.hitDrop(w, ids[2]); const step = w.g.M[1].step; const o2 = w.g.o2 - 20; w.g.o2 = o2; const p0 = w.g.points; w.t += 1; R.hitStand(w, hook);
-  ok(first === 0 && two < 0 && step === 1 && w.g.M[1].passed[0] >= 0 && K.MIS_PTS[0] === 25000 && w.g.points - p0 >= 25000 && Math.abs(w.g.o2 - (o2 + K.MIS_O2[0])) < 0.01,
-    'Suit check: the suit bank\'s three blades, then the hanging suit, pass it, +25,000 and +' + K.MIS_O2[0] + ' s; two blades do not, nor the hanging suit first'); }
-{ // the suit bank stands at the wing's face: a ball from below knocks a blade down; the bank done arms both kickbacks again
-  const ids = S.BANKS.find((b) => b.key === 'suit').ids, T = S.DROPS[ids[1]], w = tankAt(T[0] + T[5] * 60, T[1] - 1000 + T[6] * 60, -T[5] * 700, -T[6] * 700); w.g.tkick = [0, 0]; run(w, 0.3);
-  const one = w.drops[ids[1]] === 0; R.hitDrop(w, ids[0]); R.hitDrop(w, ids[2]);
-  ok(one && w.g.tkick[0] === 1 && w.g.tkick[1] === 1, 'a ball from below knocks a suit blade down; the whole bank down arms both kickbacks'); }
+{ // the hoses, the dive lights, the panels: struck on the face each counts
+  const T0 = (id) => S.STANDS[id], hit = (id) => { const T = T0(id), j = S.PANELS1.indexOf(id), o = j === 0 || j === 3 ? T[4] * 0.8 * Math.sign(T[2]) * (j ? 1 : -1) : 0, w = tankAt(T[0] + T[2] * o + T[5] * 40, T[1] - 1000 + T[3] * o + T[6] * 40, -T[5] * 600, -T[6] * 600); run(w, 0.3); return w.standT[id] > 0; };
+  const h = S.HOSES1.filter(hit).length, l = S.LIGHTS1.filter(hit).length, p = S.PANELS1.filter(hit).length;
+  ok(h === 3 && l >= 1 && p === 6, 'a ball at its face strikes each hose (' + h + ' of 3), the dive lights (' + l + ' faces) and each solar panel (' + p + ' of 6)'); }
+{ // real shots, off a ball held on each flipper: every part of the room is reached by some flip (tank-shots.js has the windows)
+  const T = require('./tank-shots.js'), seen0 = {}; S.FL.forEach((f, k) => { if (f.room !== 1) return; for (const d of f.fl ? [0, 1] : [0]) for (const o of T.shots(k, d)) for (const n of o.seq) seen0[n] = (seen0[n] || 0) + 1; });
+  const want = ['airlock', 'crane', 'ramp', 'RAMPTOP', 'light', 'control', 'lane', 'helmet0', 'helmet1', 'helmet2', 'hose0', 'hose1', 'hose2', 'panel0', 'panel1', 'panel2', 'panel3', 'panel4', 'panel5', 'suit0', 'suit1', 'suit2', 'bottle0', 'bottle1', 'bottle2'], thin = want.filter((n) => !(seen0[n] >= 5));
+  ok(!thin.length, 'every part of the tank is reached off a flipper in 10 ms of flips or more (' + (thin.map((n) => n + ' ' + (seen0[n] || 0) * 2).join(', ') || 'all ' + want.length) + ')'); }
+{ // the way up shut: a hard ball meets its top and rolls back down onto the floor, never onto the deck or the hall
+  const w = mouth(S.TUBES[1], 1900); let rode = false, deck = false; run(w, 5, (q) => { if (q.rail === S.RAMP_P.id) rode = true; if (q.fl === 1) deck = true; return q.stats.hatchHits > 0 && q.rail < 0; });
+  ok(!rode && !deck && w.stats.necks[1] === 0 && w.stats.hatchHits >= 1 && w.room === 1 && w.fl === 0 && w.rail < 0 && w.vy > 0, 'the way up, shut, turns the ball back down its ramp onto the floor (' + [w.stats.hatchHits, w.fl, w.room].join(' ') + ')'); }
+const suitIds = S.BANKS.find((b) => b.key === 'suit').ids;
+{ // Suit up: the crane, the three suits, the three lanes, the control room, in that order; the suits stay down till it is reported
+  const w = startMis(tankAt(300, 600), 1, 0), M = w.g.M[1]; R.hitDrop(w, suitIds[0]); const first = M.step; w.drops[suitIds[0]] = 1; R.mis(w, 1, 'crane'); R.hitDrop(w, suitIds[0]); R.hitDrop(w, suitIds[1]); const two = M.step; R.hitDrop(w, suitIds[2]); const three = M.step;
+  const t = S.clone(w); t.x = 300; t.y = 1600; t.fl = 0; let rose = false; for (let i = 0; i < HZ * 2; i++) { S.stepOnce(t); t.x = 300; t.y = 1600; t.vx = t.vy = 0; if (suitIds.some((k) => t.drops[k])) rose = true; }
+  for (let i = 0; i < 3; i++) R.passLane(w, i, 1); const lanes = M.step, p0 = w.g.points; w.g.o2 -= 20; const o2 = w.g.o2; R.mis(w, 1, 'control');
+  ok(first === 0 && two === 1 && three === 2 && !rose && lanes === 3 && M.passed[0] >= 0 && w.g.points - p0 >= 25000 && Math.abs(w.g.o2 - Math.min(K.O2_MAX, o2 + K.MIS_O2[0])) < 0.01, 'Suit up: the crane, the three suits, the three lanes, then the control room pass it (' + [first, two, three, lanes].join(' ') + '), the suits lying flat till then'); }
+{ // the suits: a ball from the deck lays one flat, one on the floor below cannot; the three down arm both kickbacks; they stand again once the ball is off the deck
+  const T = S.DROPS[suitIds[1]], go = (f) => { const w = f(T[0] + T[5] * 50, T[1] - 1000 + T[6] * 50, -T[5] * 700, -T[6] * 700); w.g.tkick = [0, 0]; run(w, 0.3); return w; }, w = go(deckAt), w2 = go(tankAt); const one = w.drops[suitIds[1]] === 0;
+  R.hitDrop(w, suitIds[0]); R.hitDrop(w, suitIds[2]); const arm = w.g.tkick.join(''); w.fl = 0; for (let i = 0; i < HZ; i++) { w.x = 300; w.y = 1600; w.vx = w.vy = 0; S.stepOnce(w); }
+  ok(one && w2.drops[suitIds[1]] === 1 && arm === '11' && suitIds.every((k) => w.drops[k]), 'a ball on the deck lays a suit flat, one on the floor below never; the three down arm both kickbacks (' + arm + '), and they stand again once the ball is off the deck'); }
+{ // the control room: suits down, a ball shot at it is held and let out down the deck
+  const s = S.SAUCERS[1]; let good = 0; for (let i = 0; i < 8; i++) { const w = deckAt(s.x + (i % 5) - 2, s.y - 1000 + 60, 0, -500 - 60 * i); for (const k of suitIds) w.drops[k] = 0; run(w, 0.4, (q) => q.hold >= 0); const held = w.hold === s.i; run(w, 6, (q) => q.hold < 0 && q.y > 1000 + 190); if (held && w.y > 1190 && w.fl === 1) good++; }
+  ok(good === 8, 'the control room takes a ball shot over the fallen suits and lets it out down the deck (' + good + ' of 8)'); }
 { // (pool-div) the tank's kickbacks, behind their gates: both ready as a game starts (and as a ball comes up into the tank); a
   // ready one fires once and is used up; one not ready lets the outlane take the ball under the apron and down to the gym
   const Q = S.KICKS.find((q) => q.room === 1 && q.side === 0), fresh = S.create({ seed: 5 }).g.tkick.join('');
   const w = at(Q.x, Q.y - 30, 0, 300); w.g.tkick = [1, 1]; run(w, 0.4, (q) => q.vy < -300); const kicked = w.vy < -300 && w.g.tkick[0] === 0 && w.room === 1;
   const w2 = at(Q.x, Q.y - 30, 0, 300); w2.g.tkick = [0, 1]; run(w2, 1.5, (q) => q.room === 0);
   ok(fresh === '11' && kicked && w2.room === 0 && w2.stats.tkOuts === 1, 'the tank\'s kickbacks: both ready at the start; a ready one throws the ball back up and is used; one not ready lets the outlane drop the ball to the gym (' + [fresh, kicked, w2.room, w2.stats.tkOuts].join(' ') + ')'); }
-{ // a step counts only its own part, only in order: Spacewalk repair
-  const w = startMis(tankAt(300, 400), 1, 2); const b0 = w.g.balls, N = S.MISSIONS[1][2].steps[0].n;
-  R.mis(w, 1, 'panels', 1, 0); R.hitDrop(w, 6); const early = w.g.M[1].step;
-  for (let i = 0; i < N - 1; i++) R.hitBumper(w, S.GANTRY[i % 3]); const four = w.g.M[1].step; R.hitBumper(w, S.GANTRY[0]);
-  R.hitDrop(w, 7); const oneT = w.g.M[1].step; R.hitDrop(w, 8); const after = w.g.M[1].step;
-  R.mis(w, 1, 'panels', 1, 0); R.mis(w, 1, 'panels', 1, 0); const same = w.g.M[1].passed[2] < 0; R.mis(w, 1, 'panels', 1, 1);
-  ok(early === 0 && four === 0 && oneT === 1 && after === 2 && same && w.g.M[1].passed[2] >= 0 && w.g.balls === b0 + 1,
-    'Spacewalk repair: a panel and a tool before the drums count nothing; ' + N + ' drum hits, two tools off the rack, then both hull panels (one struck twice is not two) pass it; a grade 3 gives a ball'); }
-{ // the tool rack stands on the deck facing its flippers: a ball up there knocks a tool down; one on the playfield cannot reach it
-  const T = S.DROPS[7], go = (f) => { const w = f(T[0] + T[5] * 50, T[1] - 1000 + T[6] * 50, -T[5] * 700, -T[6] * 700); run(w, 0.4); return w; }, w = go(deckAt), w2 = go(tankAt);
-  ok(w.drops[7] === 0 && w2.drops[7] === 1, 'the tool rack is on the deck: a ball up there knocks a tool down, one on the playfield below never touches it'); }
-{ // Airlock: the airlock, both air valves, then the air line's booth within BOOTH_CLOCK; missed, back a step
-  const go = (sec) => { const w = startMis(tankAt(300, 400), 1, 1); R.mis(w, 1, 'airlock'); R.mis(w, 1, 'valves', 1, 0); R.mis(w, 1, 'valves', 1, 0); w._one = w.g.M[1].step; R.mis(w, 1, 'valves', 1, 1); for (let i = 0; i < HZ * sec; i++) { S.stepOnce(w); w.x = 300; w.y = 1400; w.vx = w.vy = 0; } return w; };
-  const a = go(K.BOOTH_CLOCK - 0.2), b = go(K.BOOTH_CLOCK + 0.2); const s1 = a.g.M[1].step; R.mis(a, 1, 'booth'); R.mis(b, 1, 'booth');
-  ok(a._one === 1 && s1 === 2 && a.g.M[1].passed[1] >= 0 && a.g.post && b.g.M[1].step < 2 && b.g.M[1].passed[1] < 0, 'Airlock: the airlock, both air valves (one twice is not two), then the control booth within ' + K.BOOTH_CLOCK + ' s passes it (the centre post comes up); too slow, it is back to step ' + (b.g.M[1].step + 1)); }
-{ // two passed open the hatch, a moment later; one does not
-  const w = tankAt(300, 400); const hold = (sec) => { for (let i = 0; i < Math.round(HZ * sec); i++) { S.stepOnce(w); w.x = 300; w.y = 1400; w.vx = w.vy = 0; } };
-  passAll(w, 1, 3); hold(2); const one = S.hatchOpen(w); w.g.M[1].passed[3] = w.t; const early = !S.wayEarned(w.g.M[1]) || S.hatchOpen(w); R.openWay(w, 1, false); hold(K.DRILL_TRAVEL + K.GATE_DROP + 0.05);
-  ok(!one && !early && S.hatchOpen(w) && w.notes.some((n) => n.text.startsWith('Hatch open')), 'three missions passed leave the hatch shut; with the fourth it opens');
-  { const r = S.TUBES[1]; w.x = r.X[0] - r.t0[0] * 40; w.y = r.Y[0] - r.t0[1] * 40; w.px = w.x; w.py = w.y; w.vx = r.t0[0] * 1900; w.vy = r.t0[1] * 1900; } run(w, 6, (q) => q.room === 2 && q.rail < 0);
-  ok(w.room === 2 && w.stats.necks[1] === 1, 'and then the escape chute takes the ball up into the hall'); }
-{ // the exam: its last part is the way up, open at once for it; out of time it shuts again; made, it passes on the way up
-  const w = startMis(tankAt(300, 400), 1, 3); R.mis(w, 1, 'airlock'); for (const i of [3, 4, 4, 5]) R.hitBumper(w, i); const st2 = w.g.M[1].step; R.mis(w, 1, 'hoist');
-  const open = w.g.hatchAt >= 0 && w.g.hatchAt <= w.t; w.t += K.EXAM_T_TANK + 40; R.stepMis(w);
-  const w5 = startMis(tankAt(300, 400), 1, 3); w5.t += K.EXAM_T_TANK + 0.1; R.stepMis(w5);
-  const w2 = startMis(tankAt(300, 400), 1, 3); for (const p of ['airlock', 'buoys', 'buoys', 'buoys', 'hoist']) R.mis(w2, 1, p, 1, p === 'buoys' ? w2.g.M[1].cnt : 0);
-  { const r = S.TUBES[1]; w2.x = r.X[0] - r.t0[0] * 40; w2.y = r.Y[0] - r.t0[1] * 40; w2.px = w2.x; w2.py = w2.y; w2.vx = r.t0[0] * 1900; w2.vy = r.t0[1] * 1900; } run(w2, 6, (q) => q.room === 2 && q.rail < 0);
-  // (junction-organic, 2026-12-11: until then the way up shut again here; the owner, 12-10: "the path, once opened stays open")
-  ok(st2 === 2 && open && w.g.M[1].run === 3 && S.hatchOpen(w) && w.g.M[1].passed[3] < 0 && w5.g.M[1].run < 0 && !S.hatchOpen(w5), 'Water rescue: the airlock, three different lifebuoys, the hoist open the way up at once, and it waits for the ride; out of time before that (' + K.EXAM_T_TANK + ' s) the exam fails, the way up shut');
-  ok(w2.room === 2 && w2.g.M[1].passed[3] >= 0 && Math.abs(w2.g.o2 - K.O2_MAX) < 1, 'made in time, the ride up the escape chute passes it on the way into the hall, a full tank'); }
+{ // Dive check: the three hoses, each once; the lights twice (their two faces struck in one pass are one hit); the crane; six bottle hits
+  const w = startMis(tankAt(300, 600), 1, 1), M = w.g.M[1]; R.hitStand(w, S.LIGHTS1[0]); const early = M.step; for (const k of [0, 0, 1]) { R.hitStand(w, S.HOSES1[k]); } const same = M.step; R.hitStand(w, S.HOSES1[2]); const h = M.step;
+  w.t += 1; R.hitStand(w, S.LIGHTS1[0]); R.hitStand(w, S.LIGHTS1[1]); const l1 = M.step; w.t += 1; R.hitStand(w, S.LIGHTS1[1]); const l2 = M.step; R.mis(w, 1, 'crane'); for (let i = 0; i < 5; i++) R.hitBumper(w, S.GANTRY[i % 3]); const five = M.passed[1]; R.hitBumper(w, S.GANTRY[0]);
+  ok(early === 0 && same === 0 && h === 1 && l1 === 1 && l2 === 2 && five < 0 && M.passed[1] >= 0 && w.g.post, 'Dive check: the three hoses, the dive lights twice, the crane, six bottle hits pass it (' + [early, same, h, l1, l2].join(' ') + '); the centre post comes up'); }
+{ // Repair: eight helmets, the six panels each once, the airlock
+  const w = startMis(tankAt(300, 600), 1, 2), M = w.g.M[1], b0 = w.g.balls; R.hitStand(w, S.PANELS1[0]); for (let i = 0; i < 7; i++) R.hitBumper(w, 3 + i % 3); const seven = M.step; R.hitBumper(w, 3); const eight = M.step; for (const k of [0, 0, 1, 2, 3, 4]) R.hitStand(w, S.PANELS1[k]); const five = M.step; R.hitStand(w, S.PANELS1[5]); const six = M.step; R.mis(w, 1, 'airlock');
+  ok(seven === 0 && eight === 1 && five === 1 && six === 2 && M.passed[2] >= 0 && w.g.balls === b0 + 1, 'Repair: eight helmet hits, the six solar panels (one struck twice is not two), then the airlock pass it (' + [seven, eight, five, six].join(' ') + '); a grade 3 gives a ball'); }
+{ // three passed leave the way up shut; Rescue passed opens it, and it takes the ball up into the hall; out of time, the exam fails
+  const still = (w, sec) => { for (let i = 0; i < Math.round(HZ * sec); i++) { S.stepOnce(w); w.x = 300; w.y = 1600; w.vx = w.vy = 0; w.fl = 0; } };
+  const w = passAll(tankAt(300, 600), 1, 3); still(w, 2); const shut = S.hatchOpen(w); startMis(w, 1, 3); for (const p of ['helmet', 'airlock', 'crane']) R.mis(w, 1, p); const three = S.hatchOpen(w), flat0 = (S.stepOnce(w), suitIds.every((k) => !w.drops[k])); R.mis(w, 1, 'control'); still(w, K.DRILL_TRAVEL + K.GATE_DROP + 0.1); const open = S.hatchOpen(w);
+  const v = startMis(tankAt(300, 600), 1, 3); v.t += K.EXAM_T_TANK + 0.1; R.stepMis(v);
+  const r = S.TUBES[1]; w.x = r.X[0] - r.t0[0] * 40; w.y = r.Y[0] - r.t0[1] * 40; w.px = w.x; w.py = w.y; w.fl = 0; w.vx = r.t0[0] * 1900; w.vy = r.t0[1] * 1900; run(w, 6, (q) => q.room === 2 && q.rail < 0);
+  ok(!shut && !three && flat0 && open && v.g.M[1].run < 0 && !S.hatchOpen(v), 'Rescue: a helmet, the airlock, the crane, the control room (its suits lie flat for it) open the way up; three missions passed, or Rescue unfinished, do not; out of time (' + K.EXAM_T_TANK + ' s) it fails');
+  ok(w.room === 2 && w.stats.necks[1] === 1, 'and then the way up takes the ball up into the hall'); }
 { // the ball lost ends the mission running; a fall from the hall keeps what was passed; a new run starts clean
-  const w = startMis(tankAt(300, 400), 1, 0); R.loseBall(w, 'drain'); const lost = w.g.M[1].run;
-  const w3 = at(300, 960, 0, 200); startMis(w3, 1, 0); for (const id of S.BANKS.find((b) => b.key === 'suit').ids) R.hitDrop(w3, id); R.mis(w3, 1, 'hook'); run(w3, 1.5, (q) => q.room === 1 && q.y > 1030);
+  const w = startMis(tankAt(300, 600), 1, 0); R.loseBall(w, 'drain'); const lost = w.g.M[1].run; const w3 = at(300, 960, 0, 200); passMis(w3, 1, 0); run(w3, 1.5, (q) => q.room === 1 && q.y > 1030);
   ok(lost < 0 && w3.room === 1 && w3.stats.falls === 1 && w3.g.M[1].passed[0] >= 0 && S.misPassed(S.create({ seed: 5 }).g.M[1]) === 0, 'a ball lost ends the mission running; a fall from the hall keeps the missions passed; a new run starts with none'); }
-{ // the rescue station: three lifebuoys in the right channel; a ball from below finds each
+{ // the helmets stand on the pool, right of the station; each kicks a ball from below
   let k = 0; for (let i = 3; i < 6; i++) { const [x, y, r] = S.BUMPERS[i], w = at(x, y + r + 40, 0, -500); run(w, 0.5); if (w.bumpT[i] > 0) k++; }
-  const B3 = S.BUMPERS.slice(3, 6);
-  ok(k === 3 && B3.every((b) => b[0] > 392 && b[0] < 530 && b[1] > 1000 + 216), 'the rescue station\'s three lifebuoys stand on the right, under the gantry; all three kick a ball from below (' + k + ' of 3)'); }
+  ok(k === 3, 'all three helmets kick a ball from below (' + k + ' of 3)'); }
+{ // nobody playing, a ball set down anywhere on the pool or the floor comes down past the station, the helmets, the hoses and the lights
+  let bad = 0, n = 0; const where = []; for (let x = 40; x <= 560; x += 13) for (const ly of [360, 505, 610]) { const near = (a, b, d) => Math.hypot(x - a, ly - b) < d; if (S.BUMPERS.slice(3, 6).some((b) => near(b[0], b[1] - 1000, 40)) || (ly === 360 && (x < 130 || x > 490 || S.wingFell(x, ly - 24) === false)) || (ly === 505 && (x < 130 || x > 470 || Math.abs(x - 270) < 45)) || (ly === 610 && x > 540)) continue; n++; const w = tankAt(x, ly, (x % 7) * 12 - 36, 0); if (!run(w, 9, (q) => q.y > 1000 + 700 || q.room !== 1 || q.fl === 1)) { bad++; where.push(x + ',' + ly); } }
+  ok(n > 60 && !bad, 'nobody playing, no ball stays behind the station, among the helmets or on the side parts (' + bad + ' of ' + n + (bad ? ': ' + where.join(' ') : '') + ')'); }
 { // the story line follows the mission
-  const w = tankAt(300, 400); const a = S.beatText(w); R.pickMis(w, 1, 'airlock'); const b = S.beatText(w); R.acceptMis(w, 1); const c = S.beatText(w);
+  const w = tankAt(300, 600); const a = S.beatText(w); R.pickMis(w, 1, 'hose'); const b = S.beatText(w); R.acceptMis(w, 1); const c = S.beatText(w);
   w.g.hatchAt = 0; w.g.M[1].run = -1; const d = S.beatText(w);
-  ok(a === 'Choose: lifebuoy, airlock or air line' && b === 'Accept Airlock: the hoist' && c === 'The airlock' && d === 'Up the escape chute', 'the story line: "' + [a, b, c, d].join('", "') + '"'); }
+  ok(a === 'Choose: crane, hoses or solar panels' && b === 'Accept Dive check: the airlock' && c.startsWith('Connect the three hoses') && d === 'The way up: the red ramp', 'the story line: "' + [a, b, c, d].join('", "') + '"'); }
 { // the rank: grades add up, ten a rank
-  const w = tankAt(300, 400); w.g.rankPts = 9; startMis(w, 1, 0); for (const id of S.BANKS.find((b) => b.key === 'suit').ids) R.hitDrop(w, id); R.mis(w, 1, 'hook');
+  const w = tankAt(300, 600); w.g.rankPts = 9; passMis(w, 1, 0);
   ok(w.g.rankPts === 10 && w.notes.some((n) => n.text === 'Promoted: ' + S.RANKS[1]), 'passed missions add their grades to the rank: ten make ' + S.RANKS[1]); }
 
 console.log('the centrifuge');

@@ -78,7 +78,7 @@ SIM.stepOnce = (w) => {
     lastIn[key] = w.t;
   });
 };
-const map = B.shotMap(), aim = B.aimTable(map); aim.drill = B.drillMap(); aim.drillT = B.drillMapT(false); aim.drillH = B.drillMapH('closed');
+const map = B.shotMap(), aim = B.aimTable(map); aim.drill = B.drillMap(); aim.drillH = B.drillMapH('closed');
 aim.drillR = { 3: B.drillMapR(3), 4: B.drillMapR(4), 5: B.drillMapR(5) };
 aim.eng = { shut: B.engMap(), pumped: B.engMap({ pumped: true }), open: B.engMap({ open: true }), openP: B.engMap({ open: true, pumped: true }) };
 for (const k in hits) delete hits[k];

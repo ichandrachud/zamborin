@@ -711,7 +711,7 @@ export const DPH = {
   // under the house and the outlane)
   landing: { pts: [[516, 976], [530, 962], [552, 960], [572, 970], [578, 990], [570, 1008], [546, 1013], [522, 1008], [512, 992]], h: 38.5 },
   hatch: { x: 544, y: 988, r: 16, R: 20 },
-  lamps: [[507, 1066], [507, 1092], [507, 1118]],     // the mission lamps (render3d's TANK_HATCH lamps), left of the channel
+  lamps: [[506, 1050], [506, 1076], [506, 1102]],     // the mission lamps (render3d's TANK_HATCH lamps), on their plate left of the channel (tank.js)
   arrive: { x: 500, y: 692, r: 14.5 },
 };
 function diamond(g, w, h) {
@@ -1788,3 +1788,6 @@ export function buildCapsuleStation(scene, SIM, HOLD) {
   if (!HB) for (const [x, ly] of [[250, 1004], [350, 1004], [420, 1020], [480, 1012]]) put(new T.CylinderGeometry(3.2, 3.2, 2.4, 6), steel, x, ly, 1.2);
   return { cut, group: G };
 }
+
+// (for tank.js: the joins' own kit)
+export const KIT = { T, WX, WZ, D2R, col, mats, slab, lathe, closedCurve, openCurve, tubeGeo };

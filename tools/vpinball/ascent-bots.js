@@ -221,48 +221,6 @@ function printDrillMap(dm) {
       console.log('  ' + name.padEnd(20) + ('total ' + tot + ' ms').padEnd(15) + ('widest ' + wid).padEnd(12) + ws.filter((x) => x[1] - x[0] >= 4).map((x) => x[0] + '-' + x[1]).join(' ')); }
   }
 }
-// ---------- the tank's drill map: the hatch shut, the vents held on, 2 ms steps ----------
-// For each flip from each tank cradle: which backstroke flags go down (6-8), how many hits on the suit's boots, the
-// rides up each bubble column, whether it bangs the hatch, whether it falls to the gym, all before the ball is back down.
-function drillOutcomeT(w0, side, flipAt, hold) {
-  const w = SIM.clone(w0), y0 = SIM.ROOMS[1].y0; hold = hold || 250;
-  SIM.setKeys(w, false, false); w.events.length = 0;
-  const r = { drops: [], suit: 0, rides: [0, 0], hatch: 0, fall: 0, lanes: 0, can: 0, bumps: 0, buoys: [0, 0, 0], capsule: 0 }; let up = false;
-  for (let i = 0; i < HZ * 3; i++) {
-    const tms = i * 1000 / HZ, on = tms >= flipAt && tms < flipAt + hold;
-    SIM.setKeys(w, on && side === 'L', on && side === 'R'); SIM.stepOnce(w);
-    for (let k = 3; k < 6; k++) if (w.bumpT[k] === w.t) r.buoys[k - 3] = 1;
-    for (const e of w.events) { if (e === 'S:suit') r.suit++; else if (e === 'bump') r.bumps++; else if (e === 'S:hatch') r.capsule++; else if (e === 'S:ride0') r.rides[0]++; else if (e === 'S:ride1') r.rides[1]++; else if (e === 'S:hatchHit') r.hatch = 1; else if (e === 'S:lanes') r.lanes++; else if (e === 'S:can') r.can = 1; }
-    w.events.length = 0;
-    if (w.phase !== 'play') break;
-    if (w.room !== 1) { if (w.room === 0) r.fall = 1; break; }
-    if (w.hold >= 0) break;
-    if (w.y < y0 + 760) up = true;
-    if (up && w.rail < 0 && w.y > y0 + 840 && tms > flipAt + hold) break;
-  }
-  for (let k = 6; k < 9; k++) if (!w.drops[k]) r.drops.push(k);
-  return r;
-}
-function drillMapT(vents) {
-  const out = {}, save = K.VENT_FORCE; K.VENT_FORCE = vents == null ? true : vents;
-  for (const side of ['L', 'R']) {
-    const w = cradled(1, side, 'closed'), rows = [];
-    for (let tf = DSWEEP[0]; tf <= DSWEEP[1]; tf += DSTEP) rows.push(Object.assign({ tf }, drillOutcomeT(w, side, tf)));
-    out[side] = rows;
-  }
-  K.VENT_FORCE = save;
-  return out;
-}
-function printDrillMapT(dm) {
-  console.log('\nDRILL MAP, the tank with its hatch shut, the vents held on  (2 ms steps)');
-  const lines = [['backstroke 6 (top)', (r) => r.drops.includes(6)], ['backstroke 7', (r) => r.drops.includes(7)], ['backstroke 8', (r) => r.drops.includes(8)], ['backstroke, any', (r) => r.drops.length > 0],
-    ['suit', (r) => r.suit > 0], ['capsule hatch', (r) => r.capsule > 0], ['lifebuoy 1', (r) => r.buoys[0]], ['lifebuoy 2', (r) => r.buoys[1]], ['lifebuoy 3', (r) => r.buoys[2]], ['lifebuoys 3+ hits', (r) => r.bumps >= 3], ['ride, left column', (r) => r.rides[0] > 0], ['ride, right column', (r) => r.rides[1] > 0], ['the hatch', (r) => r.hatch], ['canister', (r) => r.can], ['lanes', (r) => r.lanes], ['fall', (r) => r.fall]];
-  for (const side of ['L', 'R']) {
-    console.log('\ntank ' + side);
-    for (const [name, f] of lines) { const ws = windowsOf(dm[side], f); if (!ws.length) continue; const tot = ws.reduce((a, b) => a + b[1] - b[0], 0), wid = Math.max(...ws.map((x) => x[1] - x[0]));
-      console.log('  ' + name.padEnd(20) + ('total ' + tot + ' ms').padEnd(15) + ('widest ' + wid).padEnd(12) + ws.filter((x) => x[1] - x[0] >= 4).map((x) => x[0] + '-' + x[1]).join(' ')); }
-  }
-}
 // THE HALL, the same way (2026-11-28, before its treatment): what each flip delay reaches in the simulator hall, the
 // loading ramp still open. Screens by id (2-5), beacon hits, the simulator scoop, the flag bank, the loading ramp.
 function drillOutcomeH(w0, side, flipAt, hold) {
@@ -307,26 +265,6 @@ function printDrillMapH(dm) {
       console.log('  ' + name.padEnd(20) + ('total ' + tot + ' ms').padEnd(15) + ('widest ' + wid).padEnd(12) + ws.filter((x) => x[1] - x[0] >= 4).map((x) => x[0] + '-' + x[1]).join(' ')); }
   }
 }
-// The tank's drills, the same way (from the map with the vents still: a flip that needs a burst is the neck shot's job):
-// a suit hit is 1/SUIT_HITS of the suit, an unlit lifebuoy a third of the lifebuoys, a capsule hit 1/EGRESS_HITS of egress.
-function drillPickT(dm, side, w) {
-  const g = w.g, rows = dm[side];
-  const val = rows.map((r) => {
-    let v = 0;
-    if (g.drillT[0] < 0) v += Math.min(r.suit, K.SUIT_HITS - g.suitHits) / K.SUIT_HITS;
-    if (g.drillT[1] < 0) v += [0, 1, 2].filter((k) => r.buoys[k] && !g.buoys[k]).length / 3;
-    if (g.drillT[2] < 0) v += Math.min(r.capsule, K.EGRESS_HITS - g.egress) / K.EGRESS_HITS;
-    if (r.fall) v -= 0.25;
-    return v;
-  });
-  let best = null;
-  for (let i = 0; i < rows.length; i++) {
-    let s2 = 0, n = 0;
-    for (let j = 0; j < rows.length; j++) { const d = (rows[j].tf - rows[i].tf) / AIM_S; if (Math.abs(d) > 3) continue; const k = Math.exp(-0.5 * d * d); s2 += k * val[j]; n += k; }
-    const e = s2 / n; if (!best || e > best.e) best = { tf: rows[i].tf, e };
-  }
-  return best;
-}
 // The hall's drills, the same way: a screen still dark is a quarter of the systems check, a beacon still dark a third
 // of the beacons, a run in the simulator 1/SIM_RUNS of it; a flip that falls to the tank costs a quarter.
 function drillPickH(dm, side, w) {
@@ -356,10 +294,10 @@ function misOutcome(w0, side, flipAt) {
     const tms = i * 1000 / HZ, on = tms >= flipAt && tms < flipAt + 250;
     SIM.setKeys(w, on && side === 'L', on && side === 'R'); SIM.stepOnce(w);
     for (const e of w.events) if (e.startsWith('S:')) r.add(e.slice(2));
-    SIM.BUMPERS.forEach((b, k) => { if (w.bumpT[k] === w.t && b[3] === room) r.add(SIM.GANTRY.includes(k) ? 'gantry' : room === 1 ? 'buoy' + (k - 3) : 'beacon'); });
+    SIM.BUMPERS.forEach((b, k) => { if (w.bumpT[k] === w.t && b[3] === room) r.add(SIM.GANTRY.includes(k) ? 'bottle' : room === 1 ? 'helmet' : 'beacon'); });
     w.events.length = 0;
-    // (the tank as a building, 2026-12-01: the hoist is the start shot; the airlock's ride up through the water reaches the
-    // gantry too, and the parts on it)
+    // (the tank, plan 2, 2026-12-24: the crane is the only way onto the deck, where the deck's own robot, deckKeys, plays
+    // the suits, the lanes, the control room and the bottles)
     if (w.rail === SIM.HOIST.id) { r.add('hoistRide'); break; }
     // (the fuel tanks as a building, 2026-12-02: the pump is the start shot; the feed line rides to the deck before the
     // separation is armed; the drain valve sends the ball back to the right flipper)
@@ -380,8 +318,7 @@ function misOutcome(w0, side, flipAt) {
     if (room === 2) for (const id of SIM.BANKS.find((b) => b.key === 'warn').ids) if (w0.drops[id] && !w.drops[id]) r.add('warn');
     if (room === 5) for (const e of w.events) if (e === 'S:dramp') r.add('dport');
     if (SIM.SUITB && room === 1) for (let k = 0; k < 3; k++) if (w0.drops[28 + k] && !w.drops[28 + k]) r.add('suitT' + k);      // (pool-div: the suit bank)
-    if (SIM.VALVES1 && room === 1) { SIM.VALVES1.forEach((id, k) => { if (w.standT[id] === w.t) r.add('airvalve' + k); }); SIM.PANELS1.forEach((id, k) => { if (w.standT[id] === w.t) r.add('panel' + k); }); }      // (tank-plan)
-    if (w.rail === SIM.AIRLIFT.id) { r.add('airlift'); break; }
+    if (room === 1) { SIM.HOSES1.forEach((id, k) => { if (w.standT[id] === w.t) r.add('hose' + k); }); SIM.PANELS1.forEach((id, k) => { if (w.standT[id] === w.t) r.add('panel' + k); }); if (SIM.LIGHTS1.some((id) => w.standT[id] === w.t)) r.add('light'); }
     if (w.rail === SIM.LOOP.id && w.rs_ > SIM.LOOP.L * 0.6) { r.add('loopRide'); break; }
     // (the hall as a building, 2026-12-01: the simulator is a ramp into the capsule, which holds the ball on the ramp)
     if (w.rail === SIM.SIMR.id && w.simHold >= 0) { r.add('scoop'); break; }
@@ -408,13 +345,13 @@ function misValue(room, w, r) {
   // shot that accepts it)
   if (!st && M.two) {
     const any = (n, m) => Array.from({ length: m }, (_, k) => n + k).some((q) => r.has(q));
-    const hit = room === 0 ? [r.has('vault'), r.has('climb'), r.has('pennants')] : room === 1 ? [any('buoy', 3), r.has('airlock'), r.has('ride0')]
+    const hit = room === 0 ? [r.has('vault'), r.has('climb'), r.has('pennants')] : room === 1 ? [ride, any('hose', 3), any('panel', 6)]
       : room === 2 ? [r.has('loop') || r.has('loopRide'), r.has('screens'), r.has('warn')] : room === 4 ? [r.has('bolt'), any('gauge', 3), any('leak', 3)] : [r.has('dport') || r.has('dockRide'), r.has('fan'), any('star', 3)];
     const want = PICK == null || M.passed[PICK] >= 0 ? [0, 1, 2].find((k) => SIM.picks(M, k) >= 0) : PICK;
-    const take = room === 2 ? r.has('scoop') : ride;
+    const take = room === 2 ? r.has('scoop') : room === 1 ? r.has('airlock') : ride;
     v = M.pick >= 0 && (M.pick === want || SIM.examReady(M)) ? (take ? 1 : 0) : SIM.examReady(M) ? (hit.some(Boolean) ? 1 : 0) : hit[want] ? 1 : 0;
   }
-  else if (!st) v = room === 0 ? (r.has('lap') ? 1 : 0) : room === 1 ? (r.has('hoistRide') ? 1 : 0) : room === 4 || room === 5 ? (ride ? 1 : 0) : (r.has('scoop') ? 1 : 0);
+  else if (!st) v = room === 0 ? (r.has('lap') ? 1 : 0) : room === 1 ? (r.has('airlock') ? 1 : 0) : room === 4 || room === 5 ? (ride ? 1 : 0) : (r.has('scoop') ? 1 : 0);
   else if (room === 5) {
     // THE CAPSULE's (2026-12-02): the life support ramp puts the ball in the bay among the scrubbers; the stars in order; the
     // lit star is one of three
@@ -453,18 +390,11 @@ function misValue(room, w, r) {
     else if (st.part === 'fit') v = ride ? 1 : 0;
     else if (st.part === 'medball') v = r.has('climb') || r.has('locker') || r.has('medball') ? 1 : 0;
   } else if (room === 1) {
-    // (the gantry's parts: the hoist lets the ball out into the bumpers; the airlock's kicker brings it up among them)
-    // (pool-div: Suit check's first part is the suit bank, each target once, as the capsule's radio switches)
-    const deck = ride || r.has('airlift');
-    if (st.part === 'hoist') v = ride ? 1 : 0;
-    else if (st.part === 'suit') v = SIM.SUITB ? ([0, 1, 2].some((k) => w.drops[28 + k] && !M.seen.includes(k) && r.has('suitT' + k)) ? 1 : 0) : ride ? 1 : r.has('airlift') ? 0.3 : 0;
-    else if (st.part === 'hook') v = r.has('airlock') || r.has('suitHook') ? 1 : 0;      // (tank-plan: the airlock's lift lets the ball out at it)
-    else if (st.part === 'valves' || st.part === 'panels') v = [0, 1].some((k) => !M.seen.includes(k) && r.has((st.part === 'valves' ? 'airvalve' : 'panel') + k)) ? 1 : 0;      // (tank-plan)
-    else if (st.part === 'tool') v = ride ? 1 : r.has('airlift') ? 0.6 : 0;      // (tank-plan: off the deck's own flippers; the hoist lets the ball out between them)
-    else if (['lanes', 'gantry', 'tool'].includes(st.part)) v = deck ? 1 : (r.has(st.part === 'tool' ? 'backstroke' : st.part) ? 1 : 0);
-    else if (st.part === 'airlock') v = r.has('airlock') ? 1 : 0;
-    else if (st.part === 'dive') v = r.has('dive') ? 1 : deck ? 0.37 : 0;      // (a visit to the gantry leaves by the dive hole 37% of the time)
-    else if (st.part === 'buoys') v = [0, 1, 2].filter((k) => r.has('buoy' + k) && !M.seen.includes(k)).length / 3;
+    // (plan 2: the parts on the deck are the crane's ride away; the deck's robot plays them)
+    if (['crane', 'suit', 'lanes', 'control', 'bottle'].includes(st.part)) v = ride ? 1 : 0;
+    else if (st.part === 'hose') v = [0, 1, 2].some((k) => !M.seen.includes(k) && r.has('hose' + k)) ? 1 : 0;
+    else if (st.part === 'panel') v = [0, 1, 2, 3, 4, 5].some((k) => !M.seen.includes(k) && r.has('panel' + k)) ? 1 : 0;
+    else if (['light', 'helmet', 'airlock'].includes(st.part)) v = r.has(st.part) ? 1 : 0;
   } else {
     // (the hall as a building, 2026-12-01: the loop lands on the gallery at the S I M lanes; the simulator launches the ball
     // up onto it among the beacons; the screens stand in its lip, struck from the floor or the deck)
@@ -778,7 +708,7 @@ function letGoKeys(w, st, sigma, r) {
 }
 function aimerKeys(w, st, aim, sigma, r, refill) {
   if (w.phase === 'spin') { st.still = 0; st.release = null; return letGoKeys(w, st, sigma, r); }
-  if (w.room === 1 && w.fl === 1 && SIM.VALVES1) return deckKeys(w, st, sigma, r);
+  if (w.room === 1 && w.fl === 1 && SIM.HOSES1) return deckKeys(w, st, sigma, r);
   if (w.phase !== 'play' || w.rail >= 0 || w.hold >= 0) { st.still = 0; st.release = null; return [false, false]; }
   const y0 = SIM.ROOMS[w.room].y0;
   if (st.shot) {
@@ -888,15 +818,17 @@ function deckKeys(w, st, sigma, r) {
   if (w.rail >= 0 || w.hold >= 0 || w.t < (st.deckCool || 0) || w.vy < -60) return [false, false];
   const i = SIM.FL.findIndex((f) => f.room === 1 && f.fl === 1 && Math.abs(w.x - f.px - (f.side === 'L' ? 1 : -1) * 0.35 * f.len) < 0.55 * f.len && f.py - w.y < 60 && w.y - f.py < 30); if (i < 0) return [false, false];
   const side = SIM.FL[i].side, ms = SIM.misStep(w, 1), part = ms ? ms.part : '', ok = [], any = [];
-  if (!['gantry', 'tool', 'hook', 'booth'].includes(part)) return [false, false];      // (nothing up here for this step: let the ball go down, as a player would)
+  if (!['suit', 'lanes', 'control', 'bottle'].includes(part)) return [false, false];      // (nothing up here for this step: let the ball go down, as a player would)
   for (let q = 0; q <= 20; q++) { const c = SIM.clone(w), t0 = c.t + q * 0.02; let got = false, drum = false;
     for (let k = 0; k < HZ * 0.9 && !got; k++) { const on = c.t >= t0 && c.t < t0 + 0.2; SIM.setKeys(c, on && side === 'L', on && side === 'R'); SIM.stepOnce(c); if (c.room !== 1 || c.fl !== 1) break; if (c.t < t0) continue;
-      if (SIM.GANTRY.some((b) => c.bumpT[b] === c.t)) { drum = true; if (part === 'gantry') got = true; }
-      if (part === 'tool' && [6, 7, 8].some((id) => w.drops[id] && !c.drops[id])) got = true;
-      if (part === 'hook' && c.standT[1] === c.t) got = true; if (part === 'booth' && c.hold >= 0) got = true; }
+      if (part === 'bottle' && SIM.GANTRY.some((b) => c.bumpT[b] === c.t)) got = true;
+      if (part === 'suit' && [0, 1, 2].some((q2) => w.drops[28 + q2] && !c.drops[28 + q2] && !w.g.M[1].seen.includes(q2))) got = true;
+      if (part === 'lanes' && (c.g.M[1].step > w.g.M[1].step || c.g.lanesP.reduce((a, b) => a + b, 0) > w.g.lanesP.reduce((a, b) => a + b, 0))) got = true;
+      if (part === 'control' && c.hold >= 0) got = true; }
+    drum = c.room === 1 && c.fl === 1;      // (a flip that misses but keeps the ball up here is better than none)
     ok.push(got); any.push(drum); }
   const mid = (a) => { let b = null, s0 = -1; for (let q = 0; q <= a.length; q++) { if (a[q] && s0 < 0) s0 = q; if (!a[q] && s0 >= 0) { if (!b || q - s0 > b[1]) b = [s0, q - s0]; s0 = -1; } } return b && b[0] + (b[1] - 1) / 2; };
-  const m = mid(ok) != null ? mid(ok) : part === 'gantry' || part === 'tool' ? mid(any) : null; if (m == null) { st.deckCool = w.t + 0.1; return [false, false]; }
+  const m = mid(ok) != null ? mid(ok) : mid(any); if (m == null) { st.deckCool = w.t + 0.1; return [false, false]; }
   st.deck = { side, at: Math.max(w.t, w.t + m * 0.02 + (sigma ? gauss(r) * sigma / 1000 : 0)) }; st.picks.deck = (st.picks.deck || 0) + 1; return [false, false];
 }
 // the ball is coming down into the room's foot: raise the flipper it will land on, to catch it; else the reflexes
@@ -1029,14 +961,13 @@ function summarise(label, res) {
     pocketsAt: Object.entries(pk).sort((a, b) => b[1] - a[1]).slice(0, 5).map((e) => e[0] + ' x' + e[1]).join('  ') };
 }
 
-module.exports = { aimerKeys, reflexStep, newReflex, rngFrom, gauss, catchKeys, newSt, misMap, misPick, misValue, misChoice, engMap, printEngMap, engOutcome, SIM, playWorld, cradled, outcome, shotMap, aimTable, play, summarise, reflexSides, printShotMap, drillMap, printDrillMap, drillPick, drillMapT, printDrillMapT, drillPickT, drillMapH, printDrillMapH, drillPickH, drillMapR, printDrillMapR, drillPickR };
+module.exports = { aimerKeys, reflexStep, newReflex, rngFrom, gauss, catchKeys, newSt, misMap, misPick, misValue, misChoice, engMap, printEngMap, engOutcome, SIM, playWorld, cradled, outcome, shotMap, aimTable, play, summarise, reflexSides, printShotMap, drillMap, printDrillMap, drillPick, drillMapH, printDrillMapH, drillPickH, drillMapR, printDrillMapR, drillPickR };
 
 if (require.main === module) {
   const argv = process.argv.slice(2), cmd = argv[0] || 'shots';
   const flag = (k, d) => { const a = argv.find((x) => x.startsWith('--' + k + '=')); return a ? a.split('=')[1] : d; };
   const args = argv.slice(1).filter((a) => !a.startsWith('--'));
-  if (cmd === 'shots') { const map = shotMap(); printShotMap(map); printDrillMap(drillMap()); printDrillMapT(drillMapT()); if (argv.includes('--aim')) console.log(JSON.stringify(aimTable(map), null, 1)); }
-  if (cmd === 'tankmap') printDrillMapT(drillMapT());
+  if (cmd === 'shots') { const map = shotMap(); printShotMap(map); printDrillMap(drillMap()); if (argv.includes('--aim')) console.log(JSON.stringify(aimTable(map), null, 1)); }
   if (cmd === 'hallmap') printDrillMapH(drillMapH());
   if (cmd === 'engmap') { printEngMap(engMap(), 'gate shut, no pump spinning'); printEngMap(engMap({ pumped: true }), 'a pump spinning'); printEngMap(engMap({ open: true }), 'gate open (after liftoff)'); }
   if (cmd === 'rocketmap') { const map = shotMap().filter((c) => c.room >= 3); printShotMap(map); for (const room of [3, 4, 5]) printDrillMapR(drillMapR(room), room); }
@@ -1044,7 +975,7 @@ if (require.main === module) {
   if (cmd === 'play' || cmd === 'bots') {
     // (the rocket's weights first: the maps are made at the weights the game is played at)
     if (flag('gburn')) K.G_BURN = +flag('gburn'); if (flag('gupper')) K.G_UPPER = +flag('gupper');
-    const map = shotMap(), aim = aimTable(map); aim.drill = drillMap(); aim.drillT = drillMapT(false); aim.drillH = drillMapH('closed'); aim.mis = { 0: misMap(0), 1: misMap(1), 2: misMap(2), 4: misMap(4), 5: misMap(5) };
+    const map = shotMap(), aim = aimTable(map); aim.drill = drillMap(); aim.drillH = drillMapH('closed'); aim.mis = { 0: misMap(0), 1: misMap(1), 2: misMap(2), 4: misMap(4), 5: misMap(5) };
     aim.drillR = { 3: drillMapR(3), 4: drillMapR(4), 5: drillMapR(5) };
     aim.eng = { shut: engMap(), pumped: engMap({ pumped: true }), open: engMap({ open: true }), openP: engMap({ open: true, pumped: true }) };
     const stage = +flag('stage', 0);
