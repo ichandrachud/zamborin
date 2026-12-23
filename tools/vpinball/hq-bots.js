@@ -34,7 +34,7 @@ function shotValue(w, r) {
   }
   if (S.dock === 'lit') return (has('airlock7') ? 1 : 0) - (r.end === 'fall' ? 0.7 : 0);
   if (SIM.SIX) {      // (VP28: a badge is chosen by its own part, accepted at the airlock, then earned)
-    const part = (k) => (k === 0 ? (has('gangway') ? 1 : 0) : k === 2 ? (has('pump7') ? 1 : 0) : k === 3 ? (has('gangway') || [0, 1, 2].some((j) => has('jet' + j)) ? 1 : 0)
+    const part = (k) => (k === 0 ? (S.run === 0 && S.gone ? (has('pop4') || has('pump7') ? 1 : has('gangway') ? 0.6 : has('pop') ? 0.5 : 0) : has('gangway') ? 1 : 0) : k === 2 ? (has('pump7') ? 1 : 0) : k === 3 ? (has('gangway') || [0, 1, 2].some((j) => has('jet' + j)) ? 1 : 0)
       : k === 4 ? [0, 1, 2].filter((j) => w.drops[VID[j]] && has('valve' + j)).length * 0.6 : k === 5 ? [0, 1, 2, 3].filter((j) => !(S.run === 5 && S.latch[j]) && has('latch' + j)).length * 0.6 : S.run === 1 ? (has('airlock7') ? 1 : 0) : has('low7') ? 1 : 0);
     if (S.run >= 0) v += part(S.run); else if (S.pick >= 0) v += has('airlock7') ? 1 : 0;
     else for (let k = 0; k < 6; k++) if (!S.badge[k]) v += k === 3 ? (S.badge[0] && has('gangway') ? 1 : 0) : Math.min(1, part(k));

@@ -4453,7 +4453,7 @@ function* createGen(o, CS) {
           if (prev) { if (sd > 0) gb.quad(prev[0], prev[1], b, a); else gb.quad(prev[1], prev[0], a, b); } prev = [a, b]; } };
       const body = new GB(), last = SEC.length - 1;
       run(body, -HL, -GH, 1, 0, last); run(body, GH, HL, 1, 0, last); run(body, -GH, GH, 1, 0, 1); run(body, -HL, HL, -1, 0, last);
-      const BODY = rimShade(std({ color: 0x3A577A, roughness: 0.38, metalness: 0.15 }), 0.55);
+      const BODY = rimShade(std({ color: 0xF2A81D, roughness: 0.36, metalness: 0.08 }), 0.55);      // (2026-12-23: navy on navy could not be seen; the room's gold)
       g.add(new Mesh(body.geo(), BODY));
       // its ends: the section turned half round each end of the bar (a quarter dome over a half round)
       const prof = SEC.slice().map(([n, z]) => new Vector2(Math.max(0, n), z));
@@ -4470,7 +4470,7 @@ function* createGen(o, CS) {
       const ang = Math.atan2(T[3], T[2]);
       castShadow((c) => { c.save(); c.translate(x, y); c.rotate(ang); c.beginPath(); c.moveTo(-HL, -RB); c.lineTo(HL, -RB); c.arc(HL, 0, RB, -Math.PI / 2, Math.PI / 2); c.lineTo(-HL, RB); c.arc(-HL, 0, RB, Math.PI / 2, Math.PI * 1.5); c.fill(); c.restore(); }, HB, 0.4, null, y);
       inv('moving', x, y, 'vent grille');
-      return { faceMat: glass, base: 0.08, gain: 0.9, gauge: -1, vent: -1, vent4: true, grille: [GH * 2, PITCH * SL, HB] };
+      return { faceMat: glass, base: 0.4, gain: 0.9, gauge: -1, vent: -1, vent4: true, grille: [GH * 2, PITCH * SL, HB] };
     }
     if (ENGm && kind === 'vent') {
       const [, , dx, dy, , nx, ny] = T, ang = Math.atan2(dy, dx), L = half * 2 + rad * 2, D = rad * 2;
@@ -7552,6 +7552,15 @@ function* createGen(o, CS) {
         tube(MT.gold, line.map(([x, y], i) => [x, y, T2[i] + hW(P[i][3]) - 2.4]), 2.45, 10);
         for (let i = 1; i < line.length; i++) shadowSeg.push([line[i - 1][0], line[i - 1][1], line[i][0], line[i][1], (T2[i] + 9) / 2, 6, 0.22]);
       }
+      // (2026-12-23, the owner took its open mouth for a shot) THE HOOD: its last 30 a covered spout, frost with a gold rim, over the flap
+      // that lets the deck's ball out and nothing in. Its crown stands 8 over a rolling ball
+      { const k0 = sp.findIndex((p) => p[3] >= S.L - 30), n = 14, gb = new GB(), rows = [];
+        for (let i = k0; i < sp.length; i++) { const p = sp[i], L = Lsp[i], z0 = top[i] + hW(p[3]) - 2.4, H = top[i] + 38 - z0;
+          rows.push(Array.from({ length: n + 1 }, (_, j) => { const a = Math.PI * j / n, c = Math.cos(a), s = Math.sin(a); return [p[0] + L[0] * 19 * c, p[1] + L[1] * 19 * c, z0 + H * s, L[0] * c, L[1] * c, s]; })); }
+        const V = rows.map((R2) => R2.map(([x, y, z, nx, ny, nz]) => gb.v(WX(x), z, WZ(y), nx, nz, ny, 0, 0)));
+        for (let i = 1; i < V.length; i++) for (let j = 0; j < n; j++) gb.quad(V[i - 1][j], V[i][j], V[i][j + 1], V[i - 1][j + 1]);
+        const hood = new Mesh(gb.geo(), std({ color: 0xDDE8F0, roughness: 0.4, metalness: 0.1, side: DoubleSide })); hood.name = 'spillway hood'; hood.castShadow = true; scene.add(hood);
+        for (const R2 of [rows[0], rows[rows.length - 1]]) tube(MT.gold, R2.map((q) => [q[0], q[1], q[2]]), 2.45, 10); }
       // (its foot: the lip's gold carried round the end of the outer wall into the floor, a rolled sill across its mouth flush with the floor)
       castShadow((c) => { c.beginPath(); for (let i = 0; i < sp.length; i++) { const p = sp[i]; c[i ? 'lineTo' : 'moveTo'](p[0] + Lsp[i][0] * 21.5, p[1] + Lsp[i][1] * 21.5); } for (let i = sp.length - 1; i >= 0; i--) { const p = sp[i]; c.lineTo(p[0] - Lsp[i][0] * 21.5, p[1] - Lsp[i][1] * 21.5); } c.closePath(); c.fill(); }, 18, 0.35, null, F4(320));
       // the lamps, every 24 down the lane (a light running down them, the way the fuel flows), set flush in its floor
@@ -10960,6 +10969,8 @@ function* createGen(o, CS) {
   // other route is unlit glass, which still shows its colour, as a real machine's does: a "to do" glow at 0.3 read as lit
   // (amber above all), and then nothing said NEXT. `mod(o)` gives [scale, colour] for a lamp, or false to leave it alone.
   // (the cue, one lamp: 2026-12-09, it blinks, cueBlink, while it is the next shot; it breathed with its target's glow before)
+  // (2026-12-23, the owner) THE ACCEPTING SHOT, while a mission is still to be chosen: its arrow half lit and steady, so the second step can be seen before the first is taken
+  const CUE_FAINT = 0.14, faintSet = (set, R, on) => { if (on) for (const o of R) { o.want = 0; set(o, CUE_FAINT); } };
   const routeSet = (set, R, next, mod) => { const n = R.length, s = REDUCED ? -1 : Math.floor(clock / 0.4) % (n + 2);
     R.forEach((o, i) => { const m = mod ? mod(o) : null; if (m === false) return;
       const cue = n === 1 && CUE1, v = !next ? 0 : cue ? cueBlink() : s < 0 || i === s ? 1 : i === s - 1 ? 0.7 : 0.4;
@@ -11258,14 +11269,14 @@ function* createGen(o, CS) {
     // to the way up is the shot, as before)
     const L4 = SIM.LANES.find((L) => L && L.room === 2 && L.fl === 1);
     if (HPm && SIM.HP && L4) { const hd = SIM.HP.deck + 0.3, B2 = SIM.HP.beacons;
-      G.deckA = { lanes: arrowLamp3(L4.x[1], L4.y + 23, -90, hd), beacons: arrowLamp3(B2[2][0], B2[2][1] + B2[2][2] + 5, -90, hd) }; }
+      G.deckA = { lanes: arrowLamp3(L4.x[1], L4.y + 23, -90, hd), beacons: arrowLamp3(B2[0][0] - 22, B2[0][1] - 18, 40, hd) }; }
     return (w, set, t, g) => {
       const open = hallOpenT(w), live = liveIn(w, 2), M = misOf(w, 2), st = misStepOf(w, 2), won = w.phase === 'won', up2 = w.room === 2 && w.fl === 1;
       const br = REDUCED ? 1 : 0.72 + 0.28 * Math.cos(clock * Math.PI * 2 * 0.6);
       const part = nextPart(M, st, open, won), cho = choosing(w, 2, part);
       if (part === 'up') chaseSet(G, set, live); else for (const o of G.neck) set(o, 0);
       routeSet(set, G.dockR, part === 'drogue'); routeSet(set, G.warnR, cho[2]);
-      routeSet(set, G.simRoute, part === 'start' || (HPm && part === 'beacons' && !up2), HPm && part === 'beacons' ? () => [1, DRILL.amber] : null);
+      routeSet(set, G.simRoute, part === 'start' || (HPm && part === 'beacons' && !up2), HPm && part === 'beacons' ? () => [1, DRILL.amber] : null); faintSet(set, G.simRoute, part === 'choose');
       routeSet(set, G.loopRoute, cho[0] || part === 'loop' || part === 'spin' || (part === 'lanes' && !up2) || (part === 'up' && !!SIM.GUP));
       if (G.deckA) { deckOn(G.deckA.lanes, up2 && part === 'lanes' && live); deckOn(G.deckA.beacons, up2 && part === 'beacons' && live); }
       if (G.beaRoute) routeSet(set, G.beaRoute, part === 'beacons');
@@ -11544,8 +11555,9 @@ function* createGen(o, CS) {
     // other one's on a clock), RED a pump and then the fuel line while it spins, the throttle's lamps (and, engines build, its
     // chevrons) for the throttle; with
     // none running, the vent stack's ring, the start shot; the board between the flippers)
+    if (ENGm && SIM.VALVES) { const q = SIM.BUMPERS[SIM.VALVES[0]]; G.deckV = arrowLamp3(q[0], q[1] + q[2] + 5, -90, ENGm.deck + 0.3); }      // (the skirt's valves, Pressure check's last part: lit once the ball is up there)
     if (K.ENG_MIS) return (w, set, t, g) => {
-      const E = g.E, M = g.M[3], open = SIM.rocketOpen(w, 0), live = w.room === room && (w.phase === 'play' || w.phase === 'held' || w.phase === 'drain'), st = SIM.misStep(w, 3), part = nextPart(M, st, open || g.igniteAt >= 0, w.phase === 'won'), cho = choosing(w, 3, part);
+      const up3 = w.room === room && w.fl === 1, E = g.E, M = g.M[3], open = SIM.rocketOpen(w, 0), live = w.room === room && (w.phase === 'play' || w.phase === 'held' || w.phase === 'drain'), st = SIM.misStep(w, 3), part = nextPart(M, st, open || g.igniteAt >= 0, w.phase === 'won'), cho = choosing(w, 3, part);
       const br = REDUCED ? 1 : 0.55 + 0.45 * Math.cos(clock * Math.PI * 2 * 0.8), want = 0.3 + 0.45 * br;
       if (part === 'up' && open) chaseSet(G, set, live); else for (const o of G.neck) { o.want = 0; set(o, 0); }
       misBoardSet(G.board, set, w, 3, br);
@@ -11571,8 +11583,8 @@ function* createGen(o, CS) {
       G.ign.forEach((o, i) => set(o, E.lanes[i] ? 1 : 0));
       if (G.pitRing) G.pitRing.forEach((o, k) => set(o, M.passed[k] >= 0 ? 1 : M.run === k ? want : 0));
       // (the vent stack: the start shot while no mission runs and the way is shut, and the exam's third part)
-      const stackWant = part === 'start' || part === 'stack' || part === 'ign';      // (I, G and N: the stack lifts the ball through N, and a flip moves the lit letters)
-      routeSet(set, G.sRoute, stackWant);
+      const stackWant = part === 'start' || part === 'stack' || part === 'ign' || (part === 'valve' && !up3);      // (I, G and N: the stack lifts the ball through N, and a flip moves the lit letters)
+      routeSet(set, G.sRoute, stackWant); faintSet(set, G.sRoute, part === 'choose'); if (G.deckV) deckOn(G.deckV, up3 && part === 'valve' && live);
       G.vents.forEach((o, k) => set(o, SIM.ventLit(w, k) ? 0.55 + 0.45 * br : k === 1 && stackWant ? want : 0));
       G.kick.forEach((o, s) => set(o, g.kick[s] ? 1 : t - w.kickT[G.kickIdx[s]] < 0.5 ? 1 : 0.12));
       set(G.save, t < g.saveUntil ? (g.saveUntil - t < 2 ? br : 1) : 0);
@@ -11711,6 +11723,7 @@ function* createGen(o, CS) {
     G.valveR = fitRoute(add0, TR4.valve, y0, [30, 62, 94], VCOL, 'drill shot', true, occ);
     G.pumpR = fitRoute(add0, TR4.pump, y0, [30, 60], DRILL.white, 'drill shot', true, occ, [-8, 12]);
     // (the vent's may slide 20 up its line, toward the vent, or 80 down it: its three fit between the housing and the sinkhole's dish)
+    { const V = SIM.STANDS[SIM.VENT4]; G.ventRing = add({ shape: 'ring', x: V[0], y: V[1], r: 27, r0: 22.5, col: C.green, light: 40, key: 'vent' }); }      // (the vent's ring in the floor, as a canister's: a target to be seen)
     G.ventR = fitRoute(add0, TR4.vent, y0, [30, 62, 94], C.green, 'drill shot', true, occ, [-20, 80]);
     // (the gauges' and the leaks' cross the ladder, the well's rim and each other: each may slide the whole of its measured route,
     // back to 190, and stand off its line by up to 12, inside the spread of the strikes' paths: the most chevrons first, then the
@@ -11731,9 +11744,9 @@ function* createGen(o, CS) {
       // the next shot: the menu's choice (the board), the step running, the way up once armed, else the start shot
       const part = nextPart(M, st, open, won), cho = choosing(w, 4, part);
       if (part === 'up') chaseSet(G, set, live); else for (const o of G.neck) { o.want = 0; set(o, 0); }
-      routeSet(set, G.pumpR, ['start', 'pump', 'lox', 'bottle'].includes(part));      // (the pump's ride: through L O X, among the bottles)
+      routeSet(set, G.pumpR, ['start', 'pump', 'lox', 'bottle'].includes(part)); faintSet(set, G.pumpR, part === 'choose');      // (the pump's ride: through L O X, among the bottles)
       routeSet(set, G.valveR, part === 'valve');
-      routeSet(set, G.ventR, part === 'vent');
+      routeSet(set, G.ventR, part === 'vent'); set(G.ventRing, part === 'vent' ? 0.35 + 0.65 * br : 0.3);
       // (Pressurise: each gauge still to go into the red for it; Leak hunt: the lit leak)
       G.gaugeR.forEach((R, k) => routeSet(set, R, (cho[1] && k === 0) || (part === 'gauge' && !(M && M.seen && M.seen.includes(k)))));
       G.leakR.forEach((R, k) => routeSet(set, R, (cho[2] && k === 1) || (part === 'leak' && F && F.leak === k)));
@@ -12168,12 +12181,14 @@ function* createGen(o, CS) {
     let open0 = null;
     // the next shots: PUMP AIRLOCK GANGWAY LATCHES VALVES VENT (0-5); before the docking, each shot whose badge is dark (the gangway
     // for the gym's and, by its run on to J E T, the engines'); then the airlock; in the docking the latches, the airlock, the gangway
+    let up6 = false; const deckB = arrowLamp3(ST.deckBumps[1][0], y0 + ST.deckBumps[1][1] + 27, -90, ST.DZ + 0.3);      // (the deck's bumpers, the gym badge's second part)
     const nextShots = (S) => { if (!S) return []; const B = S.badge;
-      if (S.dock === 'idle' && SIM.SIX) return S.run >= 0 ? [[2, 1, 0, 2, 4, 3][S.run]] : S.pick >= 0 ? [1] : [!B[2] && 0, !B[1] && 6, (!B[0] || !B[3]) && 2, !B[5] && 3, !B[4] && 4].filter((k) => k !== false);      // (VP28: choose, the airlock, the badge's own part)
+      if (S.dock === 'idle' && SIM.SIX) return S.run >= 0 ? (S.run === 0 && S.gone && up6 ? [] : [[2, 1, 0, 2, 4, 3][S.run]]) : S.pick >= 0 ? [1] : [!B[2] && 0, !B[1] && 6, (!B[0] || !B[3]) && 2, !B[5] && 3, !B[4] && 4].filter((k) => k !== false);      // (VP28: choose, the airlock, the badge's own part)
       if (S.dock === 'idle') return [!B[2] && 0, !B[1] && 1, (!B[0] || !B[3]) && 2, !B[5] && 3, !B[4] && 4].filter((k) => k !== false);
       if (S.dock === 'lit') return [1]; if (S.dock === 'run') return [S.clamps < 4 ? 3 : !S.hard ? 1 : 2]; return []; };
-    return (w, set, t) => { const nx = nextShots(w && w.g && w.g.S7);
-      G.arrows.forEach((P, k) => P.forEach((o, j) => { o.want = nx.includes(k) ? 1 : 0; set(o, o.want ? cueBlink() : 0); }));
+    return (w, set, t) => { const Q7 = w && w.g && w.g.S7; up6 = !!w && w.room === 6 && w.fl === 1; const nx = nextShots(Q7), hint = !!Q7 && Q7.dock === 'idle' && !!SIM.SIX && Q7.run < 0 && Q7.pick < 0;
+      deckOn(deckB, up6 && !!Q7 && Q7.run === 0 && !!Q7.gone);
+      G.arrows.forEach((P, k) => P.forEach((o, j) => { o.want = nx.includes(k) ? 1 : 0; set(o, o.want ? cueBlink() : hint && k === 1 ? CUE_FAINT : 0); }));
       const S = w && w.g && w.g.S7, end = S && S.aboardT >= 0, done = S ? [S.clamps >= 4 || end, S.hard || end, end] : [0, 0, 0], on = S && (S.dock === 'run' || S.dock === 'aboard');
       if (S) { const want = (k) => nx.includes(k), br = 0.3 + 0.3 * Math.sin(t * 6), o2 = w.g.o2 != null ? w.g.o2 / SIM.K.O2_MAX : 1;
         const st = [(j) => S.sun[j], (j) => S.badge[j], (j) => S.jet[j], (j) => (S.dock === 'run' ? j < S.clamps : S.dock === 'aboard' || S.latch[j]), (j) => w.drops && w.drops[VIDS[j]], (j) => o2 > (j + 0.5) / 4];
@@ -13187,6 +13202,7 @@ function* createGen(o, CS) {
     // past the cup, and its line missed it by a ball and more. It stays where it is, on the shot; it points at the cup)
     if (CUE1 && G.canR.length === 1) { const cs = SIM.SAUCERS.find((q) => q.room === room && q.kind === 'can'), o = G.canR[0]; if (cs) o.ang = Math.atan2(cs.y - o.y, cs.x - o.x); }
     // (MODEL B: THE DOCKING RAMP's route, violet, lit while what the D O C K lanes give is worth having; its name beside it)
+    if (SIM.CPB && SIM.THRUSTERS && CAPB.zTop) { const q = SIM.BUMPERS[SIM.THRUSTERS[2]], jx = q[0], jy = q[1] + q[2] + 5; G.deckJ = arrowLamp3(jx, jy, -90, Math.max(SIM.CPB.z(jx, jy - y0), SIM.CPB.z(jx, jy + 26 - y0)) + 0.4, '#4A5A70'); }      // (the jets, Star sight's last part: lit once the ball is up there)
     if (SIM.DOCKR || SIM.DPORT >= 0) { G.drampR = fitRoute(add0, CR.dramp, y0, [30, 62, 94], DRILL.violet, 'docking port shot', true, occ, [-8, 90]); }      // (VP26: a bonus, never white: CUE_WHITE)
     return (w, set, t, g) => {
       const open = SIM.rocketOpen(w, 2), live = w.room === room && (w.phase === 'play' || w.phase === 'held' || w.phase === 'drain'), M = misOf(w, room), st = misStepOf(w, room), won = w.phase === 'won', C5 = g.C, E = g.E;
@@ -13194,7 +13210,8 @@ function* createGen(o, CS) {
       // the next shot: the menu's choice (the board), the step running, the way up once go, else the start shot
       const part = nextPart(M, st, open, won), cho = choosing(w, 5, part);
       if (part === 'up') chaseSet(G, set, live); else for (const o of G.neck) { o.want = 0; set(o, 0); }
-      routeSet(set, G.lifeR, part === 'start' || part === 'life' || part === 'radio');
+      routeSet(set, G.lifeR, part === 'start' || part === 'life' || part === 'radio' || (part === 'jet' && !(w.room === 5 && w.fl === 1))); faintSet(set, G.lifeR, part === 'choose');
+      if (G.deckJ) deckOn(G.deckJ, w.room === 5 && w.fl === 1 && part === 'jet' && live);
       routeSet(set, G.scrubR, cho[1] || part === 'fan');
       if (G.orbA) routeSet(set, G.orbA, part === 'up' && !!st);
       routeSet(set, G.evaR, part === 'up' && !st);      // (the exam's own 'up' is the orbit: its chevrons, CAPB.orbArrows)
@@ -14321,7 +14338,7 @@ function* createGen(o, CS) {
       if (S.bolt != null && S.bolt >= 0 && g.F) b2 = w.phase === 'won' ? 0.1 : SIM.boltLit(w) === S.bolt ? 0.55 + 0.9 * faceBr : g.F.round[S.bolt] ? 0.5 : 0.1;
       if (S.latch7 != null && S.latch7 >= 0 && g.S7) { const S7 = g.S7, lit = S7.dock === 'run' ? S.latch7 < S7.clamps : S7.dock === 'aboard' || !!S7.latch[S.latch7], want = (S7.dock === 'run' && S7.clamps < 4) || (S7.dock === 'idle' && !S7.badge[5]);
         b2 = lit ? 1.25 : want ? 0.18 + 0.4 * faceBr : 0.1; }
-      if (S.vent4) { const st4 = SIM.misStep ? SIM.misStep(w, 4) : null; b2 = st4 && st4.part === 'vent' ? 0.3 + 0.6 * faceBr : S.base; }
+      if (S.vent4) { const st4 = SIM.misStep ? SIM.misStep(w, 4) : null; b2 = st4 && st4.part === 'vent' ? 0.45 + 0.75 * faceBr : S.base; }
       // (the fuel tanks' leak targets: the lit one (g.F.leak) lit, its light on the floor, breathing while Leak hunt wants it; the
       // two dark ones dim)
       if (S.leak != null && S.leak >= 0 && g.F) { const st4 = SIM.misStep ? SIM.misStep(w, 4) : null, lit = w.phase !== 'won' && g.F.leak === S.leak, want = lit && st4 && st4.part === 'leak';

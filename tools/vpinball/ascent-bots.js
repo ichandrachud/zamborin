@@ -421,7 +421,7 @@ function misValue(room, w, r) {
     if (st.part === 'radio') v = r.has('dish') ? 1 : 0;
     else if (st.part === 'fan') v = r.has('fan') ? 1 : 0;      // (the right ramp's ride meets a scrubber 3 times in 100)
     else if (st.part === 'can') v = r.has('can') ? 1 : 0;
-    else if (st.part === 'life') v = ride ? 1 : 0;
+    else if (st.part === 'life' || st.part === 'jet') v = ride ? 1 : 0;
     else if (st.part === 'starLit') v = r.has('starLit') ? 1 : ['star0', 'star1', 'star2'].some((k) => r.has(k)) ? 0.33 : 0;
     else if (/^star\d$/.test(st.part)) v = r.has(st.part) ? 1 : 0;
   }
@@ -648,7 +648,7 @@ function engValue(w, rs, rp, goal) {
     else if (st.part === 'pump') v += r.pumps[0] || r.pumps[1] ? 0.6 : 0;
     else if (st.part === 'fuel') v += pumping ? (r.fuel ? 1 : 0) : (r.pumps[0] || r.pumps[1] ? 0.3 : 0);
     else if (st.part === 'thr') v += r.thr ? 0.8 : 0;
-    else if (st.part === 'stack') v += r.vents[1] ? 1 : 0;
+    else if (st.part === 'stack' || st.part === 'valve') v += r.vents[1] ? 1 : 0;      // (the skirt's valves are met off the stack's kicker)
     else if (st.part === 'up') v += r.neck ? 1 : 0;
   } else if (goal === 'arm') {
     if (E.extraLit && r.can) v += 1;

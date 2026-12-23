@@ -34,7 +34,7 @@ function cradleAt(name, mode) {
 function settle(w, s) { SIM.setKeys(w, s.side === 'L', s.side === 'R'); for (let i = 0; i < HZ * 2.5; i++) SIM.stepOnce(w); w.events.length = 0; w.notes.length = 0; }
 // what one flip does: a set of names, and how it ends
 function follow(w0, s, tf, mode, sec) {
-  const w = SIM.clone(w0), r = new Set(), S = w.g.S7, y0 = SIM.ROOMS[s.room].y0; let up = false, end = 'time';
+  const w = SIM.clone(w0), r = new Set(), S = w.g.S7, y0 = SIM.ROOMS[s.room].y0; let up = false, end = 'time', pops = 0;
   SIM.setKeys(w, false, false); w.events.length = 0;
   for (let i = 0; i < HZ * (sec || 5); i++) {
     const t = i * 1000 / HZ, on = t >= tf && t < tf + 250;
@@ -45,7 +45,7 @@ function follow(w0, s, tf, mode, sec) {
     boardStep(w, mode); if (mode !== 'board') S.dock = docked === 'idle' ? S.dock : docked;
     S.latch.forEach((q, k) => { if (q !== latch[k]) r.add('latch' + k); });
     for (const e of w.events) if (e.startsWith('S:')) r.add(e.slice(2));
-    SIM.BUMPERS.forEach((b, k) => { if (b[3] === 6 && w.bumpT[k] === w.t && b[1] - Y6 > 500) r.add('low7'); });
+    SIM.BUMPERS.forEach((b, k) => { if (b[3] === 6 && w.bumpT[k] === w.t && b[1] - Y6 > 500) r.add('low7'); else if (b[3] === 6 && w.bumpT[k] === w.t) { r.add('pop'); if (++pops >= 4) r.add('pop4'); } });
     SIM.VALVES7.forEach((v, k) => { if (!w.drops[SIM.DROPS.indexOf(v)]) r.add('valve' + k); });
     w.events.length = 0; w.notes.length = 0;
     if (S.dock === 'aboard') { r.add('port'); end = 'port'; break; }

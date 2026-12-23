@@ -4083,7 +4083,7 @@ const SIM = (function () {
       // (hall-plinth, 2026-12-11, the owner's choice A: line up, then dock. Its second step was the beacons three times; they keep
       // their job as Re-entry's parachutes. Docking in the drogue: ride the centrifuge and let go into it, its clock from the flippers)
       { key: 'docking', name: 'Docking', grade: 2, steps: [{ part: 'lanes', say: 'Light S, I and M' }, DRG ? { part: 'drogue', clock: K.DOCK_CLOCK, from: 'flippers', wait: 'DOCK_WAIT', say: 'Ride, let go into the dock' } : { part: 'beacons', n: 3, clock: K.MIS_CLOCK, say: 'The beacons three times' }] },
-      { key: 'power', name: 'Power failure', grade: 3, steps: [{ part: 'screen', say: 'The red screen' }, { part: 'spin', n: 10, say: 'The spinner: crank the backup' }, { part: 'flag', say: 'Knock down a flag: switch over' }] },
+      { key: 'power', name: 'Power failure', grade: 3, steps: [{ part: 'screen', say: 'The red screen' }, { part: 'spin', n: 10, say: 'The spinner: crank the backup' }, { part: 'flag', say: 'Knock down a flag: switch over' }, { part: 'beacons', n: 10, say: 'Ten beacon hits: simulator' }] },
       { key: 'reentry', name: 'Re-entry', grade: 4, clock: K.EXAM_T, steps: [{ part: 'loop', say: HP.glane ? 'The G-lane: the burn' : 'The loop: the burn' }, { part: 'spin', n: 10, say: 'The spinner: the heat shield' }, { part: 'beacons', n: 3, say: 'The beacons: the parachutes' }, { part: 'up', say: GUP ? 'The G-lane: up to the pad' : HP.cfHole ? 'The centrifuge cup' : 'The loading ramp' }] },
     ],
   };
@@ -4103,7 +4103,7 @@ const SIM = (function () {
   MISSIONS[5] = [
     { key: 'comms', name: 'Comms', grade: 1, steps: [CAPB ? { part: 'radio', n: 3, say: 'The radio dish three times' } : { part: 'radio', n: 4, say: 'The four radio switches' }] },      // (round 4: one dish)
     { key: 'life', name: 'Life support', grade: 2, steps: [{ part: 'fan', n: 5, say: 'The scrubbers five times' }, { part: 'can', clock: K.MIS_CLOCK, from: 'flippers', wait: 'CAN_WAIT', say: 'The oxygen canister' }] },
-    { key: 'star', name: 'Star sight', grade: 3, steps: [{ part: 'star0', say: 'The left guidance star' }, { part: 'star1', say: 'The centre guidance star' }, { part: 'star2', say: 'The right guidance star' }] },
+    { key: 'star', name: 'Star sight', grade: 3, steps: [{ part: 'star0', say: 'The left guidance star' }, { part: 'star1', say: 'The centre guidance star' }, { part: 'star2', say: 'The right guidance star' }, { part: 'jet', n: 8, say: 'Eight jet hits: the right ramp' }] },
     { key: 'orbit', name: 'Orbit', grade: 4, clock: K.EXAM_T, steps: [{ part: 'radio', say: CAPB ? 'The radio dish: go for orbit' : 'A radio switch: go for orbit' }, { part: 'starLit', say: 'The lit guidance star' }, { part: 'life', say: 'The life support ramp' }, { part: 'up', say: 'The orbit, through the GO gate' }] },
   ];
   // THE ENGINES' (engines-1 model, 2026-12-07; the engines-building README's first proposal, the drills made graded missions),
@@ -4117,7 +4117,7 @@ const SIM = (function () {
   // As here, both arms, the stack and the LOX line in 60 s: 24% of tries, the aimer lifting off in 80% of games, median 53 s,
   // as often as choosing Umbilicals (80%) or Fuel (78.5%) first, but sooner: the quick road for the player who can make it)
   if (K.ENG_MIS) MISSIONS[3] = [
-    { key: 'pressure', name: 'Pressure check', grade: 1, steps: [{ part: 'gauge', n: 4, distinct: true, say: 'All four pressure gauges' }] },
+    { key: 'pressure', name: 'Pressure check', grade: 1, steps: [{ part: 'gauge', n: 4, distinct: true, say: 'All four pressure gauges' }, { part: 'valve', n: 8, say: 'Eight valve hits: vent stack' }] },
     { key: 'umbilicals', name: 'Umbilicals', grade: 2, steps: [{ part: 'armA', say: 'An umbilical arm' }, { part: 'armB', clock: K.UMB_MIS, say: 'Now the other arm' }] },
     // (pad-div: the phone's banner holds about 40 letters with the mission's name; 'Fuel the engines: the fuel line while it
     // spins' was cut to '...while it ...' (as today), 'Countdown: the LOX line to the dome hatch: liftoff' too: both shorter)
@@ -4367,7 +4367,7 @@ const SIM = (function () {
     const g = w.g, E = g.E; score(w, LVL_PTS[E.lvl]);
     const p = PUMPS.indexOf(i);
     if (p >= 0) { if (!pumpOn(w)) ev(w, 'pump'); E.pumpUntil[p] = w.t + K.PUMP_SPIN; shot(w, 'pump'); pickMis(w, 3, 'pump'); mis(w, 3, 'pump'); }
-    else { shot(w, 'valve'); saver(w, 3, 1); }
+    else { shot(w, 'valve'); saver(w, 3, 1); mis(w, 3, 'valve'); }      // (the skirt's valves: Pressure check lets the pressure off by them)
   }
   // the I G N lanes: all three lit raise every bumper a level (four levels; one lost LVL_T after the last set)
   function laneSetE(w) {
@@ -4512,7 +4512,7 @@ const SIM = (function () {
   }
   function fanHit(w) { score(w, 1000); shot(w, 'fan'); pickMis(w, 5, 'fan'); mis(w, 5, 'fan'); }
   // THE THRUSTERS (2026-12-06): the capsule's top-right pop bumpers
-  function thrHit(w, k) { const C = w.g.C; score(w, K.THR_PTS * [1, 2, 3, 5][C.thrLv || 0]); w.stats.E.thr++; shot(w, 'thruster'); saver(w, 5, 1); }
+  function thrHit(w, k) { const C = w.g.C; score(w, K.THR_PTS * [1, 2, 3, 5][C.thrLv || 0]); w.stats.E.thr++; shot(w, 'thruster'); saver(w, 5, 1); mis(w, 5, 'jet'); }      // (the jets: Star sight turns the ship by them)
   function lifeRide(w) {
     const g = w.g, C = g.C; w.stats.lifes++; ev(w, 'neck');
     { const b = g.o2; g.o2 = Math.min(K.O2_MAX, g.o2 + K.LIFE_AIR); if (g.o2 - b >= 1) note(w, 'Scrubbers: air +' + Math.round(g.o2 - b) + ' s', 'o2'); }
@@ -5196,7 +5196,7 @@ const SIM = (function () {
     // (the station's: the pump lets the ball out on the deck, going up the left wall into S U N; the gangway onto the deck going
     // up into J E T; the docking ramp's iris, shut, turns the ball back down the ramp)
     if (STATION && r === PUMP7) { shot(w, 'pump7'); pick7(w, 2); part7(w, 2); const v = ST7.pumpOut, e = 18; release(w, r.X[r.n - 1] + ST7.HD[0] * e, r.Y[r.n - 1] + ST7.HD[1] * e, ST7.HD[0] * v, ST7.HD[1] * v, 1); return; }
-    if (STATION && r === GANGWAY) { shot(w, 'gangway'); pick7(w, w.g.S7 && w.g.S7.badge[0] ? 3 : 0); part7(w, 0); const v = Math.max(60, sp); release(w, r.X[r.n - 1] + r.t1[0] * 2, r.Y[r.n - 1] + r.t1[1] * 2, r.t1[0] * v, r.t1[1] * v, 1); return; }
+    if (STATION && r === GANGWAY) { shot(w, 'gangway'); pick7(w, w.g.S7 && w.g.S7.badge[0] ? 3 : 0); if (w.g.S7 && w.g.S7.run === 0 && !w.g.S7.gone) { w.g.S7.gone = true; note(w, SIX[0].name + '. ' + SIX[0].up, 'score'); ev(w, 'misStep'); } const v = Math.max(60, sp); release(w, r.X[r.n - 1] + r.t1[0] * 2, r.Y[r.n - 1] + r.t1[1] * 2, r.t1[0] * v, r.t1[1] * v, 1); return; }
     if (STATION && r === PORT7 && g.S7 && g.S7.hard && g.S7.dock === 'run') { st7Board(w); return; }
     if (STATION && r === RIDE7) { st7Aboard(w); return; }
     if (STATION && r === PORT7) { if (g.iris7) { note(w, 'Boarding', 'big'); ev(w, 'hole'); } else { shot(w, 'irisShut'); ev(w, 'rampFail'); } w.rv = -Math.max(40, sp * 0.4); w.rs_ = r.L - 0.5; w.rlat = 0; return; }
@@ -6097,8 +6097,10 @@ const SIM = (function () {
   // (VP28, 2026-12-23, the approved audit) A BADGE IS CHOSEN, THEN ACCEPTED, THEN EARNED, as every room's missions. Its own part chooses it (the
   // gangway the gym's, and the engines' once the gym's is lit: each ride crosses one of J E T), the airlock accepts it, and only
   // then does it count. Nothing runs against a clock until the assault. A ball lost ends the badge being earned; lit ones stay
-  const SIX = [{ name: 'Gym badge', n: 3, say: 'Three gangway rides', by: 'the gangway' }, { name: 'Tank badge', n: 3, say: 'Three airlock visits', by: 'the lower bumper' }, { name: 'Hall badge', n: 3, say: 'Three pump rides', by: 'the pump' },
+  const SIX = [{ name: 'Gym badge', n: 15, say: 'Up the gangway', up: 'Fifteen upper bumper hits', by: 'the gangway' }, { name: 'Tank badge', n: 3, say: 'Three airlock visits', by: 'the lower bumper' }, { name: 'Hall badge', n: 3, say: 'Three pump rides', by: 'the pump' },
     { name: 'Engines badge', n: 3, say: 'Light J, E and T: the gangway', by: 'the gangway' }, { name: 'Fuel badge', n: 3, say: 'Knock down all three valves', by: 'a valve' }, { name: 'Capsule badge', n: 4, say: 'Hit all four latches', by: 'a latch' }];
+  // (2026-12-23, the owner: the upper deck needs a reason) the gym's badge: ride the gangway up (S.gone), then work the deck's three bumpers
+  const say7 = (S) => (S.gone && SIX[S.run].up) || SIX[S.run].say;
   function pick7(w, k) {
     const S = w.g.S7; if (!S || !firstTarget(w) || S.dock !== 'idle' || S.run >= 0 || S.pick === k) return;
     if (S.badge[k]) { if (w.t - S.toldT > 3) { S.toldT = w.t; note(w, SIX[k].name + ' is lit. Choose another', 'score'); } return; }
@@ -6107,7 +6109,7 @@ const SIM = (function () {
   function accept7(w) {
     const S = w.g.S7; if (S.dock !== 'idle' || S.run >= 0) return;
     if (S.pick < 0) { note(w, 'Choose a badge first', 'score'); return; }
-    const k = S.run = S.pick; S.pick = -1; S.cnt = 0; S.said = null;
+    const k = S.run = S.pick; S.pick = -1; S.cnt = 0; S.gone = false; S.said = null;
     if (k === 3) S.jet = [0, 0, 0]; if (k === 5) S.latch = [0, 0, 0, 0];
     if (k === 4) BANKS.forEach((B, b) => { if (B.key === 'valve7') w.bankT[b] = w.t; });      // (all three standing)
     w.g.o2 = K.O2_MAX; w.g.lowWarned = false;      // (the airlock fills the tank: a badge is chosen, accepted and earned on one ball)
@@ -6116,11 +6118,12 @@ const SIM = (function () {
   // badge k's part done once, or its count now `n`; the last lights the badge
   function part7(w, k, n) {
     const S = w.g.S7; if (!S || S.run !== k) return; S.cnt = n != null ? n : S.cnt + 1; ev(w, 'misStep');
-    if (S.cnt >= SIX[k].n) { S.run = -1; S.cnt = 0; st7Six(w, k); S.said = { t: w.t, beat: SIX[k].name + ' lit' }; } else note(w, SIX[k].say + '  ' + S.cnt + ' of ' + SIX[k].n, 'score');
+    if (S.cnt >= SIX[k].n) { S.run = -1; S.cnt = 0; st7Six(w, k); S.said = { t: w.t, beat: SIX[k].name + ' lit' }; } else note(w, say7(S) + '  ' + S.cnt + ' of ' + SIX[k].n, 'score');
   }
   // the upper bumpers: a second each for the assault, SAVE_MAX at most, kept for its next try or added to the one running
   function save7(w) {
     const S = w.g.S7; if (!S || S.dock === 'aboard') return;
+    if (S.run === 0 && S.gone) part7(w, 0);
     if (S.dock === 'run') { if (S.extra < K.SAVE_MAX) { S.extra++; S.until++; } return; }
     if (S.saved < K.SAVE_MAX && ++S.saved % 5 === 0) note(w, 'The assault: ' + S.saved + ' s saved', 'score');
   }
@@ -6532,7 +6535,7 @@ const SIM = (function () {
       if (CAPB) return rocketOpen(w, 2) ? 'The left ramp: up through the open gate' : M5.two ? misPanel(w, 5).beat : 'Shoot the life support ramp';
       return rocketOpen(w, 2) && K.ORBIT_WIN === 'way' ? 'Ride into orbit' : rocketOpen(w, 2) ? 'Life support ramp: choose Orbit' : 'Shoot the life support ramp'; }
     if (w.room === 6 && w.g.S7) { const S = w.g.S7, n = S.badge.reduce((a, b) => a + b, 0), left = Math.max(0, Math.ceil(S.until - w.t));      // (build 3: the final mission)
-      if (S.dock === 'idle') return S.said && w.t - S.said.t < 3 ? S.said.beat : S.run >= 0 ? SIX[S.run].say : S.pick >= 0 ? 'Accept the ' + SIX[S.pick].name.toLowerCase() + ': the airlock' : 'Choose a badge: hit a lit arrow';
+      if (S.dock === 'idle') return S.said && w.t - S.said.t < 3 ? S.said.beat : S.run >= 0 ? say7(S) : S.pick >= 0 ? 'Accept the ' + SIX[S.pick].name.toLowerCase() + ': the airlock' : 'Choose a badge: hit a lit arrow';
       if (S.dock === 'lit') return 'Shoot the airlock to attack';
       if (S.dock === 'call') return 'The crew are coming up';
       if (S.dock === 'run') return S.clamps < 4 ? 'Hit the latches' : !S.hard ? 'Shoot the airlock' : 'Shoot the open door';

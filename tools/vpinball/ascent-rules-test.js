@@ -1119,7 +1119,8 @@ if (S.BANKS.some((b) => b.key === 'warn')) {
 { // Power failure: the red screen only, then the spinner, then the flags
   const w = startMis(at(300, 500), 2, 2); const red = w.g.M[2].red; R.hitStand(w, 2 + ((red + 1) % 4)); const wrong = w.g.M[2].step; R.hitStand(w, 2 + red);
   R.spin(w, 5 * K.SPIN_PER); const five = w.g.M[2].step; R.spin(w, 5 * K.SPIN_PER); R.hitDrop(w, 10);
-  ok(wrong === 0 && five === 1 && w.g.M[2].passed[2] >= 0, 'Power failure: another screen counts nothing; the red one, ten spinner turns, a flag pass it'); }
+  for (let i = 0; i < 9; i++) R.hitBumper(w, S.BEACONS[i % 3]); const nine = w.g.M[2].passed[2] < 0 && w.g.M[2].step === 3; R.hitBumper(w, S.BEACONS[0]);
+  ok(wrong === 0 && five === 1 && nine && w.g.M[2].passed[2] >= 0, 'Power failure: another screen counts nothing; the red one, ten spinner turns, a flag, then ten beacon hits pass it (nine do not)'); }
 { // Re-entry: the last part opens the gate at once; the centrifuge taking the ball passes it
   const w = startMis(at(300, 500), 2, 3); R.mis(w, 2, 'loop'); R.spin(w, 10 * K.SPIN_PER); for (const i of [0, 1, 2]) R.hitBumper(w, S.BEACONS[i]);
   const open = S.hallOpen(w) || w.g.gateHAt === w.t;
@@ -1151,7 +1152,7 @@ const rocketAt = (room, x, ly, vx, vy) => { const w = S.create({ seed: 4, stage:
 // (engines build, 2026-12-07: the pad's way up is its missions' (choice 3): two passed, or the Countdown alone; one is not enough)
 const startMis3 = (w, k, parts) => { startMis(w, 3, k); for (const [f, a] of parts) R[f](w, ...a); return w; };
 const UMBS = () => [['hitDrop', [S.BANKS.find((b) => b.key === 'umbL').ids[0]]], ['hitDrop', [S.BANKS.find((b) => b.key === 'umbR').ids[0]]]];
-const GAUS = () => S.STANDS.map((t, i) => (t[7] === 'gauge' ? i : -1)).filter((i) => i >= 0).map((id) => ['hitStand', [id]]);
+const GAUS = () => S.STANDS.map((t, i) => (t[7] === 'gauge' ? i : -1)).filter((i) => i >= 0).map((id) => ['hitStand', [id]]).concat(Array.from({ length: 8 }, () => ['hitBumper', [S.VALVES[0]]]));
 { const w = rocketAt(3, 300, 500); w.g.igniteAt = w.g.liftAt = w.g.gateRAt[0] = -1; w.g.igniteNoted = w.g.liftNoted = false;
   startMis3(w, 0, GAUS()); const one = w.g.M[3].passed[0] >= 0 && w.g.igniteAt < 0;
   hold(w, K.DRILL_TRAVEL + K.IGNITE_T + 0.1); const still = !S.rocketOpen(w, 0) && w.g.igniteAt < 0;
@@ -1325,7 +1326,8 @@ const capAt = (x, ly, vx, vy, fl) => { const w = rocketAt(5, x, ly, vx, vy); w.g
   run(w, 1, (q) => q.hold >= 0); ok(w.hold === s0.i, 'the canister takes a ball shot into its alcove, resting or lit'); }
 { // Star sight: left, centre, right, in order only
   const w = capAt(300, 500); startMis(w, 5, 2); R.starHit(w, 1); const early = w.g.M[5].step; R.starHit(w, 0); R.starHit(w, 1); R.starHit(w, 2);
-  ok(early === 0 && w.g.M[5].passed[2] >= 0, 'Star sight: in order only (the centre first counts nothing); left, centre, right pass it'); }
+  for (let i = 0; i < 7; i++) R.hitBumper(w, S.THRUSTERS[i % 4]); const seven = w.g.M[5].passed[2] < 0 && w.g.M[5].step === 3; R.hitBumper(w, S.THRUSTERS[0]);
+  ok(early === 0 && seven && w.g.M[5].passed[2] >= 0, 'Star sight: in order only (the centre first counts nothing); left, centre, right, then eight jet hits pass it (seven do not)'); }
 { // Orbit, the exam: a radio switch, the lit star, the life support ramp open the GO gate at once; the orbit passes it
   const w = capAt(300, 500); startMis(w, 5, 3); R.mis(w, 5, 'radio'); w.t = S.K.STAR_T * 2 + 0.1; R.starHit(w, S.starLit(w)); R.mis(w, 5, 'life'); const open = S.rocketOpen(w, 2) || w.g.gateRAt[2] === w.t;
   R.enterRail(w, S.RAMP_O, 600); run(w, 8, (q) => q.phase !== 'play' || q.g.gate7);      // (with the HQ above, since 2026-12-22 in every game, orbit is not the end: it opens the way up)
@@ -1364,7 +1366,8 @@ const BK = (key) => S.BANKS.find((b) => b.key === key);
 // (engines build, 2026-12-07: the pad's missions (engines-1), chosen at the vent stack, in place of the three drills AMBER, BLUE, RED)
 // Pressure check, the four gauges
 { const w = startMis(engines(300, 500), 3, 0); GAU.slice(0, 3).forEach((id) => R.hitStand(w, id)); R.hitStand(w, GAU[0]); const three = w.g.M[3].passed[0] < 0 && w.g.M[3].cnt === 3; R.hitStand(w, GAU[3]);
-  ok(three && w.g.M[3].passed[0] >= 0, 'Pressure check: the four gauges, each a different one, pass it (three, and one of them again, do not)'); }
+  const gauges = w.g.M[3].step === 1 && w.g.M[3].passed[0] < 0; R.hitBumper(w, S.PUMPS[0]); for (let i = 0; i < 7; i++) R.hitBumper(w, S.VALVES[i % 3]); const seven = w.g.M[3].passed[0] < 0; R.hitBumper(w, S.VALVES[0]);
+  ok(three && gauges && seven && w.g.M[3].passed[0] >= 0, 'Pressure check: the four gauges, each a different one (three, and one of them again, do not), then eight valve hits pass it (seven, and a turbopump, do not)'); }
 { const G2 = S.STANDS[GAU[2]], w = startMis(engines(G2[0], G2[1] - S.ROOMS[3].y0 + 60, 0, -700), 3, 0); run(w, 0.3, (q) => q.g.M[3].cnt > 0);
   ok(w.g.M[3].cnt === 1 && w.g.M[3].seen.join() === '2', 'a ball shot up into a gauge counts it for Pressure check (1 of 4)'); }
 { // (2026-12-02) a gauge is a solid drum: a ball rolling past it within the drum's reach strikes it; none passes under its dial
@@ -2106,8 +2109,9 @@ if (S.STATION) { // (VP28) a badge is chosen, accepted at the airlock, then earn
 if (S.STATION) { // (VP28) the other five badges, each by its own part; nothing counts before the airlock accepts; a ball lost ends the one running
   const w = S.create({ seed: 1, stage: 1 }), Q = w.g.S7, L = []; S.skipTo(w, 6); w.phase = 'play'; w.room = 6; w.g.inPlay = true;
   R.st7Airlock(w); L.push(Q.run);
-  for (let i = 0; i < 4; i++) R.part7(w, 0); L.push(Q.badge[0]);
-  R.pick7(w, 0); R.st7Airlock(w); for (let i = 0; i < 3; i++) R.part7(w, 0); L.push(Q.badge[0]);
+  const UP = S.BUMPERS.findIndex((b) => b[3] === 6), ride = () => { w.phase = 'play'; w.room = 6; w.fl = 0; w.hold = -1; R.enterRail(w, S.GANGWAY, 900); run(w, 4, (q) => Q.gone); w.rail = -1; }; for (let i = 0; i < 20; i++) R.hitBumper(w, UP); L.push(Q.badge[0]);
+  R.pick7(w, 0); R.st7Airlock(w); R.hitBumper(w, UP); const early = Q.cnt; ride(); const say = S.beatText(w); for (let i = 0; i < 14; i++) R.hitBumper(w, UP); const fourteen = Q.badge[0]; R.hitBumper(w, UP); L.push(Q.badge[0]);
+  ok(early === 0 && say === 'Fifteen upper bumper hits' && !fourteen, 'the gym badge: the gangway first, then fifteen upper bumper hits; hits before the ride count nothing');
   w.spent = false; R.pick7(w, 1); for (let i = 0; i < 4; i++) { if (i === 3) L.push(Q.badge[1]); R.st7Airlock(w); } L.push(Q.badge[1]);
   w.spent = false; R.pick7(w, 5); R.st7Airlock(w); for (const k of [0, 0, 1, 2]) R.st7Latch(w, k); L.push(Q.badge[5]); R.st7Latch(w, 3); L.push(Q.badge[5]);
   w.spent = false; R.pick7(w, 2); R.st7Airlock(w); R.part7(w, 2); R.loseBall(w, 'drain'); L.push(Q.run, Q.badge.join(''));
