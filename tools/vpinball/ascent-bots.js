@@ -380,6 +380,7 @@ function misOutcome(w0, side, flipAt) {
     if (room === 2) for (const id of SIM.BANKS.find((b) => b.key === 'warn').ids) if (w0.drops[id] && !w.drops[id]) r.add('warn');
     if (room === 5) for (const e of w.events) if (e === 'S:dramp') r.add('dport');
     if (SIM.SUITB && room === 1) for (let k = 0; k < 3; k++) if (w0.drops[28 + k] && !w.drops[28 + k]) r.add('suitT' + k);      // (pool-div: the suit bank)
+    if (SIM.VALVES1 && room === 1) { SIM.VALVES1.forEach((id, k) => { if (w.standT[id] === w.t) r.add('airvalve' + k); }); SIM.PANELS1.forEach((id, k) => { if (w.standT[id] === w.t) r.add('panel' + k); }); }      // (tank-plan)
     if (w.rail === SIM.AIRLIFT.id) { r.add('airlift'); break; }
     if (w.rail === SIM.LOOP.id && w.rs_ > SIM.LOOP.L * 0.6) { r.add('loopRide'); break; }
     // (the hall as a building, 2026-12-01: the simulator is a ramp into the capsule, which holds the ball on the ramp)
@@ -457,8 +458,9 @@ function misValue(room, w, r) {
     const deck = ride || r.has('airlift');
     if (st.part === 'hoist') v = ride ? 1 : 0;
     else if (st.part === 'suit') v = SIM.SUITB ? ([0, 1, 2].some((k) => w.drops[28 + k] && !M.seen.includes(k) && r.has('suitT' + k)) ? 1 : 0) : ride ? 1 : r.has('airlift') ? 0.3 : 0;
-    else if (st.part === 'hook') v = r.has('ride0') || r.has('suitHook') ? 1 : 0;
-    else if (st.part === 'tool') v = r.has('airlock') ? 1 : 0;      // (the airlock's lift lets the ball out at the rack)
+    else if (st.part === 'hook') v = r.has('airlock') || r.has('suitHook') ? 1 : 0;      // (tank-plan: the airlock's lift lets the ball out at it)
+    else if (st.part === 'valves' || st.part === 'panels') v = [0, 1].some((k) => !M.seen.includes(k) && r.has((st.part === 'valves' ? 'airvalve' : 'panel') + k)) ? 1 : 0;      // (tank-plan)
+    else if (st.part === 'tool') v = ride ? 1 : r.has('airlift') ? 0.6 : 0;      // (tank-plan: off the deck's own flippers; the hoist lets the ball out between them)
     else if (['lanes', 'gantry', 'tool'].includes(st.part)) v = deck ? 1 : (r.has(st.part === 'tool' ? 'backstroke' : st.part) ? 1 : 0);
     else if (st.part === 'airlock') v = r.has('airlock') ? 1 : 0;
     else if (st.part === 'dive') v = r.has('dive') ? 1 : deck ? 0.37 : 0;      // (a visit to the gantry leaves by the dive hole 37% of the time)
@@ -776,6 +778,7 @@ function letGoKeys(w, st, sigma, r) {
 }
 function aimerKeys(w, st, aim, sigma, r, refill) {
   if (w.phase === 'spin') { st.still = 0; st.release = null; return letGoKeys(w, st, sigma, r); }
+  if (w.room === 1 && w.fl === 1 && SIM.VALVES1) return deckKeys(w, st, sigma, r);
   if (w.phase !== 'play' || w.rail >= 0 || w.hold >= 0) { st.still = 0; st.release = null; return [false, false]; }
   const y0 = SIM.ROOMS[w.room].y0;
   if (st.shot) {
@@ -875,6 +878,26 @@ function aimerKeys(w, st, aim, sigma, r, refill) {
     }
   }
   return catchKeys(w, st);
+}
+// (tank-plan, 2026-12-23) THE TANK's DECK FLIPPERS: a ball coming onto one is timed as a person times it, no cradle: every let-go
+// within the next 0.4 s is tried on a copy (20 ms apart), the middle of the widest run that finds the part wanted is taken, and
+// the hand's error (sigma) added; nothing wanted in reach, a drum will do
+function deckKeys(w, st, sigma, r) {
+  const d = st.deck;
+  if (d) { if (w.t < d.at) return [false, false]; if (w.t < d.at + 0.2) return [d.side === 'L', d.side === 'R']; st.deck = null; st.deckCool = w.t + 0.25; return [false, false]; }
+  if (w.rail >= 0 || w.hold >= 0 || w.t < (st.deckCool || 0) || w.vy < -60) return [false, false];
+  const i = SIM.FL.findIndex((f) => f.room === 1 && f.fl === 1 && Math.abs(w.x - f.px - (f.side === 'L' ? 1 : -1) * 0.35 * f.len) < 0.55 * f.len && f.py - w.y < 60 && w.y - f.py < 30); if (i < 0) return [false, false];
+  const side = SIM.FL[i].side, ms = SIM.misStep(w, 1), part = ms ? ms.part : '', ok = [], any = [];
+  if (!['gantry', 'tool', 'hook', 'booth'].includes(part)) return [false, false];      // (nothing up here for this step: let the ball go down, as a player would)
+  for (let q = 0; q <= 20; q++) { const c = SIM.clone(w), t0 = c.t + q * 0.02; let got = false, drum = false;
+    for (let k = 0; k < HZ * 0.9 && !got; k++) { const on = c.t >= t0 && c.t < t0 + 0.2; SIM.setKeys(c, on && side === 'L', on && side === 'R'); SIM.stepOnce(c); if (c.room !== 1 || c.fl !== 1) break; if (c.t < t0) continue;
+      if (SIM.GANTRY.some((b) => c.bumpT[b] === c.t)) { drum = true; if (part === 'gantry') got = true; }
+      if (part === 'tool' && [6, 7, 8].some((id) => w.drops[id] && !c.drops[id])) got = true;
+      if (part === 'hook' && c.standT[1] === c.t) got = true; if (part === 'booth' && c.hold >= 0) got = true; }
+    ok.push(got); any.push(drum); }
+  const mid = (a) => { let b = null, s0 = -1; for (let q = 0; q <= a.length; q++) { if (a[q] && s0 < 0) s0 = q; if (!a[q] && s0 >= 0) { if (!b || q - s0 > b[1]) b = [s0, q - s0]; s0 = -1; } } return b && b[0] + (b[1] - 1) / 2; };
+  const m = mid(ok) != null ? mid(ok) : part === 'gantry' || part === 'tool' ? mid(any) : null; if (m == null) { st.deckCool = w.t + 0.1; return [false, false]; }
+  st.deck = { side, at: Math.max(w.t, w.t + m * 0.02 + (sigma ? gauss(r) * sigma / 1000 : 0)) }; st.picks.deck = (st.picks.deck || 0) + 1; return [false, false];
 }
 // the ball is coming down into the room's foot: raise the flipper it will land on, to catch it; else the reflexes
 function catchKeys(w, st) {
