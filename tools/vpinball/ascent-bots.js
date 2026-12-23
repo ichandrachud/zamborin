@@ -401,7 +401,14 @@ function misMap(room) {
 function misValue(room, w, r) {
   const M = w.g.M[room], st = SIMmisStep(w, room); let v = 0;
   const ride = room === 0 ? r.has('lap') : room === 1 ? r.has('hoistRide') : room === 4 ? r.has('pumpRide') : room === 5 ? r.has('lifeRide') : r.has('loopRide') || r.has('loop');
-  if (!st) v = room === 0 ? (r.has('lap') ? 1 : 0) : room === 1 ? (r.has('hoistRide') ? 1 : 0) : room === 4 || room === 5 ? (ride ? 1 : 0) : (r.has('scoop') ? 1 : 0);
+  // (VP28: a two-step room, nothing running: the target that picks the mission wanted (the lowest not passed, else the exam), then the
+  // shot that accepts it)
+  if (!st && M.two) {
+    const hit = room === 0 ? [r.has('vault'), r.has('climb'), r.has('pennants')] : [[0, 1, 2].some((k) => r.has('buoy' + k)), r.has('airlock'), r.has('ride0')];
+    const want = PICK == null || M.passed[PICK] >= 0 ? [0, 1, 2].find((k) => SIM.picks(M, k) >= 0) : PICK;
+    v = M.pick >= 0 && (M.pick === want || SIM.examReady(M)) ? (ride ? 1 : 0) : SIM.examReady(M) ? (hit.some(Boolean) ? 1 : 0) : hit[want] ? 1 : 0;
+  }
+  else if (!st) v = room === 0 ? (r.has('lap') ? 1 : 0) : room === 1 ? (r.has('hoistRide') ? 1 : 0) : room === 4 || room === 5 ? (ride ? 1 : 0) : (r.has('scoop') ? 1 : 0);
   else if (room === 5) {
     // THE CAPSULE's (2026-12-02): the life support ramp puts the ball in the bay among the scrubbers; the stars in order; the
     // lit star is one of three
@@ -435,13 +442,17 @@ function misValue(room, w, r) {
     else if (st.part === 'pennant') v = r.has('pennants') ? 1 : 0;
     else if (st.part === 'vault') v = r.has('vault') ? 1 : 0;
     else if (st.part === 'can') v = r.has('can') ? 1 : 0;
-    else if (st.part === 'rep') v = r.has('bumpers') ? 1 : ride ? 0.5 : 0;
+    else if (st.part === 'rep') v = ride ? 1 : r.has('bumpers') ? 0.4 : 0;      // (VP28: a lap is about three hits)
+    else if (st.part === 'fit') v = ride ? 1 : 0;
+    else if (st.part === 'medball') v = r.has('climb') || r.has('locker') || r.has('medball') ? 1 : 0;
   } else if (room === 1) {
     // (the gantry's parts: the hoist lets the ball out into the bumpers; the airlock's kicker brings it up among them)
     // (pool-div: Suit check's first part is the suit bank, each target once, as the capsule's radio switches)
     const deck = ride || r.has('airlift');
     if (st.part === 'hoist') v = ride ? 1 : 0;
     else if (st.part === 'suit') v = SIM.SUITB ? ([0, 1, 2].some((k) => w.drops[28 + k] && !M.seen.includes(k) && r.has('suitT' + k)) ? 1 : 0) : ride ? 1 : r.has('airlift') ? 0.3 : 0;
+    else if (st.part === 'hook') v = r.has('ride0') || r.has('suitHook') ? 1 : 0;
+    else if (st.part === 'tool') v = r.has('airlock') ? 1 : 0;      // (the airlock's lift lets the ball out at the rack)
     else if (['lanes', 'gantry', 'tool'].includes(st.part)) v = deck ? 1 : (r.has(st.part === 'tool' ? 'backstroke' : st.part) ? 1 : 0);
     else if (st.part === 'airlock') v = r.has('airlock') ? 1 : 0;
     else if (st.part === 'dive') v = r.has('dive') ? 1 : deck ? 0.37 : 0;      // (a visit to the gantry leaves by the dive hole 37% of the time)
@@ -464,6 +475,7 @@ function misValue(room, w, r) {
   if (r.has('fall')) v -= 0.25;
   return v;
 }
+let PICK = null;      // the first mission a policy by number asks for in a two-step room (play sets it)
 const DOCK_V = +(process.env.ASCENT_DOCKV || 0.5), DOCK_ALWAYS = !!process.env.ASCENT_DOCKALWAYS;      // (tools: what the hold would be were the ramp always worth taking)
 const SIMmisStep = (w, room) => SIM.misStep(w, room);
 function misPick(dm, side, w) {
@@ -893,6 +905,7 @@ function play(policy, seed, maxT, aim, opts) {
     // a ball held on its flipper (the rocket's every ball): every bot starts it by raising that flipper (a cradle)
     if (w.phase === 'held') { SIM.setKeys(w, policy !== 'idle', false); SIM.stepOnce(w); continue; }
     let keys = [false, false];
+    PICK = typeof o.mis === 'number' && o.mis < 3 ? o.mis : null;
     // a mission menu open (the hoist or the simulator has the ball): tap toward the mission the policy wants
     // (and the fuel tanks' pump and the capsule's checklist, 2026-12-05: until then the bot took whatever the menu showed there)
     const Mn = (w.room <= 2 || w.room >= 4 || K.ENG_MIS) && w.g.M[w.room];

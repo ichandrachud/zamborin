@@ -546,8 +546,8 @@ export function buildGymPool(scene, SIM) {
     // the shot's arrow, an insert in the floor in front of the mouth pointing into it (dark shut, green open, glowing)
     { const ag = new T.BufferGeometry(); ag.setAttribute('position', new T.Float32BufferAttribute([0, 0, -16, -13, 0, 12, 13, 0, 12], 3)); ag.setIndex([0, 1, 2]); ag.computeVertexNormals();
       U.arrowM = new T.MeshBasicMaterial({ color: col('#FF3B22'), toneMapped: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-      const am = new T.Mesh(ag, U.arrowM); const ax = p[0] - tx * 34, ay = p[1] - ty * 34, az = Math.max(0, HG.at(ax, ay)); am.position.set(WX(ax), az + 0.4, WZ(ay)); am.rotation.y = -a - Math.PI / 2; am.renderOrder = 4; G.add(am);
-      U.arrowGl = new T.Mesh(new T.PlaneGeometry(70, 70), M.glow('#FF3B22', 0.55)); U.arrowGl.rotation.x = -Math.PI / 2; U.arrowGl.position.set(WX(ax), az + 1, WZ(ay)); U.arrowGl.renderOrder = 6; G.add(U.arrowGl); }
+      const am = new T.Mesh(ag, U.arrowM); const ax = p[0] - tx * 34, ay = p[1] - ty * 34, az = Math.max(0, HG.at(ax, ay)); am.position.set(WX(ax), az + 0.4, WZ(ay)); am.rotation.y = -a - Math.PI / 2; am.renderOrder = 4;      // (VP28, 2026-12-23: not drawn; the way up has one arrow, the floor's own: render3d's 'neck')
+      U.arrowGl = new T.Mesh(new T.PlaneGeometry(70, 70), M.glow('#FF3B22', 0.55)); U.arrowGl.rotation.x = -Math.PI / 2; U.arrowGl.position.set(WX(ax), az + 1, WZ(ay)); U.arrowGl.renderOrder = 6; }
   }
   // 4b. THE ROUTE UNDER THE POOL'S FLOOR: a row of round glass bubbles set flush in the pool's floor over the ride's run from the
   // hatch to the arrival lid (dim glass shut; lit aqua, open), each set into whatever top it passes under

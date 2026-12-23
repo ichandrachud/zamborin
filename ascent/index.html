@@ -32,8 +32,8 @@
   <!-- The 3D world's library: asked for early, it is the biggest file the world waits on. -->
   <link rel="modulepreload" href="./assets/three-r186.min.js" />
   <!-- (the 3D and its joins too: found only as each file is read, the last of them began to load a second in. Same ?v= as below and in render3d.js) -->
-  <link rel="modulepreload" href="./render3d.js?v=225" />
-  <link rel="modulepreload" href="./junctions.js?v=47" />
+  <link rel="modulepreload" href="./render3d.js?v=226" />
+  <link rel="modulepreload" href="./junctions.js?v=48" />
   <!-- Google AdSense. The site earns from these pages; keep both lines. -->
   <meta name="google-adsense-account" content="ca-pub-9207689324865969">
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9207689324865969" crossorigin="anonymous"></script>
@@ -318,18 +318,18 @@
         <li><strong>Launch:</strong> hold Space (or Enter, or the down arrow) to pull the plunger, and let go. On a phone, hold the round button at the bottom right.</li>
         <li><strong>Flip:</strong> Z or the left arrow flips left, / or the right arrow flips right. On a phone, tap the left or right half of the screen. Every flipper on that side moves, in every room. Hold a flipper up to catch the ball and aim.</li>
         <li><strong>Aim:</strong> the blinking white arrow on the table is your next shot, and the game names it in words as well.</li>
-        <li><strong>Climb:</strong> every room below the HQ has a first shot that opens its missions. While it holds the ball, the flippers choose a mission. Pass any two, or the exam on its own, and the way up opens. Once open, it stays open.</li>
+        <li><strong>Climb:</strong> in the gym and the tank you choose a mission by hitting its target, then accept it with one fixed shot. Pass the first three and the exam unlocks. Pass all four and the way up opens. In the rooms above, one shot holds the ball while the flippers choose a mission, and any two, or the exam on its own, open the way up. Once open, it stays open.</li>
         <li><strong>Breathe:</strong> each ball has its own oxygen, and it runs down all the time. Green oxygen canisters refill it. They sit off the way up, so each one is a detour, and each one rests after it is used. Every mission you pass gives back some oxygen too.</li>
         <li><strong>Three balls:</strong> in the training centre, a ball that falls between the flippers drops into the room below. Past the gym&#39;s flippers, past any flippers in the rocket, or when its oxygen runs out, the ball is lost. The next one starts on the left flipper of the highest room you have reached, and everything you have opened or passed stays done. After a fall, Abandon ball gives up that ball and starts the next one up there. It will not give up your last ball.</li>
       </ul>
 
       <h2>The missions</h2>
-      <p>Each room has four. The first is one part, made a number of times. The second and third have two to four parts, made in order. The fourth is the exam: against the clock, and enough on its own to open the way up. The second mission also raises the post between the flippers, and the third gives an extra ball.</p>
+      <p>Each room has four. Their parts are made in order. The fourth is the exam, against the clock. In the gym and the tank it stays locked until the other three are passed. The second mission also raises the post between the flippers, and the third gives an extra ball.</p>
 
       <h2>The training centre</h2>
       <ul>
-        <li><strong>The gym:</strong> shoot the running track, off the left flipper, to reach the stopwatch. Warm-up is two laps of the track. Weights is a plate off the rack, then five dumbbell reps. Circuit is a pennant, the vault, the oxygen canister and a lap. The Fitness test gives you 60 seconds. The way up is the left ramp.</li>
-        <li><strong>The tank:</strong> shoot the hoist. Suit check is the three suit targets, then the hoist. Airlock is the airlock, then the dive hole. Spacewalk repair is the bumpers, the tool bank and the control booth. Water rescue gives you 80 seconds. The way up is the escape chute on the right wall.</li>
+        <li><strong>The gym:</strong> the vault chooses Warm-up, the blue lane chooses Weights and a pennant chooses Circuit. A lap of the running track accepts. Warm-up is lighting F, I and T: the flippers move the lit letters. Weights is two plates off the rack, then ten dumbbell hits. Circuit is six medicine balls, a pennant, the vault and the oxygen canister. The Fitness test is a lap, a plate, a pennant and the left ramp in 60 seconds. Light T, O and P first to add 20 seconds to it. The way up is the left ramp.</li>
+        <li><strong>The tank:</strong> a lifebuoy chooses Suit check, the airlock chooses Airlock and the air line chooses Spacewalk repair. The hoist accepts. Suit check is the three suit targets, then the hanging suit. Airlock is the airlock, then the air line within 20 seconds. Spacewalk repair is ten drum hits, two tools off the rack and the control booth. Water rescue is the airlock, three lifebuoys, the hoist and the escape chute in 80 seconds. Every lifebuoy you hit saves a second for it, up to 20. Light A, I and R for a full tank of air. The way up is the escape chute on the right wall.</li>
         <li><strong>The simulator hall:</strong> shoot the simulator. Centrifuge is three runs of the G-lane on the left wall. Docking is the three gallery lanes, then a ride on the centrifuge: press a flipper button to let the ball go into the dock. Power failure is the red screen, the spinner and a flag. Re-entry gives you 45 seconds. The way up is the G-lane.</li>
       </ul>
 
@@ -371,9 +371,9 @@
   <script src="./sounds.js?v=13"></script>
   <!-- ?fps=1, a test link: the load time and the frames a second shown on the screen (fpsmeter.js). Nobody else loads it. -->
   <script>if (/[?&]fps=1(&|$)/.test(location.search)) { const f = document.createElement('script'); f.src = './fpsmeter.js?v=1'; document.head.appendChild(f); }</script>
-  <script src="./play.js?v=152"></script>
+  <script src="./play.js?v=153"></script>
   <!-- The world in 3D. Until it arrives play.js draws only the backdrop; a flat world only if this fails, WebGL is missing, or ?flat=1. -->
-  <script type="module" src="./render3d.js?v=225"></script>
+  <script type="module" src="./render3d.js?v=226"></script>
   <script>
     (() => {
       const btn = document.getElementById('focus-toggle');
