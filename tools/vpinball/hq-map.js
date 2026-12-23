@@ -45,6 +45,7 @@ function follow(w0, s, tf, mode, sec) {
     boardStep(w, mode); if (mode !== 'board') S.dock = docked === 'idle' ? S.dock : docked;
     S.latch.forEach((q, k) => { if (q !== latch[k]) r.add('latch' + k); });
     for (const e of w.events) if (e.startsWith('S:')) r.add(e.slice(2));
+    SIM.BUMPERS.forEach((b, k) => { if (b[3] === 6 && w.bumpT[k] === w.t && b[1] - Y6 > 500) r.add('low7'); });
     SIM.VALVES7.forEach((v, k) => { if (!w.drops[SIM.DROPS.indexOf(v)]) r.add('valve' + k); });
     w.events.length = 0; w.notes.length = 0;
     if (S.dock === 'aboard') { r.add('port'); end = 'port'; break; }

@@ -377,6 +377,8 @@ function misOutcome(w0, side, flipAt) {
     if (SIM.TGAUGES) SIM.TGAUGES.forEach((b, k) => { if (w.bumpT[b] === w.t) r.add('gauge' + k); });
     if (SIM.LEAKS) SIM.LEAKS.forEach((id, k) => { if (w.standT[id] === w.t) r.add('leak' + k); });
     if (SIM.RADIO && room === 5) for (let k = 0; k < 4; k++) if (w0.drops[24 + k] && !w.drops[24 + k]) r.add('radio' + k);
+    if (room === 2) for (const id of SIM.BANKS.find((b) => b.key === 'warn').ids) if (w0.drops[id] && !w.drops[id]) r.add('warn');
+    if (room === 5) for (const e of w.events) if (e === 'S:dramp') r.add('dport');
     if (SIM.SUITB && room === 1) for (let k = 0; k < 3; k++) if (w0.drops[28 + k] && !w.drops[28 + k]) r.add('suitT' + k);      // (pool-div: the suit bank)
     if (w.rail === SIM.AIRLIFT.id) { r.add('airlift'); break; }
     if (w.rail === SIM.LOOP.id && w.rs_ > SIM.LOOP.L * 0.6) { r.add('loopRide'); break; }
@@ -404,17 +406,20 @@ function misValue(room, w, r) {
   // (VP28: a two-step room, nothing running: the target that picks the mission wanted (the lowest not passed, else the exam), then the
   // shot that accepts it)
   if (!st && M.two) {
-    const hit = room === 0 ? [r.has('vault'), r.has('climb'), r.has('pennants')] : [[0, 1, 2].some((k) => r.has('buoy' + k)), r.has('airlock'), r.has('ride0')];
+    const any = (n, m) => Array.from({ length: m }, (_, k) => n + k).some((q) => r.has(q));
+    const hit = room === 0 ? [r.has('vault'), r.has('climb'), r.has('pennants')] : room === 1 ? [any('buoy', 3), r.has('airlock'), r.has('ride0')]
+      : room === 2 ? [r.has('loop') || r.has('loopRide'), r.has('screens'), r.has('warn')] : room === 4 ? [r.has('bolt'), any('gauge', 3), any('leak', 3)] : [r.has('dport') || r.has('dockRide'), r.has('fan'), any('star', 3)];
     const want = PICK == null || M.passed[PICK] >= 0 ? [0, 1, 2].find((k) => SIM.picks(M, k) >= 0) : PICK;
-    v = M.pick >= 0 && (M.pick === want || SIM.examReady(M)) ? (ride ? 1 : 0) : SIM.examReady(M) ? (hit.some(Boolean) ? 1 : 0) : hit[want] ? 1 : 0;
+    const take = room === 2 ? r.has('scoop') : ride;
+    v = M.pick >= 0 && (M.pick === want || SIM.examReady(M)) ? (take ? 1 : 0) : SIM.examReady(M) ? (hit.some(Boolean) ? 1 : 0) : hit[want] ? 1 : 0;
   }
   else if (!st) v = room === 0 ? (r.has('lap') ? 1 : 0) : room === 1 ? (r.has('hoistRide') ? 1 : 0) : room === 4 || room === 5 ? (ride ? 1 : 0) : (r.has('scoop') ? 1 : 0);
   else if (room === 5) {
     // THE CAPSULE's (2026-12-02): the life support ramp puts the ball in the bay among the scrubbers; the stars in order; the
     // lit star is one of three
     // (each switch by itself: the map is made with all four up, and a flip that knocked down one now down hits nothing)
-    if (st.part === 'radio') v = [0, 1, 2, 3].some((k) => w.drops[24 + k] && r.has('radio' + k)) ? 1 : 0;
-    else if (st.part === 'fan') v = r.has('fan') ? 1 : ride ? 0.9 : 0;
+    if (st.part === 'radio') v = r.has('dish') ? 1 : 0;
+    else if (st.part === 'fan') v = r.has('fan') ? 1 : 0;      // (the right ramp's ride meets a scrubber 3 times in 100)
     else if (st.part === 'can') v = r.has('can') ? 1 : 0;
     else if (st.part === 'life') v = ride ? 1 : 0;
     else if (st.part === 'starLit') v = r.has('starLit') ? 1 : ['star0', 'star1', 'star2'].some((k) => r.has(k)) ? 0.33 : 0;
@@ -424,7 +429,8 @@ function misValue(room, w, r) {
     // THE FUEL TANKS' (2026-12-02): the pump's helix and the feed line both put the ball on the deck among the bottles; the
     // lit bolt is one of three (a bolt struck is a third of it)
     const deck = ride || r.has('feedRide');
-    if (st.part === 'valve') v = r.has('valve') ? 1 : 0;
+    if (st.part === 'lox') v = ride ? 1 : 0;
+    else if (st.part === 'valve') v = r.has('valve') ? 1 : 0;
     else if (st.part === 'pump') v = ride ? 1 : 0;
     else if (st.part === 'bottle') v = r.has('bottle') ? 1 : deck ? 0.8 : 0;
     else if (st.part === 'vent') v = r.has('vent4') ? 1 : 0;
@@ -632,7 +638,10 @@ function engValue(w, rs, rp, goal) {
   } else if (goal === 'mis') {
     // (engines-1 model: the running mission's part, else its start shot, the vent stack)
     const M = g.M[3], st = SIM.misStep(w, 3), standing = (s) => SIM.BANKS[4 + s].ids.filter((k) => w.drops[k]).length;
-    if (!st) v += r.vents[1] || r.pit ? 1 : 0;      // (pad-div: the flame pit is a start shot too)
+    if (!st) { const ready = SIM.examReady(M), want = PICK == null || M.passed[PICK] >= 0 ? [0, 1, 2].find((k) => SIM.picks(M, k) >= 0) : PICK;      // (VP28: choose, then the stack)
+      const hit = [r.gauges.some(Boolean), r.umb.some((n, s) => n && standing(s)), r.pumps[0] || r.pumps[1]];
+      v += M.pick >= 0 && (ready || M.pick === want) ? (r.vents[1] ? 1 : 0) : (ready ? hit.some(Boolean) : hit[want]) ? 1 : 0; }
+    else if (st.part === 'ign') v += r.fuel || r.vents[1] || r.neck || r.lanes ? 1 : 0;
     else if (st.part === 'gauge') { for (let k = 0; k < 4; k++) if (r.gauges[k] && !(st.distinct && M.seen.includes(k))) v += st.distinct ? 0.3 : 1; }
     else if (st.part === 'armA') { for (const s of [0, 1]) if (r.umb[s] && standing(s)) v += 0.6; }
     else if (st.part === 'armB') { const s = 1 - M.armSide; if (r.umb[s] && standing(s)) v += 1; }
@@ -886,11 +895,12 @@ function play(policy, seed, maxT, aim, opts) {
   const o = opts || {};
   const w = SIM.create({ seed, stage: o.stage || 0 });
   if (o.room != null) SIM.holdBall(w, o.room);          // (tools: a game begun with the ball held in a training room)
+  if (o.below) for (let r = 0; r < o.room; r++) { SIM._rules.openWay(w, r, true); w.g.M[r].passed = [0, 0, 0, 0]; }      // (room-games.js: every room under this one done, as a climb leaves them)
   const r = rngFrom(seed * 7919 + 13);
   const st = { rx: newReflex(), mL: { on: false, until: 0 }, mR: { on: false, until: 0 }, shot: null, still: 0, cool: 0, picks: {}, passed: false, result: {}, release: null, policy: o.arm || 'rush', misAll: !!o.misAll };
   const sigma = o.sigma || 0, refill = o.refill || 'low';
   let readySince = -1;
-  while (w.phase !== 'over' && w.phase !== 'won' && w.t < maxT) {
+  while (w.phase !== 'over' && w.phase !== 'won' && w.t < maxT && !(o.until && w.room >= o.until && w.rail < 0)) {
     if (w.phase === 'ready') {
       // lane change before the launch: the tube lets the ball out over the middle lane, so move an unlit lane there
       const ln = w.g.lanes;
@@ -948,7 +958,7 @@ function play(policy, seed, maxT, aim, opts) {
     picks: st.picks, result: st.result, drogue: s.drogue || 0, drogueCaught: s.drogueCaught || 0, lgPress: st.lgPress || 0, cfRides: s.cfRides || 0, gateOpened: s.gateT >= 0, gateT: s.gateT, drillT: s.drillT.slice(), drills: SIM.drillsDone(w.g), doorHits: s.doorHits, laneMoves: st.laneMoves || 0,
     hallOpened: s.gateHT >= 0, hallT: s.gateHT, drillHT: s.drillHT.slice(),
     hatchOpened: s.hatchT >= 0, hatchT: s.hatchT, drillTT: s.drillTT.slice(), drillsT: SIM.drillsDoneT(w.g), hatchHits: s.hatchHits, rides: s.rides.slice(),
-    ballsLost: s.ballsLost, lostAir: s.lostAir, extraBalls: s.extraBalls, misTries: s.misTries, misPass: s.misPass, misFail: s.misFail,
+    ballsLost: s.ballsLost, t: +w.t.toFixed(1), top: w.room, passT: o.room != null && o.room < 6 ? w.g.M[o.room].passed.map((q) => +q.toFixed(0)) : null, tries: o.room != null && o.room < 6 ? (s.misTries[o.room] || null) : null, lostAir: s.lostAir, extraBalls: s.extraBalls, misTries: s.misTries, misPass: s.misPass, misFail: s.misFail,
     E: Object.assign({}, s.E), engT: s.liftT >= 0 ? s.liftT - (s.rocketT0 > 0 ? s.rocketT0 : 0) : -1,
     stage: w.g.stage, orbited: s.orbited, orbitT: s.orbitT, liftT: s.liftT, stageT: s.stageT, drillRT: s.drillRT.map((a) => a.slice()), roomDrains: s.roomDrains, drainsR: s.drainsR.slice(), necksR: s.necksR.slice(), rocketHits: s.rocketHits };
 }

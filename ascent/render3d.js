@@ -62,7 +62,7 @@ import {
 // (2026-12-11) and the pool / hall join: the escape chute's red channel on up into the hall, locked at the chute's top
 // (2026-12-11) and the pad / tanks join: the dome hatch's red chute up the fuel tank's dome, locked at its foot
 // (2026-12-11) and the tanks / capsule join: the feed line's red channel up the riser's top from the diverter, locked at its mouth
-import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule, buildCapsuleStation } from './junctions.js?v=48';
+import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule, buildCapsuleStation } from './junctions.js?v=49';
 const ACES = 4, HALF_FLOAT = 1016, LINEAR = 1006, NEAREST = 1003;
 
 const ART = { gym: './art/gym.jpg', pool: './art/pool.jpg', sim: './art/sim.jpg', pad: './art/pad.jpg', tanks: './art/tanks.jpg', capsule: './art/capsule.jpg', station: './art/station.jpg' };
@@ -82,14 +82,14 @@ FLOOR_ART[0] = 'fc097ac2';      // (VP28, 2026-12-23: the painted yellow and aqu
 // (the pool's: room 1; its floor today is drawn in code, tankFloor, and that stays the fallback)
 FLOOR_ART[1] = '04d19c3a';      // (VP28, 2026-12-23: the two painted arrows before the chutes out of the floor: a shot has one arrow, the lamp)
 // (the hall's: room 2)
-FLOOR_ART[2] = '29aed8d7';      // (glane-flags: the old pump-room edge's band and the old warning lights' three red marks painted out, where the new edge uncovers the floor: finish-six notes-12-10/flags/tools/unpaint.py)
+FLOOR_ART[2] = '16e6c096';      // (glane-flags: the old pump-room edge's band and the old warning lights' three red marks painted out, where the new edge uncovers the floor: finish-six notes-12-10/flags/tools/unpaint.py)
 // (the hall's rebuild, 2026-12-09: the gallery's deck, drawn the same way, rebuild/sim-tools/deck_sim.py: table x 150-570, the
 // room's y 0-350)
 const DECK_ART = 'ab7fd5e7', DECK_BOX = [150, 570, 0, 350];
 // (the launch pad's: room 3)
 FLOOR_ART[3] = '6e1b987e';      // (VP26: the floor under the turbopumps' old places, out of the painting; the fuel chute's bed out to its horn mouth)
 // (the fuel tanks': room 4)
-FLOOR_ART[4] = '1baa5111';      // (the tanks rebuild: rebuild/tanks-tools/floor_export_tanks.py, the deck's top kept)
+FLOOR_ART[4] = 'd7191883';      // (the tanks rebuild: rebuild/tanks-tools/floor_export_tanks.py, the deck's top kept)
 // (the capsule's: room 5)
 FLOOR_ART[5] = '8190de5d';
 // (the station's: room 7, built only on ?start=station; composited from the station art set, room7-restart/build1)
@@ -6117,7 +6117,7 @@ function* createGen(o, CS) {
   HALLB.update = (w, t, rdt) => {
     if (!HPm) return;
     const g = w.g, M = g.M && g.M[2], st2 = SIM.misStep ? SIM.misStep(w, 2) : null, open = hallOpenT(w), won = w.phase === 'won';
-    const part = won || !M || M.menu ? '' : st2 ? st2.part : open ? 'up' : 'start', br = REDUCED ? 1 : 0.72 + 0.28 * Math.cos(clock * Math.PI * 2 * 0.6);
+    const part = nextPart(M, st2, open, won), br = REDUCED ? 1 : 0.72 + 0.28 * Math.cos(clock * Math.PI * 2 * 0.6);
     if (HALLB.lanes) HALLB.lanes.forEach((o, i) => { o.tgt = g.lanesH && g.lanesH[i] ? 1 : part === 'lanes' ? 0.3 * br : 0.12; });
     if (HALLB.o2) { const o2 = Math.max(0, g.o2), nO = Math.ceil(o2 / (SIM.K.O2_MAX / 12) - 1e-6), low = o2 <= SIM.K.O2_LOW && !won, bo = REDUCED ? 1 : 0.55 + 0.45 * Math.cos(clock * Math.PI * 2 * 0.8);
       HALLB.o2.forEach((o, i) => { o.tgt = i < nO ? (low && i === nO - 1 ? bo : 1) : 0.06; o.col = low ? '#E0574A' : '#57D38C'; }); }
@@ -6970,7 +6970,7 @@ function* createGen(o, CS) {
       ENGB.kickGlow.material.opacity = heldK ? 0.45 : coming ? 0.25 : up ? 0.18 : 0; }
     // (pad-div) the flame pit: its lamps breathe while it is a start shot (no mission running, the menu shut, before ignition),
     // all lit while it holds the ball (the menu open), dim otherwise
-    { const M3 = g.M && g.M[3], start = SIM.K.ENG_MIS && M3 && M3.run < 0 && !M3.menu && g.igniteAt < 0 && w.phase === 'play', heldP = w.hold >= 0 && w.hold === SIM.PIT_E;
+    { const M3 = g.M && g.M[3], start = SIM.K.ENG_MIS && M3 && !M3.two && M3.run < 0 && !M3.menu && g.igniteAt < 0 && w.phase === 'play', heldP = w.hold >= 0 && w.hold === SIM.PIT_E;
       ENGB.pitLamps.forEach((o) => { o.tgt = heldP ? 1 : start ? 0.3 + 0.6 * br : 0.1; }); ENGB.pitGlow.material.opacity = heldP ? 0.5 : start ? 0.08 + 0.14 * br : 0; }
     // (pad-div) the fuel chute's lamps: they chase up it while a turbopump spins; dim glass at rest
     { const on = E && SIM.pumpOn(w), n = ENGB.fuelLamps.length, c = REDUCED ? -1 : Math.floor((clock * 6) % n);
@@ -7945,12 +7945,12 @@ function* createGen(o, CS) {
       const tex = ctex(c);
       // (the finishing kit's cue: an ARROW lamp on the glass, its own shape, half its length to the canvas's 52)
       let texA = null; const arrowTex = (o) => { if (texA) return texA; const ca = cv(128, 128), ga = ca.getContext('2d'), k2 = z / (o.len / 2), L = z, Wd = o.w / 2 * k2, hd = o.w * 0.62 * k2;
-        ga.translate(64, 64); ga.fillStyle = '#FFFFFF'; ga.beginPath(); [[L, 0], [L - hd, -Wd], [-L, -Wd], [-L + o.w * 0.26 * k2, 0], [-L, Wd], [L - hd, Wd]].forEach(([x, y], i) => (i ? ga.lineTo(x, y) : ga.moveTo(x, y))); ga.closePath(); ga.fill(); return (texA = ctex(ca)); };
+        ga.translate(64, 64); ga.fillStyle = '#FFFFFF'; ga.beginPath(); { const P2 = [[L, 0], [L - hd, -Wd], [-L, -Wd], [-L + o.w * 0.26 * k2, 0], [-L, Wd], [L - hd, Wd]], mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], m0 = mid(P2[5], P2[0]); ga.moveTo(...m0); P2.forEach((q, i) => ga.arcTo(...q, ...P2[(i + 1) % 6], 9)); } ga.closePath(); ga.fill(); return (texA = ctex(ca)); };
       for (const o of I.list) if (o.glass) {
         const hz = o.shape === 'arrow' ? o.len / 2 : o.sz;
         // (VP26 2026-12-21: lit, a glass arrow is white now (CUE_WHITE); a dark seat of its shape, 1.32 its size, under it, so it reads on pale glass)
-        let seat = null; if (o.shape === 'arrow' && QV('cueseat', 1) !== 0) { seat = new Mesh(flat(new PlaneGeometry(128 * hz / z * 1.32, 128 * hz / z * 1.32)), new MeshBasicMaterial({ map: arrowTex(o), transparent: true, depthWrite: false, toneMapped: false, color: 0x0A1428, opacity: 0.34 }));
-          seat.rotation.y = -(o.ang || 0); seat.position.set(WX(o.x), 0.24, WZ(o.y)); seat.renderOrder = 8.5; scene.add(seat); }
+        // (VP28: no seat round it, the owner: no outline)
+        const seat = null;
         const m = new Mesh(flat(new PlaneGeometry(128 * hz / z, 128 * hz / z)), new MeshBasicMaterial({ map: o.shape === 'arrow' ? arrowTex(o) : tex, transparent: true, depthWrite: false, toneMapped: false, color: o.c.clone().multiplyScalar(0.3) }));
         m.rotation.y = -(o.ang || 0); m.position.set(WX(o.x), 0.25, WZ(o.y)); m.renderOrder = 9; scene.add(m);
         const h = new Mesh(flat(new PlaneGeometry(hz * 4, hz * 4)), glowMat(o.col, 0)); h.position.set(WX(o.x), 0.5, WZ(o.y)); h.renderOrder = 9; scene.add(h);
@@ -7980,7 +7980,7 @@ function* createGen(o, CS) {
       TNKB.lens.setColorAt(o.k, ladC.copy(o.c).multiplyScalar(0.18 + 1.1 * o.cur)); TNKB.halo.setColorAt(o.k, ladC.copy(o.c).multiplyScalar(0.55 * o.cur)); }
     if (lit) { TNKB.lens.instanceColor.needsUpdate = true; TNKB.halo.instanceColor.needsUpdate = true; }
     // the drum: lit while the pump is the next shot (breathing), steady while it holds the ball
-    const held = w.pumpHold >= 0 && w.rail === SIM.PUMP.id, nextPump = !held && w.phase !== 'won' && ((!st && !(M4m && M4m.menu) && !open) || part === 'pump' || part === 'bottle');
+    const held = w.pumpHold >= 0 && w.rail === SIM.PUMP.id, nextPump = !held && w.phase !== 'won' && ((M4m && nextPart(M4m, st, open, false) === 'start') || ['pump', 'bottle', 'lox'].includes(part));
     TNKB.drumK = step(TNKB.drumK || 0, held ? 1 : nextPump ? 0.35 + 0.55 * br : 0.08, 0.08, 0.25);
     TNKB.drumMat.emissiveIntensity = 0.2 + 1.8 * TNKB.drumK; TNKB.drumGlow.material.opacity = 0.32 * TNKB.drumK;
     // the sinkhole: its ring breathing while it is the next shot, lit as it takes the ball; Chill-down's count
@@ -8016,6 +8016,7 @@ function* createGen(o, CS) {
     // (2026-12-10, the review of fix-notes: a deep arrow on the glass (CUE_DEEP) goes from its glass at rest to its deep colour lit,
     // no glow: lit light, the cyan one over the glass's pale water measured 1.4:1, its own print at rest 2.0)
     for (const Gc of TNKB.glass) { const v = Math.max(Gc.o.cur, 0);
+      if (Gc.o.inlay) { Gc.m.material.color.copy(Gc.dk || (Gc.dk = new Color(Gc.o.tint[0]))).lerp(Gc.o.c, v); Gc.m.material.opacity = 0.18 + 0.82 * v; Gc.h.material.opacity = 0; continue; }      // (VP28: the same inlay on the glass)
       // (its print at rest faint, as the floor's cue arrows are (CUE_REST 0.28): at its full red at rest it read as the lit one)
       if (Gc.o.deep) { Gc.m.material.color.copy(Gc.deepC || (Gc.deepC = new Color(Gc.o.deepGlass || Gc.o.deep))); Gc.m.material.opacity = 0.28 + 0.72 * clamp(v / 0.34, 0, 1); Gc.h.material.opacity = 0; continue; }
       if (Gc.seat) { Gc.seat.material.opacity = 0.26 + 0.6 * clamp(v / 0.34, 0, 1); Gc.m.material.color.copy(Gc.o.c).multiplyScalar(v > 0.34 ? 0.34 + 0.9 * v : 0.12); Gc.h.material.opacity = 0.5 * v; continue; }      // (VP26)
@@ -8867,9 +8868,7 @@ function* createGen(o, CS) {
           const q = lane(15, 0), m = new Mesh(flat(new PlaneGeometry(2 * HW + 2, 30)), new MeshBasicMaterial({ map: ctex(hc), transparent: true, depthWrite: false, toneMapped: false }));
           m.position.set(WX(q[0]), -4, WZ(q[1])); m.rotation.y = Math.atan2(-d[1], d[0]) - Math.PI / 2; m.renderOrder = 3; scene.add(m); }
         // three amber chevrons on the floor into it, the way in (lit, chasing, while the GO gate is down: CAPB.update)
-        const th = OC.a * D2R; CAPB.orbArrows = [-11, -24, -37].map((sv) => { const q = lane(sv, 0);
-          const L = [-1, 1].map((sd) => FND.lamp(q[0] + (sd * 4.4) * Math.cos(th) - 2.4 * Math.sin(th), q[1] + (sd * 4.4) * Math.sin(th) + 2.4 * Math.cos(th), 0.3, { w: 4.8, d: 14, cr: 2.3, rot: sd * 0.78 - th, col: 'amber', v: 0.1, bezel: 1.2, what: 'orbit arrow' }));
-          return { set: (v) => L.forEach((o) => o.set(v)) }; }); }
+{ const q = lane(-24, 0); CAPB.orbAt = [q[0], q[1], Math.atan2(d[1], d[0])]; } }      // (VP28: its way in is the floor's one white arrow, G.orbA; it was three amber chevrons)
       // its chevrons on the trough's floor, amber, lit while the GO gate is (CAPB.update): unlit amber, 3:1 on the trough's painted
       // pixel (pass 2: they were amber at an eighth to a quarter, faint; tools chevpx); lit a pale gold
       CAPB.chevIn = [0.42, 0.62, 0.82].map((f) => { const q = lane(sI * f, 0), m = new Mesh(flat(new PlaneGeometry(16, 16)), new MeshBasicMaterial({ map: CHEV, color: new Color('#FFB347'), transparent: true, opacity: 0.25, depthWrite: false, toneMapped: false }));
@@ -9551,7 +9550,7 @@ function* createGen(o, CS) {
         // THE E V A LANES: guides on chrome posts, a cyan lamp a lane; the thrusters' value beside them
         for (const gx of L5.guides) { const g2 = new GB(); tube3(g2, [[gx, F5(L5.g0), 83.4], [gx, F5(L5.g1), 83.4]], 3.2, 20, { dome: true }); lput(chromeM, g2.geo());
           for (const gy of [L5.g0, L5.g1]) { const pc = new CylinderGeometry(4.4, 5, 8, 20); pc.translate(WX(gx), 84, WZ(F5(gy))); lput(chromeM, pc); const cap = new SphereGeometry(4.4, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2); cap.translate(WX(gx), 88, WZ(F5(gy))); lput(chromeM, cap); } }
-        R5.eva = L5.xs.map((x, k) => FND.lamp(x, F5(L5.y), 80.3, { r: 7.4, col: 'cyan', letter: 'EVA'[k], bezel: 1.6, metal: 'chrome', v: 0.1, what: 'E V A lane ' + 'EVA'[k] }));
+        R5.eva = L5.xs.map((x, k) => FND.lamp(x, F5(L5.ys ? L5.ys[k] : L5.y), 80.3, { r: 7.4, col: 'cyan', letter: 'EVA'[k], bezel: 1.6, metal: 'chrome', v: 0.1, what: 'E V A lane ' + 'EVA'[k] }));
         R5.lv = [34, 51, 68].map((y, k) => FND.lamp(386, F5(y), 80.3, { r: 6, col: 'red', letter: '235'[k], bezel: 1.3, v: 0.1, what: 'thrusters ' + '235'[k] + 'x' }));
         // THE GATE: its bars (own meshes: they sink), the dark slot they sink into, its lamps in a column right of the lane
         { const sl = new PlaneGeometry(56, 7); sl.rotateX(-Math.PI / 2); sl.translate(WX(G.x), 80.2, WZ(F5(G.bar))); lput(dkM, sl); }
@@ -9669,7 +9668,7 @@ function* createGen(o, CS) {
         if (o.cur !== v) { o.cur = v; o.m.material = on ? o.on : o.off; o.gl.visible = v > 0.01; o.gl.material.opacity = on ? 0.45 : 0.3 * v; } }); }
     // (trio-div) THE DOCKING PORT's ring: breathing while it is worth shooting (SIM.dockLit), steady while it holds the ball; its
     // kicker's ring lit while the port holds the ball and as it fires, its plunger up through the floor as it fires (w.dportT)
-    if (CAPB.port) { const P = CAPB.port, K2 = CAPB.portKick || { ringM: {}, pl: { position: {} }, cur: 0 }, held = w.hold === SIM.DPORT, on = w.phase === 'play' && SIM.dockLit(w), since = t - (w.dportT == null ? -9 : w.dportT);
+    if (CAPB.port) { const P = CAPB.port, K2 = CAPB.portKick || { ringM: {}, pl: { position: {} }, cur: 0 }, held = w.hold === SIM.DPORT, on = w.phase === 'play' && (SIM.dockLit(w) || choosing(w, 5, nextPart(misOf(w, 5), misStepOf(w, 5), SIM.rocketOpen(w, 2), false))[0]), since = t - (w.dportT == null ? -9 : w.dportT);
       P.cur = step(P.cur, held ? 1 : on ? 0.3 + 0.6 * br : 0.06, 0.06, 0.3); P.ringM.emissiveIntensity = 0.15 + 1.7 * P.cur;
       K2.cur = step(K2.cur, held || (since >= 0 && since < 0.3) ? 1 : 0.06, 0.06, 0.3); K2.ringM.emissiveIntensity = 0.15 + 1.7 * K2.cur;
       K2.pl.position.y = since >= 0 && since < 0.25 ? -5.2 + 14 * Math.sin(Math.PI * since / 0.25) : -5.2;
@@ -9707,7 +9706,7 @@ function* createGen(o, CS) {
       const kIn = lit ? (want ? 0.55 + 0.45 * br : 0.8) : 0.08;
       for (const m of CAPB.chevIn) { m.material.opacity = 1; m.material.color.lerpColors(CHEV_U, CHEV_L, kIn); }
       for (const o of CAPB.irisLamps) o.tgt = kIn;
-      if (CAPB.orbArrows) CAPB.orbArrows.forEach((L, k) => L.set(want ? (REDUCED || Math.floor(t * 4) % 3 === 2 - k ? 1 : 0.35) : 0.08));      // (r5: the chevrons into the hole chase while it is open; VP26: only while the exam's ride is the next shot, else the ride does not win and the way up is the EVA ramp's arrow)
+      // (r5: the chevrons into the hole chase while it is open; VP26: only while the exam's ride is the next shot, else the ride does not win and the way up is the EVA ramp's arrow)
       const openIn = lit || (on && w.rs_ < RO.shelfS) ? 1 : 0, openOut = (on && w.rs_ >= RO.holdS - 1 && (w.kickHold >= 0 || w.kickDone)) || (w.rail < 0 && w.fromRail === RO.id && w.t - (w.relT || 0) < 0.6) ? 1 : 0;
       for (const [I, o] of [[CAPB.irisIn, openIn], [CAPB.irisOut, openOut]]) { I.cur = step(I.cur, o, 0.25, 0.4); const dn = Math.min(1, I.cur / 0.3), sw = clamp((I.cur - 0.15) / 0.85, 0, 1); I.blades.forEach((b) => { b.position.y = -3.2 * dn; b.rotation.y = Math.PI / 2 * sw; }); I.glow.material.opacity = (I === CAPB.irisIn ? 0.35 * kIn : 0.45 * I.cur); }
       const held = on && w.kickHold >= 0; CAPB.kick.cur = step(CAPB.kick.cur, held ? 1 : 0, 0.05, 0.3); CAPB.kick.mat.emissiveIntensity = 0.15 + 1.6 * CAPB.kick.cur;
@@ -9736,6 +9735,8 @@ function* createGen(o, CS) {
   // while the ball comes back from the pennant nothing is lit, as with the menu open)
   const gymPart = (w) => { const M = w.g.M && w.g.M[0]; if (!M || w.phase === 'won' || M.menu) return ''; const st = SIM.misStep ? SIM.misStep(w, 0) : null; return st ? (st.aimed && M.wait ? '' : st.part) : SIM.gateOpen(w) || w.g.gateAt >= 0 ? 'up' : M.two && M.pick < 0 ? 'choose' : 'start'; };
   // (VP28) while a mission is to be chosen: which of the room's three targets would choose one now
+  // (VP28) what the arrows show now: a step's part, 'up' once the way is open, 'choose' with nothing picked, 'start' the accepting shot
+  const nextPart = (M, st, open, won) => (won || !M || M.menu ? '' : st ? st.part : open ? 'up' : M.two && M.pick < 0 ? 'choose' : 'start');
   const choosing = (w, r, part) => [0, 1, 2].map((k) => part === 'choose' && SIM.picks(w.g.M[r], k) >= 0);
   if (GS) {
     const LB = new Map(), lput = (mat, geo) => { if (!LB.has(mat)) LB.set(mat, []); LB.get(mat).push(geo); return geo; };
@@ -10457,9 +10458,13 @@ function* createGen(o, CS) {
     const STRIPS = [], ARCS = [];
     const b0 = build({ add, G, STRIPS, CRM, ARCS }), upd = b0 && typeof b0.next === 'function' ? yield* b0 : b0;      // (the fuel tanks' yields: load item 4)
     if (CUE_WHITE) for (const o of list) if (o.shape === 'arrow' && /shot$/.test(o.key || '') && !o.bonus) { o.col = o.lit = CUE_WCOL; o.c.set(CUE_WCOL); }      // (VP26: CUE_WHITE)
+    // (VP28, 2026-12-23, the owner: "this is the right shape", no outline, almost invisible when off) every room's next-shot arrow is the
+    // gym's inlay: the floor's own shape at 26 by 18, its tip where it was, a shade of this room's floor when off, white when lit
+    if (room >= 2 && CUE1) for (const o of list) if (o.shape === 'arrow' && /shot$|^neck$/.test(o.key || '') && !o.bonus) {
+      const s = (o.len - CUE_LEN) / 2; Object.assign(o, { x: o.x + Math.cos(o.ang) * s, y: o.y + Math.sin(o.ang) * s, len: CUE_LEN, w: CUE_W, inlay: 1, light: 9, chase: 0, tint: INLAY_TINT[room], col: CUE_WCOL, lit: CUE_WCOL }); o.c.set(CUE_WCOL); if (o.key !== 'neck') o.tg = null; }
     // (2026-12-10, the review of fix-notes: which cue arrows light DEEP, CUE_DEEP below; ?cuedeep=0: none, every arrow lit light)
     // (an arrow drawn on glass (TNKB.glassIns) shows its colour exactly, unlit by the room: deeper still, DEEP_GLASS)
-    if (CUE_DEEP_ON && CUE_DEEP[room]) for (const o of list) if ((o.shape === 'arrow' || o.shape === 'chev') && CUE_DEEP[room](o, o.y - GY0)) { o.deep = deepOf(o.col, room); if (o.glass) o.deepGlass = deepOf(o.col, room, DEEP_GLASS[room] || undefined); }
+    if (CUE_DEEP_ON && CUE_DEEP[room]) for (const o of list) if ((o.shape === 'arrow' || o.shape === 'chev') && !o.inlay && CUE_DEEP[room](o, o.y - GY0)) { o.deep = deepOf(o.col, room); if (o.glass) o.deepGlass = deepOf(o.col, room, DEEP_GLASS[room] || undefined); }
     // (2026-12-10, the review of fix-notes: a WHITE cue arrow lit at the room's insert gain (2.8 times white) bloomed into a round
     // blob, its point and its UP gone. Its own light only, not the room's bloom: a white one is lit at CUE_GAIN of that (0.7,
     // still white, its point and its name sharp; 0.45 dulled it under 3:1 on the hall's floor), a coloured one as before (at 0.7
@@ -10536,7 +10541,7 @@ function* createGen(o, CS) {
         // inner shade, at INLAY of its strength; lit, one near-even white. No seat, no rim)
         if (o.inlay) {
           const q = gL.createLinearGradient(-15, 0, 15, 0); q.addColorStop(0, 'rgb(225,0,0)'); q.addColorStop(1, 'rgb(255,0,0)'); gL.fillStyle = q; shapePath(gL, o); gL.fill();
-          place(gU, o, k); gU.save(); gU.globalAlpha = INLAY; const u = gU.createLinearGradient(-15, 0, 15, 0); u.addColorStop(0, '#6A4122'); u.addColorStop(1, '#7E5230'); gU.fillStyle = u; shapePath(gU, o); gU.fill();
+          place(gU, o, k); gU.save(); gU.globalAlpha = INLAY; const u = gU.createLinearGradient(-15, 0, 15, 0); u.addColorStop(0, o.tint ? o.tint[0] : '#6A4122'); u.addColorStop(1, o.tint ? o.tint[1] : '#7E5230'); gU.fillStyle = u; shapePath(gU, o); gU.fill();
           gU.clip(); gU.shadowColor = 'rgba(30,14,4,0.75)'; gU.shadowBlur = 3 * k; gU.shadowOffsetX = 1.1 * k; gU.shadowOffsetY = 1.4 * k; gU.fillStyle = '#000'; shapePath(gU, o, 0.4); gU.rect(-60, -60, 120, 120); gU.fill('evenodd'); gU.restore();
           continue; }
         const R2 = o.r || o.sz || Math.max(o.w || 0, o.h || 0) / 2, gr = gL.createRadialGradient(-R2 * 0.2, -R2 * 0.25, 0, 0, 0, R2 * 1.2);
@@ -10604,7 +10609,7 @@ function* createGen(o, CS) {
       if (ctl.all != null) for (const o of list) { o.tgt = Math.max(o.tgt, ctl.all); o.cur = o.tgt; }      // (harness: measure.lightAll, every insert lit at once, for the stills)
       if (ctl.force) for (const [o, v] of ctl.force) { o.tgt = o.cur = v; o.want = v; }      // (harness: measure.cueForce, the contrast check's one arrow on or off)
       // shows: the attract sweep at rest, and the big moments
-      const sweep = (o, y, col, amt) => { const d = Math.abs(o.y - GY0 - y), b = Math.max(0, 1 - d / 120) * amt; if (b > o.tgt) { o.tgt = b; if (col) { o.lit = '#'; o.c.copy(col); } } };
+      const sweep = (o, y, col, amt) => { if (o.inlay) return; const d = Math.abs(o.y - GY0 - y), b = Math.max(0, 1 - d / 120) * amt; if (b > o.tgt) { o.tgt = b; if (col) { o.lit = '#'; o.c.copy(col); } } };
       if (idle && !REDUCED) { const y = 1150 - ((clock % 3.4) / 2.6) * 1300; for (const o of list) sweep(o, y, null, 0.85); }
       for (let q = shows.length - 1; q >= 0; q--) {
         const sh = shows[q], a = (clock - sh.t0) / sh.dur;
@@ -10756,24 +10761,22 @@ function* createGen(o, CS) {
   // (VP26 2026-12-21) a small arrow lamp standing on a raised floor (a deck, where the floor's printed inserts cannot go): the
   // tank's own (arrow3) for any room. Dark glass in a dark seat of its shape at rest; lit, white, a soft glow round it. Its tip
   // and heading (degrees) in room x and world y; h its floor's height. set(v): 0.35 dark, 1 lit
-  const arrowLamp3 = (x, y, hd, h, L = 18, W = 7, st = 2.8) => {
-    const a = hd * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
-    const shape = (Ln, Wn, sn, o2) => [[0, 0], [-Ln * 0.5, Wn], [-Ln * 0.5, sn], [-Ln, sn], [-Ln, -sn], [-Ln * 0.5, -sn], [-Ln * 0.5, -Wn]].map(([u, v]) => [x + (u + o2) * ca - v * sa, y + (u + o2) * sa + v * ca]);
-    const gs = new GB(); prism(gs, shape(L + 4.8, W + 2.6, st + 2.4, 2.4), h - 0.02, h - 0.02, { sides: false });
-    const seat = new Mesh(gs.geo(), new MeshBasicMaterial({ color: 0x0A1428, transparent: true, opacity: 0.34, toneMapped: false, side: DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); seat.renderOrder = 3; scene.add(seat);
-    const g = new GB(); prism(g, shape(L, W, st, 0), h, h, { sides: false });
-    const mat = new MeshBasicMaterial({ color: 0xFFFFFF, toneMapped: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
-    const m = new Mesh(g.geo(), mat); m.renderOrder = 4; scene.add(m);
-    const qx = x - ca * L * 0.45, qy = y - sa * L * 0.45;
-    const glow = new Mesh(flat(new PlaneGeometry(36, 36)), glowMat('#FFF3D6', 0)); glow.position.set(WX(qx), h + 0.6, WZ(qy)); glow.renderOrder = 8; scene.add(glow); inv('lamp', qx, qy, 'deck arrow lamp');
-    const o = { x: qx, y: qy, want: 0, set(v) { seat.material.opacity = v > 0.35 ? 0.86 : 0.34; mat.color.setRGB(1, 0.95, 0.84).multiplyScalar(v > 0.35 ? 0.14 + 0.95 * v : 0.22); glow.material.opacity = 0.55 * Math.max(0, v - 0.4) / 0.6; } };
-    o.set(0.35); return o; };
-  const deckOn = (o, v) => { o.want = v ? 1 : 0; o.set(v ? Math.max(0.35, cueBlink()) : 0.35); };
+  // (VP28: the floor's own arrow here too, as the tank's deck arrows are: 26 by 18, no seat, no glow; off, a shade of the deck)
+  const arrowLamp3 = (x, y, hd, h, off) => {
+    const a = hd * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), L = 13, W = 9, hdL = 11.2, r = 2.5, P = [[L, 0], [L - hdL, -W], [-L, -W], [-L + 4.7, 0], [-L, W], [L - hdL, W]], poly = [], n = P.length;
+    for (let i = 0; i < n; i++) { const p = P[i], q0 = P[(i + n - 1) % n], q1 = P[(i + 1) % n], cut = (q) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]), u = Math.min(r, d / 2) / d; return [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u]; }, A = cut(q0), B = cut(q1);
+      for (let k = 0; k <= 5; k++) { const u = k / 5, v = 1 - u; poly.push([v * v * A[0] + 2 * u * v * p[0] + u * u * B[0], v * v * A[1] + 2 * u * v * p[1] + u * u * B[1]]); } }
+    const qx = x - ca * L, qy = y - sa * L, g = new GB(); prism(g, poly.map(([u, v]) => [qx + u * ca - v * sa, qy + u * sa + v * ca]), h, h, { sides: false });
+    const mat = new MeshBasicMaterial({ color: 0xFFFFFF, transparent: true, toneMapped: false, side: DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), dark = new Color(off || '#0B1626'), lit = new Color('#FFFFFF');
+    const m = new Mesh(g.geo(), mat); m.renderOrder = 4; scene.add(m); inv('lamp', qx, qy, 'deck arrow lamp');
+    const o = { x: qx, y: qy, want: 0, v: -1, set(v) { if (v === o.v) return; o.v = v; mat.color.copy(dark).lerp(lit, v); mat.opacity = 0.18 + 0.82 * v; } }; o.set(0); return o; };
+  const deckOn = (o, v) => { o.want = v ? 1 : 0; o.set(v ? cueBlink() : 0); };
   // (VP26 2026-12-21, the owner: the small arrows, every target, lit on its turn, white and blinking ("the text on the game is
   // not readable even on a 29" screen"). Every next-shot arrow (an arrow whose key ends 'shot') is a white insert: dark glass at
   // rest, white light blinking on its turn (makeINS); a route's own lit colour is not used. A bonus shot's (o.bonus) keeps its
   // colour, so white is only ever the next target. ?cuewhite=0: each in its drill's colour again)
   const CUE_WHITE = QV('cuewhite', 1) !== 0, CUE_WCOL = '#F4F8FF';
+  const INLAY_TINT = { 2: ['#0B1626', '#16263C'], 3: ['#0B1626', '#16263C'], 4: ['#0B1626', '#16263C'], 5: ['#0B1626', '#16263C'], 6: ['#0B1626', '#16263C'] };      // (an unlit inlay's two ends, by room)
   const cueLamp = (x, y, ang, col, key, tg) => ({ shape: 'arrow', x, y, ang, len: CUE_LEN, w: CUE_W, col, light: 30, key, tg });
   // the cue's breath: 1 at its peak, `lo` of the way down at its trough (0.72 + 0.28 cos: 0.44 to 1), 0.8 a second; steady under
   // reduced motion
@@ -11170,7 +11173,7 @@ function* createGen(o, CS) {
     // ---- the way up: three arrows on the right flipper's shot into the loading ramp's mouth, UP in the lead ----
     // (trio-div: into the centrifuge's floor cup, 30 short of its middle)
     // (junction-organic, 2026-12-11: with SIM.GUP the way up is the G-lane: the arrows lead into its mouth)
-    { const from = [337, 884], tip = SIM.GUP ? (() => { const L = SIM.LOOP, mx = L.X[0], my = L.Y[0], dx = mx - from[0], dy = my - from[1], d = Math.hypot(dx, dy); return [mx - dx / d * 40, my - dy / d * 40]; })() : CFHOLE ? (() => { const dx = CFHOLE.x - from[0], dy = CFHOLE.y - from[1], d = Math.hypot(dx, dy); return [CFHOLE.x - dx / d * 34, CFHOLE.y - dy / d * 34]; })() : [r0.X[0] - r0.t0[0] * 24, r0.Y[0] - r0.t0[1] * 24], lens = [56, 44, 36], w0 = 26;
+    { const from = [337, 884], tip = SIM.GUP ? (() => { const L = SIM.LOOP, mx = L.X[0], my = L.Y[0], dx = mx - from[0], dy = my - from[1], d = Math.hypot(dx, dy); return [mx - dx / d * 40, my - dy / d * 40]; })() : CFHOLE ? (() => { const dx = CFHOLE.x - from[0], dy = CFHOLE.y - from[1], d = Math.hypot(dx, dy); return [CFHOLE.x - dx / d * 34, CFHOLE.y - dy / d * 34]; })() : [r0.X[0] - r0.t0[0] * 24, r0.Y[0] - r0.t0[1] * 24], lens = SIM.GUP && CUE1 ? [] : [56, 44, 36], w0 = 26;      // (VP28: with the G-lane the way up, the lane's own arrow is the way up's too: one arrow a shot)
       const L = Math.hypot(from[0] - tip[0], from[1] - tip[1]), ux = (tip[0] - from[0]) / L, uy = (tip[1] - from[1]) / L, ang = Math.atan2(uy, ux);
       let back = 0;
       G.neck = (CUE1 ? lens.slice(0, 1) : lens).map((len, j) => { const w = j ? w0 * (0.62 + 0.3 * len / lens[0]) : w0, cx = tip[0] - ux * (back + len / 2), cy = tip[1] - uy * (back + len / 2); back += len + 6;
@@ -11179,7 +11182,7 @@ function* createGen(o, CS) {
     // two amber arrows on the right flipper's shot into the cup, lit while it is the next step (the cup's ring breathes with them)
     G.dockR = [];
     if (CFHOLE && SIM.DRG) { const from = [337, 884], dx = CFHOLE.x - from[0], dy = CFHOLE.y - from[1], d = Math.hypot(dx, dy), ux = dx / d, uy = dy / d, ang = Math.atan2(uy, ux);
-      let back = 52; G.dockR = [44, 34].map((len, j) => { const cx = CFHOLE.x - ux * (back + len / 2), cy = CFHOLE.y - uy * (back + len / 2); back += len + 6;
+      let back = 52; G.dockR = (CUE1 ? [44] : [44, 34]).map((len, j) => { const cx = CFHOLE.x - ux * (back + len / 2), cy = CFHOLE.y - uy * (back + len / 2); back += len + 6;
         return add({ shape: 'arrow', x: cx, y: cy, ang, len, w: j ? 20 : 24, col: DRILL.amber, light: j ? 26 : 32, chase: j, key: 'dock shot' }); }); }
     G.can = canIns(add, SIM.SAUCERS[2]);
     // ---- the start shot, the simulator: the left flipper's shot up the right into its ramp's mouth (2026-12-01, the hall as a
@@ -11217,7 +11220,7 @@ function* createGen(o, CS) {
     // simulator's shot, its chevrons lit amber) ----
     if (!HPm) { const bc = SIM.BUMPERS[SIM.BEACONS[2]]; G.beaRoute = rt(chevs(add, [258, 820], [bc[0] - 10, bc[1] + 30], 260, 3, 70, DRILL.amber, 'beacon shot', TCH)); }
     // ---- the flags: their lamps in their notches, and a short route to them ----
-    G.flags = SIM.FLAGS.map((T) => add({ shape: 'tri', x: 503, y: T[1], ang: 0, sz: 8, col: CRM, light: 26, key: 'flag' }));
+    G.flags = SIM.FLAGS.map((T) => add({ shape: 'dot', x: 505, y: T[1], r: 5, col: CRM, light: 26, key: 'flag' }));
     G.flagRoute = rt(chevs(add, [330, 800], [500, 650], 168, 2, 40, DRILL.amber, 'flag shot', TCH));      // (168: at 150 its second lay on RE-ENTRY's grade)
     // (2026-12-09, the owner's note 2 and the cue audit: Power failure's first part, the red screen, had no arrow: the screen
     // breathed red at the top of the room and nothing on the floor said where. Each of the four screens round the centrifuge has
@@ -11227,6 +11230,8 @@ function* createGen(o, CS) {
     // cue is, fitted clear of what is already on the floor)
     const SCR_ROUTES = [[[433, 278], [419, 305], [406, 336], [394, 355], [380, 381], [363, 412]], [[402, 236], [394, 267], [386, 298], [378, 329], [370, 360], [362, 391]],
       [[305, 197], [282, 220], [260, 243], [240, 266], [220, 287], [200, 309]], [[254, 208], [242, 236], [225, 264], [208, 293], [194, 292], [191, 324]]];
+    G.warnR = CUE1 ? [add(cueLamp(163, hy0 + 277, -110 * Math.PI / 180, DRILL.white, 'warning button shot'))] : [];      // (VP28: Power failure is chosen by a red button: the right flipper's shot, traced)
+    const SCR_EASY = 2;      // (choosing Docking: any screen does; the arrow is on the one the flippers reach most)
     G.screenR = CUE1 ? SCR_ROUTES.map((R) => fitRoute(add0, R, hy0, [40], DRILL.red, 'screen shot', true, hOcc, [-10, 40])) : [];
     // (the hall's flipper house, 2026-12-09: the inlanes' lamp lanes as the approved drawing has them (scene_hall.py: warm lamps
     // along each navy lane, every 26 from 16 along it, none within 16 of a post; their places from gym.py's inlane_L / inlane_R,
@@ -11257,15 +11262,15 @@ function* createGen(o, CS) {
     return (w, set, t, g) => {
       const open = hallOpenT(w), live = liveIn(w, 2), M = misOf(w, 2), st = misStepOf(w, 2), won = w.phase === 'won', up2 = w.room === 2 && w.fl === 1;
       const br = REDUCED ? 1 : 0.72 + 0.28 * Math.cos(clock * Math.PI * 2 * 0.6);
-      const part = won || !M || M.menu ? '' : st ? st.part : open ? 'up' : 'start';
+      const part = nextPart(M, st, open, won), cho = choosing(w, 2, part);
       if (part === 'up') chaseSet(G, set, live); else for (const o of G.neck) set(o, 0);
-      G.dockR.forEach((o, j) => set(o, part === 'drogue' ? (REDUCED ? 1 : (Math.floor(clock * 2.5) % 2 === j ? 1 : 0.5)) : 0));
+      routeSet(set, G.dockR, part === 'drogue'); routeSet(set, G.warnR, cho[2]);
       routeSet(set, G.simRoute, part === 'start' || (HPm && part === 'beacons' && !up2), HPm && part === 'beacons' ? () => [1, DRILL.amber] : null);
-      routeSet(set, G.loopRoute, part === 'loop' || part === 'spin' || (part === 'lanes' && !up2) || (part === 'up' && !!SIM.GUP));
+      routeSet(set, G.loopRoute, cho[0] || part === 'loop' || part === 'spin' || (part === 'lanes' && !up2) || (part === 'up' && !!SIM.GUP));
       if (G.deckA) { deckOn(G.deckA.lanes, up2 && part === 'lanes' && live); deckOn(G.deckA.beacons, up2 && part === 'beacons' && live); }
       if (G.beaRoute) routeSet(set, G.beaRoute, part === 'beacons');
       routeSet(set, G.flagRoute, part === 'flag');
-      G.screenR.forEach((R, k) => routeSet(set, R, part === 'screen' && M && M.red === k));
+      G.screenR.forEach((R, k) => routeSet(set, R, (part === 'screen' && M && M.red === k) || (cho[1] && k === SCR_EASY)));
       // (the red screen is lit on the screen itself, below in the stands' loop: the next shot then is the screen)
       if (G.sim) set(G.sim, part === 'start' ? br : M && M.menu ? 1 : 0);
       const cnt = M ? M.cnt : 0;
@@ -11278,7 +11283,7 @@ function* createGen(o, CS) {
       canSet(G.can, set, w, t); if (G.o2) o2Set(G.o2, set, w);
       for (let i = 0; i < 3; i++) set(G.flags[i], w.drops[9 + i] ? (part === 'flag' ? 0.3 * br : 0) : 1);
       misBoardSet(G.board, set, w, 2, br);
-      for (let k2 = 0; k2 < 2; k2++) { if (G.stars) set(G.stars[k2], t - w.rollT[12 + k2] < 1.0 ? 1 : 0); set(G.kick[k2], t - w.kickT[G.kickIdx[k2]] < 0.5 ? 1 : 0.28);
+      for (let k2 = 0; k2 < 2; k2++) { if (G.stars) set(G.stars[k2], t - w.rollT[12 + k2] < 1.0 ? 1 : 0); set(G.kick[k2], (w.g.hkick ? w.g.hkick[k2] : 0) || t - w.kickT[G.kickIdx[k2]] < 0.5 ? 1 : w.g.hkick ? 0.12 : 0.28);
         // (the lamp lane: low at rest; for a second after the inlane's rollover a head runs down it to the flipper, 0.12 s a lamp)
         if (G.inlLamps) { const L = G.inlLamps[k2], a = t - w.rollT[12 + k2]; L.forEach((o, j) => set(o, a < 1.0 ? (REDUCED ? 1 : Math.max(0.3, 1 - Math.abs(a / 0.12 - j) / 1.5)) : 0.3)); } }
       { const v = saveLamp(g.climbSaveUntil, g.climbSaveArm, w.room === 2 && g.climbSaveRoom === 2, w.room === 2 && w.phase === 'held', t); set(G.foot, v >= 0 ? v : w.room === 2 && w.phase === 'play' ? 0.5 : 0); }      // (THE CLIMB's SAVE: the FALL lamp is the hall's save lamp)
@@ -11518,6 +11523,7 @@ function* createGen(o, CS) {
     // (2026-12-09, the owner's note 2 and the cue audit: with one arrow a shot, the shared corridor's arrow points at gauge 1, and
     // after the right arm Umbilicals' and the Countdown's second part, the left arm, had no arrow on its shot (55 off its targets).
     // The left arm has its own arrow on its own measured route now, as the right arm has)
+    if (CUE1 && EP.gauges.length > 1) Object.assign(G.gRoutes[1][0], { x: 283, y: y0 + 463, ang: -68 * Math.PI / 180 });      // (VP28: it lay on the flame pit's lamps: beside the pit, at the gauge)
     G.uRoutes = [0, 1].map((s) => (s === 0 && !CUE1 ? G.gRoutes[0] : fitRoute(add0, ER['umb' + s], y0, [50, 82, 114], DRILL.blue, 'drill shot', true, occ)));
     G.pRoutes = [0, 1].map((k) => fitRoute(add0, ER['pump' + k], y0, [64, 98, 132], DRILL.red, 'drill shot', true, occ));
     G.fRoute = fitRoute(add0, ER.fuel, y0, [58, 92, 126], DRILL.red, 'drill shot', true, occ);
@@ -11539,23 +11545,23 @@ function* createGen(o, CS) {
     // chevrons) for the throttle; with
     // none running, the vent stack's ring, the start shot; the board between the flippers)
     if (K.ENG_MIS) return (w, set, t, g) => {
-      const E = g.E, M = g.M[3], open = SIM.rocketOpen(w, 0), live = w.room === room && (w.phase === 'play' || w.phase === 'held' || w.phase === 'drain'), st = SIM.misStep(w, 3), part = st ? st.part : null;
-      const br = REDUCED ? 1 : 0.55 + 0.45 * Math.cos(clock * Math.PI * 2 * 0.8), want = 0.3 + 0.45 * br, going = g.igniteAt >= 0 && !open;
-      if (open) chaseSet(G, set, live); else for (const o of G.neck) set(o, (going || part === 'up') && w.phase !== 'won' ? 0.55 + (part === 'up' ? 0.4 * br : 0) : 0);
+      const E = g.E, M = g.M[3], open = SIM.rocketOpen(w, 0), live = w.room === room && (w.phase === 'play' || w.phase === 'held' || w.phase === 'drain'), st = SIM.misStep(w, 3), part = nextPart(M, st, open || g.igniteAt >= 0, w.phase === 'won'), cho = choosing(w, 3, part);
+      const br = REDUCED ? 1 : 0.55 + 0.45 * Math.cos(clock * Math.PI * 2 * 0.8), want = 0.3 + 0.45 * br;
+      if (part === 'up' && open) chaseSet(G, set, live); else for (const o of G.neck) { o.want = 0; set(o, 0); }
       misBoardSet(G.board, set, w, 3, br);
       // AMBER
       const gWant = (k) => part === 'gauge' && !(st.distinct && M.seen.includes(k));
-      G.gauges.forEach((o, k) => set(o, part === 'gauge' ? (gWant(k) ? want : 1) : M.passed[0] >= 0 ? 0.5 : 0));
+      G.gauges.forEach((o, k) => set(o, part === 'gauge' ? (gWant(k) ? want : 1) : cho[0] ? want : M.passed[0] >= 0 ? 0.5 : 0));
       G.gRoutes.forEach((R, k) => { if (k) routeSet(set, R, gWant(k)); });
       // BLUE
       const left = part === 'armB' ? (st.clock ? 1 - (t - M.stepT) / st.clock : 1) : 0;      // (the step's own clock: Umbilicals' UMB_MIS; the Countdown's second arm has none of its own)
-      G.arms.forEach((o, s) => set(o, part === 'armA' ? want : part === 'armB' ? (s === M.armSide ? 1 : Math.max(0.35, left) * br) : M.passed[1] >= 0 ? 0.5 : 0));
+      G.arms.forEach((o, s) => set(o, part === 'armA' || cho[1] ? want : part === 'armB' ? (s === M.armSide ? 1 : Math.max(0.35, left) * br) : M.passed[1] >= 0 ? 0.5 : 0));
       routeSet(set, G.uRoutes[1], part === 'armA' || (part === 'armB' && M.armSide === 0));
       // RED
       const pumping = SIM.pumpOn(w), needPump = part === 'pump' || (part === 'fuel' && !pumping);
-      G.pumpRings.forEach((o, k) => set(o, t < E.pumpUntil[k] ? 1 : needPump ? want : 0));
+      G.pumpRings.forEach((o, k) => set(o, t < E.pumpUntil[k] ? 1 : needPump || cho[2] ? want : 0));
       G.fuelRuns.forEach((o, i) => set(o, part === 'fuel' && pumping && i === 0 ? want : M.passed[2] >= 0 ? 0.5 : 0));
-      G.pRoutes.forEach((R) => routeSet(set, R, needPump));
+      G.pRoutes.forEach((R, k) => routeSet(set, R, needPump || (cho[2] && k === 1)));      // (choosing: the arrow on the easier of two alike)
       routeSet(set, G.fRoute, part === 'fuel' && pumping);
       routeSet(set, G.tRoute, part === 'thr');
       // what can be done, each at its own shot (the throttle's lamps breathe for Fuel the engines' last part)
@@ -11565,7 +11571,7 @@ function* createGen(o, CS) {
       G.ign.forEach((o, i) => set(o, E.lanes[i] ? 1 : 0));
       if (G.pitRing) G.pitRing.forEach((o, k) => set(o, M.passed[k] >= 0 ? 1 : M.run === k ? want : 0));
       // (the vent stack: the start shot while no mission runs and the way is shut, and the exam's third part)
-      const stackWant = (!st && !M.menu && g.igniteAt < 0) || part === 'stack';
+      const stackWant = part === 'start' || part === 'stack' || part === 'ign';      // (I, G and N: the stack lifts the ball through N, and a flip moves the lit letters)
       routeSet(set, G.sRoute, stackWant);
       G.vents.forEach((o, k) => set(o, SIM.ventLit(w, k) ? 0.55 + 0.45 * br : k === 1 && stackWant ? want : 0));
       G.kick.forEach((o, s) => set(o, g.kick[s] ? 1 : t - w.kickT[G.kickIdx[s]] < 0.5 ? 1 : 0.12));
@@ -11573,7 +11579,7 @@ function* createGen(o, CS) {
       set(G.extra, E.extraLit ? 0.55 + 0.45 * br : 0);
       canSet(G.can, set, w, t);
       const worth = SIM.canLit(w, s0.i) && g.o2 < K.O2_MAX - K.O2_CAN / 2 && w.phase !== 'won';
-      { const wG = gWant(0), wU = part === 'armA' || (part === 'armB' && M.armSide === 1), wC = worth;
+      { const wG = gWant(0) || cho[0], wU = part === 'armA' || cho[1] || (part === 'armB' && M.armSide === 1), wC = worth && !CUE_WHITE;      // (VP28: a white arrow is only ever the next shot)
         if (G.uRoutes[0] !== G.gRoutes[0]) { routeSet(set, G.uRoutes[0], wU); routeSet(set, G.gRoutes[0], wG || wC, () => [1, wG ? null : C.green]); }
         else routeSet(set, G.gRoutes[0], wG || wU || wC, () => [1, wG ? null : wU ? DRILL.blue : C.green]); }
       for (let k2 = 0; k2 < G.stars.length; k2++) set(G.stars[k2], t - w.rollT[8 + room * 2 + k2] < 1.0 ? 1 : 0);
@@ -11723,15 +11729,15 @@ function* createGen(o, CS) {
       const open = SIM.rocketOpen(w, 1), live = w.room === room && (w.phase === 'play' || w.phase === 'held' || w.phase === 'drain'), M = misOf(w, room), st = misStepOf(w, room), won = w.phase === 'won', F = g.F, E = g.E;
       const br = REDUCED ? 1 : 0.55 + 0.45 * Math.cos(clock * Math.PI * 2 * 0.8);
       // the next shot: the menu's choice (the board), the step running, the way up once armed, else the start shot
-      const part = won || !M || M.menu ? '' : st ? st.part : open ? 'up' : 'start';
-      if (part === 'up') chaseSet(G, set, live); else for (const o of G.neck) set(o, 0);
-      routeSet(set, G.pumpR, part === 'start' || part === 'pump');
+      const part = nextPart(M, st, open, won), cho = choosing(w, 4, part);
+      if (part === 'up') chaseSet(G, set, live); else for (const o of G.neck) { o.want = 0; set(o, 0); }
+      routeSet(set, G.pumpR, ['start', 'pump', 'lox', 'bottle'].includes(part));      // (the pump's ride: through L O X, among the bottles)
       routeSet(set, G.valveR, part === 'valve');
       routeSet(set, G.ventR, part === 'vent');
       // (Pressurise: each gauge still to go into the red for it; Leak hunt: the lit leak)
-      G.gaugeR.forEach((R, k) => routeSet(set, R, part === 'gauge' && !(M && M.seen && M.seen.includes(k))));
-      G.leakR.forEach((R, k) => routeSet(set, R, part === 'leak' && F && F.leak === k));
-      const lb = SIM.boltLit ? SIM.boltLit(w) : -1; G.boltR.forEach((R, k) => routeSet(set, R, part === 'bolt' && lb === k));
+      G.gaugeR.forEach((R, k) => routeSet(set, R, (cho[1] && k === 0) || (part === 'gauge' && !(M && M.seen && M.seen.includes(k)))));
+      G.leakR.forEach((R, k) => routeSet(set, R, (cho[2] && k === 1) || (part === 'leak' && F && F.leak === k)));
+      const lb = SIM.boltLit ? SIM.boltLit(w) : -1; G.boltR.forEach((R, k) => routeSet(set, R, (cho[0] && k === 1) || (part === 'bolt' && lb === k)));
       misBoardSet(G.board, set, w, room, br);
       G.ladder.forEach((o, i) => set(o, F && i < F.rung ? 1 : 0));
       G.mult.forEach((o, i) => set(o, E && i < E.multI ? 1 : 0));
@@ -12126,7 +12132,9 @@ function* createGen(o, CS) {
     // chasing up the shot only when it is the next thing to do; dark otherwise
     // (pass C, note 4) ONE arrow a shot, blinking when its shot is next. (Note 5) the gangway's in front of its mouth's apron (its
     // front edge's middle 396.8, 617), pointing up it, clear of the medallion
-    G.arrows = SHOTS.map(([name, [x, ly, dx, dy], col]) => [0].map((j) => add({ shape: 'arrow', x: x - dx * (16 + j * 30), y: y0 + ly - dy * (16 + j * 30), ang: Math.atan2(dy, dx), len: CUE_LEN, w: CUE_W, col, light: j ? 26 : 32, chase: j, key: 'st7 shot' })));
+    G.arrows = SHOTS.map(([name, [x, ly, dx, dy], col], q) => (q === 5 ? [] : [0]).map((j) => add({ shape: 'arrow', x: x - dx * (16 + j * 30), y: y0 + ly - dy * (16 + j * 30), ang: Math.atan2(dy, dx), len: CUE_LEN, w: CUE_W, col, light: j ? 26 : 32, chase: j, key: 'st7 shot' })));
+    // (VP28) the lower bumper chooses the tank's badge: its arrow, on the left flipper's shot (traced); the vent is no one's next shot: no arrow
+    G.arrows[5] = []; G.arrows.push([add({ shape: 'arrow', x: 450, y: y0 + 667, ang: -52 * Math.PI / 180, len: CUE_LEN, w: CUE_W, col: DRILL.white, light: 32, chase: 0, key: 'st7 shot' })]);
     // THE MEDALLION, COMING ABOARD (the floor prints its disc): five step lamps round its lower half, r 46, as
     // the capsule's STAGING lamps (rings 8.2 / 3.4)
     const [mx, my] = ST.medal;
@@ -12161,10 +12169,11 @@ function* createGen(o, CS) {
     // the next shots: PUMP AIRLOCK GANGWAY LATCHES VALVES VENT (0-5); before the docking, each shot whose badge is dark (the gangway
     // for the gym's and, by its run on to J E T, the engines'); then the airlock; in the docking the latches, the airlock, the gangway
     const nextShots = (S) => { if (!S) return []; const B = S.badge;
+      if (S.dock === 'idle' && SIM.SIX) return S.run >= 0 ? [[2, 1, 0, 2, 4, 3][S.run]] : S.pick >= 0 ? [1] : [!B[2] && 0, !B[1] && 6, (!B[0] || !B[3]) && 2, !B[5] && 3, !B[4] && 4].filter((k) => k !== false);      // (VP28: choose, the airlock, the badge's own part)
       if (S.dock === 'idle') return [!B[2] && 0, !B[1] && 1, (!B[0] || !B[3]) && 2, !B[5] && 3, !B[4] && 4].filter((k) => k !== false);
       if (S.dock === 'lit') return [1]; if (S.dock === 'run') return [S.clamps < 4 ? 3 : !S.hard ? 1 : 2]; return []; };
     return (w, set, t) => { const nx = nextShots(w && w.g && w.g.S7);
-      G.arrows.forEach((P, k) => P.forEach((o, j) => set(o, nx.includes(k) ? 0.5 + 0.5 * Math.max(0, Math.sin(t * 6 - j * 1.2)) : 0.06)));
+      G.arrows.forEach((P, k) => P.forEach((o, j) => { o.want = nx.includes(k) ? 1 : 0; set(o, o.want ? cueBlink() : 0); }));
       const S = w && w.g && w.g.S7, end = S && S.aboardT >= 0, done = S ? [S.clamps >= 4 || end, S.hard || end, end] : [0, 0, 0], on = S && (S.dock === 'run' || S.dock === 'aboard');
       if (S) { const want = (k) => nx.includes(k), br = 0.3 + 0.3 * Math.sin(t * 6), o2 = w.g.o2 != null ? w.g.o2 / SIM.K.O2_MAX : 1;
         const st = [(j) => S.sun[j], (j) => S.badge[j], (j) => S.jet[j], (j) => (S.dock === 'run' ? j < S.clamps : S.dock === 'aboard' || S.latch[j]), (j) => w.drops && w.drops[VIDS[j]], (j) => o2 > (j + 0.5) / 4];
@@ -13103,7 +13112,7 @@ function* createGen(o, CS) {
 
     if (SIM.DPORT >= 0) { const s = SIM.SAUCERS[SIM.DPORT]; occ.push({ c: [s.x, s.y - y0, s.cap + 10] }, { c: [CP.trio.dport.out[0], CP.trio.dport.out[1], 20] }); }
     // ---- the way up: two arrows on the orbit's shot (the right flipper's) up to the GO gate, ORBIT in the lead ----
-    if (CAB5(SIM)) G.neck = [];      // (r5: the orbit's way in is three amber chevrons into its hole, CAPB.orbArrows)
+    if (CAB5(SIM)) { G.neck = []; G.orbA = CAPB.orbAt ? [add({ shape: 'arrow', x: CAPB.orbAt[0], y: CAPB.orbAt[1], ang: CAPB.orbAt[2], len: CUE_LEN, w: CUE_W, col: DRILL.white, light: 26, chase: 0, key: 'orbit shot' })] : []; }
     else { const tip = [r0.X[0] - r0.t0[0] * 18, r0.Y[0] - r0.t0[1] * 18], P3 = CR.orbit[3], from = [P3[0], Y(P3[1])], lens = [36, 26], w0 = 22;
       const L = Math.hypot(from[0] - tip[0], from[1] - tip[1]), ux = (tip[0] - from[0]) / L, uy = (tip[1] - from[1]) / L, ang = Math.atan2(uy, ux);
       let back = 0;
@@ -13178,20 +13187,21 @@ function* createGen(o, CS) {
     // past the cup, and its line missed it by a ball and more. It stays where it is, on the shot; it points at the cup)
     if (CUE1 && G.canR.length === 1) { const cs = SIM.SAUCERS.find((q) => q.room === room && q.kind === 'can'), o = G.canR[0]; if (cs) o.ang = Math.atan2(cs.y - o.y, cs.x - o.x); }
     // (MODEL B: THE DOCKING RAMP's route, violet, lit while what the D O C K lanes give is worth having; its name beside it)
-    if (SIM.DOCKR || SIM.DPORT >= 0) { G.drampR = fitRoute(add0, CR.dramp, y0, [30, 62, 94], DRILL.violet, 'drill shot', true, occ, [-8, 90]); G.drampR.forEach((o) => { o.bonus = true; }); }      // (VP26: a bonus, never white: CUE_WHITE)
+    if (SIM.DOCKR || SIM.DPORT >= 0) { G.drampR = fitRoute(add0, CR.dramp, y0, [30, 62, 94], DRILL.violet, 'docking port shot', true, occ, [-8, 90]); }      // (VP26: a bonus, never white: CUE_WHITE)
     return (w, set, t, g) => {
       const open = SIM.rocketOpen(w, 2), live = w.room === room && (w.phase === 'play' || w.phase === 'held' || w.phase === 'drain'), M = misOf(w, room), st = misStepOf(w, room), won = w.phase === 'won', C5 = g.C, E = g.E;
       const br = REDUCED ? 1 : 0.55 + 0.45 * Math.cos(clock * Math.PI * 2 * 0.8);
       // the next shot: the menu's choice (the board), the step running, the way up once go, else the start shot
-      const part = won || !M || M.menu ? '' : st ? st.part : open ? 'up' : 'start';
-      if (part === 'up') chaseSet(G, set, live); else for (const o of G.neck) set(o, 0);
-      routeSet(set, G.lifeR, part === 'start' || part === 'life');
-      routeSet(set, G.scrubR, part === 'fan');
+      const part = nextPart(M, st, open, won), cho = choosing(w, 5, part);
+      if (part === 'up') chaseSet(G, set, live); else for (const o of G.neck) { o.want = 0; set(o, 0); }
+      routeSet(set, G.lifeR, part === 'start' || part === 'life' || part === 'radio');
+      routeSet(set, G.scrubR, cho[1] || part === 'fan');
+      if (G.orbA) routeSet(set, G.orbA, part === 'up' && !!st);
       routeSet(set, G.evaR, part === 'up' && !st);      // (the exam's own 'up' is the orbit: its chevrons, CAPB.orbArrows)
-      routeSet(set, G.radioR, part === 'radio');
+      routeSet(set, G.radioR, false);      // (the dish: the right ramp's ride lands on the flipper that strikes it, 51 rides in 60; the left ramp's, 27)
       routeSet(set, G.canR, part === 'can');
-      if (G.drampR) routeSet(set, G.drampR, live && !won && SIM.dockLit(w));
-      const ls = SIM.starLit(w); G.starR.forEach((R, k) => routeSet(set, R, part === 'star' + k || (part === 'starLit' && ls === k)));
+      if (G.drampR) routeSet(set, G.drampR, cho[0]);      // (VP28: a white arrow is only ever the next shot; its port's own ring says a kickback is down)
+      const ls = SIM.starLit(w); G.starR.forEach((R, k) => routeSet(set, R, (cho[2] && k === 0) || part === 'star' + k || (part === 'starLit' && ls === k)));
       misBoardSet(G.board, set, w, room, br);
       G.mult.forEach((o, i) => set(o, E && i < E.multI ? 1 : 0));
       G.kick.forEach((o, s) => set(o, g.kick[s] ? 1 : t - w.kickT[G.kickIdx[s]] < 0.5 ? 1 : 0.12));
