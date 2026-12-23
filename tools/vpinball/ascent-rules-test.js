@@ -571,13 +571,37 @@ if (!DIV) { // a ball falling down the mouth from above (the ramp's side) passes
 const home0 = (w) => { w.hold = -1; w.rail = -1; w.fl = 0; w.x = w.px = 300; w.y = w.py = S.ROOMS[0].y0 + 860; w.vx = w.vy = 0; S.stepOnce(w); return w; };
 const passAll = (w, r, n) => { for (let k = 0; k < n; k++) { startMis(w, r, k); while (w.g.M[r].run >= 0 && !(k === 3 && S.misStep(w, r).part === 'up')) R.stepDone(w, r); } return w; };
 { const w = at(300, 2400), M = w.g.M[0]; R.toWatch(w, true); const none = M.run < 0 && w.notes.some((n) => n.text === 'Choose a mission first'); w.hold = -1;
-  R.hitDrop(w, S.VAULT_IDS[0]); const a = M.pick; R.hitDrop(w, 3); const b = M.pick; const idle = M.run < 0; R.toWatch(w, false); const plunger = M.run < 0; w.hold = -1; R.toWatch(w, true);
+  R.hitDrop(w, S.VAULT_IDS[0]); const a = M.pick; w.spent = false; R.hitDrop(w, 3); const b = M.pick; const idle = M.run < 0; R.toWatch(w, false); const plunger = M.run < 0; w.hold = -1; R.toWatch(w, true);
   ok(none && a === 0 && b === 2 && idle && plunger && M.run === 2 && M.pick < 0 && M.step === 0, 'the gym: a lap with nothing chosen starts nothing; the vault chooses Warm-up, a pennant changes it to Circuit, neither starts it, nor does the plunger\'s ball; a lap accepts it, and is not itself a step'); }
 { const w = at(S.RAMP_G.X[0] - S.RAMP_G.t0[0] * 40, S.RAMP_G.Y[0] - S.RAMP_G.t0[1] * 40, S.RAMP_G.t0[0] * 2400, S.RAMP_G.t0[1] * 2400); run(w, 3, (q) => q.g.M[0].pick >= 0);
   ok(w.g.M[0].pick === 1, 'a ball that rides the blue lane to the deck chooses Weights'); }
-{ const w = at(300, 2400), M = w.g.M[0], hit = () => { R.hitDrop(w, S.VAULT_IDS.find((k) => w.drops[k])); w.bankT.fill(-1); w.drops.fill(1); };
+{ const w = at(300, 2400), M = w.g.M[0], hit = () => { w.spent = false; R.hitDrop(w, S.VAULT_IDS.find((k) => w.drops[k])); w.bankT.fill(-1); w.drops.fill(1); };
   passAll(w, 0, 1); hit(); const same = M.pick; passAll(w, 0, 3); const locked = !S.wayEarned(M) && w.g.gateAt < 0; hit(); const exam = M.pick; R.toWatch(w, true);
   ok(same === -1 && locked && exam === 3 && M.run === 3, 'a passed mission\'s target chooses nothing; three passed leave the gate shut and unlock the exam, which any of the three targets then chooses'); }
+// (VP28, 2026-12-23, the owner) ONE CHOICE A FLIP: only the first choosing target after a flipper has hit the ball can choose
+{ const T = [['vault', 'pennant'], ['buoy', 'airlock'], ['loop', 'screen'], ['gauge', 'arm'], ['bolt', 'leak'], ['dport', 'star']], bad = [];
+  T.forEach(([a, b], r) => { const w = S.create({ seed: 5, stage: r > 2 ? 1 : 0 }); if (r) S.skipTo(w, r); w.phase = 'play'; w.room = r; const M = w.g.M[r], first = () => M.pick;
+    R.pickMis(w, r, a); const one = first(); R.pickMis(w, r, b); const same = first(); w.spent = false; R.pickMis(w, r, b); const two = first();
+    if (one < 0 || same !== one || two < 0 || two === one) bad.push('room ' + r + ': ' + [one, same, two]); });
+  ok(!bad.length, 'one choice a flip, all six mission rooms: the first target chooses, a second in the same flight changes nothing, and after a flip it does (' + (bad.join('; ') || 'all six') + ')');
+  if (S.STATION) { const w = S.create({ seed: 1, stage: 1 }), Q = w.g.S7; S.skipTo(w, 6); w.phase = 'play'; w.room = 6; R.pick7(w, 1); const one = Q.pick; R.pick7(w, 4); const same = Q.pick; w.spent = false; R.pick7(w, 4);
+    ok(one === 1 && same === 1 && Q.pick === 4, 'and the HQ\'s badges the same (' + [one, same, Q.pick] + ')'); } }
+{ // a target already passed, or met while a mission runs, uses the flip up: the bounce off it chooses nothing
+  const w = at(300, 2400), M = w.g.M[0]; passMis(w, 0, 0); w.spent = false; R.pickMis(w, 0, 'vault'); R.pickMis(w, 0, 'pennant'); const p = M.pick;
+  startMis(w, 0, 1); w.spent = false; R.pickMis(w, 0, 'pennant'); R.passMis(w, 0); R.pickMis(w, 0, 'pennant'); ok(p === -1 && M.pick === -1, 'the bounce off a passed target, or off the one that ended a mission, chooses nothing (' + [p, M.pick] + ')'); }
+{ // what makes a flip, every flipper of the table: a swing into the ball does; a press with the ball away, a ball dropping on a flipper at rest, or on one already up, does not
+  const bad = [], put = (f, held, away) => { const w = S.create({ seed: 5, stage: f.room > 2 ? 1 : 0 }); if (f.room) S.skipTo(w, f.room); w.phase = 'play'; w.g.inPlay = true; w.room = f.room; w.fl = f.fl; w.rail = w.hold = w.trap = -1; S.FL.forEach((q, j) => { w.fa[j] = q.rest; w.fw[j] = 0; });
+    if (held) { w.x = w.px = 300; w.y = w.py = S.ROOMS[f.room].y0 + 300; S.setKeys(w, f.side === 'L', f.side === 'R'); for (let i = 0; i < HZ * 0.3; i++) { w.x = 300; w.y = S.ROOMS[f.room].y0 + 300; w.vx = w.vy = 0; w.rail = w.hold = w.trap = -1; w.phase = 'play'; w.room = f.room; S.stepOnce(w); } }
+    const a = held ? f.up : f.rest, t = 0.6, rad = f.r1 + (f.r2 - f.r1) * t, up = f.side === 'L' ? 1 : -1; w.fl = f.fl; w.rail = w.hold = w.trap = -1; w.phase = 'play'; w.room = f.room;
+    w.x = w.px = f.px + Math.cos(a) * f.len * t + up * Math.sin(a) * (rad + K.R + 1); w.y = w.py = f.py + Math.sin(a) * f.len * t - up * Math.cos(a) * (rad + K.R + 1); if (away) { w.y = w.py = w.y - 150; } w.vx = 0; w.vy = away ? -200 : 60; w.spent = true; return w; };
+  S.FL.forEach((f, i) => { const L = f.side === 'L', go = (w, press, sec) => { let on = false; if (press) S.setKeys(w, L, !L); for (let q = 0; q < HZ * sec; q++) { S.stepOnce(w); on = on || w.onFlip; if (!w.spent || w.room !== f.room) break; } return [on, w.spent]; };
+    const swing = go(put(f, false), true, 0.06), rest = go(put(f, false), false, 0.06), up = go(put(f, true), false, 0.06), away = go(put(f, false, true), true, 0.06);
+    if (!swing[0] || swing[1]) bad.push(i + ' swing ' + swing); if (!rest[0] || !rest[1]) bad.push(i + ' rest ' + rest); if (!up[0] || !up[1]) bad.push(i + ' up ' + up); if (away[0] || !away[1]) bad.push(i + ' away ' + away); });
+  ok(!bad.length, 'a flip is a flipper swinging into the ball, not a press of the button: all ' + S.FL.length + ' flippers (' + (bad.join('; ') || 'swing, at rest, already up, ball away') + ')'); }
+{ // a new ball and a new room start afresh
+  const w = at(300, 2400); w.spent = true; R.holdBall ? R.holdBall(w, 0) : 0; const ball = !R.holdBall || !w.spent; const v = at(300, 2400); v.spent = true; v.y = v.py = S.ROOMS[1].y0 + 500; S.stepOnce(v); ok(ball && v.room === 1 && !v.spent, 'a new ball, and a ball come into another room, may choose at once'); }
+if (S.STATION) { // and the ride out of the capsule into the HQ, which sets the room itself
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../../ascent/play.js'), 'utf8'), i = src.indexOf("shot(w, 'wayIn'); ev"); ok(i > 0 && /w\.room = 6; w\.spent = false;/.test(src.slice(i - 130, i)), 'the ball that rides into the HQ may choose at once'); }
 { // Warm-up: F, I and T, from dark
   const w = at(300, 2400); w.g.lanes = [1, 1, 0]; startMis(w, 0, 0); const dark = w.g.lanes.join('') === '000'; R.passLane(w, 0, 0); R.passLane(w, 1, 0); const two = w.g.M[0].passed[0] < 0; R.passLane(w, 2, 0);
   ok(dark && two && w.g.M[0].passed[0] >= 0 && !S.gateOpen(w), 'Warm-up: F, I and T, from dark, pass it (two do not)'); }
@@ -680,7 +704,7 @@ const seen = (w, sec, f) => { const evs = []; run(w, sec, (q) => { evs.push(...q
   const a = shoot(-1), b = shoot(2);
   ok(a._r && a.g.M[1].run < 0 && b._r && b.g.M[1].run === 2 && b.g.M[1].tries[2] === 1 && b.stats.hoists === 1 && b._f === 1 && S.GANTRY.some((i) => b.bumpT[i] >= b._t), 'the hoist: with nothing chosen it starts nothing; it accepts the mission chosen and lets the ball out up the wing into the gantry\'s bumpers'); }
 { // the three targets that choose: a lifebuoy, the airlock, the air line; the exam once three are passed
-  const w = tankAt(300, 400), M = w.g.M[1]; R.hitBumper(w, 3); const a = M.pick; const f = S.SAUCERS.find((q) => q.kind === 'airlock'); w.x = f.x; w.y = f.y + 40; w.vy = -500; run(w, 0.3, (q) => q.hold >= 0); const b = M.pick;
+  const w = tankAt(300, 400), M = w.g.M[1]; R.hitBumper(w, 3); const a = M.pick; w.spent = false; const f = S.SAUCERS.find((q) => q.kind === 'airlock'); w.x = f.x; w.y = f.y + 40; w.vy = -500; run(w, 0.3, (q) => q.hold >= 0); const b = M.pick;
   const v = chute(0, 1900); run(v, 4, (q) => q.g.M[1].pick >= 0); const c = v.g.M[1].pick; const e = passAll(tankAt(300, 400), 1, 3); R.hitBumper(e, 4);
   ok(a === 0 && b === 1 && c === 2 && M.run < 0 && e.g.M[1].pick === 3 && !S.hatchOpen(e), 'the tank: a lifebuoy chooses Suit check, the airlock Airlock, the air line Spacewalk repair (' + [a, b, c].join(' ') + '); three passed, a lifebuoy chooses Water rescue and the hatch is still shut'); }
 { // the lifebuoys save a second each for Water rescue, 20 at most
@@ -1469,7 +1493,7 @@ if (K.CLIMB_SAVE) for (const room of [1, 2]) { const y0 = S.ROOMS[room].y0, gnot
   // then, two passed, ignition and the way up
   const w = engines(300, 500), seen = [], say = () => seen.push(S.beatText(w));
   say(); R.pickMis(w, 3, 'arm'); say(); R.acceptMis(w, 3); say(); R.hitDrop(w, BK('umbL').ids[0]); say(); R.hitDrop(w, BK('umbR').ids[0]); say(); w.t += 4; say();
-  R.pickMis(w, 3, 'pump'); R.acceptMis(w, 3); say(); R.hitBumper(w, S.PUMPS[0]); say(); w.g.E.fuelPumped = true; R.fuelRide(w); say(); R.laneSetE(w); w.t += 4; say();
+  w.spent = false; R.pickMis(w, 3, 'pump'); R.acceptMis(w, 3); say(); R.hitBumper(w, S.PUMPS[0]); say(); w.g.E.fuelPumped = true; R.fuelRide(w); say(); R.laneSetE(w); w.t += 4; say();
   passMis(w, 3, 0); w.t += 4; say(); passMis(w, 3, 3); w.t += 4; hold(w, K.DRILL_TRAVEL + 0.05); hold(w, K.IGNITE_T); say();
   ok(seen.join(' / ') === 'Choose: gauge, arm or turbopump / Accept Umbilicals: the vent stack / An umbilical arm / Now the other arm / Umbilicals passed / Choose: gauge or turbopump / Spin a turbopump / The chute, pump on / Light I, G and N / Choose: the gauge / Exam: gauge, arm or turbopump / The LOX line: up to the tanks',
     'the pad\'s story line is the next shot: ' + seen.join(' / ')); }
@@ -2084,9 +2108,9 @@ if (S.STATION) { // (VP28) the other five badges, each by its own part; nothing 
   R.st7Airlock(w); L.push(Q.run);
   for (let i = 0; i < 4; i++) R.part7(w, 0); L.push(Q.badge[0]);
   R.pick7(w, 0); R.st7Airlock(w); for (let i = 0; i < 3; i++) R.part7(w, 0); L.push(Q.badge[0]);
-  R.pick7(w, 1); for (let i = 0; i < 4; i++) { if (i === 3) L.push(Q.badge[1]); R.st7Airlock(w); } L.push(Q.badge[1]);
-  R.pick7(w, 5); R.st7Airlock(w); for (const k of [0, 0, 1, 2]) R.st7Latch(w, k); L.push(Q.badge[5]); R.st7Latch(w, 3); L.push(Q.badge[5]);
-  R.pick7(w, 2); R.st7Airlock(w); R.part7(w, 2); R.loseBall(w, 'drain'); L.push(Q.run, Q.badge.join(''));
+  w.spent = false; R.pick7(w, 1); for (let i = 0; i < 4; i++) { if (i === 3) L.push(Q.badge[1]); R.st7Airlock(w); } L.push(Q.badge[1]);
+  w.spent = false; R.pick7(w, 5); R.st7Airlock(w); for (const k of [0, 0, 1, 2]) R.st7Latch(w, k); L.push(Q.badge[5]); R.st7Latch(w, 3); L.push(Q.badge[5]);
+  w.spent = false; R.pick7(w, 2); R.st7Airlock(w); R.part7(w, 2); R.loseBall(w, 'drain'); L.push(Q.run, Q.badge.join(''));
   ok(L.join(' ') === '-1 0 1 0 1 0 1 -1 110001', 'the HQ\'s badges: chosen, accepted, then earned (' + L.join(' ') + ')');
   // J E T: the gangway's ball always comes out through T, and each crossing lights the next dark letter; the airlock fills the tank
   const j = S.create({ seed: 1, stage: 1 }), J = j.g.S7, y6 = S.ROOMS[6].y0, seen = []; S.skipTo(j, 6); j.phase = 'play'; j.room = 6; j.g.inPlay = true; J.badge[0] = 1; R.pick7(j, 3); j.g.o2 = 9; R.st7Airlock(j); const air = j.g.o2;

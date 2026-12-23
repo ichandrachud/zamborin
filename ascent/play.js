@@ -3902,7 +3902,7 @@ const SIM = (function () {
       trap: -1, trapT: 0, trapX: 0, trapY: 0,                   // (the trapdoors: the one the ball is dropping through, K.TRAPDOOR)
       keyL: false, keyR: false, keyP: false, pull: 0,
       fa: new Float64Array(NF), fw: new Float64Array(NF), fn: new Uint8Array(NF),
-      ax: 0, ay: 0, at: 0, px: 0, py: 0, room: 0, onFlip: false,
+      ax: 0, ay: 0, at: 0, px: 0, py: 0, room: 0, onFlip: false, spent: false,
       drops: new Uint8Array(DROPS.length).fill(1), bankT: new Float64Array(BANKS.length).fill(-1),
       bumpT: new Float64Array(BUMPERS.length).fill(-9), slingT: new Float64Array(SLINGS.length).fill(-9), standT: new Float64Array(STANDS.length).fill(-9),
       roll: new Uint8Array(52),                                  // rollover sensors armed (0) or occupied (1): lanes 0-5, inlanes 8-19 (two a room), outlanes 24-29, the engines' lanes 32-34 (lacerta-div: 52 wide, for the capsule's C O 2 lanes at 48-50)
@@ -4184,8 +4184,12 @@ const SIM = (function () {
   const examReady = (M) => [0, 1, 2].every((k) => M.passed[k] >= 0) && M.passed[EXAM] < 0;
   // what a target would pick now (a mission's index, -1 nothing): the lamps' and the robots' question too
   const picks = (M, k) => (!M.two || M.run >= 0 ? -1 : examReady(M) ? EXAM : M.passed[k] >= 0 ? -1 : k);
+  // ONE CHOICE A FLIP (the owner, 2026-12-23): only the first choosing target the ball meets after a flipper swings into it can choose, so a
+  // ball bouncing on among the targets changes nothing. It is the flipper's hit that counts, not the button: every flipper answers every
+  // press. A target met while a mission runs, or one already passed, uses the flip up too. A new ball or another room starts afresh
+  function firstTarget(w) { const first = !w.spent; w.spent = true; return first; }
   function pickMis(w, r, by) {
-    const M = w.g.M[r]; if (!M || !M.two || M.run >= 0 || misPassed(M) === 4) return;
+    const M = w.g.M[r]; if (!M || !M.two || !firstTarget(w) || M.run >= 0 || misPassed(M) === 4) return;
     const k0_ = CHOOSE[r].by.indexOf(by), k = picks(M, k0_);
     if (k < 0) { if (w.t - (M.toldT == null ? -9 : M.toldT) > 3) { M.toldT = w.t; note(w, MISSIONS[r][k0_].name + ' is passed. Choose another', 'score'); } return; }
     if (M.pick === k) return;
@@ -4732,7 +4736,7 @@ const SIM = (function () {
 
   // ---------- ball handling ----------
   function toPlunger(w) {
-    w.phase = 'ready'; w.rail = -1; w.rs_ = 0; w.rv = 0; w.hold = -1; w.trap = -1; w.z = 0; w.pull = 0; w.fl = 0; w.simHold = -1;
+    w.phase = 'ready'; w.spent = false; w.rail = -1; w.rs_ = 0; w.rv = 0; w.hold = -1; w.trap = -1; w.z = 0; w.pull = 0; w.fl = 0; w.simHold = -1;
     w.x = TUBE.X[0]; w.y = TUBE.Y[0]; w.vx = 0; w.vy = 0; w.g.inPlay = false; w.room = 0;
   }
   // Where a ball held on a raised flipper rests: the physics' own resting spot, measured (a ball let go there, or dropped on
@@ -4746,7 +4750,7 @@ const SIM = (function () {
   // begun at a later stage): its tank stays full and the world waits for it.
   function holdBall(w, room) {
     const i = room * 2, [hx, hy] = heldAt(room, 'L');
-    w.phase = 'held'; w.rail = -1; w.hold = -1; w.trap = -1; w.z = 0; w.room = room; w.fl = 0; w.g.inPlay = false; w.keyL = w.keyR = w.keyP = false; w.pull = 0; w.simHold = -1;
+    w.phase = 'held'; w.spent = false; w.rail = -1; w.hold = -1; w.trap = -1; w.z = 0; w.room = room; w.fl = 0; w.g.inPlay = false; w.keyL = w.keyR = w.keyP = false; w.pull = 0; w.simHold = -1;
     w.x = w.px = w.ax = hx; w.y = w.py = w.ay = hy; w.vx = w.vy = 0; w.at = w.t; w.box = null;
     w.fa[i] = FL[i].up; w.fw[i] = 0; w.fn[i] = 1;
   }
@@ -4947,7 +4951,7 @@ const SIM = (function () {
         w.vx = svx + rvx; w.vy = svy + rvy;
         if (-vn > hit) { hit = -vn; hitK = 'flipper'; }
       }
-      touched = true; w.onFlip = true;
+      touched = true; w.onFlip = true; if (w.fw[i] && (f.side === 'L' ? w.keyL : w.keyR)) w.spent = false;      // (a flip: the next target may choose)
     }
     // THE FUNNEL AFTER THE FLIPPER (2026-12-05). Under each flipper's tip its funnel is 23 from the tip's rubber, less than a
     // ball: a ball between them as the flipper comes down was pushed out of the flipper (resolved after the walls) and into the
@@ -5203,7 +5207,7 @@ const SIM = (function () {
     if (CAPB && r === EVA) { const v = Math.max(60, sp); shot(w, 'evaUp'); evaRide(w); release(w, r.X[r.n - 1] + r.t1[0] * 2, r.Y[r.n - 1] + r.t1[1] * 2, r.t1[0] * v, r.t1[1] * v, 1); return; }
     if (STATION && r === ORBL && w.crew) { w.crew = false; if (g.S7) g.S7.crewIn++; w.room = 6; release(w, ST7.wayIn[0], ROOMS[6].y0 + ST7.wayIn[1], 45, 140, 0); shot(w, 'crewIn'); ev(w, 'holeOut'); return; }      // (build 3: the crew pass the gate)
     if (STATION && r === ORBL) { if (CAPB) mis(w, 5, 'up'); if (CAPB && !g.gate7) { g.gate7 = true; score(w, 250000); note(w, 'Up into the station', 'big'); ev(w, 'win'); } if (!g.gate7) { w.rv = -Math.max(60, sp * 0.5); w.rs_ = r.L - 0.5; shot(w, 'gateShut'); ev(w, 'rampFail'); return; }
-      w.room = 6; release(w, ST7.wayIn[0], ROOMS[6].y0 + ST7.wayIn[1], 45, 140, 0); shot(w, 'wayIn'); ev(w, 'holeOut'); return; }
+      w.room = 6; w.spent = false; release(w, ST7.wayIn[0], ROOMS[6].y0 + ST7.wayIn[1], 45, 140, 0); shot(w, 'wayIn'); ev(w, 'holeOut'); return; }
     if (ORBL && r === ORBL) { const v = Math.max(60, sp); shot(w, 'orbitL'); release(w, r.X[r.n - 1] + r.t1[0] * 2, r.Y[r.n - 1] + r.t1[1] * 2, r.t1[0] * v, r.t1[1] * v, 0); return; }
     if (DOCKR && r === DOCKR) { drampRide(w); const so = Math.max(sp, Math.sqrt(2 / 3 * 1800 * K.R)), e = K.R + 1; release(w, r.X[r.n - 1] + r.t1[0] * e, r.Y[r.n - 1] + r.t1[1] * e, r.t1[0] * so, r.t1[1] * so, 0); return; }
     if (r === TUBE) {
@@ -6096,7 +6100,7 @@ const SIM = (function () {
   const SIX = [{ name: 'Gym badge', n: 3, say: 'Three gangway rides', by: 'the gangway' }, { name: 'Tank badge', n: 3, say: 'Three airlock visits', by: 'the lower bumper' }, { name: 'Hall badge', n: 3, say: 'Three pump rides', by: 'the pump' },
     { name: 'Engines badge', n: 3, say: 'Light J, E and T: the gangway', by: 'the gangway' }, { name: 'Fuel badge', n: 3, say: 'Knock down all three valves', by: 'a valve' }, { name: 'Capsule badge', n: 4, say: 'Hit all four latches', by: 'a latch' }];
   function pick7(w, k) {
-    const S = w.g.S7; if (!S || S.dock !== 'idle' || S.run >= 0 || S.pick === k) return;
+    const S = w.g.S7; if (!S || !firstTarget(w) || S.dock !== 'idle' || S.run >= 0 || S.pick === k) return;
     if (S.badge[k]) { if (w.t - S.toldT > 3) { S.toldT = w.t; note(w, SIX[k].name + ' is lit. Choose another', 'score'); } return; }
     S.pick = k; S.said = null; note(w, SIX[k].name + ' chosen. Now the airlock', 'big'); ev(w, 'menuMove');
   }
@@ -6121,7 +6125,7 @@ const SIM = (function () {
     if (S.saved < K.SAVE_MAX && ++S.saved % 5 === 0) note(w, 'The assault: ' + S.saved + ' s saved', 'score');
   }
   // the fields that are one ball's own (a ball in play besides the world's own is a record of these, stepped by swapping it in)
-  const BALLF = ['x', 'y', 'vx', 'vy', 'z', 'fl', 'rail', 'rs_', 'rv', 'railT', 'rlat', 'rlm', 'hold', 'holdT', 'trap', 'trapT', 'trapX', 'trapY', 'px', 'py', 'ax', 'ay', 'at', 'room', 'onFlip', 'box', 'lastTouch',
+  const BALLF = ['x', 'y', 'vx', 'vy', 'z', 'fl', 'rail', 'rs_', 'rv', 'railT', 'rlat', 'rlm', 'hold', 'holdT', 'trap', 'trapT', 'trapX', 'trapY', 'px', 'py', 'ax', 'ay', 'at', 'room', 'onFlip', 'spent', 'box', 'lastTouch',
     'relS', 'relST', 'onBelt', 'inVent', 'qx', 'qy', 'qvx', 'qvy', 'loxBack', 'simHold', 'simDone', 'hoistHold', 'hoistDone', 'hoistIn', 'ropeUsed', 'dportT', 'hatchUp', 'arriveIn', 'pitRest', 'crew', 'fromRail', 'relT', 'wet', 'stackJoin'];
   function swapBall(w, b) { for (const k of BALLF) { const t = w[k]; w[k] = b[k]; b[k] = t; } }
   const ballsIn = (w) => 1 + (w.mb ? w.mb.length : 0) + (w.g.S7 ? w.g.S7.crewDue.length : 0);
@@ -6365,7 +6369,7 @@ const SIM = (function () {
       // (a fall from the hall lands on the tank's gantry, through its A I R lanes; every other room has one floor)
       if (CAPB && r === 5 && w.room === 6 && w.rail < 0 && LANDH >= 0) { const s = SAUCERS[LANDH]; w.hold = LANDH; w.holdT = 0; w.x = w.px = s.x; w.y = w.py = s.y; w.vx = w.vy = 0; w.z = 0; shot(w, 'landHatch'); ev(w, 'hole'); }      // (round 4: down the tube to the landing hatch)
       if (w.rail < 0) w.fl = (r === 1 && w.room === 2) || (r === 0 && w.room === 1 && !GP.div) || (CAPB && r === 5 && w.room === 6) ? 1 : 0;      // (option B: room 7's drain lands on the hull)      // (a fall from the tank lands on the gym's pier; gym-div: on its floor, over the F I T lanes)
-      w.room = r; if (r > g.top) g.top = r;
+      w.room = r; w.spent = false; if (r > g.top) g.top = r;
       if (r > w.stats.maxRoom) w.stats.maxRoom = r;
       if (r === 5) staging(w);
     }
