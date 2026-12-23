@@ -66,7 +66,8 @@ const SIM = (function () {
     W_UP: 30, ACC_UP: 1400, W_DOWN: 16,
     W_UP_WET: 16,         // a flipper under water swings this fast at most
     MB_LIVE: true,        // the assault: every ball in play makes the flippers near it live (stepFlippers)
-    NEAR_IN: 430, NEAR_OUT: 480,      // a flipper is live near the ball, and only in the ball's room
+    NEAR_IN: 430, NEAR_OUT: 480,      // a flipper is live near the ball, and only in the ball's room (the glow, and the robots' eyes)
+    FLIP_ALL: true,       // (the owner, 2026-12-23) every flipper moves on every press, wherever the ball is. false: only the live ones, as before
     BUMP_KICK: 640, SLING_MIN: 70,
     // A slingshot's kick (2026-12-07). The kicker's arm ADDS SLING_ADD to the ball's speed along the face's normal, on
     // top of what the rubber gives back (E_RUBBER), each kick +-SLING_SPREAD. Before, the kick only raised a slow ball to
@@ -4716,7 +4717,7 @@ const SIM = (function () {
       // on the HQ's deck the floor's flippers were dead under the crew's balls. K.MB_LIVE false: as it was)
       if (w.mb && K.MB_LIVE && w.phase === 'play') for (const b of w.mb) if (b.room === f.room && !b.dead) { const e = Math.hypot(b.x - f.px, b.y - f.py); if (!same || e < d) { d = e; same = true; } }
       if (w.fn[i]) { if (d > K.NEAR_OUT || !same) w.fn[i] = 0; } else if (d < K.NEAR_IN && same) w.fn[i] = 1;
-      const held = (f.side === 'L' ? w.keyL : w.keyR) && w.fn[i];
+      const held = (f.side === 'L' ? w.keyL : w.keyR) && (K.FLIP_ALL || w.fn[i]);
       const target = held ? f.up : f.rest;
       const da = target - w.fa[i];
       if (Math.abs(da) < 1e-9) { w.fw[i] = 0; continue; }
@@ -7705,7 +7706,8 @@ canvas.addEventListener('pointerdown', (e) => {
   if (skipped && world.phase === 'held') return;
   try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
   const onPlungerBtn = plungerBtn && Math.hypot(x - plungerBtn.cx, y - plungerBtn.cy) < 30;
-  if (world.phase === 'ready' && (onPlungerBtn || x >= LW / 2)) heldP.add(e.pointerId);
+  // (2026-12-23: beside the round button the right half pulls the plunger AND lifts the right flippers: no press does nothing)
+  if (world.phase === 'ready' && (onPlungerBtn || x >= LW / 2)) { heldP.add(e.pointerId); if (!onPlungerBtn && K.FLIP_ALL) heldR.add(e.pointerId); }
   else (x < LW / 2 ? heldL : heldR).add(e.pointerId);
   applyKeys(e);
 });

@@ -152,6 +152,13 @@ console.log('flippers');
 { const w = at(205, 2850); S.steps(w, 10); const live = Array.from(w.fn); ok(live[0] === 1 && live[1] === 1 && live.slice(2).every((v) => !v), 'only the ball\'s room\'s flippers are live (' + live.join('') + ')'); }
 { const w = at(300, 2060); S.steps(w, 3); ok(!w.fn[2] && !w.fn[3], 'the pool\'s flippers, 160 above through the floor, stay dead while the ball is in the gym'); }
 
+// (the owner, 2026-12-23: every flipper answers every press, wherever the ball is, at the plunger and between balls too)
+{ const up = (w, side) => S.FL.every((f, i) => Math.abs(w.fa[i] - (f.side === side ? f.up : f.rest)) < 1e-6);
+  const w = at(300, 2060); S.setKeys(w, true, false); S.steps(w, 60); ok(up(w, 'L'), 'the ball at the top of the gym: every left flipper goes up, no right one');
+  S.setKeys(w, false, true); S.steps(w, 60); ok(up(w, 'R'), 'and every right one, the left ones down');
+  S.setKeys(w, false, false); S.steps(w, 60); ok(S.FL.every((f, i) => Math.abs(w.fa[i] - f.rest) < 1e-6), 'let go, every flipper comes down'); }
+{ const w = S.create(1); ok(w.phase === 'ready', 'a new game waits at the plunger'); S.setKeys(w, true, true); S.steps(w, 60); ok(w.phase === 'ready' && S.FL.every((f, i) => Math.abs(w.fa[i] - f.up) < 1e-6), 'the ball still at the plunger: every flipper goes up'); }
+
 console.log('slingshots');
 // every room's lower table as the ball finds it: the rocket's weight 1 g on the pad before liftoff, 1.3 g after it and in
 // the fuel tanks, 0.6 g in the capsule
@@ -814,7 +821,7 @@ console.log('the centrifuge let go by the player');
     const w = ride(false, 40), fa = w.fa.slice(), p = S.cupPos(w.cfA), v = S.cupVel(w.cfA, w.cfW); S.setKeys(w, true, false);
     const at0 = w.phase === 'thrown' && Math.hypot(w.x - p[0], w.y - p[1]) < 0.01 && Math.hypot(w.vx - v[0], w.vy - v[1]) < 0.01;
     for (let i = 0; i < HZ * 0.2; i++) { S.setKeys(w, true, false); S.stepOnce(w); }
-    ok(at0 && w.fa.every((a, i) => a === fa[i]) && !w.events.includes('flip'), 'unlit ride: a press lets the ball go that step, off the cup along its motion (' + v.map((q) => q.toFixed(0)).join(', ') + '), and no flipper moves');
+    ok(at0 && w.fa.every((a, i) => K.FLIP_ALL || a === fa[i]) && !w.events.includes('flip'), 'unlit ride: a press lets the ball go that step, off the cup along its motion (' + v.map((q) => q.toFixed(0)).join(', ') + '), and it counts as no flip');
     down(w); ok(w.phase === 'play' && w.room === 2 && !S.hallOpen(w) && (w.stats.cfPress || 0) === 1, 'and it comes down in the hall and plays on (at ' + w.x.toFixed(0) + ', ' + w.y.toFixed(0) + ')'); }
   { const w = ride(false, 40); w.spinT = K.CF_PRESS - 0.05; S.setKeys(w, false, true); ok(w.phase === 'spin', 'a press in the spin\'s first ' + K.CF_PRESS + ' s does nothing'); }
   { // inside the hatch's window: up, the clean launch paid
