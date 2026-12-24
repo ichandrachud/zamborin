@@ -6896,17 +6896,15 @@ function* createGen(o, CS) {
     {
       const GUN = std({ color: 0x3C454F, metalness: 0.8, roughness: 0.34 }), CHR = std({ color: 0xF2F5F8, metalness: 0.92, roughness: 0.15 });
       const lathe = (P, seg) => new LatheGeometry(P.map(([r, h]) => new Vector2(r, h)), seg || 64);
-      // the dial: blue to 22%, red from 76%, ticks, LOX PSI; its needle is a part of its own (it moves)
+      // the dial (the owner 12-24: "near impossible" to see): four bold blocks, one a reading (empty blue, a hit, two hits amber,
+      // the red), no fine ticks or print, a thick dark needle; the needle is a part of its own (it moves)
       const DIAL = (() => { const c = cv(256, 256), g = c.getContext('2d'), a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
         const rg = g.createRadialGradient(118, 112, 8, 128, 128, 128); rg.addColorStop(0, '#F6F1E4'); rg.addColorStop(0.8, '#DED5C0'); rg.addColorStop(1, '#8E8470');
         g.fillStyle = rg; g.beginPath(); g.arc(128, 128, 128, 0, 7); g.fill(); g.lineCap = 'butt';
-        g.lineWidth = 13; g.strokeStyle = '#2F78BE'; g.beginPath(); g.arc(128, 128, 97, a0, a0 + (a1 - a0) * 0.22); g.stroke();
-        g.strokeStyle = '#C8341F'; g.beginPath(); g.arc(128, 128, 97, a0 + (a1 - a0) * 0.76, a1); g.stroke();
-        for (let i = 0; i <= 40; i++) { const a = a0 + (a1 - a0) * i / 40, mj = i % 5 === 0; g.strokeStyle = '#1C2026'; g.lineWidth = mj ? 4.5 : 2; g.beginPath(); g.moveTo(128 + Math.cos(a) * (mj ? 74 : 83), 128 + Math.sin(a) * (mj ? 74 : 83)); g.lineTo(128 + Math.cos(a) * 104, 128 + Math.sin(a) * 104); g.stroke(); }
-        g.fillStyle = '#1C2026'; g.font = 'bold 25px Helvetica, Arial'; g.textAlign = 'center'; g.fillText('LOX', 128, 172); g.font = 'bold 17px Helvetica, Arial'; g.fillText('PSI', 128, 194);
+        [['#1F6FC4', 0, 0.225], ['#F2A81D', 0.245, 0.49], ['#F2A81D', 0.51, 0.755], ['#D42A1A', 0.775, 1]].forEach(([col, u, v]) => { g.lineWidth = 42; g.strokeStyle = col; g.beginPath(); g.arc(128, 128, 94, a0 + (a1 - a0) * u, a0 + (a1 - a0) * v); g.stroke(); });
         const t = ctex(c); t.anisotropy = maxAniso; return t; })();
-      const GLASS = new MeshPhysicalMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.16, roughness: 0.02, clearcoat: 1, clearcoatRoughness: 0.02, depthWrite: false });
-      const NEEDLE = std({ color: 0xE2481E, emissive: 0xE2481E, emissiveIntensity: 0.22, roughness: 0.4 }), NSH = new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false });
+      const GLASS = new MeshPhysicalMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.03, roughness: 0.02, clearcoat: 1, clearcoatRoughness: 0.02, depthWrite: false });
+      const NEEDLE = std({ color: 0x10141C, roughness: 0.6 }), NSH = new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false });
       const HUB = std({ color: 0x2A2E35, metalness: 0.6, roughness: 0.3 });
       for (const b of bumps) { if (b.tgauge == null) continue;
         // (its sizes the model's, for the physics' circle: x1.15 across at 23, x1.1 up; its rings and cap held to 22.6 across,
@@ -6922,9 +6920,9 @@ function* createGen(o, CS) {
         lput(CHR, atB(flat(new TorusGeometry(18.4, 1.7, 14, 56)), 23.5));
         const hF = 23.5 * H, face = new Mesh(flat(new CircleGeometry(17, 64)), std({ map: DIAL, roughness: 0.5, emissive: 0xFFFFFF, emissiveMap: DIAL, emissiveIntensity: 0.16 })); face.position.set(WX(x), hF, WZ(y)); face.scale.set(S, 1, S); scene.add(face);
         // the needle (its pivot the dial's middle, along +x; turned by TNKB.update), its shadow on the dial, the hub over it
-        const k8 = 17 * S / 128, mk = (mat, dx, dz, h) => { const m = new Mesh(new BoxGeometry(110 * k8, 0.3, 6 * k8).translate(37 * k8, 0, 0), mat); m.position.set(WX(x) + dx, h, WZ(y) + dz); scene.add(m); return m; };
+        const k8 = 17 * S / 128, mk = (mat, dx, dz, h) => { const m = new Mesh(new BoxGeometry(124 * k8, 0.3, 21 * k8).translate(42 * k8, 0, 0), mat); m.position.set(WX(x) + dx, h, WZ(y) + dz); scene.add(m); return m; };
         b.nsh = mk(NSH, 3 * k8, 5 * k8, hF + 0.12); b.nsh.renderOrder = 8; b.needle = mk(NEEDLE, 0, 0, hF + 0.3);
-        { const hb = new Mesh(new SphereGeometry(12 * k8, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), HUB); hb.scale.y = 0.45; hb.position.set(WX(x), hF + 0.35, WZ(y)); scene.add(hb); }
+        { const hb = new Mesh(new SphereGeometry(21 * k8, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2), HUB); hb.scale.y = 0.45; hb.position.set(WX(x), hF + 0.35, WZ(y)); scene.add(hb); }
         const dome = new Mesh(new SphereGeometry(17.4, 48, 12, 0, Math.PI * 2, 0, 0.7), GLASS); dome.scale.set(S, 0.42 * H, S); dome.position.set(WX(x), 23.3 * H, WZ(y)); dome.renderOrder = 9; scene.add(dome);
         b.glow = new Mesh(flat(new RingGeometry(20 * S, 36 * S, 64)), glowMat('#FF5A3C', 0.32)); b.glow.position.set(WX(x), 0.6, WZ(y)); b.glow.renderOrder = 7; scene.add(b.glow);
         castShadow((c) => { c.beginPath(); c.arc(x + 3, y + 4, 21 * S, 0, Math.PI * 2); c.fill(); }, 22 * H, 0.42, null, y);
