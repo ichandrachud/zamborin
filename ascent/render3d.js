@@ -1370,13 +1370,13 @@ function* createGen(o, CS) {
     // FND.lamp(x, y, h, { r | w, d, cr, rot, tilt, col, col2, letter, bezel, metal, halo, v, what }): a lens set at h: round
     // (radius r, 4) or, given w and d, a rounded oblong (corners cr); col its colour (a name: warm white green cyan red violet
     // amber, or a hex), col2 the colour it fades to down its length (the pad's amber to red); letter printed dark on it;
-    // bezel the chrome rim's width (1.5; 0 none), metal 'chrome' | 'brass' | 'chromeDk'; halo its glow's size (1). Returns
+    // ls the letter's size (1); bezel the chrome rim's width (1.5; 0 none), metal 'chrome' | 'brass' | 'chromeDk'; halo its glow's size (1). Returns
     // { set(v), blink(hz), get v }: set(v) eases it to v (0 dark, 1 lit; 0.06 s up, 0.14 s down; at once with reduced motion).
     // (Lit, a lens shows its own colour at full strength, not white: its glow is the halo's.)
     F.lamp = (x, y, h, o = {}) => {
       const pill = !!o.w, r = o.r || 4, w = pill ? o.w : 2 * r, d = pill ? (o.d || o.w) : 2 * r, cr = pill ? Math.min(o.cr == null ? Math.min(w, d) * 0.4 : o.cr, w / 2, d / 2) : r;
       const L = { x, y, h: h || 0, rot: o.rot || 0, tilt: o.tilt || 0, pill, r, w, d, cr, key: pill ? ['p', w, d, cr].join(':') : 'r', c: colOf(o.col || 'amber'), c2: colOf(o.col2 || o.col || 'amber'),
-        cur: o.v || 0, tgt: o.v || 0, hz: 0, chase: null, letter: o.letter ? String(o.letter) : '', halo: o.halo == null ? 1 : o.halo, dirty: true, room: room0(y), what: o.what || '' };
+        cur: o.v || 0, tgt: o.v || 0, hz: 0, chase: null, letter: o.letter ? String(o.letter) : '', ls: o.ls || 1, halo: o.halo == null ? 1 : o.halo, dirty: true, room: room0(y), what: o.what || '' };
       const b = o.bezel == null ? 1.5 : o.bezel;
       if (b > 0) { const T = frameOf(x, y, L.h, L.rot, L.tilt);
         if (!pill) put(metalBin(o.metal), flat(new TorusGeometry(r + b * 0.5, b * 0.5, 8, 32)).translate(0, 0.3, 0).applyMatrix4(T));
@@ -1414,7 +1414,7 @@ function* createGen(o, CS) {
         geo.setAttribute('fndC2', new IBA(new Float32Array(list.flatMap((L) => [L.c2.r, L.c2.g, L.c2.b])), 3));
         const lv = new IBA(new Float32Array(n), 1); lv.setUsage(DynamicDrawUsage); geo.setAttribute('fndLv', lv);
         halo.instanceColor.setUsage(DynamicDrawUsage);
-        lens.frustumCulled = halo.frustumCulled = false; lens.renderOrder = 5; halo.renderOrder = 6; scene.add(lens, halo);
+        lens.frustumCulled = halo.frustumCulled = false; lens.renderOrder = 5; halo.renderOrder = L0.ls > 1 ? 5.5 : 6; scene.add(lens, halo);      // (big letters print over their own glow)
         F.groups.push({ key, list, lens, halo, lv });
       }
       // the letters: each lamp's letter (or short word) from one atlas, dark ink on the lens
@@ -1423,7 +1423,7 @@ function* createGen(o, CS) {
         const words = [...new Set(lettered.map((L) => L.letter))].slice(0, 64), A = cv(512, 512), g = A.getContext('2d');
         words.forEach((s, k) => { const cx = (k % 8) * 64, cy = Math.floor(k / 8) * 64; printWord(g, s, cx + 4, cy + 4, 56, 56, '#FFFFFF', s.length > 1 ? 0 : 46); });
         const gb = new GB(), V = new Vector3();
-        for (const L of lettered) { const k = words.indexOf(L.letter); if (k < 0) continue; const T = frameOf(L.x, L.y, L.h + 0.45, L.rot, L.tilt), s = Math.min(L.w, L.d) * 0.72;
+        for (const L of lettered) { const k = words.indexOf(L.letter); if (k < 0) continue; const T = frameOf(L.x, L.y, L.h + 0.45, L.rot, L.tilt), s = Math.min(L.w, L.d) * 0.72 * L.ls;
           const u0 = (k % 8) / 8, v0 = 1 - (Math.floor(k / 8) + 1) / 8, ids = [[-1, -1, 0, 1], [1, -1, 1, 1], [1, 1, 1, 0], [-1, 1, 0, 0]].map(([a, c2, u, v]) => { V.set(a * s / 2, 0, c2 * s / 2).applyMatrix4(T);
             return gb.v(V.x, V.y, V.z, 0, 1, 0, u0 + u / 8, v0 + v / 8); }); gb.quad(ids[0], ids[1], ids[2], ids[3]); }
         const t = ctex(A); t.anisotropy = maxAniso;
@@ -9362,7 +9362,7 @@ function* createGen(o, CS) {
       for (const kk of ['top', 'rack', 'vault', 'kick']) H31[kk].sort((a, b) => a.x - b.x);
       H31.pen.sort((a, b) => a.ly - b.ly);
       // the inserts' lamps over the drawn inserts: F I T, LAP 1-2-3 up the pit, the ring of ten round the emblem (the rank)
-      H31.fit = GYM31.glows.filter((q) => Math.abs(q[1] - 194) < 1).sort((a, b) => a[0] - b[0]).map(([x, ly], i) => FND.lamp(x, G1(ly), 0, { w: 15, d: 19, cr: 5, col: 'red', letter: 'FIT'[i], v: 0.2 }));
+      H31.fit = GYM31.glows.filter((q) => Math.abs(q[1] - 194) < 1).sort((a, b) => a[0] - b[0]).map(([x, ly], i) => FND.lamp(x, G1(ly), 0, { w: 30, d: 36, cr: 8, col: 'amber', letter: 'FIT'[i], ls: 1.55, v: 0.45 }));
       { const pm = V.pit.mouth, mo = [(pm[0][0] + pm[1][0]) / 2, (pm[0][1] + pm[1][1]) / 2], sa = V.pit.saucer, dv = [sa[0] - mo[0], sa[1] - mo[1]];
         H31.lap = [0.30, 0.47, 0.64].map((f, i) => FND.lamp(mo[0] + dv[0] * f, G1(mo[1] + dv[1] * f), 0, { r: 6.5, col: 'warm', letter: String(i + 1), v: 0.2 })); }
       { const RC = ['#D63A14', '#F0B23C', '#43C6B2', '#3C8EFF', '#F6E4BD'];
@@ -9375,7 +9375,7 @@ function* createGen(o, CS) {
         const g = w.g;
         H31.top.forEach((L, i) => L.set(g.lanesD && g.lanesD[i] ? 1 : part === 'deck' ? 0.3 * br : 0.2));
         const cho = choosing(w, 0, part);
-        H31.fit.forEach((L, i) => L.set(g.lanes[i] || t - g.laneT < 0.9 ? 1 : part === 'fit' ? 0.2 + 0.4 * br : 0.2));
+        H31.fit.forEach((L, i) => L.set(g.lanes[i] || t - g.laneT < 0.9 ? 1 : part === 'fit' ? 0.25 + 0.25 * br : 0.4));      // (the owner, 2026-12-24: "i don't see them anywhere": the size of the lane, dark ink on amber, was 15 by 19 dark red)
         H31.lap.forEach((L, i) => L.set((g.lap || 0) > i ? 1 : 0.2));
         const rk = (g.rankPts || 0) % 10; H31.ring.forEach((L, i) => L.set(i < rk ? 1 : 0.15));
         H31.pen.forEach((L, i) => L.set(!w.drops[3 + i] ? 1 : part === 'pennant' || cho[2] ? 0.3 + 0.5 * br : 0.15));
