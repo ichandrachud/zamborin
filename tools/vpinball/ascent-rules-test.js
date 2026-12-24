@@ -1371,6 +1371,13 @@ const BK = (key) => S.BANKS.find((b) => b.key === key);
     for (let i = 0; i < HZ * 0.4; i++) { S.stepOnce(w); minD = Math.min(minD, Math.hypot(w.x - G2[0], w.y - G2[1])); }
     if (minD < S.EP.gaugeR + K.R - 1) through++; else struck++; }
   ok(through === 0 && struck === 4, 'a gauge is solid: balls sent past it 12 and 24 either side of its middle all meet its drum (' + struck + ' of 4)'); }
+{ // (12-24) the four gauges are bumpers with a job: a slow ball is kicked off any side and its needle goes red; Pressure check keeps the
+  // needles red until it is passed; at any other time all four arm a kickback and fall back
+  const G2 = S.STANDS[GAU[2]]; let kicked = 0, red = 0;
+  for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) { const w = engines(G2[0] + dx * 45, G2[1] - S.ROOMS[3].y0 + dy * 45, -dx * 200, -dy * 200); let v = 0; for (let i = 0; i < HZ * 0.4 && !w.g.E.gred[2]; i++) S.stepOnce(w); v = Math.hypot(w.vx, w.vy); if (v > 300) kicked++; if (w.g.E.gred[2]) red++; }
+  const w = engines(300, 500); w.g.kick = [0, 0]; GAU.slice(0, 3).forEach((id) => R.hitStand(w, id)); const no = !w.g.kick[0] && !w.g.kick[1]; R.hitStand(w, GAU[3]); const arm = w.g.kick[0] + w.g.kick[1], back = w.g.E.gred.join('') === '0000';
+  const m = startMis(engines(300, 500), 3, 0); GAU.forEach((id) => R.hitStand(m, id)); const stay = m.g.E.gred.join('') === '1111'; for (let i = 0; i < 8; i++) R.hitBumper(m, S.VALVES[0]);
+  ok(kicked === 4 && red === 4 && no && arm === 1 && back && stay && m.g.E.gred.join('') === '0000', 'the engines\' gauges kick from all four sides (' + kicked + '), each hit puts its needle in the red (' + red + '), all four arm a kickback (' + arm + '), and in Pressure check they stay red until it is passed'); }
 // Umbilicals: a target on one arm, then one on the other within UMB_MIS (the clock runs on the game's own steps)
 { const w = startMis(engines(300, 500), 3, 1); R.hitDrop(w, BK('umbL').ids[0]); const one = w.g.M[3].step === 1 && w.g.M[3].passed[1] < 0; hold(w, K.UMB_MIS - 1); R.hitDrop(w, BK('umbR').ids[2]);
   ok(one && w.g.M[3].passed[1] >= 0, 'Umbilicals: a hit on one umbilical arm, then on the other within ' + K.UMB_MIS + ' s'); }

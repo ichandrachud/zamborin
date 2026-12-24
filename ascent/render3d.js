@@ -62,8 +62,8 @@ import {
 // (2026-12-11) and the pool / hall join: the escape chute's red channel on up into the hall, locked at the chute's top
 // (2026-12-11) and the pad / tanks join: the dome hatch's red chute up the fuel tank's dome, locked at its foot
 // (2026-12-11) and the tanks / capsule join: the feed line's red channel up the riser's top from the diverter, locked at its mouth
-import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule, buildCapsuleStation } from './junctions.js?v=50';
-import { buildTank } from './tank.js?v=1';
+import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule, buildCapsuleStation } from './junctions.js?v=51';
+import { buildTank } from './tank.js?v=2';
 const ACES = 4, HALF_FLOAT = 1016, LINEAR = 1006, NEAREST = 1003;
 
 const ART = { gym: './art/gym.jpg', pool: './art/pool.jpg', sim: './art/sim.jpg', pad: './art/pad.jpg', tanks: './art/tanks.jpg', capsule: './art/capsule.jpg', station: './art/station.jpg' };
@@ -741,6 +741,12 @@ function resampleClosed(P, step) {
 // (2026-12-22, the owner's iPhone: Safari closed the page for its memory. The browser kept every canvas painted here, ~440 MB,
 // after its picture had gone to the GPU. Now a canvas lets its pixels go once they are sent. Not one still waiting for its art
 // (artHold(t), till artSent(t)), not one painted again in play (artKeep(t)), not one that two pictures share, and not the small ones)
+// the gauges' dial (the fuel tanks' and the engines'): four bold blocks, blue, amber, amber, red
+function boldDial(an) { const c = cv(256, 256), g = c.getContext('2d'), a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
+        const rg = g.createRadialGradient(118, 112, 8, 128, 128, 128); rg.addColorStop(0, '#F6F1E4'); rg.addColorStop(0.8, '#DED5C0'); rg.addColorStop(1, '#8E8470');
+        g.fillStyle = rg; g.beginPath(); g.arc(128, 128, 128, 0, 7); g.fill(); g.lineCap = 'butt';
+        [['#1F6FC4', 0, 0.225], ['#F2A81D', 0.245, 0.49], ['#F2A81D', 0.51, 0.755], ['#D42A1A', 0.775, 1]].forEach(([col, u, v]) => { g.lineWidth = 42; g.strokeStyle = col; g.beginPath(); g.arc(128, 128, 94, a0 + (a1 - a0) * u, a0 + (a1 - a0) * v); g.stroke(); });
+        const t = ctex(c); t.anisotropy = an; return t; }
 function ctex(c, srgb) { const t = new CanvasTexture(c); t.colorSpace = srgb === false ? '' : SRGBColorSpace;
   if (c && c.getContext) { c._tx = (c._tx || 0) + 1; t.onUpdate = () => { if (!t._held && c._tx === 1 && c.width * c.height >= 65536) c.width = c.height = 1; }; }
   return t; }
@@ -4370,25 +4376,32 @@ function* createGen(o, CS) {
       // over the one on the right." A GAUGE is a solid drum now, the physics' (EP.gaugeR), from the floor to above a ball's top,
       // a copper band round its foot and a collar at its head; on it the dial, 22 across its face and tilted 24 degrees, square
       // to the camera. Its lowest edge stays over a ball pressed against the drum: nothing of it is where a ball can be)
-      const faceMat = std({ map: FACES.gauge, roughness: 0.3, emissive: 0xFFFFFF, emissiveMap: FACES.gauge, emissiveIntensity: 0.08 });
+      // (12-24, the owner: "these 4 white dots only deflect the ball": bumpers now. The fuel tanks' bold dial with its needle, blue at
+      // rest and red once hit (E.gred), on a lit amber band that flashes when struck, its glow on the floor)
+      const DIAL = boldDial(maxAniso), dialMat = std({ map: DIAL, roughness: 0.5, emissive: 0xFFFFFF, emissiveMap: DIAL, emissiveIntensity: 0.16 });
+      const faceMat = std({ color: 0xFFC46A, emissive: 0xFF8A1E, emissiveIntensity: 0.5, roughness: 0.3 });
       const cu = std({ color: 0xB8733B, roughness: 0.3, metalness: 0.8 }), RB = SIM.EP.gaugeR || 16, DH = 30, TILT = 66 * Math.PI / 180, DR = 14.5;
       // (rebuild-pad, 2026-12-09: as the approved drawing's: the dial no wider than the drum (14.5, its copper rim to 16.5) and
       // its middle at 30 (was 22 across at 42); its front edge 23 up, a ball's side clears it, its back at 37, over a ball's top)
       put('engNavy', placed(new CylinderGeometry(RB - 0.4, RB, DH - 8, 40), x, y, (DH - 8) / 2));      // (engines-1 model: navy, was gunmetal)
       const g = new Group(); g.position.set(WX(x), 0, WZ(y)); scene.add(g);
-      g.add(atPos(new Mesh(new CylinderGeometry(RB + 0.7, RB + 0.9, 3.2, 40), cu), 0, 5, 0));
+      g.add(atPos(new Mesh(new CylinderGeometry(RB + 0.7, RB + 0.9, 3.2, 40), cu), 0, 3, 0));
+      g.add(atPos(new Mesh(new CylinderGeometry(RB + 0.3, RB + 0.3, 8, 48), faceMat), 0, 10, 0));
+      const glow = new Mesh(flat(new RingGeometry(RB, RB * 1.9, 56)), glowMat('#FF9A2E', 0.35)); glow.position.set(WX(x), 0.6, WZ(y)); glow.renderOrder = 7; scene.add(glow);
       g.add(atPos(new Mesh(new CylinderGeometry(RB - 3, RB - 0.2, 5, 40), cu), 0, DH - 7.5, 0));
       // the dial: its face (local +z) turned from facing the player to facing the camera, its twelve o'clock up the wall
       const d = new Group(); d.position.set(0, DH, 0); d.rotation.x = -TILT; g.add(d);
       d.add(new Mesh(new CylinderGeometry(DR, DR, 6, 48).rotateX(Math.PI / 2), M.steel));
-      d.add(atPos(new Mesh(new CircleGeometry(DR - 1.2, 56), faceMat), 0, 0, 3.05));
+      d.add(atPos(new Mesh(new CircleGeometry(DR - 1.2, 56), dialMat), 0, 0, 3.05));
       d.add(atPos(new Mesh(new TorusGeometry(DR - 0.4, 2.4, 12, 56), cu), 0, 0, 3.1));      // (rebuild-pad: a copper rim, as drawn)
       // its glass: a shallow cap whose rim sits on the bezel
-      const GR = DR * 1.61, dome = new Mesh(new SphereGeometry(GR, 40, 8, 0, Math.PI * 2, 0, 0.62).rotateX(Math.PI / 2), std({ color: 0xFFFFFF, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.18, depthWrite: false }));
+      const GR = DR * 1.61, dome = new Mesh(new SphereGeometry(GR, 40, 8, 0, Math.PI * 2, 0, 0.62).rotateX(Math.PI / 2), std({ color: 0xFFFFFF, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.03, depthWrite: false }));
       dome.position.z = 3.1 - GR * Math.cos(0.62); dome.renderOrder = 4; d.add(dome);
       castShadow((c) => { c.beginPath(); c.arc(x, y, RB, 0, Math.PI * 2); c.fill(); c.beginPath(); c.ellipse(x, y, DR, DR * 0.5, 0, 0, Math.PI * 2); c.fill(); }, DH, 0.4, null, y);
       inv('moving', x, y, 'gauge');
-      return { faceMat, base: 0.08, gain: 0.7, gauge: (SIM.GAUGES || []).indexOf(si), vent: -1 };
+      const kd = (DR - 1.2) / 128, needle = new Mesh(new BoxGeometry(124 * kd, 21 * kd, 0.5).translate(42 * kd, 0, 0), std({ color: 0x10141C, roughness: 0.6 })); needle.position.z = 3.5; d.add(needle);
+      d.add(atPos(new Mesh(new CylinderGeometry(21 * kd, 21 * kd, 1, 24).rotateX(Math.PI / 2), std({ color: 0x2A2E35, metalness: 0.6, roughness: 0.3 })), 0, 0, 3.8));
+      return { faceMat, base: 0.5, gain: 2.4, gauge: (SIM.GAUGES || []).indexOf(si), vent: -1, needle, glow, gv: 0.1 };
     }
     // THE FUEL TANKS' BOIL-OFF VENT (play.js FP.vent, STANDS[VENT4]). Re-aimed 2026-12-04 (sheet P): it stands free on the floor
     // beside the spillway chute's end, its face down and to the right, toward the flippers (the physics' normal, as approved: from
@@ -6898,11 +6911,7 @@ function* createGen(o, CS) {
       const lathe = (P, seg) => new LatheGeometry(P.map(([r, h]) => new Vector2(r, h)), seg || 64);
       // the dial (the owner 12-24: "near impossible" to see): four bold blocks, one a reading (empty blue, a hit, two hits amber,
       // the red), no fine ticks or print, a thick dark needle; the needle is a part of its own (it moves)
-      const DIAL = (() => { const c = cv(256, 256), g = c.getContext('2d'), a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
-        const rg = g.createRadialGradient(118, 112, 8, 128, 128, 128); rg.addColorStop(0, '#F6F1E4'); rg.addColorStop(0.8, '#DED5C0'); rg.addColorStop(1, '#8E8470');
-        g.fillStyle = rg; g.beginPath(); g.arc(128, 128, 128, 0, 7); g.fill(); g.lineCap = 'butt';
-        [['#1F6FC4', 0, 0.225], ['#F2A81D', 0.245, 0.49], ['#F2A81D', 0.51, 0.755], ['#D42A1A', 0.775, 1]].forEach(([col, u, v]) => { g.lineWidth = 42; g.strokeStyle = col; g.beginPath(); g.arc(128, 128, 94, a0 + (a1 - a0) * u, a0 + (a1 - a0) * v); g.stroke(); });
-        const t = ctex(c); t.anisotropy = maxAniso; return t; })();
+      const DIAL = boldDial(maxAniso);
       const GLASS = new MeshPhysicalMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.03, roughness: 0.02, clearcoat: 1, clearcoatRoughness: 0.02, depthWrite: false });
       const NEEDLE = std({ color: 0x10141C, roughness: 0.6 }), NSH = new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false });
       const HUB = std({ color: 0x2A2E35, metalness: 0.6, roughness: 0.3 });
@@ -13686,6 +13695,10 @@ function* createGen(o, CS) {
         // moved the cap 137 to 142 on a 132 rest, which does not read)
         const WB = SIM.CPB && SIM.CPB.lanes;
         b2 = w.phase === 'won' ? 0.2 : (lit ? 1.2 : 0.3) + (want ? (WB ? 0.15 + 1.3 * faceBr : 0.35 + 0.55 * faceBr) : 0); S.glow.material.opacity = w.phase === 'won' ? 0 : Math.min(0.75, (lit ? 0.4 : 0) + (want ? (WB ? 0.08 + 0.5 * faceBr : 0.2 * faceBr) : 0)); }
+      // (the engines' gauges: the needle eased into the red once hit, the band and its glow breathing while Pressure check wants it)
+      if (S.needle) { const st3 = SIM.misStep ? SIM.misStep(w, 3) : null, red = E && E.gred && E.gred[S.gauge], want = st3 && st3.part === 'gauge' && !red;
+        S.gv += ((red ? 0.9 : 0.1) - S.gv) * (REDUCED ? 1 : Math.min(1, rdt * 9)); S.needle.rotation.z = -(Math.PI * 0.75 + Math.PI * 1.5 * S.gv);
+        b2 = (S.gauge === SIM.SKILL_GAUGE && E && t < E.skillUntil) || want ? 0.4 + 0.9 * faceBr : 0.5; S.glow.material.opacity = 0.3 + (want ? 0.3 * faceBr : 0) + (REDUCED ? 0 : 0.4 * k); }
       S.faceMat.emissiveIntensity = (S.vault && gymPart(w) === 'vault' ? 0.3 + 0.8 * faceBr : b2) + (REDUCED ? 0 : k * S.gain); }
     // ---- dumbbells: their bodies lit, a 150 ms flash when hit, and their light on the paint ----
     if (CHASE) CHASE.update(w, t);

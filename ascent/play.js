@@ -420,6 +420,7 @@ const SIM = (function () {
     BEACON_KICK: 1,       // the hall's beacons, under its S I M lanes: this share of a pop bumper's kick (softer, 0.65-0.8, did not
                           // shorten the bounces between lanes and beacons, and the simulator's launch rang them less)
     BOTTLE_KICK: 0.45,    // the deck's air bottles, the same (at a full kick a ball rang between them and the deck's right side for 12 s and more)
+    GAUGE_KICK: 0.6,      // the engines' four pressure gauges, bumpers since 12-24 (the owner: they "only deflect the ball"), the same
     BUOY_KICK: 0.6,       // the rescue station's lifebuoys kick this share of a pop bumper's kick (soft: under the gantry they kept a ball up)
     DIVE_MAX: 520,        // the dive hole takes a ball rolling slower than this
     SINK_V: 700,          // the fuel tanks' sinkhole (option B, 2026-12-04) takes a ball slower than this: a hard shot flies over it
@@ -3799,7 +3800,7 @@ const SIM = (function () {
       // the engines' own: the gauges lit (AMBER), the first umbilical arm and when (BLUE), rides while a pump spun (RED),
       // when each pump stops, the I G N lanes and the bumpers' level, the fuel line's ladder, the multiplier, the extra
       // ball lit at the canister, the skill shot (armed for a new ball, then a window), the vents used this turn
-      E: { gauges: [0, 0, 0, 0], umbSide: -1, umbT: -99, fuelRuns: 0, pumpUntil: [-9, -9], lanes: [0, 0, 0], lvl: 0, lvlT: 0,
+      E: { gauges: [0, 0, 0, 0], gred: [0, 0, 0, 0], umbSide: -1, umbT: -99, fuelRuns: 0, pumpUntil: [-9, -9], lanes: [0, 0, 0], lvl: 0, lvlT: 0,
            rung: 0, rungT: 0, rideEndT: -99, multI: 0, multT: 0, extraLit: false, extraGot: false, skillArm: true, skillUntil: -1,
            ventUsed: [-99, -99], fuelPumped: false },
       // THE FUEL TANKS' kit (2026-12-02): the L O X lanes and the bottles' level, the feed line's ladder (and the extra ball it
@@ -4060,7 +4061,7 @@ const SIM = (function () {
     M.menu = false; M.run = M.sel; M.step = 0; M.cnt = 0; M.seen = []; M.t0 = M.stepT = w.t; M.wait = false; M.tries[M.run]++; M.opened = false; M.pick = -1; M.said = null; M.extra = 0;
     if (M.two && M.run === EXAM) { M.extra = M.saved; M.saved = 0; }
     if (M.two) { const key = MISSIONS[r][M.run].key;      // (a mission that starts with its letters starts them dark)
-      if (key === 'warmup') w.g.lanes = [0, 0, 0]; else if (key === 'docking') w.g.lanesH = [0, 0, 0]; else if (key === 'chill') w.g.F.lanes = [0, 0, 0]; }
+      if (key === 'pressure') w.g.E.gred = [0, 0, 0, 0]; else if (key === 'warmup') w.g.lanes = [0, 0, 0]; else if (key === 'docking') w.g.lanesH = [0, 0, 0]; else if (key === 'chill') w.g.F.lanes = [0, 0, 0]; }
     if (CAPB && r === 5 && w.g.C && !w.g.gate7) w.g.C.dock = [0, 0, 0, 0];      // (round 4: a new try at the exam starts its latches dark; once the gate is open they stay)
     const m = MISSIONS[r][M.run];
     if (m.steps[0].part === 'screen') M.red = Math.floor(rng(w) * 4);
@@ -4080,6 +4081,7 @@ const SIM = (function () {
     const g = w.g, M = g.M[r], k = M.run, m = MISSIONS[r][k], gi = m.grade - 1;
     M.passed[k] = w.t; M.run = -1; M.opened = false; w.stats.misPass[r][k] = w.stats.ballTime;
     M.said = { t: w.t, beat: m.name + ' passed', forms: [misPassed(M) === 4 ? 'The way up is open' : examReady(M) ? 'The exam is unlocked' : 'Choose the next mission', 'Passed'] };
+    if (r === 3 && m.key === 'pressure') g.E.gred = [0, 0, 0, 0];
     if (r === 4 && m.key === 'press') g.F.gauge = [0, 0, 0];      // (the fuel tanks' gauges: pressure let off)
     score(w, K.MIS_PTS[gi]);
     const before = g.o2; g.o2 = Math.min(K.O2_MAX, g.o2 + K.MIS_O2[gi]); g.lowWarned = false; w.stats.o2Gained += g.o2 - before;
@@ -4252,7 +4254,12 @@ const SIM = (function () {
       E.skillUntil = -1; score(w, 25000); w.stats.E.skill++; note(w, 'Skill shot  25,000', 'big'); ev(w, 'extra');
       if (!armKick(w, 0)) armKick(w, 1);
     }
-    if (K.ENG_MIS) { pickMis(w, 3, 'gauge'); mis(w, 3, 'gauge', 1, k); return; }      // (engines-1 model: the missions, not the drills)
+    // (12-24: a hit puts its needle in the red (E.gred). Pressure check: all four, and they stay there until it is passed; at any
+    // other time all four in the red arm a kickback and fall back)
+    if (K.ENG_MIS) { E.gred[k] = 1; pickMis(w, 3, 'gauge'); mis(w, 3, 'gauge', 1, k);
+      const M = g.M[3], pc = M.run >= 0 && MISSIONS[3][M.run].key === 'pressure';
+      if (!pc && E.gred.every(Boolean)) { E.gred = [0, 0, 0, 0]; score(w, 5000); if (!armKick(w, 0) && !armKick(w, 1)) note(w, 'Four gauges  5,000', 'score'); }
+      return; }      // (engines-1 model: the missions, not the drills)
     if (g.drillR[0][2] < 0 && !E.gauges[k]) { E.gauges[k] = 1; if (E.gauges.every(Boolean)) completeDrillR(w, 0, 2); }
   }
   // a vent, while lit: air, and the canister relit if it rests
@@ -4862,10 +4869,12 @@ const SIM = (function () {
         if (vn < 0) { const e = -vn > K.REST ? K.E_RUBBER : 0; w.vx -= (1 + e) * vn * nx; w.vy -= (1 + e) * vn * ny; if (-vn > hit) { hit = -vn; hitK = 'sling'; } }
       } else if (vn < 0) {
         // (a gauge's drum gives as a target does, not as a rubber post; struck on its lower face it lights)
-        const e = -vn > K.REST ? (kind === GAUGEC ? 0.3 : K.E_RUBBER) : 0;
+        const pg = kind === GAUGEC && STANDS[c[4]][7] === 'gauge';      // (the engines' gauges: bumpers, 12-24: they kick, and a hit from any side counts)
+        const e = pg ? Math.max(K.BUMP_KICK * K.GAUGE_KICK * jit(w, 0.08), -vn * K.E_WALL) / -vn : -vn > K.REST ? (kind === GAUGEC ? 0.3 : K.E_RUBBER) : 0;
         w.vx -= (1 + e) * vn * nx; w.vy -= (1 + e) * vn * ny;
         if (-vn > hit) { hit = -vn; hitK = kind === GAUGEC ? 'target' : 'post'; }
-        if (kind === GAUGEC && -vn > 90 && (ny > 0.2 || STANDS[c[4]][7] === 'star') && w.t - w.standT[c[4]] > 0.25) hitStand(w, c[4]);
+        if (pg && w.t - w.standT[c[4]] > 0.25) { hitStand(w, c[4]); ev(w, 'bump'); }
+        else if (kind === GAUGEC && !pg && -vn > 90 && (ny > 0.2 || STANDS[c[4]][7] === 'star') && w.t - w.standT[c[4]] > 0.25) hitStand(w, c[4]);
         if (c[3] === POSTUP) w.g.postHit = true;
         if (c[3] === TURBINE && -vn > 120 && w.t - w.bumpT[c[4]] > 0.15) hitBumper(w, c[4]);
       }
