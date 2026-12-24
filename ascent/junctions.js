@@ -549,18 +549,8 @@ export function buildGymPool(scene, SIM) {
       const am = new T.Mesh(ag, U.arrowM); const ax = p[0] - tx * 34, ay = p[1] - ty * 34, az = Math.max(0, HG.at(ax, ay)); am.position.set(WX(ax), az + 0.4, WZ(ay)); am.rotation.y = -a - Math.PI / 2; am.renderOrder = 4;      // (VP28, 2026-12-23: not drawn; the way up has one arrow, the floor's own: render3d's 'neck')
       U.arrowGl = new T.Mesh(new T.PlaneGeometry(70, 70), M.glow('#FF3B22', 0.55)); U.arrowGl.rotation.x = -Math.PI / 2; U.arrowGl.position.set(WX(ax), az + 1, WZ(ay)); U.arrowGl.renderOrder = 6; }
   }
-  // 4b. THE ROUTE UNDER THE POOL'S FLOOR: a row of round glass bubbles set flush in the pool's floor over the ride's run from the
-  // hatch to the arrival lid (dim glass shut; lit aqua, open), each set into whatever top it passes under
+  // (4b, the row of glass bubbles over the ride's run under the pool's floor, is gone: the owner, 12-24, saw a leftover dotted line)
   U.bubs = [];
-  { const R = SIM.ROPE, at = (s) => SIM.railPos(R, s), HB = hmap(scene, 40, 200, 1690, 1960, 1, (o) => !mine(o)), PL = closedCurve(D.landing.pts, 48);
-    U.bubOff = new T.MeshStandardMaterial({ color: 0x2E8FA4, emissive: col('#1E6E80'), emissiveIntensity: 0.5, roughness: 0.1, envMap: M.env });
-    U.bubOn = new T.MeshBasicMaterial({ color: col('#B8FBFF'), toneMapped: false });
-    let last = -1e9; for (let s = (C.ropeS || 0) + 40; s < R.L - 20; s += 2) { const p = at(s); if (inPoly(PL, p[0], p[1]) || Math.hypot(p[0] - 117, p[1] - 1711) < 24 || s - last < 15) continue; last = s;
-      const zt = HB.at(p[0], p[1]); if (zt > 40) continue; const z = Math.max(0, zt) + 0.35;
-      const m = new T.Mesh(new T.CircleGeometry(5.6, 28), U.bubOff); m.rotation.x = -Math.PI / 2; m.position.set(WX(p[0]), z, WZ(p[1])); m.renderOrder = 5; G.add(m);
-      const rg = new T.Mesh(new T.TorusGeometry(6.1, 0.7, 6, 28), M.brass); rg.rotation.x = Math.PI / 2; rg.position.set(WX(p[0]), Math.max(0, zt) + 0.05, WZ(p[1])); G.add(rg);
-      const gl = new T.Mesh(new T.PlaneGeometry(20, 20), M.glow('#7FE8F0', 0)); gl.rotation.x = -Math.PI / 2; gl.position.set(WX(p[0]), z + 0.6, WZ(p[1])); gl.renderOrder = 6; G.add(gl);
-      U.bubs.push({ m, gl }); } }
   // 5. THE LOCKERS (the gym's), at an angle on the blue deck: red enamel, louvres, numbers, a chrome handle each, a towel over the third
   { const L = D.lockers, a = L.ang * D2R, W = L.n * L.w;
     const out = rrect(L.x0, L.y0, W, L.d, 9, L.ang, 8);
@@ -863,17 +853,8 @@ export function buildPoolHall(scene, SIM) {
     // (a tight glow: a wide one lit the hall's kickback rod behind it into a 45 px line, runs.py)
     U.hglow = new T.Mesh(new T.PlaneGeometry(Hc.R * 2.3, Hc.R * 2.3), M.glow('#7FE8F0', 0)); U.hglow.rotation.x = -Math.PI / 2; U.hglow.position.set(WX(Hc.x), H + 3, WZ(Hc.y)); U.hglow.renderOrder = 6; G.add(U.hglow);
     for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2 + 0.3; U.bulbs.push(alamp(G, M, Hc.x + Math.cos(a) * (Hc.R + 3.6), Hc.y + Math.sin(a) * (Hc.R + 3.6) * 0.9, H + 0.3, 1.5)); } }
-  // 9. THE RUN UNDER THE HALL'S FLOOR: glass bubbles in brass rims over RAMP_P from the landing to the porthole
+  // (9, the row of dots over the ball's run under the hall's floor, is gone: the owner, 12-24, "all those dots ... should be removed")
   U.bubs = [];
-  { const HB = hmap(scene, 440, 600, 660, 960, 1, (o) => !mine(o)), A = DPH.arrive;
-    U.bubOff = new T.MeshStandardMaterial({ color: 0x2E8FA4, emissive: col('#1E6E80'), emissiveIntensity: 0.5, roughness: 0.1, envMap: M.env });
-    U.bubOn = new T.MeshBasicMaterial({ color: col('#B8FBFF'), toneMapped: false });
-    let last = -1e9; for (let s = cL + 30; s < R.L - 10; s += 2) { const p = SIM.railPos(R, s); if (Math.hypot(p[0] - A.x, p[1] - A.y) < 26 || s - last < 16) continue;
-      const zt = HB.at(p[0], p[1]); if (zt > 40) continue; last = s; const z = Math.max(0, zt) + 0.35;
-      const m = new T.Mesh(new T.CircleGeometry(5.4, 28), U.bubOff); m.rotation.x = -Math.PI / 2; m.position.set(WX(p[0]), z, WZ(p[1])); m.renderOrder = 5; G.add(m);
-      const rg = new T.Mesh(new T.TorusGeometry(5.9, 0.7, 6, 28), M.brass); rg.rotation.x = Math.PI / 2; rg.position.set(WX(p[0]), Math.max(0, zt) + 0.05, WZ(p[1])); G.add(rg);
-      const gl = new T.Mesh(new T.PlaneGeometry(20, 20), M.glow('#7FE8F0', 0)); gl.rotation.x = -Math.PI / 2; gl.position.set(WX(p[0]), z + 0.6, WZ(p[1])); gl.renderOrder = 6; G.add(gl);
-      U.bubs.push({ m, gl }); } }
   // 10. THE ARRIVAL: a flush lid in the hall's porthole (render3d no longer stands its lid open), springing up and back as the
   // ball comes through it, a ring of light; then it drops shut (the ball's release is play.js's, unchanged)
   { const A = DPH.arrive, ar = A.r;
@@ -1458,16 +1439,8 @@ export function buildPadTanks(scene, SIM, o) {
     const hs = [['#F2B51F', -10], ['#D3352A', 0], ['#F7F4EC', 10]];
     for (const [hex, dx] of hs) { const P = []; for (let k = 0; k <= 14; k++) { const u = k / 14, xx = x + dx * 0.9 + u * (62 - dx * 0.4), yy = lerp(y + 6, -936, u), n = nrm(xx, yy); P.push([xx + n.x * 4, yy + n.z * 4, domeH(xx, yy) + n.y * 4 + 6 * Math.sin(u * Math.PI)]); }
       rod(P, 2.6, P0(M, hex, { roughness: 0.4 }), G, 10); } }
-  // 7. THE RUN UNDER THE FUEL TANKS' FLOOR: glass bubbles in brass rims over the line from past the crest to the way-in hatch
+  // (7, the row of dots over the ball's run under the fuel tanks' floor, is gone: the owner, 12-24, "all those dots ... should be removed")
   { const HB = hmap(scene, 60, 160, -1320, -996, 1, (q) => !mine(q)), W = DPT.wayIn;
-    U.bubOff = new T.MeshStandardMaterial({ color: 0x2E6FA4, emissive: col('#1E4E80'), emissiveIntensity: 0.5, roughness: 0.1, envMap: M.env });
-    U.bubOn = new T.MeshBasicMaterial({ color: col('#B8E4FF'), toneMapped: false });
-    let last = -1e9; for (let s = sM + 20; s < r.L - 4; s += 2) { const p = SIM.railPos(r, s); if (p[1] > -1004 || Math.hypot(p[0] - W[0], p[1] - W[1]) < 28 || s - last < 17) continue;
-      const zt = HB.at(p[0], p[1]); if (zt > 41) continue; last = s; const z = Math.max(0, zt) + 0.35;
-      const m = new T.Mesh(new T.CircleGeometry(5.4, 28), U.bubOff); m.rotation.x = -Math.PI / 2; m.position.set(WX(p[0]), z, WZ(p[1])); m.renderOrder = 5; G.add(m);
-      const rg = new T.Mesh(new T.TorusGeometry(5.9, 0.7, 6, 28), M.brass); rg.rotation.x = Math.PI / 2; rg.position.set(WX(p[0]), Math.max(0, zt) + 0.05, WZ(p[1])); G.add(rg);
-      const gl = new T.Mesh(new T.PlaneGeometry(20, 20), M.glow('#9FD8FF', 0)); gl.rotation.x = -Math.PI / 2; gl.position.set(WX(p[0]), z + 0.6, WZ(p[1])); gl.renderOrder = 6; G.add(gl);
-      U.bubs.push({ m, gl, s }); }
   // 8. THE ARRIVAL: three chevrons flush on the inlane from the way-in hatch along the ball's release (play.js: 45, 160)
     const d = [45, 160], dl = Math.hypot(...d), a = Math.atan2(d[1], d[0]);
     U.arrOff = new T.MeshStandardMaterial({ color: 0x2A4A6E, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
@@ -1661,17 +1634,7 @@ export function buildTanksCapsule(scene, SIM, o) {
       const gg = new T.Group(); gg.position.set(WX(x), DK + 26, WZ(y)); gg.rotation.x = -0.35; G.add(gg);
       const body = new T.Mesh(new T.CylinderGeometry(12, 12, 5, 36), M.chrome); body.rotation.x = Math.PI / 2; gg.add(body);
       const face = new T.Mesh(new T.CircleGeometry(10.6, 36), new T.MeshStandardMaterial({ map: canvas(128, 128, dial), roughness: 0.35, emissive: col('#FFFFFF'), emissiveMap: canvas(128, 128, dial), emissiveIntensity: 0.25 })); face.position.z = 2.6; gg.add(face); BIG(); } }
-  // 6. THE RUN UNDER THE CAPSULE'S FLOOR: glass bubbles in brass rims over the line, from the manway to the capsule's smoked
-  // glass strip (render3d, from room-local 866 down)
-  { const HB = hmap(scene, 380, 560, -2140, -1990, 1, (q) => !mine(q));
-    U.bubOff = new T.MeshStandardMaterial({ color: 0x2E6FA4, emissive: col('#1E4E80'), emissiveIntensity: 0.5, roughness: 0.1, envMap: M.env });
-    U.bubOn = new T.MeshBasicMaterial({ color: col('#B8E4FF'), toneMapped: false });
-    let last = -1e9; for (let s = sM + 26; s < r.L; s += 2) { const p = SIM.railPos(r, s); if (p[1] < -3000 + 872) break; if (s - last < 17) continue;
-      const zt = HB.at(p[0], p[1]); if (zt > 41 || zt < -0.5) continue; last = s; const z = Math.max(0, zt) + 0.35;
-      const m = new T.Mesh(new T.CircleGeometry(5.4, 28), U.bubOff); m.rotation.x = -Math.PI / 2; m.position.set(WX(p[0]), z, WZ(p[1])); m.renderOrder = 5; G.add(m);
-      const rg = new T.Mesh(new T.TorusGeometry(5.9, 0.7, 6, 28), M.brass); rg.rotation.x = Math.PI / 2; rg.position.set(WX(p[0]), Math.max(0, zt) + 0.05, WZ(p[1])); G.add(rg);
-      const gl = new T.Mesh(new T.PlaneGeometry(20, 20), M.glow('#9FD8FF', 0)); gl.rotation.x = -Math.PI / 2; gl.position.set(WX(p[0]), z + 0.6, WZ(p[1])); gl.renderOrder = 6; G.add(gl);
-      U.bubs.push({ m, gl, s }); } }
+  // (6, the row of dots over the ball's run under the capsule's floor, is gone: the owner, 12-24, "all those dots ... should be removed")
   // 7. THE ARRIVAL in the capsule: as the ball comes up out of the staging hatch (render3d opens its lid and lights it), three rings
   // of light run out from the hatch's rim across the medallion and fade; nothing at rest (the medallion's print and lamps are the
   // capsule's own), nothing in the ball's way
