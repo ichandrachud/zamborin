@@ -9024,7 +9024,7 @@ function* createGen(o, CS) {
         // THE E V A LANES: guides on chrome posts, a cyan lamp a lane; the thrusters' value beside them
         for (const gx of L5.guides) { const g2 = new GB(); tube3(g2, [[gx, F5(L5.g0), 83.4], [gx, F5(L5.g1), 83.4]], 3.2, 20, { dome: true }); lput(chromeM, g2.geo());
           for (const gy of [L5.g0, L5.g1]) { const pc = new CylinderGeometry(4.4, 5, 8, 20); pc.translate(WX(gx), 84, WZ(F5(gy))); lput(chromeM, pc); const cap = new SphereGeometry(4.4, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2); cap.translate(WX(gx), 88, WZ(F5(gy))); lput(chromeM, cap); } }
-        R5.eva = L5.xs.map((x, k) => FND.lamp(x, F5(L5.ys ? L5.ys[k] : L5.y), 80.3, { r: 7.4, col: 'cyan', letter: 'EVA'[k], bezel: 1.6, metal: 'chrome', v: 0.1, what: 'E V A lane ' + 'EVA'[k] }));
+        R5.eva = L5.xs.map((x, k) => FND.lamp(x, F5((L5.ys ? L5.ys[k] : L5.y) + 9), 80.3, { w: 26, d: 28, cr: 7, col: 'amber', letter: 'EVA'[k], ls: 1.55, metal: 'chrome', v: 0.4, what: 'E V A lane ' + 'EVA'[k] }));
         R5.lv = [34, 51, 68].map((y, k) => FND.lamp(386, F5(y), 80.3, { r: 6, col: 'red', letter: '235'[k], bezel: 1.3, v: 0.1, what: 'thrusters ' + '235'[k] + 'x' }));
         // THE GATE: its bars (own meshes: they sink), the dark slot they sink into, its lamps in a column right of the lane
         { const sl = new PlaneGeometry(56, 7); sl.rotateX(-Math.PI / 2); sl.translate(WX(G.x), 80.2, WZ(F5(G.bar))); lput(dkM, sl); }
@@ -9121,7 +9121,7 @@ function* createGen(o, CS) {
     // sink as it opens, red shut, green open, its two mission lamps, the lane's arrows chasing and its hole lit open), the dish's
     // rim on a hit, the airlock's cup while it holds the ball, the suit-air gauge counting down a ball left on the deck
     if (CAPB.r5) { const R5 = CAPB.r5, lv = C ? C.thrLv || 0 : 0, open = SIM.capGate ? !!SIM.capGate(w) : !!g.gate7, M5 = misOf(w, 5), np = M5 && SIM.misPassed ? SIM.misPassed(M5) : 0, madeE = !!C && t - (C.evaT == null ? -9 : C.evaT) < 1.2;
-      R5.eva.forEach((L, k) => L.set(madeE ? (Math.floor(t * 4) % 2 ? 1 : 0.1) : C && C.eva && C.eva[k] ? 1 : 0.1));
+      R5.eva.forEach((L, k) => L.set(madeE ? (Math.floor(t * 4) % 2 ? 1 : 0.4) : C && C.eva && C.eva[k] ? 1 : 0.4));
       R5.lv.forEach((L, k) => L.set(lv > k ? 1 : 0.1));
       R5.bk = step(R5.bk || 0, open ? 1 : 0, 0.5, 0.5); R5.bars.forEach((m) => { m.position.y = 80 - 29.5 * R5.bk; });
       R5.red.set(open ? 0.05 : 0.9); R5.green.set(open ? 0.6 + 0.4 * br : 0.06); R5.mis.forEach((L, k) => L.set(open || np > k ? 1 : 0.1));
@@ -11469,6 +11469,7 @@ function* createGen(o, CS) {
     { const done = [S.clamps >= 4 || E >= 0, S.hard || E >= 0, E >= 0]; ST7B.steps.forEach((g, k) => { g.visible = !!done[k]; }); }
     { const o2 = w.g.o2 != null ? w.g.o2 / SIM.K.O2_MAX : 1; if (ST7B.needle) { const a = Math.PI * (0.75 + 1.5 * Math.max(0, Math.min(1, o2))); ST7B.needle.rotation.y = Math.atan2(-Math.cos(a), -Math.sin(a)); }
       ST7B.ventL.forEach((m, k) => m.color.setHex(o2 > (k + 0.5) / 8 ? 0xB88CFF : 0x241C40));
+      if (ST7B.sunL) ST7B.sunL.forEach((L, k) => L.set(S.sun[k] ? 1 : 0.4));
       ST7B.jetL.forEach((m, k) => { const on = !!S.jet[k]; const want = on ? 1 : 0; if (m.userData.lit !== want) { m.map = want ? m.userData.tL : m.userData.tU; m.userData.lit = want; } m.userData.halo.visible = on; });      // (pass F: the J E T lenses on the block's face)
       const ds = [S.dock !== 'idle', S.clamps >= 4 || S.dock === 'aboard', S.hard || S.dock === 'aboard', S.dock === 'aboard'];
       ST7B.deckL.forEach((m, k) => m.color.setHex(ds[k] ? 0x8FF4FF : 0x1C3060));
@@ -12171,6 +12172,8 @@ function* createGen(o, CS) {
     for (const x of ST.lanes.slice(0, 3)) gbm((g) => filletPrism(g, capsule(x, ST.laneY[0], ST.laneY[1], 3), DZ, DZ + 13, 1.8, { steps: 3, dome: 0.6 }), MS.enamel, 'lane guide');
     // (j) S U N's and J E T's guides capped in gold, a chrome rim round each rollover's disc
     for (const x of ST.lanes.slice(0, 3)) gbm((g) => filletPrism(g, capsule(x, ST.laneY[0] + 1, ST.laneY[1] - 1, 1.3), DZ + 13, DZ + 14.3, 0.6, { steps: 2, dome: 1 }), MS.gold, 'lane guide cap');
+    // S U N: a lamp over each printed letter (they were print only, and never lit), as every room's lane letters
+    ST7B.sunL = ST.sunLanes.map(([a, b], k) => FND.lamp((a + b) / 2, Y(157), DZ + 0.4, { w: 26, d: 26, cr: 12.8, col: 'amber', letter: 'SUN'[k], ls: 1.4, v: 0.4, what: 'S U N lane ' + 'SUN'[k] }));
     // THE PUMP: white-and-grey enamel tank through both storeys (two grey bands, a grey cap); its clear spiral one turn round it,
     // climbing from the floor to the deck, a chrome rail along each side and chrome posts under it
     // (build 3, v10 note 9: no white dome. The tank stands to the deck; on it a glass column the ball is lifted up, and on top the

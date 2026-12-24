@@ -32,7 +32,7 @@
   <!-- The 3D world's library: asked for early, it is the biggest file the world waits on. -->
   <link rel="modulepreload" href="./assets/three-r186.min.js" />
   <!-- (the 3D and its joins too: found only as each file is read, the last of them began to load a second in. Same ?v= as below and in render3d.js) -->
-  <link rel="modulepreload" href="./render3d.js?v=232" />
+  <link rel="modulepreload" href="./render3d.js?v=233" />
   <link rel="modulepreload" href="./junctions.js?v=50" />
   <link rel="modulepreload" href="./tank.js?v=1" />
   <!-- Google AdSense. The site earns from these pages; keep both lines. -->
@@ -374,7 +374,7 @@
   <script>if (/[?&]fps=1(&|$)/.test(location.search)) { const f = document.createElement('script'); f.src = './fpsmeter.js?v=1'; document.head.appendChild(f); }</script>
   <script src="./play.js?v=159"></script>
   <!-- The world in 3D. Until it arrives play.js draws only the backdrop; a flat world only if this fails, WebGL is missing, or ?flat=1. -->
-  <script type="module" src="./render3d.js?v=232"></script>
+  <script type="module" src="./render3d.js?v=233"></script>
   <script>
     (() => {
       const btn = document.getElementById('focus-toggle');
