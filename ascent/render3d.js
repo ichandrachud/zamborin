@@ -5191,7 +5191,7 @@ function* createGen(o, CS) {
         for (const p of [wl.pts[0], wl.pts[wl.pts.length - 1]]) { tube(M.chrome, [[p[0], p[1], DK], [p[0], p[1], DK + 22]], 2.6, 12); acorn(p[0], p[1], DK + 22, 3.3); }
         deckSh.push([(c) => { c.lineWidth = 5; c.lineCap = 'round'; c.beginPath(); c.moveTo(wl.pts[0][0], wl.pts[0][1]); c.lineTo(wl.pts[1][0], wl.pts[1][1]); c.stroke(); }, 20, 0.45]);
       }
-      if (LN) { HALLB.lanes = LN.x.map((x, i) => lamp3(x, LN.y, DK, 7.5, '#46D7FF')); }
+      if (LN) { HALLB.lanes = LN.x.map((x, i) => FND.lamp(x, LN.y, DK, { w: 28, d: 32, cr: 7, col: 'amber', letter: LN.word[i], ls: 1.55, v: 0.4, what: 'S I M insert ' + LN.word[i] })); }
     }
     // ======== THE OXYGEN DIAL on the deck: twelve lamps round it (the ball's air), the centrifuge's g needle in it ========
     {
@@ -5582,7 +5582,7 @@ function* createGen(o, CS) {
     if (!HPm) return;
     const g = w.g, M = g.M && g.M[2], st2 = SIM.misStep ? SIM.misStep(w, 2) : null, open = hallOpenT(w), won = w.phase === 'won';
     const part = nextPart(M, st2, open, won), br = REDUCED ? 1 : 0.72 + 0.28 * Math.cos(clock * Math.PI * 2 * 0.6);
-    if (HALLB.lanes) HALLB.lanes.forEach((o, i) => { o.tgt = g.lanesH && g.lanesH[i] ? 1 : part === 'lanes' ? 0.3 * br : 0.12; });
+    if (HALLB.lanes) HALLB.lanes.forEach((o, i) => o.set(g.lanesH && g.lanesH[i] ? 1 : part === 'lanes' ? 0.25 + 0.25 * br : 0.4));
     if (HALLB.o2) { const o2 = Math.max(0, g.o2), nO = Math.ceil(o2 / (SIM.K.O2_MAX / 12) - 1e-6), low = o2 <= SIM.K.O2_LOW && !won, bo = REDUCED ? 1 : 0.55 + 0.45 * Math.cos(clock * Math.PI * 2 * 0.8);
       HALLB.o2.forEach((o, i) => { o.tgt = i < nO ? (low && i === nO - 1 ? bo : 1) : 0.06; o.col = low ? '#E0574A' : '#57D38C'; }); }
     // (the hall's rebuild) the kick's line: all lit while a ball flies it (the G-lane's throw, or the unlit centrifuge's), a chase
@@ -5905,7 +5905,7 @@ function* createGen(o, CS) {
       // (rebuild-pad: as drawn, a white rollover lamp in each lane and under the lanes I G N as lamp inserts, each a lens in a
       // chrome bezel, amber fading to red, its letter printed on it; both lit with the lane)
       if (LN) { ENGB.lanes = LN.x.map((x) => lamp3(x, LN.y + 6, DK, 3.4, '#FFF3D6'));
-        ENGB.ign = LN.x.map((x, i) => FND.lamp(x, E3(198), DK, { w: 16, d: 22, cr: 6.5, col: 'amber', col2: 'red', letter: LN.word[i], v: 0.12, what: 'I G N insert ' + LN.word[i] })); }
+        ENGB.ign = LN.x.map((x, i) => FND.lamp(x, E3(198), DK, { w: 30, d: 34, cr: 8, col: 'amber', letter: LN.word[i], ls: 1.55, v: 0.4, what: 'I G N insert ' + LN.word[i] })); }
       // (rebuild-pad) THE COUNTDOWN WINDOW's five lamps (the floor prints the window, its copper rim and its name, between the
       // gauges): numbered 5 to 1 round its foot, cream lenses, lit one by one as the Countdown counts (ENGB.update, ENG.countLit)
       ENGB.count = [0, 1, 2, 3, 4].map((j) => { const a = (150 - 30 * j) * D2R; return FND.lamp(376 + 45 * Math.cos(a), E3(402 + 45 * Math.sin(a)), 0, { r: 5.6, col: 'warm', letter: String(5 - j), bezel: 1.2, v: 0.1, what: 'countdown lamp ' + (5 - j) }); });
@@ -6411,7 +6411,8 @@ function* createGen(o, CS) {
     const g = w.g, E = g.E, br = REDUCED ? 1 : 0.55 + 0.45 * Math.cos(clock * Math.PI * 2 * 0.8), ease = (u) => u * u * (3 - 2 * u);
     const step = (cur, tgt, up, down) => (REDUCED ? tgt : cur < tgt ? Math.min(tgt, cur + rdt / up) : Math.max(tgt, cur - rdt / down));
     if (ENGB.lanes && E) ENGB.lanes.forEach((o, i) => { o.tgt = E.lanes[i] ? 1 : 0.1; });
-    if (ENGB.ign && E) ENGB.ign.forEach((h, i) => h.set(E.lanes[i] ? 1 : 0.12));
+    const ign = SIM.misStep ? SIM.misStep(w, 3) : null, ignNow = !!ign && ign.part === 'ign';
+    if (ENGB.ign && E) ENGB.ign.forEach((h, i) => h.set(E.lanes[i] ? 1 : ignNow ? 0.25 + 0.25 * br : 0.4));
     // (rebuild-pad) the COUNTDOWN window's five lamps, 5 to 1: as many lit as the Countdown has counted (play.js ENG.countLit),
     // the one its running step will light blinking
     if (ENGB.count && SIM.ENG.countLit) { const C = SIM.ENG.countLit(w); ENGB.count.forEach((h, j) => { h.set(j < C.n ? 1 : j === C.next ? (REDUCED ? 0.6 : 0.2 + 0.8 * (Math.floor(clock * 3) % 2)) : 0.1); }); }
@@ -7395,7 +7396,7 @@ function* createGen(o, CS) {
         deckSh.push([(c) => { c.fillRect(gx - 3, a, 6, b - a); }, 14, 0.4]);
       }
       const LN = SIM.LANES.find((q) => q.room === 4);
-      TNKB.lanes = LN.x.map((x, i) => lamp3(x, LN.y, DK, 8.5, '#46D7FF'));
+      TNKB.lanes = LN.x.map((x, i) => FND.lamp(x, LN.y + 25, DK, { w: 30, d: 36, cr: 8, col: '#46D7FF', letter: LN.word[i], ls: 1.55, v: 0.45, what: 'L O X insert ' + LN.word[i] }));      // (blue: the deck is orange; below the lane's rollover disc)
       inv('guide', 297, F4(54), 'L O X lanes');
     }
     // ======== on the deck: the bottles' level (four lamps), by the bottles; HE printed ========
@@ -7445,7 +7446,7 @@ function* createGen(o, CS) {
     const step = (cur, tgt, up, down) => (REDUCED ? tgt : cur < tgt ? Math.min(tgt, cur + rdt / up) : Math.max(tgt, cur - rdt / down));
     const M4m = g.M ? g.M[4] : null, st = SIM.misStep ? SIM.misStep(w, 4) : null, part = st ? st.part : '', open = SIM.rocketOpen(w, 1);
     if (F) {
-      TNKB.lanes.forEach((o, i) => { o.tgt = F.lanes[i] ? 1 : 0.1; });
+      TNKB.lanes.forEach((o, i) => o.set(F.lanes[i] ? 1 : part === 'lox' ? 0.3 + 0.25 * br : 0.45));
       TNKB.level.forEach((o, i) => { o.tgt = i < F.lvl ? 1 : 0.06; });
     }
     let lit = false;
