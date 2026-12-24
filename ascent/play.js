@@ -7630,6 +7630,7 @@ const PLUNGE_KEYS = new Set(['Space', 'Enter', 'NumpadEnter', 'ArrowDown']);
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (covered) {      // (the cover is up: any key but Tab wakes the music, and nothing else)
+    if (root.COVER_GATE && root.COVER_GATE.waiting) return;      // (it waits for Play: index.html takes the key)
     if (e.code !== 'Tab' && !/^(Shift|Alt|Control|Meta|Escape)/.test(e.key)) loadMusic();
     if (LEFT_KEYS.has(e.code) || RIGHT_KEYS.has(e.code) || PLUNGE_KEYS.has(e.code)) e.preventDefault(); return;
   }
@@ -7830,7 +7831,19 @@ function loadMusic() {
   coverMusic = pressedOnce = true; if (HINT) HINT.hidden = true;
   snd.theme(true, 'load');
 }
+// (2026-12-25: the cover waits for Play, index.html's COVER_GATE: the music's file is fetched meanwhile, and that press, the one a
+// browser asks for before any sound, starts it as the loading starts)
 function coverSound() {
+  if (!covered) return;
+  const gate = root.COVER_GATE;
+  if (gate && gate.waiting) {
+    if (snd && soundOn && typeof fetch === 'function') fetch('./sounds/loading.mp3').catch(() => {});
+    root.addEventListener('cover-play', () => { pressedOnce = true; if (intro) intro.wait = false; if (sfx) sfx.ensureAudio(); loadMusic(); coverWake(); }, { once: true });
+    return;
+  }
+  coverWake();
+}
+function coverWake() {
   if (!covered || !snd || !soundOn) return;
   COVER.addEventListener('click', loadMusic);
   const a = sfx.ensureAudio(); if (!a) return;
@@ -8171,7 +8184,7 @@ document.addEventListener('visibilitychange', move);
 try { new PerformanceObserver(() => { if (!root.AscentR3D) move(); }).observe({ type: 'resource' }); } catch (_) {}
 (function stalled() {
   if (r3d || !await3D) return;
-  if (document.hidden) move();
+  if (document.hidden || (root.COVER_GATE && root.COVER_GATE.waiting)) move();      // (nor does time waiting for Play)
   else if (performance.now() - moved > STALL_MS) { no3D('its load stopped for ' + STALL_MS / 1000 + ' s'); return; }
   setTimeout(stalled, 1000);
 })();

@@ -61,6 +61,20 @@ body.mode-desktop .splash-load { left: auto; right: 18px; bottom: 16px; transfor
 @media (orientation: landscape) {
   body.mode-mobile .splash-load { left: auto; right: calc(14px + env(safe-area-inset-right, 0px)); bottom: 12px; transform: none; }
 }
+.splash-load[hidden] { display: none; }
+/* PLAY (2026-12-25): the house CTA (ZAM_UI.CTA: h 50, 700 17px, at least 210 wide, --accent), where the bar will stand */
+.splash-play {
+  position: absolute; left: 50%; bottom: calc(5% + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+  min-width: 210px; height: 50px; padding: 0 45px; border: 0; border-radius: 25px; cursor: pointer;
+  background: var(--accent); color: var(--text); font: 700 17px/1 Inter, system-ui, -apple-system, sans-serif;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) { .splash-play:hover { background: var(--accent-hover); } }
+.splash-play:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 4px; }
+body.mode-desktop .splash-play { left: auto; right: 18px; bottom: 16px; transform: none; }
+@media (orientation: landscape) {
+  body.mode-mobile .splash-play { left: auto; right: calc(14px + env(safe-area-inset-right, 0px)); bottom: 12px; transform: none; }
+}
 .splash-load-label { font: 600 16px/1.2 Inter, system-ui, -apple-system, sans-serif; color: rgba(255, 255, 255, 0.92); white-space: nowrap; }
 .splash-load-track { display: block; position: relative; width: 184px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.40); overflow: hidden; }
 /* the fill: the first is the bar's start; the cover's script lays a new one over it for each step (index.html) */
