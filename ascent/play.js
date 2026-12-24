@@ -41,6 +41,7 @@ const SIM = (function () {
     // Weights a try, 480 games: old 43.0%, at 0.3 33.3%, at 0.42 40.9% (noise copy 42.7%). Moving the pad up the nose also
     // worked, but it hides more of the pad behind the climbing ramp's tower; this moves nothing.)
     E_VAULT: 0.42,
+    GAP_TURN: 0.12,       // (2026-12-24) the tank: a rebound on a line into the gap between the flippers is turned toward one, by this much of its speed at most (offGap)
     REST: 50,             // below this closing speed a contact does not bounce
     WALLS_AGAIN: 8,       // (pass 7) the capsule: how many more times its walls are checked in a step once the ball touched one (collide)
     WALLS_DEEP: 0.01,     // (pass 7) ... and only a ball left at least this far inside a wall is pushed out again (collide)
@@ -734,7 +735,7 @@ const SIM = (function () {
     feed: [[[22, 212.5], [127, 240.5]], [[385, 231], [326, 241.5]]],
     deckFlip: [[134, 254, 200.7, 290.4, 'L'], [318, 254, 251.3, 290.4, 'R']],
     station: { at: [270, 432], wing: 15 },       // the mock-up: its middle, and how far its wings turn down toward their tips (degrees)
-    airlock: [270, 470, 22], airOut: [-35, 60],  // the ball's cup in its mouth, and how it lets the ball roll out
+    airlock: [270, 470, 22], airLip: [30, 22], airOut: [-35, 60],  // the ball's cup in its mouth, and how it lets the ball roll out; airLip: a ball that reaches its lit ring this far either side of the middle, and this far below it, is taken (the owner, 2026-12-24: "very hard to get into")
     panels: { e: [[1.5, 27, 46, 76], [1.5, 31, 52, 76]], z: 2 },       // where each wing's three begin and end from its root (left wing, right wing: the ones a flip hardly reached are wider), and out from its middle line
     buoys: [[384, 330, 22], [444, 280, 22], [442, 364, 22]],      // the helmets
     hoses: { at: [[46, 550], [70, 535], [94, 520]], a: 32, half: 14 },      // air, water, radio; the way they face (degrees right of straight down)
@@ -2336,7 +2337,7 @@ const SIM = (function () {
     { x: -400, y: ROOMS[1].y0 + 324, cap: 14, kick: [0, 0], kind: 'hole', room: 1, noTank: true, fl: 1 },
     // (pool-div: the airlock is a kickout cup in the open centre, a post behind it as every cup has; the outlets went with the
     // glass tank, off the table keeping their indices)
-    { x: TP.airlock[0], y: ROOMS[1].y0 + TP.airlock[1], cap: TP.airlock[2], kick: TP.airOut, kind: 'airlock', room: 1, noTank: true, noHood: true, fl: 0 },
+    { x: TP.airlock[0], y: ROOMS[1].y0 + TP.airlock[1], cap: TP.airlock[2], lip: TP.airLip, kick: TP.airOut, kind: 'airlock', room: 1, noTank: true, noHood: true, fl: 0 },
     { x: -400, y: ROOMS[1].y0 + 557, cap: 14, kick: [0, 0], kind: 'outlet', room: 1, noTank: true, fl: 0, side: 0 },
     { x: -400, y: ROOMS[1].y0 + 557, cap: 14, kick: [0, 0], kind: 'outlet', room: 1, noTank: true, fl: 0, side: 1 },
     // THE GYM's (2026-12-01): the stopwatch's scoop on the finish pier, the running track's end (and a fall from the tank
@@ -4662,8 +4663,21 @@ const SIM = (function () {
     }
   }
 
+  // THE TANK's REBOUNDS (the owner, 2026-12-24: "too many of the shots ricochet right back between the flippers and the player is
+  // unable to do anything about it"). Its parts stand low over the flippers and send the ball straight back; the parts' angles and
+  // softness, tried, changed nothing. A ball that has just struck something and would fall into the gap between the flippers (half
+  // from its middle x at height y; struck above top) is turned toward a point on the nearer flipper (to from the middle), by at
+  // most K.GAP_TURN of its speed, about 7 degrees. By floor: the pool's flippers, the deck's
+  const GAPS1 = [{ x: 300, y: 905, top: 720, half: 58, to: 78 }, { x: 226, y: 262, top: 215, half: 42, to: 52 }];
+  function offGap(w, vx0, vy0) {
+    const G = GAPS1[w.fl], ly = w.y - ROOMS[1].y0; if (!K.GAP_TURN || !G || ly > G.top || Math.hypot(w.vx - vx0, w.vy - vy0) < 70) return;
+    const T = (-w.vy + Math.sqrt(w.vy * w.vy + 2 * K.G * (G.y - ly))) / K.G, at = w.x + w.vx * T - G.x;
+    if (Math.abs(at) > G.half) return;
+    const sd = Math.abs(at) > 6 ? Math.sign(at) : Math.sign(w.vx) || 1, most = Math.hypot(w.vx, w.vy) * K.GAP_TURN;
+    w.vx += Math.max(-most, Math.min(most, (G.x + sd * G.to - w.x) / T - w.vx));
+  }
   function collide(w) {
-    let touched = false, padded = false, hit = 0, hitK = '', feed = -1;
+    let touched = false, padded = false, hit = 0, hitK = '', feed = -1; const vx0 = w.vx, vy0 = w.vy;
     const R = K.R;
     w.onFlip = false;
     stampN++;
@@ -4857,6 +4871,7 @@ const SIM = (function () {
       }
       touched = true;
     }
+    if (w.room === 1 && touched) offGap(w, vx0, vy0);
     if (touched) { const k = 1 - (padded ? (w.room === 0 ? K.PAD_GYM : w.room === 2 ? K.PAD_HALL : K.PAD_ROLL) : K.ROLL) * DT; w.vx *= k; w.vy *= k; }
     if (hit > 260) { ev(w, 'hit'); if (hit > (w.hitV || 0)) { w.hitV = hit; w.hitK = hitK; } }   // for the sound: the page reads and clears them
     return touched;
@@ -5742,9 +5757,10 @@ const SIM = (function () {
     }
     // saucers: a lit canister or the simulator capsule takes the ball
     for (const s of SAUCERS) {
-      if (Math.abs(w.y - s.y) > s.cap || Math.abs(w.x - s.x) > s.cap) continue;
+      const lip = s.lip && Math.abs(w.x - s.x) < s.lip[0] && w.y > s.y && w.y < s.y + s.lip[1];      // (the tank's airlock: a ball against its lit ring is in)
+      if (!lip && (Math.abs(w.y - s.y) > s.cap || Math.abs(w.x - s.x) > s.cap)) continue;
       if ((s.fl || 0) !== w.fl) continue;
-      if (Math.hypot(w.x - s.x, w.y - s.y) >= s.cap) continue;
+      if (!lip && Math.hypot(w.x - s.x, w.y - s.y) >= s.cap) continue;
       // (a cup faces down and takes a ball shot up into it; the tank's dive hole and outlets take a ball from any side)
       if (s.kind === 'clip') continue;                      // (the capsule's checklist: only its ramp puts the ball in it)
       if (s.kind === 'drogue') continue;                    // (the hall's drogue: only the centrifuge's let-go puts the ball in it)
@@ -5752,7 +5768,7 @@ const SIM = (function () {
         if (w.mb && w.mb.some((b) => b.hold === s.i)) continue;      // (build 3, the docking: one ball in a hole at a time)
         w.hold = s.i; w.holdT = 0; w.x = s.x; w.y = s.y; w.vx = w.vy = 0; ev(w, 'hole'); if (s.name === 'airlock hatch') { shot(w, 'airlock7'); st7Airlock(w); } return true; }
       const sink = (s.kind === 'locker' && K.LOCKER_SINK && Math.hypot(w.vx, w.vy) < K.LOCKER_SINK) || s.kind === 'hole' || s.kind === 'outlet' || s.kind === 'watch' || s.kind === 'stack' || s.kind === 'valve' || s.kind === 'vent5' || s.kind === 'rope' || s.kind === 'pit' || s.kind === 'cfcup' || s.kind === 'dport' || (s.kind === 'can' && s.room === 5);      // (the capsule's canister: its alcove is its only way in; the gym's rope kicker: the deck's lowest corner)
-      if (!sink && w.vy > -40 && !(s.booth && Math.hypot(w.vx, w.vy) < 200)) continue;
+      if (!sink && !lip && w.vy > -40 && !(s.booth && Math.hypot(w.vx, w.vy) < 200)) continue;
       if (s.kind === 'pit' && Math.hypot(w.vx, w.vy) > K.PIT_V) continue;      // (the flame pit: a hard shot flies over)
       if (s.kind === 'hatch' && !(w.loxT != null && w.t - w.loxT < K.HATCH_OPEN_T)) continue;      // (the dome hatch: shut but to the LOX line's ball)
       if (s.kind === 'hole' && Math.hypot(w.vx, w.vy) > K.DIVE_MAX) continue;

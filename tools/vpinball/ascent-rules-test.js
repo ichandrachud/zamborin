@@ -355,6 +355,16 @@ const chute = (k, v) => { const r = S.TUBES[k]; return at(r.X[0] - r.t0[0] * 40,
 { const w = chute(1, 600); let rode = false; run(w, 3, (q) => { if (q.rail === S.TUBES[1].id) rode = true; return rode && q.rail < 0; }); run(w, 0.3);
   const w2 = chute(1, 1900); let top = false; run(w2, 4, (q) => { if (q.rail === S.TUBES[1].id && q.z > S.TP.deck - 4) top = true; return top; });
   ok(rode && w.rail < 0 && w.fl === 0 && w.room === 1 && w.stats.necks[1] === 0 && w.vy > 0 && top, 'a slow ball up the escape chute rolls back out of its mouth onto the floor; a hard one reaches its top'); }
+{ // (the owner, 2026-12-24: "too many of the shots ricochet right back between the flippers") off the station, the hoses and the lights, from
+  // either side, at a shot's speeds: how many come straight down between the flippers with nobody playing, and nothing turned hard
+  let n = 0, gap = 0, was = 0; const keep = K.GAP_TURN;
+  for (const turn of [keep, 0]) { K.GAP_TURN = turn; for (const sx of [215, 240, 360, 385]) for (let a = -34; a <= 34; a += 2) for (const v of [900, 1250]) { const r = a * Math.PI / 180, w = at(sx, 1800, Math.sin(r) * v, -Math.cos(r) * v); let struck = false, free = false, vx = w.vx, vy = w.vy, down = false;
+    // (its last bounce up the room, then a clear fall through the gap with nothing touched on the way)
+    run(w, 4, (q) => { if (q.room !== 1 || q.hold >= 0 || q.rail >= 0 || q.fl) return true; if (Math.hypot(q.vx - vx, q.vy - vy) > 70) { if (free) return true; struck = true; } vx = q.vx; vy = q.vy; if (struck && vy > 0 && q.y > 1720) free = true; if (free && q.y > 1930) { down = Math.abs(q.x - 300) < 60; return true; } return false; });
+    if (turn === keep) { n++; if (down) gap++; } else if (down) was++; } } K.GAP_TURN = keep;
+  ok(n === 280 && gap <= 0.05 * n && gap < was * 0.5, 'the tank: of ' + n + ' shots up the room few come straight back down between the flippers (' + gap + '; ' + was + ' without the turn)'); }
+{ let n = 0, inn = 0; for (const dx of [-26, -20, -12, 0, 12, 20, 26]) for (const v of [500, 900, 1300]) { const w = at(270 + dx, 1560, 0, -v); n++; run(w, 1, (q) => q.hold >= 0); if (w.hold >= 0 && S.SAUCERS[w.hold].kind === 'airlock') inn++; }
+  ok(n === 21 && inn === n, 'the tank: a ball that reaches the airlock\'s lit ring goes in, dead centre or against its edge (' + inn + ' of ' + n + ')'); }
 if (!DIV) { const B = S.BELTS[0]; const w = at(B.x0 + 30, B.y - 16, 0, 0); run(w, 0.5); ok(w.x > B.x0 + 80, 'the treadmill carries the ball along (' + Math.round(w.x - B.x0 - 30) + ' in 0.5 s)'); }
 
 console.log('the gym: a building of two floors');
