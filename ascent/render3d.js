@@ -13122,7 +13122,17 @@ function* createGen(o, CS) {
     const tan = (y) => { tmpV.set(WX(view.cx), 0, WZ(y)).applyMatrix4(camera.matrixWorldInverse); return tmpV.y / -tmpV.z; };
     const tTop = tan(view.cy - span / 2), tBot = tan(view.cy + span / 2), s = (tTop - tBot) / rect.h, n = camera.near, rcx = rect.x + rect.w / 2;
     proj.makePerspective(-rcx * s * n, (LW - rcx) * s * n, (tTop + rect.y * s) * n, (tTop - (LH - rect.y) * s) * n, n, camera.far);
+    if (view.cut) cutFoot(view.cy + span / 2);
     camera.projectionMatrix.copy(proj); camera.projectionMatrixInverse.copy(proj).invert();
+  }
+  // (the low camera's trial, play.js LOW: view.cut) nothing nearer the player than the view's own foot is drawn: seen so low, what
+  // stands in the room below would rise in front of this room's flippers. The lens's near plane is laid along the foot, upright
+  // (Lengyel's oblique near plane, as three's Reflector does it), so it costs nothing: a clipping plane had every material compiled twice
+  function cutFoot(y) {
+    const v = camera.matrixWorldInverse.elements, e = proj.elements, z = WZ(y), nx = -v[8], ny = -v[9], nz = -v[10];      // (its normal, up the table, in the camera's space)
+    tmpV.set(0, 0, z).applyMatrix4(camera.matrixWorldInverse); const w = -(nx * tmpV.x + ny * tmpV.y + nz * tmpV.z);
+    const qx = (Math.sign(nx) + e[8]) / e[0], qy = (Math.sign(ny) + e[9]) / e[5], qz = -1, qw = (1 + e[10]) / e[14], k = 2 / (nx * qx + ny * qy + nz * qz + w * qw);
+    e[2] = nx * k; e[6] = ny * k; e[10] = nz * k + 1; e[14] = w * k;
   }
   const pv = new Vector3();
   function project(x, y, h) { pv.set(WX(x), h || 0, WZ(y)).project(camera); return [(pv.x + 1) / 2 * LW, (1 - pv.y) / 2 * LH]; }

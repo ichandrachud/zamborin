@@ -32,7 +32,7 @@
   <!-- The 3D world's library: asked for early, it is the biggest file the world waits on. -->
   <link rel="modulepreload" href="./assets/three-r186.min.js" />
   <!-- (the 3D and its joins too: found only as each file is read, the last of them began to load a second in. Same ?v= as below and in render3d.js) -->
-  <link rel="modulepreload" href="./render3d.js?v=238" />
+  <link rel="modulepreload" href="./render3d.js?v=240" />
   <link rel="modulepreload" href="./junctions.js?v=51" />
   <link rel="modulepreload" href="./tank.js?v=3" />
   <!-- Google AdSense. The site earns from these pages; keep both lines. -->
@@ -396,10 +396,10 @@
   <script src="./sounds.js?v=13"></script>
   <!-- ?fps=1, a test link: the load time and the frames a second shown on the screen (fpsmeter.js). Nobody else loads it. -->
   <script>if (/[?&]fps=1(&|$)/.test(location.search)) { const f = document.createElement('script'); f.src = './fpsmeter.js?v=1'; document.head.appendChild(f); }</script>
-  <script src="./play.js?v=162"></script>
+  <script src="./play.js?v=164"></script>
   <!-- The world in 3D. Until it arrives play.js draws only the backdrop; a flat world only if this fails, WebGL is missing, or ?flat=1. -->
   <!-- (the cover's Play starts it: building the table holds the page, and the press would wait) -->
-  <script>(() => { const go = () => { const s = document.createElement('script'); s.type = 'module'; s.src = './render3d.js?v=238'; document.body.appendChild(s); }; if (window.COVER_GATE && COVER_GATE.waiting) addEventListener('cover-play', go, { once: true }); else go(); })();</script>
+  <script>(() => { const go = () => { const s = document.createElement('script'); s.type = 'module'; s.src = './render3d.js?v=240'; document.body.appendChild(s); }; if (window.COVER_GATE && COVER_GATE.waiting) addEventListener('cover-play', go, { once: true }); else go(); })();</script>
   <script>
     (() => {
       const btn = document.getElementById('focus-toggle');

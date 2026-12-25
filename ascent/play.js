@@ -6485,9 +6485,18 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const gameWrap = canvas.parentElement;
 canvas.style.touchAction = 'none';
+// THE LOW CAMERA, A TRIAL (the owner's wireframe, 2026-12-25; desktop only, off unless the link asks): ?low=1 the table as drawn, in
+// a wide frame (16:9), its near end 97% of the frame's width and 3.6 times its far end; ?low=2 the same idea in the house frame
+// (760 x 600). The scores stand down the left and the mission down the right, in the spaces beside the narrowing table.
+const LOW = (() => { if (MODE === 'mobile') return null; const q = new URLSearchParams(location.search), n = +q.get('low');
+  const L = n === 1 ? { w: 1067, h: 600, tilt: 62, fov: 65 } : n === 2 ? { w: 760, h: 600, tilt: 54, fov: 54 } : null;
+  if (L) { L.tilt = +q.get('lowtilt') || L.tilt; L.fov = +q.get('lowfov') || L.fov; } return L; })();
+// (its light: seen this low the lamp's straight reflection off flat parts blinds the left of the table, so it is turned down)
+if (LOW && root.WebGL2RenderingContext) { const P = root.WebGL2RenderingContext.prototype, o = P.shaderSource;
+  P.shaderSource = function (sh, src) { return o.call(this, sh, src.replace('irradiance * specularBRDF *', '0.05 * irradiance * specularBRDF *').replace('ccIrradiance * BRDF_GGX_Clearcoat(', '0.05 * ccIrradiance * BRDF_GGX_Clearcoat(')); }; }
 function setCanvasVars() {
   if (MODE === 'mobile') { LW = window.innerWidth; LH = window.innerHeight; safeBottom = readSafeBottom(); }
-  else { LW = 760; LH = 600; }
+  else { LW = LOW ? LOW.w : 760; LH = LOW ? LOW.h : 600; }
   document.body.style.setProperty('--canvas-w', LW + 'px');
   document.body.style.setProperty('--canvas-h', LH + 'px');
 }
@@ -6686,15 +6695,15 @@ const botPad = () => (MODE === 'mobile' ? 0 : 8);
 // approved 3D plans' game camera: less taper) and a span 9% wider, measured so the cabinet's outer faces at the foot
 // just meet the view's sides. The phone keeps its framing: there the table fills the width at the top by design.)
 // (then, the same day, "the game more inset" in a picture, TABLE_INSET: 11% wider again, the foot inside the inset view)
-const SPAN_DESKTOP = 1088, SPAN_GYM = 1040, GYM_FOOT = 3025, CAM_TILT = 24;
+const SPAN_DESKTOP = 1088, SPAN_GYM = 1040, GYM_FOOT = LOW ? 2992 : 3025, CAM_TILT = LOW ? LOW.tilt : 24;
 // (harness only: ?camfov= and ?camk= try another lens and another span on the desktop frame)
 const CAM_Q = HARNESS ? new URLSearchParams(location.search) : null;
-const CAM_FOV = (CAM_Q && +CAM_Q.get('camfov')) || (MODE === 'mobile' ? 36 : 26), CAM_K = (CAM_Q && +CAM_Q.get('camk')) || 1;
+const CAM_FOV = (CAM_Q && +CAM_Q.get('camfov')) || (MODE === 'mobile' ? 36 : LOW ? LOW.fov : 26), CAM_K = (CAM_Q && +CAM_Q.get('camk')) || 1;
 const PHONE_FIT = 620, PHONE_FOOT = 1012, PHONE_FOOT_GAP = 8;
 // (harness only: ?gapp= and ?gapd= try other gaps)
 const PHONE_GAP = (CAM_Q && CAM_Q.get('gapp') != null && +CAM_Q.get('gapp')) || 120, DESK_GAP = (CAM_Q && CAM_Q.get('gapd') != null && +CAM_Q.get('gapd')) || 130;
 let view = { x: 0, y: 0, w: 0, h: 0 }, pills = [], plungerBtn = null, panel = null, panelUsed = null;
-let cam = { cy: 2560, span: SPAN_DESKTOP, cx: 300, tilt: CAM_TILT, fov: CAM_FOV }, camReady = false;
+let cam = { cy: 2560, span: SPAN_DESKTOP, cx: 300, tilt: CAM_TILT, fov: CAM_FOV, cut: !!LOW }, camReady = false;
 // WHAT A PHONE REALLY SHOWS (2026-12-07). The page is innerWidth x innerHeight, but its foot can be covered: the home bar
 // (env(safe-area-inset-bottom), read through a probe element, since the page asks for viewport-fit=cover), or a toolbar
 // laid over the page (the visual viewport ending above the layout viewport). In iOS 27.2's Safari (the simulator, an
@@ -6747,7 +6756,7 @@ function layout() {
   const vx = SIDE_PAD() + (MODE === 'mobile' ? 0 : TABLE_INSET), vy = topBand();
   const vw = MODE === 'mobile' ? Math.max(60, LW - SIDE_PAD() * 2) : Math.max(60, LW - SIDE_PAD() * 2 - PANEL_W - PANEL_GAP - TABLE_INSET);
   const vh = Math.max(60, LH - topBand() - botPad());
-  view = { x: vx, y: vy, w: vw, h: vh };
+  view = LOW ? { x: 0, y: 10, w: LW, h: LH - 10 } : { x: vx, y: vy, w: vw, h: vh };
   // (the backbox is the whole column right of the table since 2026-11-30, the owner: the picture behind the scores
   // should "fill up" the margins round it. Its picture runs from the frame's top to its foot and to its right edge;
   // its title and displays start under the band's height, as before)
@@ -6758,6 +6767,7 @@ function layout() {
   // player can see, clear of the home bar; on a tall phone that is the apron under the flippers)
   const kPh = vh / spanFor(0);
   plungerBtn = MODE === 'mobile' ? { cx: LW / 2 + (478 - 300) * kPh, cy: phoneFoot() - 12 - UI.PILL.iconW / 2, r: UI.PILL.iconW / 2 } : null;
+  if (LOW) panel = { x: LW, y: 0, w: 0, h: LH, top: 0 };
   cam.span = spanFor(world ? world.room : 0);
   if (r3d) {
     backdropOf = ''; stepBackdrop();
@@ -6975,6 +6985,7 @@ function drawHud() {
       pills.push(Object.assign({ id: 'abandon' }, UI.drawPill(ctx, ABANDON, cx, cy, { w: pw })));
     }
   }
+  else if (LOW) drawLow(w);
   else {
     // (the band runs over the table's column only since 2026-11-30: the backbox fills the whole column beside it,
     // top to bottom, and the story line is on its message display)
@@ -7119,6 +7130,7 @@ const BACKDROP = ['side-gym', 'side-tank', 'side-hall', 'side-pad', 'side-tanks'
 let backdropOf = '';
 function backdropCss(room) {
   const wash = 'radial-gradient(110% ' + (110 * LW / LH).toFixed(3) + '% at 32% 0%, ' + C.bgTop + ' 0%, ' + C.bgMid + ' 60%, ' + C.bgBot + ' 100%)';
+  if (LOW) return 'url(./art/' + BACKDROP[room] + '.jpg?v=1) left bottom / ' + (LW > 900 ? '38% auto' : 'auto 100%') + ' no-repeat, url(./art/' + PANEL_ART[room] + '.jpg?v=1) right bottom / ' + (LW > 900 ? '38% auto' : 'auto 100%') + ' no-repeat, ' + wash;
   return 'url(./art/' + BACKDROP[room] + '.jpg?v=1) left center / auto 100% no-repeat, ' + wash;
 }
 // (build 3) the room the view is on: the ball's, except in the station's ending, when the camera falls down the climb
@@ -7135,6 +7147,42 @@ function wrapWords(text, width) {
   if (line) out.push(line);
   return out;
 }
+// THE LOW CAMERA'S SIDES (see LOW): the table's edge on the screen at a height y (sd -1 the left, 1 the right), a straight line
+// however far the climb has gone, then the scores to the left of it and the mission to the right, each as wide as the space there
+function lowEdge(y, sd) {
+  const x = sd < 0 ? -22 : 622, a = W2S(x, cam.cy - 300, 44), b = W2S(x, cam.cy + 300, 44);
+  return a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);
+}
+function drawLow(w) {
+  const M = 28, GAP = 18, O = o2Read(w), room = (y, sd) => (sd < 0 ? lowEdge(y, sd) - M : LW - M - lowEdge(y, sd)) - GAP;
+  const rim = (t, x, y, font, col, al) => { ctx.save(); ctx.font = font; ctx.textAlign = al; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round';
+    ctx.shadowColor = 'rgba(0,0,0,0.95)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 1; ctx.lineWidth = 7; ctx.strokeStyle = C.scrim + '0.92)'; ctx.strokeText(t, x, y); ctx.strokeText(t, x, y);
+    ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; ctx.fillStyle = col; ctx.fillText(t, x, y); ctx.restore(); };
+  const rows = [['Points', String(Math.round(w.g.points)).padStart(6, '0'), BOX.ink], ['Height', hM(w).toFixed(1).padStart(4, '0'), BOX.ink],
+    ['Oxygen', String(Math.ceil(O.o2)).padStart(3, '0'), O.low ? BOX.low : BOX.ink], ['Balls', String(Math.max(0, w.g.balls)), w.g.balls <= 1 && w.phase !== 'won' ? BOX.low : BOX.ink]];
+  const bh = 42; let y = 28; const used = [];
+  for (const [t, v, col] of rows) {
+    const bw = Math.min(260, room(y + 8 + bh, -1)); rim(t, M, y, '800 15px Inter, sans-serif', C.white, 'left');
+    ctx.fillStyle = BOX.fill; UI.roundRectPath(ctx, M, y + 8, bw, bh, 7); ctx.fill(); ctx.strokeStyle = BOX.rim; ctx.lineWidth = 1.5; UI.roundRectPath(ctx, M + 0.75, y + 8.75, bw - 1.5, bh - 1.5, 6.5); ctx.stroke();
+    let sz = 22; ctx.font = sz + 'px ' + PIXEL; while (sz > 12 && ctx.measureText(v).width > bw - 24) { sz -= 1; ctx.font = sz + 'px ' + PIXEL; }
+    ctx.fillStyle = col; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(v, M + 12, y + 8 + bh / 2 + 1); used.push({ t, w: bw, size: sz, over: ctx.measureText(v).width - (bw - 24) }); y += 8 + bh + 24;
+  }
+  // the controls, ZAM_UI's round buttons, one under another below the scores
+  y += -6 + UI.PILL.iconW / 2;
+  for (const id of (hasMap() ? ['map'] : []).concat(['sound', 'restart', 'rules'])) {
+    const cx = M + UI.PILL.iconW / 2; ctx.fillStyle = 'rgba(19,31,54,0.92)'; ctx.beginPath(); ctx.arc(cx, y, UI.PILL.iconW / 2, 0, Math.PI * 2); ctx.fill();
+    const box = UI.drawRound(ctx, cx, y); UI.drawIcon(ctx, id, cx, y, { on: id === 'sound' ? soundOn : card === 'map' }); pills.push(Object.assign({ id }, box)); y += UI.PILL.iconW + UI.PILL.gap;
+  }
+  // the mission, right-aligned down the table's slope: each line as long as its own height allows
+  const s = storyForms(w), font = '16px ' + PIXEL, words = String(s.beat).toUpperCase().split(' '); let ly = 42, line = ''; ctx.font = font; const lines = [];
+  for (const wd of words) { const t = line ? line + ' ' + wd : wd; ctx.font = font; if (!line || ctx.measureText(t).width <= Math.min(330, room(ly + 4, 1))) line = t; else { lines.push([line, ly]); ly += 28; line = wd; } }
+  if (line) lines.push([line, ly]);
+  for (const [t, yy] of lines) rim(t, LW - M, yy, font, BOX.ink, 'right');
+  ly += 32; ctx.font = '600 16px Inter, sans-serif'; const f = s.forms.find((q) => ctx.measureText(q).width <= room(ly + 4, 1)) || s.forms[s.forms.length - 1]; if (f) rim(f, LW - M, ly, '600 16px Inter, sans-serif', C.white, 'right');
+  if (abandonOn(w)) { const pw = UI.pillWidth(ctx, ABANDON), cx = LW - M - pw / 2, cy = ly + 40; ctx.fillStyle = 'rgba(19,31,54,0.92)'; UI.roundRectPath(ctx, cx - pw / 2, cy - UI.PILL.h / 2, pw, UI.PILL.h, UI.PILL.h / 2); ctx.fill(); pills.push(Object.assign({ id: 'abandon' }, UI.drawPill(ctx, ABANDON, cx, cy, { w: pw }))); }
+  ctx.font = font; lowUsed = { rows: used, lines: lines.map(([t, yy]) => [t, Math.round(room(yy + 4, 1) - ctx.measureText(t).width)]), form: f };
+}
+let lowUsed = null;
 function drawPanel(w) {
   const P = panel; if (!P) return;
   // the painting, cover-fitted to the column; on a change of room the new one fades in over the old (0.6 s; at once
@@ -7742,7 +7790,8 @@ canvas.addEventListener('wheel', (e) => { if (card) { e.preventDefault(); rulesS
 // The fullscreen controls (see drawHud): DOM buttons in the site's round-button style, their icons drawn by ZAM_UI. A
 // press never leaves a button focused, so Space and the arrows stay the game's.
 const sideEl = root.document ? document.getElementById('side-controls') : null;
-const sideCtl = () => !!sideEl && MODE !== 'mobile' && document.body.classList.contains('focus-mode');
+if (LOW && sideEl) sideEl.style.display = 'none';
+const sideCtl = () => !!sideEl && !LOW && MODE !== 'mobile' && document.body.classList.contains('focus-mode');
 let sideKey = '';
 function syncSide(ids) {
   const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1)), key = ids.join() + '|' + soundOn + '|' + dpr;
@@ -7810,7 +7859,7 @@ camClamp.top = (span) => { let tp = lim().top; if (world) { const rs = SIM.STAGE
 // visible foot, and any spare under the floor.
 function restCy(room, span) {
   if (MODE === 'mobile') return SIM.ROOMS[room].y0 - PHONE_GAP + span / 2;
-  return (room === 0 ? GYM_FOOT : SIM.ROOMS[room].y0 + 1030) - span / 2;
+  return (room === 0 ? GYM_FOOT : SIM.ROOMS[room].y0 + (LOW ? 985 : 1030)) - span / 2;
 }
 // The look-up at the start of a run: the camera rises from the gym to the
 // roof hatch, where the sky shows, holds, and comes back down. Smooth all the
@@ -8111,7 +8160,7 @@ function scene(name, opt) {
   return true;
 }
 if (HARNESS) {
-  root.__ascent = { SIM, get world() { return world; }, rulesFit, cardFit, panelFit, mapFit, pickStage, furthestStage, get card() { return card; }, closeCard, pressPill, restart, scene,
+  root.__ascent = { SIM, get world() { return world; }, rulesFit, cardFit, panelFit, mapFit, pickStage, furthestStage, get card() { return card; }, closeCard, pressPill, restart, scene, get lowUsed() { return lowUsed; },
     best: { get: readBest, was: () => Object.assign({}, bestWas), set(q) { try { if (q) localStorage.setItem(BEST_KEY, JSON.stringify(q)); else localStorage.removeItem(BEST_KEY); } catch (_) {} best = readBest(); bestWas = Object.assign({}, best); } },
     ranks: { get: ranksEarned, set(a) { try { localStorage.setItem(RANKS_KEY, JSON.stringify(a || [])); } catch (_) {} } },
     view: () => Object.assign({}, view, { cam: Object.assign({}, cam), LW, LH, MODE, renderer: r3d ? '3d' : 'flat', foot: phoneFoot(), safeBottom }), get r3d() { return r3d; },
