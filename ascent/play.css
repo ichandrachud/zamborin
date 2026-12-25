@@ -29,19 +29,19 @@
    Mobile art: the lettering is 74% of the width (the safe zone allows 82%: 0.38 / 0.462) and sits 14% to 19% down. */
 .splash {
   --art-mobile: url('./splash-mobile.jpg?v=1');
-  --art-desktop: url('./splash-desktop.jpg?v=1');
+  --art-desktop: url('./splash-desktop.jpg?v=2');
   --lq-mobile: url('data:image/jpeg;base64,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');
-  --lq-desktop: url('data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABQODxIPDRQSEBIXFRQYHjIhHhwcHj0sLiQySUBMS0dARkVQWnNiUFVtVkVGZIhlbXd7gYKBTmCNl4x9lnN+gXz/2wBDARUXFx4aHjshITt8U0ZTfHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHz/wAARCAA8AEwDASIAAhEBAxEB/8QAGgAAAwEBAQEAAAAAAAAAAAAAAwQFAgYAAf/EAC8QAAICAQMCBAQFBQAAAAAAAAECAxEABBIhMUEFEyJRMmFxsSNCkcHRFBVSYoH/xAAYAQADAQEAAAAAAAAAAAAAAAABAgMABP/EACARAAICAgICAwAAAAAAAAAAAAABAhEhMQNREiJBkfD/2gAMAwEAAhEDEQA/AOVVbF454dpV1GqSNyQGPUfTFoW2ttYWDjUUraaQSR8Mh4sXjyTccbAnnJXh0hnR9IXKwROWNCyx5AzZ8GhjDF3bYOlLzia+OyKvwqWPUhQM8PHZ9wNr9AMi48t7KXCirp/DoYxasx9uAPvjygCNtpJsUCee3tnPf3yTuQfqowg8ZnkYKoUA/wCorFcOXv8AfQylDoMdBBNF5jPI8kh2gt2b+MX13g6RQ74mZiDRBFX9MF/XzRBUHCq24WvfCS+LSGAonDMbZz+3tlFHk8rvAjca0TpIV0w9fx/4jtgLduQKGMhfMa1BYd7++DdCGpB6R0zoErsXK2aAxuJTtKSAhgKIPtmHVVI4ILGs+LvSTebNdfmMFAYFyUBiIFg9e+YCnKGrgU7Jhyp4JGKNTGgBmowTSQtKJfQWAjJND25zDmMilTjj4ieMs+AwgluvKN39wRkh9oP4a1wObqvfIt5KfAWUlZVFEiul3m0jBkDEUgHN9s+sjFrobhfNc4zFEHgIlYXW4C+ctHKF0Zfy105MIa+hvt7ZNd33GjY7HGpHYllThVNAYHbt4++Fmbsxq3/EjVTYUWL6c4yHWdSLFA0CBiSxM7AAEm6r549Bp5oomcqFoWwfuMW6YBjSIZY30sgrcLS/fEjFsJBHI63hINS4YMeeb+Yx7UmCbbqENCUGwRwGHUfvjGPeDA+XqieuzJjyMWIKRjve3njLHhThYtUePQgvj5nJszEMy+XHz+YX8s5VtlXoKpYkpt2sT1vByKzEovLCgawz/heYzKasdszCRoi08i3LLykZ/KOxOdMH6kpH2YLpoQGFsemJFCxtuue18wkdVUk7jbX1vNCU0AqdBWazGFMLMQkxHFn0/wA4SItBIyxU6nqOm4fMYvHGrxBq29+MckBjMG125kI5OSsNB2bSSbSR5RK8hARf64eLShdHLJv3QgigRTbq4xHTL5sKbifjZf8AmdFCfNYQPRjMXI+YPX64HLAyWSLo2EUOrQ/G6gKK5a8IdA8vh5nQWYyVYXyelcfrjW8GWdvLTdDwh54oiso6ptvhkuxQpkQuxHHNZNFG7RzTakCVz1o2A3S8TkeaZ2ksuzdWOOeIxKs7ECvSPtiLamYEoJCFHFZRNpEmrAuGjPrBPvmjqDfCKfrhNOfMYq/IrAMSDwThsFH/2Q==');
+  --lq-desktop: url('data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABQODxIPDRQSEBIXFRQYHjIhHhwcHj0sLiQySUBMS0dARkVQWnNiUFVtVkVGZIhlbXd7gYKBTmCNl4x9lnN+gXz/2wBDARUXFx4aHjshITt8U0ZTfHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHz/wAARCAA8AEwDASIAAhEBAxEB/8QAGQAAAgMBAAAAAAAAAAAAAAAAAwQBAgUG/8QALhAAAgEDAwIEBQQDAAAAAAAAAQIDAAQREiExE0EFUWGBIiMykaEVcbHRFELB/8QAGAEAAwEBAAAAAAAAAAAAAAAAAQIDAAT/xAAeEQADAAICAwEAAAAAAAAAAAAAARECEgMhMVFSYf/aAAwDAQACEQMRAD8A5aNNfbf0rQ8Ltkmuo0lXK53HntWdhlOQcU/byMdLoxBG37VRqppATjptWdkIppyUYJgqFOwI/ej/AKZbpqdYteeEzx71gf50+p1MzDGfqY71T9Sm1Z6j5xjOo8VF8edtKLLH0dRFawxDKxaSfUnH2o8qpLbtGykK3IGc1ysfiNy+QkjbDP1URb6fqaXaTUwx9e4pHxZfQyzXo1EtreW3jJgUMzaNQJ+9Rf8AhluLfWq9LHcnIIrLjuZFPy3OAcgZ4PnUm5uLkthmfuQTzVFxZJ2i7JqQUl0pkQqW9TQSrHctgmn2gMQ1zagf5pN2jLEknJroJ6wgxAb5GCcCrCTQ40pgAYYDv61W8cZjRSD/ALZx9qOjpKCAACAN/wCa34aEXVvqRZk47mljGFG539K0bQ9JjHKMxPtk9qDc2ht5ihyRyvqK0AF8KtVmE2pQfltjfjalYwEmG+s7/wAVpeEFgLojbTEcUhGfmjEYGM8NztUG+2UnRKIEcnBJJ2PFNtA6IrJ8tTyDyaopJAZRgLznnNUXqzFVjZijZO1dC8C+Css+tAAC2DgMeaV0eYye9OziO3QIQNR2270qwZjknFAFoBYtR54O57U7aQoWIFwqt2Iz/wBApUSOxUtDGyjPAzmjAB01hOnpXJwCKlTQvqmWQlwy54yuARTiXKXFuY3TMkO6kHkdx7c0FbmTp6ARKinh8nnitKxtxNiaZUViSFABU6u2aO4YL+HyqguyOFjzx60muozhTo07kHTjsaejs5keVCVAlUCQ9038qan8OWO1tyfhuMlPMEb4/bvUb2VaUMoxPMhRdIjCjVITso/v0qFu1t4+nbj5Xd22Lf1ReoHjSKVkiQblmBwPYd6BPHZb6LkysRnjA/NXWahF4uiM8nWmAXZAds+dG6rHsB7VWWF4WLF10EbEDn2pdm3OZWz70NgwiFnh3VlHn3oreIHZemrDGCSu9Kbq4IJzmjBs4UqCD9xShHF8RKBjHGrM2PTH2oltcQzSopt2JO7EE7Dv3pDYAAKBvzjetCVBazNDESFwCT3OR50jGQeB0kZj0VwvGC2/5qZLlArP0fiRvpUnOPPmlrQkhxxhfIVQOyTMynBAI/FCBLt4wzOM26lcYywyT96iS9Uj4EhA5Pw4z7UG7iWNo2TbWgcjtnf8UpMMtjt6CmUFYVr+QMSiRqpx8OkVBupWOrqAZ7BBVCgSJWXk0DqN6famFP/Z');
 }
 body.mode-desktop .splash { background-image: var(--lq-desktop); }
 body.mode-mobile  .splash { background-image: var(--lq-mobile); }
 body.mode-desktop .splash.art { background-image: var(--art-desktop), var(--lq-desktop); }
 body.mode-mobile  .splash.art { background-image: var(--art-mobile), var(--lq-mobile); }
 /* a phone or tablet on its side is still "mobile" but wide: the tall picture would be cut to a strip, so it takes the wide one.
-   A phone on its side is wider still (2.2 : 1 against the picture's 1.27 : 1), and there the crop cuts the lettering
-   (measured at 844 x 390 and 667 x 375: the cover's README). The fix is in the art, not here (DESIGN-SYSTEM 3) */
+   A phone on its side is wider still (2.2 : 1 against the picture's 1.27 : 1): there the picture is cut from the bottom, so the
+   lettering stays whole */
 @media (orientation: landscape) {
-  body.mode-mobile .splash { background-image: var(--lq-desktop); }
+  body.mode-mobile .splash { background-image: var(--lq-desktop); background-position: center top; }
   body.mode-mobile .splash.art { background-image: var(--art-desktop), var(--lq-desktop); }
 }
 /* The loading bar: chrome, so house tokens only. A small card (Surface, its Tint 12 edge) low on the cover; its label is
@@ -56,8 +56,9 @@ body.mode-mobile  .splash.art { background-image: var(--art-mobile), var(--lq-mo
   background: var(--bg-card);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
 }
-/* the wide picture leaves its bottom right corner calm (a soft shade is painted in it), so there the bar sits in that corner */
-body.mode-desktop .splash-load { left: auto; right: 18px; bottom: 16px; transform: none; }
+/* (2026-12-25, the owner: the wide picture zoomed out, so the runway shows under the rocket: Play and the bar stand on it, in the
+   middle, as on the phone. The painting is portrait, so its sky, hills and rock are stretched at the two sides to fill the width) */
+body.mode-desktop .splash-load { bottom: 14px; }
 @media (orientation: landscape) {
   body.mode-mobile .splash-load { left: auto; right: calc(14px + env(safe-area-inset-right, 0px)); bottom: 12px; transform: none; }
 }
@@ -71,7 +72,7 @@ body.mode-desktop .splash-load { left: auto; right: 18px; bottom: 16px; transfor
 }
 @media (hover: hover) { .splash-play:hover { background: var(--accent-hover); } }
 .splash-play:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 4px; }
-body.mode-desktop .splash-play { left: auto; right: 18px; bottom: 16px; transform: none; }
+body.mode-desktop .splash-play { bottom: 20px; }
 @media (orientation: landscape) {
   body.mode-mobile .splash-play { left: auto; right: calc(14px + env(safe-area-inset-right, 0px)); bottom: 12px; transform: none; }
 }
