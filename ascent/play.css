@@ -72,7 +72,8 @@ body.mode-desktop .splash-load { bottom: 14px; }
 }
 @media (hover: hover) { .splash-play:hover { background: var(--accent-hover); } }
 .splash-play:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 4px; }
-body.mode-desktop .splash-play { bottom: 20px; }
+/* (the owner's drawn box, 2026-12-25: smaller than the house CTA and higher on the runway; the phone's stays) */
+body.mode-desktop .splash-play { bottom: 53px; min-width: 155px; height: 44px; border-radius: 22px; }
 @media (orientation: landscape) {
   body.mode-mobile .splash-play { left: auto; right: calc(14px + env(safe-area-inset-right, 0px)); bottom: 12px; transform: none; }
 }
