@@ -1491,7 +1491,8 @@ if (K.CLIMB_SAVE) for (const room of [1, 2]) { const y0 = S.ROOMS[room].y0, gnot
 { const w = engines(300, 500); const s = S.SAUCERS.find((q) => q.room === 3 && q.kind === 'can'); w.t = 1000 * K.VENT_PER + 1; w.canT[s.i] = w.t; w.g.o2 = 50;
   R.hitStand(w, VEN[0]); const got = w.g.o2; R.hitStand(w, VEN[0]); R.ventE(w, 1);
   ok(VEN.length === 1 && got === 50 + K.VENT_O2 && w.g.o2 === got && S.canLit(w, s.i) && w.stats.E.vents === 1, 'a lit vent gives ' + K.VENT_O2 + ' s of air and relights the canister; once a turn; the other vent, dark, nothing'); }
-{ const s = S.SAUCERS.find((q) => q.room === 3 && q.kind === 'can'); const w = engines(s.x, s.y - S.ROOMS[3].y0 + 30, 0, -500); w.g.E.extraLit = true; w.canT[s.i] = w.t; const b = w.g.balls;
+{ const s = S.SAUCERS.find((q) => q.room === 3 && q.kind === 'can'); const w = engines(s.x + 12, s.y - S.ROOMS[3].y0 + 30, 0, -500); w.g.E.extraLit = true;      // (12 out: straight under the cup a ball starts inside the cabinet)
+  w.canT[s.i] = w.t; const b = w.g.balls;
   run(w, 0.5, (q) => q.hold >= 0); ok(w.hold === s.i && w.g.balls === b + 1 && !w.g.E.extraLit && w.g.E.extraGot, 'the extra ball lit: the canister takes the ball even while it rests, a ball more (once a game)'); }
 
 { // the story line says the next shot in words: the vent stack (the missions' start shot), the menu, the mission's part as it goes;

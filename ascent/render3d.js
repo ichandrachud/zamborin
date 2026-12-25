@@ -4104,7 +4104,7 @@ function* createGen(o, CS) {
     const dz = SIM.CPB && (SIM.RADIO || []).includes(T) ? SIM.CPB.z(x, y - SIM.ROOMS[5].y0) : 0;      // (the tank's tool bank: on its gantry)
     const g = new Group(); g.position.set(WX(x), dz, WZ(y)); g.rotation.y = frame3(T); scene.add(g);
     const body = new Group(); g.add(body);
-    let depth = 34;
+    let depth = 34; const saw = kind === 'flag' || kind === 'umbilical' || kind === 'throttle' || kind === 'frame';      // (turned, on its bank's housing: SIM.SAWS)
     if (GPm && GPm.v31 && SIM.roomOf(y) === 0 && (i < 6 || (SIM.VAULT_IDS || []).includes(i))) {
       // (pass 3.1) THE GYM's TARGETS, the drawing's: the weight rack three standup targets (iron plates in a chrome rim, 18 tall,
       // an amber lamp in each face, lit while it stands as the next shot); the pennants and the vault's three lit inserts in the
@@ -4169,7 +4169,7 @@ function* createGen(o, CS) {
       const front = std({ color: col, roughness: 0.28 }), side = std({ color: col.clone().multiplyScalar(0.5), roughness: 0.36 });
       const dh = 30;
       body.add(atPos(new Mesh(new RoundedBoxGeometry(len, dh, th, 2, 3.2), [side, side, faceMat, side, front, side]), 0, dh / 2 + 1, 0));
-      slot(len, th);
+      if (saw) put('dark', placed(new BoxGeometry(len + 1, 0.6, th + 1), x, y, 0.4, frame3(T))); else slot(len, th);
       Object.assign(body.userData, { faceMat });
     } else {
       // a training pennant, made to be read head on: a slim red target under a rod, and the pennant's
@@ -4181,7 +4181,7 @@ function* createGen(o, CS) {
       const len = half * 2 + 4, top = std({ color: gymPen ? 0xEDE8DE : kind === 'backstroke' ? 0x1E5AA0 : hallO ? 0xE8692A : kind === 'flag' ? 0xC28A1E : 0x2A5FC8, roughness: 0.3, emissive: gymPen ? 0x14120E : kind === 'pennant' ? 0x061430 : 0x300806 });
       const tside = std({ color: top.color.clone().multiplyScalar(0.5), roughness: 0.36 });
       body.add(atPos(new Mesh(new RoundedBoxGeometry(len, 30, 9, 2, 3), [tside, tside, top, tside, top, tside]), 0, 15, 0));
-      slot(len, 9);
+      if (saw) put('dark', placed(new BoxGeometry(len + 1, 0.6, 10), x, y, 0.4, frame3(T))); else slot(len, 9);
       const FT_ = hallO ? FACES.flagO : FACES[kind], faceMat = std({ map: FT_, roughness: 0.3, emissive: 0xFFFFFF, emissiveMap: FT_, emissiveIntensity: 0.14, side: DoubleSide });
       const L2 = 14, CL = hallO ? 18 : 40, cloth = [[-L2, 0], [L2, 0], [L2, CL], [0, CL * 0.68], [-L2, CL]].map(([u, v]) => [u + 300, v + 1500]);
       const pt = new GB(), ps = new GB(); prism(pt, cloth, 34, 36.4, { uvBox: [300 - L2, 1500, 2 * L2, CL], sideGB: ps });
@@ -4195,6 +4195,16 @@ function* createGen(o, CS) {
     inv('moving', x, y, kind === 'weight' ? 'drop target' : 'flag');
     return { g, body, p: 1, depth, kind, faceMat: body.userData.faceMat, base: body.userData.faceMat ? body.userData.faceMat.emissiveIntensity : 0 };
   });
+  // THE TURNED BANKS' HOUSINGS (2026-12-25, SIM.SAWS): one moulded piece against the wall, a tooth to each target, its plan the
+  // physics' own; each target stands proud of its tooth and sinks into the floor before it. In each room's own material
+  for (const Q of SIM.SAWS || []) {
+    const P = Q.P, xo = Q.xw - Q.face * 1, out = P.concat([[xo, P[P.length - 1][1]], [xo, P[0][1]]]), rr = P.map((p, i) => (i === 0 || i === P.length - 1 ? 0.01 : i % 2 ? 3 : 4)).concat([0.01, 0.01]);
+    const [cs, ct] = Q.room === 2 ? [0x16305E, 0x24508F] : Q.room === 4 ? [0x4A5A66, 0x8FA3B0] : Q.key === 'umbL' ? [0x7E2A22, 0xC4503E] : [0x8A3F1B, 0xC06C38], metal = Q.room === 2 ? 0.1 : 0.4;
+    const poly = cleanPoly(roundPoly(cleanPoly(out), rr, 6)), g = new GB(), sg = new GB(); filletPrism(g, poly, 0, 15, 2.4, { sideGB: sg });
+    scene.add(new Mesh(g.geo(), std({ color: ct, roughness: 0.38, metalness: metal })), new Mesh(sg.geo(), std({ color: cs, roughness: 0.45, metalness: metal })));
+    castShadow((c) => { c.beginPath(); poly.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); }, 15, 0.5, null, P[1][1]);
+    inv('guide', (P[0][0] + P[1][0]) / 2, P[P.length >> 1][1], 'target bank');
+  }
   // THE HALL's SCREENS (2026-12-01, the hall as a building): four tall consoles set into the gallery's lip, from the floor to
   // above the deck, square to the hub, their radar faces looking down at the centrifuge. Each is exactly the physics'
   // target (its half-length and rad, either side of the face's line), so the face and the railing run on from its ends.
@@ -7221,20 +7231,6 @@ function* createGen(o, CS) {
       TNKB.deckUnder = (x, y) => (TNKB.onDeck(x, y) || Math.hypot(x - SX, y - SY) < SR ? DK : 0);
       TNKB.info.riser = { top: [+(zLine(F4(176)) - 4).toFixed(1), +(zLine(F4(12)) - 4).toFixed(1)], notch: 21.5 };
       inv('guide', 530, F4(90), 'riser');
-    }
-    // ======== THE RING FRAMES' ARCH: a riveted steel ring frame on the right wall behind the bank, its two end plates the
-    // physics' (5 either side of their lines), rivets ========
-    {
-      const RF = MT.steelLt, x0 = FP.frames.x + 5, ya = F4(FP.frames.ys[0] - 26), yb = F4(FP.frames.ys[2] + 26);
-      // (a frame overhead, from over a ball's top: with the targets down a ball rolls to the wall under it)
-      // (2026-12-04, soft corners: the bar 7 wide, so its top a half round (3.5), its ends round, its underside kept; each end plate's free
-      // end a half round of 5, as the physics' plate is (a capsule, rad 5): square, it stood 5 short of where a ball bounces)
-      // (REBUILD 2026-12-09: the arch's overhead bar and its rivets are gone, as drawn (the drawing has the frames' targets on
-      // the open wall); the two end plates stay: they are the physics')
-      for (const ly of [304, 420]) { const y0 = F4(ly), P = [[560, y0 - 5], [538, y0 - 5]]; for (let k = 1; k < 12; k++) { const t = -Math.PI / 2 - k / 12 * Math.PI; P.push([538 + 5 * Math.cos(t), y0 + 5 * Math.sin(t)]); } P.push([538, y0 + 5], [560, y0 + 5]);
-        const g = new GB(); filletPrism(g, P, 0, 30, 2.2); lput(RF, g.geo()); }
-      for (const ly of [304, 420]) castShadow((c) => c.fillRect(538, F4(ly - 5), 22, 10), 30, 0.45, null, F4(ly));
-      inv('guide', 554, F4(362), 'ring frame arch');
     }
     // ======== THE HATCHES: the engines' line comes up at the top of the left inlane, the drain line at the top of the right: a
     // dark well, a hazard ring, a chrome lip, the lid lying open flat on the floor beside it ========

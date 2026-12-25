@@ -2084,22 +2084,27 @@ const SIM = (function () {
   // (2026-12-01: three targets on the gantry's right wall, facing in: Spacewalk repair's tool is up on the gantry)
   // (plan 2: out; its three targets keep their ids, off the table)
   const BACKSTROKE = [0, 1, 2].map((k) => [-700, ROOMS[1].y0 + 100 + 30 * k, 0, 1, 8, 1, 0]);
-  const FLAGS = bank([[542, 600], [542, 630], [542, 660]], [0, 1], 13); FLAGS.forEach((t) => t.push(-1, 0));
-  wall([[560, 552], [536, 578]], { rad: 3, w: 4, kind: 'hood' });
-  // the engines' umbilical arms, a bank on each wall (a hood over each), and the throttle, a bank on the right wall. (A
+  // THE WALL BANKS, TURNED (the owner, 2026-12-23: "Flags that are parallel to the side wall can't be seen. They should be at an
+  // angle."): each target turned 40 degrees, its face down the table to the far flipper, the bank a saw against its wall (the fuel
+  // tanks' leak bank's way): every tooth's top slopes off the wall, so nothing rests on it or gets behind a target. SAWS: the
+  // outlines the 3D draws. xw the wall, xb each target's lower end, face the way out of the wall.
+  const SAWS = [], SAW_A = 40 * Math.PI / 180;
+  const sawBank = (room, key, xw, xb, face, ys) => { const h = 13, c = Math.cos(SAW_A), sn = Math.sin(SAW_A), T = ys.map((y) => [xb + face * h * sn, y, -face * sn, c, h, face * c, sn]);
+    const up = (t) => [t[0] - t[2] * h, t[1] - t[3] * h], lo = (t) => [t[0] + t[2] * h, t[1] + t[3] * h], k = Math.tan(31 * Math.PI / 180), P = [];
+    T.forEach((t, i) => { const U = up(t), a = i ? lo(T[i - 1]) : [xw, U[1] - Math.abs(U[0] - xw) * k]; wall([a, U], { fl: 0, draw: false, rad: 3, kind: 'saw' }); if (!i) P.push(a); P.push(U, lo(t)); });
+    const L = lo(T[T.length - 1]), B = [xw, L[1] + Math.abs(L[0] - xw) * k]; wall([L, B], { fl: 0, draw: false, rad: 3, kind: 'saw' }); P.push(B);
+    SAWS.push({ room, key, xw, face, P }); return T; };
+  const FLAGS = sawBank(2, 'flags', 560, 552, -1, [600, 630, 660]);
+  // the engines' umbilical arms, a bank on each wall, and the throttle, a bank on the right wall. (A
   // throttle laid across the floor stands free: a target knocked down leaves the way through, FREE_DROP. The sketch had it
   // across the centre panel, where it hid half the room from both flippers.)
   const E3 = (ly) => ROOMS[3].y0 + ly;
-  const UMB = EP.umb.map((U) => { const b = bank(U.ys.map((ly) => [U.x, E3(ly)]), [0, 1], 13); b.forEach((t) => t.push(U.face, 0)); return b; });
-  EP.umb.forEach((U) => { const y = E3(U.ys[0] - 46), xw = U.wallX != null ? U.wallX : U.face > 0 ? 40 : 560; wall([[xw, y], [xw + U.face * 24, y + 24]], { rad: 3, w: 4, kind: 'hood' }); });
-  // (pad-div: the throttle's hood shorter and steeper, 16 across and 22 down: its bank in off the wall, the hood's end came
-  // within 28 of gauge 4's drum, and a ball dropped between them went round and round (tools/floordrop.js: 44 of 600 balls))
-  if (EP.throttle.ys) { const U = EP.throttle, y = E3(U.ys[0] - 46), xw = U.wallX != null ? U.wallX : U.face > 0 ? 40 : 560, hx = U.wallX != null ? 16 : 24, hy = U.wallX != null ? 22 : 24; wall([[xw, y], [xw + U.face * hx, y + hy]], { rad: 3, w: 4, kind: 'hood' }); }
-  const TH = EP.throttle, THROTTLE = TH.ys ? bank(TH.ys.map((ly) => [TH.x, E3(ly)]), [0, 1], 13) : bank(TH.xs.map((x) => [x, E3(TH.y)]), [1, 0], 13);
-  THROTTLE.forEach((t) => (TH.ys ? t.push(TH.face, 0) : t.push(0, 1)));
+  const UMB = EP.umb.map((U, i) => sawBank(3, i ? 'umbR' : 'umbL', U.wallX != null ? U.wallX : 40, U.wallX != null ? U.wallX - 4 : 45, U.face, U.ys.map(E3)));
+  const TH = EP.throttle, THROTTLE = TH.ys ? sawBank(3, 'throttle', TH.wallX, TH.wallX - 4, TH.face, TH.ys.map(E3)) : bank(TH.xs.map((x) => [x, E3(TH.y)]), [1, 0], 13);
+  if (!TH.ys) THROTTLE.forEach((t) => t.push(0, 1));
   // the fuel tanks' ring frames: a bank on the right wall, facing in (2026-12-02)
   const F4 = (ly) => ROOMS[4].y0 + ly;
-  const FRAMES = bank(FP.frames.ys.map((ly) => [FP.frames.x, F4(ly)]), [0, 1], 13); FRAMES.forEach((t) => t.push(-1, 0));
+  const FRAMES = sawBank(4, 'frames', 560, 554, -1, FP.frames.ys.map(F4));
   // the capsule's radio switches: a bank of four set into the life support bay's face, 6 proud of it, facing the cabin
   // (2026-12-02); ids 24-27
   const BAYC = cat(CP.bay, 4);
@@ -3495,7 +3500,6 @@ const SIM = (function () {
     wall(TNK.face.concat(PS(FP.spillOut)), { fl: 0, draw: false, kind: 'face', rad: 2.5 });
     wall(PS(FP.spillIn), { fl: 0, draw: false, kind: 'chute', rad: 2.5 });
     gate(SPILLW.X[SPILLW.n - 1], SPILLW.Y[SPILLW.n - 1], SPILLW.t1, 16, 4, 0); GATES[GATES.length - 1].rail = SPILLW.id;
-    for (const ly of [304, 420]) { wall([P(560, ly), P(538, ly)], { fl: 0, draw: false, rad: 5, kind: 'frame' }); }
     // the leak targets' bodies (option B): each target stands on a wedge from the side wall, its roof falling 30 degrees from
     // the wall to the face's upper end and its underside 30 degrees back up to the wall. (Bare, a target's back sloped down to
     // the wall and held a ball in the corner: 18 of 1,248 drops, measured 2026-12-04.) TNK.leakBody: the 3D's outlines.
@@ -6433,7 +6437,7 @@ const SIM = (function () {
     DRILLS_H, GATE_H, BEACONS, hallOpen, drillsDoneH, GLF,
     ROCKET_TOP, ROCKET_DRAIN, RAMP_E, RAMP_T, RAMP_O, RAMPS_R, GATES_R, RCHECKS, R_DRILLS, rocketOpen, drillsDoneR, weight, nextStage, holdBall, heldAt, skipTo, canAbandon, abandon,
     misPassed, wayEarned, HALL, SIMR, GP, GYM, TRACK, WATCH, VAULT_ID, BAYF, ROPE, CHAN, JPH: !!(TANK && CHAN && HP.hatch), JHP, GUP, LADDER, LOCKER, ROPE_K, LAP_K, MEDBALLS, VAULT_IDS, VAULTB, TP, HP, HOIST, FEED, AIRLIFT, DIVE, PIPES, TUBES, TANK, LOOP, GANTRY, SUITB, chuteOff, wingFell, E6, POOL_EDGE, MISSIONS, EXAM, RANKS, RANK_PER, misPassed, wayEarned, misStep, misNeed, misClock, misPanel, CHOOSE, SIX, wayOpen, SIMFLY, picks, examReady,
-    EP, KIT, MULTS, LVL_PTS, SKILL_GAUGE, VALVES, PUMPS, UMB, THROTTLE, FREE_DROP, GAUGES, VENTS_E, RAMP_F, POSTS, pumpOn, stripLit, ventLit, ventTurn,
+    SAWS, EP, KIT, MULTS, LVL_PTS, SKILL_GAUGE, VALVES, PUMPS, UMB, THROTTLE, FREE_DROP, GAUGES, VENTS_E, RAMP_F, POSTS, pumpOn, stripLit, ventLit, ventTurn,
     ENG, RAMP_E2, CHUTE_E, STACK_HOLE, loxUp, STACK_UP, PIT_PIPE, HATCH_E, PIT_E,
     FP, TNK, CHUTE_ID, FEED_DOWN, PUMP, SPILLW, DRAINL, VALVE, BOLTS, VENT4, BOTTLES, FRAMES, boltLit, TGAUGES, LEAKS,
     STATION, ST7, ST7W, ST7DB, ST7FB, VALVES7, LATCH7, GANGWAY, PUMP7, PORT7, RIDE7, S7K, ORBL_: ORBL, swapBall, crewBall, st7Six, ballsIn,
