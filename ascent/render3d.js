@@ -62,8 +62,8 @@ import {
 // (2026-12-11) and the pool / hall join: the escape chute's red channel on up into the hall, locked at the chute's top
 // (2026-12-11) and the pad / tanks join: the dome hatch's red chute up the fuel tank's dome, locked at its foot
 // (2026-12-11) and the tanks / capsule join: the feed line's red channel up the riser's top from the diverter, locked at its mouth
-import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule, buildCapsuleStation } from './junctions.js?v=51';
-import { buildTank } from './tank.js?v=4';
+import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule, buildCapsuleStation } from './junctions.js?v=54';
+import { buildTank } from './tank.js?v=6';
 const ACES = 4, HALF_FLOAT = 1016, LINEAR = 1006, NEAREST = 1003;
 
 const ART = { gym: './art/gym.jpg', pool: './art/pool.jpg', sim: './art/sim.jpg', pad: './art/pad.jpg', tanks: './art/tanks.jpg', capsule: './art/capsule.jpg', station: './art/station.jpg' };

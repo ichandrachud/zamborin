@@ -2,7 +2,7 @@
 // into it, the suit-up deck, the station mock-up, the trainees' helmets, the hoses, the dive lights, the crane, the suits, the control room,
 // the air bottles, the lanes, the lamps and the floor's arrows. Every place in it is the physics' own (play.js, TP); what the missions want,
 // what was hit and where the crane is come from the game each frame (update). render3d.js builds it once the joins stand.
-import { KIT } from './junctions.js?v=51';
+import { KIT } from './junctions.js?v=54';
 const { T: T0, WX, WZ, D2R, col, mats, slab, lathe, closedCurve, openCurve, tubeGeo } = KIT;
 // stand-ins for the shapes the game's trimmed three.js leaves out
 class Shape2 { constructor(p) { this.p = (p || []).map((v) => [v.x, v.y]); this.holes = []; } moveTo(x, y) { this.p.push([x, y]); } lineTo(x, y) { this.p.push([x, y]); }

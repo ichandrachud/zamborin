@@ -6914,13 +6914,15 @@ function wrap(text, width, font) {
 const NOTE_COL = { big: C.white, warn: C.accentText, o2: C.green, score: C.ink92 };
 function drawNote(nt) {
   ctx.font = '600 16px Inter, sans-serif';
-  // (the low camera: over the table's far end, between the scores and the mission, on as many lines as it needs)
+  // (the low camera: beside the table on the right, under the mission, the owner's mark 12-25; never over the table)
   if (LOW) {
-    const ls = wrapWords(nt.text, Math.max(150, lowEdge(70, 1) - lowEdge(70, -1) - 32)), bw = Math.max(...ls.map((q) => ctx.measureText(q).width)) + 32, bh = ls.length * 22 + 12, mx = view.x + view.w / 2, y0 = view.y + 7;
-    ctx.fillStyle = 'rgba(19,31,54,0.92)'; UI.roundRectPath(ctx, mx - bw / 2, y0, bw, bh, 17); ctx.fill();
-    ctx.fillStyle = NOTE_COL[nt.kind] || C.ink92; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ls.forEach((q, k) => ctx.fillText(q, mx, y0 + 18 + k * 22)); ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-    noteUsed = { lines: ls.length, left: mx - bw / 2 - lowEdge(70, -1), right: lowEdge(70, 1) - mx - bw / 2 }; return;
+    const y0 = Math.max(236, lowBottom + 26), M = 28, wide = (n) => LW - M - lowEdge(y0 + n * 22 + 14, 1) - 28; let ls = [], n = 1;
+    for (; n < 9; n++) { ls = wrapWords(nt.text, wide(n)); if (ls.length <= n) break; }
+    const bw = Math.max(...ls.map((q) => ctx.measureText(q).width)) + 28, bh = ls.length * 22 + 14, x0 = LW - M + 8 - bw;
+    ctx.fillStyle = 'rgba(19,31,54,0.92)'; UI.roundRectPath(ctx, x0, y0, bw, bh, 17); ctx.fill();
+    ctx.fillStyle = NOTE_COL[nt.kind] || C.ink92; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    ls.forEach((q, k) => ctx.fillText(q, LW - M - 6, y0 + 19 + k * 22)); ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    noteUsed = { lines: ls.length, gap: x0 - lowEdge(y0 + bh, 1), bottom: y0 + bh }; return;
   }
   const tw = Math.min(view.w - 24, ctx.measureText(nt.text).width + 32), cx = view.x + view.w / 2, cy = view.y + 24;
   ctx.fillStyle = 'rgba(19,31,54,0.92)'; UI.roundRectPath(ctx, cx - tw / 2, cy - 17, tw, 34, 17); ctx.fill();
@@ -7194,10 +7196,11 @@ function drawLow(w, sf) {
   ly += 32; const F16 = '600 16px Inter, sans-serif'; ctx.font = F16; const fw = room(ly + 26, 1);
   const f = s.forms.map((q) => wrapWords(q.replace(/(\d+) of (\d+)/g, '$1\u00a0of\u00a0$2'), fw)).find((l) => l.length <= 2 && l.every((q) => ctx.measureText(q).width <= fw)) || [s.forms[s.forms.length - 1]];
   f.forEach((q, k) => { if (k) ly += 22; rim(q, LW - M, ly, F16, C.white, 'right'); });
+  lowBottom = ly; if (abandonOn(w)) lowBottom = ly + 40 + UI.PILL.h / 2;
   if (abandonOn(w)) { const pw = UI.pillWidth(ctx, ABANDON), cx = LW - M - pw / 2, cy = ly + 40; ctx.fillStyle = 'rgba(19,31,54,0.92)'; UI.roundRectPath(ctx, cx - pw / 2, cy - UI.PILL.h / 2, pw, UI.PILL.h, UI.PILL.h / 2); ctx.fill(); pills.push(Object.assign({ id: 'abandon' }, UI.drawPill(ctx, ABANDON, cx, cy, { w: pw }))); }
   ctx.font = font; lowUsed = { rows: used, lines: lines.map(([t, yy]) => [t, Math.round(room(yy + 4, 1) - ctx.measureText(t).width)]), form: f };
 }
-let lowUsed = null, noteUsed = null;
+let lowUsed = null, noteUsed = null, lowBottom = 0;
 function drawPanel(w) {
   const P = panel; if (!P) return;
   // the painting, cover-fitted to the column; on a change of room the new one fades in over the old (0.6 s; at once
@@ -8175,7 +8178,7 @@ function scene(name, opt) {
   return true;
 }
 if (HARNESS) {
-  root.__ascent = { SIM, get world() { return world; }, rulesFit, cardFit, panelFit, mapFit, pickStage, furthestStage, get card() { return card; }, closeCard, pressPill, restart, scene, get lowUsed() { return lowUsed; }, get noteUsed() { return noteUsed; }, lowFit(beats) { return beats.map((b) => { drawLow(world, { beat: b, forms: [''] }); return [b, lowUsed.lines.length, Math.min(...lowUsed.lines.map((l) => l[1]))]; }); },
+  root.__ascent = { SIM, get world() { return world; }, rulesFit, cardFit, panelFit, mapFit, pickStage, furthestStage, get card() { return card; }, closeCard, pressPill, restart, scene, get lowUsed() { return lowUsed; }, get noteUsed() { return noteUsed; }, noteFit(L) { return L.map((t) => { drawNote({ text: t, kind: 'big' }); return [t, noteUsed.lines, Math.round(noteUsed.gap), noteUsed.bottom]; }); }, lowFit(beats) { return beats.map((b) => { drawLow(world, { beat: b, forms: [''] }); return [b, lowUsed.lines.length, Math.min(...lowUsed.lines.map((l) => l[1]))]; }); },
     best: { get: readBest, was: () => Object.assign({}, bestWas), set(q) { try { if (q) localStorage.setItem(BEST_KEY, JSON.stringify(q)); else localStorage.removeItem(BEST_KEY); } catch (_) {} best = readBest(); bestWas = Object.assign({}, best); } },
     ranks: { get: ranksEarned, set(a) { try { localStorage.setItem(RANKS_KEY, JSON.stringify(a || [])); } catch (_) {} } },
     view: () => Object.assign({}, view, { cam: Object.assign({}, cam), LW, LH, MODE, renderer: r3d ? '3d' : 'flat', foot: phoneFoot(), safeBottom }), get r3d() { return r3d; },
