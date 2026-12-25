@@ -6487,9 +6487,12 @@ const gameWrap = canvas.parentElement;
 canvas.style.touchAction = 'none';
 // THE LOW CAMERA, A TRIAL (the owner's wireframe, 2026-12-25; desktop only, off unless the link asks): ?low=1 the table as drawn, in
 // a wide frame (16:9), its near end 97% of the frame's width and 3.6 times its far end; ?low=2 the same idea in the house frame
-// (760 x 600). The scores stand down the left and the mission down the right, in the spaces beside the narrowing table.
+// (760 x 600); ?low=3 the middle ground (the owner, the same day: low is grand, but the whole room must be seen at a glance): the house
+// frame, 40 degrees (?low=4: 46), and the view holds still on the whole room while the ball is in it. The scores stand down the left and the mission down the right, in the spaces beside the narrowing table.
 const LOW = (() => { if (MODE === 'mobile') return null; const q = new URLSearchParams(location.search), n = +q.get('low');
-  const L = n === 1 ? { w: 1067, h: 600, tilt: 62, fov: 65 } : n === 2 ? { w: 760, h: 600, tilt: 54, fov: 54 } : null;
+  const L = n === 1 ? { w: 1067, h: 600, tilt: 62, fov: 65 } : n === 2 ? { w: 760, h: 600, tilt: 54, fov: 54 }
+    : n === 3 ? { w: 760, h: 600, tilt: 40, fov: 40, hold: true }
+    : n === 4 ? { w: 760, h: 600, tilt: 46, fov: 46, hold: true } : null;
   if (L) { L.tilt = +q.get('lowtilt') || L.tilt; L.fov = +q.get('lowfov') || L.fov; } return L; })();
 // (its light: seen this low the lamp's straight reflection off flat parts blinds the left of the table, so it is turned down)
 if (LOW && root.WebGL2RenderingContext) { const P = root.WebGL2RenderingContext.prototype, o = P.shaderSource;
@@ -7979,7 +7982,7 @@ function stepCamera(dt) {
     // climbs into the top sixth of the view, looking a little ahead of it.
     const base = restCy(w.room, span);
     const lead = Math.max(-160, Math.min(0, w.vy * 0.12)), by = w.y + lead;
-    target = Math.min(base, by + span / 2 - span * 0.16);
+    target = LOW && LOW.hold ? base : Math.min(base, by + span / 2 - span * 0.16);
   }
   target = camClamp(target, span, upX ? camClamp.top(span) - upX : null);
   // a relaunch is a cut, and so is a new machine
