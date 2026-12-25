@@ -6495,6 +6495,7 @@ const LOW = (() => { if (MODE === 'mobile') return null; const q = new URLSearch
     : n === 4 ? { w: 760, h: 600, tilt: 46, fov: 46, hold: true } : null;
   if (L) { L.tilt = +q.get('lowtilt') || L.tilt; L.fov = +q.get('lowfov') || L.fov; } return L; })();
 // (its light: seen this low the lamp's straight reflection off flat parts blinds the left of the table, so it is turned down)
+SIM.LOWVIEW = !!LOW;
 if (LOW && root.WebGL2RenderingContext) { const P = root.WebGL2RenderingContext.prototype, o = P.shaderSource;
   P.shaderSource = function (sh, src) { return o.call(this, sh, src.replace('irradiance * specularBRDF *', '0.05 * irradiance * specularBRDF *').replace('ccIrradiance * BRDF_GGX_Clearcoat(', '0.05 * ccIrradiance * BRDF_GGX_Clearcoat(')); }; }
 function setCanvasVars() {
@@ -6706,7 +6707,7 @@ const PHONE_FIT = 620, PHONE_FOOT = 1012, PHONE_FOOT_GAP = 8;
 // (harness only: ?gapp= and ?gapd= try other gaps)
 const PHONE_GAP = (CAM_Q && CAM_Q.get('gapp') != null && +CAM_Q.get('gapp')) || 120, DESK_GAP = (CAM_Q && CAM_Q.get('gapd') != null && +CAM_Q.get('gapd')) || 130;
 let view = { x: 0, y: 0, w: 0, h: 0 }, pills = [], plungerBtn = null, panel = null, panelUsed = null;
-let cam = { cy: 2560, span: SPAN_DESKTOP, cx: 300, tilt: CAM_TILT, fov: CAM_FOV, cut: !!LOW }, camReady = false;
+let cam = { cy: 2560, span: SPAN_DESKTOP, cx: 300, tilt: CAM_TILT, fov: CAM_FOV, cut: !!LOW && !LOW.hold }, camReady = false;
 // WHAT A PHONE REALLY SHOWS (2026-12-07). The page is innerWidth x innerHeight, but its foot can be covered: the home bar
 // (env(safe-area-inset-bottom), read through a probe element, since the page asks for viewport-fit=cover), or a toolbar
 // laid over the page (the visual viewport ending above the layout viewport). In iOS 27.2's Safari (the simulator, an
@@ -6753,13 +6754,13 @@ function phoneSpan() {
 const floorOff = (room) => (room === 0 ? GYM_FOOT - SIM.ROOMS[0].y0 : 1030);
 function spanFor(room) {
   if (MODE === 'mobile') return phoneSpan();
-  return Math.max(room === 0 ? SPAN_GYM : SPAN_DESKTOP, floorOff(room) + DESK_GAP) * CAM_K;
+  return Math.max(room === 0 ? SPAN_GYM : SPAN_DESKTOP, floorOff(room) + DESK_GAP + (LOW && LOW.hold && room === 0 ? 40 : 0)) * CAM_K;
 }
 function layout() {
   const vx = SIDE_PAD() + (MODE === 'mobile' ? 0 : TABLE_INSET), vy = topBand();
   const vw = MODE === 'mobile' ? Math.max(60, LW - SIDE_PAD() * 2) : Math.max(60, LW - SIDE_PAD() * 2 - PANEL_W - PANEL_GAP - TABLE_INSET);
   const vh = Math.max(60, LH - topBand() - botPad());
-  view = LOW ? { x: 0, y: 10, w: LW, h: LH - 10 } : { x: vx, y: vy, w: vw, h: vh };
+  view = LOW ? { x: LOW.hold ? -20 : 0, y: 10, w: LW, h: LH - 10 } : { x: vx, y: vy, w: vw, h: vh };
   // (the backbox is the whole column right of the table since 2026-11-30, the owner: the picture behind the scores
   // should "fill up" the margins round it. Its picture runs from the frame's top to its foot and to its right edge;
   // its title and displays start under the band's height, as before)
@@ -6913,6 +6914,14 @@ function wrap(text, width, font) {
 const NOTE_COL = { big: C.white, warn: C.accentText, o2: C.green, score: C.ink92 };
 function drawNote(nt) {
   ctx.font = '600 16px Inter, sans-serif';
+  // (the low camera: over the table's far end, between the scores and the mission, on as many lines as it needs)
+  if (LOW) {
+    const ls = wrapWords(nt.text, Math.max(150, lowEdge(70, 1) - lowEdge(70, -1) - 32)), bw = Math.max(...ls.map((q) => ctx.measureText(q).width)) + 32, bh = ls.length * 22 + 12, mx = view.x + view.w / 2, y0 = view.y + 7;
+    ctx.fillStyle = 'rgba(19,31,54,0.92)'; UI.roundRectPath(ctx, mx - bw / 2, y0, bw, bh, 17); ctx.fill();
+    ctx.fillStyle = NOTE_COL[nt.kind] || C.ink92; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ls.forEach((q, k) => ctx.fillText(q, mx, y0 + 18 + k * 22)); ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    noteUsed = { lines: ls.length, left: mx - bw / 2 - lowEdge(70, -1), right: lowEdge(70, 1) - mx - bw / 2 }; return;
+  }
   const tw = Math.min(view.w - 24, ctx.measureText(nt.text).width + 32), cx = view.x + view.w / 2, cy = view.y + 24;
   ctx.fillStyle = 'rgba(19,31,54,0.92)'; UI.roundRectPath(ctx, cx - tw / 2, cy - 17, tw, 34, 17); ctx.fill();
   ctx.fillStyle = NOTE_COL[nt.kind] || C.ink92; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -7156,8 +7165,8 @@ function lowEdge(y, sd) {
   const x = sd < 0 ? -22 : 622, a = W2S(x, cam.cy - 300, 44), b = W2S(x, cam.cy + 300, 44);
   return a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);
 }
-function drawLow(w) {
-  const M = 28, GAP = 18, O = o2Read(w), room = (y, sd) => (sd < 0 ? lowEdge(y, sd) - M : LW - M - lowEdge(y, sd)) - GAP;
+function drawLow(w, sf) {
+  const M = 28, GAP = 18, O = o2Read(w), room = (y, sd) => (sd < 0 ? lowEdge(y, sd) - M : LW - M - lowEdge(y, sd) + (LOW.hold ? 6 : 0)) - GAP;
   const rim = (t, x, y, font, col, al) => { ctx.save(); ctx.font = font; ctx.textAlign = al; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round';
     ctx.shadowColor = 'rgba(0,0,0,0.95)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 1; ctx.lineWidth = 7; ctx.strokeStyle = C.scrim + '0.92)'; ctx.strokeText(t, x, y); ctx.strokeText(t, x, y);
     ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; ctx.fillStyle = col; ctx.fillText(t, x, y); ctx.restore(); };
@@ -7177,15 +7186,18 @@ function drawLow(w) {
     const box = UI.drawRound(ctx, cx, y); UI.drawIcon(ctx, id, cx, y, { on: id === 'sound' ? soundOn : card === 'map' }); pills.push(Object.assign({ id }, box)); y += UI.PILL.iconW + UI.PILL.gap;
   }
   // the mission, right-aligned down the table's slope: each line as long as its own height allows
-  const s = storyForms(w), font = '16px ' + PIXEL, words = String(s.beat).toUpperCase().split(' '); let ly = 42, line = ''; ctx.font = font; const lines = [];
+  const s = sf || storyForms(w), font = '16px ' + PIXEL, words = String(s.beat).toUpperCase().split(' '); let ly = 42, line = ''; ctx.font = font; const lines = [];
   for (const wd of words) { const t = line ? line + ' ' + wd : wd; ctx.font = font; if (!line || ctx.measureText(t).width <= Math.min(330, room(ly + 4, 1))) line = t; else { lines.push([line, ly]); ly += 28; line = wd; } }
   if (line) lines.push([line, ly]);
   for (const [t, yy] of lines) rim(t, LW - M, yy, font, BOX.ink, 'right');
-  ly += 32; ctx.font = '600 16px Inter, sans-serif'; const f = s.forms.find((q) => ctx.measureText(q).width <= room(ly + 4, 1)) || s.forms[s.forms.length - 1]; if (f) rim(f, LW - M, ly, '600 16px Inter, sans-serif', C.white, 'right');
+  // (where you are, or how to launch: the longest form, on two lines if need be)
+  ly += 32; const F16 = '600 16px Inter, sans-serif'; ctx.font = F16; const fw = room(ly + 26, 1);
+  const f = s.forms.map((q) => wrapWords(q.replace(/(\d+) of (\d+)/g, '$1\u00a0of\u00a0$2'), fw)).find((l) => l.length <= 2 && l.every((q) => ctx.measureText(q).width <= fw)) || [s.forms[s.forms.length - 1]];
+  f.forEach((q, k) => { if (k) ly += 22; rim(q, LW - M, ly, F16, C.white, 'right'); });
   if (abandonOn(w)) { const pw = UI.pillWidth(ctx, ABANDON), cx = LW - M - pw / 2, cy = ly + 40; ctx.fillStyle = 'rgba(19,31,54,0.92)'; UI.roundRectPath(ctx, cx - pw / 2, cy - UI.PILL.h / 2, pw, UI.PILL.h, UI.PILL.h / 2); ctx.fill(); pills.push(Object.assign({ id: 'abandon' }, UI.drawPill(ctx, ABANDON, cx, cy, { w: pw }))); }
   ctx.font = font; lowUsed = { rows: used, lines: lines.map(([t, yy]) => [t, Math.round(room(yy + 4, 1) - ctx.measureText(t).width)]), form: f };
 }
-let lowUsed = null;
+let lowUsed = null, noteUsed = null;
 function drawPanel(w) {
   const P = panel; if (!P) return;
   // the painting, cover-fitted to the column; on a change of room the new one fades in over the old (0.6 s; at once
@@ -8163,7 +8175,7 @@ function scene(name, opt) {
   return true;
 }
 if (HARNESS) {
-  root.__ascent = { SIM, get world() { return world; }, rulesFit, cardFit, panelFit, mapFit, pickStage, furthestStage, get card() { return card; }, closeCard, pressPill, restart, scene, get lowUsed() { return lowUsed; },
+  root.__ascent = { SIM, get world() { return world; }, rulesFit, cardFit, panelFit, mapFit, pickStage, furthestStage, get card() { return card; }, closeCard, pressPill, restart, scene, get lowUsed() { return lowUsed; }, get noteUsed() { return noteUsed; }, lowFit(beats) { return beats.map((b) => { drawLow(world, { beat: b, forms: [''] }); return [b, lowUsed.lines.length, Math.min(...lowUsed.lines.map((l) => l[1]))]; }); },
     best: { get: readBest, was: () => Object.assign({}, bestWas), set(q) { try { if (q) localStorage.setItem(BEST_KEY, JSON.stringify(q)); else localStorage.removeItem(BEST_KEY); } catch (_) {} best = readBest(); bestWas = Object.assign({}, best); } },
     ranks: { get: ranksEarned, set(a) { try { localStorage.setItem(RANKS_KEY, JSON.stringify(a || [])); } catch (_) {} } },
     view: () => Object.assign({}, view, { cam: Object.assign({}, cam), LW, LH, MODE, renderer: r3d ? '3d' : 'flat', foot: phoneFoot(), safeBottom }), get r3d() { return r3d; },
