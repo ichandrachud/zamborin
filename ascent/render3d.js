@@ -63,7 +63,7 @@ import {
 // (2026-12-11) and the pad / tanks join: the dome hatch's red chute up the fuel tank's dome, locked at its foot
 // (2026-12-11) and the tanks / capsule join: the feed line's red channel up the riser's top from the diverter, locked at its mouth
 import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule, buildCapsuleStation } from './junctions.js?v=51';
-import { buildTank } from './tank.js?v=2';
+import { buildTank } from './tank.js?v=3';
 const ACES = 4, HALF_FLOAT = 1016, LINEAR = 1006, NEAREST = 1003;
 
 const ART = { gym: './art/gym.jpg', pool: './art/pool.jpg', sim: './art/sim.jpg', pad: './art/pad.jpg', tanks: './art/tanks.jpg', capsule: './art/capsule.jpg', station: './art/station.jpg' };
@@ -10183,7 +10183,7 @@ function* createGen(o, CS) {
   // no trails of chevrons across the open floor. A shot is ONE small arrow lamp just in front of its mouth (where the trail's
   // lamp nearest the target stood), and the target itself glowing and pulsing (`tg`, its place: TGLOW, in makeINS). The way
   // up keeps only its lead arrow, the one that names it. ?cue=0: the old trails.
-  const CUE1 = QV('cue', 1) !== 0, CUE_LEN = 26, CUE_W = 18;
+  const CUE1 = QV('cue', 1) !== 0, CUE_K = 0.9, CUE_LEN = 26 * CUE_K, CUE_W = 18 * CUE_K;      // (the owner, 2026-12-25: every arrow 10% smaller, about its own middle; the tank's in tank.js)
   // THE CUE ARROWS LIT DEEP (2026-12-10, the review of fix-notes; the owner's image2: the fuel tanks' lit arrow vanished into the
   // water, its dark print at rest read better than it did lit). Measured on the painted pixel (fixes/contrast: a phone, every cue
   // arrow held lit and held dark, its inside against a ring 5 to 12 px round it): a lit arrow is light, and on a floor lighter
@@ -10239,7 +10239,8 @@ function* createGen(o, CS) {
   // tank's own (arrow3) for any room. Dark glass in a dark seat of its shape at rest; lit, white, a soft glow round it. Its tip
   // and heading (degrees) in room x and world y; h its floor's height. set(v): 0.35 dark, 1 lit
   // (VP28: the floor's own arrow here too, as the tank's deck arrows are: 26 by 18, no seat, no glow; off, a shade of the deck)
-  const arrowLamp3 = (x, y, hd, h, off, k = 1, on = '#FFFFFF') => {
+  const arrowLamp3 = (x, y, hd, h, off, k0 = 1, on = '#FFFFFF') => {
+    const k = k0 * CUE_K;
     const a = hd * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), L = 13 * k, W = 9 * k, hdL = 11.2 * k, r = 2.5 * k, P = [[L, 0], [L - hdL, -W], [-L, -W], [-L + 4.7 * k, 0], [-L, W], [L - hdL, W]], poly = [], n = P.length;
     for (let i = 0; i < n; i++) { const p = P[i], q0 = P[(i + n - 1) % n], q1 = P[(i + 1) % n], cut = (q) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]), u = Math.min(r, d / 2) / d; return [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u]; }, A = cut(q0), B = cut(q1);
       for (let k = 0; k <= 5; k++) { const u = k / 5, v = 1 - u; poly.push([v * v * A[0] + 2 * u * v * p[0] + u * u * B[0], v * v * A[1] + 2 * u * v * p[1] + u * u * B[1]]); } }
@@ -10251,7 +10252,7 @@ function* createGen(o, CS) {
   // arrow stands where they put it, by its middle, room x, y and the way it points in degrees, read off the picture through the
   // game's own camera (a deck's at its deck's height). atMark moves a built arrow there; deckMark builds a deck's
   const atMark = (R, room, x, ly, deg) => { const o = R && (Array.isArray(R) ? R[0] : R); if (CUE1 && o) Object.assign(o, { x, y: SIM.ROOMS[room].y0 + ly, ang: deg * Math.PI / 180, len: CUE_LEN, w: CUE_W }); return R; };
-  const deckMark = (room, x, ly, deg, h, off, k, on) => { const a = deg * Math.PI / 180, z = 13 * (k || 1); return arrowLamp3(x + Math.cos(a) * z, SIM.ROOMS[room].y0 + ly + Math.sin(a) * z, deg, h + 0.3, off, k, on); };
+  const deckMark = (room, x, ly, deg, h, off, k, on) => { const a = deg * Math.PI / 180, z = 13 * CUE_K * (k || 1); return arrowLamp3(x + Math.cos(a) * z, SIM.ROOMS[room].y0 + ly + Math.sin(a) * z, deg, h + 0.3, off, k, on); };
   const deckOn = (o, v) => { o.want = v ? 1 : 0; o.set(v ? cueBlink() : 0); };
   // (VP26 2026-12-21, the owner: the small arrows, every target, lit on its turn, white and blinking ("the text on the game is
   // not readable even on a 29" screen"). Every next-shot arrow (an arrow whose key ends 'shot') is a white insert: dark glass at
