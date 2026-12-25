@@ -1749,41 +1749,28 @@ export function buildCapsuleStation(scene, SIM, HOLD) {
   const put = (geo, mat, x, ly, h, ry) => { const m = new T.Mesh(geo, mat); m.position.set(WX(x), h, WZ(y0 + ly)); if (ry) m.rotation.y = ry; m.castShadow = true; G.add(m); return m; };
   if (!(HB && HB.lanes)) put(new T.BoxGeometry(44, 2, 18), cob, 528, 996, 6, 0.25); if (!(HB && HB.lanes)) { put(new T.BoxGeometry(46, 1.2, 1.6), white, 528, 996, 7.2, 0.25); put(new T.CylinderGeometry(1.6, 1.6, 6, 8), steel, 528, 996, 3); }      // (r5: the deck curves up here; the wing would be inside it)
   if (!HB) for (const [x, ly] of [[250, 1004], [350, 1004], [420, 1020], [480, 1012]]) put(new T.CylinderGeometry(3.2, 3.2, 2.4, 6), steel, x, ly, 1.2);
-  // THE BORDER (the owner, 12-25: "all rooms have organic transitions except when going from capsule to headquarters"): the
-  // capsule's ribbed hull runs on up over the station's corners in tongues of uneven length, the deck's own orange roll along
-  // its edge, and things of both rooms stand on it. Drawing only. Clear of the ball: the station's drain (x 240-350, played
-  // 260 times) and the gate's lane (x 46-94) are left open
+  // THE BORDER'S THINGS (the owner, 12-25: the join organic as the others are). The edge itself is the hull's own, drawn with the
+  // hull (render3d CAPB.tong): here, standing on it in two groups, big enough to read, things of both rooms.
+  // Drawing only; the drain (x 240-350) and the gate's lane (x 46-94) are left clear
   if (HB && HB.lanes) {
-    const HT = 80, DK = HT + 0.7, Y = (P) => P.map(([x, ly]) => [x, y0 + 1000 + ly]);
-    const ribs = canvas(64, 64, (g, w, h) => { g.fillStyle = '#1C2838'; g.fillRect(0, 0, w, h); for (let k = 0; k < 8; k++) { const x = k * w / 8; g.fillStyle = 'rgba(6,10,20,0.6)'; g.fillRect(x, 0, 2.4, h); g.fillStyle = 'rgba(160,190,225,0.2)'; g.fillRect(x + 2.4, 0, 1.4, h); } }, true); ribs.repeat.set(1 / 34, 1 / 34);
-    const top = P('#FFFFFF', { map: ribs, roughness: 0.55, metalness: 0.1, clearcoat: 0.2 }), side = P('#1C2838', { roughness: 0.6, metalness: 0.1, clearcoat: 0.1 }), orange = P('#F07A2A', { roughness: 0.42, clearcoat: 0.4, metalness: 0.02 });
-    const T1 = [[100, 22], [100, -8], [106, -26], [124, -40], [146, -38], [164, -24], [180, -13], [196, -14], [210, -22], [226, -22], [236, -10], [240, 8], [232, 25], [204, 21], [178, 27], [152, 21], [124, 27]];
-    const T2 = [[353, 6], [355, -8], [366, -18], [382, -19], [398, -10], [414, -9], [432, -22], [452, -38], [476, -44], [498, -36], [512, -20], [526, -13], [542, -19], [560, -22], [560, 24], [532, 21], [506, 27], [478, 21], [450, 27], [420, 21], [390, 27], [364, 24]];
-    for (const Q of [T1, T2]) { const out = closedCurve(Y(Q), 200); slab(out, 34, DK, 0.5, [top, side], G);
-      const lip = out.filter(([, y]) => y < y0 + 1000 + 3); let cutI = 0, gap = 0; for (let i = 0; i < lip.length; i++) { const a = lip[(i + lip.length - 1) % lip.length], b = lip[i], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (d > gap) { gap = d; cutI = i; } }
-      const L = lip.slice(cutI).concat(lip.slice(0, cutI)); { const t = rod(L.map(([x, y]) => [x, y, DK + 0.6]), 4, orange, G, 16), q = t.geometry.index.array; for (let k = 0; k < q.length; k += 3) { const v = q[k + 1]; q[k + 1] = q[k + 2]; q[k + 2] = v; } }      // (the tube's faces turned outward)
-      for (const e of [L[0], L[L.length - 1]]) { const m = new T.Mesh(new T.SphereGeometry(4, 16, 12), orange); m.position.set(WX(e[0]), DK + 0.6, WZ(e[1])); G.add(m); } }
-    const at = (x, ly, ry) => { const g = new T.Group(); g.position.set(WX(x), DK, WZ(y0 + 1000 + ly)); g.rotation.y = ry || 0; G.add(g); return g; };
+    const DK = 80, at = (x, ly, ry, k) => { const g = new T.Group(); g.position.set(WX(x), DK, WZ(y0 + 1000 + ly)); g.rotation.y = ry || 0; g.scale.setScalar(k || 1); G.add(g); return g; };
     const add = (g, geo, mat, x, h, z, o) => { const m = new T.Mesh(geo, mat); m.position.set(x || 0, h || 0, z || 0); if (o) m.rotation.set(o[0] || 0, o[1] || 0, o[2] || 0); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
-    const turn = (prof, n) => new T.LatheGeometry(prof.map(([r, h]) => new T.Vector2(r, h)), n || 32), red = P('#D3352A', { clearcoat: 0.9 }), green = P('#2EA35E', { roughness: 0.3, clearcoat: 0.9 }), gold = P('#E2A535', { metalness: 0.75, roughness: 0.28 }), dark = P('#16305C'), teal = P('#1FA39C');
-    // the capsule's tool case: red, a cream band, chrome catches and handle, its corners round
-    { const cx = 130, cy = y0 + 1000 - 18, a = -0.22, c = Math.cos(a), n = Math.sin(a), out = []; for (const [sx, sy, t0] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]) for (let k = 0; k <= 7; k++) { const t = (t0 + k / 7) * Math.PI / 2, u = sx * 14 + 5 * Math.cos(t), v = sy * 5 + 5 * Math.sin(t); out.push([cx + u * c - v * n, cy + u * n + v * c]); }
-      slab(out, DK, DK + 11, 1.6, [red, red], G); slab(out, DK + 11, DK + 13, 0.4, [white, white], G); slab(out, DK + 13, DK + 19, 1.8, [red, red], G);
-      const g = at(130, -18, 0.22); add(g, new T.TorusGeometry(6.5, 1.6, 10, 24, Math.PI), steel, 0, 18.4, 0); for (const u of [-9, 9]) add(g, new T.BoxGeometry(4, 6, 1.6), steel, u, 11.5, 10.4); }
-    // the station's beacon: a white drum, a gold collar, a cyan dome alight
-    { const g = at(214, -8); add(g, turn([[0, 0], [12, 0], [12, 2], [10, 4], [9.4, 12], [0, 12]]), white); add(g, turn([[9.4, 12], [11, 13], [11, 15], [9, 16]]), gold);
-      add(g, new T.SphereGeometry(8.6, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), new T.MeshStandardMaterial({ color: col('#4FD8F0'), emissive: col('#25B7E0'), emissiveIntensity: 0.7, roughness: 0.15, envMap: M.env }), 0, 15.5); }
-    // the capsule's two suit bottles, green and white, strapped in a navy cradle
-    { const g = at(381, -6, -0.15); for (const [u, m] of [[-7.4, green], [7.4, white]]) { add(g, turn([[0, 0], [6, 0], [6.6, 2], [6.6, 19], [4.6, 23.5], [2.2, 25], [2.2, 27], [0, 27]]), m, u, 1); add(g, turn([[0, 0], [3.2, 0], [3.2, 2.6], [0, 3.4]], 16), steel, u, 28); }
-      add(g, new T.BoxGeometry(32, 5, 15.5), dark, 0, 3.4); add(g, new T.BoxGeometry(31, 3.4, 14.6), dark, 0, 15); }
-    // the station's satellite: a gold-foil drum, two cobalt solar wings with white frames, a small dish
-    { const g = at(498, -14, -0.12), cell = canvas(96, 64, (c, w, h) => { c.fillStyle = '#23469A'; c.fillRect(0, 0, w, h); c.fillStyle = '#5E8BE8'; for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) { c.globalAlpha = 0.35 + 0.35 * ((i + j) % 2); c.fillRect(i * 16 + 1.5, j * 16 + 1.5, 13, 13); } c.globalAlpha = 1; }), pv = P('#FFFFFF', { map: cell, roughness: 0.25, clearcoat: 0.9 });
-      add(g, turn([[0, 0], [7, 0], [6, 3], [3, 4], [3, 12]]), dark); add(g, turn([[0, 0], [8.5, 0], [10, 1.6], [10, 15], [8.5, 17], [0, 17]], 8), gold, 0, 9);
-      add(g, new T.CylinderGeometry(1.3, 1.3, 62, 10), steel, 0, 18, 0, [0, 0, Math.PI / 2]);
-      for (const sd of [-1, 1]) { add(g, new T.BoxGeometry(24, 17, 1.6), white, sd * 25, 18, 0, [-0.75, 0, 0]); add(g, new T.PlaneGeometry(22, 15), pv, sd * 25, 18 + 0.68, 0.64, [-0.75, 0, 0]); }
-      add(g, turn([[0, 0], [3, 0.8], [6, 3], [7, 5]], 28), P('#F4F1EA', { side: T.DoubleSide }), 0, 27); add(g, new T.CylinderGeometry(0.7, 0.7, 7, 8), steel, 0, 30); add(g, new T.SphereGeometry(1.5, 12, 8), red, 0, 34); }
-    // the hull's bolts, chrome domes on teal washers
-    for (const [x, ly] of [[170, -4], [190, 2], [414, 0], [432, -8], [546, -6]]) { const g = at(x, ly); add(g, turn([[0, 0], [5.4, 0], [5, 1.8], [0, 1.8]], 24), teal); add(g, new T.SphereGeometry(3.6, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), steel, 0, 1.6); }
+    const turn = (prof, n) => new T.LatheGeometry(prof.map(([r, h]) => new T.Vector2(r, h)), n || 40), red = P('#D3352A', { clearcoat: 0.9 }), yel = P('#F2B51F', { roughness: 0.3, clearcoat: 0.8 }), gold = P('#E2A535', { metalness: 0.75, roughness: 0.28 }), dark = P('#16305C'), org = P('#EE7328', { roughness: 0.4 });
+    // the capsule's supply pod: a white drum with an orange belt, a lit porthole toward the player, a domed lid with its chrome ring
+    { const g = at(184, -5, 0, 0.92); add(g, turn([[0, 0], [17, 0], [18, 1.5], [18, 4], [16, 6], [16, 30], [14.5, 34], [10, 38.5], [5, 40.4], [0, 41]]), white); add(g, turn([[16.3, 7], [16.9, 7.6], [16.9, 11.4], [16.3, 12]]), org); add(g, turn([[16.2, 27], [16.8, 27.5], [16.8, 29.5], [16.2, 30]]), org);
+      add(g, new T.TorusGeometry(5.6, 1.4, 12, 32), steel, 0, 40, 0, [Math.PI / 2, 0, 0]); add(g, new T.TorusGeometry(6.4, 1.7, 12, 36), M.brass, 0, 19.5, 15.9);
+      add(g, new T.CircleGeometry(6, 32), new T.MeshBasicMaterial({ color: col('#FFC766'), toneMapped: false }), 0, 19.5, 16.3); }
+    // three suit bottles strapped together beside it, the middle one taller, yellow with chrome valves
+    { const g = at(134, -13, 0.12, 0.85); for (const [u, z, h] of [[-9, 2, 20], [0, -4, 27], [9, 2, 20]]) { add(g, turn([[0, 0], [6, 0], [6.6, 1.6], [6.6, h], [5, h + 4], [2.2, h + 5.6], [2.2, h + 7.4], [0, h + 7.4]], 28), yel, u, 0, z); add(g, turn([[0, 0], [3.2, 0], [3.2, 2.6], [0, 3.4]], 16), steel, u, h + 7, z); add(g, turn([[6.7, 0], [7, 0.5], [7, 3.5], [6.7, 4]], 28), dark, u, 9, z); } }
+    // the station's satellite on its cradle: a gold-foil drum, two cobalt solar wings, a dish
+    { const g = at(500, -14, -0.1, 1.4), cell = canvas(96, 64, (c, w, h) => { c.fillStyle = '#1C3A8C'; c.fillRect(0, 0, w, h); c.fillStyle = '#5E8BE8'; for (let i = 0; i < 6; i++) for (let k = 0; k < 4; k++) { c.globalAlpha = 0.35 + 0.35 * ((i + k) % 2); c.fillRect(i * 16 + 1.5, k * 16 + 1.5, 13, 13); } c.globalAlpha = 1; }), pv = P('#FFFFFF', { map: cell, roughness: 0.25, clearcoat: 0.9 });
+      add(g, turn([[0, 0], [8, 0], [7, 2.4], [3.4, 3.4], [3.4, 9]]), dark); add(g, turn([[0, 0], [8, 0], [9.4, 1.6], [9.4, 13], [8, 15], [0, 15]], 8), gold, 0, 7);
+      add(g, new T.CylinderGeometry(1.2, 1.2, 48, 12), steel, 0, 14.5, 0, [0, 0, Math.PI / 2]);
+      for (const sd of [-1, 1]) { add(g, new T.BoxGeometry(18.5, 15, 1.5), white, sd * 20.5, 14.5, 0, [-0.7, 0, 0]); add(g, new T.PlaneGeometry(16.8, 13.2), pv, sd * 20.5, 14.5 + 0.63, 0.75, [-0.7, 0, 0]); }
+      add(g, turn([[0, 0], [3, 0.8], [6, 3], [7.4, 5.4]], 32), P('#F4F1EA', { side: T.DoubleSide }), 0, 22.4); add(g, new T.CylinderGeometry(0.7, 0.7, 7, 10), steel, 0, 25.6); add(g, new T.SphereGeometry(1.6, 14, 10), red, 0, 29.4); }
+    // the station's beacon by the drain: a white drum, a gold collar, a cyan dome alight
+    for (const [x, ly] of [[404, 0]]) { const g = at(x, ly, 0, 1.2); add(g, turn([[0, 0], [10.5, 0], [10.5, 2], [9, 3.6], [8.6, 9], [0, 9]]), white); add(g, turn([[8.6, 9], [10, 10], [10, 11.8], [8.2, 12.8]]), gold);
+      add(g, new T.SphereGeometry(7.8, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), new T.MeshStandardMaterial({ color: col('#4FD8F0'), emissive: col('#25B7E0'), emissiveIntensity: 0.7, roughness: 0.15, envMap: M.env }), 0, 12.2); }
   }
   return { cut, group: G };
 }
