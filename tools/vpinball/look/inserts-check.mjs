@@ -12,7 +12,7 @@ export default async ({ page }) => {
   const PORT = process.env.PORT || 5302;
   const load = async (w, h, mob, dpr) => {
     await page.viewport(w, h, mob, dpr);
-    await page.goto(`http://127.0.0.1:${PORT}/ascent/?harness=1&start=pad&v=` + Date.now(), 8000);
+    await page.goto(`http://127.0.0.1:${PORT}/lacerta/?harness=1&start=pad&v=` + Date.now(), 8000);
     for (let i = 0; i < 120; i++) { let p = null; try { p = await page.eval('JSON.stringify(window.__ascent && window.__ascent.r3d && window.__ascent.r3d.painted)'); } catch (e) {} if (p && p !== 'null' && p !== 'undefined' && JSON.parse(p) && JSON.parse(p).every(Boolean)) break; await page.sleep(250); }
     await page.eval('window.__ascent.manual(true), window.__ascent.firstPress && window.__ascent.firstPress(), window.__ascent.skipIntro && window.__ascent.skipIntro(), 1');
   };

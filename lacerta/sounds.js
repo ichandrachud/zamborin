@@ -35,7 +35,7 @@ const VARIANTS = {
 };
 // The recorded sounds: real machines, close up with the glass off (BigSoundBank, CC0, public domain; Joseph Sardin):
 // s3607 Lord of the Rings, flipper hits; s3614 and s3615 Theater of Magic, gameplay; s3609 Lord of the Rings, gameplay.
-// Cut, cleaned and levelled into one file (ascent/sounds/pinball.mp3, 44.1 kHz mono): a sync click at `sync`, then each
+// Cut, cleaned and levelled into one file (lacerta/sounds/pinball.mp3, 44.1 kHz mono): a sync click at `sync`, then each
 // clip [first sample, length, gain]. The gain brings each clip to its family's loudness before the game's master:
 // flips and hard hits -34 dBFS (loudest 50 ms RMS), coils -32, the roll -40 at full speed. The rolls are seamless
 // loops with the machines' hum lines notched out. The dings (bellMid0, bellHigh0, ping0, chime0, chimes0): a 1973 Bally

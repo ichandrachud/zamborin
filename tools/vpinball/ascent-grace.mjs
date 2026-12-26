@@ -17,7 +17,7 @@
 //   node tools/vpinball/ascent-grace.mjs --list     and every fault's place (room-local x, y)
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const S = require('../../ascent/play.js');
+const S = require('../../lacerta/play.js');
 const TIP = (S.FL && S.FL[0] && S.FL[0].r2) || 7, H = 0.5, WIN = 2, JW = 3, JUMP = 1 / (4 * TIP), JOIN = 1.5, BREAK = 8, LIST = process.argv.includes('--list');
 const ROOMS = ['the gym', 'the pool', 'the hall', 'the pad', 'the fuel tanks', 'the capsule'];
 

@@ -2,7 +2,7 @@
    the shot meet first, and in all? Windows in ms: the total, and the widest in one piece.
      node tools/vpinball/tank-shots.js [--soak=2000]     (--soak: balls set down all over the room with nobody playing: where one stops, and how long each floor keeps it) */
 'use strict';
-const SIM = require('../../ascent/play.js'), HZ = SIM.K.HZ, Y = 1000, STEP = 2;
+const SIM = require('../../lacerta/play.js'), HZ = SIM.K.HZ, Y = 1000, STEP = 2;
 const HELM = SIM.BUMPERS.map((b, i) => i).filter((i) => i >= 3 && i <= 5), first = (o) => o.seq[0];
 function cradle(k) {
   const F = SIM.FL[k], w = SIM.create({ seed: 1, stage: 0 }), L = F.side === 'L'; SIM.skipTo(w, 1); SIM.holdBall(w, 1); w.phase = 'play'; w.g.inPlay = true; w.g.o2 = 100; w.rail = w.hold = -1; w.vx = w.vy = 0; w.fl = F.fl || 0;

@@ -17,7 +17,7 @@
 // THE WAY UP (state.way 0..1, state.rope 0..1): shut, the hatch's lid is down, one of its two mission lamps lit, and the
 // climbing rope is hooked up out of reach in a coil on the deck's nose; opening, the lid swings up and back, the hatch fills
 // with the pool's light, both lamps turn green, and the rope drops down the wall to the cup; open, it hangs there for good.
-import * as T from '/ascent/assets/three-r186.min.js';
+import * as T from '/lacerta/assets/three-r186.min.js';
 import { carve, tubeGeo } from '/tools/vpinball/junctions/model.js';
 
 const WX = (x) => x - 300, WZ = (y) => y - 1500, D2R = Math.PI / 180;

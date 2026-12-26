@@ -8,7 +8,7 @@
 //  walls    the side walls' line and profile along the table: the height across the band outside the play line, each row
 //           against the row 4 before it; the step across the join against the steps elsewhere.
 //  phonePx  the door's and its counting lamps' size on the phone, in CSS pixels, through the phone's own camera.
-import * as T from '/ascent/assets/three-r186.min.js';
+import * as T from '/lacerta/assets/three-r186.min.js';
 
 const v = new T.Vector3();
 const skip = (o) => { if (o.userData && o.userData.decal) return true; const m = Array.isArray(o.material) ? o.material[0] : o.material; if (!m || m.visible === false) return true;

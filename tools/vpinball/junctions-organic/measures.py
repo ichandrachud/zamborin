@@ -140,7 +140,7 @@ cx, cy, cw, cd, ct = [float(v) for v in mch.groups()]; import math
 ext = (cw / 2 + 4 + 4.6) * abs(math.sin(math.radians(ct))) + (cd / 2 + 4 + 4.6) * abs(math.cos(math.radians(ct)))   # (its feet: splayed 4, 4.6 round)
 res['span'] = [round(min(min(oy), cy - ext), 1), round(max(max(oy), cy + ext), 1)]
 import subprocess
-AS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../ascent')
+AS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../lacerta')
 src = lambda f: open(os.path.join(AS, f)).read()
 res['grep'] = dict(y0_play=len(re.findall(r'ROOMS\[[0-9a-z.]*\]\.y0', src('play.js'))), y0_r3d=len(re.findall(r'ROOMS\[[0-9a-z.]*\]\.y0', src('render3d.js'))),
                    lit_play=len(re.findall(r'[^0-9.](?:1000|2000|3000)[^0-9]', src('play.js'))), lit_r3d=len(re.findall(r'[^0-9.](?:1000|2000|3000)[^0-9]', src('render3d.js'))))

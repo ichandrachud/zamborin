@@ -4,7 +4,7 @@
    triangle), not as a column. Checks of the check: today against itself (0), a post on the gallery (must hit), the 3D test
    on a known triangle (5). Run: J=2 EXPR="$(cat probes/ball-every-place.js)" node jshot.mjs probe  (a drawing aid) */
 (async () => {
-  const T = await import("/ascent/assets/three-r186.min.js");
+  const T = await import("/lacerta/assets/three-r186.min.js");
   const J = await import("/tools/vpinball/junctions/model.js?v=" + Date.now());
   const W = await import("/tools/vpinball/junctions/measure2.js?v=" + Date.now());
   const a = window.__ascent, R = 15, BOX = [20, 580, -140, 140];

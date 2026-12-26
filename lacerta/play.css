@@ -1,4 +1,4 @@
-/* LACERTA (folder ascent/). Inherits everything from ../shared/chrome.css and ../shared/tokens.css. */
+/* LACERTA (folder lacerta/). Inherits everything from ../shared/chrome.css and ../shared/tokens.css. */
 
 /* Two canvases share the frame: the 3D world (WebGL) underneath, the chrome
    (#game: the band, the panel, the cards, every input) on top of it. The

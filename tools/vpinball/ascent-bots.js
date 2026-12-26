@@ -1,6 +1,6 @@
 /* Ascent, milestone 1 (the training centre): the shot map and the bots.
 
-   They run the game's own SIM (ascent/play.js loads in Node and hands it
+   They run the game's own SIM (lacerta/play.js loads in Node and hands it
    over), so they play exactly what a person plays: the same world, the same
    flippers, the same 480 Hz physics, the same oxygen.
 
@@ -46,7 +46,7 @@
      node tools/vpinball/ascent-bots.js play <policy> [n] [first] [maxS] [--sigma=15] [--refill=low]
 */
 'use strict';
-const SIM = require('../../ascent/play.js');
+const SIM = require('../../lacerta/play.js');
 const K = SIM.K, DT = SIM.DT, HZ = K.HZ;
 const LOW = 0.42 * K.O2_MAX;  // the refill-when-low policy's threshold: 42% of a full tank
 

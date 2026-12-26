@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
-  <title>Lacerta (test build) — A Zamborin Game</title>
-  <meta name="description" content="A test build: an astronaut&#39;s climb through the training centre and up the rocket to orbit, upright pinball room by room, three balls, and an oxygen tank for each." />
+  <title>Lacerta — A Zamborin Game</title>
+  <meta name="description" content="Pinball that climbs. Train as an astronaut, board the rocket and storm the enemy HQ: seven rooms stacked into one tall 3D machine, with missions to choose, three balls, and oxygen that is always running down." />
   <meta name="theme-color" content="#0E1726" />
-  <link rel="canonical" href="https://zamborin.com/ascent/" />
+  <link rel="canonical" href="https://zamborin.com/lacerta/" />
   <link rel="icon" type="image/svg+xml" href="../images/zamborin-favicon.svg?v=2" />
   <!-- REMOVE THIS LINE ONLY WHEN THE GAME SHIPS. A prototype that is live but
        unlinked is NOT hidden: Google finds it through any external link and
@@ -16,18 +16,23 @@
   <!-- Open Graph / Twitter -->
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Zamborin Games" />
-  <meta property="og:url" content="https://zamborin.com/ascent/" />
-  <meta property="og:title" content="Lacerta (test build)" />
-  <meta property="og:description" content="A test build: an astronaut&#39;s climb through the training centre and up the rocket to orbit, upright pinball room by room, three balls, and an oxygen tank for each." />
-  <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content="Lacerta (test build)" />
-  <meta name="twitter:description" content="A test build: an astronaut&#39;s climb through the training centre and up the rocket to orbit, upright pinball room by room, three balls, and an oxygen tank for each." />
+  <meta property="og:url" content="https://zamborin.com/lacerta/" />
+  <meta property="og:title" content="Lacerta: pinball, seven rooms tall" />
+  <meta property="og:description" content="Pinball that climbs. Train as an astronaut, board the rocket and storm the enemy HQ: seven rooms stacked into one tall 3D machine, with missions to choose, three balls, and oxygen that is always running down." />
+  <meta property="og:image" content="https://zamborin.com/images/lacerta-og.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="A red and cream rocket on its launch pad at night, astronauts looking up at it, searchlights crossing a sky full of stars, and the name LACERTA in orange" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Lacerta: pinball, seven rooms tall" />
+  <meta name="twitter:description" content="Pinball that climbs. Train as an astronaut, board the rocket and storm the enemy HQ: seven rooms stacked into one tall 3D machine, with missions to choose, three balls, and oxygen that is always running down." />
+  <meta name="twitter:image" content="https://zamborin.com/images/lacerta-og.jpg" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Press+Start+2P&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="../shared/tokens.css?v=1" />
-  <link rel="stylesheet" href="../shared/chrome.css?v=20" />
+  <link rel="stylesheet" href="../shared/chrome.css?v=22" />
   <link rel="stylesheet" href="./play.css?v=9" />
   <!-- The 3D world's library: asked for early, it is the biggest file the world waits on. -->
   <link rel="modulepreload" href="./assets/three-r186.min.js" />
@@ -43,9 +48,10 @@
   {
     "@context": "https://schema.org",
     "@type": "VideoGame",
-    "name": "Lacerta (test build)",
-    "description": "A test build: an astronaut's climb through the training centre and up the rocket to orbit, upright pinball room by room, three balls, and an oxygen tank for each.",
-    "url": "https://zamborin.com/ascent/",
+    "name": "Lacerta",
+    "description": "Pinball that climbs. Train as an astronaut, board the rocket and storm the enemy HQ: seven rooms stacked into one tall 3D machine, with missions to choose, three balls, and oxygen that is always running down.",
+    "url": "https://zamborin.com/lacerta/",
+    "image": "https://zamborin.com/images/lacerta-og.jpg",
     "playMode": "SinglePlayer",
     "gamePlatform": "Web Browser",
     "applicationCategory": "Game",
@@ -134,7 +140,7 @@
     <section class="play-row">
       <div class="game-wrap">
         <canvas id="world3d" aria-hidden="true"></canvas>
-        <canvas id="game" aria-label="Lacerta (test build)"></canvas>
+        <canvas id="game" aria-label="Lacerta"></canvas>
         <!-- The cover (play.css, DESIGN-SYSTEM 3): over the whole frame from the first paint until the table is drawn -->
         <div id="splash" class="splash">
           <button id="splash-play" class="splash-play" type="button" aria-label="Play LACERTA">Play</button>
@@ -334,8 +340,9 @@
          bloom/ or kaleido/ for the shape and the length. -->
     <section class="game-info">
       <a class="back-link guide-back" href="#">Back to the game</a>
-      <h1>Lacerta: test build</h1>
-      <p>A test build, not a finished game. It is one pinball machine, seven rooms tall: an astronaut training centre, a rocket on its pad, and the enemy HQ above it all. Send the ball up, room by room, and get it inside the HQ.</p>
+      <h1>Lacerta: pinball, seven rooms tall</h1>
+      <p>Lacerta is one pinball machine, seven rooms tall: an astronaut training centre at the bottom, a rocket on its pad above it, and the enemy HQ at the very top. You send the ball up, room by room, and the game is won when you get it inside the HQ.</p>
+      <p>Every room is a table of its own, with its own flippers, ramps and targets, and four missions that you choose and then accept. Each ball also carries its own oxygen, so standing still costs you something too.</p>
 
       <h2>How to play</h2>
       <ul>
@@ -368,6 +375,15 @@
       <p>The final mission. There are six badges to light, one for each room you climbed. Choose a badge by hitting its target, shoot the airlock to accept it, then earn it. The gangway chooses the gym's badge: ride it up, then hit the upper bumpers 15 times. The lower bumper chooses the tank's: three visits to the airlock. The pump chooses the hall's: ride it three times. With the gym's badge lit, the gangway chooses the engines': light J, E and T. A valve chooses the fuel tanks': knock down all three. A latch chooses the capsule's: hit all four. Lit badges stay lit for the balls after.</p>
       <p>With all six lit, shoot the airlock to start the assault: two more balls come up and a clock starts. Hit four latches to close the clamps, shoot the airlock to dock, then shoot the open door. If the clock runs out, or you are down to one ball, shoot the airlock to start the assault again.</p>
       <p>Your score is the height you reached and your points. Your best score and the highest room you have reached are kept on this device, and the card at the end of each game shows how close you came to the next room.</p>
+
+      <h2>Frequently asked questions</h2>
+      <p><strong>Is Lacerta free?</strong> Yes, completely free to play, with no account and nothing to download, in a modern browser on phone, tablet or computer.</p>
+      <p><strong>Does it work on a phone?</strong> Yes. The table fills the screen upright. Tap the left or right half to flip, and hold the round button to launch.</p>
+      <p><strong>Do I have to climb again after losing a ball?</strong> No. The next ball starts on the left flipper of the highest room you have reached, and everything you have opened or passed stays done.</p>
+      <p><strong>How do I win?</strong> Climb to the enemy HQ, light its six badges, then dock and shoot the open door.</p>
+
+      <p class="guide-cta"><a href="/guides/lacerta/">Stuck in a room? Read the Lacerta strategy guide <span aria-hidden="true">&rarr;</span></a></p>
+      <p>Like a ball that bounces? Try <a href="/ricochet/">Ricochet</a> or <a href="/marble/">Marble</a>, or browse <a href="/">all Zamborin games</a>.</p>
       <a class="back-link guide-back" href="#">Back to the game</a>
     </section>
   </main>
@@ -392,11 +408,11 @@
   <script src="../shared/ui.js?v=2"></script>
   <script src="../shared/analytics.js?v=3"></script>
   <script src="../shared/embed.js?v=1"></script>
-  <script defer src="../shared/ads.js?v=2"></script>
+  <script defer src="../shared/ads.js?v=3"></script>
   <script src="./sounds.js?v=13"></script>
   <!-- ?fps=1, a test link: the load time and the frames a second shown on the screen (fpsmeter.js). Nobody else loads it. -->
   <script>if (/[?&]fps=1(&|$)/.test(location.search)) { const f = document.createElement('script'); f.src = './fpsmeter.js?v=1'; document.head.appendChild(f); }</script>
-  <script src="./play.js?v=176"></script>
+  <script src="./play.js?v=177"></script>
   <!-- The world in 3D. Until it arrives play.js draws only the backdrop; a flat world only if this fails, WebGL is missing, or ?flat=1. -->
   <!-- (the cover's Play starts it: building the table holds the page, and the press would wait) -->
   <script>(() => { const go = () => { const s = document.createElement('script'); s.type = 'module'; s.src = './render3d.js?v=251'; document.body.appendChild(s); }; if (window.COVER_GATE && COVER_GATE.waiting) addEventListener('cover-play', go, { once: true }); else go(); })();</script>

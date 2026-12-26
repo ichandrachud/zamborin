@@ -68,7 +68,7 @@ async function boot(key, size) {
   const [w, h, mob, dpr] = SIZES[size];
   await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: mob });
   await send('Emulation.setTouchEmulationEnabled', { enabled: mob, maxTouchPoints: mob ? 5 : 1 });
-  await send('Page.navigate', { url: `http://127.0.0.1:${PORT}/ascent/?harness=1&start=${START[key]}${process.env.EXTRA || ''}&v=${Date.now()}` });
+  await send('Page.navigate', { url: `http://127.0.0.1:${PORT}/lacerta/?harness=1&start=${START[key]}${process.env.EXTRA || ''}&v=${Date.now()}` });
   await sleep(1500);
   for (let i = 0; i < 960; i++) { let ok = false; try { ok = await ev('!!(window.__ascent && window.__ascent.r3d && (window.__ascent.r3d.FX.hold = true, window.__ascent.r3d.ready) && window.__ascent.r3d.painted.every(Boolean))'); } catch (_) {} if (ok) break;
     if (i > 40 && logs.some((l) => l.type === 'exception')) throw new Error(key + ': the page throws while it loads'); if (i === 959) throw new Error(key + ': not ready in 4 minutes'); await sleep(250); }

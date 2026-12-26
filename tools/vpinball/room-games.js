@@ -5,7 +5,7 @@
 const { fork } = require('child_process'), fs = require('fs'), path = require('path'), os = require('os'), v8 = require('v8');
 const flag = (k, d) => { const a = process.argv.find((x) => x.startsWith('--' + k + '=')); return a ? a.slice(k.length + 3) : d; };
 const room = +process.argv[2], n = +flag('n', 16), S = flag('s', '10,25').split(',').map(Number), maxT = +flag('maxT', 900);
-const src = ['../../ascent/play.js', 'ascent-bots.js'].map((f) => fs.statSync(path.join(__dirname, f)).mtimeMs | 0).join('-'), file = (k) => path.join(os.tmpdir(), 'room-aim-' + src + '-' + k + '.v8');
+const src = ['../../lacerta/play.js', 'ascent-bots.js'].map((f) => fs.statSync(path.join(__dirname, f)).mtimeMs | 0).join('-'), file = (k) => path.join(os.tmpdir(), 'room-aim-' + src + '-' + k + '.v8');
 const PARTS = { map: (B) => B.shotMap(), m0: (B) => B.misMap(0), m1: (B) => B.misMap(1), m2: (B) => B.misMap(2), m4: (B) => B.misMap(4), m5: (B) => B.misMap(5), shut: (B) => B.engMap(), pumped: (B) => B.engMap({ pumped: true }), open: (B) => B.engMap({ open: true }), openP: (B) => B.engMap({ open: true, pumped: true }) };
 if (process.argv.includes('child')) {
   const B = require('./ascent-bots.js'); let aim = null; const get = (k) => v8.deserialize(fs.readFileSync(file(k)));

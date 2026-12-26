@@ -5,7 +5,7 @@
    on and follows the ball up. It is one tall pinball machine: a cabinet with
    chrome side rails the full height, the gym at its foot with the apron and
    the lockdown bar, the simulator hall at its top under the roof hatch. Each
-   room's back wall is its painting (ascent/art/<room>.jpg), mapped exactly
+   room's back wall is its painting (lacerta/art/<room>.jpg), mapped exactly
    onto its 600 x 1000 rectangle, and every part stands out from that wall.
 
    This file only DRAWS. It builds the scene once from SIM's geometry
@@ -2430,7 +2430,7 @@ function* createGen(o, CS) {
   yield 0.247;
   // ============================================================
   // PLASTICS: printed on die-cut clear plastic, on chrome stand-offs (climb's).
-  // The art is one 2 x 2 sheet (ascent/art/plastics.jpg): the cadet lifting
+  // The art is one 2 x 2 sheet (lacerta/art/plastics.jpg): the cadet lifting
   // (the gym), the instructor pointing up, the cadet under water (the pool),
   // the cadet in the centrifuge (the hall). Every stand-off stands on a post or
   // a wall the physics already has, and every plastic is above the ball.

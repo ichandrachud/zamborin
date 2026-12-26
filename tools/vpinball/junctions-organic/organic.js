@@ -23,7 +23,7 @@
 // visit; then it rolls by to the ladder). Done: the padlock drops, the bar swings up like a barrier arm, the lid swings up
 // and back (its red arrow), the well and the bubbles light, both lamps go green; from then on the rope hauls the cradle,
 // ball and all, up the game's own ride (SIM.ROPE) and through the hatch. The way stays open.
-import * as T from '/ascent/assets/three-r186.min.js';
+import * as T from '/lacerta/assets/three-r186.min.js';
 import { carve, tubeGeo } from '/tools/vpinball/junctions/model.js';
 
 const WX = (x) => x - 300, WZ = (y) => y - 1500, D2R = Math.PI / 180;

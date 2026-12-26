@@ -21,7 +21,7 @@
    treadmill) and a kinematic centrifuge.
 
    Units: x 0-600, y 0-3000, y down. Each room is 600 x 1000 and its painting
-   (ascent/art/<room>.jpg, 1117 x 1862) maps exactly onto its rectangle.
+   (lacerta/art/<room>.jpg, 1117 x 1862) maps exactly onto its rectangle.
    ============================================================ */
 (function (root) {
 'use strict';
@@ -6533,7 +6533,7 @@ function onResize() {
 // ---------- AUDIO ----------
 const sfx = root.ZSFX ? root.ZSFX.create({ storageKey: 'zam.ascent.sfx', gain: 2.5 }) : null;
 let soundOn = sfx ? sfx.isOn() : false;
-// The machine's own sounds (ascent/sounds.js): the flippers, every hit, the rolling. Three versions of each to
+// The machine's own sounds (lacerta/sounds.js): the flippers, every hit, the rolling. Three versions of each to
 // choose from by ear: ?flip=r|f|a|b|c &hit=r|a|b|c &roll=r|a|b|c. The defaults are the recordings (r), with the
 // owner's synthesized picks (c, b, a) playing until they load.
 const SND_PICK = (() => { const q = new URLSearchParams(root.location ? root.location.search : ''), p = {};
@@ -6624,7 +6624,7 @@ function spinSound(w) {
 // ---------- ANALYTICS ----------
 const NOOP = { init(){}, gameStart(){}, levelStart(){}, levelComplete(){}, levelRestart(){}, hintUsed(){} };
 const T = () => (START_ROOM >= 0 ? NOOP : (root.ZAM_TRACK || NOOP));
-T().init('ascent');
+T().init('lacerta');
 
 // ---------- COLOURS ----------
 // Chrome takes tokens (shared/tokens.css), restated because canvas cannot read

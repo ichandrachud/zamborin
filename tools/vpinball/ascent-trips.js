@@ -13,7 +13,7 @@
    engines 21% / 56% / 54% / 1.4 s; fuel tanks 17% / 70% / 50% / 1.5 s; capsule 17% / 48% / 46% / 2.0 s.
 */
 const path = require('path');
-const SIM = require(path.join(__dirname, '../../ascent/play.js'));
+const SIM = require(path.join(__dirname, '../../lacerta/play.js'));
 const st = {}; let trip = null, lastW = null;
 const R = (r) => (st[r] = st[r] || { t: 0, top: 0, trips: [] });
 const live = new WeakSet(), oL = SIM.launch, oH = SIM.skipTo;

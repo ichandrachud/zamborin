@@ -129,7 +129,7 @@ if (require.main === module) {
   if (process.argv[2] === 'sum') { report(process.argv.slice(3).flatMap((f) => fs.readFileSync(f, 'utf8').trim().split('\n').map((l) => JSON.parse(l)))); process.exit(0); }
   const { fork } = require('child_process'), flag = (k, d) => { const a = process.argv.find((x) => x.startsWith('--' + k + '=')); return a ? a.slice(k.length + 3) : d; };
   // (the maps belong to this play.js: kept in the temp folder under its size and time)
-  const src = fs.statSync(path.join(__dirname, '../../ascent/play.js')), mt = Math.max(src.mtimeMs, fs.statSync(path.join(__dirname, 'hq-map.js')).mtimeMs), valves = flag('valves', '1') !== '0';
+  const src = fs.statSync(path.join(__dirname, '../../lacerta/play.js')), mt = Math.max(src.mtimeMs, fs.statSync(path.join(__dirname, 'hq-map.js')).mtimeMs), valves = flag('valves', '1') !== '0';
   const file = path.join(os.tmpdir(), 'hq-maps-' + src.size + '-' + Math.round(mt) + '.v8'), v8 = require('v8');
   if (flag('mblive', '1') === '0') K.MB_LIVE = false; if (!valves) SIM.VALVES7.forEach((t) => { t[5] = t[6] = undefined; });
   if (process.argv.includes('child')) { let maps = null;

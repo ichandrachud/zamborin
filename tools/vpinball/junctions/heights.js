@@ -1,6 +1,6 @@
 // What stands at a table point: a ray cast straight down (table x, y), every visible mesh's triangles, its first hit:
 // the height and the part's colour. A drawing aid (where the decks and walls are at each join), nothing in the game.
-import * as T from '/ascent/assets/three-r186.min.js';
+import * as T from '/lacerta/assets/three-r186.min.js';
 export function heights(A, pts, skip) {
   const { scene } = A.r3d.measure.three(), list = [];
   scene.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.visible && o.geometry && o.geometry.attributes.position && !(skip && skip(o))) {

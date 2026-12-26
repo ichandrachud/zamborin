@@ -12,7 +12,7 @@
 
    Usage: node tools/vpinball/look/space.js        (D=30 node ... for a tighter reach)
 */
-const SIM = require('../../../ascent/play.js');
+const SIM = require('../../../lacerta/play.js');
 const D = +(process.env.D || 45);
 const names = ['gym', 'tank', 'hall', 'pad', 'tanks', 'capsule'];
 const out = [];

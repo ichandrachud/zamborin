@@ -3,7 +3,7 @@
 // (The tank's escape chute is a lane, not a rail: its mouth is a point read off the table.)
 //   node --experimental-websocket cdp3d.mjs way-up.mjs        env ROOMS=0,1  OUT=<path> for a picture of each
 export default async ({ page }) => { await page.viewport(390, 760, true, 2); let bad = 0;
-  await page.goto(`http://127.0.0.1:${process.env.PORT || 5503}/ascent/?harness=1&start=gym&v=${Date.now()}`, 5000);
+  await page.goto(`http://127.0.0.1:${process.env.PORT || 5503}/lacerta/?harness=1&start=gym&v=${Date.now()}`, 5000);
   for (let i = 0; i < 160; i++) { let ok = false; try { ok = await page.eval('!!(window.__ascent && __ascent.r3d) && ![...document.querySelectorAll("[role=progressbar]")].some((e) => e.offsetParent !== null)'); } catch (e) {} if (ok) break; await page.sleep(250); }
   for (const R of (process.env.ROOMS || '0,1,2,3,4,5').split(',').map(Number)) {
     const q = JSON.parse(await page.eval(`(()=>{ const a=__ascent; a.manual(true); const w=a.world, g=w.g, S=a.SIM, R=${R}; g.stage=R>=3?1:0; w.phase='play'; g.inPlay=true; w.rail=-1; w.hold=-1; w.mb=null; if(R>=3) S.skipTo(w,R);

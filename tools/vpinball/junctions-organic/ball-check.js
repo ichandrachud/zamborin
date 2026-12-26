@@ -11,7 +11,7 @@
    kicked-back ball's path; the cradle hauled up the ride beside the game's own riding ball (out.v3).
    Run: J=0 PROBEOUT=<file> EXPR="$(cat ball-check.js)" node ../junctions/jshot.mjs probe */
 (async () => {
-  const T = await import('/ascent/assets/three-r186.min.js');
+  const T = await import('/lacerta/assets/three-r186.min.js');
   const O = await import('/tools/vpinball/junctions-organic/organic.js?v=' + Date.now());
   const W = await import('/tools/vpinball/junctions/measure2.js?v=' + Date.now());
   const a = window.__ascent, S = a.SIM, R = 15, sc = () => a.r3d.measure.three().scene, BOX = [0, 600, 1690, 2140];

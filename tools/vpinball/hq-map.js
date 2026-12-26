@@ -3,7 +3,7 @@
    everything the ball does until it is back at a flipper. Badges are kept unlit in the map's world so every part reads.
      node tools/vpinball/hq-map.js            print the windows */
 'use strict';
-const SIM = require('../../ascent/play.js'), K = SIM.K, HZ = K.HZ, DT = SIM.DT;
+const SIM = require('../../lacerta/play.js'), K = SIM.K, HZ = K.HZ, DT = SIM.DT;
 const Y6 = SIM.ROOMS[6].y0, STEP = 2;
 // a game standing in the HQ as the climb leaves it: the ball on the left flipper, everything below open
 function hqWorld(seed, badges, phase) {

@@ -6,7 +6,7 @@ const BREAK = process.argv.includes('--break');
 // (gym-div) two of the division's breaks are walls left out, and the walls are copied into the SIM's grid as it loads: they
 // are asked for before it loads (changing S.SEG afterwards moves nothing a ball meets)
 if (BREAK) process.env.ASCENT_GP = JSON.stringify(Object.assign(process.env.ASCENT_GP ? JSON.parse(process.env.ASCENT_GP) : {}, { nullWalls: ['left', 'chute'] }));
-const S = require('../../ascent/play.js');
+const S = require('../../lacerta/play.js');
 const K = S.K, HZ = K.HZ, R = S._rules;
 // (RULES_BREAK=div: the division's breaks alone, to see that each of its own checks fails for its own break)
 // (gym-div, 2026-12-08: the gym re-divided, S.GP.div: its own checks where today's gym's no longer apply; see 'the gym re-divided')
@@ -602,7 +602,7 @@ const passAll = (w, r, n) => { for (let k = 0; k < n; k++) { startMis(w, r, k); 
 { // a new ball and a new room start afresh
   const w = at(300, 2400); w.spent = true; R.holdBall ? R.holdBall(w, 0) : 0; const ball = !R.holdBall || !w.spent; const v = at(300, 2400); v.spent = true; v.y = v.py = S.ROOMS[1].y0 + 500; S.stepOnce(v); ok(ball && v.room === 1 && !v.spent, 'a new ball, and a ball come into another room, may choose at once'); }
 if (S.STATION) { // and the ride out of the capsule into the HQ, which sets the room itself
-  const src = require('fs').readFileSync(require('path').join(__dirname, '../../ascent/play.js'), 'utf8'), i = src.indexOf("shot(w, 'wayIn'); ev"); ok(i > 0 && /w\.room = 6; w\.spent = false;/.test(src.slice(i - 130, i)), 'the ball that rides into the HQ may choose at once'); }
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../../lacerta/play.js'), 'utf8'), i = src.indexOf("shot(w, 'wayIn'); ev"); ok(i > 0 && /w\.room = 6; w\.spent = false;/.test(src.slice(i - 130, i)), 'the ball that rides into the HQ may choose at once'); }
 { // Warm-up: F, I and T, from dark
   const w = at(300, 2400); w.g.lanes = [1, 1, 0]; startMis(w, 0, 0); const dark = w.g.lanes.join('') === '000'; R.passLane(w, 0, 0); R.passLane(w, 1, 0); const two = w.g.M[0].passed[0] < 0; R.passLane(w, 2, 0);
   ok(dark && two && w.g.M[0].passed[0] >= 0 && !S.gateOpen(w), 'Warm-up: F, I and T, from dark, pass it (two do not)'); }

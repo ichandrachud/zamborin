@@ -14,7 +14,7 @@
 //     room's light, both lamps green, the bulbs and the bulkhead's lamp row chasing toward it.
 //  4. THE FLOOR. Each floor runs into the cove (no line where it meets) and carries a printed border at the bulkhead's foot.
 //  The door sits where the ball really goes up (play.js), so each moment differs only where its rooms differ.
-import * as T from '/ascent/assets/three-r186.min.js';
+import * as T from '/lacerta/assets/three-r186.min.js';
 
 const WX = (x) => x - 300, WZ = (y) => y - 1500;
 const ss = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };

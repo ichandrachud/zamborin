@@ -1,4 +1,4 @@
-// Bake each room's graded painting (render3d.js tone()) into ascent/art/toned/, so the game loads a picture instead of
+// Bake each room's graded painting (render3d.js tone()) into lacerta/art/toned/, so the game loads a picture instead of
 // grading 2.1 million pixels per painting at load (the owner's iPhone froze 6-17 s on a load, 2026-12-05).
 //   node --experimental-websocket tools/vpinball/look/cdp3d.mjs tools/vpinball/bake-tone.mjs          (bake)
 //   MODE=check node --experimental-websocket tools/vpinball/look/cdp3d.mjs tools/vpinball/bake-tone.mjs   (is every bake current?)
@@ -15,7 +15,7 @@ import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
-const ASC = path.join(ROOT, 'ascent'), OUT = path.join(ASC, 'art/toned'), MAN = path.join(OUT, 'manifest.json');
+const ASC = path.join(ROOT, 'lacerta'), OUT = path.join(ASC, 'art/toned'), MAN = path.join(OUT, 'manifest.json');
 const PORT = process.env.PORT || 5301, Q = +process.env.Q || 93, MODE = process.env.MODE || 'bake';
 const sha1 = (f) => crypto.createHash('sha1').update(fs.readFileSync(f)).digest('hex');
 const fileOf = (p) => path.join(ASC, p.replace(/^\.\//, ''));
@@ -23,7 +23,7 @@ const fileOf = (p) => path.join(ASC, p.replace(/^\.\//, ''));
 export default async ({ page }) => {
   await page.viewport(390, 844, true, 2);
   const qs = MODE === 'check' ? '' : '&tone=bake';
-  await page.goto(`http://127.0.0.1:${PORT}/ascent/?harness=1${qs}&v=${Date.now()}`, 4000);
+  await page.goto(`http://127.0.0.1:${PORT}/lacerta/?harness=1${qs}&v=${Date.now()}`, 4000);
   // every painting in (the machine you start in first, the rest after)
   for (let i = 0; i < 120; i++) { const ok = await page.eval(`(() => { const r = window.__ascent && window.__ascent.r3d; return !!(r && r.painted.every(Boolean)); })()`); if (ok) break; await page.sleep(500); }
   const keys = await page.eval(`window.__ascent.measure.bakedKeys()`);

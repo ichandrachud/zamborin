@@ -15,7 +15,7 @@
 //      and the eye runs through the join instead of over it. Glass hides nothing behind it.
 // Everything stands where no ball goes: on the hull and the cabinet (outside the play lines x 40 / 560), on the flipper
 // houses' tops, or (the door's collar) on the game's own hatch's footprint.
-import * as T from '/ascent/assets/three-r186.min.js';
+import * as T from '/lacerta/assets/three-r186.min.js';
 
 const WX = (x) => x - 300, WZ = (y) => y - 1500;
 const ss = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };

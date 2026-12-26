@@ -86,7 +86,7 @@ async function boot(key, size, extra) {
   const [w, h, mob, dpr] = SIZES[size];
   await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: mob });
   await send('Emulation.setTouchEmulationEnabled', { enabled: mob, maxTouchPoints: mob ? 5 : 1 });
-  await send('Page.navigate', { url: `http://127.0.0.1:${PORT}/ascent/?harness=1&start=${START[key]}${extra || ''}${process.env.EXTRA || ''}&v=${Date.now()}` });
+  await send('Page.navigate', { url: `http://127.0.0.1:${PORT}/lacerta/?harness=1&start=${START[key]}${extra || ''}${process.env.EXTRA || ''}&v=${Date.now()}` });
   await sleep(1500);
   // (up to 4 minutes on a loaded Mac; but a page that keeps throwing is broken, not slow: given up on after 10 s of that)
   for (let i = 0; i < 960; i++) { let ok = false; try { ok = await ev('!!(window.__ascent && window.__ascent.r3d && (window.__ascent.r3d.FX.hold = true, window.__ascent.r3d.ready) && window.__ascent.r3d.painted.every(Boolean))'); } catch (_) {} if (ok) break;
@@ -131,7 +131,7 @@ const DRAWCAM = (C) => `(() => { ${setCam(C)} const r3d = window.__ascent.r3d; r
 // a parts picture through the camera as it stands: every surface's height read in a shader of its own (red where it stands
 // PART_H or more above the floor, green its height / 2, blue 255 where anything is drawn); glows, the ball and its blob left out
 const PARTS = (C) => `(async () => {
-  const T = await import('/ascent/assets/three-r186.min.js'); ${setCam(C)} const { scene, camera, renderer, ball, ballBlob } = window.__ascent.r3d.measure.three();
+  const T = await import('/lacerta/assets/three-r186.min.js'); ${setCam(C)} const { scene, camera, renderer, ball, ballBlob } = window.__ascent.r3d.measure.three();
   const mat = new T.ShaderMaterial({ side: T.DoubleSide,
     vertexShader: 'varying float vH;\\n#include <common>\\nvoid main() {\\n#include <begin_vertex>\\n#include <project_vertex>\\nvec4 wp = vec4(transformed, 1.0);\\n#ifdef USE_INSTANCING\\nwp = instanceMatrix * wp;\\n#endif\\nvH = (modelMatrix * wp).y;\\n}',
     fragmentShader: 'varying float vH;\\nvoid main() { gl_FragColor = vec4(vH >= 1.5 ? 1.0 : 0.0, clamp(vH / 510.0, 0.0, 1.0), 1.0, 1.0); }' });
