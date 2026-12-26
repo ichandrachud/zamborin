@@ -3797,6 +3797,7 @@ const SIM = (function () {
       // lanes; the rank the passed missions' grades add up to
       M: Object.assign({ 0: newMis(K.TWO_STEP), 1: newMis(K.TWO_STEP), 2: newMis(K.TWO_STEP), 3: newMis(K.TWO_STEP), 4: newMis(K.TWO_STEP), 5: newMis(K.TWO_STEP) }, STATION ? { 6: newMis() } : {}), lanesH: [0, 0, 0], rankPts: 0,
       gate7: STATION && TESTSW('gate', 'open'), iris7: STATION && TESTSW('irisopen', '1'), S7: STATION ? newS7() : null,      // (the station: the capsule's gate to it, its iris; &gate=open, &irisopen=1)
+      tal: { mission: 0, air: 0, ball: 0, long: 0 },      // (this game's count toward today's goal: `ball` the seconds this ball has been in play, `long` the longest)
       balls: K.BALLS,             // balls left, the one in play included
       stage: 0,                   // the machine the game is in: 0 the training centre, 1 the rocket
       extra: false,               // the tank's extra ball has been collected
@@ -3835,7 +3836,25 @@ const SIM = (function () {
       misTries: JSON.parse(JSON.stringify(w.stats.misTries)), misPass: JSON.parse(JSON.stringify(w.stats.misPass)), misFail: JSON.parse(JSON.stringify(w.stats.misFail)) });
     return c;
   }
-  const ev = (w, e) => { if (w.events.length < 48) w.events.push(e); };
+  // (TODAY'S GOAL, 2026-12-26: what a game counts toward it, g.tal; the goals are the page's, DAILY)
+  const TALLY = { misPass: 'mission', six: 'mission', o2: 'air', air: 'air' };
+  const ev = (w, e) => { if (w.events.length < 48) w.events.push(e); const k = TALLY[e]; if (k) w.g.tal[k]++; };
+  // TODAY'S GOAL (2026-12-26, the commercial audit's third item, reasons to come back; the owner: "start the daily goal"). One goal a day, the
+  // same for everyone (the UTC day's number picks it), each within one game and the same in any room a game can begin in: bumper hits, for one,
+  // are 60 a game in the fuel tanks and 780 in the hall. say: the end card's words; short: the pop-up's, for a 320-wide phone; at: how far a game
+  // has got; got: the card's words for that. The numbers are measured (tools/vpinball/daily.js): a middling robot meets each in half to three quarters of its games
+  const DAILY = [
+    { key: 'mission2', say: 'pass two missions in one game', short: 'pass 2 missions', n: 2, at: (w) => w.g.tal.mission, got: (k) => 'You passed ' + (k || 'none') + '.' },
+    { key: 'points600', say: 'score 600,000 points in one game', short: '600,000 points', n: 600000, at: (w) => w.g.points, got: (k) => 'You scored ' + fmt(k) + '.' },
+    { key: 'ball', say: 'keep one ball in play for two and a half minutes', short: 'one ball, 2½ minutes', n: 150, at: (w) => w.g.tal.long, got: (k) => 'Your longest was ' + (k < 60 ? '' : Math.floor(k / 60) + ' min ') + Math.floor(k % 60) + ' s.' },
+    { key: 'air4', say: 'refill your oxygen four times in one game', short: '4 oxygen refills', n: 4, at: (w) => w.g.tal.air, got: (k) => 'You refilled it ' + (k === 0 ? 'no times' : k === 1 ? 'once' : k === 2 ? 'twice' : k + ' times') + '.' },
+    // (a room up from where the game began; at the top, the HQ brought down)
+    { key: 'climb', say: 'climb into a room above the one you start in', short: 'climb one room', n: 1, at: (w) => (w.g.top > (w.stats.from || 0) || (w.g.S7 && w.g.S7.aboardT >= 0) ? 1 : 0), got: () => '' },
+    { key: 'points1m', say: 'score a million points in one game', short: 'a million points', n: 1000000, at: (w) => w.g.points, got: (k) => 'You scored ' + fmt(k) + '.' },
+    { key: 'mission3', say: 'pass three missions in one game', short: 'pass 3 missions', n: 3, at: (w) => w.g.tal.mission, got: (k) => 'You passed ' + (k || 'none') + '.' },
+  ];
+  // its reward: a ball more, in the game that meets it
+  function dayBall(w) { w.g.balls++; w.stats.extraBalls++; ev(w, 'extra'); }
   const shot = (w, name) => { ev(w, 'S:' + name); w.lastShot = name; };
   // (desk, 2026-12-26: what a computer's pop-up says instead, where the instruction stands in the corner until it is done and is never
   // said twice: '' nothing. A phone shows `text` as before)
@@ -4577,7 +4596,7 @@ const SIM = (function () {
     const ln = P ? g.lanesP : g.lanes; ln[i] = 1;
     if (P && ln[0] && ln[1] && ln[2]) {
       g.lanesP = [0, 0, 0]; g.laneTP = w.t; g.laneSetsP++; score(w, 5000); ev(w, 'bank'); mis(w, 1, 'lanes');
-      if (g.M[1].two) { w.stats.o2Gained += K.O2_MAX - g.o2; g.o2 = K.O2_MAX; g.lowWarned = false; w.canT[SAUCERS[1].i] = w.t - K.CAN_DARK; note(w, 'A I R: a full tank of air', 'o2'); ev(w, 'canLit'); return; }
+      if (g.M[1].two) { w.stats.o2Gained += K.O2_MAX - g.o2; g.o2 = K.O2_MAX; g.lowWarned = false; w.canT[SAUCERS[1].i] = w.t - K.CAN_DARK; g.tal.air++; note(w, 'A I R: a full tank of air', 'o2'); ev(w, 'canLit'); return; }
       const s = SAUCERS[1];
       if (!canLit(w, s.i)) { w.canT[s.i] = w.t - K.CAN_DARK; note(w, 'Top lanes: oxygen canister lit', 'o2'); ev(w, 'canLit'); }
       else note(w, 'Top lanes  5,000', 'score');
@@ -6055,7 +6074,7 @@ const SIM = (function () {
     const k = S.run = S.pick; S.pick = -1; S.cnt = 0; S.gone = false; S.said = null;
     if (k === 3) S.jet = [0, 0, 0]; if (k === 5) S.latch = [0, 0, 0, 0];
     if (k === 4) BANKS.forEach((B, b) => { if (B.key === 'valve7') w.bankT[b] = w.t; });      // (all three standing)
-    w.g.o2 = K.O2_MAX; w.g.lowWarned = false;      // (the airlock fills the tank: a badge is chosen, accepted and earned on one ball)
+    w.g.o2 = K.O2_MAX; w.g.lowWarned = false; w.g.tal.air++;      // (the airlock fills the tank: a badge is chosen, accepted and earned on one ball)
     note(w, SIX[k].name + '. ' + SIX[k].say, 'big', ''); ev(w, 'misStart');
   }
   // badge k's part done once, or its count now `n`; the last lights the badge
@@ -6209,7 +6228,7 @@ const SIM = (function () {
       if ((Math.hypot(w.vx, w.vy) < 6 && Math.hypot(w.x - hx, w.y - hy) < 3) || w.t - w.arriveIn > ARRIVE.maxT || w.room !== 3) { w.arriveIn = null; holdBall(w, w.room); return; }
       if (w.t - w.arriveIn < ARRIVE.delay) { w.x = w.px = ARRIVE.x; w.y = w.py = ROOMS[w.room].y0 + ARRIVE.ly; w.vx = 0; w.vy = ARRIVE.vy; return; } }
     if (g.inPlay) {
-      if (!(STATION && g.S7 && (w.mb || g.S7.dock === 'call'))) g.o2 -= K.O2_DRAIN * DT; w.stats.ballTime += DT;      // (the docking: oxygen does not run while more than one ball is in play)
+      if (!(STATION && g.S7 && (w.mb || g.S7.dock === 'call'))) g.o2 -= K.O2_DRAIN * DT; w.stats.ballTime += DT; g.tal.ball += DT; if (g.tal.ball > g.tal.long) g.tal.long = g.tal.ball;      // (the docking: oxygen does not run while more than one ball is in play)
       if (g.o2 <= K.O2_LOW && !g.lowWarned) { g.lowWarned = true; note(w, 'Low oxygen', 'warn'); ev(w, 'low'); }
       if (g.o2 <= 0) { g.o2 = 0; loseBall(w, 'oxygen'); return; }
     }
@@ -6433,7 +6452,7 @@ const SIM = (function () {
   function newBall(w) {
     const g = w.g, top = Math.max(w.room, g.top);
     if (g.stage === 0 && top === 0) toPlunger(w); else feedBall(w, top);
-    g.o2 = K.O2_MAX; g.lowWarned = false; g.saveArm = true; g.E.skillArm = true; g.gymSaveUntil = -1; g.gymSaved = 0; g.climbSaveUntil = -1; g.climbSaveArm = false;
+    g.tal.ball = 0; g.o2 = K.O2_MAX; g.lowWarned = false; g.saveArm = true; g.E.skillArm = true; g.gymSaveUntil = -1; g.gymSaved = 0; g.climbSaveUntil = -1; g.climbSaveArm = false;
     // (a ball held in the tank or the hall gets the climb's save from its first flip, as a ball that climbed in gets it)
     if (K.CLIMB_SAVE && g.stage === 0 && (top === 1 || top === 2)) { g.climbSaveRoom = top; g.climbSaveArm = true; }
     kbArm(w, 0, -1);      // (gym-div: Space Cadet arms its kickbacks with every ball)
@@ -6524,7 +6543,7 @@ const SIM = (function () {
     canLit, ventOn, cupPos, cupVel, cupNear, wrapA, toPlunger, DRILLS, DOOR_SEG, gateOpen, drillsDone,
     DRILLS_T, HATCH_SEG, HATCH_Y, hatchOpen, drillsDoneT, HUNG_BUOY, extraLit, STAGES,
     DRILLS_H, GATE_H, BEACONS, hallOpen, drillsDoneH, GLF,
-    ROCKET_TOP, ROCKET_DRAIN, RAMP_E, RAMP_T, RAMP_O, RAMPS_R, GATES_R, RCHECKS, R_DRILLS, rocketOpen, drillsDoneR, weight, nextStage, startIn, teach, holdBall, feedBall, LETOUT, heldAt, skipTo, canAbandon, abandon,
+    ROCKET_TOP, ROCKET_DRAIN, RAMP_E, RAMP_T, RAMP_O, RAMPS_R, GATES_R, RCHECKS, R_DRILLS, rocketOpen, drillsDoneR, weight, nextStage, startIn, teach, DAILY, dayBall, holdBall, feedBall, LETOUT, heldAt, skipTo, canAbandon, abandon,
     misPassed, wayEarned, HALL, SIMR, GP, GYM, TRACK, WATCH, VAULT_ID, BAYF, ROPE, CHAN, JPH: !!(TANK && CHAN && HP.hatch), JHP, GUP, LADDER, LOCKER, ROPE_K, LAP_K, MEDBALLS, VAULT_IDS, VAULTB, TP, HP, HOIST, FEED, AIRLIFT, DIVE, PIPES, TUBES, TANK, LOOP, GANTRY, SUITB, chuteOff, wingFell, E6, POOL_EDGE, MISSIONS, EXAM, RANKS, RANK_PER, misPassed, wayEarned, misStep, misNeed, misClock, misPanel, CHOOSE, SIX, wayOpen, SIMFLY, picks, examReady,
     SAWS, EP, KIT, MULTS, LVL_PTS, SKILL_GAUGE, VALVES, PUMPS, UMB, THROTTLE, FREE_DROP, GAUGES, VENTS_E, RAMP_F, POSTS, pumpOn, stripLit, ventLit, ventTurn,
     ENG, RAMP_E2, CHUTE_E, STACK_HOLE, loxUp, STACK_UP, PIT_PIPE, HATCH_E, PIT_E,
@@ -6940,12 +6959,39 @@ function keepDone(w) {
 const TAUGHT_KEY = 'zamborin.ascent.taught';
 const isNew = () => { try { return !localStorage.getItem(TAUGHT_KEY) && best.room < 1; } catch (_) { return false; } };
 let flipped = !isNew(), flipSaid = -9;      // (the flip buttons are told until the first flip)
+// TODAY'S GOAL on this device: the last day one was met and how many days in a row. The day is UTC, as Comb's: the same goal for everyone at once.
+// A game keeps the goal it began with, past midnight too. None on a test link, nor until a new player has learned to pick a mission.
+const DAY_KEY = 'zamborin.ascent.day', dayNow = () => Math.floor(Date.now() / 864e5);
+function readDay() { try { const q = JSON.parse(localStorage.getItem(DAY_KEY) || '{}') || {}; return { last: q.last | 0, run: Math.max(0, q.run | 0) }; } catch (_) { return { last: 0, run: 0 }; } }
+const today = { day: 0, goal: null, done: false, seen: 0, run: 0, queue: [], begun: false };
+function newDay() {
+  const d = today.day = dayNow(), q = readDay(); today.goal = START_ROOM >= 0 || isNew() ? null : SIM.DAILY[d % SIM.DAILY.length];
+  today.done = q.last === d; today.run = q.last >= d - 1 ? q.run : 0; today.seen = 0; today.queue = []; today.begun = false;
+}
+// every frame of play: a count gone up is told, and the goal met pays its ball. (Each waits its turn after the pop-up before it: a mission's
+// own news comes at the same moment)
+function stepDay(w) {
+  if (w.phase === 'play') today.begun = true;
+  const G = today.goal, Q = today.queue, last = w.notes[w.notes.length - 1];
+  if (Q.length && (!last || w.t - last.t > 2.2)) { const t = Q.shift(); w.notes.push({ text: t, kind: 'big', t: w.t, desk: t }); }
+  if (!G || today.done || w.phase === 'over') return;
+  const k = G.at(w); if (k < G.n) { if (G.n > 1 && G.n < 10 && k > today.seen) { today.seen = k; Q.push('Today: ' + k + ' of ' + G.n); } return; }
+  const q = readDay(); today.done = true;
+  if (q.last !== today.day) { today.run = q.last === today.day - 1 ? q.run + 1 : 1; try { localStorage.setItem(DAY_KEY, JSON.stringify({ last: today.day, run: today.run })); } catch (_) {} SIM.dayBall(w); T().track && T().track('daily_played', { streak: today.run }); }
+  Q.length = 0; Q.push('Today\'s goal met: extra ball');
+}
+const inRow = () => (today.run > 1 ? ', ' + today.run + ' days in a row' : '');
+// the end card's line
+function dayLine(w) {
+  const G = today.goal; if (!G) return [];
+  return [today.done ? 'Today\'s goal is met' + inRow() + '. A new one comes tomorrow.' : ('Today\'s goal: ' + G.say + '. ' + G.got(G.at(w))).trim()];
+}
 let atRoom = -1;
 function keepAt(r) { if (START_ROOM >= 0 || r === atRoom) return; atRoom = r; try { localStorage.setItem(AT_KEY, SIM.ROOMS[r].key); } catch (_) {} }
 const wonAll = (w) => w.phase === 'won' && w.g.S7 && w.g.S7.aboardT >= 0;
 const nextRoom = (w) => (wonAll(w) ? 0 : w.g.top);      // where TRY AGAIN and Restart start
 const newWorld = (room) => { const seed = Date.now() >>> 0; if (START_ROOM >= 0) return SIM.create({ seed, stage: linkStage() });
-  const w = SIM.startIn(SIM.create({ seed }), room, readDone(room)); return room === 0 && isNew() ? SIM.teach(w) : w; };
+  newDay(); const w = SIM.startIn(SIM.create({ seed }), room, readDone(room)); return room === 0 && isNew() ? SIM.teach(w) : w; };
 let world = null; world = newWorld(START_ROOM >= 0 ? 0 : readAt());
 let card = null;             // 'rules' | 'over' | 'won' | 'map' | null: the first screen is the game
 let guideBox = null;      // the rules card's 'Read the full guide' link, where it is on screen (phone only)
@@ -7108,6 +7154,8 @@ function drawAwards(w) {
   // (a computer's pop-ups carry the news only: the instruction stands above them, deskStory)
   const desk = MODE !== 'mobile'; let nt = w.notes[w.notes.length - 1];
   if (desk) { nt = null; for (const q of w.notes) if (q.desk) nt = { text: q.desk, kind: q.kind, t: q.t }; }
+  // (today's goal, while a game's first ball waits)
+  if (today.goal && !today.done && !today.begun && (w.phase === 'ready' || w.phase === 'held') && !(nt && w.t - nt.t < 2.2)) nt = { text: 'Today: ' + today.goal.short, kind: 'big', t: w.t };
   noteUsed = null; if (nt && w.t - nt.t < 2.2 && !card) drawNote(nt);
 }
 const hM = (w) => SIM.heightM(w.g.minY);
@@ -7562,6 +7610,7 @@ function rulesCopy() {
     'The blinking arrow is your next shot.',
     'In every room, hit a target to choose a mission, then make a second shot to accept it. Pass three to unlock the exam. Pass that too, and the way up opens for good.',
     'Oxygen runs down all the time. Green canisters refill it.',
+    'Each day has one goal, the same for everyone. Meet it for an extra ball.',
     'You have ' + K.BALLS + ' balls. Miss, and the ball drops a room. Past the gym, or anywhere in the rocket, it is lost, and the next starts in your highest room. So does your next game.',
     'The gym: choose with the vault, blue lane or pennant. Accept: the running track. Way up: the left ramp.',
     'The tank: choose with the crane, hoses or solar panels. Accept: the airlock. Way up: the red ramp.',
@@ -7590,10 +7639,11 @@ function nearLine(w) {      // how near the next room was
 }
 function roomLine(w) {
   const r = w.stats.maxRoom, b = START_ROOM >= 0 ? r : bestWas.room;
-  return (r > b && b >= 0 ? 'Your highest room yet: ' + roomName(r) + '.' : r < b ? 'Your highest room is still ' + roomName(b) + '.' : 'Your highest room is ' + roomName(r) + '.')
-    + (w.g.top > 0 ? ' Try again starts in ' + roomName(w.g.top) + ', with ' + K.BALLS + ' new balls.' : '');
+  const again = w.g.top > 0 ? 'Try again starts in ' + roomName(w.g.top) + ', with ' + K.BALLS + ' new balls.' : '';
+  const high = r > b && b >= 0 ? 'Your highest room yet: ' + roomName(r) + '.' : r < b ? 'Your highest room is still ' + roomName(b) + '.' : again ? '' : 'Your highest room is ' + roomName(r) + '.';
+  return (high + ' ' + again).trim();
 }
-const endRows = (w) => [bestLine(w), nearLine(w)].concat(START_ROOM >= 0 ? [] : roomLine(w), w.stats.end === 'oxygen' ? 'Your last ball ran out of oxygen: take a green canister when it runs low.' : []);
+const endRows = (w) => [bestLine(w)].concat(dayLine(w), nearLine(w), START_ROOM >= 0 ? [] : roomLine(w), w.stats.end === 'oxygen' ? 'Your last ball ran out of oxygen: take a green canister when it runs low.' : []);
 function endCopy(kind) {
   const w = world, s = w.stats;
   if (kind === 'won' && w.g.stage === 0) return [
@@ -8192,6 +8242,7 @@ function advance(simDt, dt) {
     if (START_ROOM >= 0 && world.events.indexOf('feed') >= 0 && !(world.g.S7 && (world.mb || (world.g.S7.dock !== 'idle' && world.g.S7.dock !== 'lit')))) holdAtStart();
     if (world.events.indexOf('taught') >= 0) { try { localStorage.setItem(TAUGHT_KEY, '1'); } catch (_) {} }
     if (!flipped && world.phase === 'play') { if (MODE === 'mobile' && world.t - flipSaid > 2.4) { flipSaid = world.t; world.notes.push({ text: 'Tap left or right to flip', kind: 'big', t: world.t, desk: '' }); } }
+    stepDay(world);
     playEvents(world); spinSound(world); rollSound(world);
     if (world.events.indexOf('aboard') >= 0 && snd && soundOn) snd.theme(true, 'end');      // (build 3: the march with the ending; the opening 6.1 s, no full-length free recording yet)
     if (world.phase === 'won' && !endShown && (world.g.S7 && world.g.S7.aboardT >= 0 ? world.t - world.g.S7.boardT > SIM.S7K.FIN.card : world.t - wonAt > 1.4)) { endShown = true; card = 'won'; rulesScroll = 0; bestH = Math.max(bestH, hM(world)); }      // (pass H: the station's card timed from the entry)
@@ -8329,7 +8380,7 @@ function scene(name, opt) {
   return true;
 }
 if (HARNESS) {
-  root.__ascent = { SIM, get world() { return world; }, rulesFit, cardFit, panelFit, mapFit, pickRoom, reached, furthestStage, get card() { return card; }, closeCard, pressPill, restart, scene, get lowUsed() { return lowUsed; }, get noteUsed() { return noteUsed; }, noteFit(L) { return L.map((t) => { drawNote({ text: t, kind: 'big' }); return [t, noteUsed.lines, Math.round(noteUsed.gap), noteUsed.bottom]; }); }, lowFit(beats) { return beats.map((b) => { drawLow(world, { beat: b, forms: [''] }); return [b, lowUsed.lines.length, Math.min(...lowUsed.lines.map((l) => l[1]))]; }); },
+  root.__ascent = { SIM, get world() { return world; }, rulesFit, cardFit, panelFit, mapFit, day: () => today, pickRoom, reached, furthestStage, get card() { return card; }, closeCard, pressPill, restart, scene, get lowUsed() { return lowUsed; }, get noteUsed() { return noteUsed; }, noteFit(L) { return L.map((t) => { drawNote({ text: t, kind: 'big' }); return [t, noteUsed.lines, Math.round(noteUsed.gap), noteUsed.bottom]; }); }, lowFit(beats) { return beats.map((b) => { drawLow(world, { beat: b, forms: [''] }); return [b, lowUsed.lines.length, Math.min(...lowUsed.lines.map((l) => l[1]))]; }); },
     best: { get: readBest, was: () => Object.assign({}, bestWas), set(q) { try { if (q) localStorage.setItem(BEST_KEY, JSON.stringify(q)); else localStorage.removeItem(BEST_KEY); } catch (_) {} best = readBest(); bestWas = Object.assign({}, best); } },
     ranks: { get: ranksEarned, set(a) { try { localStorage.setItem(RANKS_KEY, JSON.stringify(a || [])); } catch (_) {} } },
     view: () => Object.assign({}, view, { cam: Object.assign({}, cam), LW, LH, MODE, renderer: r3d ? '3d' : 'flat', foot: phoneFoot(), safeBottom }), get r3d() { return r3d; },
