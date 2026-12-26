@@ -332,6 +332,7 @@ const SIM = (function () {
     // accepts it, and nothing starts otherwise. The exam is locked until the other three are passed; the way up opens after all four.
     // The other five rooms followed the same day, to the same plan)
     TWO_STEP: true,
+    MIS_KEEP: true,       // a running mission outlives its ball (keepMis); false: lost with it, as until 2026-12-26
     SAVE_MAX: 20,         // seconds a room's saver parts can save for its exam (T O P, lifebuoys, beacons, valves, ring frames, thrusters, the HQ's upper bumpers)
     FRAME_SAVE: 7,        // a ring frame knocked down saves this many
     LADDER_T: 60,         // the fuel line's ladder loses a rung this long after the last ride
@@ -405,7 +406,9 @@ const SIM = (function () {
     REPS_WAIT: 10,        // (gym-div) Weights' reps: their clock starts with the ball back at the flippers, or this long after the plate
     VAULT_WAIT: 20,       // Circuit's vault: it counts once the ball is back at the flippers, or this long after the pennant
     FLIP_ZONE: 820,       // room-local y: the flippers' zone starts here (80 above the main flippers' pivots at 900)
-    EXAM_T: 45,           // grade 4: seconds for the whole exam (the hall's)
+    // (2026-12-26: 45 s until then in the hall, the fuel tanks and the capsule, less than the gym's; a shaky robot passed 4 of 83 tries in the tanks)
+    EXAM_T: 60,           // grade 4: seconds for the whole exam (the capsule's)
+    EXAM_T_HALL: 80, EXAM_T_TANKS: 80,     // the hall's, the fuel tanks'
     EXAM_T_GYM: 60,       // the gym's exam, the Fitness test: a lap, a plate, a pennant and the climbing ramp
     TKICK: 1,             // (pool-div) the tank's kickbacks are behind gates: ready as the ball comes up, used up, armed by the suit bank (0: always ready)
     WING_DY: 14,          // (pool-div) a ball on the deck this far past the wing's foot line has fallen off it (onto the floor in front)
@@ -3930,7 +3933,7 @@ const SIM = (function () {
       // their job as Re-entry's parachutes. Docking in the drogue: ride the centrifuge and let go into it, its clock from the flippers)
       { key: 'docking', name: 'Docking', grade: 2, steps: [{ part: 'lanes', say: 'Light S, I and M' }, DRG ? { part: 'drogue', clock: K.DOCK_CLOCK, from: 'flippers', wait: 'DOCK_WAIT', say: 'Ride, let go into the dock' } : { part: 'beacons', n: 3, clock: K.MIS_CLOCK, say: 'The beacons three times' }] },
       { key: 'power', name: 'Power failure', grade: 3, steps: [{ part: 'screen', say: 'The red screen' }, { part: 'spin', n: 10, say: 'The spinner: crank the backup' }, { part: 'flag', say: 'Knock down a flag: switch over' }, { part: 'beacons', n: 10, say: 'Ten beacon hits: simulator' }] },
-      { key: 'reentry', name: 'Re-entry', grade: 4, clock: K.EXAM_T, steps: [{ part: 'loop', say: HP.glane ? 'The G-lane: the burn' : 'The loop: the burn' }, { part: 'spin', n: 10, say: 'The spinner: the heat shield' }, { part: 'beacons', n: 3, say: 'The beacons: the parachutes' }, { part: 'up', say: GUP ? 'The G-lane: up to the pad' : HP.cfHole ? 'The centrifuge cup' : 'The loading ramp' }] },
+      { key: 'reentry', name: 'Re-entry', grade: 4, clock: K.EXAM_T_HALL, steps: [{ part: 'loop', say: HP.glane ? 'The G-lane: the burn' : 'The loop: the burn' }, { part: 'spin', n: 10, say: 'The spinner: the heat shield' }, { part: 'beacons', n: 3, say: 'The beacons: the parachutes' }, { part: 'up', say: GUP ? 'The G-lane: up to the pad' : HP.cfHole ? 'The centrifuge cup' : 'The loading ramp' }] },
     ],
   };
   // THE FUEL TANKS' (2026-12-02, the 3D plan's revision 2): chosen at the pump. Chill-down the drain valve three times (the
@@ -3941,7 +3944,7 @@ const SIM = (function () {
     { key: 'chill', name: 'Chill-down', grade: 1, steps: [{ part: 'lox', say: 'Light L, O and X: the pump' }] },
     { key: 'press', name: 'Pressurise', grade: 2, steps: [{ part: 'bottle', n: 6, say: 'Six bottle hits: the pump' }, { part: 'gauge', n: 3, distinct: true, say: 'All three gauges into the red' }, { part: 'vent', say: 'The boil-off vent' }] },
     { key: 'leak', name: 'Leak hunt', grade: 3, steps: [{ part: 'leak', say: 'The lit leak' }, { part: 'vent', say: 'The boil-off vent' }, { part: 'pump', say: 'The pump' }] },
-    { key: 'staging', name: 'Staging', grade: 4, clock: K.EXAM_T, steps: [{ part: 'bolt', say: 'The lit separation bolt' }, { part: 'pump', say: 'The pump' }, { part: 'vent', say: 'The boil-off vent' }, { part: 'up', say: 'The feed chute: up through the ring' }] },
+    { key: 'staging', name: 'Staging', grade: 4, clock: K.EXAM_T_TANKS, steps: [{ part: 'bolt', say: 'The lit separation bolt' }, { part: 'pump', say: 'The pump' }, { part: 'vent', say: 'The boil-off vent' }, { part: 'up', say: 'The feed chute: up through the ring' }] },
   ];
   // THE CAPSULE's (2026-12-02), chosen at the checklist: Comms, the four radio switches; Life support, the scrubbers five times,
   // then the oxygen canister on a clock; Star sight, the three guidance stars in order, left, centre, right; Orbit, the exam:
@@ -4039,12 +4042,21 @@ const SIM = (function () {
     const k0_ = CHOOSE[r].by.indexOf(by), k = picks(M, k0_);
     if (k < 0) { if (w.t - (M.toldT == null ? -9 : M.toldT) > 3) { M.toldT = w.t; note(w, MISSIONS[r][k0_].name + ' is passed. Choose another', 'score'); } return; }
     if (M.pick === k) return;
-    M.pick = M.sel = k; M.said = null; note(w, MISSIONS[r][k].name + ' chosen. Now ' + CHOOSE[r].accept, 'big', ''); ev(w, 'menuMove');
+    M.pick = M.sel = k; M.said = null; note(w, MISSIONS[r][k].name + ' chosen' + (w.g.teach ? '' : '. Now ' + CHOOSE[r].accept), 'big', ''); ev(w, 'menuMove');
   }
   function acceptMis(w, r) {
     const M = w.g.M[r]; if (!M || !M.two || M.run >= 0 || misPassed(M) === 4) return;
     if (M.pick < 0) { note(w, 'Choose a mission first', 'score'); return; }
+    if (w.g.teach) { w.g.teach = false; ev(w, 'taught'); }
     M.menu = true; M.sel = M.pick; closeMenu(w, r);
+  }
+  // A NEW PLAYER'S FIRST GAME (2026-12-26, the commercial audit's second item: its first words named three parts nobody new knows, and asked
+  // for a choice before the first ball). Warm-up is running as the ball waits, so the first words are one thing to do, and it is in front of
+  // the ball; then choosing and accepting are said by the lit arrows, not by the parts' names, until the player has done both once (g.teach)
+  function teach(w) {
+    const g = w.g, M = g.M[0]; if (w.room !== 0 || !M.two) return w; g.teach = true;
+    if (M.passed[0] < 0 && M.run < 0) { M.sel = 0; M.menu = true; closeMenu(w, 0); w.notes.length = 0; w.events.length = 0; }
+    return w;
   }
   // seconds saved for the room's exam: kept for its next try, or added to the one running; SAVE_MAX at most
   function saveSecs(w, r, n) {
@@ -4064,8 +4076,10 @@ const SIM = (function () {
     const M = w.g.M[r], C = CHOOSE[r], n = misPassed(M), ex = MISSIONS[r][EXAM].name;
     if (keep && misPassed(M) === 4) return { beat: 'The way up is opening', forms: ['Missions passed: 4 of 4'] };
     if (!keep && M.said && w.t - M.said.t < 3) return { beat: M.said.beat, forms: M.said.forms };
+    if (M.pick >= 0 && w.g.teach) return { beat: 'Shoot the lit arrow to start it', forms: [MISSIONS[r][M.pick].name + ' chosen', 'Chosen'] };
     if (M.pick >= 0) return { beat: 'Accept ' + MISSIONS[r][M.pick].name + ': ' + C.accept, forms: [MISSIONS[r][M.pick].name + ' chosen' + (M.pick === EXAM && M.saved ? ', ' + M.saved + ' s saved' : ''), 'Chosen'] };
     const L = C.short.filter((_, k) => picks(M, k) >= 0), list = L.length > 1 ? L.slice(0, -1).join(', ') + ' or ' + L[L.length - 1] : 'the ' + L[0];
+    if (w.g.teach && !examReady(M)) return { beat: 'Shoot an arrow to pick a mission', forms: ['Missions passed: ' + n + ' of 4', n + ' of 4 missions', n + ' of 4'] };
     return examReady(M) ? { beat: 'Exam: ' + list, forms: [ex + ' unlocked' + (M.saved ? ', ' + M.saved + ' s saved' : ''), ex + ' unlocked'] }
       : { beat: 'Choose: ' + list, forms: ['Missions passed: ' + n + ' of 4', n + ' of 4 missions', n + ' of 4'] };
   }
@@ -4090,6 +4104,12 @@ const SIM = (function () {
     // lost after that no longer shuts it again: shutWay is no longer called from here)
     M.opened = false; note(w, m.name + ': ' + why, 'warn'); ev(w, 'misFail');
     const f = w.stats.misFail[r][k0(M, m, r)]; f[M.step] = (f[M.step] || 0) + 1;
+  }
+  // A MISSION KEPT (2026-12-26, K.MIS_KEEP): a ball lost no longer throws away a half-done mission. It stands where it was for the next
+  // ball, a step's own clock starting again; the exam, which runs against one clock from end to end, is still lost with its ball
+  function keepMis(w, r) {
+    const M = w.g.M[r]; if (!K.MIS_KEEP || M.run < 0 || MISSIONS[r][M.run].clock) return false;
+    const st = MISSIONS[r][M.run].steps[M.step]; M.stepT = w.t; M.wait = !!st.from; return true;
   }
   function passMis(w, r) {
     const g = w.g, M = g.M[r], k = M.run, m = MISSIONS[r][k], gi = m.grade - 1;
@@ -4454,6 +4474,7 @@ const SIM = (function () {
     const g = w.g; if (g.stage + 1 >= STAGES.length) return false;
     g.stage++; g.o2 = K.O2_MAX; g.lowWarned = false; w.stats.rocketT0 = w.stats.ballTime; g.saveArm = true; g.E.skillArm = true;
     holdBall(w, STAGES[g.stage].rooms[0]);
+    g.top = Math.max(g.top, w.room); w.stats.maxRoom = Math.max(w.stats.maxRoom, w.room);      // (2026-12-26: the engines count as reached on arrival, not once the ball is above them)
     if (JHP && g.stage === 1) w.arrivePT = w.t;      // (junction-organic, hall/pad: the pad's arrival, drawn by the junction)
     // (v2: up the launch channel, the ball comes in down the pad's left inlane: ARRIVE)
     if (ARRIVE && g.stage === 1 && w.wonUp) { const r = w.room, i = r * 2; w.wonUp = false;
@@ -4466,6 +4487,23 @@ const SIM = (function () {
     const g = w.g;
     if (room >= 4) { g.drillR[0] = [0, 0, 0]; g.igniteAt = g.liftAt = g.gateRAt[0] = 0; g.igniteNoted = g.liftNoted = true; }
     if (room >= 5) { g.drillR[1] = [0, 0, 0]; g.gateRAt[1] = 0; g.gateRNoted[1] = true; g.staged = true; g.stageAt = -100; }
+  }
+  // THE ROOM CHECKPOINT (2026-12-26, the commercial audit's first item): a new game begun in a room already reached. Every room below it is
+  // as the climb left it, passed and its way up open. `passed`: this room's own missions passed in games before (indices), kept until the
+  // ball has gone up out of it; the score, the balls and a mission half done start afresh, which is what a lost game costs. The ball waits
+  // in the room's part (feedBall), as every next ball there does
+  function startIn(w, room, passed) {
+    const M0 = w.g.M[room]; if (M0 && passed && passed.length) { for (const k of passed) if (k >= 0 && k < 4) M0.passed[k] = 0; if (wayEarned(M0)) openWay(w, room, true); }
+    if (!(room > 0) || !ROOMS[room]) return w;
+    const g = w.g; g.stage = ROOMS[room].stage; g.top = room; w.stats.maxRoom = room; w.stats.from = room; g.minY = Math.min(g.minY, ROOMS[room].y0 + 1000);
+    for (let r = 0; r < room; r++) { if (r < 3) openWay(w, r, true); if (g.M[r]) g.M[r].passed = [0, 0, 0, 0]; }
+    g.gateNoted = true; g.hatchNoted = room > 1; g.gateHNoted = room > 2;
+    if (room >= 3) w.stats.rocketT0 = 0;
+    skipTo(w, room);
+    if (room >= 6) { openWay(w, 5, true); g.gateRNoted[2] = true; g.gate7 = true; }
+    feedBall(w, room);
+    if (K.CLIMB_SAVE && (room === 1 || room === 2)) { g.climbSaveRoom = room; g.climbSaveArm = true; }
+    return w;
   }
   // a ride up a bubble column: points (the right one, the hatch shut, throws the ball onto the suit)
   function ride(w, i) { w.stats.rides[i]++; score(w, 1000); shot(w, 'ride' + i); }
@@ -6379,7 +6417,7 @@ const SIM = (function () {
     if (w.mbStep) { w.mbGone = true; w.rail = -1; w.hold = -1; w.trap = -1; w.vx = 0; w.vy = 0; return; }      // (Stage B: a docking multiball's ball goes off the table, nothing else; stepMulti)
     const g = w.g;
     w.rail = -1; w.hold = -1; w.trap = -1; w.z = 0; w.simHold = -1; w.vx = 0; w.vy = 0; g.balls = Math.max(0, g.balls - 1);
-    for (const r of MIS_ROOMS) { failMis(w, r, 'lost with the ball'); g.M[r].menu = false; }
+    for (const r of MIS_ROOMS) { if (!keepMis(w, r)) failMis(w, r, 'lost with the ball'); g.M[r].menu = false; }
     if (g.S7 && g.S7.run >= 0) { g.S7.said = null; g.S7.run = -1; g.S7.cnt = 0; }
     w.stats.ballsLost++; if (why === 'oxygen') w.stats.lostAir++;
     ev(w, 'drain');
@@ -6486,7 +6524,7 @@ const SIM = (function () {
     canLit, ventOn, cupPos, cupVel, cupNear, wrapA, toPlunger, DRILLS, DOOR_SEG, gateOpen, drillsDone,
     DRILLS_T, HATCH_SEG, HATCH_Y, hatchOpen, drillsDoneT, HUNG_BUOY, extraLit, STAGES,
     DRILLS_H, GATE_H, BEACONS, hallOpen, drillsDoneH, GLF,
-    ROCKET_TOP, ROCKET_DRAIN, RAMP_E, RAMP_T, RAMP_O, RAMPS_R, GATES_R, RCHECKS, R_DRILLS, rocketOpen, drillsDoneR, weight, nextStage, holdBall, feedBall, LETOUT, heldAt, skipTo, canAbandon, abandon,
+    ROCKET_TOP, ROCKET_DRAIN, RAMP_E, RAMP_T, RAMP_O, RAMPS_R, GATES_R, RCHECKS, R_DRILLS, rocketOpen, drillsDoneR, weight, nextStage, startIn, teach, holdBall, feedBall, LETOUT, heldAt, skipTo, canAbandon, abandon,
     misPassed, wayEarned, HALL, SIMR, GP, GYM, TRACK, WATCH, VAULT_ID, BAYF, ROPE, CHAN, JPH: !!(TANK && CHAN && HP.hatch), JHP, GUP, LADDER, LOCKER, ROPE_K, LAP_K, MEDBALLS, VAULT_IDS, VAULTB, TP, HP, HOIST, FEED, AIRLIFT, DIVE, PIPES, TUBES, TANK, LOOP, GANTRY, SUITB, chuteOff, wingFell, E6, POOL_EDGE, MISSIONS, EXAM, RANKS, RANK_PER, misPassed, wayEarned, misStep, misNeed, misClock, misPanel, CHOOSE, SIX, wayOpen, SIMFLY, picks, examReady,
     SAWS, EP, KIT, MULTS, LVL_PTS, SKILL_GAUGE, VALVES, PUMPS, UMB, THROTTLE, FREE_DROP, GAUGES, VENTS_E, RAMP_F, POSTS, pumpOn, stripLit, ventLit, ventTurn,
     ENG, RAMP_E2, CHUTE_E, STACK_HOLE, loxUp, STACK_UP, PIT_PIPE, HATCH_E, PIT_E,
@@ -6878,15 +6916,45 @@ const newBest = (w) => START_ROOM < 0 && bestWas.points > 0 && w.g.points > best
 // the furthest stage reached: past every stage whose rank is earned, to the last one built
 function furthestStage() { const r = ranksEarned(); let s = 0; while (s < SIM.STAGES.length - 1 && r.indexOf(SIM.STAGES[s].key) >= 0) s++; return s; }
 const linkStage = () => (START_ROOM >= 3 ? 1 : START_ROOM >= 0 ? 0 : -1);
-let world = SIM.create({ seed: (Date.now() >>> 0), stage: linkStage() >= 0 ? linkStage() : furthestStage() });
+// THE ROOM CHECKPOINTS (2026-12-26). reached: the highest room this device has been in; any room up to it can be started from the map. AT: the
+// room the next game starts in: the highest of the last game played, or the one picked on the map; the gym again once the HQ is won.
+const AT_KEY = 'zamborin.ascent.at', TOP_ROOM = SIM.ROOMS.length - 1;
+const reached = () => Math.max(0, best.room, SIM.STAGES[furthestStage()].rooms[0], START_ROOM < 0 && world ? world.g.top : 0);
+function readAt() {
+  let r = -1; try { r = SIM.ROOMS.findIndex((q) => q.key === localStorage.getItem(AT_KEY)); } catch (_) {}
+  return r >= 0 ? Math.min(r, reached()) : SIM.STAGES[furthestStage()].rooms[0];
+}
+// DONE: the missions passed in each room not yet left by its way up, for the next game begun there (a room once left starts afresh)
+const DONE_KEY = 'zamborin.ascent.done';
+function readDone(r) {
+  try { const q = JSON.parse(localStorage.getItem(DONE_KEY) || '{}')[SIM.ROOMS[r].key]; return Array.isArray(q) ? q.filter((k) => k === 0 || k === 1 || k === 2 || k === 3) : []; } catch (_) { return []; }
+}
+let doneWas = '';
+function keepDone(w) {
+  const r = w.g.top, M = w.g.M[r], now = r + ':' + (M ? M.passed.map((t) => (t >= 0 ? 1 : 0)).join('') : '');
+  if (START_ROOM >= 0 || now === doneWas) return; doneWas = now;
+  try { const q = JSON.parse(localStorage.getItem(DONE_KEY) || '{}') || {}; for (let k = 0; k < r; k++) delete q[SIM.ROOMS[k].key];
+    if (M) q[SIM.ROOMS[r].key] = [0, 1, 2, 3].filter((k) => M.passed[k] >= 0); localStorage.setItem(DONE_KEY, JSON.stringify(q)); } catch (_) {}
+}
+// a new player's first game (SIM.teach), until they have once picked a mission and started it
+const TAUGHT_KEY = 'zamborin.ascent.taught';
+const isNew = () => { try { return !localStorage.getItem(TAUGHT_KEY) && best.room < 1; } catch (_) { return false; } };
+let flipped = !isNew(), flipSaid = -9;      // (the flip buttons are told until the first flip)
+let atRoom = -1;
+function keepAt(r) { if (START_ROOM >= 0 || r === atRoom) return; atRoom = r; try { localStorage.setItem(AT_KEY, SIM.ROOMS[r].key); } catch (_) {} }
+const wonAll = (w) => w.phase === 'won' && w.g.S7 && w.g.S7.aboardT >= 0;
+const nextRoom = (w) => (wonAll(w) ? 0 : w.g.top);      // where TRY AGAIN and Restart start
+const newWorld = (room) => { const seed = Date.now() >>> 0; if (START_ROOM >= 0) return SIM.create({ seed, stage: linkStage() });
+  const w = SIM.startIn(SIM.create({ seed }), room, readDone(room)); return room === 0 && isNew() ? SIM.teach(w) : w; };
+let world = null; world = newWorld(START_ROOM >= 0 ? 0 : readAt());
 let card = null;             // 'rules' | 'over' | 'won' | 'map' | null: the first screen is the game
 let guideBox = null;      // the rules card's 'Read the full guide' link, where it is on screen (phone only)
 let rulesScroll = 0, firstLaunchDone = false, endShown = false, wonAt = -1, bestH = 0;
-// a new game, at a stage (by default the one this game was in: game over restarts the stage, never the climb)
-function restart(stage) {
-  const st = linkStage() >= 0 ? linkStage() : stage == null ? world.g.stage : stage;
+// a new game, in a room (by default the highest this game reached: game over restarts the room, never the climb)
+function restart(room) {
+  const r = room == null ? nextRoom(world) : room;
   keepBest(); bestWas = Object.assign({}, best);
-  world = SIM.create({ seed: (Date.now() >>> 0), stage: st });
+  world = newWorld(r); keepAt(r);
   firstLaunchDone = false; endShown = false; wonAt = -1; heldL.clear(); heldR.clear(); heldP.clear(); keyL = keyR = keyP = false; camReady = false;
   begin();
 }
@@ -6896,7 +6964,7 @@ function restart(stage) {
 let startHold = false;
 function begin() {
   startIntro(); startHold = false;
-  if (START_ROOM < 0) return;
+  if (START_ROOM < 0) { if (world.stats.from && SIM.STAGES[world.g.stage].rooms[0] !== world.stats.from) { intro = null; firstLaunchDone = true; } return; }      // (the look-up starts at a machine's foot: none for a game begun higher)
   holdAtStart(); intro = null; firstLaunchDone = true;
 }
 // (a rocket room's ball is held the way every rocket ball is, SIM.holdBall: its first flip arms the room's ball save, kickbacks
@@ -7111,7 +7179,7 @@ function drawHud() {
 // waiting ball or a ride asks of the buttons: it goes with the instruction, never instead of it)
 function deskStory(w) {
   const s = storyForms(w, true);
-  s.how = w.phase === 'ready' || w.phase === 'held' ? storyForms(w).forms[0] : w.phase === 'spin' && SIM.beatText(w) !== SIM.beatText(w, true) ? SIM.beatText(w) : '';
+  s.how = w.phase === 'ready' || w.phase === 'held' ? storyForms(w).forms[0] : w.phase === 'spin' && SIM.beatText(w) !== SIM.beatText(w, true) ? SIM.beatText(w) : !flipped && w.phase === 'play' ? 'Z flips left, / flips right' : '';
   return s;
 }
 // (a new instruction blinks white twice as it comes up, so the change is seen; not with reduced motion)
@@ -7494,7 +7562,7 @@ function rulesCopy() {
     'The blinking arrow is your next shot.',
     'In every room, hit a target to choose a mission, then make a second shot to accept it. Pass three to unlock the exam. Pass that too, and the way up opens for good.',
     'Oxygen runs down all the time. Green canisters refill it.',
-    'You have ' + K.BALLS + ' balls. Miss, and the ball drops a room. Past the gym, or anywhere in the rocket, it is lost, and the next starts in your highest room.',
+    'You have ' + K.BALLS + ' balls. Miss, and the ball drops a room. Past the gym, or anywhere in the rocket, it is lost, and the next starts in your highest room. So does your next game.',
     'The gym: choose with the vault, blue lane or pennant. Accept: the running track. Way up: the left ramp.',
     'The tank: choose with the crane, hoses or solar panels. Accept: the airlock. Way up: the red ramp.',
     'The simulator hall: choose with the G-lane, a screen or a red button. Accept: the simulator. Way up: the G-lane.',
@@ -7522,7 +7590,8 @@ function nearLine(w) {      // how near the next room was
 }
 function roomLine(w) {
   const r = w.stats.maxRoom, b = START_ROOM >= 0 ? r : bestWas.room;
-  return r > b && b >= 0 ? 'Your highest room yet: ' + roomName(r) + '.' : r < b ? 'Your highest room is still ' + roomName(b) + '.' : 'Your highest room is ' + roomName(r) + '.';
+  return (r > b && b >= 0 ? 'Your highest room yet: ' + roomName(r) + '.' : r < b ? 'Your highest room is still ' + roomName(b) + '.' : 'Your highest room is ' + roomName(r) + '.')
+    + (w.g.top > 0 ? ' Try again starts in ' + roomName(w.g.top) + ', with ' + K.BALLS + ' new balls.' : '');
 }
 const endRows = (w) => [bestLine(w), nearLine(w)].concat(START_ROOM >= 0 ? [] : roomLine(w), w.stats.end === 'oxygen' ? 'Your last ball ran out of oxygen: take a green canister when it runs low.' : []);
 function endCopy(kind) {
@@ -7535,7 +7604,7 @@ function endCopy(kind) {
   if (kind === 'aboard') return [      // (build 3: the flight log)
     'You got inside their HQ and brought it down: you are a commander, the last rank there is.',
     bestLine(w),
-    (START_ROOM === 6 ? 'You started at the HQ, so there was no climb to time.' : 'From the gym to the HQ in ' + dur(s.aboardT || s.ballTime) + '.') + ' Balls lost ' + s.ballsLost + ', canisters used ' + s.cans + '.',
+    (START_ROOM === 6 || s.from === 6 ? 'You started at the HQ, so there was no climb to time.' : 'From ' + roomName(s.from || 0) + ' to the HQ in ' + dur(s.aboardT || s.ballTime) + '.') + ' Balls lost ' + s.ballsLost + ', canisters used ' + s.cans + '.',
     'Six badges: gym, tank, simulator hall, engines, fuel tanks, capsule.',
   ];
   if (kind === 'won') return [
@@ -7543,10 +7612,6 @@ function endCopy(kind) {
     bestLine(w),
     'From the pad to orbit in ' + dur(Math.max(0, s.orbitT - Math.max(0, s.rocketT0))) + '.',
     'Balls lost ' + s.ballsLost + ', canisters used ' + s.cans + '.',
-  ];
-  if (w.g.stage === 1) return [
-    ...endRows(w),
-    'Try again starts from the rocket\'s pad. Your astronaut rank stays yours.',
   ];
   return endRows(w);
 }
@@ -7632,63 +7697,60 @@ function fade(x, y, w, h, top) {
   ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
 }
 
-// ---------- THE MAP (DESIGN-SYSTEM 4.4): the stages, a cell each; a player picks one to leave it ----------
-// Its button appears once a rank is earned (a new player has one stage and no map). Each cell is its machine's first
-// painting, its name, its rank (the badge once earned) and, on the one being played, PLAYING NOW. Picking that one goes
-// back to the game; picking another starts a new game there. On a phone the cells fill the screen and nothing else is
-// drawn; on desktop the top band stays (its map button shuts the map again).
-const hasMap = () => START_ROOM < 0 && ranksEarned().length > 0;
-const stageOpen = (i) => i === 0 || ranksEarned().indexOf(SIM.STAGES[i - 1].key) >= 0;
+// ---------- THE MAP (DESIGN-SYSTEM 4.4): the rooms, a cell each; a player picks one to leave it ----------
+// (2026-12-26: it held the two machines, the training centre and the rocket; now every room, so any reached can be started again)
+// Its button appears once a second room is reached (a new player has the gym and no map). Each cell is its room's painting, its name and
+// PLAY, PLAYING NOW or LOCKED; the last room of a machine whose rank is earned carries the badge. Picking the room being played goes back
+// to the game; picking another starts a new game there. On a phone the cells fill the screen, stacked as the building is, the gym at the
+// foot, and nothing else is drawn; on desktop they stand four and three, and the top band stays (its map button shuts the map again).
+const hasMap = () => START_ROOM < 0 && reached() > 0;
+const roomOpen = (i) => i <= reached();
+const roomHere = (w) => w.g.top;
 const MAP_ART = [];
-const MAP_NAMES = [['The training centre', 'Training centre', 'Training'], ['The rocket', 'Rocket']];
+const MAP_NAMES = [['The gym'], ['The tank'], ['The simulator hall', 'Simulator hall', 'The hall'], ['The engines'], ['The fuel tanks', 'Fuel tanks'], ['The capsule'], ['The enemy HQ', 'Enemy HQ']];
 let mapCells = [], mapUsed = null;
 function mapLayout() {
-  const n = SIM.STAGES.length, gap = MODE === 'mobile' ? 16 : 20;
+  const n = SIM.ROOMS.length, phone = MODE === 'mobile', gap = phone ? 8 : 16;
   // (a phone's map stops 16 over the visible foot, phoneFoot(): its last card's PLAY line had sat under the home bar, 2026-12-07)
-  const top = MODE === 'mobile' ? 16 : topBand() + 14, bottom = MODE === 'mobile' ? phoneFoot() - 16 : LH - 20, left = SIDE_PAD(), right = LW - SIDE_PAD();
-  const cells = [];
-  for (let i = 0; i < n; i++) {
-    if (MODE === 'mobile') { const h = (bottom - top - gap * (n - 1)) / n; cells.push({ x: left, y: top + i * (h + gap), w: right - left, h }); }
-    else { const w = (right - left - gap * (n - 1)) / n; cells.push({ x: left + i * (w + gap), y: top, w, h: bottom - top }); }
-  }
+  const top = phone ? 16 : topBand() + 14, bottom = phone ? phoneFoot() - 16 : LH - 20, left = SIDE_PAD(), right = LW - SIDE_PAD();
+  // (a phone held sideways is too short for seven rows a thumb can hit: two columns there)
+  const cells = [], cols = !phone ? 4 : (bottom - top - gap * (n - 1)) / n < 56 ? 2 : 1, rows = Math.ceil(n / cols), h = (bottom - top - gap * (rows - 1)) / rows, w = (right - left - gap * (cols - 1)) / cols;
+  for (let i = 0; i < n; i++) { const q = Math.floor(i / cols); cells.push({ x: left + (i % cols) * (w + gap), y: top + (phone ? rows - 1 - q : q) * (h + gap), w, h }); }
   return cells;
 }
 function drawMap() {
-  if (!MAP_ART.length) SIM.STAGES.forEach((S) => { const im = new Image(); im.decoding = 'async'; im.src = './art/' + SIM.ROOMS[S.rooms[0]].key + '.jpg'; MAP_ART.push(im); });
-  if (MODE === 'mobile') drawWash();
-  else { ctx.fillStyle = C.scrim + '0.88)'; ctx.fillRect(0, topBand(), LW, LH - topBand()); }
-  const cells = mapLayout(), ranks = ranksEarned(), TEXT_H = 92;
+  if (!MAP_ART.length) SIM.ROOMS.forEach((R) => { const im = new Image(); im.decoding = 'async'; im.onload = () => { if (manual) render(); }; im.src = './art/map-' + R.key + '.jpg'; MAP_ART.push(im); });
+  const phone = MODE === 'mobile';
+  if (phone) drawWash();
+  else { ctx.fillStyle = C.scrim + '0.88)'; ctx.fillRect(0, LOW ? 0 : topBand(), LW, LH); }
+  const cells = mapLayout(), ranks = ranksEarned(), TEXT_H = 62, PAD = phone ? 16 : 14;
   mapCells = []; const used = [];
   cells.forEach((cl, i) => {
-    const S = SIM.STAGES[i], open = stageOpen(i), here = i === world.g.stage, earned = ranks.indexOf(S.key) >= 0, im = MAP_ART[i];
-    ctx.save(); UI.roundRectPath(ctx, cl.x, cl.y, cl.w, cl.h, 22); ctx.clip();
+    const open = roomOpen(i), here = i === roomHere(world), im = MAP_ART[i], st = SIM.STAGES.findIndex((S) => S.rooms[S.rooms.length - 1] === i), earned = st >= 0 && ranks.indexOf(SIM.STAGES[st].key) >= 0;
+    // the painting's place: a phone's at the left of the row, a computer's over the words
+    const iw = phone ? Math.min(cl.w * 0.34, cl.h * 1.35) : cl.w, ih = phone ? cl.h : cl.h - TEXT_H, rad = phone ? 16 : 22;
+    ctx.save(); UI.roundRectPath(ctx, cl.x, cl.y, cl.w, cl.h, rad); ctx.clip();
     ctx.fillStyle = C.card; ctx.fillRect(cl.x, cl.y, cl.w, cl.h);
-    const ih = cl.h - TEXT_H;
     if (im && im.complete && im.naturalWidth && ih > 0) {
-      // the painting, cover-fitted, from its foot up (where each machine starts)
-      const k = Math.max(cl.w / im.naturalWidth, ih / im.naturalHeight), dw = im.naturalWidth * k, dh = im.naturalHeight * k;
-      ctx.globalAlpha = open ? 1 : 0.35; ctx.drawImage(im, cl.x + (cl.w - dw) / 2, cl.y + ih - dh, dw, dh); ctx.globalAlpha = 1;
+      ctx.beginPath(); ctx.rect(cl.x, cl.y, iw, ih); ctx.clip();
+      const k = Math.max(iw / im.naturalWidth, ih / im.naturalHeight), dw = im.naturalWidth * k, dh = im.naturalHeight * k;
+      ctx.globalAlpha = open ? 1 : 0.35; ctx.drawImage(im, cl.x + (iw - dw) / 2, cl.y + (ih - dh) / 2, dw, dh); ctx.globalAlpha = 1;
     }
     ctx.restore();
-    ctx.strokeStyle = C.cardLine; ctx.lineWidth = 1; UI.roundRectPath(ctx, cl.x + 0.5, cl.y + 0.5, cl.w - 1, cl.h - 1, 22); ctx.stroke();
-    // the words, on the card's own Surface under the painting: name, rank (with its badge once earned), the state
-    const tx = cl.x + 20, room = cl.w - 40, by = cl.y + cl.h - TEXT_H;
+    ctx.strokeStyle = C.cardLine; ctx.lineWidth = 1; UI.roundRectPath(ctx, cl.x + 0.5, cl.y + 0.5, cl.w - 1, cl.h - 1, rad); ctx.stroke();
+    const tx = phone ? cl.x + iw + PAD : cl.x + PAD, mid = phone ? cl.y + cl.h / 2 : cl.y + ih + TEXT_H / 2, tight = phone && cl.w < LW * 0.6, badge = earned && !tight ? 26 : 0, room = cl.x + cl.w - PAD - tx - badge;
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-    ctx.font = '800 22px Inter, sans-serif'; ctx.fillStyle = open ? C.white : C.ink72;
-    const name = MAP_NAMES[i].find((f) => ctx.measureText(f).width <= room) || MAP_NAMES[i][MAP_NAMES[i].length - 1];
-    ctx.fillText(name, tx, by + 30);
-    const nameW = ctx.measureText(name).width;
-    let rx = tx;
-    if (earned) { mapBadge(tx + 9, by + 52, 9); rx = tx + 26; }
-    ctx.font = '600 16px Inter, sans-serif'; ctx.fillStyle = earned ? C.ink92 : C.ink72;
-    const rank = (earned ? '' : 'Earn: ') + S.rank, rankW = ctx.measureText(rank).width; ctx.fillText(rank, rx, by + 58);
+    ctx.font = '800 ' + (phone ? 18 : 16) + 'px Inter, sans-serif'; ctx.fillStyle = open ? C.white : C.ink72;
+    const name = MAP_NAMES[i].find((f) => ctx.measureText(f).width <= room) || MAP_NAMES[i][MAP_NAMES[i].length - 1], nameW = ctx.measureText(name).width;
+    ctx.fillText(name, tx, mid - 3);
+    if (earned) mapBadge(tight ? cl.x + iw - 14 : cl.x + cl.w - PAD - 9, tight ? cl.y + 14 : mid, 9);      // (a narrow cell's on its painting)
     const state = here ? 'PLAYING NOW' : open ? 'PLAY' : 'LOCKED';
     ctx.font = '700 13px Inter, sans-serif'; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.2px';
-    ctx.fillStyle = here ? C.green : C.ink72; ctx.fillText(state, tx, by + 80); const stateW = ctx.measureText(state).width;
+    ctx.fillStyle = here ? C.green : C.ink72; ctx.fillText(state, tx, mid + 18); const stateW = ctx.measureText(state).width;
     if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
     ctx.textBaseline = 'top';
-    if (open) mapCells.push(Object.assign({ id: 'stage' + i }, cl));
-    used.push({ fits: nameW <= room && rx - tx + rankW <= room && stateW <= room && ih >= 0 && cl.y >= 0 && cl.y + cl.h <= LH && cl.x >= 0 && cl.x + cl.w <= LW, name, imageH: Math.round(ih), cellH: Math.round(cl.h) });
+    if (open) mapCells.push(Object.assign({ id: 'room' + i }, cl));
+    used.push({ fits: nameW <= room && stateW <= room && cl.h >= 44 && cl.y >= 0 && cl.y + cl.h <= LH && cl.x >= 0 && cl.x + cl.w <= LW, name, state, imageH: Math.round(ih), cellH: Math.round(cl.h) });
   });
   mapUsed = used;
 }
@@ -7701,10 +7763,10 @@ function mapBadge(cx, cy, r) {
   ctx.closePath(); ctx.fill();
 }
 function mapFit() { return { fits: !!mapUsed && mapUsed.every((u) => u.fits), cells: mapUsed, LW, LH, mode: MODE }; }
-function pickStage(i) {
+function pickRoom(i) {
   card = null; releaseAll();
-  if (i === world.g.stage && world.phase !== 'over' && world.phase !== 'won') return;   // the one being played: back to it
-  T().levelRestart(world.g.stage + 1); restart(i);
+  if (!roomOpen(i) || (i === roomHere(world) && world.phase !== 'over' && world.phase !== 'won')) return;   // the one being played: back to it
+  T().levelRestart(SIM.ROOMS[i].stage + 1); restart(i);
 }
 
 let strobe = 0;          // harness only: a deliberate full-frame strobe, to prove the flash check can fail
@@ -7775,6 +7837,7 @@ function applyKeys(e) {
   if (halted()) { SIM.setKeys(world, false, false); SIM.setPlunger(world, false); return; }
   const wasReady = world.phase === 'ready' || world.phase === 'held';
   // (a ball held on its flipper waits for a flip: the plunger key does nothing to it, as the story line says)
+  if ((L || R) && world.phase === 'play') flipped = true;
   SIM.setKeys(world, L, R);
   SIM.setPlunger(world, P);
   if (wasReady && world.phase === 'play' && !firstLaunchDone) { firstLaunchDone = true; T().gameStart(); T().levelStart(world.g.stage + 1); }
@@ -7881,7 +7944,7 @@ function pointerEnd(e) {
   if (pillDown) {
     const id = pillDown; pillDown = null;
     if (id === 'cta') { if (inBox(ctaBox, x, y)) closeCard(); }
-    else if (id.startsWith('stage')) { const c = mapCells.find((q) => q.id === id); if (c && inBox(c, x, y)) pickStage(+id.slice(5)); }
+    else if (id.startsWith('room')) { const c = mapCells.find((q) => q.id === id); if (c && inBox(c, x, y)) pickRoom(+id.slice(4)); }
     else { const p = pills.find((q) => q.id === id); if (p && inBox(p, x, y)) pressPill(id); }
   }
   const had = heldL.delete(e.pointerId) | heldR.delete(e.pointerId) | heldP.delete(e.pointerId);
@@ -8127,11 +8190,14 @@ function advance(simDt, dt) {
     // (Stage B: not the docking multiball's feeds, its crew and its saved balls: those are no new ball, and re-cradling the main
     // ball there threw it off the docking ramp in the page)
     if (START_ROOM >= 0 && world.events.indexOf('feed') >= 0 && !(world.g.S7 && (world.mb || (world.g.S7.dock !== 'idle' && world.g.S7.dock !== 'lit')))) holdAtStart();
+    if (world.events.indexOf('taught') >= 0) { try { localStorage.setItem(TAUGHT_KEY, '1'); } catch (_) {} }
+    if (!flipped && world.phase === 'play') { if (MODE === 'mobile' && world.t - flipSaid > 2.4) { flipSaid = world.t; world.notes.push({ text: 'Tap left or right to flip', kind: 'big', t: world.t, desk: '' }); } }
     playEvents(world); spinSound(world); rollSound(world);
     if (world.events.indexOf('aboard') >= 0 && snd && soundOn) snd.theme(true, 'end');      // (build 3: the march with the ending; the opening 6.1 s, no full-length free recording yet)
     if (world.phase === 'won' && !endShown && (world.g.S7 && world.g.S7.aboardT >= 0 ? world.t - world.g.S7.boardT > SIM.S7K.FIN.card : world.t - wonAt > 1.4)) { endShown = true; card = 'won'; rulesScroll = 0; bestH = Math.max(bestH, hM(world)); }      // (pass H: the station's card timed from the entry)
     if (world.phase === 'over' && !endShown) { endShown = true; card = 'over'; rulesScroll = 0; bestH = Math.max(bestH, hM(world)); if (newBest(world) && snd && soundOn) snd.ding('pass', 1.3); }      // (after the run's end has rung)
     if (endShown || world.g.balls !== keptBalls || world.stats.maxRoom > best.room) { keptBalls = world.g.balls; keepBest(); }
+    keepAt(nextRoom(world)); keepDone(world);
   }
   stepCamera(dt);
 }
@@ -8263,7 +8329,7 @@ function scene(name, opt) {
   return true;
 }
 if (HARNESS) {
-  root.__ascent = { SIM, get world() { return world; }, rulesFit, cardFit, panelFit, mapFit, pickStage, furthestStage, get card() { return card; }, closeCard, pressPill, restart, scene, get lowUsed() { return lowUsed; }, get noteUsed() { return noteUsed; }, noteFit(L) { return L.map((t) => { drawNote({ text: t, kind: 'big' }); return [t, noteUsed.lines, Math.round(noteUsed.gap), noteUsed.bottom]; }); }, lowFit(beats) { return beats.map((b) => { drawLow(world, { beat: b, forms: [''] }); return [b, lowUsed.lines.length, Math.min(...lowUsed.lines.map((l) => l[1]))]; }); },
+  root.__ascent = { SIM, get world() { return world; }, rulesFit, cardFit, panelFit, mapFit, pickRoom, reached, furthestStage, get card() { return card; }, closeCard, pressPill, restart, scene, get lowUsed() { return lowUsed; }, get noteUsed() { return noteUsed; }, noteFit(L) { return L.map((t) => { drawNote({ text: t, kind: 'big' }); return [t, noteUsed.lines, Math.round(noteUsed.gap), noteUsed.bottom]; }); }, lowFit(beats) { return beats.map((b) => { drawLow(world, { beat: b, forms: [''] }); return [b, lowUsed.lines.length, Math.min(...lowUsed.lines.map((l) => l[1]))]; }); },
     best: { get: readBest, was: () => Object.assign({}, bestWas), set(q) { try { if (q) localStorage.setItem(BEST_KEY, JSON.stringify(q)); else localStorage.removeItem(BEST_KEY); } catch (_) {} best = readBest(); bestWas = Object.assign({}, best); } },
     ranks: { get: ranksEarned, set(a) { try { localStorage.setItem(RANKS_KEY, JSON.stringify(a || [])); } catch (_) {} } },
     view: () => Object.assign({}, view, { cam: Object.assign({}, cam), LW, LH, MODE, renderer: r3d ? '3d' : 'flat', foot: phoneFoot(), safeBottom }), get r3d() { return r3d; },
