@@ -1581,8 +1581,8 @@ const SIM = (function () {
       collar: null, rLane: null, lifeLip: [240, 300], lLane: [[100, 250], [100, 118]], apex: null,      // (r5, note 8: no collar. lLane the gate lane's inner rail. VP25 r8, the owner's note 2: no rLane, the rail from the deck flipper's pivot up beside the life lane)
       // (VP28, the approved audit: "move them to where the left ramp's ball rolls". No ball off the left ramp ever reached the row under
       // room 7's drain, wherever it stood across the deck. E V A stand up the left lane now, as the hall's 1G 2G 3G stand up the G-lane:
-      // each ride up it lights the next, the third fills the tank)
-      lanes: { xs: [70, 70, 70], ys: [262, 214, 166], y: 214, guides: [], g0: 30, g1: 68 },
+      // each ride up it lights the next, the third fills the tank. The owner, 2026-12-26: E at the top, so they read E V A down)
+      lanes: { xs: [70, 70, 70], ys: [166, 214, 262], y: 214, guides: [], g0: 30, g1: 68 },
       // (VP26, the owner's note 1 on the playable r8b: "the ball goes into this hole and mysteriously appears under the left
       // secondary flipper") the docking port's kicker, where its ball comes up: under the upper flipper's tip (the release
       // point it always had, now named so the drawing's kicker cup and the glass strip to it sit where the ball comes out)
