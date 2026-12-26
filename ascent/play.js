@@ -7407,7 +7407,7 @@ function drawDrawer(w) {
 function rulesCopy() {
   return [
     MODE === 'mobile' ? 'Hold the round button and let go to launch. Tap left or right to flip.' : 'Hold Space and let go to launch. Z flips left, / flips right.',
-    'The blinking white arrow is your next shot.',
+    'The blinking arrow is your next shot.',
     'In every room, hit a target to choose a mission, then make a second shot to accept it. Pass three to unlock the exam. Pass that too, and the way up opens for good.',
     'Oxygen runs down all the time. Green canisters refill it.',
     'You have ' + K.BALLS + ' balls. Miss, and the ball drops a room. Past the gym, or anywhere in the rocket, it is lost, and the next starts in your highest room.',
