@@ -4965,19 +4965,23 @@ function* createGen(o, CS) {
     // (the hall's rebuild, 2026-12-09: the drawing's colours. The arm white with a red stripe down its top, the counterweight a
     // hazard-striped drum, a chrome dome on the hub, the cup white with its red rim. It stays HIGH, on its column: drawn at the
     // drawing's 33-41 it would sweep through the gallery's face, the simulator ramp and the doorway as it turns)
-    const x0 = -84, x1 = CF.A - CFH.cupR - 2, len = x1 - x0, armW = std({ color: 0xF2EEE6, roughness: 0.34, metalness: 0.05 });
+    // (2026-12-26: from the desktop's 40 degrees the drum stood over the space screen's arrow and the ring's lamps: there its tail is
+    // slimmer and its drum smaller and nearer in, CW; every other view keeps the drawing's)
+    const CW = SIM.LOWVIEW ? { x: -67, r: 13, h: 12 } : { x: -70, r: 23, h: 26 };
+    const x0 = SIM.LOWVIEW ? -12 : -84, x1 = CF.A - CFH.cupR - 2, len = x1 - x0, armW = std({ color: 0xF2EEE6, roughness: 0.34, metalness: 0.05 });
     arm.add(atPos(new Mesh(new RoundedBoxGeometry(len, b1 - b0, 18, 3, 4), armW), (x0 + x1) / 2, bmid, 0));
     arm.add(atPos(new Mesh(new RoundedBoxGeometry(len - 20, 1.2, 5.5, 1, 0.5), std({ color: 0xD0372A, roughness: 0.38, metalness: 0.1 })), (x0 + x1) / 2 + 6, b1 + 0.2, 0));
+    if (SIM.LOWVIEW) { arm.add(atPos(new Mesh(new RoundedBoxGeometry(54, 7, 7, 3, 3), armW), -38, bmid, 0)); arm.add(atPos(new Mesh(new RoundedBoxGeometry(32, 1.2, 3.4, 1, 0.5), std({ color: 0xD0372A, roughness: 0.38, metalness: 0.1 })), -36, bmid + 3.7, 0)); }
     for (const zz of [-10.2, 10.2]) arm.add(atPos(new Mesh(new CylinderGeometry(1.5, 1.5, len - 30, 10).rotateZ(Math.PI / 2), M.chrome), (x0 + x1) / 2, b0 + 4, zz));
     arm.add(atPos(new Mesh(new CylinderGeometry(22, 22, 13, 40), steelDk), 0, bmid, 0));
     arm.add(atPos(new Mesh(new CylinderGeometry(15, 15, 3, 32), M.chrome), 0, b1 + 2, 0));
     arm.add(atPos(new Mesh(new SphereGeometry(13, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.55, 1), M.chrome), 0, b1 + 3.4, 0));
     // the counterweight: a hazard-striped drum
     const hazT = HAZ.clone(); hazT.wrapS = RepeatWrapping; hazT.repeat.set(6, 1); hazT.needsUpdate = true;
-    arm.add(atPos(new Mesh(new CylinderGeometry(23, 23, 26, 48, 1, true), std({ map: hazT, roughness: 0.45 })), -70, bmid, 0));
-    arm.add(atPos(new Mesh(flat(new CircleGeometry(23, 48)), std({ color: 0x1D1D1F, roughness: 0.5 })), -70, bmid + 13, 0));
-    arm.add(atPos(new Mesh(flat(new TorusGeometry(23, 2, 10, 40)), M.chrome), -70, bmid + 13, 0));
-    arm.add(atPos(new Mesh(new CylinderGeometry(9, 9, 2, 24), steelDk), -70, bmid + 13.5, 0));
+    arm.add(atPos(new Mesh(new CylinderGeometry(CW.r, CW.r, CW.h, 48, 1, true), std({ map: hazT, roughness: 0.45 })), CW.x, bmid, 0));
+    arm.add(atPos(new Mesh(flat(new CircleGeometry(CW.r, 48)), std({ color: 0x1D1D1F, roughness: 0.5 })), CW.x, bmid + CW.h / 2, 0));
+    arm.add(atPos(new Mesh(flat(new TorusGeometry(CW.r, 2, 10, 40)), M.chrome), CW.x, bmid + CW.h / 2, 0));
+    arm.add(atPos(new Mesh(new CylinderGeometry(CW.r * 0.39, CW.r * 0.39, 2, 24), steelDk), CW.x, bmid + CW.h / 2 + 0.5, 0));
     // the cup: a bucket held by its rim in the yoke at the arm's tip, a red rim, lit inside; its floor just over the
     // loading ramp's end (CFH.floor), the ball in it at CFH.ball
     const cup = new Group(); cup.position.set(CF.A, 0, 0); arm.add(cup);
@@ -10872,8 +10876,9 @@ function* createGen(o, CS) {
     // (its ring round the alcove was inside the locker block, hidden from the camera: its lit lamp leads the stack instead,
     // and the stack keeps left of the LOX line, which hides the floor under it)
     // (rebuild-pad: as drawn, the six refill lamps in a row under OXYGEN (printed), the canister's own lamp leading them)
-    G.can = { s0, ring: add({ shape: 'dot', x: 72, y: Y(312), r: 4.6, col: C.green, light: 64, key: 'canister' }),
-      rest: [0, 1, 2, 3, 4, 5].map((i) => add({ shape: 'dot', x: 84 + i * 9, y: Y(312), r: 3, col: C.green, light: 20, key: 'recharge' })) };
+    // (2026-12-26: from the desktop's 40 degrees the bottle's stand hid the row's left end: the row starts clear of it there)
+    G.can = { s0, ring: add({ shape: 'dot', x: SIM.LOWVIEW ? 93 : 72, y: Y(312), r: 4.6, col: C.green, light: 64, key: 'canister' }),
+      rest: [0, 1, 2, 3, 4, 5].map((i) => add({ shape: 'dot', x: SIM.LOWVIEW ? 102.5 + i * 7.2 : 84 + i * 9, y: Y(312), r: 3, col: C.green, light: 20, key: 'recharge' })) };
     G.extra = add({ shape: 'star', x: 74, y: Y(244), r: 8, col: DRILL.white, light: 40, key: 'extra ball' });
     // AMBER: a ring round each gauge; the skill shot's gauge is named
     // (rings 28 round, for the bigger dials, 2026-12-02; their names under them)
@@ -11117,7 +11122,8 @@ function* createGen(o, CS) {
       const at = (sv, off) => { const p = SIM.railPos(r0, sv), q = SIM.railPos(r0, sv + 1), dx = q[0] - p[0], dy = q[1] - p[1], dl = Math.hypot(dx, dy) || 1; return [p[0] + dy / dl * off, p[1] - dx / dl * off]; };
       // (REBUILD 2026-12-09: the drawing's ladder: each rung's lamp beside the chute on its outer side, 36 from the line, at 34,
       // 64, 94, 124 and 154 from the mouth; the words, FEED and the rungs' names, are printed in the drawn floor, so none here)
-      G.ladder = LAD.map((nm, i) => { const sv = 34 + i * 30, c = at(sv, 36), side = at(sv, -36), q = c[0] < side[0] ? c : side; return add({ shape: 'dot', x: q[0], y: q[1], r: 6.5, col: CRM, light: 22, key: 'ladder' }); });
+      G.ladder = LAD.map((nm, i) => { const sv = 34 + i * 30, LO = SIM.LOWVIEW ? 54 : 36 /* (clear of the chute's wall from the desktop's 40 degrees) */, c = at(sv, LO), side = at(sv, -LO), q = c[0] < side[0] ? c : side; if (SIM.LOWVIEW) { const y4 = SIM.ROOMS[4].y0, c0 = at(sv, 36), s0 = at(sv, -36), p = c0[0] < s0[0] ? c0 : s0; (TNKB.ladMove = TNKB.ladMove || []).push([p[0], p[1] - y4, q[0], q[1] - y4, i]); }
+        return add({ shape: 'dot', x: q[0], y: q[1], r: 6.5, col: CRM, light: 22, key: 'ladder' }); });
     } else {
     G.ladder = LAD.map((nm, i) => { const x = 146, y = Y(688 - i * 22); return add({ shape: 'dot', x, y, r: 5.5, col: CRM, light: 22, key: 'ladder' }); });
     }
@@ -12876,6 +12882,13 @@ function* createGen(o, CS) {
       x3.drawImage(c, (P.x + P.dx) * sx - rr, (P.y + P.dy) * sy - rr, rr * 2, rr * 2, 0, 0, rr * 2, rr * 2);
       x3.globalCompositeOperation = 'destination-in'; const gr = x3.createRadialGradient(rr, rr, rr * 0.6, rr, rr, rr); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x3.fillStyle = gr; x3.fillRect(0, 0, rr * 2, rr * 2);
       g.drawImage(c3, P.x * sx - rr, P.y * sy - rr); }
+    // (2026-12-26: the ladder's lamps stand further out in the desktop's view, so the discs the drawing prints under them move too:
+    // the dial beside each laid over the old one, soft at its edge, then the disc at its lamp)
+    if (isP && drawn && room === 4 && TNKB.ladMove) { const k = W / 600, ky = H / 1000, R0 = 13, n = Math.ceil(R0 * k), src = cv(W, H); src.getContext('2d').drawImage(c, 0, 0);
+      for (const [ox, oy, nx, ny, i] of TNKB.ladMove) { const cx = ox + 2, cy = oy + 1.5, d = i === 0 ? [0, -26] : [(nx - ox) * 1.45, (ny - oy) * 1.45], c3 = cv(n * 2, n * 2), x3 = c3.getContext('2d');
+        x3.drawImage(src, (cx + d[0]) * k - n, (cy + d[1]) * ky - n, n * 2, n * 2, 0, 0, n * 2, n * 2); x3.globalCompositeOperation = 'destination-in';
+        const gr = x3.createRadialGradient(n, n, n * 0.75, n, n, n); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x3.fillStyle = gr; x3.fillRect(0, 0, n * 2, n * 2); g.drawImage(c3, cx * k - n, cy * ky - n); }
+      for (const [, , nx, ny, i] of TNKB.ladMove) { g.fillStyle = i === 4 ? '#FFA200' : '#FFFFFF'; g.beginPath(); g.arc(nx * k, ny * ky, 6.7 * k, 0, Math.PI * 2); g.fill(); } }
     // (its copy before the shadows: the harness reads it; not kept in play, 8 MB a room)
     if (isP && BASE_KEPT) { const b = cv(W, H); b.getContext('2d').drawImage(c, 0, 0); baseCanvas[room] = b; }
     if (isP) STEEL.palette(room, c);      // (the steel ball's room to mirror: this painting's colours)
