@@ -6485,11 +6485,12 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const gameWrap = canvas.parentElement;
 canvas.style.touchAction = 'none';
-// THE LOW CAMERA, A TRIAL (the owner's wireframe, 2026-12-25; desktop only, off unless the link asks): ?low=1 the table as drawn, in
+// THE LOW CAMERA (the owner's wireframe, 2026-12-25; desktop only). ?low=3, 40 degrees, is the desktop's NORMAL VIEW (the owner,
+// 2026-12-26: "Yes, make it normal"); ?low=0 is the view before it, 24 degrees. The trials stay on their links: ?low=1 the table as drawn, in
 // a wide frame (16:9), its near end 97% of the frame's width and 3.6 times its far end; ?low=2 the same idea in the house frame
 // (760 x 600); ?low=3 the middle ground (the owner, the same day: low is grand, but the whole room must be seen at a glance): the house
 // frame, 40 degrees (?low=4: 46), and the view holds still on the whole room while the ball is in it. The scores stand down the left and the mission down the right, in the spaces beside the narrowing table.
-const LOW = (() => { if (MODE === 'mobile') return null; const q = new URLSearchParams(location.search), n = +q.get('low');
+const LOW = (() => { if (MODE === 'mobile') return null; const q = new URLSearchParams(location.search), n = q.has('low') ? +q.get('low') : 3;
   const L = n === 1 ? { w: 1067, h: 600, tilt: 62, fov: 65 } : n === 2 ? { w: 760, h: 600, tilt: 54, fov: 54 }
     : n === 3 ? { w: 760, h: 600, tilt: 40, fov: 40, hold: true }
     : n === 4 ? { w: 760, h: 600, tilt: 46, fov: 46, hold: true } : null;
