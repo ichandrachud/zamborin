@@ -78,18 +78,18 @@ const ART = { gym: './art/gym.jpg', pool: './art/pool.jpg', sim: './art/sim.jpg'
 // painting is used and the console says so. One line a room, each with a comment line between: six rooms set six lines.
 const FLOOR_ART = [];
 // (the gym's drawn floor: room 0)
-FLOOR_ART[0] = 'fc097ac2';      // (VP28, 2026-12-23: the painted yellow and aqua arrows out of the floor: a shot has one arrow, the lamp)
+FLOOR_ART[0] = '3fe93e6b';      // (12-26: the resting flippers' printed shapes painted out) (VP28, 2026-12-23: the painted yellow and aqua arrows out of the floor: a shot has one arrow, the lamp)
 // (VP26: the mat and its stripes carried on where the vaulting box's near end stood)
 FLOOR_ART[1] = null;      // (VP31, 2026-12-24: the tank's floor is painted by its own drawing, tank.js)
 // (the hall's: room 2)
-FLOOR_ART[2] = '16e6c096';      // (glane-flags: the old pump-room edge's band and the old warning lights' three red marks painted out, where the new edge uncovers the floor: finish-six notes-12-10/flags/tools/unpaint.py)
+FLOOR_ART[2] = 'f70f39f2';      // (12-26: the resting flippers' printed shapes painted out) (glane-flags: the old pump-room edge's band and the old warning lights' three red marks painted out, where the new edge uncovers the floor: finish-six notes-12-10/flags/tools/unpaint.py)
 // (the hall's rebuild, 2026-12-09: the gallery's deck, drawn the same way, rebuild/sim-tools/deck_sim.py: table x 150-570, the
 // room's y 0-350)
 const DECK_ART = 'ab7fd5e7', DECK_BOX = [150, 570, 0, 350];
 // (the launch pad's: room 3)
-FLOOR_ART[3] = '6e1b987e';      // (VP26: the floor under the turbopumps' old places, out of the painting; the fuel chute's bed out to its horn mouth)
+FLOOR_ART[3] = 'd513c2fe';      // (12-26: the resting flippers' printed shapes painted out) (VP26: the floor under the turbopumps' old places, out of the painting; the fuel chute's bed out to its horn mouth)
 // (the fuel tanks': room 4)
-FLOOR_ART[4] = 'd7191883';      // (the tanks rebuild: rebuild/tanks-tools/floor_export_tanks.py, the deck's top kept)
+FLOOR_ART[4] = '345958ab';      // (12-26: the resting flippers' printed shapes painted out) (the tanks rebuild: rebuild/tanks-tools/floor_export_tanks.py, the deck's top kept)
 // (the capsule's: room 5)
 FLOOR_ART[5] = '8190de5d';
 // (the station's: room 7, built only on ?start=station; composited from the station art set, room7-restart/build1)
@@ -10340,7 +10340,7 @@ function* createGen(o, CS) {
         G.penRoute = A(141, 652, -165, 'pennant shot'); G.canChev = A(341, 586, -108, 'canister shot'); G.bayRoute = A(371, 266, 94, 'dumbbell shot'); G.pocketRoute = A(479, 723, -82, 'pocket shot'); G.ballDeck = deckMark(0, 132, 267, -104, SIM.GP.frameDeck);
         G.neck = A(172, 662, -103, 'neck');      // (below the gate, which lies down over the mouth's floor when it opens)
         }
-      return (w, set, t, g) => { const v = saveLamp(g.gymSaveUntil, g.gymSaveArm, w.room === 0, w.room === 0 && w.phase === 'held', t); set(G.foot, Math.max(0, v));
+      return (w, set, t, g) => { const v = saveLamp(g.gymSaveUntil, false, w.room === 0, w.room === 0 && w.phase === 'held', t); set(G.foot, Math.max(0, v));
         if (!CUE1) return;
         const part = gymPart(w), live = liveIn(w, 0), cho = choosing(w, 0, part);
         if (part === 'up' && SIM.gateOpen(w)) chaseSet(G, set, live); else for (const o of G.neck) { o.want = 0; set(o, 0); }
@@ -13624,7 +13624,7 @@ function* createGen(o, CS) {
       else if (TNKm && w.room === 4 && w.rail >= 0 && (w.z || 0) < 2.2) { if (!RIDE4) RIDE4 = rideField4(); h = Math.max(h, R + RIDE4.lift(w.x, w.y, false)); }      // (a ride's foot on the floor: the feed line's lip)
       else if (w.rail < 0 && w.hold >= 0) h = floorH + R - (CAPm && (w.hold === SIM.CLIP || w.hold === SIM.VENT5) ? 0 : Math.min(1, w.holdT / 0.12) * 10);      // (the checklist's clip holds it on the deck; the vent's wire starts at the deck)
       // (the hall as a building: the centrifuge's cup rides high over the floor; the ball in it, and thrown from it)
-      if (HPm && (w.phase === 'spin' || w.phase === 'thrown')) h = w.phase === 'thrown' && (w.cfLow || (w.cfFly && (w.cfFly.kind === 'free' || w.cfFly.kind === 'drogue'))) ? (w.cfZ || 0) + R : CFH.ball;      // (the unlit ride, and a ball the player let go that the hatch did not take: its flight's own height, play.js cfZ; hall-plinth: and one the drogue draws in)
+      if (HPm && (w.phase === 'spin' || w.phase === 'thrown' || (w.phase === 'held' && w.feed === 2))) h = w.phase === 'thrown' && (w.cfLow || (w.cfFly && (w.cfFly.kind === 'free' || w.cfFly.kind === 'drogue'))) ? (w.cfZ || 0) + R : CFH.ball;      // (the unlit ride, and a ball the player let go that the hatch did not take: its flight's own height, play.js cfZ; hall-plinth: and one the drogue draws in)
       // (hall-plinth) in the drogue: it drops from the cone's mouth onto the well's floor (0.15 s), and its kicker's throw carries it
       // out over the deck onto the landing at play.js drogueKick's heights
       if (SIM.DROGUE >= 0 && w.rail < 0 && w.hold === SIM.DROGUE) { const D = SIM.DRG, T0 = SIM.K.DROGUE_HOLD, ht = w.holdT || 0;

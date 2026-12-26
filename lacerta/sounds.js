@@ -23,7 +23,9 @@
 
    It rides the shared sfx's context and master (shared/sfx.js out()), so the
    sound switch, the master gain and the limiter all apply. It never creates
-   an AudioContext: until the player has pressed something, it is silent.
+   an AudioContext: until the player has pressed something, it is silent. The
+   one exception is wake(), which asks the page for a new one (opts.renew) when
+   the phone has taken the old one away.
    ============================================================ */
 (function (root) {
 'use strict';
@@ -101,18 +103,56 @@ function create(sfx, opts) {
   // `lean`: the cover's music alone (while the table loads, the recordings would take the line from the game's own files)
   function live(lean) {
     if (!sfx || !sfx.isOn() || !sfx.out()) return false;
-    if (!ac) {
-      ac = sfx.ensureAudio(); out = sfx.out();
-      bus = {}; for (const f of ['flip', 'hit', 'roll', 'ding', 'music']) { bus[f] = ac.createGain(); bus[f].connect(out); }
-      const sr = ac.sampleRate, n = sr * 2;
-      noiseBuf = ac.createBuffer(1, n, sr); const d = noiseBuf.getChannelData(0);
-      for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
-      // the grain: sparse clicks, each dying in a fraction of a millisecond, a ball over a wooden board's fibres
-      grainBuf = ac.createBuffer(1, n, sr); const q = grainBuf.getChannelData(0); let amp = 0;
-      for (let i = 0; i < n; i++) { if (Math.random() < 0.0016) amp = 0.4 + Math.random() * 0.6; amp *= 0.86; q[i] = (Math.random() * 2 - 1) * amp; }
-    }
-    if (ac.state === 'suspended' && ac.resume) { const pr = ac.resume(); if (pr && pr.catch) pr.catch(() => {}); }
+    if (!ac) bind();
+    poke();
     if (!lean) { loadTheme('open'); loadLaunch(); loadRec(); loadTheme('end'); loadTheme('rank'); }
+    return true;
+  }
+  function bind() {
+    ac = sfx.ensureAudio(); out = sfx.out();
+    bus = {}; for (const f of ['flip', 'hit', 'roll', 'ding', 'music']) { bus[f] = ac.createGain(); bus[f].connect(out); }
+    const sr = ac.sampleRate, n = sr * 2;
+    noiseBuf = ac.createBuffer(1, n, sr); const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    // the grain: sparse clicks, each dying in a fraction of a millisecond, a ball over a wooden board's fibres
+    grainBuf = ac.createBuffer(1, n, sr); const q = grainBuf.getChannelData(0); let amp = 0;
+    for (let i = 0; i < n; i++) { if (Math.random() < 0.0016) amp = 0.4 + Math.random() * 0.6; amp *= 0.86; q[i] = (Math.random() * 2 - 1) * amp; }
+  }
+
+  // ---- BACK FROM ANOTHER APP (2026-12-26, the owner, on an iPhone: paused, went to another app, came back: "i had lost sound and
+  // nothing could bring it back till i refreshed") ----
+  // Safari takes the audio away while another app is in front. Its state then reads 'interrupted', not 'suspended' (or, some
+  // versions, 'running' with nothing coming out), and a finger's sound is only allowed as the finger LIFTS: a resume asked for
+  // as it lands, the only one the game made, is refused. So: on return, ask at once (back); and the first lifted finger
+  // after it makes a new context (wake), as a refresh would, with the recordings already in hand. A mouse or a key, on a
+  // computer, gets a new one only if the old is truly dead: interrupted, closed, its clock stopped, or a resume that did nothing.
+  let stale = false, pokedAt = -1e9, askedAt = -1, seen = null;
+  const clock = () => Date.now();
+  function resume() { if (!ac || !ac.resume) return; pokedAt = clock(); try { const pr = ac.resume(); if (pr && pr.catch) pr.catch(() => {}); } catch (_) {} }
+  // (every sound passes here, the roll every frame: asked at most four times a second)
+  function poke() { if (ac.state !== 'running' && ac.state !== 'closed' && clock() - pokedAt > 250) resume(); }
+  function away() { stale = true; }                    // the page is hidden
+  function back() { if (ac && ac.state !== 'running') resume(); }      // and seen again
+  // inside a gesture that may start sound (a finger lifted, a click, a key); touch: it was a finger. True if a new context was made
+  function wake(touch) {
+    if (!ac) { if (!sfx || !sfx.out()) return false; bind(); }
+    const now = clock(), st = ac.state, frozen = st === 'running' && seen && seen.ac === ac && now - seen.at > 500 && ac.currentTime === seen.t;
+    const refused = st !== 'running' && askedAt >= 0 && now - askedAt > 300;
+    if ((stale && touch) || st === 'interrupted' || st === 'closed' || frozen || refused) { if (rebuild()) return true; }
+    stale = false; seen = { ac, at: now, t: ac.currentTime };
+    if (st === 'running') askedAt = -1; else { if (askedAt < 0) askedAt = now; resume(); }
+    return false;
+  }
+  // a new context from the page. The decoded recordings go with it (a buffer belongs to no context); everything timed by the old
+  // clock is forgotten, or a hit would wait for the new clock to catch the old one up
+  function rebuild() {
+    const old = ac; let s = null; try { s = o.renew ? o.renew() : null; } catch (_) {}
+    if (!s || !s.out()) return false;
+    sfx = s; R = RR = null; themeSrc = themeG = null; launchAt = -9; for (const k in lastHit) delete lastHit[k];
+    if (recState !== 2) recState = 0; if (launchState !== 2) launchState = 0;      // (a decode under way on the old one may never end)
+    for (const k in TUNES) if (TUNES[k].state !== 2) TUNES[k].state = 0;
+    bind(); resume(); stale = false; askedAt = clock(); seen = null;
+    try { const pr = old.close && old.state !== 'closed' && old.close(); if (pr && pr.catch) pr.catch(() => {}); } catch (_) {}
     return true;
   }
   // the recordings load once, after the first sound is asked for (so never before a gesture, and never in the way of
@@ -456,7 +496,7 @@ function create(sfx, opts) {
     if (fam === 'ding') dst = bus.ding; else level(fam);
     clip(name, ac.currentTime + 0.002, 1, 1, 0, /^roll|^bell|^ping|^chime/.test(name) ? null : 0); return true;
   }
-  return { flip, hit, roll, ding, cue, theme, warm, playClip, pick, CUE, VARIANTS, setPick(p) { Object.assign(pick, p); }, recState: () => recState, themeState: () => TUNES.open.state, REC, recInfo: () => (rec ? { shift: rec.shift, k: rec.k, sr: rec.buf.sampleRate, len: rec.buf.length } : null) };
+  return { flip, hit, roll, ding, cue, theme, warm, away, back, wake, playClip, pick, CUE, VARIANTS, setPick(p) { Object.assign(pick, p); }, recState: () => recState, themeState: () => TUNES.open.state, REC, recInfo: () => (rec ? { shift: rec.shift, k: rec.k, sr: rec.buf.sampleRate, len: rec.buf.length } : null) };
 }
 
 root.ASCENT_SOUNDS = { create, VARIANTS, REC };
