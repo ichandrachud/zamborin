@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <title>Lacerta — A Zamborin Game</title>
+  <meta name="description" content="Pinball that climbs. Train as an astronaut, board the rocket and storm the enemy HQ: seven rooms stacked into one tall 3D machine, with missions to choose, three balls, and oxygen that is always running down." />
+  <meta name="theme-color" content="#0E1726" />
+  <link rel="canonical" href="https://zamborin.com/lacerta/" />
+  <link rel="icon" type="image/svg+xml" href="../images/zamborin-favicon.svg?v=2" />
+  <!-- REMOVE THIS LINE ONLY WHEN THE GAME SHIPS. A prototype that is live but
+       unlinked is NOT hidden: Google finds it through any external link and
+       indexes an unfinished thing. See CONTRIBUTING, "Prototypes". -->
+  <meta name="robots" content="noindex">
+
+  <!-- Open Graph / Twitter -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Zamborin Games" />
+  <meta property="og:url" content="https://zamborin.com/lacerta/" />
+  <meta property="og:title" content="Lacerta: pinball, seven rooms tall" />
+  <meta property="og:description" content="Pinball that climbs. Train as an astronaut, board the rocket and storm the enemy HQ: seven rooms stacked into one tall 3D machine, with missions to choose, three balls, and oxygen that is always running down." />
+  <meta property="og:image" content="https://zamborin.com/images/lacerta-og.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="A red and cream rocket on its launch pad at night, astronauts looking up at it, searchlights crossing a sky full of stars, and the name LACERTA in orange" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Lacerta: pinball, seven rooms tall" />
+  <meta name="twitter:description" content="Pinball that climbs. Train as an astronaut, board the rocket and storm the enemy HQ: seven rooms stacked into one tall 3D machine, with missions to choose, three balls, and oxygen that is always running down." />
+  <meta name="twitter:image" content="https://zamborin.com/images/lacerta-og.jpg" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Press+Start+2P&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="../shared/tokens.css?v=1" />
+  <link rel="stylesheet" href="../shared/chrome.css?v=22" />
+  <link rel="stylesheet" href="./play.css?v=9" />
+  <!-- The 3D world's library: asked for early, it is the biggest file the world waits on. -->
+  <link rel="modulepreload" href="./assets/three-r186.min.js" />
+  <!-- (the 3D and its joins too: found only as each file is read, the last of them began to load a second in. Same ?v= as below and in render3d.js) -->
+  <link rel="modulepreload" href="./render3d.js?v=251" />
+  <link rel="modulepreload" href="./junctions.js?v=57" />
+  <link rel="modulepreload" href="./tank.js?v=9" />
+  <!-- Google AdSense. The site earns from these pages; keep both lines. -->
+  <meta name="google-adsense-account" content="ca-pub-9207689324865969">
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9207689324865969" crossorigin="anonymous"></script>
+  <!-- Structured data: VideoGame schema -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "VideoGame",
+    "name": "Lacerta",
+    "description": "Pinball that climbs. Train as an astronaut, board the rocket and storm the enemy HQ: seven rooms stacked into one tall 3D machine, with missions to choose, three balls, and oxygen that is always running down.",
+    "url": "https://zamborin.com/lacerta/",
+    "image": "https://zamborin.com/images/lacerta-og.jpg",
+    "playMode": "SinglePlayer",
+    "gamePlatform": "Web Browser",
+    "applicationCategory": "Game",
+    "operatingSystem": "Web",
+    "genre": ["Arcade","Pinball"],
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "publisher": { "@type": "Organization", "name": "Zamborin Games", "url": "https://zamborin.com/" }
+  }
+  </script>
+  <style>
+    .game-info { max-width: 760px; margin: 0 auto; padding: 8px 24px 40px; color: var(--text-dim); line-height: 1.65; font-size: 16px; }
+    .game-info h1 { font-size: 28px; color: var(--text); font-weight: 800; margin: 20px 0 8px; letter-spacing: -0.3px; }
+    .game-info h2 { font-size: 20px; color: var(--text); font-weight: 700; margin: 30px 0 8px; }
+    .game-info p { margin: 12px 0; }
+    .game-info ul { margin: 12px 0; padding-left: 22px; }
+    .game-info li { margin: 7px 0; }
+    .game-info strong { color: var(--text); font-weight: 600; }
+    .game-info a { color: #4DC3FF; }
+    @media (max-width: 720px) { .game-info { padding: 8px 18px 40px; } .game-info h1 { font-size: 24px; } }
+    /* Game pages pin the body so swipes do not drag the document under a
+       finger. (2026-12-05, the owner: on a phone the page scrolled the game away, and select, copy and zoom answered a
+       finger on the game.) So the page stays pinned, and nothing in it selects, calls out or zooms; the guide below opens
+       from the rules card's 'Read the full guide' (guide-open unpins it), and 'Back to the game' pins it again. */
+    .guide-back { display: none; }
+    @media (max-width: 1151px) {
+      body.game-content-page:not(.guide-open) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+      body.game-content-page.guide-open { position: static; overflow: visible; height: auto; width: auto; top: auto; left: auto; touch-action: auto; }
+      body.game-content-page.guide-open .site-footer { display: flex; }
+      .guide-back { display: inline-flex; margin: 16px 0 4px; }
+    }
+    /* Ascent's fullscreen controls (2026-11-30, the owner): icons only, outside the frame, down the top-left corner as
+       the X stands in the top-right. They take the X's own look; only its place is overridden. */
+    .side-controls { display: none; }
+    body.focus-mode.mode-desktop .side-controls { position: fixed; top: 24px; left: 24px; z-index: 200; display: flex; flex-direction: column; gap: 12px; }
+    body.focus-mode .side-controls .focus-btn { position: static; top: auto; right: auto; }
+    .side-controls canvas { width: 32px; height: 32px; display: block; pointer-events: none; }
+    /* Abandon ball (VP26): a ZAM_UI pill (h 40, 700 15px, padX 36) in its round siblings' own fill and border */
+    body.focus-mode .side-controls .side-pill { width: auto; height: 40px; padding: 0 18px; border-radius: 20px; align-self: flex-start; font: 700 15px/1 Inter, sans-serif; white-space: nowrap; }
+  </style>
+</head>
+<body class="game-content-page">
+  <!-- Phone or computer, decided before anything is drawn (play.js makes the same test and sets the same sizes once it has
+       arrived), so the cover is full size from its first paint and asks for the right picture (Marble's way). An embed
+       (?embed=1) is marked now too, with shared/embed.js's own test, so its first paint has no site header round the cover
+       (embed.js, at the page's end, does the rest) -->
+  <script>
+    (() => {
+      let embed = false; try { const q = new URLSearchParams(location.search); embed = q.has('embed') && q.get('embed') !== '0'; } catch (_) { embed = /[?&]embed=(?!0)/.test(location.search); }
+      if (embed) { document.documentElement.classList.add('embed'); document.body.classList.add('embed'); }
+      const mobile = matchMedia('(pointer: coarse)').matches || (innerWidth > 0 && innerWidth < 768);
+      document.body.classList.add('mode-' + (mobile ? 'mobile' : 'desktop'));
+      if (mobile && innerWidth > 0 && innerHeight > 0) {
+        document.body.style.setProperty('--canvas-w', innerWidth + 'px');
+        document.body.style.setProperty('--canvas-h', innerHeight + 'px');
+      }
+    })();
+  </script>
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="Zamborin Games home">
+      <img class="brand-logo" src="../images/zamborin-logo.svg?v=2" alt="Zamborin" />
+    </a>
+    <div class="header-right">
+      <button id="focus-toggle" class="focus-btn" type="button" aria-label="Play fullscreen" aria-pressed="false">
+        <svg class="icon-enter" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="4 9 4 4 9 4"/>
+          <polyline points="20 9 20 4 15 4"/>
+          <polyline points="4 15 4 20 9 20"/>
+          <polyline points="20 15 20 20 15 20"/>
+        </svg>
+        <svg class="icon-exit" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 6l12 12M18 6L6 18"/>
+        </svg>
+      </button>
+      <a class="back-link" href="/">Back to all games</a>
+    </div>
+  </header>
+
+  <main class="page">
+    <!-- Leaderboard ad: 728×90. All four slots are hidden behind the ads-on
+         class that nothing sets. Leave them in place and leave them off:
+         nothing may ever cover gameplay. See CONTRIBUTING, "Analytics". -->
+    <div class="ad-slot ad-leaderboard" aria-label="Advertisement">
+      <span class="ad-label">AD · 728 × 90</span>
+    </div>
+
+    <section class="play-row">
+      <div class="game-wrap">
+        <canvas id="world3d" aria-hidden="true"></canvas>
+        <canvas id="game" aria-label="Lacerta"></canvas>
+        <!-- The cover (play.css, DESIGN-SYSTEM 3): over the whole frame from the first paint until the table is drawn -->
+        <div id="splash" class="splash">
+          <button id="splash-play" class="splash-play" type="button" aria-label="Play LACERTA">Play</button>
+          <div class="splash-load" id="splash-load" role="progressbar" aria-label="Loading LACERTA" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><span class="splash-load-label" id="splash-label">Fuelling the rocket</span><span class="splash-load-track"><span class="splash-load-fill" id="splash-fill"></span></span><span class="splash-load-label" id="splash-hint" hidden></span></div>
+        </div>
+      </div>
+      <script>
+        /* THE PLAY BUTTON (2026-12-25, the owner: the music should play from the moment the game loads). A browser lets a page make
+           sound only after a touch, so the loading starts with one: Play. The files download while it waits; the table is built,
+           and the bar runs, from the press ('cover-play': play.js starts the music inside it, the tags at the page's end start the
+           3D). A press anywhere on the cover, or any key (play.js too, once it is in), does the same. ?harness=1 waits for none. */
+        window.COVER_GATE = { waiting: !!document.getElementById('splash-play') && !/[?&]harness=1(&|$)/.test(location.search) };
+        COVER_GATE.play = () => {
+          if (!COVER_GATE.waiting) return; COVER_GATE.waiting = false;
+          const b = document.getElementById('splash-play'); if (b) b.remove();
+          document.getElementById('splash-load').hidden = false;
+          dispatchEvent(new Event('cover-play'));
+        };
+        if (COVER_GATE.waiting) {
+          document.getElementById('splash').addEventListener('click', COVER_GATE.play);
+          addEventListener('keydown', (e) => {
+            if (!COVER_GATE.waiting || e.metaKey || e.ctrlKey || e.altKey || e.code === 'Tab' || /^(Shift|Alt|Control|Meta|Escape)/.test(e.key)) return;
+            const el = document.activeElement; if (el && el !== document.body && el.id !== 'splash-play') return;      // (a link or the fullscreen button has the key)
+            e.preventDefault(); COVER_GATE.play();
+          });
+        } else { document.getElementById('splash-play').remove(); document.getElementById('splash-load').hidden = false; }
+      </script>
+      <script>
+        /* THE COVER'S BAR (2026-12-09, the owner: "a full splash image ... with a progress bar so the user can see something is
+           happening and doesn't feel that the game is not working"). It runs here, as the page is read, so it waits for no file.
+           The bar is the game's real progress, in three parts, each part's share of the bar its share of the wait as measured
+           (cold and warm, a throttled phone and a desktop: the cover's README):
+           - the files: the game's three big files (its code, its 3D, the 3D library) as each arrives;
+           - the build: render3d builds the table a slice at a time and says how far it has got after each ('ascent-load',
+             stage 'build', frac: the share of the build's time gone, measured);
+           - the rest: the shaders and the pictures sent to the graphics chip ('shaders', 'textures'), then the first frame;
+           and it ends at 'game-ready', when the table is drawn. Between those the bar creeps on at the pace measured so far: its
+           target is always where the progress will be a few seconds ahead, reached by an animation of a transform, which the
+           browser runs even while the page is busy, so it keeps moving through every pause. It never goes back: each new target
+           gets a fill of its own, laid over the others, that grows from where the bar is to the target and stays there, and
+           what shows is the longest of them (re-aiming one moving fill jumped on screen after a long pause, measured: README);
+           a lower target is ignored. It never shows the end before the table is there (every part stops short of the next). */
+        (() => {
+          const S = document.getElementById('splash'), bar = document.getElementById('splash-load'); let t0 = performance.now();
+          if (!S) return;
+          const fill = document.getElementById('splash-fill'), label = document.getElementById('splash-label'), B = document.body;
+          const mobile = B.classList.contains('mode-mobile'), wrap = S.parentNode;
+          // a phone's frame is its measured window from the first paint (play.js does the same when it arrives), never CSS dvh
+          const fit = () => { if (mobile && innerWidth > 0 && innerHeight > 0) { wrap.style.width = innerWidth + 'px'; wrap.style.height = innerHeight + 'px'; } };
+          fit(); addEventListener('resize', fit); if (window.visualViewport) visualViewport.addEventListener('resize', fit);
+          // the full picture: asked for once the game's code is in (the tiny copy in play.css shows until then). Asked for at
+          // once it took a quarter of a slow phone's line from the code and put the table 2-3 s later (measured: README); on a
+          // fast line the code is in within a second anyway
+          let art = false;
+          const getArt = () => {
+            if (art) return; art = true;
+            const u = getComputedStyle(S).getPropertyValue(mobile && innerHeight >= innerWidth ? '--art-mobile' : '--art-desktop').trim().replace(/^url\(['"]?|['"]?\)$/g, '');
+            if (u) { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'image'; l.href = u; l.setAttribute('fetchpriority', 'high'); document.head.appendChild(l); }
+            S.classList.add('art');
+          };
+          setTimeout(getArt, 12000);                                  // and in any case by 12 s
+          // each part's end on the bar, and how long the last part is expected to take (measured, cold and warm: README). On a
+          // phone the build is two-thirds of the wait; on a computer it is quick and the shaders are a third of it
+          const END = { files: 0.15, build: mobile ? 0.78 : 0.62, rest: 0.97 }, POST = mobile ? 4000 : 2600, LEAD = 3000;
+          const FILES = [/three-r\d+/, /\/play\.js/, /\/render3d\.js/], FILE_AT = [0.45, 0.72, 0.95];
+          let at = 0, gone = false, ready = false, got = 0, b0 = 0, b1 = 0, frac = 0, fracT = 0, steps = 0, setT = 0, last = null;
+          const seen = new Set(), fills = [], track = fill.parentNode;
+          const pos = (t) => {                                        // where the newest fill is, by this page's clock
+            if (!last) return 0.02;
+            const u = last.d ? Math.min(1, Math.max(0, (t - last.t0) / last.d)) : 1, c = last.d ? 400 / last.d : 0;
+            return last.m > last.a + 0.01 && last.d > 1200 ? (u < c ? last.a + (last.m - last.a) * u / c : last.m + (last.b - last.m) * (u - c) / (1 - c)) : last.a + (last.b - last.a) * u;
+          };
+          const set = (k, ms, m) => {                                // move the bar to k over ms (first catching up to m, where the
+            k = Math.min(k, ready ? 1 : END.rest);                   // progress is now, if it has fallen behind), never back
+            const now = performance.now();
+            if (!(k > at + 0.0005) || (!ready && k < at + 0.02 && now - setT < 250)) return;
+            const a = Math.min(k, pos(now)), sx = (v) => 'scaleX(' + v.toFixed(4) + ')';
+            m = Math.min(k, Math.max(a, m || 0));
+            const el = fill.cloneNode(false); el.removeAttribute('id'); el.style.transform = sx(k);
+            const keys = m > a + 0.01 && ms > 1200 ? [{ transform: sx(a), offset: 0 }, { transform: sx(m), offset: 400 / ms }, { transform: sx(k), offset: 1 }] : [{ transform: sx(a) }, { transform: sx(k) }];
+            let an = null;
+            try { an = el.animate(keys, { duration: ms, easing: 'linear', fill: 'forwards' }); } catch (_) {}
+            track.appendChild(el);
+            const me = { el, a, m, b: k, t0: now, d: an ? ms : 0 };
+            at = k; setT = now; last = me; fills.push(me);
+            // once it is there, the fills older than it can go (each ends lower)
+            if (an && an.finished) an.finished.then(() => setTimeout(() => { const i = fills.indexOf(me); if (i > 0) for (const F of fills.splice(0, i)) F.el.remove(); }, 300)).catch(() => {});
+            bar.setAttribute('aria-valuenow', Math.round(a * 100));
+          };
+          const creep = (t, expect) => { const x = 3 * Math.max(0, t) / expect; return x / (x + 1); };     // 0.75 at the time expected, then slower, never 1
+          const model = (t) => {                                      // where the progress is at time t
+            if (b1) return END.build + (END.rest - END.build) * Math.max([0, 0.45, 0.7][Math.min(steps, 2)], creep(t - b1, POST));
+            if (b0) {                                                 // the build's pace so far (once it has run a second), carried on
+              const rate = fracT - b0 > 1000 ? frac / (fracT - b0) : 0, f = Math.max(frac, Math.min(0.93, frac + rate * Math.max(0, t - fracT)));
+              return END.files + (END.build - END.files) * f;
+            }
+            return END.files * Math.max(0.9 * creep(t - t0, 5000), FILE_AT[got - 1] || 0);
+          };
+          // and never slower than 1.5 pixels a second (of 184), up to just short of the part's end: a part that takes far longer
+          // than measured (a desktop under load: the shaders took 8 s, not 2.6) left the model's creep at a pixel in 3 s, and
+          // the build's last steps, slower than its pace so far, stopped the bar at the build's end for 1.7 s (so the pace
+          // carried on stops at 93% of the build, the build's own number still counting past it, and this slow pace covers
+          // the rest: 7 pixels, about 5 s)
+          const PACE = 1.5 / 184 / 1000, CAP = () => (b1 ? END.rest : b0 ? END.build : END.files) - 0.005;
+          const push = () => {
+            if (gone || ready || COVER_GATE.waiting) return;
+            const now = performance.now(), m = model(now + LEAD);
+            set(Math.max(m, Math.min(CAP(), pos(now) + PACE * LEAD)), LEAD, model(now));
+          };
+          requestAnimationFrame(push);
+          addEventListener('cover-play', () => { t0 = performance.now(); requestAnimationFrame(push); setTimeout(() => { slow = true; note(); }, 20000); });
+          const tick = setInterval(push, 200);
+          // the files, as each arrives
+          const onFile = (name) => { for (let i = 0; i < FILES.length; i++) if (FILES[i].test(name) && !seen.has(i)) { seen.add(i); got++; if (got === FILES.length) getArt(); push(); } };
+          try { new PerformanceObserver((l) => { for (const e of l.getEntries()) onFile(e.name); }).observe({ type: 'resource', buffered: true }); } catch (_) {}
+          // the build (it starts as the 3D arrives: 'ascent-r3d'), then the shaders and pictures
+          addEventListener('ascent-r3d', () => { if (!b0) b0 = performance.now(); getArt(); push(); note(); });
+          addEventListener('ascent-load', (e) => {
+            const d = e.detail || {}, now = performance.now();
+            if (d.stage === 'build') { if (!b0) b0 = now; if (d.frac > frac) { frac = +d.frac; fracT = now; } if (d.frac >= 1 && !b1) { b1 = now; note(); } }
+            else if (d.stage === 'shaders' || d.stage === 'textures') { if (!b0) b0 = now; if (!b1) b1 = now; steps++; }
+            push();
+          });
+          // the table is drawn: fill the bar, then fade (0.6 s, chrome.css) and tell play.js. Never before the cover has been up
+          // 2 s (DESIGN-SYSTEM 3; the flat table, ?flat=1, is ready in half a second): the bar takes the rest of that to fill
+          const finish = () => {
+            if (gone) return;
+            gone = true; clearInterval(tick);
+            const ms = 250 + Math.max(0, 2000 - (performance.now() - t0));
+            set(1, ms);
+            // the cover goes when its fade has run, not at a fixed time: on a slow phone the table's first frames hold the page
+            // just after game-ready, and a timer 600 ms on removed the cover before the fade had drawn a frame (no fade at all)
+            setTimeout(() => {
+              S.classList.add('fading');
+              let off = false;
+              const end = () => {
+                if (off) return; off = true;
+                S.remove(); removeEventListener('resize', fit); if (window.visualViewport) visualViewport.removeEventListener('resize', fit);
+                dispatchEvent(new CustomEvent('splash-done'));
+              };
+              S.addEventListener('transitionend', (e) => { if (e.target === S && e.propertyName === 'opacity') end(); });
+              setTimeout(end, 2500);                                  // if the fade never runs (a hidden tab)
+            }, ms);
+          };
+          addEventListener('game-ready', () => { ready = true; if (COVER_GATE.waiting) addEventListener('cover-play', finish, { once: true }); else finish(); }, { once: true });
+          // the label: the longest of its forms that fits the frame (DESIGN-SYSTEM 10.3)
+          const say = (forms) => {
+            const room = wrap.clientWidth - 32 - 44;
+            for (const f of forms) { label.textContent = f; if (label.scrollWidth <= room) return; }
+          };
+          // taking very long: say what it is still doing, rather than leave a bar that seems to have stopped
+          let slow = false, broke = false;
+          const note = () => {
+            if (!slow || ready || broke) return;
+            if (!b0) say(['Still loading on a slow connection', 'Still loading, slow connection', 'Still loading']);
+            else if (!b1) say(['Still building the table', 'Building the table', 'Still building']);
+            else say(['Nearly there']);
+          };
+          if (!COVER_GATE.waiting) setTimeout(() => { slow = true; note(); }, 20000);
+          // the game failed to start: say so, and how to try again (the game's own code, by name; the 3D failing is not fatal:
+          // play.js then draws the flat table and says it is ready)
+          const failed = () => { if (!ready) { if (COVER_GATE.waiting) COVER_GATE.play(); broke = true; say(['Something went wrong. Reload the page to try again', 'Something went wrong. Reload to try again', 'Reload the page to try again']); } };
+          addEventListener('error', (e) => {
+            const el = e && e.target;
+            if (el && el.tagName === 'SCRIPT' && /\/play\.js/.test(el.src || '')) failed();
+            else if (/\/play\.js/.test(String(e.filename || ''))) failed();
+          }, true);
+        })();
+      </script>
+      <!-- Fullscreen only: the game's controls as icons down the screen's top-left corner, the X's twins (play.js draws
+           their icons with ZAM_UI and wires them; in the page's frame they are drawn in the canvas instead) -->
+      <div class="side-controls" id="side-controls">
+        <button class="focus-btn" type="button" data-id="map" aria-label="Map" style="display:none"><canvas width="32" height="32" aria-hidden="true"></canvas></button>
+        <button class="focus-btn" type="button" data-id="sound" aria-label="Turn sound on"><canvas width="32" height="32" aria-hidden="true"></canvas></button>
+        <button class="focus-btn" type="button" data-id="restart" aria-label="Restart"><canvas width="32" height="32" aria-hidden="true"></canvas></button>
+        <button class="focus-btn" type="button" data-id="rules" aria-label="Rules"><canvas width="32" height="32" aria-hidden="true"></canvas></button>
+        <button class="focus-btn side-pill" type="button" data-id="abandon" style="display:none">Abandon ball</button>
+      </div>
+      <aside class="sidebar">
+        <div class="ad-slot ad-medrec" aria-label="Advertisement">
+          <span class="ad-label">AD · 300 × 250</span>
+        </div>
+        <div class="ad-slot ad-medrec" aria-label="Advertisement">
+          <span class="ad-label">AD · 300 × 250</span>
+        </div>
+      </aside>
+    </section>
+
+    <!-- Leaderboard ad: 728×90 -->
+    <div class="ad-slot ad-leaderboard" aria-label="Advertisement">
+      <span class="ad-label">AD · 728 × 90</span>
+    </div>
+
+    <!-- REAL COPY GOES HERE, and it is not optional. This is what makes the
+         page a page rather than a bare canvas, for search and for AdSense
+         policy alike. Write it in the calm voice, no em dashes. Look at
+         bloom/ or kaleido/ for the shape and the length. -->
+    <section class="game-info">
+      <a class="back-link guide-back" href="#">Back to the game</a>
+      <h1>Lacerta: pinball, seven rooms tall</h1>
+      <p>Lacerta is one pinball machine, seven rooms tall: an astronaut training centre at the bottom, a rocket on its pad above it, and the enemy HQ at the very top. You send the ball up, room by room, and the game is won when you get it inside the HQ.</p>
+      <p>Every room is a table of its own, with its own flippers, ramps and targets, and four missions that you choose and then accept. Each ball also carries its own oxygen, so standing still costs you something too.</p>
+
+      <h2>How to play</h2>
+      <ul>
+        <li><strong>Launch:</strong> hold Space (or Enter, or the down arrow) to pull the plunger, and let go. On a phone, hold the round button at the bottom right.</li>
+        <li><strong>Flip:</strong> Z or the left arrow flips left, / or the right arrow flips right. On a phone, tap the left or right half of the screen. Every flipper on that side moves, in every room. Hold a flipper up to catch the ball and aim.</li>
+        <li><strong>Aim:</strong> a blinking arrow on the table is your next shot, and the game names it in words as well. On an upper deck, its arrow lights once the ball is up there.</li>
+        <li><strong>Climb:</strong> in every room below the enemy HQ, hit a target to choose a mission, then make one fixed shot to accept it. Pass the first three and the exam unlocks. Any of the room's three choosing targets then picks the exam. Pass that too and the way up opens. Once open, it stays open.</li>
+        <li><strong>Breathe:</strong> each ball has its own oxygen, and it runs down all the time. Green oxygen canisters refill it. They sit off the way up, so each one is a detour, and each one rests after it is used. Every mission you pass gives back some oxygen too.</li>
+        <li><strong>Three balls:</strong> in the training centre, a ball that falls between the flippers drops into the room below. Past the gym&#39;s flippers, past any flippers in the rocket, or when its oxygen runs out, the ball is lost. The next one starts on the left flipper of the highest room you have reached, and everything you have opened or passed stays done. After a fall, Abandon ball gives up that ball and starts the next one up there. It will not give up your last ball.</li>
+      </ul>
+
+      <h2>The missions</h2>
+      <p>Each room below the enemy HQ has four. Their parts are made in order. The fourth is the exam, against the clock, and it stays locked until the other three are passed. The second mission also raises the post between the flippers, and the third gives an extra ball.</p>
+
+      <h2>The training centre</h2>
+      <ul>
+        <li><strong>The gym:</strong> the vault chooses Warm-up, the blue lane chooses Weights and a pennant chooses Circuit. A lap of the running track accepts. Warm-up is lighting F, I and T: the flippers move the lit letters. Weights is two plates off the rack, then ten dumbbell hits. Circuit is six medicine balls, a pennant, the vault and the oxygen canister. The Fitness test is a lap, a plate, a pennant and the left ramp in 60 seconds. Light T, O and P first to add 20 seconds to it. The way up is the left ramp.</li>
+        <li><strong>The tank:</strong> hit a mission's first target to pick it, then shoot the airlock, the round door in the space station, to accept. The crane picks Suit up, the hoses pick Dive check and the solar panels pick Repair. Suit up is the crane, the three suits, the three lanes, then the control room. Dive check is the three hoses, the dive lights twice, the crane, then six hits on the air bottles. Repair is eight helmet hits, all six solar panels, then the airlock. Rescue is a helmet, the airlock, the crane and the control room in 80 seconds. Every helmet you hit saves a second for it, up to 20. The way up is the red ramp on the right.</li>
+        <li><strong>The simulator hall:</strong> the G-lane on the left wall chooses Centrifuge, a screen chooses Docking and the red button chooses Power failure. The simulator accepts. Centrifuge is three runs of the G-lane. Docking is lighting S, I and M, then a ride on the centrifuge: press a flipper button to let the ball go into the dock. Power failure is the red screen, ten turns of the spinner, a flag, then ten beacon hits up the simulator. Re-entry is the G-lane, ten turns of the spinner, three beacon hits and the G-lane again in 45 seconds. Every beacon you hit saves a second for it, up to 20. The way up is the G-lane.</li>
+      </ul>
+
+      <h2>The rocket</h2>
+      <ul>
+        <li><strong>The engines:</strong> a gauge chooses Pressure check, an umbilical arm chooses Umbilicals and a turbopump chooses Fuel the engines. The vent stack accepts. Pressure check is all four gauges, then eight valve hits on the upper deck. Umbilicals is one arm, then the other within 30 seconds. Fuel the engines is a turbopump, the fuel chute while the pump spins, then I, G and N. The Countdown is one arm, the other arm, the vent stack and the LOX line in 60 seconds. Every valve you hit saves a second for it, up to 20. The way up is the LOX line, and the rocket lifts off.</li>
+        <li><strong>The fuel tanks:</strong> a separation bolt chooses Chill-down, a gauge chooses Pressurise and a leak chooses Leak hunt. The pump accepts. Chill-down is lighting L, O and X on the upper deck. Pressurise is six bottle hits, all three gauges into the red, then the vent. Leak hunt is the lit leak, the vent and the pump. Staging is the lit bolt, the pump, the vent and the feed chute in 45 seconds. Each teal flag you knock down on the right wall saves seven seconds for it, up to 20. The way up is the feed chute.</li>
+        <li><strong>The capsule:</strong> the docking port chooses Comms, a scrubber chooses Life support and a guidance star chooses Star sight. The right ramp accepts. Comms is the radio dish three times. Life support is five scrubber hits, then the oxygen canister within ten seconds. Star sight is the three guidance stars, left to right, then eight jet hits up the right ramp. Orbit is the radio dish, the lit star, the right ramp and the orbit in 45 seconds. Every jet you hit saves a second for it, up to 20. The way up is the left ramp, through the gate.</li>
+      </ul>
+
+      <h2>The enemy HQ</h2>
+      <p>The final mission. There are six badges to light, one for each room you climbed. Choose a badge by hitting its target, shoot the airlock to accept it, then earn it. The gangway chooses the gym's badge: ride it up, then hit the upper bumpers 15 times. The lower bumper chooses the tank's: three visits to the airlock. The pump chooses the hall's: ride it three times. With the gym's badge lit, the gangway chooses the engines': light J, E and T. A valve chooses the fuel tanks': knock down all three. A latch chooses the capsule's: hit all four. Lit badges stay lit for the balls after.</p>
+      <p>With all six lit, shoot the airlock to start the assault: two more balls come up and a clock starts. Hit four latches to close the clamps, shoot the airlock to dock, then shoot the open door. If the clock runs out, or you are down to one ball, shoot the airlock to start the assault again.</p>
+      <p>Your score is the height you reached and your points. Your best score and the highest room you have reached are kept on this device, and the card at the end of each game shows how close you came to the next room.</p>
+
+      <h2>Frequently asked questions</h2>
+      <p><strong>Is Lacerta free?</strong> Yes, completely free to play, with no account and nothing to download, in a modern browser on phone, tablet or computer.</p>
+      <p><strong>Does it work on a phone?</strong> Yes. The table fills the screen upright. Tap the left or right half to flip, and hold the round button to launch.</p>
+      <p><strong>Do I have to climb again after losing a ball?</strong> No. The next ball starts on the left flipper of the highest room you have reached, and everything you have opened or passed stays done.</p>
+      <p><strong>How do I win?</strong> Climb to the enemy HQ, light its six badges, then dock and shoot the open door.</p>
+
+      <p>Like a ball that bounces? Try <a href="/ricochet/">Ricochet</a> or <a href="/marble/">Marble</a>, or browse <a href="/">all Zamborin games</a>.</p>
+      <a class="back-link guide-back" href="#">Back to the game</a>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <nav class="site-foot-nav">
+      <a href="/">Games</a>
+      <a href="/arcade/">Arcade</a>
+      <a href="/guides/">Guides</a>
+      <a href="/about/">About</a>
+      <a href="/faq/">FAQ</a>
+      <a href="/privacy/">Privacy</a>
+      <a href="/cookies/">Cookies</a>
+      <a href="/terms/">Terms</a>
+      <a href="/contact/">Contact</a>
+    </nav>
+    <span>© 2026 Zamborin. Games created by Indrajeet Chandrachud.</span>
+  </footer>
+
+  <!-- Shared toolkit. ALWAYS load before play.js. -->
+  <script src="../shared/sfx.js?v=5"></script>
+  <script src="../shared/ui.js?v=2"></script>
+  <script src="../shared/analytics.js?v=3"></script>
+  <script src="../shared/embed.js?v=1"></script>
+  <script defer src="../shared/ads.js?v=3"></script>
+  <script src="./sounds.js?v=13"></script>
+  <!-- ?fps=1, a test link: the load time and the frames a second shown on the screen (fpsmeter.js). Nobody else loads it. -->
+  <script>if (/[?&]fps=1(&|$)/.test(location.search)) { const f = document.createElement('script'); f.src = './fpsmeter.js?v=1'; document.head.appendChild(f); }</script>
+  <script src="./play.js?v=177"></script>
+  <!-- The world in 3D. Until it arrives play.js draws only the backdrop; a flat world only if this fails, WebGL is missing, or ?flat=1. -->
+  <!-- (the cover's Play starts it: building the table holds the page, and the press would wait) -->
+  <script>(() => { const go = () => { const s = document.createElement('script'); s.type = 'module'; s.src = './render3d.js?v=251'; document.body.appendChild(s); }; if (window.COVER_GATE && COVER_GATE.waiting) addEventListener('cover-play', go, { once: true }); else go(); })();</script>
+  <script>
+    (() => {
+      const btn = document.getElementById('focus-toggle');
+      btn.addEventListener('click', () => {
+        const on = document.body.classList.toggle('focus-mode');
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        btn.setAttribute('aria-label', on ? 'Exit fullscreen' : 'Play fullscreen');
+        setTimeout(() => window.dispatchEvent(new Event('resize')), 60);
+      });
+    })();
+
+    // On a phone the page is pinned under the game (2026-12-05, the owner). iOS Safari pinches the page whatever the
+    // viewport tag says, so its gestures and two-finger moves are refused while pinned, and a long press calls nothing out.
+    // The rules card's 'Read the full guide' (play.js: 'ascent-guide') unpins the page and scrolls to the guide; 'Back to the
+    // game', or scrolling back up to the top, scrolls to the game and pins it again.
+    (() => {
+      const mq = matchMedia('(max-width: 1151px)'), B = document.body, info = document.querySelector('.game-info');
+      const pinned = () => mq.matches && !B.classList.contains('guide-open');
+      for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, (e) => { if (pinned()) e.preventDefault(); }, { passive: false });
+      document.addEventListener('touchmove', (e) => { if (pinned() && e.touches.length > 1) e.preventDefault(); }, { passive: false });
+      document.addEventListener('contextmenu', (e) => { if (pinned()) e.preventDefault(); });
+      let away = false;
+      const back = () => { B.classList.remove('guide-open'); away = false; window.scrollTo(0, 0); window.dispatchEvent(new Event('resize')); };
+      window.addEventListener('ascent-guide', () => {
+        if (!info) return;
+        B.classList.add('guide-open'); away = false;
+        requestAnimationFrame(() => info.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
+      });
+      document.querySelectorAll('.guide-back').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); back(); }));
+      window.addEventListener('scroll', () => { if (!B.classList.contains('guide-open')) return; if (window.scrollY > 80) away = true; else if (away && window.scrollY < 4) back(); }, { passive: true });
+    })();
+
+    // (the house's 2 s splash timer is not here: LACERTA's cover stays until the table is drawn, see the cover's own script)
+  </script>
+  <script defer src="/_vercel/insights/script.js"></script>
+  <script defer src="/_vercel/speed-insights/script.js"></script>
+</body>
+</html>
