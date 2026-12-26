@@ -2793,6 +2793,15 @@
   ];
   let demoClock = null;          // test hook: freeze the loop at a given ms
   let rulesOpen = false, rulesScroll = 0, rulesGeom = null;
+  /* On a phone the page is pinned under the game (2026-12-05, the owner), so
+     the written guide below it opens from this card: 'Read the full guide',
+     the first row of the scrolling rules, directly under the demo, so it is
+     seen without scrolling. shared/guide.js draws it and opens it. rulesDrag
+     is a press in the rules' scroll area (on the link or not): it scrolls them
+     as it moves, and only a tap on the link (never more than 8 from where it
+     went down) opens the guide. */
+  let guideBox = null, rulesDrag = null;
+  const guideLink = () => !!(window.ZAM_GUIDE && ZAM_GUIDE.wanted());
 
   function cardBox() {
     const pw = Math.min(LW - 56, CARD.maxW);
@@ -2930,6 +2939,11 @@
     let ry = viewTop - rulesScroll;
     const wrapW = b.pw - 100;
     let contentH = 0;
+    guideBox = null;
+    if (guideLink()) {
+      guideBox = ZAM_GUIDE.drawLink(ctx, b.px + b.pw / 2, ry, { top: viewTop, bottom: viewTop + viewH });
+      ry += ZAM_GUIDE.ROW + ZAM_GUIDE.GAP; contentH += ZAM_GUIDE.ROW + ZAM_GUIDE.GAP;
+    }
     for (let i = 0; i < RULES.length; i++) {
       const lines = wrapLines(RULES[i], wrapW, '500 16px Inter, sans-serif');
       ctx.fillStyle = TOK.dot;
@@ -3057,6 +3071,15 @@
        also lights a flame underneath and the swarm moves before the player has
        read anything. */
     if (rulesOpen) {
+      /* A press in the rules' scroll area, the guide link included, only
+         starts a drag that scrolls it (DESIGN-SYSTEM 5.3: wheel, drag and touch). */
+      const g = rulesGeom;
+      if (g && p.x >= g.px && p.x <= g.px + g.pw && p.y >= g.viewTop && p.y <= g.viewTop + g.viewH) {
+        rulesDrag = { id: e.pointerId, y: p.y, s: rulesScroll, far: 0,
+                      link: !!guideBox && ZAM_GUIDE.inBox(guideBox, p.x, p.y) };
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+        return;
+      }
       if (inBox(hit.rulesPlay, p.x, p.y)) { rulesOpen = false; if (sfx) sfx.play('click'); }
       return;
     }
@@ -3083,6 +3106,23 @@
   }
   canvas.addEventListener('pointerup', endTouch);
   canvas.addEventListener('pointercancel', endTouch);
+  // Dragging the rules scrolls them, clamped to what there is to see.
+  canvas.addEventListener('pointermove', (e) => {
+    const d = rulesDrag;
+    if (!d || d.id !== e.pointerId || !rulesOpen) return;
+    const p = toLogical(e);
+    d.far = Math.max(d.far, Math.abs(p.y - d.y));
+    const max = rulesGeom ? rulesGeom.scrollMax : 0;
+    rulesScroll = Math.max(0, Math.min(max, d.s - (p.y - d.y)));
+  });
+  // On release only a tap counts, and only a tap on the guide link does anything: it opens the guide.
+  canvas.addEventListener('pointerup', (e) => {
+    const d = rulesDrag; rulesDrag = null;
+    if (!d || d.id !== e.pointerId || !rulesOpen) return;
+    const p = toLogical(e);
+    if (d.link && Math.max(d.far, Math.abs(p.y - d.y)) < 8 && ZAM_GUIDE.inBox(guideBox, p.x, p.y)) ZAM_GUIDE.open();
+  });
+  canvas.addEventListener('pointercancel', () => { rulesDrag = null; });
   canvas.addEventListener('pointerleave', (e) => { endTouch(e); hover = null; });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('wheel', (e) => {
@@ -4306,6 +4346,11 @@
 
     frameStats() { return { fps: +fps.toFixed(1), samples: fpsN }; },
   };
+  // For tools/guide-lock.mjs: open the rules card as the Rules button does, and measure it.
+  if (window.ZAM_GUIDE) {
+    ZAM_GUIDE.openRules = () => { window.__lantern.openRules(); render(); };
+    ZAM_GUIDE.rulesFit = () => Object.assign(window.__lantern.rulesFit(), { guideRowH: guideLink() ? ZAM_GUIDE.ROW + ZAM_GUIDE.GAP : 0 });
+  }
 
   /* THE UNLIT STICK, under the cursor before you press. A cursor has to
      travel, and a flame that lit wherever the mouse happened to be would call

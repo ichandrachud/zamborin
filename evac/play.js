@@ -562,13 +562,41 @@
     e.preventDefault();
     if (sfx) sfx.ensureAudio();
     const p = toLocal(e);
-    if (rulesOpen) { onRulesPointer(p); return; }
+    if (rulesOpen) {
+      /* A press in the rules body, the guide link included, only starts a
+         drag that scrolls it (DESIGN-SYSTEM 5.3: wheel, drag and touch). */
+      const b = rulesBox(), bodyY = b.py + b.header;
+      if (p.x >= b.px && p.x <= b.px + b.pw && p.y >= bodyY && p.y <= bodyY + b.body) {
+        rulesDrag = { id: e.pointerId, y: p.y, s: rulesScroll, far: 0,
+                      link: !!guideBox && ZAM_GUIDE.inBox(guideBox, p.x, p.y) };
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+        return;
+      }
+      onRulesPointer(p); return;
+    }
     const c = hitCtrl(p.x, p.y);
     if (c) { onCtrl(c.id); return; }
     if (phase === 'over') { onEndPointer(p); return; }
     const cb = callButtons().find(q => Math.hypot(p.x - q.x, p.y - q.y) <= q.r + 10);
     if (cb) pressCall(cb.f);
   });
+  // Dragging the rules body scrolls it, clamped to what there is to see.
+  canvas.addEventListener('pointermove', (e) => {
+    const d = rulesDrag;
+    if (!d || d.id !== e.pointerId || !rulesOpen) return;
+    const p = toLocal(e);
+    d.far = Math.max(d.far, Math.abs(p.y - d.y));
+    const max = rulesGeom ? Math.max(0, rulesGeom.contentH - rulesGeom.viewportH) : 0;
+    rulesScroll = Math.max(0, Math.min(max, d.s - (p.y - d.y)));
+  });
+  // On release only a tap counts, and only a tap on the guide link does anything: it opens the guide.
+  canvas.addEventListener('pointerup', (e) => {
+    const d = rulesDrag; rulesDrag = null;
+    if (!d || d.id !== e.pointerId || !rulesOpen) return;
+    const p = toLocal(e);
+    if (d.link && Math.max(d.far, Math.abs(p.y - d.y)) < 8 && ZAM_GUIDE.inBox(guideBox, p.x, p.y)) ZAM_GUIDE.open();
+  });
+  canvas.addEventListener('pointercancel', () => { rulesDrag = null; });
 
   /* A keyboard presses the BUTTONS; it does not drive the car. 1-9 call that
      floor, which is the same act as tapping it, so the game stays playable
@@ -1956,6 +1984,14 @@
 
 
   let rulesGeom = null, rulesCTA = null;
+  /* On a phone the page is pinned under the game (2026-12-05, the owner), so
+     the written guide below it opens from this card: 'Read the full guide',
+     the first row of the body so it is seen without scrolling. shared/guide.js
+     draws it and opens it. rulesDrag is a press in the body (on the link or
+     not): it scrolls the body as it moves, and only a tap on the link (never
+     more than 8 from where it went down) opens the guide. */
+  let guideBox = null, rulesDrag = null;
+  const guideLink = () => !!(window.ZAM_GUIDE && ZAM_GUIDE.wanted());
   function rulesBox() {
     const pw = Math.min(LW - 56, 470), ph = Math.min(LH - 20, 420);
     return { px: Math.round((LW - pw) / 2), py: Math.max(10, Math.round((LH - ph) / 2)),
@@ -1978,6 +2014,11 @@
     ctx.save();
     ctx.beginPath(); ctx.rect(b.px, bodyY, b.pw, bodyH); ctx.clip();
     let y = bodyY - rulesScroll;
+    guideBox = null;
+    if (guideLink()) {
+      guideBox = ZAM_GUIDE.drawLink(ctx, b.px + b.pw / 2, y, { top: bodyY, bottom: bodyY + bodyH });
+      y += ZAM_GUIDE.ROW + ZAM_GUIDE.GAP;
+    }
     const demoH = 92;
     drawDemo(b.px + 43, y, b.pw - 86, demoH, now);
     y += demoH + 18;
@@ -2186,6 +2227,11 @@
       return { y: car.y, out, lost, phase };
     },
   };
+  // For tools/guide-lock.mjs: open the rules card as the Rules button does, and measure it.
+  if (window.ZAM_GUIDE) {
+    ZAM_GUIDE.openRules = () => { if (!rulesOpen) onCtrl('rules'); render(performance.now()); };
+    ZAM_GUIDE.rulesFit = () => Object.assign(window.rulesFit(), { guideRowH: guideLink() ? ZAM_GUIDE.ROW + ZAM_GUIDE.GAP : 0 });
+  }
 
   /* ---------- BOOT ---------- */
   let last = 0, acc = 0, renderMs = 0;

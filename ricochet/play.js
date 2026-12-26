@@ -201,6 +201,12 @@
   let card = null;                // 'rules' | 'over' | null
   let cardScroll = 0;             // rules card body offset, px
   let scrollDrag = null;
+  /* On a phone the page is pinned under the game (2026-12-05, the owner), so
+     the written guide below opens from the rules card: 'Read the full guide',
+     the first row of its body. shared/guide.js draws it and opens it. */
+  let guideBox = null;            // where the link is, in logical px, while the rules card is up
+  let guideDown = null;           // the y a press on the link began at
+  const guideLink = () => !!(window.ZAM_GUIDE && ZAM_GUIDE.wanted());
   let aiming = false, aimA = 90 * S.DEG, aimShown = false;
   /* VISIBLE is not the same as ARMED, and they used to be one flag.
      On touch the tracer must appear the instant a finger lands, but a bare tap
@@ -381,6 +387,15 @@
     e.preventDefault();
     if (sfx) sfx.ensureAudio();
     const p = pt(e);
+    // A press on the guide link: a tap opens the guide, a drag scrolls the card.
+    guideDown = null;
+    if (card === 'rules' && inBox(p, guideBox)) {
+      guideDown = p.y;
+      const b = L.cardBody;
+      if (b && b.max > 0) scrollDrag = { y: p.y, from: cardScroll };
+      canvas.setPointerCapture?.(e.pointerId);
+      return;
+    }
     const id = hitControls(p);
     if (id) { canvas.setPointerCapture?.(e.pointerId); L.armed = id; return; }
     if (card) {
@@ -438,6 +453,13 @@
   });
 
   function endPointer(e) {
+    if (guideDown !== null) {
+      // Only a tap counts: it ends within 8 of where it began, on the link.
+      const p = pt(e), tap = Math.abs(p.y - guideDown) < 8;
+      guideDown = null; scrollDrag = null;
+      if (tap && card === 'rules' && inBox(p, guideBox)) ZAM_GUIDE.open();
+      return;
+    }
     if (scrollDrag) { scrollDrag = null; return; }
     const armed = L.armed; L.armed = null;
     if (armed) {
@@ -457,7 +479,7 @@
   }
   canvas.addEventListener('pointerup', (e) => { e.preventDefault(); endPointer(e); });
   canvas.addEventListener('pointercancel', () => {
-    aiming = false; L.armed = null; scrollDrag = null;
+    aiming = false; L.armed = null; scrollDrag = null; guideDown = null;
     if (!HOVER_AIM) { aimShown = false; aimReady = false; }
   });
 
@@ -1273,6 +1295,8 @@
       const lh = Math.round(body * 1.34);
       const items = [];
       if (kind === 'rules') {
+        // The guide link first, so it is seen without scrolling. 44 high, never scaled.
+        if (guideLink()) items.push({ t: 'link', h: ZAM_GUIDE.ROW + ZAM_GUIDE.GAP });
         if (demoH) items.push({ t: 'demo', h: demoH + 14 });
         for (const c of CARD_COPY.rules) {
           const lines = wrap(c, innerW, body);
@@ -1326,7 +1350,7 @@
       body: body, demoH: demoH, items: b.items, lh: b.lh,
       title: kind === 'rules' ? 'HOW TO PLAY' : 'RUN OVER',
       viewTop: viewTop, viewH: viewH, contentH: b.contentH, maxScroll: maxScroll,
-      ctaCy: ctaCy, ctaTop: ctaTop, full: full,
+      ctaCy: ctaCy, ctaTop: ctaTop, full: full, titleH: b.titleH, gapBefore: b.gapBefore,
       contentEnd: viewTop + Math.min(b.contentH, viewH),
       gap: Math.round(ctaTop - (viewTop + Math.min(b.contentH, viewH))),
     };
@@ -1353,9 +1377,11 @@
     ctx.beginPath(); ctx.rect(c.x, c.viewTop, c.w, c.viewH); ctx.clip();
     let yy = c.viewTop - cardScroll;
     const ix = c.x + c.padX;
+    guideBox = null;
     for (const it of c.items) {
       if (yy + it.h > c.viewTop - 40 && yy < c.viewTop + c.viewH + 40) {
-        if (it.t === 'demo') drawMirrorDemo(ix, yy, c.w - c.padX * 2, it.h - 14, now);
+        if (it.t === 'link') guideBox = ZAM_GUIDE.drawLink(ctx, c.x + c.w / 2, yy, { top: c.viewTop, bottom: c.viewTop + c.viewH });
+        else if (it.t === 'demo') drawMirrorDemo(ix, yy, c.w - c.padX * 2, it.h - 14, now);
         else if (it.t === 'copy') {
           ctx.font = '500 ' + c.body + 'px Inter, sans-serif';
           ctx.fillStyle = T.textDim;
@@ -1608,6 +1634,26 @@
     paint: () => { onResize(); render(performance.now()); return { LW: LW, LH: LH }; },
     sim: S,
   };
+
+  /* For tools/guide-lock.mjs: open the rules card as the RULES pill does (it
+     toggles, so only when it is shut), and whether the card fits: header, body
+     viewport and footer sum to the card's height, and the card is in the frame. */
+  if (window.ZAM_GUIDE) {
+    ZAM_GUIDE.openRules = () => { if (card !== 'rules') act('rules'); render(performance.now()); };
+    ZAM_GUIDE.rulesFit = () => {
+      const c = cardLayout('rules');
+      const headerH = c.padT + c.titleH, footerH = c.gapBefore + UI.CTA.h + c.padB;
+      const link = c.items.find((it) => it.t === 'link');
+      return {
+        LW, LH, mode: MODE, cardH: c.h, frameH: LH, headerH, viewportH: c.viewH, footerH,
+        contentH: c.contentH, scrollMax: c.maxScroll, linkH: link ? link.h : 0,
+        linkVisible: !link || link.h <= c.viewH, bodySize: c.body,
+        overlapPx: Math.max(0, Math.round(c.viewTop + c.viewH - c.ctaTop)),
+        fits: Math.abs(headerH + c.viewH + footerH - c.h) < 0.5 &&
+              c.x >= 0 && c.y >= 0 && c.x + c.w <= LW && c.y + c.h <= LH,
+      };
+    };
+  }
 
   // ---------- BOOT ----------
   setCanvasVars();

@@ -50,6 +50,12 @@ and had it hand-built back on at launch:
 - **`shared/ui.js`** for buttons, at its sizes, never scaled per game.
 - **`shared/embed.js`** so `?embed=1` works from the first commit. Every
   shipped game supports it and a partner's iframe will ask for it.
+- **`shared/guide.js`, the phone lock.** Under 1152px the page is pinned under
+  the game: a swipe, a long press or a pinch does nothing to it (the owner,
+  2026-12-05). The written guide (`.game-info`) is reached only through the
+  rules card's "Read the full guide", which you draw (see below). Never add a
+  `position: static` override to make the guide scroll. Every game used to
+  have one, and it is why a swipe on an iPhone scrolled the game away.
 - **The full canvas sizing pattern** in `play.js`, including every re-fit
   listener. Tailwind shipped without them and collapsed into a narrow column on
   a phone.
@@ -72,7 +78,32 @@ and had it hand-built back on at launch:
    "looks like a prototype".
 5. **Write the `?harness=1` handle as you go**, not afterwards. CONTRIBUTING has
    what it must carry; without it nothing about the game can be measured.
-6. **Check the splash wordmark safe zone.** `cover` crops the sides: the widest
+6. **Put "Read the full guide" on the rules card.** On a phone it is the only
+   way to the guide. Wrap all of it in `window.ZAM_GUIDE &&`, so a portal
+   package draws nothing. The API is documented at the top of
+   `shared/guide.js`.
+   - When `ZAM_GUIDE.wanted()`, the link is the **first row of the card's
+     body**: `ZAM_GUIDE.ROW` (44) high, with `ZAM_GUIDE.GAP` (8) under it, so
+     it is seen without scrolling. Never scale the row with the card's type.
+     Count it in the body's content height, so every rule can still be
+     reached and `rulesFit()` still tells the truth.
+   - Draw it with `ZAM_GUIDE.drawLink(ctx, cx, rowTop, clip)`. `clip` is the
+     body's visible band `{ top, bottom }`; the touch box comes back cut to
+     it, or null. On a light card pass `{ light: true }`. No number, and no
+     colour of your own.
+   - Only a **tap** inside the box opens the guide (`ZAM_GUIDE.open()`): a
+     pointerup within 8 logical px of its pointerdown. A drag that starts on
+     the link scrolls the body instead. Nothing else happens to the card: it
+     does not close and the game does not start.
+   - Set `ZAM_GUIDE.openRules`, which shows the card exactly as the Rules
+     button does, and `ZAM_GUIDE.rulesFit`, the card's detector
+     (DESIGN-SYSTEM 5.4).
+   - Worked examples: `bloom/play.js` for a card that does not scroll,
+     `prism/play.js` for one whose body scrolls.
+   - Every game has a rules card (NEW-GAME-PROMPT 1), so every game carries
+     the link. Fold's page scrolls instead (`body.guide-scrolls`) only because
+     it has no card. That was the owner's call; a builder does not make it.
+7. **Check the splash wordmark safe zone.** `cover` crops the sides: the widest
    the wordmark may be, as a share of image width, is 0.38 divided by the image
    aspect. Fix the art, never the CSS.
 
@@ -91,9 +122,14 @@ linked from nowhere.
 6. An entry in `llms.txt`
 
 Then remove the `noindex`, add the game to `404.html`, and bump `?v=N` on every
-asset you touched. Before committing: `git ls-files | grep ' '` must be empty,
-`node --check <game>/play.js` must pass, and every page you touched must load
-with zero console 404s.
+asset you touched. Before committing:
+- `git ls-files | grep ' '` must be empty.
+- `node --check <game>/play.js` must pass.
+- Every page you touched must load with zero console 404s.
+- `node --experimental-websocket tools/guide-lock.mjs <slug>` must print `ok`.
+  With real touches at 390x844 it checks that the page cannot scroll, that a
+  tap on the link opens the guide and that "Back to the game" pins the page
+  again. It then checks the link and `rulesFit()` at 9 sizes.
 
 ## Shared modules
 
@@ -105,4 +141,5 @@ with zero console 404s.
 | `/shared/sfx.js` | `ZSFX.create({ storageKey })` audio engine |
 | `/shared/analytics.js` | `window.ZAM_TRACK`, six events, fire-and-forget |
 | `/shared/embed.js` | `?embed=1` chrome-free mode for iframes on other sites |
+| `/shared/guide.js` | `window.ZAM_GUIDE`: the phone lock, and the rules card's "Read the full guide" |
 | `/shared/input.js` | `ZInput.onTap / onSwipe / onDrag` helpers |

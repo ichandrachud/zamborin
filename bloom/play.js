@@ -467,6 +467,26 @@
     uiButtons.push({ ...pill('Restart', x + wR / 2, cy, false), act: restart }); x += wR + gap;
     uiButtons.push({ ...pill('Rules', x + wH / 2, cy, false), act: rules });
   }
+  // The win card's lines had set sizes, and a phone's canvas is the phone's width.
+  // At 390px (most iPhones) the 56px title ran off both edges and read
+  // "N FULL BLOOM". Each line now shrinks on its own until it sits inside a side
+  // margin. Nothing ever grows, so the 760px desktop frame draws exactly as before.
+  const WIN_LINES = [
+    { size: 56, weight: 800, color: '#9fe6a4', dy: -30 },
+    { size: 24, weight: 600, color: '#FFD166', dy: 22 },
+    { size: 20, weight: 500, color: 'rgba(255,255,255,0.8)', dy: 62 },
+  ];
+  function winLayout() {
+    const texts = ['IN FULL BLOOM', 'every flower watered in ' + moves + (moves === 1 ? ' turn' : ' turns'), 'tap for the next garden'];
+    const pad = Math.min(SIDE_PAD, Math.round(LW * 0.06)), maxW = LW - pad * 2;
+    return WIN_LINES.map((ln, i) => {
+      ctx.font = ln.weight + ' ' + ln.size + 'px Inter, sans-serif';
+      const full = ctx.measureText(texts[i]).width;
+      const px = full > maxW ? Math.floor(ln.size * maxW / full) : ln.size;
+      ctx.font = ln.weight + ' ' + px + 'px Inter, sans-serif';
+      return { text: texts[i], font: ctx.font, color: ln.color, y: LH / 2 + ln.dy, px, w: ctx.measureText(texts[i]).width, pad };
+    });
+  }
   function winOverlay(now) {
     // let the final blossom finish + a beat, then fade the banner in gently
     const t = Math.max(0, Math.min(1, (now - (wonT + BLOOM_DUR + 350)) / 450));
@@ -474,9 +494,7 @@
     ctx.globalAlpha = t;
     ctx.fillStyle = 'rgba(10,16,28,0.82)'; ctx.fillRect(0, 0, LW, LH);
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#9fe6a4'; ctx.font = '800 56px Inter, sans-serif'; ctx.fillText('IN FULL BLOOM', LW / 2, LH / 2 - 30);
-    ctx.fillStyle = '#FFD166'; ctx.font = '600 24px Inter, sans-serif'; ctx.fillText('every flower watered in ' + moves + (moves === 1 ? ' turn' : ' turns'), LW / 2, LH / 2 + 22);
-    ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.font = '500 20px Inter, sans-serif'; ctx.fillText('tap for the next garden', LW / 2, LH / 2 + 62);
+    for (const ln of winLayout()) { ctx.fillStyle = ln.color; ctx.font = ln.font; ctx.fillText(ln.text, LW / 2, ln.y); }
     ctx.globalAlpha = 1;
   }
   function wrapText(text, x, y, maxW, lh, align, measureOnly) {
@@ -490,6 +508,11 @@
                       'Water flows from the tap through the pipes that line up.',
                       'A flower blooms only when the water reaches it. Open them all.'];
   let menuFitState = null;              // last card fit, read by the debug handle
+  /* On a phone the page is pinned under the game (2026-12-05, the owner), so the
+     written guide below opens from the card: 'Read the full guide', first under
+     the subtitle so it is seen at once. shared/guide.js draws it and opens it. */
+  let guideBox = null;
+  const guideLink = () => !!(window.ZAM_GUIDE && ZAM_GUIDE.wanted());
 
   function menuOverlay() {
     ctx.fillStyle = 'rgba(10,16,28,0.88)'; ctx.fillRect(0, 0, LW, LH);
@@ -508,6 +531,7 @@
       let h = 34 * ts + 54 * ts;
       ctx.font = '600 ' + (17 * ts).toFixed(2) + 'px Inter, sans-serif';
       h = wrapText(MENU_SUB, 0, h, pw - 70, 24 * ts, 'center', true) + 18 * ts;
+      if (guideLink()) h += ZAM_GUIDE.ROW + ZAM_GUIDE.GAP;
       ctx.font = '500 ' + (15 * ts).toFixed(2) + 'px Inter, sans-serif';
       for (const r of MENU_RULES) h = wrapText(r, 0, h, pw - 100, 21 * ts, 'left', true) + 13 * ts;
       return h + 14 * ts + 50 + 32 * ts;   // clearance, PLAY button, bottom pad
@@ -526,6 +550,8 @@
     ctx.fillStyle = 'rgba(255,255,255,0.82)';
     ctx.font = '600 ' + (17 * ts).toFixed(2) + 'px Inter, sans-serif';
     y = wrapText(MENU_SUB, cx, y, pw - 70, 24 * ts); y += 18 * ts;
+    guideBox = null;
+    if (guideLink()) { guideBox = ZAM_GUIDE.drawLink(ctx, cx, y); y += ZAM_GUIDE.ROW + ZAM_GUIDE.GAP; }
     const rules = MENU_RULES;
     const rx = px + 32, dotR = 12 * ts;
     for (let i = 0; i < rules.length; i++) {
@@ -550,6 +576,7 @@
     ctx.fillStyle = '#3DDC84'; roundRect(bx, by, bw, bh, bh / 2); ctx.fill();
     ctx.fillStyle = '#0E1726'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, cx, by + bh / 2 + 1);
     uiButtons.push({ x: bx, y: by, w: bw, h: bh, act: () => { phase = 'play'; T().gameStart(); render(performance.now()); } });
+    if (guideBox) uiButtons.push({ ...guideBox, act: () => ZAM_GUIDE.open() });
   }
 
   // ---------- debug ----------
@@ -559,9 +586,17 @@
        nobody takes. */
     menuFit() { const was = phase; phase = 'menu'; render(performance.now()); phase = was; return menuFitState; },
     get state() { const [w, t] = flowersWatered(); return { level, R, C, moves, phase, watered: w, flowers: t }; },
+    /* The win card's narrowest side margin in px, at this canvas width and turn
+       count. Below zero means a line is cut off by the edge of the screen. */
+    winFit() { const ls = winLayout(), m = ls.map((l) => Math.round((LW - l.w) / 2)); return { LW, pad: ls[0].pad, px: ls.map((l) => l.px), margins: m, minMargin: Math.min(...m) }; },
     solve() { for (let i = 0; i < R * C; i++) if (type[i] === TYPE_PIPE) { conn[i] = sol[i]; } computeWater(); const [w, t] = flowersWatered(); if (w === t) { phase = 'won'; wonT = performance.now() - BLOOM_DUR - 350; } render(performance.now()); return this.state; },
     next() { genLevel(level + 1); }, goto(n) { genLevel(n); },
   };
+
+  if (window.ZAM_GUIDE) {
+    ZAM_GUIDE.openRules = () => { phase = 'menu'; render(performance.now()); };
+    ZAM_GUIDE.rulesFit = () => window.__bloom.menuFit();
+  }
 
   // ---------- boot ----------
   setCanvasVars();

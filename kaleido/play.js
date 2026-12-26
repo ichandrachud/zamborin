@@ -992,6 +992,10 @@
     const py = (e.clientY ?? e.changedTouches?.[0]?.clientY);
     const x = (px - rect.left) * (LW / rect.width);
     const y = (py - rect.top) * (LH / rect.height);   // LH, not LW. They differ on mobile.
+    // 'Read the full guide' on the rules card: only a tap opens it (it ends
+    // within 8 of where it began, on the link), and then nothing else happens.
+    const down = guideDownY; guideDownY = null;
+    if (phase === 'menu' && guideBox && down !== null && Math.abs(y - down) < 8 && ZAM_GUIDE.inBox(guideBox, x, y)) { ZAM_GUIDE.open(); return; }
     for (const b of uiButtons) if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) { b.act(); return; }
     if (phase === 'menu') { phase = 'play'; T().gameStart(); render(performance.now()); return; }
     if (phase === 'won') { genLevel(level + 1, false); return; }
@@ -999,6 +1003,10 @@
     if (i >= 0) place(i, performance.now());
   }
   canvas.addEventListener('pointerup', onTap);
+  canvas.addEventListener('pointerdown', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    guideDownY = ((e.clientY ?? e.changedTouches?.[0]?.clientY) - rect.top) * (LH / rect.height);
+  });
   window.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
     if (k === 'z') undo();
@@ -1708,8 +1716,10 @@
   // Undo, Restart and Rules as pills from the left, and Hint at the band's
   // right end, 12 short of the full-screen exit button when that is showing.
   // A dimmed Undo still takes the tap; undo() itself refuses an empty history.
+  // The Rules pill opens the rules card.
+  function showRules() { phase = 'menu'; ensureAnim(performance.now()); }
   function drawControls() {
-    const ACTS = { undo, hint, restart, rules: () => { phase = 'menu'; ensureAnim(performance.now()); } };
+    const ACTS = { undo, hint, restart, rules: showRules };
     const dimOf = (id) => id === 'undo' && !history.length;
     const toggleSound = () => { snd.ready(); snd.toggle(); render(performance.now()); };
     if (MODE === 'mobile') {
@@ -1933,8 +1943,17 @@
      write-up claimed all six had one and it was wrong. Everything below is a
      verbatim move of what menuOverlay already computed. */
   const MENU_FLOOR = 0.72;
+  /* On a phone the page is pinned under the game (2026-12-05, the owner), so
+     the written guide below opens from the card: 'Read the full guide', first
+     under the lead so it is seen at once. It is a 44 high touch target, so it
+     is never scaled with the type, and its text sits in the middle of the row,
+     so the row's own top half stands in for the gap under the lead (afterLead).
+     shared/guide.js draws it and opens it. */
+  let guideBox = null, guideDownY = null;
+  const guideLink = () => !!(window.ZAM_GUIDE && ZAM_GUIDE.wanted());
   function menuLayout() {
     const rules = rulesFor();
+    const link = guideLink() ? ZAM_GUIDE.ROW + ZAM_GUIDE.GAP : 0;
     /* padTop and padBot are the CARD's internal padding, so they go to almost
        nothing once there is no card. */
     const metricsFor = (pw, padT, padB, bodyW, leadW) => (s) => {
@@ -1942,13 +1961,13 @@
         padTop: padT * s, padBot: padB * s, titleAdv: 38 * s,
         titleF: 34 * s, leadF: 16 * s, leadStep: 23 * s,
         bodyF: 15 * s, bodyStep: 20 * s, ruleGap: 12 * s,
-        dotR: 11 * s, dotF: 13 * s, afterLead: 10 * s, afterBody: 20 * s };
+        dotR: 11 * s, dotF: 13 * s, afterLead: link ? 0 : 10 * s, afterBody: 20 * s };
       ctx.font = '500 ' + m.bodyF.toFixed(2) + 'px Inter, sans-serif';
       m.bodyH = 0;
       for (const r of rules) m.bodyH += measureWrapped(r, bodyW, m.bodyStep) + m.ruleGap;
       ctx.font = '600 ' + m.leadF.toFixed(2) + 'px Inter, sans-serif';
       m.leadH = measureWrapped(MENU_LEAD, leadW, m.leadStep);
-      m.chrome = m.padTop + m.titleAdv + m.leadH + m.afterLead + m.bodyH + m.afterBody
+      m.chrome = m.padTop + m.titleAdv + m.leadH + m.afterLead + link + m.bodyH + m.afterBody
                + ZUI.PILL.h + 12 + ZUI.CTA.h + m.padBot;
       return m;
     };
@@ -1982,7 +2001,7 @@
        always done this and Tessera got it the same night. */
     if (card.needed <= card.maxH + 0.5) {
       const ph = Math.min(card.maxH, card.needed);
-      return { rules, fullFrame: false, pw: cardPw, M: card.M, ts: card.ts,
+      return { rules, link, fullFrame: false, pw: cardPw, M: card.M, ts: card.ts,
                demoR: card.demoR, demoH: card.demoH, needed: card.needed,
                maxH: card.maxH, ph, px: (LW - cardPw) / 2, py: (LH - ph) / 2,
                bodyW: card.bodyW, leadW: card.leadW, inset: card.inset, dotGutter: card.dotGutter };
@@ -1990,7 +2009,7 @@
     const framePw = Math.min(LW - 16, 560);
     const frame = settle(framePw, LH - 8, 10, 12, false, 14, 30);
     const ph = Math.min(LH - 8, frame.needed);
-    return { rules, fullFrame: true, pw: framePw, M: frame.M, ts: frame.ts,
+    return { rules, link, fullFrame: true, pw: framePw, M: frame.M, ts: frame.ts,
              demoR: 0, demoH: 0, needed: frame.needed, maxH: LH - 8, ph,
              px: (LW - framePw) / 2, py: Math.max(4, (LH - ph) / 2),
              bodyW: frame.bodyW, leadW: frame.leadW, inset: frame.inset, dotGutter: frame.dotGutter };
@@ -2026,6 +2045,8 @@
     ctx.fillText('KALEIDO', cx, y); y += M.titleAdv;
     ctx.fillStyle = Z.textDim; ctx.font = '600 ' + M.leadF.toFixed(2) + 'px Inter, sans-serif';
     y = wrapText(LEAD, cx, y, L.leadW, M.leadStep); y += M.afterLead;
+    guideBox = null;
+    if (L.link) { guideBox = ZAM_GUIDE.drawLink(ctx, cx, y); y += L.link; }
     if (demoR > 0) drawDemo(cx, y + demoR, demoR, now);
     y += demoH;
     const rx = px + L.inset;
@@ -2115,7 +2136,7 @@
     // drawn through the last rule.
     rulesFit() {
       const L = menuLayout(), M = L.M;
-      const copyBottom = L.py + M.padTop + M.titleAdv + M.leadH + M.afterLead + L.demoH + M.bodyH;
+      const copyBottom = L.py + M.padTop + M.titleAdv + M.leadH + M.afterLead + L.link + L.demoH + M.bodyH;
       const pillTop = L.py + L.ph - 22 - ZUI.CTA.h - 12 - ZUI.PILL.h;
       const ctaBottom = L.py + L.ph - 22;
       return {
@@ -2123,6 +2144,7 @@
         fullFrame: L.fullFrame,
         scale: Math.round(L.ts * 100) / 100,
         demoRadius: L.demoR,
+        linkH: L.link,
         cardHeight: Math.round(L.ph),
         neededHeight: Math.round(L.needed),
         clampedBy: Math.round(Math.max(0, L.needed - L.ph)),
@@ -2218,6 +2240,14 @@
                buttons: uiButtons.map((b) => ({ x: b.x, y: b.y, w: b.w, h: b.h })) };
     },
   };
+
+  // For tools/guide-lock.mjs: open the rules card as the Rules pill does, and its fit.
+  if (window.ZAM_GUIDE) {
+    ZAM_GUIDE.openRules = () => { showRules(); render(performance.now()); };
+    // The card has no scroll region: it shrinks its copy to fit instead, and
+    // `fits` is false when even the floor does not. So scrollMax is always 0.
+    ZAM_GUIDE.rulesFit = () => Object.assign({ scrollMax: 0 }, window.__kaleido.rulesFit());
+  }
 
   // ---------- BOOT ----------
   function onResize() {

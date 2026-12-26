@@ -355,6 +355,11 @@
   const aim = { dragging: false, mode: null, startX: 0, startY: 0, curX: 0, curY: 0 };
   // mode: 'flick' (touched striker) | 'slide' (touched base line away from striker)
   const flashes = [];                             // { x, y, t0 } — pocket-flash overlays
+  /* On a phone the page is pinned under the game (2026-12-05, the owner), so the
+     written guide below opens from the menu, the one card Carrom has: 'Read the
+     full guide', the first row under the subtitle. shared/guide.js draws it. */
+  let guideBox = null, guideDown = false, menuFitState = null;
+  const guideLink = () => !!(window.ZAM_GUIDE && ZAM_GUIDE.wanted());
   // Hit-test rects for menu / board-over screen buttons, refreshed each frame.
   const UI = {
     btnModeSingle: { x: 0, y: 0, w: 0, h: 0 },
@@ -487,6 +492,8 @@
     // Menu / board-over / tournament-over hit-tests run BEFORE the gameplay
     // gate so the user can always click these UI surfaces.
     if (scene === 'menu') {
+      // The guide link opens on release inside it (a tap), never on the press.
+      if (guideBox && ZAM_GUIDE.inBox(guideBox, lx, ly)) { guideDown = true; return; }
       if (inRect(UI.btnModeSingle, lx, ly)) { mode = 'single'; return; }
       if (inRect(UI.btnModeBo3,    lx, ly)) { mode = 'bo3';    return; }
       if (inRect(UI.btnDiffEasy,   lx, ly)) { difficulty = 'easy';   return; }
@@ -530,7 +537,15 @@
       striker.x = findClearStrikerX(lx);
     }
   });
-  canvas.addEventListener('pointercancel', () => { aim.dragging = false; aim.mode = null; });
+  canvas.addEventListener('pointercancel', () => { aim.dragging = false; aim.mode = null; guideDown = false; });
+  // A press that began on the guide link: released inside it, it opens the
+  // guide and nothing else; slid off it, nothing at all.
+  canvas.addEventListener('pointerup', e => {
+    if (!guideDown) return;
+    guideDown = false;
+    const { lx, ly } = logical(e.clientX, e.clientY);
+    if (scene === 'menu' && guideBox && ZAM_GUIDE.inBox(guideBox, lx, ly)) ZAM_GUIDE.open();
+  });
   canvas.addEventListener('pointerup', e => {
     if (!aim.dragging) return;
     e.preventDefault();
@@ -1141,15 +1156,20 @@
     drawDim(0.82);
     const cx = S / 2;
     const top = S * 0.22;
+    // With the guide link, the title and subtitle move up 26 and the link takes
+    // the row above the buttons, so no button moves.
+    const link = guideLink();
+    const head = link ? top - 26 : top;
 
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = '800 28px Inter, sans-serif';
-    ctx.fillText('CARROM', cx, top);
+    ctx.fillText('CARROM', cx, head);
     ctx.font = '500 12px Inter, sans-serif';
     ctx.fillStyle = C.hud;
-    ctx.fillText('Pick your match and difficulty.', cx, top + 28);
+    ctx.fillText('Pick your match and difficulty.', cx, head + 28);
+    guideBox = link ? ZAM_GUIDE.drawLink(ctx, cx, top + 18) : null;
 
     // MODE row
     const modeY = top + 70;
@@ -1178,6 +1198,18 @@
     ctx.font = '500 11px Inter, sans-serif';
     ctx.fillStyle = C.hud;
     ctx.fillText('You play white from the bottom. AI plays black from the top.', cx, startY + sH + 26);
+
+    // For ZAM_GUIDE.rulesFit: the words end above the buttons, and every part
+    // of the menu, START and the line under it included, is inside the board.
+    const textEnd = link ? top + 18 + ZAM_GUIDE.ROW : head + 34;
+    const footW = ctx.measureText('You play white from the bottom. AI plays black from the top.').width;
+    const headTop = head - 14, menuBottom = startY + sH + 32;
+    menuFitState = { S, link, headTop: Math.round(headTop), textEnd: Math.round(textEnd), modeY: Math.round(modeY),
+                     startTop: Math.round(startY), startBottom: Math.round(startY + sH), menuBottom: Math.round(menuBottom),
+                     footW: Math.round(footW), scrollMax: 0,
+                     contentH: Math.round(textEnd - headTop), viewportH: Math.round(modeY - headTop),
+                     startOnBoard: startY + sH <= S, footOnBoard: menuBottom <= S && footW <= S };
+    menuFitState.fits = textEnd < modeY && headTop >= 0 && menuFitState.startOnBoard && menuFitState.footOnBoard;
   }
   function drawBoardOver() {
     drawDim(0.85);
@@ -1291,4 +1323,12 @@
                withinViewport: r.width <= window.innerWidth + 0.5 && r.height <= window.innerHeight + 0.5 };
     },
   };
+
+  // The rules card for tools/guide-lock.mjs. Carrom has no Rules button; its card
+  // is the menu, reached as MAIN MENU reaches it. The loop draws every frame.
+  if (window.ZAM_GUIDE) {
+    ZAM_GUIDE.openRules = () => { scene = 'menu'; };
+    ZAM_GUIDE.rulesFit = () => (scene === 'menu' && menuFitState
+      ? Object.assign({}, menuFitState) : { fits: false, scene });
+  }
 })();

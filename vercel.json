@@ -55,6 +55,51 @@
       "source": "/tailwind-boost/:path*",
       "destination": "/tailwind/",
       "permanent": false
+    },
+    {
+      "source": "/relic",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/relic/",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/relic/:path*",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/flyover",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/flyover/",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/flyover/:path*",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/shared/new-game-template",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/shared/new-game-template/",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/shared/new-game-template/:path*",
+      "destination": "/",
+      "permanent": false
     }
   ],
   "headers": [

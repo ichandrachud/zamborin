@@ -7810,6 +7810,12 @@ function toLogical(e) {
 }
 const inBox = (p, b) => b && p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
 const cardOpen = () => state === 'rules' || state === 'win' || state === 'intro';
+/* On a phone the page is pinned under the game (2026-12-05, the owner), so the
+   written guide below opens from the rules card: 'Read the full guide', first in
+   its body so it is seen without scrolling. shared/guide.js draws it and opens
+   it. Only a tap opens it: a drag that starts on it scrolls the card as before. */
+let guideBox = null, guidePress = null;
+const guideLink = () => !!(window.ZAM_GUIDE && ZAM_GUIDE.wanted());
 function hitKey(p) {
   // While a card is up only its button answers; the controls under the scrim are asleep.
   const keysUp = cardOpen() ? ['cta'] : ['restart', 'rules', 'sound'];
@@ -7889,12 +7895,13 @@ hud.addEventListener('pointerdown', (e) => {
      the marble rolled on by itself, back off the course, two thousand times, and
      every touch after it counted as a second finger: a hop. A first finger down
      (isPrimary: no other is on the glass) means every earlier one has gone. */
-  if (e.isPrimary) { joy = null; tap2 = null; pressed = null; cardDrag = null; }
+  if (e.isPrimary) { joy = null; tap2 = null; pressed = null; cardDrag = null; guidePress = null; }
   const p = toLogical(e);
   const k = hitKey(p);
   if (k) { pressed = { key: k, id: e.pointerId }; return; }
   if (cardOpen()) {
     if (state === 'rules' && inBox(p, L.cardBody)) cardDrag = { id: e.pointerId, y: p.y, s: cardScroll };
+    if (state === 'rules' && guideBox && ZAM_GUIDE.inBox(guideBox, p.x, p.y)) guidePress = { id: e.pointerId, y: p.y };
     return;
   }
   if (joy && joy.id !== e.pointerId) { tap2 = { id: e.pointerId, t0: performance.now(), sx: p.x, sy: p.y, far: 0 }; return; }
@@ -7920,6 +7927,10 @@ function endPointer(e, cancelled) {
   if (joy && e.pointerId === joy.id) {
     if (!cancelled && performance.now() - joy.t0 < 260 && joy.far < 14) tapQueued = true;   // a tap: a hop, at a plank crossing
     joy = null;
+  }
+  if (guidePress && e.pointerId === guidePress.id) {
+    const g = guidePress; guidePress = null;
+    if (!cancelled && state === 'rules' && Math.abs(p.y - g.y) < 8 && ZAM_GUIDE.inBox(guideBox, p.x, p.y)) ZAM_GUIDE.open();
   }
   if (cardDrag && e.pointerId === cardDrag.id) cardDrag = null;
   if (tap2 && e.pointerId === tap2.id) { if (!cancelled && performance.now() - tap2.t0 < 260 && tap2.far < 14) tapQueued = true; tap2 = null; }
@@ -8311,6 +8322,7 @@ function cardLayout(kind) {
   const subtitle = cardSubtitle(kind), HEADER = 154 + 24 * Math.max(0, Math.min(3, wrapText(subtitle, pw - 68, 17).length) - 2), FOOTER = 98, viewTop = py + HEADER, viewH = Math.max(40, ph - HEADER - FOOTER);
   const items = [];
   if (kind === 'rules') {
+    if (guideLink()) items.push({ t: 'guide', h: ZAM_GUIDE.ROW + ZAM_GUIDE.GAP });   // the guide link, first: a row, not a rule
     for (const r of RULES) { const lines = wrapText((world.rules && world.rules.get(r)) || r, pw - 100, 16); items.push({ t: 'rule', lines, h: lines.length * 22 + 13 }); }
   } else items.push({ t: 'won', h: 158 });
   let contentH = 0; for (const it of items) contentH += it.h;
@@ -8354,8 +8366,10 @@ function drawCard(kind) {
   ctx.save();
   ctx.beginPath(); ctx.rect(c.px, c.viewTop, c.pw, c.viewH); ctx.clip();
   let yy = c.viewTop - cardScroll, n = 0;
+  guideBox = null;
   for (const it of c.items) {
-    if (it.t === 'won') {
+    if (it.t === 'guide') guideBox = ZAM_GUIDE.drawLink(ctx, c.px + c.pw / 2, yy, { top: c.viewTop, bottom: c.viewTop + c.viewH });
+    else if (it.t === 'won') {
       const mid = c.px + c.pw / 2, best = save.best[levelNo];
       ctx.textAlign = 'center';
       ctx.fillStyle = TOK.ink90; ctx.font = '500 16px Inter, sans-serif';
@@ -26991,6 +27005,17 @@ worldFromHash();
 window.addEventListener('hashchange', worldFromHash);
 
 // ---------- HARNESS ----------
+function rulesFit() {
+  const c = cardLayout('rules');
+  const sum = c.HEADER + c.viewH + c.FOOTER;
+  return { fits: sum === c.ph && c.py >= 0 && c.py + c.ph <= LH, cardH: c.ph, frameH: LH,
+           viewportH: c.viewH, contentH: c.contentH, scrollMax: c.scrollMax,
+           overlapPx: Math.max(0, c.py + c.ph - LH) };
+}
+if (window.ZAM_GUIDE) {
+  ZAM_GUIDE.openRules = () => { if (state === 'rules') cardScroll = 0; else act('rules'); };   // as the Rules button
+  ZAM_GUIDE.rulesFit = rulesFit;
+}
 let fakeNow = 0;
 if (HARNESS) {
   window.__marble = {
@@ -27056,13 +27081,7 @@ if (HARNESS) {
     readout: () => ({ ...L.readout }),
     ghost: () => (L.ghost ? JSON.parse(JSON.stringify(L.ghost)) : null),
     news: () => (L.news ? JSON.parse(JSON.stringify(L.news)) : null),
-    rulesFit: () => {
-      const c = cardLayout('rules');
-      const sum = c.HEADER + c.viewH + c.FOOTER;
-      return { fits: sum === c.ph && c.py >= 0 && c.py + c.ph <= LH, cardH: c.ph, frameH: LH,
-               viewportH: c.viewH, contentH: c.contentH, scrollMax: c.scrollMax,
-               overlapPx: Math.max(0, c.py + c.ph - LH) };
-    },
+    rulesFit,
     progress: () => JSON.parse(JSON.stringify(save)),
     starTime: (n) => STAR_TIMES[(n || levelNo) - 1],
     look: (name) => { setLook(name); return look; },
