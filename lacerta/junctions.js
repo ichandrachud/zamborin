@@ -53,15 +53,17 @@ export const D = {
   // out of the plunger lane (its outline 20 from the tube ride's path: the coping and the bullnose stand ~4 proud of it), its front kept above y 2011
   // where the gym's ball runs under its ceiling (fit-pier.js), in bays and a tongue so no stretch of it runs level; its back two
   // lobes and a bay (a level back drew a 58 px line in the picture, runs.py)
-  pier: { pts: [[434, 1978], [438, 1956], [452, 1940], [474, 1928], [498, 1914], [524, 1918], [548, 1944], [572, 1916], [600, 1910], [628, 1928], [650, 1960], [648, 2004], [636, 2036], [616, 2052], [600, 2048], [588, 2034], [578, 2020], [566, 2006], [556, 1996], [546, 1990], [534, 1994], [522, 1998], [510, 1996], [498, 2001], [487, 2007], [476, 2005], [465, 1998], [452, 1999], [440, 1996]], h: 62 },
+// (2026-12-27, the owner: "those transition pool platforms ... blocking the view of what happens when the ball goes into that area") its front
+  // drawn back off the gym's corner, all of it behind the pool's own line, and 20 lower, so the launch lane's bend stands clear in front of it
+  pier: { pts: [[434, 1978], [438, 1956], [452, 1940], [474, 1928], [498, 1914], [524, 1918], [548, 1938], [566, 1922], [582, 1918], [597, 1928], [602, 1950], [602, 1978], [595, 1993], [580, 1998], [562, 1996], [544, 1995], [522, 1998], [498, 1999], [476, 2000], [454, 1999], [440, 1994]], h: 42 },
   shower: { x: 398, y: 2011, top: 132, head: [370, 2006, 124] },
-  chair: { x: 502, y: 1966, h0: 62, seat: 123, w: 46, d: 40, turn: 8 },
+  chair: { x: 502, y: 1962, h0: 42, seat: 103, w: 46, d: 40, turn: 8 },
   deckH: 37,
   // (v2) THE POOL'S FLOOR'S END, the whole width (flush wet tiles: the ball rolls over it). floorTop: where it starts over the
   // pool's painted floor (behind the decks, but for the throat: an arch up round the drain); floorEdge: where the gym's floor
   // takes over (behind the bench, a tongue down round the footbath, under the decks elsewhere)
-  floorTop: [[-34, 1992], [40, 1986], [120, 1990], [200, 1984], [240, 1990], [256, 1990], [266, 1986], [280, 1972], [300, 1961], [320, 1972], [334, 1986], [344, 1990], [380, 1990], [460, 1982], [560, 1984], [644, 1990]],
-  floorEdge: [[-34, 2012], [60, 2014], [150, 2014], [200, 2012], [214, 2008], [236, 2003], [256, 2008], [265, 2024], [277, 2040], [300, 2048], [323, 2040], [335, 2024], [346, 2012], [380, 2022], [410, 2024], [436, 2018], [460, 2012], [486, 2020], [506, 2010], [530, 2004], [556, 2012], [600, 2024], [644, 2010]],   // (right of the footbath: inside the deck's and the pier's fronts, never in sight)
+  floorTop: [[-34, 1992], [40, 1986], [120, 1990], [200, 1984], [240, 1990], [256, 1990], [266, 1986], [280, 1972], [300, 1961], [320, 1972], [334, 1986], [344, 1990], [380, 1990], [460, 1982], [560, 1984], [601, 1988]],
+  floorEdge: [[-34, 2012], [60, 2014], [150, 2014], [200, 2012], [214, 2008], [236, 2003], [256, 2008], [265, 2024], [277, 2040], [300, 2048], [323, 2040], [335, 2024], [346, 2012], [380, 2022], [410, 2024], [436, 2018], [460, 2012], [486, 2020], [506, 2010], [530, 2004], [556, 2012], [601, 2016]],   // (right of the footbath: inside the deck's and the pier's fronts, never in sight)
   // the footbath's water: round (v1's was flat across its top, a straight edge 60 wide)
   basin: Array.from({ length: 12 }, (_, k) => [300 + 31 * Math.cos(k * Math.PI / 6), 2014 + 26 * Math.sin(k * Math.PI / 6)]),
 };
@@ -426,7 +428,7 @@ export function buildGymPool(scene, SIM) {
   const cut = [carve(scene, (x, y, h) => y > 1983.5 && y < 2016.5 && h > -1.5 && h < 66 && !(x > 266 && x < 334), mine, [-60, 660, 1983, 2017]),
     carve(scene, (x, y, h) => x > 14 && x < 100 && y > 1974 && y < 2034 && h > 60 && h < 160, big(150), [14, 100, 1974, 2034]),
     carve(scene, (x, y, h) => ((x > 250 && x < 272) || (x > 328 && x < 350)) && y > 1970 && y < 2030 && h > -1.5 && h < 70, big(150), [250, 350, 1970, 2030]),
-    carve(scene, (x, y, h) => y > 1930 && y < 2060 && x > 100 && h > D.deckH - 1 && h < 140 && ((inPoly(PD, x, y) || inPoly(PLd, x, y)) || (h > D.pier.h - 1 && inPoly(PP, x, y))), mine, [100, 660, 1930, 2060])];
+    carve(scene, (x, y, h) => y > 1930 && y < 2060 && x > 100 && h > D.deckH - 1 && h < 140 && ((inPoly(PD, x, y) || inPoly(PLd, x, y)) || (h > D.pier.h - 1 && inPoly(PP, x, y)) || (x > 436 && x < 556 && y > 1984 && y < 2014)), mine, [100, 660, 1930, 2060])];
   const G = new T.Group(); G.userData.organic = true; G.name = 'junctionGymPool'; scene.add(G);
   const parts = {};
   // 2. THE POOL'S DECK: its tiled top at the flipper house's height, its edge a soft bullnose of blue coping over a mosaic face,

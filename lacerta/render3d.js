@@ -62,8 +62,8 @@ import {
 // (2026-12-11) and the pool / hall join: the escape chute's red channel on up into the hall, locked at the chute's top
 // (2026-12-11) and the pad / tanks join: the dome hatch's red chute up the fuel tank's dome, locked at its foot
 // (2026-12-11) and the tanks / capsule join: the feed line's red channel up the riser's top from the diverter, locked at its mouth
-import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule, buildCapsuleStation } from './junctions.js?v=57';
-import { buildTank } from './tank.js?v=10';
+import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule, buildCapsuleStation } from './junctions.js?v=58';
+import { buildTank } from './tank.js?v=11';
 const ACES = 4, HALF_FLOAT = 1016, LINEAR = 1006, NEAREST = 1003;
 
 const ART = { gym: './art/gym.jpg', pool: './art/pool.jpg', sim: './art/sim.jpg', pad: './art/pad.jpg', tanks: './art/tanks.jpg', capsule: './art/capsule.jpg', station: './art/station.jpg' };
@@ -2615,7 +2615,10 @@ function* createGen(o, CS) {
       put('chrome', new TorusGeometry(rad + 0.6, 1.3, 6, 24).applyMatrix4(m)); }
     for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; shadowSeg.push([a[0], a[1], b[0], b[1], (a[2] + b[2]) / 2, rad * 1.8, 0.16]); }
   }
-  clearTube(SIM.TUBE, 0, SIM.TUBE.L, SIM.GP && SIM.GP.v31 ? 17 : 19, null, !!(SIM.GP && SIM.GP.v31));      // (pass 3.1: the drawing's glass tube is 10 round; a ball of 15 needs 17)
+  // (2026-12-27: the glass ends where the open launch lane begins, SIM.LANE.y0, a chrome ring round its mouth)
+  const tubeEnd = (() => { const r = SIM.TUBE; if (!SIM.LANE) return r.L; let i = 0; while (i < r.n - 1 && r.Y[i] - SIM.ROOMS[0].y0 > SIM.LANE.y0) i++; return r.S[i]; })();
+  if (SIM.LANE) { const p = SIM.railPos(SIM.TUBE, tubeEnd); put('chrome', new TorusGeometry(17.4, 1.7, 10, 40).applyMatrix4(new Matrix4().setPosition(WX(p[0]), p[2] + R, WZ(p[1])))); }
+  clearTube(SIM.TUBE, 0, tubeEnd, SIM.GP && SIM.GP.v31 ? 17 : 19, null, !!(SIM.GP && SIM.GP.v31));      // (pass 3.1: the drawing's glass tube is 10 round; a ball of 15 needs 17)
   solidRamp(SIM.TUBE, { mat: 'tube' });
   // (a solid ramp's wire starts where its flap ends)
   const cage0 = (r) => (r.solid && r.mouth ? r.skirtIn : 0);
@@ -2741,8 +2744,15 @@ function* createGen(o, CS) {
     // the kerb, the bank (to the table's edge) and the vault's cushion
     const clip = (P) => P.map(([x, y]) => [Math.min(600, x), Math.max(y0, y)]).filter((p, i, A) => i === 0 || Math.hypot(p[0] - A[i - 1][0], p[1] - A[i - 1][1]) > 0.05);
     const L1 = clip(Lw.L1), L2 = clip(Lw.L2), L3 = clip(Lw.L3.concat([[22, Lw.L3[Lw.L3.length - 1][1]], [22, Lw.L3[0][1]]]));
-    const bank = clip(Lw.bank.concat([[600, Lw.bank[Lw.bank.length - 1][1]], [600, y0]])).map(([x, y]) => [Math.min(560, x), y]).filter((p, i, A) => i === 0 || Math.hypot(p[0] - A[i - 1][0], p[1] - A[i - 1][1]) > 0.05), kerb = clip(Lw.kerb), vault = clip(Lw.vault);
-    const bed = [[560, y0], [600, y0], [600, y0 + 796], [560, y0 + 796]];
+    const kerb = clip(Lw.kerb), vault = clip(Lw.vault), thin = (P) => P.filter((p, i, A) => i === 0 || Math.hypot(p[0] - A[i - 1][0], p[1] - A[i - 1][1]) > 0.05);
+    // (2026-12-27, the owner's drawing: the launch lane joins the track) THE BANK in two: below LANE.y0 as it was; over the corner it is only
+    // what stands outside the lane's curve (corner). Between them THE LANE's floor (lane), from the bed down to the track's level
+    const LN = SIM.LANE, yL = y0 + LN.y0, bl = Lw.bank, iT = bl.findIndex((p) => p[1] >= y0 + 22.8 && p[0] > 470), iB = bl.findIndex((p, i) => i > iT && p[1] >= yL);
+    const oc = LN.outer.map(([x, y]) => [x, y0 + y]);
+    const corner = clip(bl.slice(0, iT).concat(oc, [[600, y0]]));
+    const bank = thin(clip(bl.slice(iB).concat([[600, bl[bl.length - 1][1]], [600, yL]])).map(([x, y]) => [Math.min(560, x), y]));
+    const lane = thin(bl.slice(iT, iB).concat([[560, yL], [600, yL]], oc.slice().reverse()));
+    const bed = [[560, yL], [600, yL], [600, y0 + 796], [560, y0 + 796]];
     // the kerb's height along it (the drawing's kerb_height): 24, sinking to 5 over its last 60 at each end; measured along the track
     const T = SIM.TRACK, sAt = (x, y) => { let bd = 1e18, bs = 0; for (let i = 0; i < T.n; i++) { const e = (x - T.X[i]) ** 2 + (y - T.Y[i]) ** 2; if (e < bd) { bd = e; bs = T.S[i]; } } return bs; };
     const kS = kerb.map(([x, y]) => sAt(x, y)), k0 = Math.min(...kS), k1 = Math.max(...kS);
@@ -2750,8 +2760,8 @@ function* createGen(o, CS) {
     const lipIn = (x, y) => inPoly(L1, x, y) || inPoly(L2, x, y) || inPoly(L3, x, y);
     // the top of whatever solid stands under (x, y), or -1 where nothing does (a ball's way)
     const base = (x, y) => { const f = fz(x, y); if (lipIn(x, y)) return f.bridge ? -1 : f.Z + 12; if (inFrame(x, y)) return f.bridge ? -1 : f.Z;
-      if (inPoly(kerb, x, y)) return kerbH(x, y); if (inPoly(bank, x, y) || inPoly(vault, x, y)) return inPoly(vault, x, y) ? 20 : 24; return y > 1988 ? 0 : -1; };
-    return { div: true, v31: true, DT: 80, CH: 24, fz, s5, cells, inFrame, L1, L2, L3, bank, bed, kerb, vault, kerbH, base, topV: 'd83e716e', face: [], ladder: [], terrace: [], bayF: SIM.BAYF, RP };
+      if (inPoly(kerb, x, y)) return kerbH(x, y); if (inPoly(bank, x, y) || inPoly(vault, x, y)) return inPoly(vault, x, y) ? 20 : 24; if (inPoly(corner, x, y)) return 24; return y > 1988 ? 0 : -1; };
+    return { div: true, v31: true, DT: 80, CH: 24, fz, s5, cells, inFrame, L1, L2, L3, bank, corner, lane, bed, kerb, vault, kerbH, base, topV: 'd83e716e', face: [], ladder: [], terrace: [], bayF: SIM.BAYF, RP };
   }
   const GS = GPm ? GPm.v31 ? gsV31() : GPm.div ? gsDiv() : (() => {
     const V = GPm.vault;
@@ -3149,6 +3159,7 @@ function* createGen(o, CS) {
     B.piv.rotation.z = (B.side ? -1 : 1) * B.a * 1.35; B.lampM.color.set(armed ? '#57D38C' : '#E0574A').multiplyScalar(armed ? 1.1 : 0.9);
   }
   // (2026-12-05: and the pump line's end flap, on the fuel deck, is the ice run's: THE ICE RUN's END)
+  // (2026-12-27: the running track's flap, where every launch and every lap comes out, is clear: the grey plate hid the ball as it swung)
   for (const G of SIM.GATES) { if (TNKm && G.rail != null && (G.rail === SIM.FEED_DOWN.id || G.rail === SIM.PUMP.id)) continue;
     if (G.kick != null) { const g = kickbackGate(G.kick); if (g) gates.push(g); continue; }      // (lacerta-div: drawn in one place)
     // (2026-12-05: where a ball rolls on under the bar (its floor, the hall's deck), the bar is 2 higher and the flap 2 longer: at 30
@@ -3166,7 +3177,7 @@ function* createGen(o, CS) {
     // down the deck rolls along it to the cup)
     // (pass 7, 2026-12-06: the chute now eases onto the floor before its end (SIM rail's run-out, CP.dramp.run), so the ball
     // rolls out on the floor under it: its bar 32 up and the flap 26 long, as the room's other low flaps; tools barclear7.js)
-    const dk = onDeckFlap(G), g = hinged(G.a[0], G.a[1], G.b[0], G.b[1], dk ? 33 : low || chuteEnd ? 32 : 30, dk ? 27 : G.gymDeck ? 18 : low || chuteEnd ? 26 : 24, chuteEnd ? std({ color: 0x1F5A63, roughness: 0.4, metalness: 0.25 }) : std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 }), G.gymDeck ? GS.DT : hall ? HPm.deck : dk || 0, pr); g.G = G; if (chuteEnd) g.out = SIM.DOCKR; gates.push(g); }
+    const dk = onDeckFlap(G), g = hinged(G.a[0], G.a[1], G.b[0], G.b[1], dk ? 33 : low || chuteEnd ? 32 : 30, dk ? 27 : G.gymDeck ? 18 : low || chuteEnd ? 26 : 24, chuteEnd ? std({ color: 0x1F5A63, roughness: 0.4, metalness: 0.25 }) : SIM.LANE && G === SIM.GATES[SIM.GYM.chuteFlap] ? std({ color: 0xD8F0F6, roughness: 0.08, transparent: true, opacity: 0.3, depthWrite: false }) : std({ color: 0xC8CED8, metalness: 0.8, roughness: 0.28 }), G.gymDeck ? GS.DT : hall ? HPm.deck : dk || 0, pr); g.G = G; if (chuteEnd) g.out = SIM.DOCKR; gates.push(g); }
   // THE KICKBACK GATE IN THE SLING'S MOULDING (the finishing kit, item 8; the owner's marks 4 and 20: "can it be combined with
   // the adjacent triangle?"; redone 2026-12-08: no separate arm). Over each outlane's top the sling's own lip (KLIP, drawn with
   // the slings); the gate hangs under it: the flap a slim blade on two hangers from the lip (hinged's lip), the gym's boom on a
@@ -9296,6 +9307,10 @@ function* createGen(o, CS) {
         // (junction-organic: no rope, so the picture's ROPE label and its cup's hole on the deck are painted over with the plain
         // deck beside them, in the picture's own pixels: the label from its right, the hole from its left)
         if (SIM.CHAN) { g2.drawImage(tc, 338, 498, 98, 38, 242, 498, 98, 38); g2.drawImage(tc, 94, 547, 72, 72, 168, 547, 72, 72); }
+        // (2026-12-27: the old launch tube was printed over the corner: painted out in the bank's own blue, its gold rim along the launch lane)
+        { const kx = FLOOR_W / 600, ky = FLOOR_H / 1000, pa = (P) => { g2.beginPath(); P.forEach(([x, y], i) => (i ? g2.lineTo(x * kx, (y - y0) * ky) : g2.moveTo(x * kx, (y - y0) * ky))); };
+          g2.save(); pa(GS.corner); g2.closePath(); g2.clip(); g2.fillStyle = '#0A4F9C'; g2.fillRect(440 * kx, 0, 160 * kx, 180 * ky);
+          pa(GS.corner.filter((p) => p[1] > y0 + 0.5 && p[0] < 599.9)); g2.lineWidth = 14 * kx; g2.lineJoin = 'round'; g2.strokeStyle = '#DE903C'; g2.stroke(); g2.restore(); }
         artSent(ttex); }); }
       const m0 = roomMats[0];
       const topMat = new MeshPhysicalMaterial({ map: ttex, emissiveMap: ttex, color: m0.color.clone(), roughness: 0.5, metalness: 0, emissive: m0.emissive.clone(), emissiveIntensity: m0.emissiveIntensity,
@@ -9305,13 +9320,13 @@ function* createGen(o, CS) {
       const uvOf = (x, y) => [x / 600, 1 - (y - y0) / 1000];
       // A PRISM on an outline: its top at top(x, y) (its normals from top's slope), its foot at bot(x, y); the top in the tops'
       // picture, the sides in `side`; the sides' top edge turned half out (a band of light along it: value, not a line)
-      const vprism = (P0, top, bot, side) => {
+      const vprism = (P0, top, bot, side, mat) => {
         let P = P0.slice(); if (Math.hypot(P[0][0] - P[P.length - 1][0], P[0][1] - P[P.length - 1][1]) < 0.05) P.pop();
         const n = P.length, H = P.map(([x, y]) => top(x, y)), B = P.map(([x, y]) => bot(x, y));
         const nrm = (x, y) => { const e = 0.7, dx = (top(x + e, y) - top(x - e, y)) / (2 * e), dy = (top(x, y + e) - top(x, y - e)) / (2 * e), l = Math.hypot(dx, 1, dy); return [-dx / l, 1 / l, -dy / l]; };
         const gt = new GB(), ids = P.map(([x, y], i) => { const [nx, ny, nz] = nrm(x, y), [u, v] = uvOf(x, y); return gt.v(WX(x), H[i], WZ(y), nx, ny, nz, u, v); });
         const I = earcut(P); for (let k = 0; k < I.length; k += 3) gt.tri(ids[I[k]], ids[I[k + 1]], ids[I[k + 2]]);
-        lput(topMat, gt.geo());
+        lput(mat || topMat, gt.geo());
         // the sides: each vertex's outward normal the mean of its two edges' (a smooth wall round every curve)
         const en = []; for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1; let nx = dy / L, ny = -dx / L;
           if (inPoly(P, (a[0] + b[0]) / 2 + nx * 0.3, (a[1] + b[1]) / 2 + ny * 0.3)) { nx = -nx; ny = -ny; } en.push([nx, ny]); }
@@ -9358,6 +9373,14 @@ function* createGen(o, CS) {
       // VAULT's CUSHION (20) ----
       vprism(GS.kerb, GS.kerbH, () => 0, sideK);
       vprism(GS.bank, () => 24, () => 0, sideB);
+      vprism(GS.corner, () => 24, () => 0, sideB);
+      // (2026-12-27) THE LAUNCH LANE's open floor: the running track's own red and white lines, down from the bed to the track
+      { const LN = SIM.LANE, lc = cv(FLOOR_W, FLOOR_H >> 2), lg = lc.getContext('2d'), kx = FLOOR_W / 600, ky = (FLOOR_H >> 2) / 250; lg.fillStyle = '#BF5A48'; lg.fillRect(0, 0, lc.width, lc.height);
+        const r = SIM.TUBE; lg.lineWidth = 2.6; lg.strokeStyle = 'rgba(244,226,208,0.85)';
+        for (const o of [-9, 9]) { lg.beginPath(); let on = false; for (let i = 0; i < r.n; i++) { const y = r.Y[i] - y0; if (y > 240) continue; const p = SIM.railSide(r, r.S[i], r.S[i], o)[0]; if (p[0] < 500) break; if (on) lg.lineTo(p[0] * kx, (p[1] - y0) * ky); else lg.moveTo(p[0] * kx, (p[1] - y0) * ky); on = true; } lg.stroke(); }
+        const lt = ctex(lc); lt.anisotropy = maxAniso; lt.repeat.set(1, 4); lt.offset.set(0, -3); 
+        const lm = topMat.clone(); lm.map = lt; lm.emissiveMap = lt;
+        vprism(GS.lane, (x, y) => 0.35 + LN.h(y - y0), () => 0, sideB, lm); }
       // (the plunger lane, under the launch tube: the bank's windows carried on as its bed, just under the tube's floor (15), so the
       // ball in the tube rides over them and through nothing)
       vprism(GS.bed, () => 14.6, () => 0, sideB);

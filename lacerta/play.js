@@ -104,6 +104,9 @@ const SIM = (function () {
     SLING_APEX: [null, 2],
     RAIL_FRIC: 110,
     PLUNGE_V: 1900, PULL_T: 1.2,
+    // (2026-12-27, the owner: the ball "gets stuck here during launch and doesn't just smoothly roll along the floor") the gym's stopwatch no longer
+    // stops the ball: it slows round the last bend, at WATCH_SLOW at most, and rolls out over the lanes at WATCH_V ([off the plunger, off the track])
+    WATCH_V: [160, 165], WATCH_SLOW: 2400, TRACK_EASE: 110,      // (TRACK_EASE: a ball that enters the track off its middle comes to it over this length)
     STUCK_T: 4, STUCK_D: 3,
     // oxygen (seconds of air)
     // CAN_DARK: a canister rests this long after use (the gym's relights at once off the F I T lanes, the pool's and the
@@ -2538,8 +2541,15 @@ const SIM = (function () {
   // ball comes out of it, as before, into the F I T lanes, and the menu opens on the way, as it did on the balcony)
   // (pass 3.1: the drawing's tube, up the bank (the ball 15 over the floor, as the plunger's lane) and round over the bank's head,
   // easing down into the stopwatch at its bezel)
-  const TUBE = GP.div && GP.v31 ? rail({ name: 'tube', smooth: true, skirtW: 21, noSkirt: true, pts: (() => { const T = GP.v31.tube, L = [0]; for (let i = 1; i < T.length; i++) L.push(L[i - 1] + Math.hypot(T[i][0] - T[i - 1][0], T[i][1] - T[i - 1][1]));
-      const e = L[L.length - 1]; return GP.v31.tubeFoot.filter((p) => p[1] > 772).map(([x, y]) => [x, ROOMS[0].y0 + y, 15]).concat(T.map(([x, y], i) => [x, ROOMS[0].y0 + y, 4 + 11 * Math.min(1, (e - L[i]) / 70)])); })() })
+  // (2026-12-27, the owner's drawing over the gym's top right corner: "the launch track should also merge with the running track") THE LAUNCH
+  // LANE: the glass tube ends at LANE.y0; from there the ball rides in the open, down a floor that sinks from the lane's bed (14.6) to the
+  // track's own level, round the owner's curve and into the track's last stretch, both out through the one flap. LANE.outer is its outer
+  // wall (render3d draws it); its inner side is the track's
+  const LANE = GP.div && GP.v31 ? { y0: 226, h: (ly) => { const u = Math.max(0, Math.min(1, (ly - 92) / 128)); return 14.6 * u * u * (3 - 2 * u); },
+    line: [[580, 196], [579.4, 170], [577, 145], [572, 120], [563, 96], [550, 77], [533, 62.5], [514, 54], [494, 49], [480, 46.8], [468.6, 45.5]],
+    outer: resample(cat([[474.3, 22.9], [492, 23.6], [512, 27], [532, 34.5], [551, 46], [568, 62], [582, 83], [591.5, 107], [597, 131], [599.5, 152], [600, 172]], 10), 3) } : null;
+  const TUBE = LANE ? rail({ name: 'tube', smooth: true, skirtW: 21, noSkirt: true, pts: GP.v31.tubeFoot.filter((p) => p[1] > 772).map(([x, y]) => [x, ROOMS[0].y0 + y, 15])
+      .concat(GP.v31.tube.filter((p) => p[1] > 204).map(([x, y]) => [580, ROOMS[0].y0 + y, 0.4 + LANE.h(y)]), LANE.line.map(([x, y]) => [x, ROOMS[0].y0 + y, 0.4 * Math.min(1, y / 90) * (y > 60 ? 1 : 0) + LANE.h(y)])) })
     : GP.div ? rail({ name: 'tube', smooth: true, skirtW: 21, noSkirt: true, pts: [[580, 2962, 15], [580, 2700, 15], [580, 2280, 15], [580, 2110, 18], [579, 2062, 32], [574, 2032, 50], [562, 2014, 62], [544, 2008, 66], [524, 2014, 62], [506, 2026, 50], [490, 2038, 32], [478, 2044, 16], [468, 2046, 4]] })
     : rail({ name: 'tube', smooth: true, skirtW: 21, pts: [[580, 2962, 15], [580, 2700, 15], [580, 2280, 15], [579, 2170, 22], [576, 2110, 40], [566, 2064, 62], [548, 2040, 70], [528, 2036, 70], [510, 2046, 66]] });
   // gym neck to the pool: a corkscrew up the left edge, into the pool through its wall, below the left vent
@@ -5041,6 +5051,8 @@ const SIM = (function () {
   }
   // the arc length on rail r nearest to the point (x, y) (the plan's distance)
   function railNear(r, x, y) { let b = 0, bd = 1e18; for (let i = 0; i < r.n; i++) { const d = (r.X[i] - x) ** 2 + (r.Y[i] - y) ** 2; if (d < bd) { bd = d; b = i; } } return r.S[b]; }
+  // (2026-12-27) how far off the track's middle the ball rolls, eased away from where it crossed the mouth (TRACK_EASE)
+  function trackLat(w) { const u = Math.max(0, Math.min(1, w.rs_ / K.TRACK_EASE)); return w.rlat * (1 - u * u * (3 - 2 * u)); }
   function enterRail(w, r, v) { w.rail = r.id; w.rs_ = 0.5; w.rv = v; w.railT = 0; w.rlat = 0; w.rlm = 0; w.loxBack = false; ev(w, 'rail'); }
   // (fl: the floor it lands on; a rail lets the ball out on its end's floor (fl1) or, rolled back, its mouth's (fl0))
   function release(w, x, y, vx, vy, fl) {
@@ -5133,6 +5145,8 @@ const SIM = (function () {
         return;
       }
     }
+    // (2026-12-27) into the stopwatch's bend: slowed smoothly, never stopped (WATCH_V)
+    if (GP.div && K.TWO_STEP && (r === TUBE || r === TRACK) && w.rv > 0) { const v1 = K.WATCH_V[r === TUBE ? 0 : 1]; w.rv = Math.min(w.rv, Math.sqrt(v1 * v1 + 2 * K.WATCH_SLOW * Math.max(0, r.L - w.rs_))); }
     const s0 = w.rs_;
     w.rs_ += w.rv * DT;
     if (r === LOOP && (s0 - r.spinS) * (w.rs_ - r.spinS) < 0) spin(w, Math.abs(w.rv));
@@ -5147,6 +5161,7 @@ const SIM = (function () {
     const p = railPos(r, w.rs_); w.x = p[0]; w.y = p[1]; w.z = p[2];
     if (r === LIFE && w.rlat) lifeLat(w, p[3]);
     if (r === RAMP_F && w.rlat) { const u = Math.min(1, w.rs_ / r.ease), d = w.rlat * Math.pow(1 - u, EP.fuelIn[3]); w.x += r.t0[1] * d; w.y -= r.t0[0] * d; }      // (its wide mouth: where across it the ball came in, eased to the middle)
+    if (r === TRACK && w.rlat) { const d = trackLat(w); w.x += r.t0[1] * d; w.y -= r.t0[0] * d; }
     if (r === PORT7 && w.rlat) { const u = Math.min(1, w.rs_ / ST7.pmouth.ease); w.x += w.rlat * (1 - u * u * (3 - 2 * u)); }
     if (w.railT > 9) { w.stats.railNudges++; w.stats.pockets.push(['rail:' + r.name, Math.round(w.x), Math.round(w.y)]); w.rs_ = r.L + 1; w.rv = 200; }
     if (CAPB && r === ORBL && !w.crew && !capGate(w) && w.y - ROOMS[5].y0 <= CPB.gate.bar + 4) return railEnd(w, r);      // (r5: the shut gate's bars)      // (round 4: the shut door is in the collar's face)
@@ -5336,8 +5351,12 @@ const SIM = (function () {
   // THE STOPWATCH (the gym's, 2026-12-01): the ball in its scoop on the pier. A lap counts; nothing running, the mission
   // menu opens while it holds the ball
   function toWatch(w, lap) {
-    const s = SAUCERS[WATCH];
-    w.rail = -1; w.hold = s.i; w.holdT = 0; w.x = s.x; w.y = s.y; w.vx = w.vy = 0; w.z = 0; w.fl = 1; ev(w, 'hole');
+    const s = SAUCERS[WATCH], from = RAILS[w.rail], roll = GP.div && w.g.M[0].two;
+    if (roll) {
+      // (2026-12-27) it rolls on out of the bend the way it was going, on the floor, across the F I T lanes: no stop, no jump
+      const v = K.WATCH_V[from === TUBE ? 0 : 1] * (0.8 + 0.4 * rng(w)), e = TRACK.n - 1; w.relS = s.i; w.relST = w.t;
+      release(w, TRACK.X[e], TRACK.Y[e], TRACK.t1[0] * v, TRACK.t1[1] * v, 0);
+    } else { w.rail = -1; w.hold = s.i; w.holdT = 0; w.x = s.x; w.y = s.y; w.vx = w.vy = 0; w.z = 0; w.fl = 1; ev(w, 'hole'); }
     if (lap) { w.stats.laps++; score(w, K.LAP_PTS); shot(w, 'lap'); note(w, 'Lap  ' + fmt(K.LAP_PTS), 'score'); mis(w, 0, 'lap'); }
     else shot(w, 'watch');
     openMenu(w, 0); if (lap) acceptMis(w, 0);      // (the plunger's ball comes in here too: only a lap accepts)
@@ -5377,7 +5396,7 @@ const SIM = (function () {
     if (r === LOOP) { w.stats.loopFails++; shot(w, 'loopFail'); ev(w, 'rampFail'); }
     if (r === TRACK) { w.stats.trackFails++; shot(w, 'trackFail'); ev(w, 'rampFail'); }
     if (r === RAMP_T) { w.stats.chuteFails = (w.stats.chuteFails || 0) + 1; shot(w, 'chuteFail'); ev(w, 'rampFail'); }
-    const v = Math.min(-60, w.rv), d = r === LIFE ? LIFE.lat(w.rlat, w.rlm, 0) : r === RAMP_F ? w.rlat : 0;      // (off the couch where it came in)
+    const v = Math.min(-60, w.rv), d = r === LIFE ? LIFE.lat(w.rlat, w.rlm, 0) : r === RAMP_F || r === TRACK ? w.rlat : 0;      // (off the couch where it came in)
     release(w, r.X[0] - r.t0[0] * 2 + r.t0[1] * d, r.Y[0] - r.t0[1] * 2 - r.t0[0] * d, r.t0[0] * v, r.t0[1] * v, r.fl0);
     w.gateCool = r.id;
   }
@@ -5846,7 +5865,7 @@ const SIM = (function () {
         enterRail(w, r, vin);
         // the tank's start shot: the chain has it, and the mission menu opens while it climbs
         if (r === HOIST) { score(w, 1000); shot(w, 'hoistIn'); w.hoistHold = -1; w.hoistDone = false; w.hoistIn = w.t; }
-        if (r === TRACK) { w.lapFull = true; score(w, 1000); shot(w, 'trackIn'); }
+        if (r === TRACK) { w.lapFull = true; w.rlat = GP.div ? (w.x - r.X[0]) * r.t0[1] - (w.y - r.Y[0]) * r.t0[0] : 0; score(w, 1000); shot(w, 'trackIn'); }
         if (r === RAMP_G && GP.div) shot(w, 'climbIn');
         if (r === CHAN) { shot(w, 'chanIn'); ev(w, 'rope'); }
         if (r === SIMR) { w.simHold = -1; w.simDone = false; shot(w, 'simIn'); }
@@ -6551,7 +6570,7 @@ const SIM = (function () {
     DRILLS_T, HATCH_SEG, HATCH_Y, hatchOpen, drillsDoneT, HUNG_BUOY, extraLit, STAGES,
     DRILLS_H, GATE_H, BEACONS, hallOpen, drillsDoneH, GLF,
     ROCKET_TOP, ROCKET_DRAIN, RAMP_E, RAMP_T, RAMP_O, RAMPS_R, GATES_R, RCHECKS, R_DRILLS, rocketOpen, drillsDoneR, weight, nextStage, startIn, keepRoom, teach, DAILY, dayBall, holdBall, feedBall, LETOUT, heldAt, skipTo, canAbandon, abandon,
-    misPassed, wayEarned, HALL, SIMR, GP, GYM, TRACK, WATCH, VAULT_ID, BAYF, ROPE, CHAN, JPH: !!(TANK && CHAN && HP.hatch), JHP, GUP, LADDER, LOCKER, ROPE_K, LAP_K, MEDBALLS, VAULT_IDS, VAULTB, TP, HP, HOIST, FEED, AIRLIFT, DIVE, PIPES, TUBES, TANK, LOOP, GANTRY, SUITB, chuteOff, wingFell, E6, POOL_EDGE, MISSIONS, EXAM, RANKS, RANK_PER, misPassed, wayEarned, misStep, misNeed, misClock, misPanel, CHOOSE, SIX, wayOpen, SIMFLY, picks, examReady,
+    LANE, railSide, misPassed, wayEarned, HALL, SIMR, GP, GYM, TRACK, WATCH, VAULT_ID, BAYF, ROPE, CHAN, JPH: !!(TANK && CHAN && HP.hatch), JHP, GUP, LADDER, LOCKER, ROPE_K, LAP_K, MEDBALLS, VAULT_IDS, VAULTB, TP, HP, HOIST, FEED, AIRLIFT, DIVE, PIPES, TUBES, TANK, LOOP, GANTRY, SUITB, chuteOff, wingFell, E6, POOL_EDGE, MISSIONS, EXAM, RANKS, RANK_PER, misPassed, wayEarned, misStep, misNeed, misClock, misPanel, CHOOSE, SIX, wayOpen, SIMFLY, picks, examReady,
     SAWS, EP, KIT, MULTS, LVL_PTS, SKILL_GAUGE, VALVES, PUMPS, UMB, THROTTLE, FREE_DROP, GAUGES, VENTS_E, RAMP_F, POSTS, pumpOn, stripLit, ventLit, ventTurn,
     ENG, RAMP_E2, CHUTE_E, STACK_HOLE, loxUp, STACK_UP, PIT_PIPE, HATCH_E, PIT_E,
     FP, TNK, CHUTE_ID, FEED_DOWN, PUMP, SPILLW, DRAINL, VALVE, BOLTS, VENT4, BOTTLES, FRAMES, boltLit, TGAUGES, LEAKS,
