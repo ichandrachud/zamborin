@@ -1250,7 +1250,16 @@ function* createGen(o, CS) {
       STEEL.make(r); STEEL.idle(); };
     if (ST_SLICE) setTimeout(go, 20); else later(go, 1000); };      // (a slice is a few ms: it need not wait for a page that is never idle in play)
   STEEL.palette = (room, c) => { if (!STEEL.on || !c) return; STEEL.pal[room] = true; STEEL.stale[room] = true; STEEL.idle(); };
-  STEEL.use = (room) => { STEEL.room = room; M.ball.envMap = STEEL.env[room] || ballEnv; if (STEEL.want(room)) STEEL.idle(); };
+  // (2026-12-27: the ball was the old pearl, plain grey, until its room's capture was made: 1.5 s after the table showed, some 12 s on a
+  // phone at a quarter of the speed, the whole first launch. THE STARTER: the same cabinet, room and lights over a plain floor (wood,
+  // three mats, the round badge), no scene in it, so it costs a few ms and is there from the first frame; a room not yet captured mirrors it)
+  STEEL.starter = () => { if (STEEL.st !== undefined) return STEEL.st; const t0 = performance.now(), sc = new Scene(), P = new Vector3(0, R, 0), sh = STEEL.shell(P);
+    const mat = (w, d, x, z, h, hex, k) => { const q = new Mesh(new PlaneGeometry(w, d), new MeshBasicMaterial({ color: new Color(hex).multiplyScalar(k || 1.5) })); q.rotation.x = -Math.PI / 2; q.position.set(x, h, z); sh.add(q); };
+    mat(636, 2600, 0, -300, 0, '#DE9260'); mat(150, 300, 95, -230, 0.6, '#12968A'); mat(110, 420, -190, -260, 0.6, '#1C4FA8'); mat(70, 420, 215, -240, 0.6, '#C0523F');
+    mat(124, 124, 0, 86, 0.6, '#F6E8D0'); mat(104, 104, 0, 86, 1, '#2A5C9C'); sc.add(sh);
+    const pm = new PMREMGenerator(renderer), tg = renderer.getRenderTarget(); STEEL.st = pm.fromScene(sc, 0, 1, 5000, { size: ST_SZ, position: P }).texture; pm.dispose(); renderer.setRenderTarget(tg);
+    sh.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); STEEL.stMs = performance.now() - t0; return STEEL.st; };
+  STEEL.use = (room) => { STEEL.room = room; M.ball.envMap = STEEL.env[room] || STEEL.starter(); if (STEEL.want(room)) STEEL.idle(); };
   const GLOW = glowTex(), CHEV = chevronTex(), JEWEL = jewelTex();
   const glowMat = (hex, op) => new MeshBasicMaterial({ map: GLOW, color: new Color(hex), transparent: true, opacity: op == null ? 1 : op, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
   const flat = (geo) => geo.rotateX(-Math.PI / 2);
@@ -14273,7 +14282,7 @@ function* createGen(o, CS) {
     // (the finishing kit) the steel ball: how many rooms' mirrors are made, their cost, each room's palette (sRGB hex, 3 x 4)
     cam: () => camera.position.toArray(),
     steelRedo: (r) => { STEEL.make(r); return +STEEL.last.toFixed(1); },
-    steel: () => ({ on: STEEL.on, made: STEEL.made, ms: +STEEL.ms.toFixed(1), last: +STEEL.last.toFixed(1), max: +STEEL.max.toFixed(1), slices: STEEL.slN, sliceMax: +STEEL.slMax.toFixed(1), room: STEEL.room, ready: SIM.ROOMS.map((_, r) => !STEEL.want(r)), painted: STEEL.pal.map((p) => !!p) }),
+    steel: () => ({ on: STEEL.on, starterMs: STEEL.stMs, mirror: M.ball.envMap === ballEnv ? 'pearl' : M.ball.envMap === STEEL.st ? 'starter' : 'room', made: STEEL.made, ms: +STEEL.ms.toFixed(1), last: +STEEL.last.toFixed(1), max: +STEEL.max.toFixed(1), slices: STEEL.slN, sliceMax: +STEEL.slMax.toFixed(1), room: STEEL.room, ready: SIM.ROOMS.map((_, r) => !STEEL.want(r)), painted: STEEL.pal.map((p) => !!p) }),
     // 'paint': the painting alone (no parts, no inserts, no lamp light); 'parts': everything, but no lamp light or flashes
     // (so a light pool is not counted as a part); null: as played. The plain-ground detector renders both and compares.
     layers(mode) {
