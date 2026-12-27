@@ -2541,15 +2541,19 @@ const SIM = (function () {
   // ball comes out of it, as before, into the F I T lanes, and the menu opens on the way, as it did on the balcony)
   // (pass 3.1: the drawing's tube, up the bank (the ball 15 over the floor, as the plunger's lane) and round over the bank's head,
   // easing down into the stopwatch at its bezel)
-  // (2026-12-27, the owner's drawing over the gym's top right corner: "the launch track should also merge with the running track") THE LAUNCH
-  // LANE: the glass tube ends at LANE.y0; from there the ball rides in the open, down a floor that sinks from the lane's bed (14.6) to the
-  // track's own level, round the owner's curve and into the track's last stretch, both out through the one flap. LANE.outer is its outer
-  // wall (render3d draws it); its inner side is the track's
-  const LANE = GP.div && GP.v31 ? { y0: 226, h: (ly) => { const u = Math.max(0, Math.min(1, (ly - 92) / 128)); return 14.6 * u * u * (3 - 2 * u); },
-    line: [[580, 196], [579.4, 170], [577, 145], [572, 120], [563, 96], [550, 77], [533, 62.5], [514, 54], [494, 49], [480, 46.8], [468.6, 45.5]],
-    outer: resample(cat([[474.3, 22.9], [492, 23.6], [512, 27], [532, 34.5], [551, 46], [568, 62], [582, 83], [591.5, 107], [597, 131], [599.5, 152], [600, 172]], 10), 3) } : null;
-  const TUBE = LANE ? rail({ name: 'tube', smooth: true, skirtW: 21, noSkirt: true, pts: GP.v31.tubeFoot.filter((p) => p[1] > 772).map(([x, y]) => [x, ROOMS[0].y0 + y, 15])
-      .concat(GP.v31.tube.filter((p) => p[1] > 204).map(([x, y]) => [580, ROOMS[0].y0 + y, 0.4 + LANE.h(y)]), LANE.line.map(([x, y]) => [x, ROOMS[0].y0 + y, 0.4 * Math.min(1, y / 90) * (y > 60 ? 1 : 0) + LANE.h(y)])) })
+  // (2026-12-27, the owner's drawing over the gym's top right corner: "the launch track should also merge with the running track"; and
+  // of the first pass: "looks like a patch job, it needs to look professionally done and beautiful") THE LAUNCH LANE: two more lanes of the
+  // running track, open from the plunger up, level with the track all the way (no hop onto a tube's floor), round one curve
+  // and into the track's last stretch, both out through the one flap. LANE.outer is its outer kerb's face (render3d draws it): 16.3 from
+  // the ball's line up the wall, easing out to the flap's post
+  const LANE = GP.div && GP.v31 ? (() => {
+    const line = [[580, 176], [579.8, 158], [578, 138], [573.5, 117], [565.5, 97.5], [553.5, 80.5], [538, 67], [520, 57], [501, 50.5], [484, 47.2], [468.6, 45.5]];
+    const C = resample(cat([[580, 212], [580, 194]].concat(line), 12), 4), outer = [];
+    for (let i = 0; i < C.length; i++) { const a = C[Math.max(0, i - 1)], b = C[Math.min(C.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), u = i / (C.length - 1), d = 16.3 + 6.3 * u * u * u;
+      outer.push([Math.min(596.3, C[i][0] - (b[1] - a[1]) / l * d), C[i][1] + (b[0] - a[0]) / l * d]); }
+    return { y0: 212, join: 122, line, outer: outer.reverse() }; })() : null;
+  const TUBE = LANE ? rail({ name: 'tube', smooth: true, skirtW: 21, noSkirt: true, pts: GP.v31.tubeFoot.filter((p) => p[1] > 772).map(([x, y]) => [x, ROOMS[0].y0 + y, 0])
+      .concat(GP.v31.tube.filter((p) => p[1] > 204).map(([x, y]) => [580, ROOMS[0].y0 + y, 0]), LANE.line.map(([x, y]) => [x, ROOMS[0].y0 + y, 0])) })
     : GP.div ? rail({ name: 'tube', smooth: true, skirtW: 21, noSkirt: true, pts: [[580, 2962, 15], [580, 2700, 15], [580, 2280, 15], [580, 2110, 18], [579, 2062, 32], [574, 2032, 50], [562, 2014, 62], [544, 2008, 66], [524, 2014, 62], [506, 2026, 50], [490, 2038, 32], [478, 2044, 16], [468, 2046, 4]] })
     : rail({ name: 'tube', smooth: true, skirtW: 21, pts: [[580, 2962, 15], [580, 2700, 15], [580, 2280, 15], [579, 2170, 22], [576, 2110, 40], [566, 2064, 62], [548, 2040, 70], [528, 2036, 70], [510, 2046, 66]] });
   // gym neck to the pool: a corkscrew up the left edge, into the pool through its wall, below the left vent

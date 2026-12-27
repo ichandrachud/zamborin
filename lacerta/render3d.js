@@ -2615,10 +2615,8 @@ function* createGen(o, CS) {
       put('chrome', new TorusGeometry(rad + 0.6, 1.3, 6, 24).applyMatrix4(m)); }
     for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; shadowSeg.push([a[0], a[1], b[0], b[1], (a[2] + b[2]) / 2, rad * 1.8, 0.16]); }
   }
-  // (2026-12-27: the glass ends where the open launch lane begins, SIM.LANE.y0, a chrome ring round its mouth)
-  const tubeEnd = (() => { const r = SIM.TUBE; if (!SIM.LANE) return r.L; let i = 0; while (i < r.n - 1 && r.Y[i] - SIM.ROOMS[0].y0 > SIM.LANE.y0) i++; return r.S[i]; })();
-  if (SIM.LANE) { const p = SIM.railPos(SIM.TUBE, tubeEnd); put('chrome', new TorusGeometry(17.4, 1.7, 10, 40).applyMatrix4(new Matrix4().setPosition(WX(p[0]), p[2] + R, WZ(p[1])))); }
-  clearTube(SIM.TUBE, 0, tubeEnd, SIM.GP && SIM.GP.v31 ? 17 : 19, null, !!(SIM.GP && SIM.GP.v31));      // (pass 3.1: the drawing's glass tube is 10 round; a ball of 15 needs 17)
+  // (2026-12-27: no glass on the launch lane: it is two open lanes of the running track, SIM.LANE)
+  if (!SIM.LANE) clearTube(SIM.TUBE, 0, SIM.TUBE.L, SIM.GP && SIM.GP.v31 ? 17 : 19, null, !!(SIM.GP && SIM.GP.v31));
   solidRamp(SIM.TUBE, { mat: 'tube' });
   // (a solid ramp's wire starts where its flap ends)
   const cage0 = (r) => (r.solid && r.mouth ? r.skirtIn : 0);
@@ -2748,11 +2746,19 @@ function* createGen(o, CS) {
     // (2026-12-27, the owner's drawing: the launch lane joins the track) THE BANK in two: below LANE.y0 as it was; over the corner it is only
     // what stands outside the lane's curve (corner). Between them THE LANE's floor (lane), from the bed down to the track's level
     const LN = SIM.LANE, yL = y0 + LN.y0, bl = Lw.bank, iT = bl.findIndex((p) => p[1] >= y0 + 22.8 && p[0] > 470), iB = bl.findIndex((p, i) => i > iT && p[1] >= yL);
-    const oc = LN.outer.map(([x, y]) => [x, y0 + y]);
-    const corner = clip(bl.slice(0, iT).concat(oc, [[600, y0]]));
-    const bank = thin(clip(bl.slice(iB).concat([[600, bl[bl.length - 1][1]], [600, yL]])).map(([x, y]) => [Math.min(560, x), y]));
-    const lane = thin(bl.slice(iT, iB).concat([[560, yL], [600, yL]], oc.slice().reverse()));
-    const bed = [[560, yL], [600, yL], [600, y0 + 796], [560, y0 + 796]];
+    // its outer kerb: from the slab round the flap's post, along the lane's outer face and down the wall: 11 wide, cut by the table's edge
+    const face = thin(bl.slice(0, iT).filter((p) => p[1] >= y0 + 16).concat(LN.outer.map(([x, y]) => [x, y0 + y]), [[596.3, y0 + 968]]));
+    const back = face.map((p, i) => { const a = face[Math.max(0, i - 1)], b = face[Math.min(face.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [Math.min(600, p[0] + (b[1] - a[1]) / l * 11), p[1] - (b[0] - a[0]) / l * 11]; });
+    const rim = thin(face.concat(back.slice().reverse()));
+    { const a = back[0], b = face[0], c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], v = [a[0] - c[0], a[1] - c[1]], w = [v[1], -v[0]]; for (let k = 1; k < 10; k++) { const t = Math.PI * k / 10; rim.push([c[0] + v[0] * Math.cos(t) + w[0] * Math.sin(t), c[1] + v[1] * Math.cos(t) + w[1] * Math.sin(t)]); } }      // (its round end, by the flap)
+    // (the kerb's middle, for its studs and the corner's bulbs)
+    const mid = (o) => face.map((p, i) => { const a = face[Math.max(0, i - 1)], b = face[Math.min(face.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [p[0] + (b[1] - a[1]) / l * o, p[1] - (b[0] - a[0]) / l * o]; });
+    const iE = back.findIndex((p) => p[0] >= 599.9), corner = thin(back.slice(0, iE + 1).concat([[600, y0], [back[0][0] - 2, y0]]));
+    const bank = thin(clip(bl.slice(iB).concat([[600, bl[bl.length - 1][1]], [600, yL]])).map(([x, y]) => [Math.min(565.5, x), y]));
+    // the divider: the bank's rim run on up between the two, to a round nose where they join
+    const DV = 140, divide = [[559.4, yL + 4], [559.2, y0 + DV]]; for (let k = 1; k < 12; k++) { const t = Math.PI * k / 12; divide.push([562.35 - 3.15 * Math.cos(t), y0 + DV - 7 * Math.sin(t)]); } divide.push([565.5, y0 + DV], [565.5, yL + 4]);
+    const edge = bl.slice(iT, iB), lane = { face, edge, rim, mid, divide, DV };
+    const bed = null;
     // the kerb's height along it (the drawing's kerb_height): 24, sinking to 5 over its last 60 at each end; measured along the track
     const T = SIM.TRACK, sAt = (x, y) => { let bd = 1e18, bs = 0; for (let i = 0; i < T.n; i++) { const e = (x - T.X[i]) ** 2 + (y - T.Y[i]) ** 2; if (e < bd) { bd = e; bs = T.S[i]; } } return bs; };
     const kS = kerb.map(([x, y]) => sAt(x, y)), k0 = Math.min(...kS), k1 = Math.max(...kS);
@@ -9307,10 +9313,14 @@ function* createGen(o, CS) {
         // (junction-organic: no rope, so the picture's ROPE label and its cup's hole on the deck are painted over with the plain
         // deck beside them, in the picture's own pixels: the label from its right, the hole from its left)
         if (SIM.CHAN) { g2.drawImage(tc, 338, 498, 98, 38, 242, 498, 98, 38); g2.drawImage(tc, 94, 547, 72, 72, 168, 547, 72, 72); }
-        // (2026-12-27: the old launch tube was printed over the corner: painted out in the bank's own blue, its gold rim along the launch lane)
-        { const kx = FLOOR_W / 600, ky = FLOOR_H / 1000, pa = (P) => { g2.beginPath(); P.forEach(([x, y], i) => (i ? g2.lineTo(x * kx, (y - y0) * ky) : g2.moveTo(x * kx, (y - y0) * ky))); };
-          g2.save(); pa(GS.corner); g2.closePath(); g2.clip(); g2.fillStyle = '#0A4F9C'; g2.fillRect(440 * kx, 0, 160 * kx, 180 * ky);
-          pa(GS.corner.filter((p) => p[1] > y0 + 0.5 && p[0] < 599.9)); g2.lineWidth = 14 * kx; g2.lineJoin = 'round'; g2.strokeStyle = '#DE903C'; g2.stroke(); g2.restore(); }
+        // (2026-12-27) the corner over the launch lane: the climbing frame's own night blue and stars; and the bank's side along the lane,
+        // where the old tube and its windows were printed: blue inside a gold rim, as its two arms are
+        { const kx = FLOOR_W / 600, ky = FLOOR_H / 1000, X = (x) => x * kx, Y = (ly) => ly * ky;
+          g2.save(); g2.beginPath(); GS.corner.forEach(([x, y], i) => (i ? g2.lineTo(X(x), Y(y - y0)) : g2.moveTo(X(x), Y(y - y0)))); g2.closePath(); g2.lineWidth = 6; g2.strokeStyle = '#123E93'; g2.stroke(); g2.clip();
+          const gr = g2.createRadialGradient(X(600), Y(-10), 0, X(560), Y(60), X(150)); gr.addColorStop(0, '#0B2A6E'); gr.addColorStop(1, '#1650B4'); g2.fillStyle = gr; g2.fillRect(X(440), 0, X(160), Y(190));
+          for (const [x, y, q] of [[556, 17, 4], [577, 14, 2.4], [589, 32, 4.6], [572, 36, 2.2], [593, 64, 2.4]]) { g2.fillStyle = '#FFF3D6'; g2.beginPath(); for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 - Math.PI / 2, ra = (k % 2 ? 0.28 : 1) * q; g2[k ? 'lineTo' : 'moveTo'](X(x + Math.cos(a) * ra), Y(y + Math.sin(a) * ra)); } g2.closePath(); g2.fill(); }
+          g2.restore();
+          g2.fillStyle = '#0054A4'; g2.beginPath(); { const E = GYMm.lines.bank.filter((p) => p[1] > y0 + 236 && p[1] < y0 + 562 && p[0] < 566); E.forEach(([x, y], i) => (i ? g2.lineTo(X(x + 6), Y(y - y0)) : g2.moveTo(X(x + 6), Y(y - y0)))); for (const [x, y] of [[538, 562.5], [551, 566], [557, 570.5], [562, 578], [565, 588], [566, 594], [566, 236]]) g2.lineTo(X(x), Y(y)); } g2.fill(); g2.beginPath(); for (const [x, y] of [[544, 718.8], [550, 718.5], [557, 715.5], [562, 711.5], [562, 744.5], [553, 737.5], [544, 731]]) g2.lineTo(X(x), Y(y)); g2.fill(); g2.fillStyle = '#DE903C'; g2.fillRect(X(556), Y(120), X(11), Y(200)); g2.fillRect(X(561), Y(300), X(6), Y(498)); }
         artSent(ttex); }); }
       const m0 = roomMats[0];
       const topMat = new MeshPhysicalMaterial({ map: ttex, emissiveMap: ttex, color: m0.color.clone(), roughness: 0.5, metalness: 0, emissive: m0.emissive.clone(), emissiveIntensity: m0.emissiveIntensity,
@@ -9373,17 +9383,59 @@ function* createGen(o, CS) {
       // VAULT's CUSHION (20) ----
       vprism(GS.kerb, GS.kerbH, () => 0, sideK);
       vprism(GS.bank, () => 24, () => 0, sideB);
-      vprism(GS.corner, () => 24, () => 0, sideB);
-      // (2026-12-27) THE LAUNCH LANE's open floor: the running track's own red and white lines, down from the bed to the track
-      { const LN = SIM.LANE, lc = cv(FLOOR_W, FLOOR_H >> 2), lg = lc.getContext('2d'), kx = FLOOR_W / 600, ky = (FLOOR_H >> 2) / 250; lg.fillStyle = '#BF5A48'; lg.fillRect(0, 0, lc.width, lc.height);
-        const r = SIM.TUBE; lg.lineWidth = 2.6; lg.strokeStyle = 'rgba(244,226,208,0.85)';
-        for (const o of [-9, 9]) { lg.beginPath(); let on = false; for (let i = 0; i < r.n; i++) { const y = r.Y[i] - y0; if (y > 240) continue; const p = SIM.railSide(r, r.S[i], r.S[i], o)[0]; if (p[0] < 500) break; if (on) lg.lineTo(p[0] * kx, (p[1] - y0) * ky); else lg.moveTo(p[0] * kx, (p[1] - y0) * ky); on = true; } lg.stroke(); }
-        const lt = ctex(lc); lt.anisotropy = maxAniso; lt.repeat.set(1, 4); lt.offset.set(0, -3); 
-        const lm = topMat.clone(); lm.map = lt; lm.emissiveMap = lt;
-        vprism(GS.lane, (x, y) => 0.35 + LN.h(y - y0), () => 0, sideB, lm); }
-      // (the plunger lane, under the launch tube: the bank's windows carried on as its bed, just under the tube's floor (15), so the
+      vprism(GS.corner, () => 23.4, () => 0, sideB);
+      // (2026-12-27) THE LAUNCH LANE, one surface with the track's last stretch: the track's red and its grain, the track's lines run on to
+      // the flap, the lane's two lines at the track's own spacing flowing into its outer one, the finish across all of it
+      { const LN = SIM.LANE, Q = GS.lane, q = 3, x0 = 440, HH = 1000, lc = cv(160 * q, HH * q), g = lc.getContext('2d'), P = (p) => [(p[0] - x0) * q, p[1] * q];
+        const path = (pts) => { g.beginPath(); pts.forEach((p, i) => { const [a, b] = P(p); if (i) g.lineTo(a, b); else g.moveTo(a, b); }); };
+        const cur = (pts) => { const o = []; const at = (i) => pts[Math.max(0, Math.min(pts.length - 1, i))]; for (let i = 0; i < pts.length - 1; i++) for (let k = 0; k < 10; k++) { const t = k / 10, a = at(i - 1), b = at(i), c = at(i + 1), d = at(i + 2); o.push([0, 1].map((j) => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t))); } o.push(pts[pts.length - 1]); return o; };
+        { const n = 192, t = cv(n, n), tg = t.getContext('2d'); tg.fillStyle = 'rgb(190,88,72)'; tg.fillRect(0, 0, n, n); let sd = 7; const rn = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+          for (let k = 0; k < 2600; k++) { tg.fillStyle = rn() < 0.5 ? 'rgba(255,190,160,0.07)' : 'rgba(80,10,0,0.08)'; const w = 1 + rn() * 2.5; tg.fillRect(rn() * n, rn() * n, w, w); }
+          g.fillStyle = g.createPattern(t, 'repeat'); g.fillRect(0, 0, lc.width, lc.height); }
+        const loc = (pts) => pts.map(([x, y]) => [x, y - y0]);
+        // the soft shade at the kerbs' feet
+        const shade = (pts, w) => { g.lineJoin = 'round'; for (let k = 1; k <= 6; k++) { path(pts); g.lineWidth = w * q * k / 3; g.strokeStyle = 'rgba(96,18,8,0.07)'; g.stroke(); } };
+        shade(loc(Q.face), 7); shade(Q.divide.map(([x, y]) => [x, y - y0]), 5);
+        const l3 = [[474, 30.5], [489.6, 34], [502.8, 40], [512.2, 46], [519.4, 52], [525.9, 58], [531.4, 64], [536, 70], [543, 81.5], [547.9, 94], [551.7, 108], [553.8, 122], [554.9, 136], [554.9, 150], [554.3, 164], [553.5, 178], [552.7, 192], [551.9, 206], [551.1, 220]];
+        const l2 = [[474, 48], [489.9, 52.4], [500.6, 58], [508.7, 64], [515.1, 70], [523, 80], [530.4, 94], [535, 108], [537.4, 122], [538.5, 136], [538.5, 150], [538, 164], [537.2, 178], [536.3, 192], [535.8, 206], [535, 220]];
+        const l1 = [[474, 62.5], [489.6, 70], [497.4, 76], [502.4, 81], [512, 94], [518, 108], [521, 122], [522.1, 136], [522.4, 150], [521.8, 164], [520.8, 178], [520.2, 192], [519.4, 206], [518.6, 220]];
+        // (the lane's inner line leaves the wall's straight at the divider's nose and lies down on the track's outer line; its outer line
+        // runs round inside the kerb and closes on the same line at the flap)
+        const l4 = [[571.75, 936], [571.75, 400], [571.75, 200], [571.6, 172], [569.6, 146], [564.8, 122], [557.6, 101], [547.4, 82.5], [535, 68]];
+        const l5 = [[588.25, 936], [588.25, 400], [588.25, 200], [588.1, 162], [585.8, 136], [580.4, 111], [571, 88], [556.5, 67.5], [538, 51.5], [517, 40.8], [496, 34.4], [474, 30.5]];
+        g.lineCap = 'round'; g.lineWidth = 1.15 * q; g.strokeStyle = '#F2D9C8'; for (const L of [l1, l2, l3, l4, l5]) { path(cur(L)); g.stroke(); }
+        // the finish, square across the track and out to the lane's kerb
+        { const A = [504.6, 93.5], B = [566, 57.5], L = Math.hypot(B[0] - A[0], B[1] - A[1]), u = [(B[0] - A[0]) / L, (B[1] - A[1]) / L], n = [-u[1], u[0]], c = 3.1, N = Math.round(L / c);
+          for (let i = 0; i < N; i++) for (let j = 0; j < 4; j++) { const e = (a, b) => [A[0] + u[0] * a * c + n[0] * (b - 2) * c, A[1] + u[1] * a * c + n[1] * (b - 2) * c]; path([e(i, j), e(i + 1.04, j), e(i + 1.04, j + 1.04), e(i, j + 1.04)]); g.fillStyle = (i + j) % 2 ? '#1A1512' : '#F6EFE4'; g.fill(); } }
+        g.strokeStyle = '#F2D9C8'; path([[565, 936], [596, 936]]); g.lineWidth = 2.6 * q; g.stroke();
+        // (the flat part's foot fades into the drawn floor, whose track it carries on)
+        { g.globalCompositeOperation = 'destination-out'; const f = g.createLinearGradient(0, 158 * q, 0, 199 * q); f.addColorStop(0, 'rgba(0,0,0,0)'); f.addColorStop(1, 'rgba(0,0,0,1)'); g.fillStyle = f; g.fillRect(0, 158 * q, 119.5 * q, 60 * q); g.globalCompositeOperation = 'source-over'; }
+        const lt = ctex(lc); lt.anisotropy = maxAniso;
+        const lm = topMat.clone(); lm.map = lt; lm.emissiveMap = lt; const lf = lm.clone(); lf.transparent = true; lf.depthWrite = false; lf.polygonOffset = true; lf.polygonOffsetFactor = -2; lf.polygonOffsetUnits = -2;
+        const uv = (x, y) => [(x - x0) / 160, 1 - (y - y0) / HH];
+        // the flat part: the track from the flap to 200 and the lane from the join
+        { const inner = cur([[470, 67], [482, 73], [493, 82], [502, 93.5], [509, 108], [512.8, 122], [514.3, 136], [514.3, 156], [513.4, 178], [512.2, 200]]).map(([x, y]) => [x, y0 + y]);
+          const fc = Q.face.filter((p) => p[0] > 470 && p[1] < y0 + LN.join), bk = Q.edge.filter((p) => p[1] >= y0 + LN.join && p[1] < y0 + 200);
+          const poly = [[470, y0 + 21.5]].concat(fc, [[596, y0 + LN.join], [562, y0 + LN.join]], bk, [[560.4, y0 + 200]], inner.reverse()), gt = new GB();
+          const ids = poly.map(([x, y]) => { const [u, v] = uv(x, y); return gt.v(WX(x), 0.32, WZ(y), 0, 1, 0, u, v); }), I = earcut(poly); for (let k = 0; k < I.length; k += 3) gt.tri(ids[I[k]], ids[I[k + 1]], ids[I[k + 2]]);
+          lput(lf, gt.geo()); }
+        // the lane's bed, from the join up to the plunger
+        { const gt = new GB(); let pv = null; const fx = (y) => { const F = Q.face; let i = F.length - 1; while (i > 1 && F[i - 1][1] > y0 + y) i--; const a = F[i - 1], b = F[i], t = clamp((y0 + y - a[1]) / ((b[1] - a[1]) || 1), 0, 1); return a[0] + (b[0] - a[0]) * t + 0.4; };
+          const gs = new GB(); let ps = null;
+          for (let y = LN.join; y <= 968; y += y < 242 ? 3 : 33) { const h = 0.32, dh = 0, l = 1, xs = [y < Q.DV ? 562 : y < 796 ? 560.5 : 561.5, fx(y)];
+            const row = xs.map((x) => { const [u, v] = uv(x, y0 + y); return gt.v(WX(x), h, WZ(y0 + y), 0, 1 / l, -dh / l, u, v); }); if (pv) gt.quad(pv[0], pv[1], row[1], row[0]); pv = row;
+            const sd = [gs.v(WX(xs[0]), 0, WZ(y0 + y), -1, 0, 0), gs.v(WX(xs[0]), h, WZ(y0 + y), -1, 0, 0)]; if (ps) gs.quad(ps[0], sd[0], sd[1], ps[1]); ps = sd; }
+          lput(lm, gt.geo()); lput(std({ color: 0xBE5848, roughness: 0.5 }), gs.geo()); }
+        // its kerbs: the outer one the running track's own (cream, its studs); the divider the bank's rim, sinking to its nose
+        vprism(Q.rim, () => 24, () => 0, sideK, sideK);
+        vprism(Q.divide, (x, y) => 5 + 19 * GS.s5(Q.DV - 8, Q.DV + 46, y - y0), () => 0, sideB);
+        // the kerb's studs every 45 and, on the corner behind it, a row of the arena's warm bulbs
+        const along = (pts, d, f) => { let acc = d * 0.5; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); while (acc <= L) { f(a[0] + (b[0] - a[0]) * acc / L, a[1] + (b[1] - a[1]) * acc / L); acc += d; } acc -= L; } };
+        along(Q.mid(5.5).filter((p) => p[1] > y0 + 18 && p[0] < 597), 30, (x, y) => GYM31.lamps.push([x, y - y0, 24, 'white', 2.4, 0.9]));
+        along(Q.mid(18).filter((p) => p[1] > y0 + 15 && p[0] > 478), 15, (x, y) => { if (x < 594) FND.lamp(x, y, 23.5, { r: 2.2, col: 'warm', v: 0.8, bezel: 1 }); }); }
+      // (the plunger lane, without LANE: under the launch tube: the bank's windows carried on as its bed, just under the tube's floor (15), so the
       // ball in the tube rides over them and through nothing)
-      vprism(GS.bed, () => 14.6, () => 0, sideB);
+      if (GS.bed) vprism(GS.bed, () => 14.6, () => 0, sideB);
       vprism(GS.vault, () => 20, () => 0, sideV);
       inv('guide', 450, G1(420), 'running track kerb'); inv('guide', 540, G1(300), 'bank'); inv('guide', 390, G1(505), 'vault cushion');
       // ---- THE ROPE: hemp, from the cup up to the hatch on the deck's top corner; THE HATCH: a brass-ringed trunk, its lid open ----
