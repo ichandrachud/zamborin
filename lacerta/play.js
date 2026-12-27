@@ -7617,31 +7617,33 @@ function drawDrawer(w) {
   // A strip of the screen's width cannot hold the longest next shots and all four figures (the longest, "The suit
   // bank: helmet, gloves, boots", is 277 px; the figures 230), and the next shot is how the player knows what to do, so
   // it is never cut while it can be whole: the figures make room for it, the points first, then the seconds (the gauge
-  // still shows the oxygen; while it is low the height goes instead), then the height, then the balls. The story line's
+  // still shows the oxygen; while it is low the height goes instead), still shows the oxygen; while it is low the height goes instead), then the height; the balls stay. The story line's
   // detail (after its dot) outranks the points, and a running mission's own count or clock outranks the seconds and the
   // height as well: see tryPick below.
   // (The beat before its detail, as since 2026-12-02: the detail alone, '0 of 4 lit', never stands in for it.) Pulled
   // down (the game paused), the row is the score: all four figures always, the story line in what is left (none, on a
   // phone too narrow to leave it a word); so a figure the row gave up is one pull away, never gone.
-  const top = off + DRAWER_ROW, r1 = top + 17, GAP = 10, LEAD = 16;
-  const O = o2Read(w), nb = Math.max(0, w.g.balls), PR = 4.5, PG = 4;
-  const hs = fmtH(hM(w)), ps = SIM.fmt(w.g.points), xs = nb > 4 ? '\u00d7' + nb : '';
-  ctx.font = '800 20px Inter, sans-serif'; const hw = ctx.measureText(hs).width;
-  ctx.font = '700 16px Inter, sans-serif'; const sw = ctx.measureText(O.txt).width, xw = xs ? ctx.measureText(xs).width : 0;
-  ctx.font = '600 16px Inter, sans-serif'; const pw = ctx.measureText(ps).width;
+  // THE BALLS LEFT ARE NEVER GIVEN UP (2026-12-27, the owner: "i couldn't even find it in the drawer ... should be available even
+  // with the drawer closed"). They were three small grey balls with no name, read as a menu's dots, and the row dropped them for a
+  // long next shot. Now the word and the number, first at the row's right end, so always in the one place; a steel ball and the
+  // number only where the word would cut the next shot. The last ball's number is coral, as on the desktop.
+  const top = off + DRAWER_ROW, r1 = top + 17, GAP = 12, LEAD = 14;
+  const O = o2Read(w), nb = Math.max(0, w.g.balls), PR = 6.5;
+  const hs = fmtH(hM(w)), ps = SIM.fmt(w.g.points), bs = String(nb), BW = 'Balls';
+  ctx.font = '800 20px Inter, sans-serif'; const hw = ctx.measureText(hs).width, bn = ctx.measureText(bs).width;
+  ctx.font = '700 16px Inter, sans-serif'; const sw = ctx.measureText(O.txt).width;
+  ctx.font = '600 16px Inter, sans-serif'; const pw = ctx.measureText(ps).width, bl = ctx.measureText(BW).width;
+  const ballNo = (xr) => { ctx.textAlign = 'right'; ctx.font = '800 20px Inter, sans-serif'; ctx.fillStyle = nb <= 1 && w.phase !== 'won' ? C.accentText : C.white; ctx.fillText(bs, xr, r1 + 1); };
   const F = {
     height: { w: hw, draw: (xr) => { ctx.textAlign = 'right'; ctx.font = '800 20px Inter, sans-serif'; ctx.fillStyle = C.white; ctx.fillText(hs, xr, r1 + 1); } },
-    // the balls left, the one in play included: small steel balls (past four, one ball and a count)
-    balls: { w: xs ? PR * 2 + 3 + xw : nb > 0 ? nb * PR * 2 + (nb - 1) * PG : 0, draw: (xr) => {
-      if (xs) { ctx.textAlign = 'right'; ctx.font = '700 16px Inter, sans-serif'; ctx.fillStyle = C.ink92; ctx.fillText(xs, xr, r1 + 1); steelBall(xr - xw - 3 - PR, r1, PR); }
-      else for (let i = 0; i < nb; i++) steelBall(xr - PR - i * (PR * 2 + PG), r1, PR);
-    } },
+    // the balls left, the one in play included: named, or a steel ball for the name (ball)
+    balls: { w: bl + 6 + bn, draw: (xr) => { ballNo(xr); ctx.font = '600 16px Inter, sans-serif'; ctx.fillStyle = C.ink72; ctx.fillText(BW, xr - bn - 6, r1 + 1); } },
+    ball: { w: PR * 2 + 5 + bn, draw: (xr) => { ballNo(xr); steelBall(xr - bn - 5 - PR, r1, PR); } },
     secs: { w: sw, draw: (xr) => { ctx.textAlign = 'right'; ctx.font = '700 16px Inter, sans-serif'; ctx.fillStyle = O.col; ctx.fillText(O.txt, xr, r1 + 1); } },
     points: { w: pw, draw: (xr) => { ctx.textAlign = 'right'; ctx.font = '600 16px Inter, sans-serif'; ctx.fillStyle = C.ink72; ctx.fillText(ps, xr, r1 + 1); } },
   };
   // the figures, right to left, and what each arrangement leaves the story line
-  const SETS = [['height', 'balls', 'secs', 'points'], ['height', 'balls', 'secs'], O.low ? ['balls', 'secs'] : ['height', 'balls'], ['balls'], []]
-    .map((ids) => ids.filter((id) => F[id].w > 0));
+  const SETS = [['balls', 'height', 'secs', 'points'], ['balls', 'height', 'secs'], O.low ? ['balls', 'secs'] : ['balls', 'height'], ['balls'], ['ball']];
   const setW = (ids) => ids.reduce((a, id) => a + F[id].w, 0) + GAP * Math.max(0, ids.length - 1) + (ids.length ? LEAD : 0);
   ctx.font = '600 16px Inter, sans-serif';
   const sf = storyForms(w), avail = right - left, fitsIn = (t, room) => ctx.measureText(t).width <= room;
@@ -7657,9 +7659,11 @@ function drawDrawer(w) {
     const line = cand.find((t) => fitsIn(t, room));
     return line ? { ids: SETS[k], line, whole: true } : null;
   };
-  for (let k = 0; k <= (sf.live ? 3 : 1) && !pick; k++) pick = tryPick(k, true);
+  for (let k = 0; k <= (sf.live ? 4 : 1) && !pick; k++) pick = tryPick(k, true);
   for (let k = 0; k < SETS.length && !pick; k++) pick = tryPick(k, false);
-  if (!pick) { const ids = SETS[3]; pick = { ids, line: fitText(sf.beat, avail - setW(ids)), whole: false }; }
+  // (the narrowest phones: a next shot's list, after its colon, or what it is for goes before the balls do)
+  if (!pick) { const ids = SETS[4], line = sf.beat.split(/:| to pick a mission/)[0]; if (line !== sf.beat && fitsIn(line, avail - setW(ids))) pick = { ids, line, whole: true }; }
+  if (!pick) { const ids = SETS[4]; pick = { ids, line: fitText(sf.beat, avail - setW(ids)), whole: false }; }
   let x = right; const boxes = [];
   for (const id of pick.ids) { F[id].draw(x); boxes.push({ id, x0: x - F[id].w, x1: x }); x -= F[id].w + GAP; }
   const figL = pick.ids.length ? x + GAP : right;
@@ -8352,7 +8356,8 @@ function panelFit() {
     // play rect's top, and the oxygen's gauge runs the row's width
     const u = phoneUsed || {};
     const overlap = Math.max(0, u.storyEnd + ((u.figs || []).length ? 12 : 0) - u.figL);
-    return { fits: overlap === 0 && (!!u.whole || (!!u.pulled && (u.figs || []).length === 4)) && STRIP_H >= 44 && STRIP_H <= view.y && u.gaugeW >= 96, mode: MODE, overlapPx: Math.round(overlap), storyEnd: Math.round(u.storyEnd), figL: Math.round(u.figL), figs: u.figs, whole: u.whole, pulled: u.pulled, line: u.line, beat: u.beat, gaugeW: Math.round(u.gaugeW), stripH: STRIP_H, drawerBottom: u.bottom, row: u.row, boxes: u.boxes, low: u.low };
+    const kept = (u.figs || []).some((id) => id === 'balls' || id === 'ball');      // (the balls left, always: 2026-12-27)
+    return { fits: overlap === 0 && kept && (!!u.whole || (!!u.pulled && (u.figs || []).length === 4)) && STRIP_H >= 44 && STRIP_H <= view.y && u.gaugeW >= 96, mode: MODE, overlapPx: Math.round(overlap), storyEnd: Math.round(u.storyEnd), figL: Math.round(u.figL), figs: u.figs, whole: u.whole, pulled: u.pulled, line: u.line, beat: u.beat, gaugeW: Math.round(u.gaugeW), stripH: STRIP_H, drawerBottom: u.bottom, row: u.row, boxes: u.boxes, low: u.low };
   }
   // the backbox: the title at 24 or more, every figure at its design size, the message display at least 120 tall with
   // its lines inside it and inside its width, the panel the whole column right of the play rect, and the band clear of it
