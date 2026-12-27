@@ -4511,7 +4511,14 @@ const SIM = (function () {
   // as the climb left it, passed and its way up open. `passed`: this room's own missions passed in games before (indices), kept until the
   // ball has gone up out of it; the score, the balls and a mission half done start afresh, which is what a lost game costs. The ball waits
   // in the room's part (feedBall), as every next ball there does
+  // (a room above the start can have some too: left half done in an earlier game, and climbed to again. The HQ's are its badges)
+  function keepRoom(w, r, passed) {
+    const M = w.g.M[r], S = w.g.S7; if (!passed || !passed.length) return;
+    if (r === 6) { if (!S) return; for (const k of passed) if (k >= 0 && k < 6) S.badge[k] = 1; if (S.badge.every((q) => q)) S.dock = 'lit'; }
+    else if (M) for (const k of passed) if (k >= 0 && k < EXAM) M.passed[k] = 0;
+  }
   function startIn(w, room, passed) {
+    if (room === 6) keepRoom(w, 6, passed);
     const M0 = w.g.M[room]; if (M0 && passed && passed.length) { for (const k of passed) if (k >= 0 && k < 4) M0.passed[k] = 0; if (wayEarned(M0)) openWay(w, room, true); }
     if (!(room > 0) || !ROOMS[room]) return w;
     const g = w.g; g.stage = ROOMS[room].stage; g.top = room; w.stats.maxRoom = room; w.stats.from = room; g.minY = Math.min(g.minY, ROOMS[room].y0 + 1000);
@@ -6543,7 +6550,7 @@ const SIM = (function () {
     canLit, ventOn, cupPos, cupVel, cupNear, wrapA, toPlunger, DRILLS, DOOR_SEG, gateOpen, drillsDone,
     DRILLS_T, HATCH_SEG, HATCH_Y, hatchOpen, drillsDoneT, HUNG_BUOY, extraLit, STAGES,
     DRILLS_H, GATE_H, BEACONS, hallOpen, drillsDoneH, GLF,
-    ROCKET_TOP, ROCKET_DRAIN, RAMP_E, RAMP_T, RAMP_O, RAMPS_R, GATES_R, RCHECKS, R_DRILLS, rocketOpen, drillsDoneR, weight, nextStage, startIn, teach, DAILY, dayBall, holdBall, feedBall, LETOUT, heldAt, skipTo, canAbandon, abandon,
+    ROCKET_TOP, ROCKET_DRAIN, RAMP_E, RAMP_T, RAMP_O, RAMPS_R, GATES_R, RCHECKS, R_DRILLS, rocketOpen, drillsDoneR, weight, nextStage, startIn, keepRoom, teach, DAILY, dayBall, holdBall, feedBall, LETOUT, heldAt, skipTo, canAbandon, abandon,
     misPassed, wayEarned, HALL, SIMR, GP, GYM, TRACK, WATCH, VAULT_ID, BAYF, ROPE, CHAN, JPH: !!(TANK && CHAN && HP.hatch), JHP, GUP, LADDER, LOCKER, ROPE_K, LAP_K, MEDBALLS, VAULT_IDS, VAULTB, TP, HP, HOIST, FEED, AIRLIFT, DIVE, PIPES, TUBES, TANK, LOOP, GANTRY, SUITB, chuteOff, wingFell, E6, POOL_EDGE, MISSIONS, EXAM, RANKS, RANK_PER, misPassed, wayEarned, misStep, misNeed, misClock, misPanel, CHOOSE, SIX, wayOpen, SIMFLY, picks, examReady,
     SAWS, EP, KIT, MULTS, LVL_PTS, SKILL_GAUGE, VALVES, PUMPS, UMB, THROTTLE, FREE_DROP, GAUGES, VENTS_E, RAMP_F, POSTS, pumpOn, stripLit, ventLit, ventTurn,
     ENG, RAMP_E2, CHUTE_E, STACK_HOLE, loxUp, STACK_UP, PIT_PIPE, HATCH_E, PIT_E,
@@ -6658,7 +6665,28 @@ if (snd && root.document) {
   document.addEventListener('visibilitychange', seen); window.addEventListener('pageshow', seen); window.addEventListener('focus', seen);
   window.addEventListener('pagehide', () => snd.away());
 }
+// THE BED UNDER THE PLAY (2026-12-26, sounds.js THE BED): the room's own air. The owner heard it with and without music and chose "Room only".
+// ?bed=off: none (a test link)
+const BED = !/[?&]bed=off(&|$)/.test(location.search);
+function bedSound(w) {
+  if (!snd || !BED || !soundOn) return;
+  // (the cover, the look-up and the ending have their own music; under a card it steps back by half)
+  const own = covered || intro || (w.phase === 'won' && !card);
+  snd.bed(own ? null : SIM.ROOMS[w.room].key, card ? 0.5 : 1);
+}
+// THE MACHINE IN THE HAND (2026-12-27, the commercial audit: haptics on the phone): a short knock where a real cabinet knocks, at its coils, and
+// a longer one for a ball lost or a mission passed. Android only: no iPhone browser has it. Never at the flippers (every tap would buzz), never
+// closer than 70 ms, none with reduced motion. With the sound off it stays: a phone on silent is where it is wanted
+const BUZZ = { bump: 12, sling: 14, kick: 18, plunge: 16, drop: 8, misPass: [22, 50, 34], win: [30, 60, 30, 60, 60], drain: 45, over: [45, 80, 70] };
+const canBuzz = MODE === 'mobile' && !REDUCED_MOTION && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+let buzzAt = -1e9;
+function buzz(w) {
+  if (!canBuzz || !w.events.length) return;
+  let best = null, len = 0; for (const e of w.events) { const p = BUZZ[e]; if (!p) continue; const n = Array.isArray(p) ? p.reduce((a, b) => a + b, 0) : p; if (n > len) { len = n; best = p; } }
+  const now = performance.now(); if (!best || (now - buzzAt < 70 && len < 40)) return; buzzAt = now; try { navigator.vibrate(best); } catch (_) {}
+}
 function playEvents(w) {
+  buzz(w);
   if (!sfx || !soundOn) { w.events.length = 0; w.hitV = 0; return; }
   let n = 0;
   const kicked = w.events.includes('sling') || w.events.includes('bump') || w.events.includes('kick');
@@ -6946,14 +6974,14 @@ function readAt() {
 // DONE: the missions passed in each room not yet left by its way up, for the next game begun there (a room once left starts afresh)
 const DONE_KEY = 'zamborin.ascent.done';
 function readDone(r) {
-  try { const q = JSON.parse(localStorage.getItem(DONE_KEY) || '{}')[SIM.ROOMS[r].key]; return Array.isArray(q) ? q.filter((k) => k === 0 || k === 1 || k === 2 || k === 3) : []; } catch (_) { return []; }
+  try { const q = JSON.parse(localStorage.getItem(DONE_KEY) || '{}')[SIM.ROOMS[r].key]; return Array.isArray(q) ? q.filter((k) => Number.isInteger(k) && k >= 0 && k < 6) : []; } catch (_) { return []; }
 }
 let doneWas = '';
 function keepDone(w) {
-  const r = w.g.top, M = w.g.M[r], now = r + ':' + (M ? M.passed.map((t) => (t >= 0 ? 1 : 0)).join('') : '');
+  const r = w.g.top, S = r === 6 && w.g.S7, M = S || w.g.M[r], got = S ? (S.aboardT >= 0 ? [] : S.badge.map((q) => !!q)) : M ? M.passed.map((t) => t >= 0) : [], now = r + ':' + got.map(Number).join('');      // (the HQ's badges; none once it is brought down)
   if (START_ROOM >= 0 || now === doneWas) return; doneWas = now;
   try { const q = JSON.parse(localStorage.getItem(DONE_KEY) || '{}') || {}; for (let k = 0; k < r; k++) delete q[SIM.ROOMS[k].key];
-    if (M) q[SIM.ROOMS[r].key] = [0, 1, 2, 3].filter((k) => M.passed[k] >= 0); localStorage.setItem(DONE_KEY, JSON.stringify(q)); } catch (_) {}
+    if (M) q[SIM.ROOMS[r].key] = got.map((q, k) => (q ? k : -1)).filter((k) => k >= 0); localStorage.setItem(DONE_KEY, JSON.stringify(q)); } catch (_) {}
 }
 // a new player's first game (SIM.teach), until they have once picked a mission and started it
 const TAUGHT_KEY = 'zamborin.ascent.taught';
@@ -6986,12 +7014,31 @@ function dayLine(w) {
   const G = today.goal; if (!G) return [];
   return [today.done ? 'Today\'s goal is met' + inRow() + '. A new one comes tomorrow.' : ('Today\'s goal: ' + G.say + '. ' + G.got(G.at(w))).trim()];
 }
+// ---------- THE LEADERBOARD (2026-12-27; api/lacerta-scores.js) ----------
+// OFF for everyone but the test link ?board=1, until the owner has connected its database. The game never waits for it: a ticket is asked for as a game's
+// first ball goes, the score sent as the game ends, and if either fails nothing is shown and nothing else changes. No names, no accounts: a random id
+// this browser made for itself, shown on the board as a call sign the server works out from it
+const BOARD = START_ROOM < 0 && /[?&]board=1(&|$)/.test(location.search), BOARD_URL = '/api/lacerta-scores/';
+const board = { run: null, data: null, sent: false, all: false };
+function boardMe() {
+  const K0 = 'zamborin.ascent.pilot'; try { const q = localStorage.getItem(K0); if (/^[0-9a-f]{32}$/.test(q || '')) return q; const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem(K0, id); return id; } catch (_) { return null; }
+}
+const boardPost = (body) => fetch(BOARD_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined }).then((r) => (r.ok ? r.json() : Promise.reject(new Error('board ' + r.status))));
+function boardNew() { board.run = null; board.data = null; board.sent = false; }
+function stepBoard(w) {
+  if (!BOARD || board.sent) return;
+  if (board.run === null && w.phase === 'play') { board.run = ''; const mine = w; boardPost({ do: 'start' }).then((q) => { if (world === mine) board.run = q.run; }).catch(() => {}); }
+  if ((w.phase === 'over' || wonAll(w)) && w.g.points > 0) { board.sent = true; const me = boardMe(), mine = w; if (!board.run || !me) return;
+    boardPost({ do: 'end', run: board.run, me, score: Math.floor(w.g.points), room: w.stats.maxRoom }).then((q) => { if (world === mine) { board.data = q; if (manual) render(); } }).catch(() => {}); }
+}
+const nth = (n) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+const boardLine = () => { const D = board.data && board.data.day; return D && D.me ? ['Today\'s board: ' + nth(D.me.rank) + ' of ' + D.n + ', as ' + D.me.name + '. Your best today counts.'] : []; };
 let atRoom = -1;
 function keepAt(r) { if (START_ROOM >= 0 || r === atRoom) return; atRoom = r; try { localStorage.setItem(AT_KEY, SIM.ROOMS[r].key); } catch (_) {} }
 const wonAll = (w) => w.phase === 'won' && w.g.S7 && w.g.S7.aboardT >= 0;
 const nextRoom = (w) => (wonAll(w) ? 0 : w.g.top);      // where TRY AGAIN and Restart start
 const newWorld = (room) => { const seed = Date.now() >>> 0; if (START_ROOM >= 0) return SIM.create({ seed, stage: linkStage() });
-  newDay(); const w = SIM.startIn(SIM.create({ seed }), room, readDone(room)); return room === 0 && isNew() ? SIM.teach(w) : w; };
+  newDay(); boardNew(); const w = SIM.startIn(SIM.create({ seed }), room, readDone(room)); for (let r = room + 1; r <= TOP_ROOM; r++) SIM.keepRoom(w, r, readDone(r)); return room === 0 && isNew() ? SIM.teach(w) : w; };
 let world = null; world = newWorld(START_ROOM >= 0 ? 0 : readAt());
 let card = null;             // 'rules' | 'over' | 'won' | 'map' | null: the first screen is the game
 let guideBox = null;      // the rules card's 'Read the full guide' link, where it is on screen (phone only)
@@ -7398,8 +7445,14 @@ function drawLow(w, sf) {
   say(s.forms[0], C.white); if (s.how) say(s.how, C.white);
   lowBottom = ly; if (abandonOn(w)) lowBottom = ly + 40 + UI.PILL.h / 2;
   if (abandonOn(w)) { const pw = UI.pillWidth(ctx, ABANDON), cx = LW - M - pw / 2, cy = ly + 40; ctx.fillStyle = 'rgba(19,31,54,0.92)'; UI.roundRectPath(ctx, cx - pw / 2, cy - UI.PILL.h / 2, pw, UI.PILL.h, UI.PILL.h / 2); ctx.fill(); pills.push(Object.assign({ id: 'abandon' }, UI.drawPill(ctx, ABANDON, cx, cy, { w: pw }))); }
+  // (PROPOSED 2026-12-27, not yet the owner's choice: ?title=1, the machine's name at the foot of the right side, where the old view's panel had it at
+  // its head: the same letters and colours, as large as that room's gap allows)
+  if (TITLE_LOW) { const ty = LH - 118, gap = room(ty, 1) + 4; let sz = 24; ctx.font = sz + 'px ' + PIXEL; while (sz > 10 && ctx.measureText('LACERTA').width > gap) { sz--; ctx.font = sz + 'px ' + PIXEL; }
+    rim('LACERTA', LW - M + 4, ty, sz + 'px ' + PIXEL, BOX.title, 'right'); titleUsed = { sz, gap: Math.round(gap) }; }
   ctx.font = font; lowUsed = { rows: used, lines: lines.map(([t, yy]) => [t, Math.round(room(yy + 4, 1) - ctx.measureText(t).width)]), form: f };
 }
+const TITLE_LOW = /[?&]title=1(&|$)/.test(location.search);
+let titleUsed = null;
 let lowUsed = null, noteUsed = null, lowBottom = 0;
 function drawPanel(w) {
   const P = panel; if (!P) return;
@@ -7643,7 +7696,7 @@ function roomLine(w) {
   const high = r > b && b >= 0 ? 'Your highest room yet: ' + roomName(r) + '.' : r < b ? 'Your highest room is still ' + roomName(b) + '.' : again ? '' : 'Your highest room is ' + roomName(r) + '.';
   return (high + ' ' + again).trim();
 }
-const endRows = (w) => [bestLine(w)].concat(dayLine(w), nearLine(w), START_ROOM >= 0 ? [] : roomLine(w), w.stats.end === 'oxygen' ? 'Your last ball ran out of oxygen: take a green canister when it runs low.' : []);
+const endRows = (w) => [bestLine(w)].concat(boardLine(), dayLine(w), nearLine(w), START_ROOM >= 0 ? [] : roomLine(w), w.stats.end === 'oxygen' ? 'Your last ball ran out of oxygen: take a green canister when it runs low.' : []);
 function endCopy(kind) {
   const w = world, s = w.stats;
   if (kind === 'won' && w.g.stage === 0) return [
@@ -7666,6 +7719,8 @@ function endCopy(kind) {
   return endRows(w);
 }
 function cardText(kind) {
+  if (kind === 'board') { const D = (board.data && board.data[board.all ? 'all' : 'day']) || { n: 0, top: [], me: null }, t = board.all ? 'All-time board' : 'Today\'s board';
+    return { title: t, titles: [t, 'The board'], sub: D.me ? 'You: ' + nth(D.me.rank) + ' of ' + D.n + '   ·   ' + SIM.fmt(D.me.score) : D.n + (D.n === 1 ? ' pilot' : ' pilots'), copy: D.top.map((q) => (q.me ? 'You, ' : '') + q.name + ': ' + SIM.fmt(q.score)), cta: 'BACK' }; }
   if (kind === 'rules') return { title: 'How to play', titles: ['How to play', 'Rules'], sub: SIM.STATION ? 'Seven rooms, gym to enemy HQ.' : 'Six rooms, gym to orbit.', copy: rulesCopy(), cta: 'PLAY' };
   if (kind === 'won' && world.g.stage === 0) return { title: 'Training complete', titles: ['Training complete', 'Graduated'], sub: 'Rank: Astronaut   ·   ' + SIM.fmt(world.g.points) + ' points', copy: endCopy('won'), cta: START_ROOM < 0 ? 'CONTINUE' : 'PLAY AGAIN' };
   if (kind === 'won' && world.g.S7 && world.g.S7.aboardT >= 0) return { title: 'HQ DESTROYED', titles: ['HQ DESTROYED'], sub: 'Rank: Commander   ·   ' + SIM.fmt(world.g.points) + ' points', copy: endCopy('aboard'), cta: 'PLAY AGAIN' };
@@ -7679,7 +7734,9 @@ function cardLayout(kind) {
   let rows = [], contentH = 0;
   // (2026-12-05, the owner: on a phone the page is pinned under the game; the written guide below it opens from here, first
   // in the list, so it is seen without scrolling)
-  if (kind === 'rules' && MODE === 'mobile') { rows.push({ lines: ['Read the full guide'], y: contentH, link: true }); contentH += 44 + 8; }
+  if (kind === 'rules' && MODE === 'mobile' && document.querySelector('.game-info')) { rows.push({ lines: ['Read the full guide'], y: contentH, link: true }); contentH += 44 + 8; }
+  const LINK = kind === 'board' ? (board.all ? 'Today\'s board' : 'The all-time board') : (kind === 'over' || kind === 'won') && board.data ? 'See the leaderboard' : null;
+  if (LINK) { rows.push({ lines: [LINK], y: contentH, link: true }); contentH += 44 + 8; }
   for (const r of cardText(kind).copy) { const lines = wrap(r, pw - 100, '500 16px Inter, sans-serif'); rows.push({ lines, y: contentH }); contentH += lines.length * 22 + 13; }
   contentH -= 13;
   return { pw, ph, px, py, HEAD, FOOT, bodyH, rows, contentH, scrollMax: Math.max(0, contentH - bodyH) };
@@ -7981,7 +8038,9 @@ canvas.addEventListener('pointermove', (e) => {
 function pointerEnd(e) {
   const [x, y] = toLogical(e);
   if (drag && e.pointerId === drag.id) { const tap = e.type !== 'pointercancel' && Math.abs(y - drag.y) < 8; drag = null;
-    if (tap && card === 'rules' && inBox(guideBox, x, y)) root.dispatchEvent(new Event('ascent-guide')); }
+    if (tap && card === 'rules' && inBox(guideBox, x, y)) root.dispatchEvent(new Event('ascent-guide'));
+    else if (tap && card === 'board' && inBox(guideBox, x, y)) { board.all = !board.all; rulesScroll = 0; }
+    else if (tap && (card === 'over' || card === 'won') && inBox(guideBox, x, y)) { board.from = card; board.all = false; card = 'board'; rulesScroll = 0; } }
   const D = drawer.drag;
   if (D && e.pointerId === D.id) {
     drawer.drag = null;
@@ -8029,13 +8088,14 @@ if (sideEl) for (const b of sideEl.querySelectorAll('button')) {
   b.addEventListener('click', () => { pressPill(b.dataset.id); sideKey = ''; b.blur(); if (manual) render(); });
 }
 function pressPill(id) {
-  if (id === 'sound') { soundOn = !soundOn; if (sfx) sfx.setOn(soundOn); if (!soundOn && snd) snd.theme(false); if (intro) intro.wait = false; }
+  if (id === 'sound') { soundOn = !soundOn; if (sfx) sfx.setOn(soundOn); if (!soundOn && snd) { snd.theme(false); snd.bedOff(); } if (intro) intro.wait = false; }
   else if (id === 'abandon') { if (SIM.canAbandon(world)) { SIM.abandon(world); drawerTo(0); releaseAll(); } }
   else if (id === 'restart') { T().levelRestart(world.g.stage + 1); drawerTo(0); card = null; restart(); }
   else if (id === 'map') { drawerTo(0); card = card === 'map' ? null : 'map'; releaseAll(); }
   else if (id === 'rules') { drawerTo(0); card = 'rules'; rulesScroll = 0; releaseAll(); }
 }
 function closeCard() {
+  if (card === 'board') { card = board.from; rulesScroll = 0; return; }
   if (card === 'map') { card = null; releaseAll(); return; }
   // the end of a stage with another built after it: on into the next machine, the same game (its look-up first)
   // (the finished stage's rank is saved here too, before the stage moves on: the win's event may still be waiting to be read)
@@ -8242,7 +8302,7 @@ function advance(simDt, dt) {
     if (START_ROOM >= 0 && world.events.indexOf('feed') >= 0 && !(world.g.S7 && (world.mb || (world.g.S7.dock !== 'idle' && world.g.S7.dock !== 'lit')))) holdAtStart();
     if (world.events.indexOf('taught') >= 0) { try { localStorage.setItem(TAUGHT_KEY, '1'); } catch (_) {} }
     if (!flipped && world.phase === 'play') { if (MODE === 'mobile' && world.t - flipSaid > 2.4) { flipSaid = world.t; world.notes.push({ text: 'Tap left or right to flip', kind: 'big', t: world.t, desk: '' }); } }
-    stepDay(world);
+    stepDay(world); stepBoard(world);
     playEvents(world); spinSound(world); rollSound(world);
     if (world.events.indexOf('aboard') >= 0 && snd && soundOn) snd.theme(true, 'end');      // (build 3: the march with the ending; the opening 6.1 s, no full-length free recording yet)
     if (world.phase === 'won' && !endShown && (world.g.S7 && world.g.S7.aboardT >= 0 ? world.t - world.g.S7.boardT > SIM.S7K.FIN.card : world.t - wonAt > 1.4)) { endShown = true; card = 'won'; rulesScroll = 0; bestH = Math.max(bestH, hM(world)); }      // (pass H: the station's card timed from the entry)
@@ -8250,7 +8310,7 @@ function advance(simDt, dt) {
     if (endShown || world.g.balls !== keptBalls || world.stats.maxRoom > best.room) { keptBalls = world.g.balls; keepBest(); }
     keepAt(nextRoom(world)); keepDone(world);
   }
-  stepCamera(dt);
+  stepCamera(dt); bedSound(world);
 }
 function frame(now) {
   if (manual) return;
@@ -8380,7 +8440,7 @@ function scene(name, opt) {
   return true;
 }
 if (HARNESS) {
-  root.__ascent = { SIM, get world() { return world; }, rulesFit, cardFit, panelFit, mapFit, day: () => today, pickRoom, reached, furthestStage, get card() { return card; }, closeCard, pressPill, restart, scene, get lowUsed() { return lowUsed; }, get noteUsed() { return noteUsed; }, noteFit(L) { return L.map((t) => { drawNote({ text: t, kind: 'big' }); return [t, noteUsed.lines, Math.round(noteUsed.gap), noteUsed.bottom]; }); }, lowFit(beats) { return beats.map((b) => { drawLow(world, { beat: b, forms: [''] }); return [b, lowUsed.lines.length, Math.min(...lowUsed.lines.map((l) => l[1]))]; }); },
+  root.__ascent = { SIM, get world() { return world; }, rulesFit, cardFit, panelFit, mapFit, day: () => today, board, get snd() { return snd; }, pickRoom, reached, furthestStage, get card() { return card; }, closeCard, pressPill, restart, scene, get lowUsed() { return lowUsed; }, get titleUsed() { return titleUsed; }, get noteUsed() { return noteUsed; }, noteFit(L) { return L.map((t) => { drawNote({ text: t, kind: 'big' }); return [t, noteUsed.lines, Math.round(noteUsed.gap), noteUsed.bottom]; }); }, lowFit(beats) { return beats.map((b) => { drawLow(world, { beat: b, forms: [''] }); return [b, lowUsed.lines.length, Math.min(...lowUsed.lines.map((l) => l[1]))]; }); },
     best: { get: readBest, was: () => Object.assign({}, bestWas), set(q) { try { if (q) localStorage.setItem(BEST_KEY, JSON.stringify(q)); else localStorage.removeItem(BEST_KEY); } catch (_) {} best = readBest(); bestWas = Object.assign({}, best); } },
     ranks: { get: ranksEarned, set(a) { try { localStorage.setItem(RANKS_KEY, JSON.stringify(a || [])); } catch (_) {} } },
     view: () => Object.assign({}, view, { cam: Object.assign({}, cam), LW, LH, MODE, renderer: r3d ? '3d' : 'flat', foot: phoneFoot(), safeBottom }), get r3d() { return r3d; },

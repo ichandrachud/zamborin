@@ -110,7 +110,7 @@ function create(sfx, opts) {
   }
   function bind() {
     ac = sfx.ensureAudio(); out = sfx.out();
-    bus = {}; for (const f of ['flip', 'hit', 'roll', 'ding', 'music']) { bus[f] = ac.createGain(); bus[f].connect(out); }
+    bus = {}; for (const f of ['flip', 'hit', 'roll', 'ding', 'music', 'bed']) { bus[f] = ac.createGain(); bus[f].connect(out); }
     const sr = ac.sampleRate, n = sr * 2;
     noiseBuf = ac.createBuffer(1, n, sr); const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
@@ -131,7 +131,7 @@ function create(sfx, opts) {
   function resume() { if (!ac || !ac.resume) return; pokedAt = clock(); try { const pr = ac.resume(); if (pr && pr.catch) pr.catch(() => {}); } catch (_) {} }
   // (every sound passes here, the roll every frame: asked at most four times a second)
   function poke() { if (ac.state !== 'running' && ac.state !== 'closed' && clock() - pokedAt > 250) resume(); }
-  function away() { stale = true; }                    // the page is hidden
+  function away() { stale = true; bedStop(0.05); }                    // the page is hidden
   function back() { if (ac && ac.state !== 'running') resume(); }      // and seen again
   // inside a gesture that may start sound (a finger lifted, a click, a key); touch: it was a finger. True if a new context was made
   function wake(touch) {
@@ -148,7 +148,7 @@ function create(sfx, opts) {
   function rebuild() {
     const old = ac; let s = null; try { s = o.renew ? o.renew() : null; } catch (_) {}
     if (!s || !s.out()) return false;
-    sfx = s; R = RR = null; themeSrc = themeG = null; launchAt = -9; for (const k in lastHit) delete lastHit[k];
+    sfx = s; R = RR = null; bedDrop(); themeSrc = themeG = null; launchAt = -9; for (const k in lastHit) delete lastHit[k];
     if (recState !== 2) recState = 0; if (launchState !== 2) launchState = 0;      // (a decode under way on the old one may never end)
     for (const k in TUNES) if (TUNES[k].state !== 2) TUNES[k].state = 0;
     bind(); resume(); stale = false; askedAt = clock(); seen = null;
@@ -360,6 +360,35 @@ function create(sfx, opts) {
     R.gRail.gain.setTargetAtTime(rail ? level * 0.3 : 0, t, tc);
   }
 
+  // ---- THE BED (2026-12-26, the commercial audit: "no music or room ambience during play"): the room's own air, looping under everything ----
+  // Made for the game from noise and simple resonances: no samples, no licence (iCloud source-assets/ascent-sounds/beds-2026-12-26, beds.py;
+  // three pieces of music are there too, which the owner heard and left out). Each file is its loop with a quarter second of itself again at both
+  // ends, so wherever a decoder starts it, any window one loop long joins without a seam. Only the room being played is kept decoded: a loop is
+  // 7 MB so, and phones are short of it.
+  // in play a room is about -35 dBFS, the hits about -17
+  const BED_LOOP = 20, BED_GAIN = 0.10, BED_IN = 1.6, BED_OUT = 0.9;
+  let bedOn = null;       // the room's: { name, state 0 loading 1 ready -1 failed, buf, src, g, k }
+  function bedStop(secs) {
+    const b = bedOn; if (!ac || !b || !b.src) return;
+    const t = ac.currentTime, g = b.g.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + secs); try { b.src.stop(t + secs + 0.05); } catch (_) {} b.src = null; b.k = 0;
+  }
+  function bedDrop() { if (bedOn) { bedOn.src = null; bedOn.k = 0; if (bedOn.state === 0) bedOn = null; } }      // (a new context: the old one's source is gone with it)
+  // asked every frame: the room wanted (null: none), and how much of its level (a card open: less)
+  function bed(room, level) {
+    if (!ac || !sfx.isOn() || ac.state !== 'running') return;
+    if (!room) { bedStop(BED_OUT); return; }
+    if (!bedOn || bedOn.name !== room) { bedStop(BED_OUT); bedOn = { name: room, state: 0, buf: null, src: null, g: null, k: 0 }; bedLoad(bedOn); }
+    const b = bedOn, k = level * BED_GAIN, t = ac.currentTime; if (b.state !== 1) return;
+    if (!b.src) { b.src = ac.createBufferSource(); b.src.buffer = b.buf; b.src.loop = true; b.src.loopStart = 0.12; b.src.loopEnd = 0.12 + BED_LOOP; b.g = ac.createGain(); b.g.gain.value = 0; b.src.connect(b.g); b.g.connect(bus.bed); b.src.start(t, 0.12); }
+    if (b.k !== k) { const g = b.g.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(k, t + BED_IN); b.k = k; }
+  }
+  function bedLoad(b) {
+    fetch('./sounds/beds/room-' + b.name + '.mp3').then((r) => { if (!r.ok) throw new Error('bed ' + r.status); return r.arrayBuffer(); })
+      .then((q) => new Promise((res, rej) => { const pr = ac.decodeAudioData(q, res, rej); if (pr && pr.then) pr.then(res, rej); }))
+      .then((buf) => { b.buf = buf; b.state = 1; }).catch(() => { b.state = -1; });
+  }
+  const bedNow = () => bedOn && [bedOn.name, bedOn.state, !!bedOn.src, bedOn.k];
+
   // ---- the dings: real bells, rung for scoring ----
   // lane: a rollover's ping. target: the middle bell. bumper: the higher bell, softly (an old machine's pop bumper rang
   // one). bank (a drill, a set, a bank of targets): the middle bell three times, as a major chord. o2: the ping and the
@@ -496,7 +525,7 @@ function create(sfx, opts) {
     if (fam === 'ding') dst = bus.ding; else level(fam);
     clip(name, ac.currentTime + 0.002, 1, 1, 0, /^roll|^bell|^ping|^chime/.test(name) ? null : 0); return true;
   }
-  return { flip, hit, roll, ding, cue, theme, warm, away, back, wake, playClip, pick, CUE, VARIANTS, setPick(p) { Object.assign(pick, p); }, recState: () => recState, themeState: () => TUNES.open.state, REC, recInfo: () => (rec ? { shift: rec.shift, k: rec.k, sr: rec.buf.sampleRate, len: rec.buf.length } : null) };
+  return { flip, hit, roll, ding, cue, theme, bed, bedOff: () => bedStop(0.15), bedNow, warm, away, back, wake, playClip, pick, CUE, VARIANTS, setPick(p) { Object.assign(pick, p); }, recState: () => recState, themeState: () => TUNES.open.state, REC, recInfo: () => (rec ? { shift: rec.shift, k: rec.k, sr: rec.buf.sampleRate, len: rec.buf.length } : null) };
 }
 
 root.ASCENT_SOUNDS = { create, VARIANTS, REC };

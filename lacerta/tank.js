@@ -74,11 +74,13 @@ export function buildTank(scene, SIM, REDUCED) {
   const bulb = (x, y, h, r, hex, v) => { lathe([[0, 0], [r + 1.6, 0], [r + 1.6, 1.2], [r, 1.8], [0, 1.8]], x, y + Y, M.chrome, G, 20).position.y = h; const m = add(new T.SphereGeometry(r, 18, 10, 0, 7, 0, Math.PI / 2), new T.MeshStandardMaterial({ color: col(hex), emissive: col(hex), emissiveIntensity: v == null ? 0.9 : v, roughness: 0.25 }), x, y, h + 1.6); m.scale.y = 0.55; own(m); m.castShadow = false; const k0 = v == null ? 0.9 : v; return { rest: k0, set(q) { m.material.emissiveIntensity = q; } }; };
   const LIVE = { panel: [], wing: [], hose: [], light: [], helmet: [], bottle: [], suit: [], lane: [], float: [], mis: [], arrows: {} };
   // ---------- textures ----------
-  const img = (w, h, fn, rep) => { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); const x = new T0.CanvasTexture(c); x.colorSpace = T0.SRGBColorSpace; x.anisotropy = 8; if (rep) x.wrapS = x.wrapT = T0.RepeatWrapping; return x; };
+  const img = (w, h, fn, rep) => { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); const x = new T0.CanvasTexture(c); x.colorSpace = T0.SRGBColorSpace; x.anisotropy = 8; if (rep) x.wrapS = x.wrapT = T0.RepeatWrapping;
+    if (w * h >= 65536) x.onUpdate = () => { if (!x._held) c.width = c.height = 1; };      // (as render3d.js ctex: the canvas lets its pixels go once they are on the GPU, unless it still waits for its art, `pics`; the pool's and the deck's held 18 MB)
+    return x; };
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const BX = [50, -10, 490, 680];                              // the picture on the pool's bottom: x, y, w, h
   const self = (map, v, o) => P('#FFFFFF', Object.assign({ map, emissive: col('#FFFFFF'), emissiveMap: map, emissiveIntensity: v, roughness: 0.32, metalness: 0, clearcoat: 0.6, envMapIntensity: 0.35 }, o || {}));
-  const pics = (file, tex, draw) => { const i = new Image(); i.onload = () => { draw(i); tex.needsUpdate = true; }; i.src = './art/' + file; };
+  const pics = (file, tex, draw) => { tex._held = true; const i = new Image(); i.onload = () => { draw(i); tex._held = false; tex.needsUpdate = true; }; i.src = './art/' + file; };
   // the tank's bottom: deep water, a survey grid, a sunken truss, light through the surface, and the game's own divers
   const paintPool = (g, w, h) => { const k = w / BX[2], X = (x) => (x - BX[0]) * k, Yy = (y) => (y - BX[1]) * k; seed = 7;
     // clear pool water over small square tiles, as in the room's own painting: deep under the deck, lighter toward the player

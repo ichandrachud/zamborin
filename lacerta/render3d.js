@@ -63,7 +63,7 @@ import {
 // (2026-12-11) and the pad / tanks join: the dome hatch's red chute up the fuel tank's dome, locked at its foot
 // (2026-12-11) and the tanks / capsule join: the feed line's red channel up the riser's top from the diverter, locked at its mouth
 import { buildGymPool, mouthLamps, buildPoolHall, DPH, buildHallPad, buildPadTanks, buildTanksCapsule, buildCapsuleStation } from './junctions.js?v=57';
-import { buildTank } from './tank.js?v=9';
+import { buildTank } from './tank.js?v=10';
 const ACES = 4, HALF_FLOAT = 1016, LINEAR = 1006, NEAREST = 1003;
 
 const ART = { gym: './art/gym.jpg', pool: './art/pool.jpg', sim: './art/sim.jpg', pad: './art/pad.jpg', tanks: './art/tanks.jpg', capsule: './art/capsule.jpg', station: './art/station.jpg' };
@@ -12894,7 +12894,7 @@ function* createGen(o, CS) {
     if (isP) STEEL.palette(room, c);      // (the steel ball's room to mirror: this painting's colours)
     // (the fuel tanks as a building, 2026-12-02: the deck wears the painting's copper tank, with its own shadows)
     if (room === 4 && TNKB.paintDeck) TNKB.paintDeck(c);
-    g.globalCompositeOperation = 'multiply'; g.drawImage(shadowLayer(room, W, H), 0, 0); g.globalCompositeOperation = 'source-over';
+    { const L = shadowLayer(room, W, H); g.globalCompositeOperation = 'multiply'; g.drawImage(L, 0, 0); g.globalCompositeOperation = 'source-over'; L.width = L.height = 1; }      // (its canvas let go at once, 8 MB)
     // (and its floor is cut where the glass is, over the drain line and the sump, and at the hatches: alphaTest)
     if (room === 4 && TNKB.holes) { TNKB.holes(g, W / 600); roomMats[4].alphaTest = 0.5; }
     // (the capsule's floor is cut at the staging hatch, 2026-12-02)
@@ -12922,7 +12922,8 @@ function* createGen(o, CS) {
       HOLD.src(im, new URL(drawnPath(i), import.meta.url).href, drawnPath(i).split('/').pop()); return;
     }
     // (the tank's floor, painted by tank.js round the game's own diver; without him if his picture does not come)
-    if (i === 1 && SIM.TANK) { const im = new Image(), go = (pic) => { const c = TANKB.floor(pic); applyBase(1, c, true); painted[1] = true; artImg[1] = c; if (then) then(); }; try { im.fetchPriority = hi ? 'high' : 'low'; } catch (_) {} im.decoding = 'async';
+    if (i === 1 && SIM.TANK) { const im = new Image(), go = (pic) => { const c = TANKB.floor(pic); applyBase(1, c, true); painted[1] = true; if (BASE_KEPT) artImg[1] = c; else c.width = c.height = 1; if (then) then(); };      // (kept for the tools only, 8 MB)
+      try { im.fetchPriority = hi ? 'high' : 'low'; } catch (_) {} im.decoding = 'async';
       im.onload = () => go(im); im.onerror = () => go(null); HOLD.src(im, new URL('./art/fh-art-pool.jpg', import.meta.url).href, 'gym.'); return; }
     const baked = !live && !TONE_Q && !!TONE[i];
     const im = new Image(); try { im.fetchPriority = hi ? 'high' : 'low'; } catch (_) {} im.decoding = 'async';
