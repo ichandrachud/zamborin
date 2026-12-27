@@ -7445,13 +7445,12 @@ function drawLow(w, sf) {
   say(s.forms[0], C.white); if (s.how) say(s.how, C.white);
   lowBottom = ly; if (abandonOn(w)) lowBottom = ly + 40 + UI.PILL.h / 2;
   if (abandonOn(w)) { const pw = UI.pillWidth(ctx, ABANDON), cx = LW - M - pw / 2, cy = ly + 40; ctx.fillStyle = 'rgba(19,31,54,0.92)'; UI.roundRectPath(ctx, cx - pw / 2, cy - UI.PILL.h / 2, pw, UI.PILL.h, UI.PILL.h / 2); ctx.fill(); pills.push(Object.assign({ id: 'abandon' }, UI.drawPill(ctx, ABANDON, cx, cy, { w: pw }))); }
-  // (PROPOSED 2026-12-27, not yet the owner's choice: ?title=1, the machine's name at the foot of the right side, where the old view's panel had it at
+  // (2026-12-27, the owner's yes: the machine's name at the foot of the right side, where the old view's panel had it at
   // its head: the same letters and colours, as large as that room's gap allows)
-  if (TITLE_LOW) { const ty = LH - 118, gap = room(ty, 1) + 4; let sz = 24; ctx.font = sz + 'px ' + PIXEL; while (sz > 10 && ctx.measureText('LACERTA').width > gap) { sz--; ctx.font = sz + 'px ' + PIXEL; }
-    rim('LACERTA', LW - M + 4, ty, sz + 'px ' + PIXEL, BOX.title, 'right'); titleUsed = { sz, gap: Math.round(gap) }; }
+  { const ty = LH - 118, gap = room(ty, 1) + 4; let sz = 24; ctx.font = sz + 'px ' + PIXEL; while (sz > 10 && ctx.measureText('LACERTA').width > gap) { sz--; ctx.font = sz + 'px ' + PIXEL; }
+    rim('LACERTA', LW - M + 4, ty, sz + 'px ' + PIXEL, BOX.title, 'right'); titleUsed = { sz, gap: Math.round(gap), clear: Math.round(ty - sz - lowBottom) }; }
   ctx.font = font; lowUsed = { rows: used, lines: lines.map(([t, yy]) => [t, Math.round(room(yy + 4, 1) - ctx.measureText(t).width)]), form: f };
 }
-const TITLE_LOW = /[?&]title=1(&|$)/.test(location.search);
 let titleUsed = null;
 let lowUsed = null, noteUsed = null, lowBottom = 0;
 function drawPanel(w) {
