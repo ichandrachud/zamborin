@@ -37,6 +37,8 @@ body.mode-desktop .splash { background-image: var(--lq-desktop); }
 body.mode-mobile  .splash { background-image: var(--lq-mobile); }
 body.mode-desktop .splash.art { background-image: var(--art-desktop), var(--lq-desktop); }
 body.mode-mobile  .splash.art { background-image: var(--art-mobile), var(--lq-mobile); }
+/* an iPad, upright: the tall picture is cut to 3 : 4 or 2 : 3, so the cut is placed to keep the whole lettering (14% to 19% down) and the pad */
+@media (min-width: 700px) and (orientation: portrait) { body.mode-mobile .splash { background-position: center 28%; } }
 /* a phone or tablet on its side is still "mobile" but wide: the tall picture would be cut to a strip, so it takes the wide one.
    A phone on its side is wider still (2.2 : 1 against the picture's 1.27 : 1): there the picture is cut from the bottom, so the
    lettering stays whole */
@@ -71,6 +73,7 @@ body.mode-desktop .splash-load { bottom: 14px; }
   touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }
 @media (hover: hover) { .splash-play:hover { background: var(--accent-hover); } }
+@media (min-width: 700px) and (orientation: portrait) { body.mode-mobile .splash-play { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); } }      /* (an iPad: on the pad, clear of the rocket) */
 .splash-play:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 4px; }
 /* (the owner's drawn box, 2026-12-25: smaller than the house CTA and higher on the runway; the phone's stays) */
 body.mode-desktop .splash-play { bottom: 53px; min-width: 155px; height: 44px; border-radius: 22px; }

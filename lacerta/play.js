@@ -6819,11 +6819,14 @@ const BAND = () => (MODE === 'mobile' ? 64 : 56);
 // the owner chose "Fix 1 and fix 2". It was two rows, 62 tall, until then. Do not "fix" it back to 64: the gap under
 // it (PHONE_GAP) is what shows the ways in and out of each room, and every px the bar takes back is taken from the table
 // on a short phone. 44 is ZAM_UI's touch target, the strip's own: any press on it goes to the drawer.
-const STRIP_H = 44, DRAWER_ROW = 64;
+const DRAWER_ROW = 64;
+// AN IPAD, UPRIGHT (2026-12-28, the owner: "Yes, build it", from ipad-layout-2026-12-28): the phone's table and touch, with a scoreboard
+// across the top (drawBoard) in place of the strip and its drawer. 700 and up: the smallest iPad is 744 wide, the widest phone 440
+const TAB_H = 164, TAB = () => MODE === 'mobile' && LW >= 700 && LH > LW, tabM = () => (LW > 900 ? 30 : 20), stripH = () => (TAB() ? TAB_H : 44);
 // (The desktop's band stays 56, the design system's: it is a row of ZAM_UI's 44 round buttons with 6 over and under, and
 // a button is never scaled per game. In fullscreen it has no band at all. Fix 1, the gap, applies there: DESK_GAP.)
 let safeTop = 0;
-const topBand = () => (MODE === 'mobile' ? safeTop + STRIP_H : BAND());
+const topBand = () => (MODE === 'mobile' ? safeTop + stripH() : BAND());
 // the backbox, beside the machine. 340 across until 2026-11-29, when the owner found it as big as the game: "the game
 // should have more real estate than the scoring side". At 248 the table's column is 438 across (it was 346).
 const PANEL_W = 248, PANEL_GAP = 14;
@@ -6928,8 +6931,24 @@ function phoneSpan() {
 // the desktop's: its own span (SPAN_GYM, SPAN_DESKTOP), or more when the room and DESK_GAP of wall over it would not fit
 // between the band and the view's foot, where its floor (in the gym, the apron) stands
 const floorOff = (room) => (room === 0 ? GYM_FOOT - SIM.ROOMS[0].y0 : 1030);
+// A PHONE'S GYM SHOWS ITS LAUNCH LANE, ALWAYS (2026-12-28, the owner: "the entire game/camera shifts" at the launch). The lane is outside
+// the 520 a phone shows at the foot, so the view leaned right while the ball waited and slid back as it left. Now the gym stands a little
+// smaller (8% on an iPhone, nothing where the lane fits, an iPad) and as much to the left, from the first frame to the climb: gymFit
+let gymK = null, laid = '';      // (laid: the screen render3d last laid out; nothing can be measured on it before that)
+function gymFit() {
+  if (MODE !== 'mobile' || !r3d || !(view.h > 0)) return { k: 1, cx: 300 };
+  const key = [LW, LH, view.y, phoneFoot()].join(); if (laid !== key) return { k: 1, cx: 300 }; if (gymK && gymK.key === key) return gymK;
+  const span = phoneSpan(), was = Object.assign({}, cam), Y = 2962, B = 595, probe = (k, cx) => { r3d.setView(Object.assign({}, was, { cy: gymCy(span * k), span: span * k, cx })); const a = r3d.project(cx, Y, 15)[0], b = r3d.project(B, Y, 15)[0]; return { px: (b - a) / (B - cx), b, a }; };
+  let k = 1, cx = 300, p = probe(1, 300);
+  if (p.b > LW - 8) { const L = 300 - p.a / p.px; for (let i = 0; i < 6; i++) { p = probe(k, cx); const R = B + 8 / p.px, seen = LW / p.px; k *= (R - L) / seen; cx = (R + L) / 2; } }
+  r3d.setView(was); gymK = { key, k, cx }; return gymK;
+}
+// (its foot stays where it was; what the smaller table leaves is at the top, more of the pool)
+const gymCy = (span) => SIM.ROOMS[0].y0 - PHONE_GAP + phoneSpan() - span / 2;
+// where across the view stands: the gym's own, eased to the middle by the time the pool is up
+const cxAt = (cy) => { const g = gymFit(); if (g.cx === 300) return 300; const u = Math.max(0, Math.min(1, (gymCy(phoneSpan() * g.k) - cy) / 700)); return g.cx + (300 - g.cx) * u * u * (3 - 2 * u); };
 function spanFor(room) {
-  if (MODE === 'mobile') return phoneSpan();
+  if (MODE === 'mobile') return phoneSpan() * (room === 0 ? gymFit().k : 1);
   return Math.max(room === 0 ? SPAN_GYM : SPAN_DESKTOP, floorOff(room) + DESK_GAP + (LOW && LOW.hold && room === 0 ? 40 : 0)) * CAM_K;
 }
 function layout() {
@@ -6947,11 +6966,13 @@ function layout() {
   // player can see, clear of the home bar; on a tall phone that is the apron under the flippers)
   const kPh = vh / spanFor(0);
   plungerBtn = MODE === 'mobile' ? { cx: LW / 2 + (478 - 300) * kPh, cy: phoneFoot() - 12 - UI.PILL.iconW / 2, r: UI.PILL.iconW / 2 } : null;
+  if (TAB()) { plungerBtn.cy = phoneFoot() - (LW > 900 ? 64 : 54); if (drawer.u || drawer.drag) { drawer.u = drawer.to = 0; drawer.drag = null; } }
   if (LOW) panel = { x: LW, y: 0, w: 0, h: LH, top: 0 };
   cam.span = spanFor(world ? world.room : 0);
   if (r3d) {
     backdropOf = ''; stepBackdrop();
     r3d.layout(LW, LH, view, DPR);
+    laid = [LW, LH, view.y, phoneFoot()].join(); gymK = null; cam.span = spanFor(world ? world.room : 0); cam.cx = cxAt(cam.cy);
     r3d.setView(cam);
   }
 }
@@ -7227,7 +7248,7 @@ function drawAwards(w) {
   if (intro && intro.wait && !card) { drawNote({ text: MODE === 'mobile' ? 'Tap to start' : 'Press any key to start', kind: 'big' }); return; }
   if (drawMenu(w)) return;
   // (a computer's pop-ups carry the news only: the instruction stands above them, deskStory)
-  const desk = MODE !== 'mobile'; let nt = w.notes[w.notes.length - 1];
+  const desk = MODE !== 'mobile' || TAB(); let nt = w.notes[w.notes.length - 1];
   if (desk) { nt = null; for (const q of w.notes) if (q.desk) nt = { text: q.desk, kind: q.kind, t: q.t }; }
   // (today's goal, while a game's first ball waits)
   if (today.goal && !today.done && !today.begun && (w.phase === 'ready' || w.phase === 'held') && !(nt && w.t - nt.t < 2.2)) nt = { text: 'Today: ' + today.goal.short, kind: 'big', t: w.t };
@@ -7245,7 +7266,7 @@ function drawHud() {
   const w = world;
   pills = [];
   if (MODE === 'mobile') {
-    drawDrawer(w);
+    if (TAB()) drawBoard(w); else drawDrawer(w);
     // on a phone: at the table's right margin under the notes' row (drawNote: 34 tall, centred 24 under the view's top, as
     // wide as its words), on the notes' own ground (it stands on the machine's art), away from the flippers' thumbs; not
     // while the drawer is pulled (the game is paused there)
@@ -7282,16 +7303,19 @@ function drawHud() {
   }
   ctx.textAlign = 'left'; ctx.textBaseline = 'top';
   // (not while the first visit waits for its first press: 'Tap to start' is then the one thing to do)
-  if (plungerBtn && w.phase === 'ready' && !card && !(intro && intro.wait) && drawer.u === 0) {
+  if (plungerBtn && w.phase === 'ready' && !card && !intro && drawer.u === 0) {
     // (the camera is tilted since 2026-11-29, so the outlane's foot is found through it: the button stays on it)
-    if (r3d) plungerBtn.cx = Math.max(UI.PILL.iconW / 2 + 8, Math.min(LW - UI.PILL.iconW / 2 - 8, W2S(478, 2990, 0)[0]));
+    // (an iPad: off the art, in the margin at the plunger's right, under the right thumb, on the notes' ground)
+    if (TAB()) plungerBtn.cx = Math.min(LW - 38, Math.max(r3d ? W2S(622, SIM.ROOMS[0].y0 + 985, 0)[0] + 40 : 0, LW - 22 - (LW > 900 ? 30 : 16)));
+    else if (r3d) plungerBtn.cx = Math.max(UI.PILL.iconW / 2 + 8, Math.min(LW - UI.PILL.iconW / 2 - 8, W2S(478, 2990, 0)[0]));
     const { cx, cy: py } = plungerBtn;
+    if (TAB()) { ctx.fillStyle = 'rgba(19,31,54,0.92)'; ctx.beginPath(); ctx.arc(cx, py, UI.PILL.iconW / 2, 0, Math.PI * 2); ctx.fill(); }
     UI.drawRound(ctx, cx, py);
     ctx.fillStyle = C.ink92; const pl = w.pull;
     ctx.fillRect(cx - 2, py - 11 + pl * 8, 4, 16 - pl * 8); ctx.fillRect(cx - 8, py + 6, 16, 4);
     // its words above it, on the notes' own ground: it stands on the machine's art now, not on a band
     ctx.font = '600 16px Inter, sans-serif'; const tw = ctx.measureText('Hold to pull').width + 24, ty = py - 22 - 10 - 15;
-    const tx = Math.min(LW - SIDE_PAD() - tw / 2, cx);
+    const tx = Math.min(LW - (TAB() ? (LW > 900 ? 24 : 12) : SIDE_PAD()) - tw / 2, cx);
     ctx.fillStyle = 'rgba(19,31,54,0.92)'; UI.roundRectPath(ctx, tx - tw / 2, ty - 15, tw, 30, 15); ctx.fill();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = C.ink92;
     ctx.fillText('Hold to pull', tx, ty + 1); ctx.textAlign = 'left'; ctx.textBaseline = 'top';
@@ -7302,7 +7326,7 @@ function drawHud() {
 // waiting ball or a ride asks of the buttons: it goes with the instruction, never instead of it)
 function deskStory(w) {
   const s = storyForms(w, true);
-  s.how = w.phase === 'ready' || w.phase === 'held' ? storyForms(w).forms[0] : w.phase === 'spin' && SIM.beatText(w) !== SIM.beatText(w, true) ? SIM.beatText(w) : !flipped && w.phase === 'play' ? 'Z flips left, / flips right' : '';
+  s.how = w.phase === 'ready' || w.phase === 'held' ? storyForms(w).forms[0] : w.phase === 'spin' && SIM.beatText(w) !== SIM.beatText(w, true) ? SIM.beatText(w) : !flipped && w.phase === 'play' ? (MODE === 'mobile' ? 'Tap left or right to flip' : 'Z flips left, / flips right') : '';
   return s;
 }
 // (a new instruction blinks white twice as it comes up, so the change is seen; not with reduced motion)
@@ -7417,6 +7441,7 @@ const BACKDROP = ['side-gym', 'side-tank', 'side-hall', 'side-pad', 'side-tanks'
 let backdropOf = '';
 function backdropCss(room) {
   const wash = 'radial-gradient(110% ' + (110 * LW / LH).toFixed(3) + '% at 32% 0%, ' + C.bgTop + ' 0%, ' + C.bgMid + ' 60%, ' + C.bgBot + ' 100%)';
+  if (TAB()) return 'url(./art/' + BACKDROP[room] + '.jpg?v=1) left bottom / auto 100% no-repeat, url(./art/' + PANEL_ART[room] + '.jpg?v=1) right bottom / auto 100% no-repeat, ' + wash;      // (both sides show on an iPad; the two pictures meet behind the table)
   if (LOW) return 'url(./art/' + BACKDROP[room] + '.jpg?v=1) left bottom / ' + (LW > 900 ? '38% auto' : 'auto 100%') + ' no-repeat, url(./art/' + PANEL_ART[room] + '.jpg?v=1) right bottom / ' + (LW > 900 ? '38% auto' : 'auto 100%') + ' no-repeat, ' + wash;
   return 'url(./art/' + BACKDROP[room] + '.jpg?v=1) left center / auto 100% no-repeat, ' + wash;
 }
@@ -7588,8 +7613,8 @@ function drawPanel(w) {
 // rest it is drawn DRAWER_ROW higher than that, so only the strip under the controls shows; pulled, it comes down by up
 // to the controls' height. drawer.u is how far, 0 to 1; the game holds while it is more than 0 (halted()).
 const drawer = { u: 0, to: 0, drag: null };
-const drawerBottom = () => safeTop + STRIP_H + DRAWER_ROW * drawer.u;
-function drawerTo(to) { drawer.to = to; if (REDUCED_MOTION) drawer.u = to; if (to > 0) releaseAll(); }
+const drawerBottom = () => safeTop + stripH() + DRAWER_ROW * drawer.u;
+function drawerTo(to) { if (TAB()) to = drawer.u = 0; drawer.to = to; if (REDUCED_MOTION) drawer.u = to; if (to > 0) releaseAll(); }
 function stepDrawer(dt) {
   if (drawer.drag || drawer.u === drawer.to) return;
   drawer.u += (drawer.to - drawer.u) * (1 - Math.exp(-dt * 18));
@@ -7597,6 +7622,51 @@ function stepDrawer(dt) {
 }
 const halted = () => !!card || drawer.u > 0 || !!drawer.drag;
 let phoneUsed = null, bandUsed = null;
+// THE IPAD'S SCOREBOARD. Four displays (the computer's own: its fill, rim, inks and type), the controls at the right end, always there; under
+// them the instruction, then its count and what a waiting ball asks, with the room's four missions as lamps at the right (green passed,
+// yellow running), named where the names fit; the oxygen's gauge along its foot. Nothing is cut: each line steps down through its shorter forms
+let boardUsed = null;
+function drawBoard(w) {
+  const M = tabM(), big = LW > 900, top = safeTop, H = top + TAB_H, O = o2Read(w), avail = LW - M * 2;
+  let g = ctx.createLinearGradient(0, H, 0, H + 22); g.addColorStop(0, C.scrim + '0.55)'); g.addColorStop(1, C.scrim + '0)'); ctx.fillStyle = g; ctx.fillRect(0, H, LW, 22);
+  g = ctx.createRadialGradient(LW * 0.32, 0, 0, LW * 0.32, 0, LW * 1.1); g.addColorStop(0, C.bgTop); g.addColorStop(0.6, C.bgMid); g.addColorStop(1, C.bgBot); ctx.fillStyle = g; ctx.fillRect(0, 0, LW, H);
+  bar(M, H - 12, avail, 4, O.frac, O.col);
+  const wide = big ? [220, 130, 130, 76] : [172, 104, 92, 56], gap = big ? 14 : 10, y = top + 34, bh = 42; let x = M, over = 0;
+  const rows = [['Points', String(Math.round(w.g.points)).padStart(6, '0'), BOX.ink], ['Height', hM(w).toFixed(1).padStart(4, '0'), BOX.ink],
+    ['Oxygen', String(Math.ceil(O.o2)).padStart(3, '0'), O.low ? BOX.low : BOX.ink], ['Balls', String(Math.max(0, w.g.balls)), w.g.balls <= 1 && w.phase !== 'won' ? BOX.low : BOX.ink]];
+  rows.forEach(([t, v, col], i) => {
+    const bw = wide[i]; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.font = '700 16px Inter, sans-serif'; ctx.fillStyle = C.white; ctx.fillText(t, x + 1, top + 25);
+    ctx.fillStyle = BOX.fill; UI.roundRectPath(ctx, x, y, bw, bh, 7); ctx.fill(); ctx.strokeStyle = BOX.rim; ctx.lineWidth = 1.5; UI.roundRectPath(ctx, x + 0.75, y + 0.75, bw - 1.5, bh - 1.5, 6.5); ctx.stroke();
+    let sz = big ? 22 : 18; ctx.font = sz + 'px ' + PIXEL; while (sz > 12 && ctx.measureText(v).width > bw - 16) { sz--; ctx.font = sz + 'px ' + PIXEL; }
+    over = Math.max(over, ctx.measureText(v).width - (bw - 12)); ctx.fillStyle = col; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(v, x + bw / 2 + 1, y + bh / 2 + 1); x += bw + gap;
+  });
+  const D = UI.PILL.iconW, cy = y + bh / 2; let cx = LW - M - D / 2;
+  for (const id of (hasMap() ? ['map'] : []).concat(['restart', 'rules', 'sound']).reverse()) { const b = UI.drawRound(ctx, cx, cy); UI.drawIcon(ctx, id, cx, cy, { on: id === 'sound' ? soundOn : card === 'map' }); pills.push(Object.assign({ id }, b)); cx -= D + (big ? 12 : 8); }
+  const btn = cx + D / 2 + (big ? 12 : 8) - (x - gap);
+  // the instruction: in the displays' type, a size down at a time, then in the house's own, narrower
+  const s = deskStory(w), beat = String(s.beat), ink = taskInk(w, s.beat); let line = beat.toUpperCase(), whole = true, fz = big ? 18 : 16;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  for (; fz >= 12; fz--) { ctx.font = fz + 'px ' + PIXEL; if (ctx.measureText(line).width <= avail) break; }
+  if (fz < 12) { line = beat; fz = 0; ctx.font = '700 18px Inter, sans-serif'; if (ctx.measureText(line).width > avail) { line = fitText(line, avail); whole = false; } }
+  ctx.fillStyle = ink; ctx.fillText(line, M, top + 104); const storyEnd = M + ctx.measureText(line).width;
+  // the missions' lamps, and what is left of the row for the count
+  const Ms = SIM.MISSIONS[w.room], G = w.g.M && w.g.M[w.room], R = 6, ly = top + 133, F16 = '600 16px Inter, sans-serif'; ctx.font = F16;
+  const L = Ms && G && G.passed ? [].concat(Ms).map((m, k) => ({ n: m.name, done: G.passed[k] >= 0, on: G.run === k })) : [];
+  const named = L.reduce((q, m) => q + R * 2 + 7 + ctx.measureText(m.n).width + 20, L.length ? -20 : 0), plain = L.length ? L.length * (R * 2 + 10) - 10 : 0;
+  const forms = L.length && /^Missions passed/.test(s.forms[0]) ? [] : s.forms, say = [];
+  if (s.how) for (const f of forms) say.push(f + '   \u00b7   ' + s.how);
+  if (s.how) say.push(s.how); else for (const f of forms) say.push(f);
+  const fit = (room) => say.find((t) => ctx.measureText(t).width <= room), first = say[0] || '', names = L.length && ctx.measureText(first).width + 28 + named <= avail;
+  let how = names ? first : fit(avail - plain - (plain ? 28 : 0)); if (how == null) { how = say.length ? fitText(say[say.length - 1], avail - plain - 28) : ''; if (say.length) whole = false; }
+  ctx.fillStyle = C.white; ctx.textAlign = 'left'; ctx.fillText(how, M, ly); const howEnd = M + ctx.measureText(how).width;
+  let right = LW - M;
+  for (const m of L.reverse()) {
+    if (names) { ctx.textAlign = 'right'; ctx.fillStyle = m.on ? C.white : C.ink72; ctx.fillText(m.n, right, ly); right -= ctx.measureText(m.n).width + 7; }
+    ctx.fillStyle = m.done ? C.green : m.on ? BOX.ink : 'rgba(255,255,255,0.40)'; ctx.beginPath(); ctx.arc(right - R, ly - 1, R, 0, Math.PI * 2); ctx.fill(); right -= R * 2 + (names ? 20 : 10);
+  }
+  ctx.textAlign = 'left';
+  boardUsed = { beat, line, how, whole, fz, names: !!names, over: Math.round(Math.max(over, storyEnd - (LW - M))), gap: L.length ? Math.round(right + (names ? 20 : 10) - howEnd) : 99, btn: Math.round(btn), low: O.low, lamps: L.length };
+}
 function drawDrawer(w) {
   const off = safeTop - DRAWER_ROW * (1 - drawer.u), bottom = drawerBottom(), right = LW - SIDE_PAD(), left = SIDE_PAD();
   ctx.fillStyle = 'rgba(14,23,38,0.86)'; ctx.fillRect(0, 0, LW, bottom);
@@ -7871,7 +7941,7 @@ function drawMap() {
   cells.forEach((cl, i) => {
     const open = roomOpen(i), here = i === roomHere(world), im = MAP_ART[i], st = SIM.STAGES.findIndex((S) => S.rooms[S.rooms.length - 1] === i), earned = st >= 0 && ranks.indexOf(SIM.STAGES[st].key) >= 0;
     // the painting's place: a phone's at the left of the row, a computer's over the words
-    const iw = phone ? Math.min(cl.w * 0.34, cl.h * 1.35) : cl.w, ih = phone ? cl.h : cl.h - TEXT_H, rad = phone ? 16 : 22;
+    const pad = TAB(), iw = pad ? Math.min(cl.w * 0.4, cl.h * 1.9) : phone ? Math.min(cl.w * 0.34, cl.h * 1.35) : cl.w, ih = phone ? cl.h : cl.h - TEXT_H, rad = phone ? 16 : 22;
     ctx.save(); UI.roundRectPath(ctx, cl.x, cl.y, cl.w, cl.h, rad); ctx.clip();
     ctx.fillStyle = C.card; ctx.fillRect(cl.x, cl.y, cl.w, cl.h);
     if (im && im.complete && im.naturalWidth && ih > 0) {
@@ -7881,19 +7951,22 @@ function drawMap() {
     }
     ctx.restore();
     ctx.strokeStyle = C.cardLine; ctx.lineWidth = 1; UI.roundRectPath(ctx, cl.x + 0.5, cl.y + 0.5, cl.w - 1, cl.h - 1, rad); ctx.stroke();
-    const tx = phone ? cl.x + iw + PAD : cl.x + PAD, mid = phone ? cl.y + cl.h / 2 : cl.y + ih + TEXT_H / 2, tight = phone && cl.w < LW * 0.6, badge = earned && !tight ? 26 : 0, room = cl.x + cl.w - PAD - tx - badge;
+    const tx = phone ? cl.x + iw + (pad ? 28 : PAD) : cl.x + PAD, mid = pad && SIM.MISSIONS[i] && [].concat(SIM.MISSIONS[i]).some((m) => m && m.name) ? cl.y + cl.h / 2 - 28 : phone ? cl.y + cl.h / 2 : cl.y + ih + TEXT_H / 2, tight = phone && cl.w < LW * 0.6, badge = earned && !tight ? 26 : 0, room = cl.x + cl.w - PAD - tx - badge;
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-    ctx.font = '800 ' + (phone ? 18 : 16) + 'px Inter, sans-serif'; ctx.fillStyle = open ? C.white : C.ink72;
+    ctx.font = '800 ' + (pad ? 24 : phone ? 18 : 16) + 'px Inter, sans-serif'; ctx.fillStyle = open ? C.white : C.ink72;
     const name = MAP_NAMES[i].find((f) => ctx.measureText(f).width <= room) || MAP_NAMES[i][MAP_NAMES[i].length - 1], nameW = ctx.measureText(name).width;
     ctx.fillText(name, tx, mid - 3);
     if (earned) mapBadge(tight ? cl.x + iw - 14 : cl.x + cl.w - PAD - 9, tight ? cl.y + 14 : mid, 9);      // (a narrow cell's on its painting)
     const state = here ? 'PLAYING NOW' : open ? 'PLAY' : 'LOCKED';
-    ctx.font = '700 13px Inter, sans-serif'; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.2px';
-    ctx.fillStyle = here ? C.green : C.ink72; ctx.fillText(state, tx, mid + 18); const stateW = ctx.measureText(state).width;
+    ctx.font = '700 ' + (pad ? 16 : 13) + 'px Inter, sans-serif'; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.2px';
+    ctx.fillStyle = here ? C.green : C.ink72; ctx.fillText(state, tx, mid + (pad ? 22 : 18)); const stateW = ctx.measureText(state).width;
     if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+    let listW = 0;      // (an iPad's rows have the room: the four missions of each, two by two, with the scoreboard's lamps)
+    if (pad) { const Ms = [].concat(SIM.MISSIONS[i] || []).slice(0, 4), G = world.g.M && world.g.M[i], cw = Math.min(200, room / 2); ctx.font = '600 16px Inter, sans-serif'; ctx.textBaseline = 'middle';
+      Ms.forEach((m, k) => { if (!m || !m.name) return; const x = tx + (k % 2) * cw, y = mid + 53 + (k >> 1) * 26, done = !!(G && G.passed && G.passed[k] >= 0); ctx.fillStyle = done ? C.green : 'rgba(255,255,255,0.40)'; ctx.beginPath(); ctx.arc(x + 6, y - 1, 6, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = open ? C.white : C.ink72; ctx.fillText(m.name, x + 20, y); listW = Math.max(listW, 20 + ctx.measureText(m.name).width - cw + 8); }); }
     ctx.textBaseline = 'top';
     if (open) mapCells.push(Object.assign({ id: 'room' + i }, cl));
-    used.push({ fits: nameW <= room && stateW <= room && cl.h >= 44 && cl.y >= 0 && cl.y + cl.h <= LH && cl.x >= 0 && cl.x + cl.w <= LW, name, state, imageH: Math.round(ih), cellH: Math.round(cl.h) });
+    used.push({ fits: listW <= 0 && nameW <= room && stateW <= room && cl.h >= 44 && cl.y >= 0 && cl.y + cl.h <= LH && cl.x >= 0 && cl.x + cl.w <= LW, name, state, imageH: Math.round(ih), cellH: Math.round(cl.h) });
   });
   mapUsed = used;
 }
@@ -7952,8 +8025,10 @@ function drawApron(flat) {
 function render() {
   stepBackdrop();
   if (r3d) {
-    try { r3d.render(world, cam); } catch (e) { drop3D(e); return render(); }
+    const up = climbU();      // (the look-up above the pool: the picture over the real table, which waits behind it, and is not drawn once covered)
+    try { if (up > 0) { const live = Object.assign({}, cam, { cy: Math.max(cam.cy, CLIMB.to) }); if (up < 1) r3d.render(world, live); else { r3d.setView(live); r3d.renderer.setRenderTarget(null); r3d.renderer.clear(); } } else r3d.render(world, cam); } catch (e) { drop3D(e); return render(); }
     ctx.clearRect(0, 0, LW, LH);
+    if (up > 0) drawClimb(up); else if (CLIMB.tiles && !CLIMB.ok) warmClimb();
     drawApron();
     const k = coverAlpha(); if (k > 0) { ctx.save(); ctx.globalAlpha = k; drawWash(); ctx.restore(); }
   } else { drawWash(); if (!await3D) { drawFlat(); drawApron(true); } }
@@ -8026,7 +8101,8 @@ canvas.addEventListener('pointerdown', (e) => {
   const [x, y] = toLogical(e);
   // PHONE: the drawer takes a press on it (a drag pulls it, a tap opens or shuts it, its buttons work once it is down),
   // and while it is open a press on the machine only shuts it. Neither spends the first press.
-  if (MODE === 'mobile' && !card) {
+  if (TAB() && !card) { if (y <= drawerBottom()) { for (const q of pills) if (inBox(q, x, y)) pillDown = q.id; return; } }      // (the scoreboard's buttons; a press beside them flips nothing)
+  else if (MODE === 'mobile' && !card) {
     if (y <= drawerBottom()) {
       if (drawer.u >= 0.98) for (const p of pills) if (inBox(p, x, y)) { pillDown = p.id; return; }
       drawer.drag = { id: e.pointerId, y0: y, u0: drawer.u, moved: false, lastY: y, lastT: e.timeStamp, v: 0 };
@@ -8055,7 +8131,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (loading3D()) return;      // (the table not up yet: the buttons work, the machine waits; see loading3D)
   if (skipped && world.phase === 'held') return;
   try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
-  const onPlungerBtn = plungerBtn && Math.hypot(x - plungerBtn.cx, y - plungerBtn.cy) < 30;
+  const onPlungerBtn = plungerBtn && Math.hypot(x - plungerBtn.cx, y - plungerBtn.cy) < (TAB() ? 44 : 30);
   // (2026-12-23: beside the round button the right half pulls the plunger AND lifts the right flippers: no press does nothing)
   if (world.phase === 'ready' && (onPlungerBtn || x >= LW / 2)) { heldP.add(e.pointerId); if (!onPlungerBtn && K.FLIP_ALL) heldR.add(e.pointerId); }
   else (x < LW / 2 ? heldL : heldR).add(e.pointerId);
@@ -8170,13 +8246,53 @@ camClamp.top = (span) => { let tp = lim().top; if (world) { const rs = SIM.STAGE
 // A phone's rests with PHONE_GAP of wall between the score bar and the room's top edge, its floor over the screen's
 // visible foot, and any spare under the floor.
 function restCy(room, span) {
-  if (MODE === 'mobile') return SIM.ROOMS[room].y0 - PHONE_GAP + span / 2;
+  if (MODE === 'mobile') return room === 0 ? gymCy(span) : SIM.ROOMS[room].y0 - PHONE_GAP + span / 2;
   return (room === 0 ? GYM_FOOT : SIM.ROOMS[room].y0 + (LOW ? 985 : 1030)) - span / 2;
 }
 // The look-up at the start of a run: the camera rises from the gym to the
 // roof hatch, where the sky shows, holds, and comes back down. Smooth all the
 // way (no cut); any press skips it, easing back down in 0.7 s.
 const INTRO = { hold0: 0.5, up: 2.6, hold1: 0.9, down: 1.9 };
+// ALL SEVEN ROOMS IN THE LOOK-UP (2026-12-28, the owner: "only 3 are showing now instead of all 7 ... it could just be a clip"). The upper
+// four rooms' pictures load after the game starts, so the look-up stopped at the hall's roof. Above the pool it now climbs a picture of the
+// climb (art/climb.webp, 0.8 MB, taken off the real rooms: tools/vpinball/look/climb-strip.mjs), laid out flat and drawn back in the 3D
+// camera's own perspective a slice at a time, so it lines up with the real table on any screen. The gym and the pool are the real ones. If
+// the picture is not here in time the look-up goes to the hall's roof, as before. Taken again when a room's look changes
+const INTRO_ALL = { hold0: 0.5, up: 4.2, hold1: 0.9, down: 2.8 };
+const CLIMB = { im: null, tiles: null, warm: 0, w: 0, ok: false, y0: -4360, y1: 1800, x0: -70, x1: 670, from: 1150, to: 750, seen: null };
+const introT = () => (intro && intro.full ? INTRO_ALL : INTRO);
+function loadClimb() {
+  if (CLIMB.im || !intro || !world || world.g.stage !== 0 || REDUCED_MOTION || FLAT || SIM.ROOMS.length < 7) return;
+  const im = CLIMB.im = new Image(); im.decoding = 'async'; 
+  // (cut in pieces of 900 px, 600 of the table, and each drawn once unseen, one a frame: whole, its first drawing held the pan 170 ms)
+  im.onload = async () => {
+    try {
+      const h = im.naturalHeight, w = im.naturalWidth, T = [];
+      for (let y = 0; y < h; y += 900) { const q = Math.min(900, h - y), c = document.createElement('canvas'); c.width = w; c.height = q; T.push(typeof createImageBitmap === 'function' ? await createImageBitmap(im, 0, y, w, q) : (c.getContext('2d').drawImage(im, 0, y, w, q, 0, 0, w, q), c)); }
+      if (CLIMB.im !== im) return; CLIMB.w = w; CLIMB.tiles = T; CLIMB.warm = 0;
+    } catch (e) { CLIMB.tiles = null; }      // (no picture: the look-up goes to the hall's roof)
+  }; im.src = './art/climb.webp?v=1';
+}
+// one piece a frame, all but clear, under the cover or the resting gym
+function warmClimb() {
+  const T = CLIMB.tiles; if (!T || CLIMB.ok) return;
+  ctx.save(); ctx.globalAlpha = 0.004; ctx.drawImage(T[CLIMB.warm], 0, 0, LW, 60); ctx.restore();
+  if (++CLIMB.warm >= T.length) CLIMB.ok = true;
+}
+const dropClimb = () => { (CLIMB.tiles || []).forEach((t) => t.close && t.close()); CLIMB.im = CLIMB.tiles = null; CLIMB.ok = false; };
+const climbU = () => { if (!intro || !intro.full || !r3d) return 0; const u = Math.max(0, Math.min(1, (CLIMB.from - cam.cy) / (CLIMB.from - CLIMB.to))); return u * u * (3 - 2 * u); };
+function drawClimb(u) {
+  const live = r3d.view.cy, off = live - cam.cy, step = 10, z = 1.5; let n = 0;
+  ctx.save(); ctx.globalAlpha = u;
+  let y = CLIMB.y0 + Math.max(0, Math.floor((cam.cy - cam.span * 1.2 - CLIMB.y0) / step)) * step, a = r3d.project(CLIMB.x0, y + off, 0), b = r3d.project(CLIMB.x1, y + off, 0);
+  for (; y < CLIMB.y1; y += step) {
+    const a2 = r3d.project(CLIMB.x0, y + step + off, 0), b2 = r3d.project(CLIMB.x1, y + step + off, 0), t = Math.round(a[1] * DPR) / DPR, f = Math.round(a2[1] * DPR) / DPR;
+    if (t > LH) break;
+    if (f > 0 && f > t) { const sy = (y - CLIMB.y0) * z, k = Math.floor(sy / 900); ctx.drawImage(CLIMB.tiles[k], 0, sy - k * 900, CLIMB.w, step * z, a[0], t, b[0] - a[0], f - t); n++; }
+    a = a2; b = b2;
+  }
+  ctx.restore(); CLIMB.seen = { u, n, cy: cam.cy };
+}
 let intro = null;
 let finCam0 = null;      // (pass H: the view at the ball's entry, the finale's start)
 const smooth = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * u * (u * (u * 6 - 15) + 10); };
@@ -8203,7 +8319,7 @@ function coverSound() {
   const gate = root.COVER_GATE;
   if (gate && gate.waiting) {
     if (snd && soundOn && typeof fetch === 'function') fetch('./sounds/loading.mp3').catch(() => {});
-    root.addEventListener('cover-play', () => { pressedOnce = true; if (intro) intro.wait = false; if (sfx) sfx.ensureAudio(); loadMusic(); coverWake(); }, { once: true });
+    root.addEventListener('cover-play', () => { loadClimb(); pressedOnce = true; if (intro) intro.wait = false; if (sfx) sfx.ensureAudio(); loadMusic(); coverWake(); }, { once: true });
     return;
   }
   coverWake();
@@ -8236,7 +8352,9 @@ function firstPress() {
   return true;
 }
 function introCy(span) {
-  const I = INTRO, low = camClamp(restCy(SIM.STAGES[world.g.stage].rooms[0], span), span), high = camClamp(-1e9, span, lim().intro), t = intro.t;
+  if (intro.full == null && intro.t > 0) intro.full = CLIMB.ok && world.g.stage === 0;
+  const I = introT(), low = camClamp(restCy(SIM.STAGES[world.g.stage].rooms[0], span), span), t = intro.t;
+  const high = intro.full ? LIMITS[1].intro + span / 2 : camClamp(-1e9, span, lim().intro);
   if (intro.skipAt >= 0) { const u = (t - intro.skipAt) / 0.7; if (u >= 1) return null; return intro.skipFrom + (low - intro.skipFrom) * smooth(u); }
   if (t < I.hold0) return low;
   if (t < I.hold0 + I.up) return low + (high - low) * smooth((t - I.hold0) / I.up);
@@ -8245,15 +8363,18 @@ function introCy(span) {
   return high + (low - high) * smooth(u);
 }
 let lastPhase = '', lastStage = -1;
+// (the launch lane and the running track round the same corner: rides that start and end in the gym, all of them in view. The camera
+// went after the ball up them, a third of the screen, and came back down)
+const STAYS = new Set(SIM.RAILS.map((q, i) => (q.name === 'tube' || q.name === 'track' ? i : -1)).filter((i) => i >= 0));
 function stepCamera(dt) {
   const w = world, span0 = spanFor(intro ? SIM.STAGES[w.g.stage].rooms[0] : w.room);
-  let span = span0, target = cam.cy, cx = 300;
+  let span = span0, target = cam.cy;
   if (intro) {
     if (!intro.wait && !halted() && !covered) intro.t += dt;
-    if (intro.cover && intro.t > INTRO.hold0 + INTRO.up + INTRO.hold1) { intro.cover = false; if (snd) snd.theme(false, null, INTRO.down); }
+    if (intro.cover && intro.t > introT().hold0 + introT().up + introT().hold1) { intro.cover = false; if (snd) snd.theme(false, null, introT().down); }
     const cy = w.phase === 'ready' || w.phase === 'play' || w.phase === 'held' ? introCy(span0) : null;
-    if (cy != null) { cam.cy = cy; cam.span = span0; cam.cx = cx; camReady = true; lastPhase = w.phase; lastStage = w.g.stage; if (r3d) r3d.setView(cam); return; }
-    intro = null;
+    if (cy != null) { cam.cy = cy; cam.span = span0; cam.cx = cxAt(cy); camReady = true; lastPhase = w.phase; lastStage = w.g.stage; if (r3d) r3d.setView(cam); return; }
+    intro = null; dropClimb();
   }
   // (build 3) THE ENDING: the view holds on the station while the sun rises, falls slowly down the whole climb to the gym, and
   // comes back up
@@ -8264,7 +8385,7 @@ function stepCamera(dt) {
     if (finCam0 == null) finCam0 = cam.cy;
     let cy; if (F < 0.9) cy = finCam0 + (hi - finCam0) * smooth(Math.max(0, F) / 0.9); else if (F < FN.down) cy = hi;
     else { const E = F - FN.down, u = E / 5; cy = u < 1 ? hi + (bot - hi) * smooth(u) : E < 6 ? bot : bot + (hi - bot) * smooth(Math.min(1, (E - 6) / 4.5)); }
-    cam.cy = cy; cam.span = span0; cam.cx = 300; camReady = true; if (r3d) r3d.setView(cam); return; }
+    cam.cy = cy; cam.span = span0; cam.cx = cxAt(cy); camReady = true; if (r3d) r3d.setView(cam); return; }
   finCam0 = null;
   const cfBeat = w.g.stage === 0;      // the centrifuge's story beat is the training centre's ending
   // (2026-12-10: during the lit ride the view may rise CF_VIEW_UP over the stage's top, so the roof hatch, the let-go's
@@ -8282,8 +8403,8 @@ function stepCamera(dt) {
     span = span0 * 0.86; target = Math.min(SIM.CF.hy, w.y);
   } else if (MODE === 'mobile') {
     target = restCy(w.room, span);
-    if (w.rail >= 0) target = w.y;                    // riding a ramp between rooms: go with it
-  } else if (w.rail >= 0) {
+    if (w.rail >= 0 && !STAYS.has(w.rail)) target = w.y;                    // riding a ramp between rooms: go with it
+  } else if (w.rail >= 0 && !STAYS.has(w.rail)) {
     target = w.y;                                       // riding a ramp between rooms: go with it
   } else {
     // Desktop frames the ball's room with its floor at the foot of the view
@@ -8303,24 +8424,11 @@ function stepCamera(dt) {
     cam.cy += (target - cam.cy) * k; cam.span += (span - cam.span) * (1 - Math.exp(-dt * 2.5));
     // the ball never leaves the view
     const m = cam.span * 0.42;
-    if (w.phase === 'play' && w.y < cam.cy - m) cam.cy = w.y + m; else if (w.phase === 'play' && w.y > cam.cy + m) cam.cy = w.y - m;
+    if (w.phase === 'play' && w.y < cam.cy - m) cam.cy = w.y + m; else if (w.phase === 'play' && w.y > cam.cy + m) cam.cy = Math.min(w.y - m, Math.max(cam.cy, target));      // (never past the room's own rest: the ball leaving the plunger nudged a computer's view)
     cam.cy = camClamp(cam.cy, cam.span, upX ? camClamp.top(cam.span) - upX : null);
   }
-  // the ball waiting in the gym's plunger lane, on a phone: the view leans right just enough to show it (leanCx, read
-  // off the camera as it now stands)
-  if (MODE === 'mobile' && w.phase === 'ready' && w.room === 0 && r3d) { r3d.setView(cam); cx = leanCx(w); }
-  cam.cx = cut ? cx : cam.cx + (cx - cam.cx) * (1 - Math.exp(-dt * 4));
+  cam.cx = cxAt(cam.cy);
   if (r3d) r3d.setView(cam);
-}
-// THE WAITING BALL (2026-12-07). The tilted table is widest at its foot, and on a phone the plunger lane's foot, where a new
-// ball waits, stood off the screen's right edge at every phone size (measured: at least half the ball off, its centre up to
-// 25 px past the edge). While the ball waits there the view leans right, no further than it takes to show the ball whole
-// 8 in from the edge, and eases back to the middle once it is launched. (A projection moves straight across with the camera, so the lean is read off the
-// current camera: px per world unit at the ball's depth.)
-function leanCx(w) {
-  const x = w.x + 15, s0 = W2S(cam.cx, w.y, 15)[0], s1 = W2S(x, w.y, 15)[0], k = (s1 - s0) / (x - cam.cx);
-  if (!(k > 0)) return 300;
-  return Math.max(300, Math.min(360, x - (LW - 8 - s0) / k));
 }
 
 // ---------- LOOP ----------
@@ -8364,10 +8472,11 @@ function panelFit() {
     // the drawer's one row: the story line stops 12 short of the figures, the next shot is on it whole (at rest; pulled,
     // the row is the score and the four figures come first), the strip is ZAM_UI's touch target (44) and ends above the
     // play rect's top, and the oxygen's gauge runs the row's width
+    if (TAB()) { const b = boardUsed || {}; return Object.assign({ mode: MODE, tablet: true, stripH: stripH() }, b, { fits: !!b.whole && b.over <= 0 && b.gap >= 12 && b.btn >= 12 && stripH() <= view.y }); }
     const u = phoneUsed || {};
     const overlap = Math.max(0, u.storyEnd + ((u.figs || []).length ? 12 : 0) - u.figL);
     const kept = (u.figs || []).some((id) => id === 'balls' || id === 'ball');      // (the balls left, always: 2026-12-27)
-    return { fits: overlap === 0 && kept && (!!u.whole || (!!u.pulled && (u.figs || []).length === 4)) && STRIP_H >= 44 && STRIP_H <= view.y && u.gaugeW >= 96, mode: MODE, overlapPx: Math.round(overlap), storyEnd: Math.round(u.storyEnd), figL: Math.round(u.figL), figs: u.figs, whole: u.whole, pulled: u.pulled, line: u.line, beat: u.beat, gaugeW: Math.round(u.gaugeW), stripH: STRIP_H, drawerBottom: u.bottom, row: u.row, boxes: u.boxes, low: u.low };
+    return { fits: overlap === 0 && kept && (!!u.whole || (!!u.pulled && (u.figs || []).length === 4)) && stripH() >= 44 && stripH() <= view.y && u.gaugeW >= 96, mode: MODE, overlapPx: Math.round(overlap), storyEnd: Math.round(u.storyEnd), figL: Math.round(u.figL), figs: u.figs, whole: u.whole, pulled: u.pulled, line: u.line, beat: u.beat, gaugeW: Math.round(u.gaugeW), stripH: stripH(), drawerBottom: u.bottom, row: u.row, boxes: u.boxes, low: u.low };
   }
   // the backbox: the title at 24 or more, every figure at its design size, the message display at least 120 tall with
   // its lines inside it and inside its width, the panel the whole column right of the play rect, and the band clear of it
@@ -8503,7 +8612,7 @@ if (HARNESS) {
     stats: (reset) => r3d && r3d.stats(reset),
     get measure() { return r3d && r3d.measure; },
     noWords(on) { noWords = !!on; if (r3d) r3d.measure.noWords(on); },
-    get intro() { return intro && Object.assign({}, intro); }, startIntro, skipIntro, firstPress, INTRO,
+    get intro() { return intro && Object.assign({}, intro); }, startIntro, skipIntro, firstPress, INTRO, get climb() { return Object.assign({}, CLIMB, { im: !!CLIMB.im, tiles: !!CLIMB.tiles }); },
     get drawer() { return { u: drawer.u, to: drawer.to, dragging: !!drawer.drag, bottom: drawerBottom(), halted: halted() }; }, drawerTo,
     set card(v) { card = v; rulesScroll = 0; }, get guideBox() { return guideBox && Object.assign({}, guideBox); }, set rulesScroll(v) { rulesScroll = v; } };
 }
@@ -8517,7 +8626,7 @@ function coverAlpha() {
   if (!cover3D) return 0;
   const now = performance.now();
   // (2026-12-05: and not before its shaders are built: render3d draws nothing until then, see its BOOT)
-  if (cover3D.shown < 0) { if (r3d.ready !== false && (r3d.painted[world.room] || now - cover3D.t0 > 4000)) { cover3D.shown = now; gameReady(); } else return 1; }
+  if (cover3D.shown < 0) { if (r3d.ready !== false && (r3d.painted[world.room] || now - cover3D.t0 > 4000)) { cover3D.shown = now; try { sessionStorage.removeItem(AGAIN); } catch (_) {} gameReady(); } else return 1; }
   const u = REDUCED_MOTION ? 1 : (now - cover3D.shown) / 300;
   if (u >= 1) { cover3D = null; return 0; }
   return 1 - u * u * (3 - 2 * u);
@@ -8546,7 +8655,12 @@ function loading3D() { return !!(await3D && (!r3d || (cover3D && cover3D.shown <
 const STALL_MS = 20000;
 let moved = performance.now();
 const move = () => { moved = performance.now(); };
-const no3D = (why) => { if (!r3d && await3D) { await3D = false; if (why && root.console) console.warn('ascent: 3D world off,', why); gameReady(); render(); } };
+// (2026-12-28, an iPad's first start on a very busy machine: the 3D was lost while its shaders were built, and the whole game was then
+// played on the flat table. A load that stops, or a context lost before the table has shown, now loads the page once more by itself,
+// straight to the cover's bar; the shaders built the first time are kept, so the second go is quick. Only once: then the flat table)
+const AGAIN = 'lacerta.again';
+function loadAgain() { try { if (sessionStorage.getItem(AGAIN)) { sessionStorage.removeItem(AGAIN); return false; } sessionStorage.setItem(AGAIN, '1'); if (!sessionStorage.getItem(AGAIN)) return false; } catch (_) { return false; } location.reload(); return true; }
+const no3D = (why) => { if (!r3d && await3D) { if (why && loadAgain()) return; await3D = false; if (why && root.console) console.warn('ascent: 3D world off,', why); gameReady(); render(); } };
 root.addEventListener('ascent-r3d', move);
 root.addEventListener('ascent-load', move);
 document.addEventListener('visibilitychange', move);
@@ -8580,7 +8694,7 @@ function shown3D(r) {
   r3d = r;
   cover3D = { t0: performance.now(), shown: -1 };
   glCanvas.style.display = 'block';
-  glCanvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); drop3D(); });
+  glCanvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (cover3D && cover3D.shown < 0 && loadAgain()) return; drop3D(); });
   layout(); render();
 }
 function drop3D(err) {
@@ -8607,6 +8721,7 @@ window.visualViewport?.addEventListener('resize', onResize);
 setTimeout(onResize, 0);
 setTimeout(onResize, 300);
 begin();
+if (!(root.COVER_GATE && root.COVER_GATE.waiting)) loadClimb();      // (with the cover's Play still to press, that press fetches it)
 start3D();
 requestAnimationFrame(frame);
 // (2026-12-08) The flat table from the start (?flat=1, or no 3D canvas): nothing is coming, so the page is told the game is ready
