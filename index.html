@@ -54,8 +54,11 @@
        4,500px of page before the arcade group even started.
        Three columns, degrading to two and then one. */
     .game-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    /* minmax(0, 1fr) and auto rows (2026-12-26): in a row stretched by a longer
+       neighbour the picture grew taller, its 16/10 shape made it wider than the
+       card, and the text was cut off at the right edge, on 15 cards at once. */
     .game-card {
-      display: grid; grid-template-columns: 1fr;
+      display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr;
       background: #14213D; border-radius: 16px; overflow: hidden;
       text-decoration: none; color: inherit;
       box-shadow: inset 0 0 0 1px rgba(255,255,255,0.06), 0 12px 24px -14px rgba(0,0,0,0.5);
@@ -202,6 +205,13 @@
     </section>
 
     <div class="game-grid">
+      <a class="game-card" href="./lacerta/">
+        <div class="game-card-image" style="background-image: url('./images/lacerta-teaser.jpg?v=1')"></div>
+        <div class="game-card-body">
+          <div class="game-card-name">Lacerta</div>
+          <div class="game-card-desc">Pinball that climbs. Train as an astronaut, board the rocket and storm the enemy HQ, seven rooms up, before the ball runs out of oxygen.</div>
+        </div>
+      </a>
       <a class="game-card" href="./marble/">
         <div class="game-card-image" style="background-image: url('./images/marble-teaser.jpg?v=1')"></div>
         <div class="game-card-body">
@@ -385,6 +395,7 @@
       <p>Every Zamborin game is hand-built as a small, self-contained web page, with no game engine, no heavy downloads, no accounts to create. They're designed to be picked up in seconds and to feel good on both touchscreens and keyboards. We add new games regularly, keep the ones people enjoy, and quietly retire the ones that don't land. Here's a closer look at the current line-up:</p>
 
       <nav class="about-jump" aria-label="Jump to a game">
+        <a href="#lacerta">Lacerta</a>
         <a href="#karrots">Karrots</a>
         <a href="#fathom">Fathom</a>
         <a href="#litmus">Litmus</a>
@@ -409,6 +420,9 @@
         <a href="#carrom">Carrom</a>
         <a href="#ludo">Ludo</a>
       </nav>
+
+      <h3 id="lacerta"><a href="/lacerta/">Lacerta</a> — a pinball machine seven rooms tall</h3>
+      <p>Most pinball tables end where the glass does. This one keeps going up. The ball starts in the gym of an astronaut training centre and climbs through a diving tank and a simulator hall, then into a rocket: its engines, its fuel tanks and its capsule. The enemy HQ waits above that. Every room has its own flippers, ramps and targets and four missions. You choose a mission by hitting its target and take it on with a second shot, and the fourth is an exam against the clock that opens the way up for good. You have three balls and each one carries its own oxygen, so now and then the right shot is the green canister and not the ramp. Lose a ball and the next one starts in the highest room you have reached.</p>
 
       <h3 id="karrots"><a href="/karrots/">Karrots</a> — a sliding puzzle with something living in the empty space</h3>
       <p>A bunny stands in a hole in a tray of bricks, and her carrot is in another hole somewhere across the board. You slide bricks along their own length to join the two, and every brick you move leaves a hole behind it. That is how she gets across, and it is also the problem, because something else stands in a hole too and paces every hole it can reach. The space you open is shared. Open a gap that joins its holes to hers and the level is over, so the shortest way across is often the most dangerous one. Nothing will squash it, so you beat it by walling it in instead. A hundred and forty four levels across four worlds, with a fox, a penguin, a police car and a shark, and every par proved by an exhaustive search before it shipped.</p>

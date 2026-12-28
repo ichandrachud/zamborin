@@ -55,7 +55,7 @@
        Three columns, degrading to two and then one. */
     .game-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
     .game-card {
-      display: grid; grid-template-columns: 1fr;
+      display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr;
       background: #14213D; border-radius: 16px; overflow: hidden;
       text-decoration: none; color: inherit;
       box-shadow: inset 0 0 0 1px rgba(255,255,255,0.06), 0 12px 24px -14px rgba(0,0,0,0.5);
@@ -156,6 +156,13 @@
     </section>
 
     <div class="game-grid">
+      <a class="game-card" href="../lacerta/">
+        <div class="game-card-image" style="background-image: url('../images/lacerta-teaser.jpg?v=1')"></div>
+        <div class="game-card-body">
+          <div class="game-card-name">Lacerta</div>
+          <div class="game-card-desc">Pinball that climbs. Train as an astronaut, board the rocket and storm the enemy HQ, seven rooms up, before the ball runs out of oxygen.</div>
+        </div>
+      </a>
       <a class="game-card" href="../comb/">
         <div class="game-card-image" style="background-image: url('../images/comb-teaser.jpg?v=1')"></div>
         <div class="game-card-body">
