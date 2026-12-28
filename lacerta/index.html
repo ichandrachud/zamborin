@@ -33,7 +33,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Press+Start+2P&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="../shared/tokens.css?v=1" />
   <link rel="stylesheet" href="../shared/chrome.css?v=22" />
-  <link rel="stylesheet" href="./play.css?v=10" />
+  <link rel="stylesheet" href="./play.css?v=11" />
   <!-- The 3D world's library: asked for early, it is the biggest file the world waits on. -->
   <link rel="modulepreload" href="./assets/three-r186.min.js" />
   <!-- (the 3D and its joins too: found only as each file is read, the last of them began to load a second in. Same ?v= as below and in render3d.js) -->
@@ -192,17 +192,16 @@
           // a phone's frame is its measured window from the first paint (play.js does the same when it arrives), never CSS dvh
           const fit = () => { if (mobile && innerWidth > 0 && innerHeight > 0) { wrap.style.width = innerWidth + 'px'; wrap.style.height = innerHeight + 'px'; } };
           fit(); addEventListener('resize', fit); if (window.visualViewport) visualViewport.addEventListener('resize', fit);
-          // the full picture: asked for once the game's code is in (the tiny copy in play.css shows until then). Asked for at
-          // once it took a quarter of a slow phone's line from the code and put the table 2-3 s later (measured: README); on a
-          // fast line the code is in within a second anyway
+          // the picture: asked for at once, shown when it is whole. (It waited for the game's code, so as not to slow it; but the code now
+          // waits for Play, so the cover stood blurred for 12 s: the owner, 2026-12-28, on their iPhone)
           let art = false;
           const getArt = () => {
             if (art) return; art = true;
             const u = getComputedStyle(S).getPropertyValue(mobile && innerHeight >= innerWidth ? '--art-mobile' : '--art-desktop').trim().replace(/^url\(['"]?|['"]?\)$/g, '');
-            if (u) { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'image'; l.href = u; l.setAttribute('fetchpriority', 'high'); document.head.appendChild(l); }
-            S.classList.add('art');
+            const show = () => S.classList.add('art'); if (!u) return show();
+            const im = new Image(); im.fetchPriority = 'high'; im.onload = im.onerror = () => { if (im.decode) im.decode().then(show, show); else show(); }; im.src = u;
           };
-          setTimeout(getArt, 12000);                                  // and in any case by 12 s
+          getArt();
           // each part's end on the bar, and how long the last part is expected to take (measured, cold and warm: README). On a
           // phone the build is two-thirds of the wait; on a computer it is quick and the shaders are a third of it
           const END = { files: 0.15, build: mobile ? 0.78 : 0.62, rest: 0.97 }, POST = mobile ? 4000 : 2600, LEAD = 3000;
@@ -255,10 +254,10 @@
           addEventListener('cover-play', () => { t0 = performance.now(); requestAnimationFrame(push); setTimeout(() => { slow = true; note(); }, 20000); });
           const tick = setInterval(push, 200);
           // the files, as each arrives
-          const onFile = (name) => { for (let i = 0; i < FILES.length; i++) if (FILES[i].test(name) && !seen.has(i)) { seen.add(i); got++; if (got === FILES.length) getArt(); push(); } };
+          const onFile = (name) => { for (let i = 0; i < FILES.length; i++) if (FILES[i].test(name) && !seen.has(i)) { seen.add(i); got++; push(); } };
           try { new PerformanceObserver((l) => { for (const e of l.getEntries()) onFile(e.name); }).observe({ type: 'resource', buffered: true }); } catch (_) {}
           // the build (it starts as the 3D arrives: 'ascent-r3d'), then the shaders and pictures
-          addEventListener('ascent-r3d', () => { if (!b0) b0 = performance.now(); getArt(); push(); note(); });
+          addEventListener('ascent-r3d', () => { if (!b0) b0 = performance.now(); push(); note(); });
           addEventListener('ascent-load', (e) => {
             const d = e.detail || {}, now = performance.now();
             if (d.stage === 'build') { if (!b0) b0 = now; if (d.frac > frac) { frac = +d.frac; fracT = now; } if (d.frac >= 1 && !b1) { b1 = now; note(); } }
@@ -414,7 +413,7 @@
   <script src="./sounds.js?v=17"></script>
   <!-- ?fps=1, a test link: the load time and the frames a second shown on the screen (fpsmeter.js). Nobody else loads it. -->
   <script>if (/[?&]fps=1(&|$)/.test(location.search)) { const f = document.createElement('script'); f.src = './fpsmeter.js?v=1'; document.head.appendChild(f); }</script>
-  <script src="./play.js?v=206"></script>
+  <script src="./play.js?v=207"></script>
   <!-- The world in 3D. Until it arrives play.js draws only the backdrop; a flat world only if this fails, WebGL is missing, or ?flat=1. -->
   <!-- (the cover's Play starts it: building the table holds the page, and the press would wait) -->
   <script>(() => { const go = () => { const s = document.createElement('script'); s.type = 'module'; s.src = './render3d.js?v=259'; document.body.appendChild(s); }; if (window.COVER_GATE && COVER_GATE.waiting) addEventListener('cover-play', go, { once: true }); else go(); })();</script>

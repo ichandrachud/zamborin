@@ -6698,16 +6698,38 @@ function bedSound(w) {
   const own = covered || intro || (w.phase === 'won' && !card);
   snd.bed(own ? null : SIM.ROOMS[w.room].key, card ? 0.5 : 1);
 }
-// THE MACHINE IN THE HAND (2026-12-27, the commercial audit: haptics on the phone): a short knock where a real cabinet knocks, at its coils, and
-// a longer one for a ball lost or a mission passed. Android only: no iPhone browser has it. Never at the flippers (every tap would buzz), never
-// closer than 70 ms, none with reduced motion. With the sound off it stays: a phone on silent is where it is wanted
-const BUZZ = { bump: 12, sling: 14, kick: 18, plunge: 16, drop: 8, misPass: [22, 50, 34], win: [30, 60, 30, 60, 60], drain: 45, over: [45, 80, 70] };
-const canBuzz = MODE === 'mobile' && !REDUCED_MOTION && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
-let buzzAt = -1e9;
+// THE MACHINE IN THE HAND (2026-12-27; every hit its own feel 2026-12-28, the owner: "add vibrations especially when the ball hits bumpers").
+// Each: its rank (the strongest of a moment is the one felt), an Android phone's pattern in ms, and the iPhone app's knocks [kind, strength 0..1,
+// after ms] (rigid = sharp, heavy = a thud, soft = a dull one; 'success', 'warning', 'error' are the phone's own). No iPhone browser has any.
+// A flipper is felt only when it strikes the ball, not at every tap. None with reduced motion. With the sound off it stays: a phone on silent
+// is where it is wanted
+const FEEL = {
+  bump: [5, 24, [['rigid', 1]]], sling: [5, 20, [['rigid', 0.8]]], kick: [6, 28, [['heavy', 1]]], plunge: [6, 24, [['heavy', 0.9]]],
+  letgo: [4, 18, [['medium', 0.9]]], throw: [4, 18, [['medium', 0.9]]], drop: [4, 15, [['medium', 0.85]]], stand: [3, 13, [['medium', 0.7]]],
+  door: [4, 20, [['heavy', 0.8]]], clank: [4, 16, [['rigid', 0.7]]], clack: [3, 12, [['rigid', 0.6]]], trap: [5, 24, [['heavy', 0.9]]],
+  hole: [3, 14, [['soft', 0.9]]], holeOut: [4, 18, [['medium', 0.9]]], catch: [3, 14, [['soft', 0.9]]], rail: [2, 10, [['soft', 0.6]]],
+  bank: [7, [16, 50, 16], [['medium', 0.9], ['medium', 0.9, 80]]], clamp: [7, 34, [['heavy', 1]]], hardDock: [8, [40, 60, 40], [['heavy', 1], ['heavy', 1, 130]]],
+  gymSave: [8, [18, 60, 18], [['medium', 1], ['medium', 1, 110]]], climbSave: [8, [18, 60, 18], [['medium', 1], ['medium', 1, 110]]],
+  liftoff: [8, [60, 30, 60, 30, 90], [0, 70, 140, 210, 280, 350, 420, 500, 580].map((t, i) => ['soft', 1 - i * 0.07, t])],
+  drain: [8, 45, [['heavy', 1], ['soft', 0.8, 120]]], fall: [8, 45, [['heavy', 1], ['soft', 0.8, 120]]],
+  misFail: [9, [25, 60, 25], [['warning', 1]]], misPass: [10, [22, 50, 34], [['success', 1]]], rank: [10, [22, 50, 34], [['success', 1]]],
+  win: [10, [30, 60, 30, 60, 60], [['success', 1]]], over: [11, [45, 80, 70], [['error', 1]]],
+};
+const shellFeel = typeof root.lacertaFeel === 'function' ? root.lacertaFeel : null;
+const canBuzz = MODE === 'mobile' && !REDUCED_MOTION && (!!shellFeel || (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function'));
+let buzzAt = -1e9, buzzRank = 0;
+// a plain knock, by how hard: the ball struck by a flipper, or thrown at a wall or a post (a gentle touch is nothing)
+function hitFeel(w) {
+  const v = w.hitV || 0, k = Math.max(0, Math.min(1, (v - 260) / 900));
+  if (w.hitK === 'flipper') return [2, 8 + Math.round(6 * k), [['light', 0.5 + 0.5 * k]]];
+  return v > 650 ? [1, 7 + Math.round(5 * k), [['light', 0.25 + 0.5 * k]]] : null;
+}
 function buzz(w) {
   if (!canBuzz || !w.events.length) return;
-  let best = null, len = 0; for (const e of w.events) { const p = BUZZ[e]; if (!p) continue; const n = Array.isArray(p) ? p.reduce((a, b) => a + b, 0) : p; if (n > len) { len = n; best = p; } }
-  const now = performance.now(); if (!best || (now - buzzAt < 70 && len < 40)) return; buzzAt = now; try { navigator.vibrate(best); } catch (_) {}
+  let best = null; for (const e of w.events) { const p = e === 'hit' ? hitFeel(w) : FEEL[e]; if (p && (!best || p[0] > best[0])) best = p; }
+  // (70 ms apart, or a rattle in the bumpers is one long buzz; a stronger one cuts in)
+  const now = performance.now(); if (!best || (now - buzzAt < 70 && best[0] <= buzzRank)) return; buzzAt = now; buzzRank = best[0];
+  try { if (shellFeel) shellFeel(best[2]); else navigator.vibrate(best[1]); } catch (_) {}
 }
 function playEvents(w) {
   buzz(w);
