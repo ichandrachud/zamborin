@@ -6687,6 +6687,7 @@ if (snd && root.document) {
   const seen = () => { if (document.hidden) snd.away(); else snd.back(); };
   document.addEventListener('visibilitychange', seen); window.addEventListener('pageshow', seen); window.addEventListener('focus', seen);
   window.addEventListener('pagehide', () => snd.away());
+  window.addEventListener('shell-away', () => snd.leave()); window.addEventListener('shell-back', () => snd.enter());      // (the iPhone app)
 }
 // THE BED UNDER THE PLAY (2026-12-26, sounds.js THE BED): the room's own air. The owner heard it with and without music and chose "Room only".
 // ?bed=off: none (a test link)

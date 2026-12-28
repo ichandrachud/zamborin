@@ -110,6 +110,8 @@ function create(sfx, opts) {
   }
   function bind() {
     ac = sfx.ensureAudio(); out = sfx.out();
+    // (taken by the phone, even if the page was never hidden: a quick trip out of the app, a call. It may come back 'running' and silent)
+    const c = ac; if (c.addEventListener) c.addEventListener('statechange', () => { if (c === ac && c.state === 'interrupted') stale = true; });
     bus = {}; for (const f of ['flip', 'hit', 'roll', 'ding', 'music', 'bed']) { bus[f] = ac.createGain(); bus[f].connect(out); }
     const sr = ac.sampleRate, n = sr * 2;
     noiseBuf = ac.createBuffer(1, n, sr); const d = noiseBuf.getChannelData(0);
@@ -133,6 +135,21 @@ function create(sfx, opts) {
   function poke() { if (ac.state !== 'running' && ac.state !== 'closed' && clock() - pokedAt > 250) resume(); }
   function away() { stale = true; bedStop(0.05); }                    // the page is hidden
   function back() { if (ac && ac.state !== 'running') resume(); }      // and seen again
+  // ---- INSIDE THE APP (2026-12-28, the owner, TestFlight: "It loses sound when I switch between applications") ----
+  // The app says when it leaves and comes back (its shell: 'shell-away', 'shell-back'), and needs no finger to start sound. So the
+  // context is closed on leaving, letting go of the phone's audio, and a new one made on return, looked at a second later and made
+  // again if it does not run. The first lifted finger still makes its own (stale stays set).
+  let tries = 0, checkT = 0;
+  const shut = (c) => { try { const pr = c && c.close && c.state !== 'closed' && c.close(); if (pr && pr.catch) pr.catch(() => {}); return pr || null; } catch (_) { return null; } };
+  function leave() { clearTimeout(checkT); away(); shut(ac); }
+  function enter() { if (ac && sfx.isOn() && (stale || ac.state !== 'running')) { tries = 0; fresh(); } }
+  function fresh() {
+    const c = ac; let done = false;
+    const go = () => { if (done || c !== ac) return; done = true; rebuild(); stale = true;
+      const n = ac, t = n.currentTime; clearTimeout(checkT);
+      checkT = setTimeout(() => { if (n === ac && (n.state !== 'running' || n.currentTime === t) && ++tries < 4) fresh(); }, 1000); };
+    const pr = shut(c); if (pr && pr.then) pr.then(go, go); setTimeout(go, 400);
+  }
   // inside a gesture that may start sound (a finger lifted, a click, a key); touch: it was a finger. True if a new context was made
   function wake(touch) {
     if (!ac) { if (!sfx || !sfx.out()) return false; bind(); }
@@ -146,13 +163,12 @@ function create(sfx, opts) {
   // a new context from the page. The decoded recordings go with it (a buffer belongs to no context); everything timed by the old
   // clock is forgotten, or a hit would wait for the new clock to catch the old one up
   function rebuild() {
-    const old = ac; let s = null; try { s = o.renew ? o.renew() : null; } catch (_) {}
+    const old = ac; let s = null; shut(old); try { s = o.renew ? o.renew() : null; } catch (_) {}
     if (!s || !s.out()) return false;
     sfx = s; R = RR = null; bedDrop(); themeSrc = themeG = null; launchAt = -9; for (const k in lastHit) delete lastHit[k];
     if (recState !== 2) recState = 0; if (launchState !== 2) launchState = 0;      // (a decode under way on the old one may never end)
     for (const k in TUNES) if (TUNES[k].state !== 2) TUNES[k].state = 0;
     bind(); resume(); stale = false; askedAt = clock(); seen = null;
-    try { const pr = old.close && old.state !== 'closed' && old.close(); if (pr && pr.catch) pr.catch(() => {}); } catch (_) {}
     return true;
   }
   // the recordings load once, after the first sound is asked for (so never before a gesture, and never in the way of
@@ -525,7 +541,7 @@ function create(sfx, opts) {
     if (fam === 'ding') dst = bus.ding; else level(fam);
     clip(name, ac.currentTime + 0.002, 1, 1, 0, /^roll|^bell|^ping|^chime/.test(name) ? null : 0); return true;
   }
-  return { flip, hit, roll, ding, cue, theme, bed, bedOff: () => bedStop(0.15), bedNow, warm, away, back, wake, playClip, pick, CUE, VARIANTS, setPick(p) { Object.assign(pick, p); }, recState: () => recState, themeState: () => TUNES.open.state, REC, recInfo: () => (rec ? { shift: rec.shift, k: rec.k, sr: rec.buf.sampleRate, len: rec.buf.length } : null) };
+  return { flip, hit, roll, ding, cue, theme, bed, bedOff: () => bedStop(0.15), bedNow, warm, away, back, leave, enter, wake, playClip, pick, CUE, VARIANTS, setPick(p) { Object.assign(pick, p); }, recState: () => recState, themeState: () => TUNES.open.state, REC, recInfo: () => (rec ? { shift: rec.shift, k: rec.k, sr: rec.buf.sampleRate, len: rec.buf.length } : null) };
 }
 
 root.ASCENT_SOUNDS = { create, VARIANTS, REC };
