@@ -6638,7 +6638,7 @@ SIM.LOWVIEW = !!LOW;
 if (LOW && root.WebGL2RenderingContext) { const P = root.WebGL2RenderingContext.prototype, o = P.shaderSource;
   P.shaderSource = function (sh, src) { return o.call(this, sh, src.replace('irradiance * specularBRDF *', '0.05 * irradiance * specularBRDF *').replace('ccIrradiance * BRDF_GGX_Clearcoat(', '0.05 * ccIrradiance * BRDF_GGX_Clearcoat(')); }; }
 function setCanvasVars() {
-  if (MODE === 'mobile') { LW = window.innerWidth; LH = window.innerHeight; safeBottom = readSafeBottom(); }
+  if (MODE === 'mobile') { LW = window.innerWidth; LH = window.innerHeight; safeBottom = readSafe('Bottom'); safeTop = readSafe('Top'); }
   else { LW = LOW ? LOW.w : 760; LH = LOW ? LOW.h : 600; }
   document.body.style.setProperty('--canvas-w', LW + 'px');
   document.body.style.setProperty('--canvas-h', LH + 'px');
@@ -6822,7 +6822,8 @@ const BAND = () => (MODE === 'mobile' ? 64 : 56);
 const STRIP_H = 44, DRAWER_ROW = 64;
 // (The desktop's band stays 56, the design system's: it is a row of ZAM_UI's 44 round buttons with 6 over and under, and
 // a button is never scaled per game. In fullscreen it has no band at all. Fix 1, the gap, applies there: DESK_GAP.)
-const topBand = () => (MODE === 'mobile' ? STRIP_H : BAND());
+let safeTop = 0;
+const topBand = () => (MODE === 'mobile' ? safeTop + STRIP_H : BAND());
 // the backbox, beside the machine. 340 across until 2026-11-29, when the owner found it as big as the game: "the game
 // should have more real estate than the scoring side". At 248 the table's column is 438 across (it was 346).
 const PANEL_W = 248, PANEL_GAP = 14;
@@ -6885,15 +6886,19 @@ let cam = { cy: 2560, span: SPAN_DESKTOP, cx: 300, tilt: CAM_TILT, fov: CAM_FOV,
 // iPhone 17e) neither happens: innerHeight stops at the toolbar's top and the inset is 0. A web app on the home screen,
 // or a browser in another app, has the home bar over the page's foot. (Not while pinch-zoomed: the visual viewport is
 // then a window on the page, not what covers it.)
+// safeTop (2026-12-28): the camera cutout over a full-screen app's top, 0 in a browser. The strip and the drawer come down by it, their ground runs up under it
 let safeBottom = 0, safeProbe = null;
-function readSafeBottom() {
+function readSafe(side) {
   if (MODE !== 'mobile' || !root.document || !document.body) return 0;
   if (!safeProbe) {
     safeProbe = document.createElement('div'); safeProbe.setAttribute('aria-hidden', 'true');
-    safeProbe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-bottom:env(safe-area-inset-bottom)';
+    safeProbe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-bottom:env(safe-area-inset-bottom);padding-top:env(safe-area-inset-top)';
     document.body.appendChild(safeProbe);
+    // (an app can report its cutout only after the page has opened, with no resize to say so: the strip then stood under it.
+    // The probe's own size is the insets, so a change of it is watched)
+    if (root.ResizeObserver) new root.ResizeObserver(() => { if (MODE === 'mobile' && (readSafe('Top') !== safeTop || readSafe('Bottom') !== safeBottom)) onResize(); }).observe(safeProbe, { box: 'border-box' });
   }
-  return parseFloat(getComputedStyle(safeProbe).paddingBottom) || 0;
+  return parseFloat(getComputedStyle(safeProbe)['padding' + side]) || 0;
 }
 // the foot of what the player can see, in frame units (the frame's own foot on desktop)
 function phoneFoot() {
@@ -7038,10 +7043,10 @@ function dayLine(w) {
   return [today.done ? 'Today\'s goal is met' + inRow() + '. A new one comes tomorrow.' : ('Today\'s goal: ' + G.say + '. ' + G.got(G.at(w))).trim()];
 }
 // ---------- THE LEADERBOARD (2026-12-27; api/lacerta-scores.js) ----------
-// OFF for everyone but the test link ?board=1, until the owner has connected its database. The game never waits for it: a ticket is asked for as a game's
+// ON since 2026-12-28 (off: ?board=0, a start link, and the store build, which has no network). The game never waits for it: a ticket is asked for as a game's
 // first ball goes, the score sent as the game ends, and if either fails nothing is shown and nothing else changes. No names, no accounts: a random id
 // this browser made for itself, shown on the board as a call sign the server works out from it
-const BOARD = START_ROOM < 0 && /[?&]board=1(&|$)/.test(location.search), BOARD_URL = '/api/lacerta-scores/';
+const BOARD = START_ROOM < 0 && !root.LACERTA_STORE && !/[?&]board=0(&|$)/.test(location.search), BOARD_URL = '/api/lacerta-scores/';
 const board = { run: null, data: null, sent: false, all: false };
 function boardMe() {
   const K0 = 'zamborin.ascent.pilot'; try { const q = localStorage.getItem(K0); if (/^[0-9a-f]{32}$/.test(q || '')) return q; const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem(K0, id); return id; } catch (_) { return null; }
@@ -7583,7 +7588,7 @@ function drawPanel(w) {
 // rest it is drawn DRAWER_ROW higher than that, so only the strip under the controls shows; pulled, it comes down by up
 // to the controls' height. drawer.u is how far, 0 to 1; the game holds while it is more than 0 (halted()).
 const drawer = { u: 0, to: 0, drag: null };
-const drawerBottom = () => STRIP_H + DRAWER_ROW * drawer.u;
+const drawerBottom = () => safeTop + STRIP_H + DRAWER_ROW * drawer.u;
 function drawerTo(to) { drawer.to = to; if (REDUCED_MOTION) drawer.u = to; if (to > 0) releaseAll(); }
 function stepDrawer(dt) {
   if (drawer.drag || drawer.u === drawer.to) return;
@@ -7593,7 +7598,7 @@ function stepDrawer(dt) {
 const halted = () => !!card || drawer.u > 0 || !!drawer.drag;
 let phoneUsed = null, bandUsed = null;
 function drawDrawer(w) {
-  const off = -DRAWER_ROW * (1 - drawer.u), bottom = drawerBottom(), right = LW - SIDE_PAD(), left = SIDE_PAD();
+  const off = safeTop - DRAWER_ROW * (1 - drawer.u), bottom = drawerBottom(), right = LW - SIDE_PAD(), left = SIDE_PAD();
   ctx.fillStyle = 'rgba(14,23,38,0.86)'; ctx.fillRect(0, 0, LW, bottom);
   ctx.fillStyle = C.tint10; ctx.fillRect(0, bottom - 1, LW, 1);          // the Hairline under it (DESIGN-SYSTEM 1.1)
   ctx.textBaseline = 'middle';
@@ -7662,7 +7667,8 @@ function drawDrawer(w) {
   for (let k = 0; k <= (sf.live ? 4 : 1) && !pick; k++) pick = tryPick(k, true);
   for (let k = 0; k < SETS.length && !pick; k++) pick = tryPick(k, false);
   // (the narrowest phones: a next shot's list, after its colon, or what it is for goes before the balls do)
-  if (!pick) { const ids = SETS[4], line = sf.beat.split(/:| to pick a mission/)[0]; if (line !== sf.beat && fitsIn(line, avail - setW(ids))) pick = { ids, line, whole: true }; }
+  // ('Choose' alone tells nothing: it is 'Choose a mission' there; and once shortened, the balls take their name back if it fits)
+  if (!pick) { let line = sf.beat.split(/:| to pick a mission/)[0]; if (line === 'Choose') line = 'Choose a mission'; if (line !== sf.beat) for (const ids of [SETS[3], SETS[4]]) if (!pick && fitsIn(line, avail - setW(ids))) pick = { ids, line, whole: true }; }
   if (!pick) { const ids = SETS[4]; pick = { ids, line: fitText(sf.beat, avail - setW(ids)), whole: false }; }
   let x = right; const boxes = [];
   for (const id of pick.ids) { F[id].draw(x); boxes.push({ id, x0: x - F[id].w, x1: x }); x -= F[id].w + GAP; }
@@ -7746,7 +7752,7 @@ function endCopy(kind) {
 }
 function cardText(kind) {
   if (kind === 'board') { const D = (board.data && board.data[board.all ? 'all' : 'day']) || { n: 0, top: [], me: null }, t = board.all ? 'All-time board' : 'Today\'s board';
-    return { title: t, titles: [t, 'The board'], sub: D.me ? 'You: ' + nth(D.me.rank) + ' of ' + D.n + '   ·   ' + SIM.fmt(D.me.score) : D.n + (D.n === 1 ? ' pilot' : ' pilots'), copy: D.top.map((q) => (q.me ? 'You, ' : '') + q.name + ': ' + SIM.fmt(q.score)), cta: 'BACK' }; }
+    return { title: t, titles: [t, 'The board'], sub: D.me ? 'You: ' + nth(D.me.rank) + ' of ' + D.n + '   ·   ' + SIM.fmt(D.me.score) : D.n + (D.n === 1 ? ' pilot' : ' pilots'), copy: D.top.map((q) => ({ name: q.me ? 'You' : q.name, me: q.me, end: SIM.fmt(q.score) })), cta: 'BACK' }; }      // (a row: the name left, its score right; your own call sign is on the end card)
   if (kind === 'rules') return { title: 'How to play', titles: ['How to play', 'Rules'], sub: SIM.STATION ? 'Seven rooms, gym to enemy HQ.' : 'Six rooms, gym to orbit.', copy: rulesCopy(), cta: 'PLAY' };
   if (kind === 'won' && world.g.stage === 0) return { title: 'Training complete', titles: ['Training complete', 'Graduated'], sub: 'Rank: Astronaut   ·   ' + SIM.fmt(world.g.points) + ' points', copy: endCopy('won'), cta: START_ROOM < 0 ? 'CONTINUE' : 'PLAY AGAIN' };
   if (kind === 'won' && world.g.S7 && world.g.S7.aboardT >= 0) return { title: 'HQ DESTROYED', titles: ['HQ DESTROYED'], sub: 'Rank: Commander   ·   ' + SIM.fmt(world.g.points) + ' points', copy: endCopy('aboard'), cta: 'PLAY AGAIN' };
@@ -7762,10 +7768,14 @@ function cardLayout(kind) {
   // in the list, so it is seen without scrolling)
   if (kind === 'rules' && MODE === 'mobile' && document.querySelector('.game-info')) { rows.push({ lines: ['Read the full guide'], y: contentH, link: true }); contentH += 44 + 8; }
   const LINK = kind === 'board' ? (board.all ? 'Today\'s board' : 'The all-time board') : (kind === 'over' || kind === 'won') && board.data ? 'See the leaderboard' : null;
-  if (LINK) { rows.push({ lines: [LINK], y: contentH, link: true }); contentH += 44 + 8; }
-  for (const r of cardText(kind).copy) { const lines = wrap(r, pw - 100, '500 16px Inter, sans-serif'); rows.push({ lines, y: contentH }); contentH += lines.length * 22 + 13; }
+  // (it stands in the header, in the place of a second subtitle line, so the list has the whole body; under two lines it leads the list)
+  const text = cardText(kind), high = !!LINK && wrap(text.sub, pw - 56, '600 17px Inter, sans-serif').length === 1;
+  if (LINK && !high) { rows.push({ lines: [LINK], y: contentH, link: true }); contentH += 44 + 8; }
+  for (const r of text.copy) {
+    if (r.end) { ctx.font = (r.me ? '700' : '500') + ' 16px Inter, sans-serif'; const wide = (n) => ctx.measureText(n).width + 8 + ctx.measureText(r.end).width > pw - 96, name = wide(r.name) ? r.name.replace(/ \d+$/, '') : r.name, two = wide(name); rows.push({ lines: [two ? r.name : name], y: contentH, me: r.me, end: r.end, two }); contentH += (two ? 44 : 22) + 13; continue; }
+    const lines = wrap(r, pw - 100, '500 16px Inter, sans-serif'); rows.push({ lines, y: contentH }); contentH += lines.length * 22 + 13; }
   contentH -= 13;
-  return { pw, ph, px, py, HEAD, FOOT, bodyH, rows, contentH, scrollMax: Math.max(0, contentH - bodyH) };
+  return { pw, ph, px, py, HEAD, FOOT, bodyH, rows, contentH, headLink: high ? LINK : null, scrollMax: Math.max(0, contentH - bodyH) };
 }
 function cardFit(kind) {
   const L = cardLayout(kind || 'rules');
@@ -7800,21 +7810,21 @@ function drawCard() {
   subLines.forEach((ln, i) => ctx.fillText(ln, L.px + L.pw / 2, L.py + 34 + 54 + 18 + i * 24));
   ctx.textAlign = 'left';
   const by = L.py + L.HEAD;
+  // a link, not a rule: no number; 44 high to tap; underlined in the text accent
+  const link = (words, y) => { ctx.font = '600 16px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = C.accentText;
+    const cx = L.px + L.pw / 2, tw = ctx.measureText(words).width; ctx.fillText(words, cx, y + 22); ctx.fillRect(cx - tw / 2, y + 32, tw, 1.5); ctx.textAlign = 'left'; return { x: cx - tw / 2 - 16, y, w: tw + 32, h: 44 }; };
+  const pinned = L.headLink ? link(L.headLink, by - 47) : null;
   rulesScroll = Math.max(0, Math.min(L.scrollMax, rulesScroll));
   ctx.save(); ctx.beginPath(); ctx.rect(L.px, by, L.pw, L.bodyH); ctx.clip();
-  guideBox = null;
+  guideBox = pinned;
   L.rows.forEach((r, i) => {
     const y = by + r.y - rulesScroll;
-    if (r.link) {      // a link, not a rule: no number; 44 high to tap; underlined in the text accent
-      ctx.font = '600 16px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = C.accentText;
-      const cx = L.px + L.pw / 2, tw = ctx.measureText(r.lines[0]).width; ctx.fillText(r.lines[0], cx, y + 22); ctx.fillRect(cx - tw / 2, y + 32, tw, 1.5);
-      if (y + 44 > by && y < by + L.bodyH) guideBox = { x: cx - tw / 2 - 16, y: Math.max(by, y), w: tw + 32, h: Math.min(by + L.bodyH, y + 44) - Math.max(by, y) };
-      ctx.textAlign = 'left'; return;
-    }
+    if (r.link) { const q = link(r.lines[0], y); if (y + 44 > by && y < by + L.bodyH) guideBox = { x: q.x, y: Math.max(by, y), w: q.w, h: Math.min(by + L.bodyH, y + 44) - Math.max(by, y) }; return; }
     ctx.fillStyle = C.accentText; ctx.beginPath(); ctx.arc(L.px + 43, y + 11, 12, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = C.bgBot; ctx.font = '800 14px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(String(i + (L.rows[0].link ? 0 : 1)), L.px + 43, y + 12);
-    ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = C.ink90; ctx.font = '500 16px Inter, sans-serif';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = r.me ? C.white : C.ink90; ctx.font = (r.me ? '700' : '500') + ' 16px Inter, sans-serif';
+    if (r.end) { ctx.textAlign = 'right'; ctx.fillText(r.end, L.px + L.pw - 30, y + 11 + (r.two ? 22 : 0)); ctx.textAlign = 'left'; }
     r.lines.forEach((ln, k) => ctx.fillText(ln, L.px + 66, y + 11 + k * 22));
   });
   ctx.restore();
@@ -7845,7 +7855,7 @@ let mapCells = [], mapUsed = null;
 function mapLayout() {
   const n = SIM.ROOMS.length, phone = MODE === 'mobile', gap = phone ? 8 : 16;
   // (a phone's map stops 16 over the visible foot, phoneFoot(): its last card's PLAY line had sat under the home bar, 2026-12-07)
-  const top = phone ? 16 : topBand() + 14, bottom = phone ? phoneFoot() - 16 : LH - 20, left = SIDE_PAD(), right = LW - SIDE_PAD();
+  const top = phone ? safeTop + 16 : topBand() + 14, bottom = phone ? phoneFoot() - 16 : LH - 20, left = SIDE_PAD(), right = LW - SIDE_PAD();
   // (a phone held sideways is too short for seven rows a thumb can hit: two columns there)
   const cells = [], cols = !phone ? 4 : (bottom - top - gap * (n - 1)) / n < 56 ? 2 : 1, rows = Math.ceil(n / cols), h = (bottom - top - gap * (rows - 1)) / rows, w = (right - left - gap * (cols - 1)) / cols;
   for (let i = 0; i < n; i++) { const q = Math.floor(i / cols); cells.push({ x: left + (i % cols) * (w + gap), y: top + (phone ? rows - 1 - q : q) * (h + gap), w, h }); }
@@ -8036,7 +8046,7 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   if (card) {
     if (inBox(ctaBox, x, y)) { pillDown = 'cta'; return; }
-    if (cardBox && x >= cardBox.x && x <= cardBox.x + cardBox.w && y >= cardBox.bodyY && y <= cardBox.bodyY + cardBox.bodyH) {
+    if (cardBox && ((x >= cardBox.x && x <= cardBox.x + cardBox.w && y >= cardBox.bodyY && y <= cardBox.bodyY + cardBox.bodyH) || inBox(guideBox, x, y))) {      // (the list, or the link pinned over it)
       drag = { id: e.pointerId, y, s: rulesScroll }; canvas.setPointerCapture(e.pointerId);
     }
     return;
@@ -8409,7 +8419,6 @@ function scene(name, opt) {
   // (gym-div) the rope earned and the ball on it, lifting; the ball held in the rope's kicker (dark, about to kick: o.k, s before);
   // a ball on the deck among the medicine balls; on the ladder; in the locker; up the chute
   else if (name === 'loopG' && SIM.GP.div) { const r = SIM.ROPE; w.rail = r.id; w.rs_ = o.s != null ? o.s : r.L * 0.3; w.rv = K.CLIMB_LIFT; const p = SIM.railPos(r, w.rs_); w.x = p[0]; w.y = p[1]; w.z = p[2]; w.room = SIM.roomOf(p[1]); w.t = 10; const M = w.g.M[0]; M.passed[0] = 2; M.passed[1] = 4; w.g.gateAt = 5; w.g.gateNoted = true; }
-  else if (name === 'ropeKick') { const s = SIM.SAUCERS[SIM.ROPE_K]; w.t = 10; w.room = 0; w.fl = 1; w.x = s.x; w.y = s.y; w.hold = SIM.ROPE_K; w.holdT = K.ROPE_HOLD - (o.k != null ? o.k : 0.05); w.ropeUsed = true; }
   else if (name === 'deck') { at(150, SIM.ROOMS[0].y0 + 300, 40, -120); w.fl = 1; }
   else if (name === 'ladder') { const r = SIM.LADDER; w.rail = r.id; w.rs_ = r.L * (o.u || 0.4); w.rv = 200; const p = SIM.railPos(r, w.rs_); w.x = p[0]; w.y = p[1]; w.z = p[2]; w.room = 0; }
   else if (name === 'locker') { const s = SIM.SAUCERS[SIM.LOCKER]; w.t = 10; w.room = 0; w.fl = 0; w.x = s.x; w.y = s.y; w.hold = SIM.LOCKER; w.holdT = 0.1; }
@@ -8470,7 +8479,7 @@ if (HARNESS) {
   root.__ascent = { SIM, get world() { return world; }, rulesFit, cardFit, panelFit, mapFit, day: () => today, board, get snd() { return snd; }, pickRoom, reached, furthestStage, get card() { return card; }, closeCard, pressPill, restart, scene, get lowUsed() { return lowUsed; }, get titleUsed() { return titleUsed; }, get noteUsed() { return noteUsed; }, noteFit(L) { return L.map((t) => { drawNote({ text: t, kind: 'big' }); return [t, noteUsed.lines, Math.round(noteUsed.gap), noteUsed.bottom]; }); }, lowFit(beats) { return beats.map((b) => { drawLow(world, { beat: b, forms: [''] }); return [b, lowUsed.lines.length, Math.min(...lowUsed.lines.map((l) => l[1]))]; }); },
     best: { get: readBest, was: () => Object.assign({}, bestWas), set(q) { try { if (q) localStorage.setItem(BEST_KEY, JSON.stringify(q)); else localStorage.removeItem(BEST_KEY); } catch (_) {} best = readBest(); bestWas = Object.assign({}, best); } },
     ranks: { get: ranksEarned, set(a) { try { localStorage.setItem(RANKS_KEY, JSON.stringify(a || [])); } catch (_) {} } },
-    view: () => Object.assign({}, view, { cam: Object.assign({}, cam), LW, LH, MODE, renderer: r3d ? '3d' : 'flat', foot: phoneFoot(), safeBottom }), get r3d() { return r3d; },
+    view: () => Object.assign({}, view, { cam: Object.assign({}, cam), LW, LH, MODE, renderer: r3d ? '3d' : 'flat', foot: phoneFoot(), safeBottom, safeTop }), get r3d() { return r3d; },
     project: (x, y, h) => W2S(x, y, h), render: () => render(), lumaGrid,
     hits: () => ({ pills: pills.map((p) => Object.assign({}, p)), cta: ctaBox && Object.assign({}, ctaBox), plunger: plungerBtn && Object.assign({}, plungerBtn), card: cardBox && Object.assign({}, cardBox) }),
     // a fixed clock for the flash check and the stills: the page stops its own loop, the harness steps it

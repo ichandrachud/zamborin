@@ -1,6 +1,6 @@
 /* ============================================================
-   Lacerta's leaderboard (VP33, 2026-12-27). OFF until a database is connected: with no DATABASE_URL and LACERTA_KEY in Vercel's settings it answers
-   503 and the game shows nothing (play.js only asks at all with its BOARD switch on).
+   Lacerta's leaderboard (VP33, 2026-12-27). With no DATABASE_URL and LACERTA_KEY in Vercel's settings it answers
+   503 and the game shows nothing (play.js, BOARD).
 
      POST {do:'start'}                          -> {run}          a signed ticket for one game, with its start time
      POST {do:'end', run, me, score, room}      -> the boards     one score a ticket; kept only if it is that player's best (of the day, of all)
@@ -17,6 +17,7 @@ const SETUP = [
   `CREATE TABLE IF NOT EXISTS lacerta_best (day INTEGER NOT NULL, who TEXT NOT NULL, score BIGINT NOT NULL, room INTEGER NOT NULL, at BIGINT NOT NULL, PRIMARY KEY (day, who))`,      // day 0: of all time
   `CREATE INDEX IF NOT EXISTS lacerta_best_order ON lacerta_best (day, score DESC, at)`,
   `CREATE TABLE IF NOT EXISTS lacerta_used (run TEXT PRIMARY KEY, day INTEGER NOT NULL)`,
+  `DELETE FROM lacerta_best WHERE at < 1798408873278`,      // (the made-up scores of the night of 2026-12-28, all before the board was open to players; may go once it has run)
 ];
 // the most a game this long can have earned: 36 games by near-perfect robots (5 ms) made 3,644 points a second at most over the first six rooms, and one
 // big award can land at any moment. The HQ was not measured, so the limit is a wide one
@@ -53,7 +54,7 @@ async function answer({ method, query, body, sql, key, now }) {
   if (parseInt(r.id.slice(0, 2), 16) < 8) { await sql('DELETE FROM lacerta_used WHERE day < $1', [day - 1]); await sql('DELETE FROM lacerta_best WHERE day > 0 AND day < $1', [day - 31]); }
   return say(200, await boards(sql, who, now));
 }
-// Neon over plain https, as its own driver does it (no package to install). NOT YET TRIED against a real database: there is none
+// Neon over plain https, as its own driver does it (no package to install). Tried against the real one 2026-12-28
 function neon(url) { const host = new URL(url).hostname.replace(/^[^.]+/, 'api');
   return async (query, params) => { const r = await fetch('https://' + host + '/sql', { method: 'POST', headers: { 'Neon-Connection-String': url, 'Content-Type': 'application/json' }, body: JSON.stringify({ query, params: params || [] }) }); if (!r.ok) throw new Error('database ' + r.status); return (await r.json()).rows; }; }
 let ready = null;
@@ -61,8 +62,9 @@ async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store'); const url = process.env.DATABASE_URL, key = process.env.LACERTA_KEY;
   if (!url || !key) return res.status(503).json({ error: 'off' });
   try {
+    let body; try { body = req.body; } catch (_) { body = null; }      // (Vercel reads the message only when asked, and throws on a broken one)
     const sql = neon(url); ready = ready || (async () => { for (const q of SETUP) await sql(q); })(); await ready;
-    let body = req.body; if (typeof body === 'string') { try { body = body.length < 2000 ? JSON.parse(body) : null; } catch (_) { body = null; } }
+    if (typeof body === 'string') { try { body = body.length < 2000 ? JSON.parse(body) : null; } catch (_) { body = null; } }
     const a = await answer({ method: req.method, query: req.query || {}, body, sql, key, now: Date.now() }); return res.status(a.code).json(a.data);
   } catch (e) { ready = null; console.error('lacerta-scores', e && e.message); return res.status(503).json({ error: 'database' }); }
 }
