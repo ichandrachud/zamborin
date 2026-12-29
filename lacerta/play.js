@@ -7426,6 +7426,13 @@ const PANEL_ART = ['panel-gym', 'panel-tank', 'panel-hall', 'backbox', 'panel-fl
 const panelArt = [], panelPic = { room: -1, from: -1, t0: 0 };
 let pixelReady = false;
 const PIXEL = '"Press Start 2P", ui-monospace, monospace';
+// (2026-12-29, the owner: the name's letters spaced by eye, as on the covers: the T one font pixel to the left, for the
+// font leaves twice the usual gap before it, and the last A tucked under the T's arm. Starts in letter widths.)
+const NAME_RUNS = [['LACER', 0], ['T', 4.875], ['A', 5.8024]], NAME_W = 6.8024;
+function drawName(how, x, y, al) {   // how: 'strokeText' or 'fillText', in the font already set
+  const u = ctx.measureText('L').width, x0 = x - (al === 'right' ? NAME_W : al === 'center' ? NAME_W / 2 : 0) * u, was = ctx.textAlign;
+  ctx.textAlign = 'left'; for (const [t, e] of NAME_RUNS) ctx[how](t, x0 + e * u, y); ctx.textAlign = was;
+}
 const BOX = { fill: '#020B41', rim: '#676767', ink: '#E2D907', low: '#FF6B5C', title: '#FF9C00', titleEdge: '#FFFFFF' };
 if (root.document && document.fonts && document.fonts.load) document.fonts.load('24px "Press Start 2P"').then(() => { pixelReady = true; if (manual) render(); }).catch(() => {});
 // the room's painting first, then (once it has come) the rooms next to it: what is on screen loads before what is not
@@ -7491,8 +7498,9 @@ function lowEdge(y, sd) {
 function drawLow(w, sf) {
   const M = 28, GAP = 18, O = o2Read(w), room = (y, sd) => (sd < 0 ? lowEdge(y, sd) - M : LW - M - lowEdge(y, sd) + (LOW.hold ? 6 : 0)) - GAP;
   const rim = (t, x, y, font, col, al) => { ctx.save(); ctx.font = font; ctx.textAlign = al; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round';
-    ctx.shadowColor = 'rgba(0,0,0,0.95)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 1; ctx.lineWidth = 7; ctx.strokeStyle = C.scrim + '0.92)'; ctx.strokeText(t, x, y); ctx.strokeText(t, x, y);
-    ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; ctx.fillStyle = col; ctx.fillText(t, x, y); ctx.restore(); };
+    const put = (how) => (t === 'LACERTA' ? drawName(how, x, y, al) : ctx[how](t, x, y));
+    ctx.shadowColor = 'rgba(0,0,0,0.95)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 1; ctx.lineWidth = 7; ctx.strokeStyle = C.scrim + '0.92)'; put('strokeText'); put('strokeText');
+    ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; ctx.fillStyle = col; put('fillText'); ctx.restore(); };
   const rows = [['Points', String(Math.round(w.g.points)).padStart(6, '0'), BOX.ink], ['Height', hM(w).toFixed(1).padStart(4, '0'), BOX.ink],
     ['Oxygen', String(Math.ceil(O.o2)).padStart(3, '0'), O.low ? BOX.low : BOX.ink], ['Balls', String(Math.max(0, w.g.balls)), w.g.balls <= 1 && w.phase !== 'won' ? BOX.low : BOX.ink]];
   const bh = 42; let y = 28; const used = [];
@@ -7567,8 +7575,8 @@ function drawPanel(w) {
   let ts = 38; ctx.font = ts + 'px ' + PIXEL; while (ts > 18 && ctx.measureText('LACERTA').width + 6 > iw) { ts -= 1; ctx.font = ts + 'px ' + PIXEL; }
   const ty = top + 24 + ts;
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round';
-  ctx.lineWidth = 4; ctx.strokeStyle = BOX.titleEdge; ctx.strokeText('LACERTA', cx, ty);
-  ctx.fillStyle = BOX.title; ctx.fillText('LACERTA', cx, ty);
+  ctx.lineWidth = 4; ctx.strokeStyle = BOX.titleEdge; drawName('strokeText', cx, ty, 'center');
+  ctx.fillStyle = BOX.title; drawName('fillText', cx, ty, 'center');
   // a label over the painting: white Inter on a soft dark shadow, so it reads whatever the sky behind it
   // (each room's painting has bright patches where a label falls, the tank's water, the flight's clouds: since
   // 2026-11-30 the label has a firm rim of Scrim under its soft shadow, so the ground right round every letter is dark)

@@ -26,8 +26,8 @@
    replace splash-mobile.jpg (1170 x 2532) and splash-desktop.jpg (1520 x 1200) in this folder and raise the ?v= on the two pictures and on play.css.
    Mobile art: the lettering is 74% of the width (the safe zone allows 82%: 0.38 / 0.462) and sits 14% to 19% down. */
 .splash {
-  --art-mobile: url('./splash-mobile.jpg?v=1');
-  --art-desktop: url('./splash-desktop.jpg?v=2');
+  --art-mobile: url('./splash-mobile.jpg?v=2');
+  --art-desktop: url('./splash-desktop.jpg?v=3');
 }
 /* (2026-12-28, the owner: "Why is the background blurred? ... Can it be not blurred?") No tiny copy: the plain night ground until the
    picture is in and decoded, then the picture, whole and sharp, faded in (index.html puts .art on) */
